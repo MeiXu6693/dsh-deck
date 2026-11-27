@@ -114,6 +114,8 @@ fun ChatDrawer(
     collapsedProjects: Set<String> = emptySet(),
     onToggleProject: (String) -> Unit = {},
     onNewProject: () -> Unit = {},
+    workspace: Project? = null,
+    workspaceControl: (@Composable () -> Unit)? = null,
     onNewInProject: (String) -> Unit = {},
     onProjectActions: (Project, Rect) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
@@ -158,6 +160,7 @@ fun ChatDrawer(
         if (canSearch && !selecting && !archivedView) {
             DrawerSearchField(query, onQueryChange, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         }
+        if (!searchActive && !selecting && !archivedView) workspaceControl?.invoke()
         // 搜索时搜索框下面按归档状态筛;归档视图里没有搜索,自然也没有这一行
         if (searchActive) SearchArchiveFilterRow(searchFilter, onSearchFilterChange)
         // 侧栏关着时列表只剩末尾那一项;打开时对话插在它前面,列表会按原来那一项停在最底下。最上面一项变了就回到顶上
@@ -171,7 +174,7 @@ fun ChatDrawer(
             sections.recent.isNotEmpty() -> "h-recent"
             else -> "end"
         }
-        LaunchedEffect(first) { list.requestScrollToItem(0) }
+        LaunchedEffect(first, workspace?.id) { list.requestScrollToItem(0) }
         val terms = remember(query) { ConversationSearch.termsOf(query) }
         // 归档视图按本周 / 本月 / 更早分组;分组也跟着列表走
         val archiveGrouping = remember(archived) { archiveGroups(archived, System.currentTimeMillis()) }
@@ -219,7 +222,9 @@ fun ChatDrawer(
                     }
                 }
                 if (showProjectsSection) {
-                    item("h-projects") { ProjectsHeader(enabled = canSwitch, onNewProject = onNewProject) }
+                    item("h-projects") {
+                        ProjectsHeader(enabled = canSwitch, onNewProject = onNewProject)
+                    }
                     sections.projects.forEach { group ->
                         val collapsed = group.project.id in collapsedProjects
                         item("proj-h-${group.project.id}") {
@@ -253,6 +258,9 @@ fun ChatDrawer(
                         }
                     }
                 }
+                if (workspace != null && sections.running.isEmpty() && sections.pinned.isEmpty() && sections.recent.isEmpty()) {
+                    item("workspace-empty") { SearchHint(stringResource(R.string.drawer_harness_workspace_no_chats)) }
+                }
                 // 换不了对话时的说明放在第一段存着的对话(置顶或最近)上面
                 val busyNote: LazyListScope.() -> Unit = {
                     if (!canSwitch) {
@@ -270,7 +278,7 @@ fun ChatDrawer(
                     items(sections.pinned, key = { "p-${it.id}" }) {
                         ConversationEntry(
                             it, onOpen, onActions, selecting = selecting, selected = it.id in selected,
-                            onToggleSelect = onToggleSelect,
+                            onToggleSelect = onToggleSelect, showProjectMark = workspace == null,
                         )
                     }
                 }
@@ -280,7 +288,7 @@ fun ChatDrawer(
                     items(sections.recent, key = { "c-${it.id}" }) {
                         ConversationEntry(
                             it, onOpen, onActions, selecting = selecting, selected = it.id in selected,
-                            onToggleSelect = onToggleSelect,
+                            onToggleSelect = onToggleSelect, showProjectMark = workspace == null,
                         )
                     }
                 }

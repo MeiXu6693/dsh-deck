@@ -38,8 +38,18 @@ import com.wangzan101.mika.task.TaskRun.Companion.WEB_FRAME_MS
 import com.wangzan101.mika.task.TaskRun.Companion.TAG
 
 // 运行装配:模型、运行记录、记忆与知识、网页、提示词
-internal suspend fun TaskRun.assembleModels(): RunModels? {
-    val model = env.modelFactory(service, session) ?: return null
+private object HarnessModelLabel : com.wangzan101.mika.core.model.ChatModel {
+    override val name = "DeepSeek Harness"
+    override val capabilities = com.wangzan101.mika.core.model.Capabilities(true, false, 0, false)
+    override suspend fun complete(
+        system: String,
+        messages: List<com.wangzan101.mika.core.model.Message>,
+        tools: List<com.wangzan101.mika.core.model.ToolSpec>,
+    ): com.wangzan101.mika.core.model.ModelReply = error("The Harness owns model calls")
+}
+
+internal suspend fun TaskRun.assembleModels(external: Boolean = false): RunModels? {
+    val model = if (external) HarnessModelLabel else env.modelFactory(service, session) ?: return null
     // 用户在浏览器页上对着一页问的:那一页借给这个任务当当前网页标签(见 PageLoans);开跑时页面还开着才借得到
     val pageLoan = if (provenance.origin == RunOrigin.Ui) withContext(Dispatchers.Main) { UserBrowser.existing()?.claim(conversationId, key) } else null
     val light = env.lightModelFactory(service, session)
@@ -163,7 +173,6 @@ internal suspend fun TaskRun.lendPage(a: RunAssembly, m: RunModels, ph: RunPhone
     var webStack by a::webStack
     var dispatcher by a::dispatcher
     val pageLoan = m.pageLoan
-    val phoneScreen = ph.phoneScreen
     // 借来的页面:开局就建好网页这一套,把它当当前标签借进去;用户摸了它就暂停(此刻正在手机屏上操作时不算)
     if (pageLoan != null && web != null && web.prepare()) webStack?.let { stack ->
         withContext(Dispatchers.Main) {
@@ -174,7 +183,7 @@ internal suspend fun TaskRun.lendPage(a: RunAssembly, m: RunModels, ph: RunPhone
                 override fun swap(prev: WebTab, next: WebTab) = stack.swapBorrowed(prev, next)
                 override fun adopt(tab: WebTab) = stack.adopt(tab)
                 override fun touched() {
-                    if (stack.onBorrowedTab && !(phoneScreen.acquired && dispatcher?.surface != WEB)) phoneRuntime.userOnPage()
+                    if (stack.onBorrowedTab && !(ph.acquired && dispatcher?.surface != WEB)) phoneRuntime.userOnPage()
                 }
             })
         }

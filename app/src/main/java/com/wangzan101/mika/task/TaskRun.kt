@@ -646,6 +646,8 @@ class TaskRun(
         phone = null
         val a = RunAssembly(
             traces = (service.application as MikaApp).detailedTraces,
+            phoneTarget = com.wangzan101.mika.settings.PhoneTarget.current(service),
+            transport = phoneServices.shellControl.transport,
             // 整个运行共用一份已报告 Token 预算；子任务沿用协程上下文里的这份，不另开额度。
             tokenBudget = if (conditionCheck) null else FeatureFlags.get(service).taskTokenBudget(),
             showCost = FeatureFlags.get(service).showTaskCost(),
@@ -664,7 +666,15 @@ class TaskRun(
             // 前一个任务替这个拿着的那份,自己的拿上了就放开
             wakeHandoff?.release()
             wakeHandoff = null
-            val m = assembleModels() ?: return TaskState.Failed(tr(R.string.fail_no_main_model), FailKind.Environment)
+            val project = (service.application as MikaApp).projects.get((workspaceKey as? WorkspaceKey.Project)?.id)
+            val harnessWorkspace = project?.takeIf { it.harness }?.let { WorkspaceKey.Project(it.id) }
+            if (!conditionCheck && provenance.origin == RunOrigin.Ui &&
+                (harnessWorkspace != null || com.wangzan101.mika.harness.HarnessSettings(service).selected(conversationId))
+            ) {
+                val runtime = com.wangzan101.mika.harness.HarnessRuntime(service).active()
+                a.externalAgent = com.wangzan101.mika.harness.HarnessAgent(service, conversationId, runtime, harnessWorkspace)
+            }
+            val m = assembleModels(a.externalAgent != null) ?: return TaskState.Failed(tr(R.string.fail_no_main_model), FailKind.Environment)
             val ph = assemblePhone(a)
             val taskGate = assembleGate(ph)
             val rec = assembleRecord(a)

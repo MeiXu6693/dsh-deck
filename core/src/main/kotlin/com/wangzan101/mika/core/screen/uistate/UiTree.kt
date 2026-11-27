@@ -1,6 +1,9 @@
 package com.wangzan101.mika.core.screen.uistate
 
+import kotlinx.serialization.Serializable
+
 /** 一块屏上一个无障碍窗口。根节点读不到时仍保留窗口,让模型知道有遮挡或加载中的界面。 */
+@Serializable
 data class UiWindowTree(
     val id: Int,
     val type: String,
@@ -13,6 +16,7 @@ data class UiWindowTree(
 )
 
 /** 可见无障碍节点;只有能从这一屏的元素表解析的节点才带 [ref]。 */
+@Serializable
 data class UiTreeNode(
     val role: String,
     val bounds: List<Int>,

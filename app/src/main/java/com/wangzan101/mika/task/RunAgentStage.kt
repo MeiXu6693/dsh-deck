@@ -53,7 +53,6 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     val routedLight = m.routedLight
     val lightFallbacks = m.lightFallbacks
     val knowledge = m.knowledge
-    val phoneScreen = ph.phoneScreen
     val apps = mem.apps
     val speed = mem.speed
     val switches = mem.switches
@@ -94,9 +93,9 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         promptTransform = { promptHook.transform(it) },
         // 助手断开、被挪走只在这一步用的是手机时才查
         gate = { w ->
-            if (phoneScreen.acquired && dispatcher?.surface != WEB) phone?.screen?.let { phoneRuntime.awaitUserPick(it, taskGate, w) }
+            if (ph.acquired && dispatcher?.surface != WEB) phone?.screen?.let { phoneRuntime.awaitUserPick(it, taskGate, w) }
             // 等关卡期间发生过锁屏周期:按旧屏幕准备好的动作作废,执行入口换成说明结果喂回模型
-            if (taskGate.pass({ phoneScreen.acquired && dispatcher?.surface != WEB }, w))
+            if (taskGate.pass({ ph.acquired && dispatcher?.surface != WEB }, w))
                 throw com.wangzan101.mika.core.safety.gate.ScreenRecoveryRequired()
         }, knowledge = knowledge, screenMaps = memoryRuntime.screenMaps(), sink = sink, trace = trace, installedApps = { apps },
         // 选渠道用的事实:装了哪些 App、在 Mika 里登录过哪些网站、有没有内置浏览器
@@ -114,9 +113,9 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,
         // 询问 / 自主:询问时只有花钱的一步先问(有确认关卡和 request_confirmation);自主时连付款也不问。
         // 开工时询问、中途换成自主的,下一步起不再问;开工时自主的,换成询问留给下一个任务
-        confirmations = runApproval.gate(),
+        confirmations = if (a.externalAgent != null) com.wangzan101.mika.core.safety.gate.ConfirmationGate() else runApproval.gate(),
         approvals = runApproval,
-        autonomous = runApproval.startedAutonomous,
+        autonomous = a.externalAgent == null && runApproval.startedAutonomous,
         observed = observed,
         deskNote = brief,
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
@@ -141,11 +140,12 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         // 同一网站、App 里连着联系别人、提交:两次之间隔一段随机的时间
         outwardPacing = OutwardPacing.human(),
         personaLabel = personaLabel,
+        externalAgent = a.externalAgent,
     )
     loop = agent
     liveFeed = agent.events.subscribe(liveEvents)
     mcpExternalId?.let { mcpEvents = (service.application as MikaApp).remoteTasks.attach(it, agent.events) }
-    kit = LearnKit(switches, memory, utterances, tools, agent, catalog, knowledge, model, light, runStore, agent.flags.replay, priorTurns)
+    if (a.externalAgent == null) kit = LearnKit(switches, memory, utterances, tools, agent, catalog, knowledge, model, light, runStore, agent.flags.replay, priorTurns)
     return agent
 }
 
@@ -211,6 +211,23 @@ internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, 
         }
         override suspend fun resume(result: HandBack) { inbox.send(RunInput.HandBack(result)) }
         override fun cancel() { inbox.cancel() }
+
+        override suspend fun showGuest(): Boolean? {
+            val guest = ph.guest ?: return null
+            if (tools.surface == WEB || !guest.acquired) return null
+            if (!guest.handOver()) return false
+            withContext(Dispatchers.Main) {
+                val open = if (a.phoneTarget == com.wangzan101.mika.settings.PhoneTarget.TwoYi)
+                    service.packageManager.getLaunchIntentForPackage(com.wangzan101.mika.settings.PhoneTarget.TWO_YI_PACKAGE)
+                else null
+                val launched = open != null && runCatching { service.startActivity(open); true }.getOrDefault(false)
+                if (!launched) android.widget.Toast.makeText(service, com.wangzan101.mika.R.string.guest_takeover_hint,
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+            return true
+        }
+
+        override suspend fun returnGuest(): Boolean = ph.guest?.handBack() == true
 
         // 网页界面:把当前标签(同一个页面)拿到主屏的接管界面;手机界面返回 null,走挪任务
         override suspend fun showWeb(reason: String, key: Int): Boolean? {

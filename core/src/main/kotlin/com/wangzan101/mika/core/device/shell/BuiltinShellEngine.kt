@@ -137,16 +137,16 @@ class BuiltinShellEngine(
             (platform.transport() == ShellTransport.Auto &&
                 (platform.shizukuState().ready || (!platform.paired() && platform.shizukuState().installed))) -> HelperRestart.Shizuku
         platform.paired() -> HelperRestart.Wireless
-        platform.usbStarted() -> HelperRestart.UsbCommand
+        transport == ShellTransport.Auto && platform.usbStarted() -> HelperRestart.UsbCommand
         else -> HelperRestart.None
     }
 
-    override val rootStart: Boolean get() = platform.rootStart() == RootStart.Ready
+    override val rootStart: Boolean get() = transport == ShellTransport.Auto && platform.rootStart() == RootStart.Ready
 
     /** Mika 自己起得来助手:按当前通道看 Shizuku、su 或已配对的无线调试。 */
     private fun selfStart(): Boolean = when (platform.transport()) {
         ShellTransport.Shizuku -> platform.shizukuState().ready
-        ShellTransport.WirelessDebugging -> rootStart || platform.paired()
+        ShellTransport.WirelessDebugging -> platform.paired()
         ShellTransport.Auto -> platform.shizukuState().ready || rootStart || platform.paired()
     }
 
@@ -154,7 +154,7 @@ class BuiltinShellEngine(
         helper.value != null -> BuiltinShellStatus.Running
         selfStart() -> BuiltinShellStatus.Connecting
         // 电脑起过的助手可能还活着,等它来交接
-        platform.transport() != ShellTransport.Shizuku && platform.usbStarted() -> BuiltinShellStatus.Connecting
+        platform.transport() == ShellTransport.Auto && platform.usbStarted() -> BuiltinShellStatus.Connecting
         else -> idleStatus()
     }
 
@@ -164,7 +164,7 @@ class BuiltinShellEngine(
      */
     private fun idleStatus(): BuiltinShellStatus = when (platform.transport()) {
         ShellTransport.Shizuku -> BuiltinShellStatus.Failed(platform.shizukuState().failure())
-        ShellTransport.WirelessDebugging -> wirelessOrRootIdleStatus()
+        ShellTransport.WirelessDebugging -> BuiltinShellStatus.NotPaired
         ShellTransport.Auto -> {
             if (!platform.paired() && platform.rootStart() == RootStart.Off && !platform.usbStarted() && platform.shizukuState().installed) {
                 BuiltinShellStatus.Failed(platform.shizukuState().failure())
@@ -192,14 +192,14 @@ class BuiltinShellEngine(
                     lastError = null
                     autoOn?.reset()
                     // 没配对、也没用 root 或 Shizuku 就来了:是电脑经 USB 起的。记下来,它停了才知道该怎么提示
-                    if (!platform.paired() && platform.rootStart() == RootStart.Off && !shizukuStart && platform.transport() != ShellTransport.Shizuku) {
+                    if (!platform.paired() && platform.rootStart() == RootStart.Off && !shizukuStart && platform.transport() == ShellTransport.Auto) {
                         platform.setUsbStarted(true)
                     }
                     _status.value = BuiltinShellStatus.Running
                 } else if (!selfStart()) {
                     // App 刚起来时还活着的助手会自己来交接;用着用着断了也可能是正在换一个新的来交接:
                     // 都先等一会儿再说它停了,免得界面一闪「已停止」
-                    if (platform.transport() != ShellTransport.Shizuku && platform.usbStarted()) {
+                    if (platform.transport() == ShellTransport.Auto && platform.usbStarted()) {
                         _status.value = BuiltinShellStatus.Connecting
                         schedule(graceMs)
                     } else {
@@ -230,7 +230,7 @@ class BuiltinShellEngine(
      * Mika 自己起不来了就照实改状态。
      */
     fun rootChanged() {
-        if (platform.transport() == ShellTransport.Shizuku) return
+        if (platform.transport() != ShellTransport.Auto) return
         if (helper.value != null) return
         synchronized(this) {
             failures = 0

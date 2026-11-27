@@ -1,0 +1,21 @@
+name: Check official Harness latest
+
+on:
+  schedule:
+    - cron: '21 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare approved runtime pin with npm
+        run: |
+          pinned=$(jq -r '.dependencies["@deepseek-ai/dsh"]' tools/harness/package.json)
+          latest=$(curl --fail --silent --show-error 'https://registry.npmjs.org/-/package/@deepseek-ai/dsh/dist-tags' | jq -er '.latest')
+          printf 'Pinned %s, official latest %s\n' "$pinned" "$latest" >> "$GITHUB_STEP_SUMMARY"
+          test "$pinned" = "$latest"

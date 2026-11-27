@@ -14,6 +14,8 @@ import com.wangzan101.mika.cap.phone.PhoneServices
 import com.wangzan101.mika.core.device.shell.HandoffDiagnostics
 import com.wangzan101.mika.core.device.shell.HandoffNonces
 import com.wangzan101.mika.core.device.shell.HelperHandoff
+import com.wangzan101.mika.core.device.shell.HelperSource
+import com.wangzan101.mika.core.device.shell.ShellTransport
 import com.wangzan101.mika.core.device.shell.HelperRestoreReport
 import com.wangzan101.mika.core.device.shell.NonceSlots
 import com.wangzan101.mika.core.device.shell.NonceStore
@@ -41,6 +43,11 @@ class HelperHub internal constructor(
     private val app = context.applicationContext
 
     private val _shell = MutableStateFlow<IMikaShell?>(initialShell)
+    private var source = HelperSource.Legacy
+    @Volatile internal var selectedTransport: () -> ShellTransport = { ShellTransport.Auto }
+
+    internal fun matchesTransport(shell: IMikaShell, transport: ShellTransport): Boolean =
+        synchronized(deviceFilesLock) { _shell.value === shell && transport.accepts(source) }
     /** 现在手里的助手接口;助手进程死了就变回 null。 */
     val shell: StateFlow<IMikaShell?> = _shell.asStateFlow()
 
@@ -113,9 +120,9 @@ class HelperHub internal constructor(
     private val nonces: HandoffNonces by lazy { HandoffNonces(PrefsNonceStore(app), SystemClock::elapsedRealtime, System::currentTimeMillis) }
 
     /** 经 adbd 起新助手前调:这个一次性口令经 exec 流的标准输入交给助手。 */
-    fun issueLaunchNonce(): String {
+    fun issueLaunchNonce(source: HelperSource = HelperSource.Legacy): String {
         handoffDiagnostics.launchStarted()
-        return nonces.issueLaunch()
+        return nonces.issueLaunch(source)
     }
 
     /** 写进「用电脑启动」脚本的一次性口令(见 [HandoffNonces.usbNonce]);交接走的是同一个 [offer]。 */
@@ -152,7 +159,8 @@ class HelperHub internal constructor(
         val gate = nonces
         val nonce = extras?.getString(HelperHandoff.KEY_NONCE)
         // 口令不对就不碰对方给的 Binder
-        if (!gate.matches(nonce)) return reject(callingUid, HelperHandoff.Reject.BadNonce)
+        val offeredSource = gate.sourceOf(nonce) ?: return reject(callingUid, HelperHandoff.Reject.BadNonce)
+        if (!selectedTransport().accepts(offeredSource)) return reject(callingUid, HelperHandoff.Reject.WrongTransport)
         val shell = IMikaShell.Stub.asInterface(binder!!)
         val ids = runCatching { shell.identity() }.getOrNull()
         if (ids == null || ids.size < 2 || ids[0] != callingUid || ids[1] != callingPid) {
@@ -167,7 +175,9 @@ class HelperHub internal constructor(
         // 换了新的助手:旧的随后会被新的结束,它的死亡通知因为不是当前这个而被忽略
         handoffDiagnostics.clear()
         synchronized(deviceFilesLock) {
+            if (!selectedTransport().accepts(offeredSource)) return reject(callingUid, HelperHandoff.Reject.WrongTransport)
             directoryStore.clearSync()
+            source = offeredSource
             _shell.value = shell
         }
         if (extras?.containsKey(HelperHandoff.KEY_RESTORED_AT) == true) {
@@ -209,7 +219,9 @@ class HelperHub internal constructor(
         }
         handoffDiagnostics.clear()
         synchronized(deviceFilesLock) {
+            if (!selectedTransport().accepts(HelperSource.Shizuku)) return null
             directoryStore.clearSync()
+            source = HelperSource.Shizuku
             _shell.value = shell
         }
         Log.i(TAG, "shizuku helper pid ${ids[1]} uid ${ids[0]} attached")
@@ -252,11 +264,16 @@ class HelperHub internal constructor(
         override fun load() = NonceSlots(
             prefs.getString("resume", null), prefs.getString("launch", null), prefs.getLong("launchAt", 0),
             prefs.getString("usb", null), prefs.getLong("usbAt", 0),
+            source("launchSource"), source("resumeSource"),
         )
+
+        private fun source(key: String): HelperSource =
+            HelperSource.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: HelperSource.Legacy
         // 同步写:助手拿到新口令后 Mika 可能马上被杀,新进程要认得它
         override fun save(slots: NonceSlots) {
             prefs.edit().putString("resume", slots.resume).putString("launch", slots.launch).putLong("launchAt", slots.launchAt)
-                .putString("usb", slots.usb).putLong("usbAt", slots.usbAt).commit()
+                .putString("usb", slots.usb).putLong("usbAt", slots.usbAt)
+                .putString("launchSource", slots.launchSource.name).putString("resumeSource", slots.resumeSource.name).commit()
         }
     }
 }

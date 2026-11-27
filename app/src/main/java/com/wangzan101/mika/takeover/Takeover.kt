@@ -54,6 +54,10 @@ interface TakeoverPort {
 
     /** 主屏上的网页界面此刻被占着(设置页的网站登录开着):[showWeb] 失败时据此告诉用户「先把那边弄完」而不是「挪动失败」。 */
     fun webBusy(): Boolean = false
+
+    /** Leave a paired container on its own screen while the user operates it. */
+    suspend fun showGuest(): Boolean? = null
+    suspend fun returnGuest(): Boolean = true
 }
 
 /**
@@ -129,6 +133,7 @@ class Takeover(
         private set
     /** 交到用户手上的是网页标签(不是挪到主屏的任务)。 */
     private var handedWeb = false
+    private var handedGuest = false
     /** 挪到主屏的任务和它的包。 */
     private var handed = -1
     private var handedPackage: String? = null
@@ -153,6 +158,7 @@ class Takeover(
                 current = null
                 answered = null
                 handedWeb = false
+                handedGuest = false
                 queue?.leave(this)
                 handed = -1
                 handedPackage = null
@@ -180,6 +186,21 @@ class Takeover(
             false -> {
                 _stage.value = Stage.Waiting
                 _problem.value = if (port.webBusy()) Problem.WebBusy else Problem.MoveToMainFailed
+                return false
+            }
+            null -> Unit
+        }
+        when (port.showGuest()) {
+            true -> {
+                handedGuest = true
+                stopTimer()
+                handedAt = now()
+                _problem.value = null
+                return true
+            }
+            false -> {
+                _stage.value = Stage.Waiting
+                _problem.value = Problem.MoveToMainFailed
                 return false
             }
             null -> Unit
@@ -284,6 +305,13 @@ class Takeover(
             val activity = port.returnWeb(loggedIn = done)
             if (done) result = result.copy(durationMs = now() - handedAt, inputCount = activity?.inputCount, stoppedAt = activity?.stoppedAt, url = activity?.url)
             handedWeb = false
+        } else if (from == Stage.HandedOver && handedGuest) {
+            if (!port.returnGuest()) {
+                _problem.value = Problem.MoveBackFailed
+                return false
+            }
+            if (result.outcome == HandBackOutcome.complete) result = result.copy(durationMs = now() - handedAt)
+            handedGuest = false
         } else if (from == Stage.HandedOver) {
             // 停在哪一页要在挪回之前看:挪回后它就不在主屏了
             if (result.outcome == HandBackOutcome.complete) {

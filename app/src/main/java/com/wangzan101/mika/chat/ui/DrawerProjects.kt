@@ -176,7 +176,7 @@ internal fun DeleteProjectDialog(
     ).joinToString("\n")
     MikaDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.drawer_project_delete_title)) },
+        title = { Text(stringResource(if (project.harness) R.string.drawer_workspace_delete_title else R.string.drawer_project_delete_title)) },
         text = { Text(body, Modifier.testTag("delete-project-body")) },
         confirmButton = {
             TextButton(onClick = onConfirm, Modifier.testTag("confirm-delete-project")) {

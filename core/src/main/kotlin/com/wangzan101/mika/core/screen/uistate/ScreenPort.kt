@@ -2,6 +2,7 @@ package com.wangzan101.mika.core.screen.uistate
 
 import com.wangzan101.mika.core.screen.visual.FrameGrid
 import kotlinx.coroutines.delay
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -32,6 +33,7 @@ fun normalize(p: Int, size: Int): Int {
  * [searchField]:控件按自己的语义就是搜索框(网页的 type=search、role=searchbox、回车键标成搜索;安卓的搜索框控件)。
  * [states]:控件此刻为真的状态([UiStates] 里的名字:选中、勾上、展开、按下、不可用);判动作效果时开关一拨就看得出。
  */
+@Serializable
 data class UiElement(
     val ref: String,
     val role: String,
@@ -140,6 +142,7 @@ data class VisibleTextLine(val text: String, val bounds: List<Int>, val confiden
 data class SystemCommandResult(val exitCode: Int, val output: String)
 
 /** 输入后读回输入框的核对结果;读不回来(密码框、读不到节点)为 UNKNOWN。 */
+@Serializable
 enum class Verification(val wire: String) { MATCH("match"), MISMATCH("mismatch"), UNKNOWN("unknown") }
 
 sealed interface ActionResult {

@@ -205,31 +205,9 @@ internal class UserExchange(
             DeclareResult.Unsupported -> return error("payment_requires_takeover", Refusals.PAYMENT_TAKEOVER, recoverable = true)
             DeclareResult.Pending -> Unit
         }
-        if (provenance.attendance == Attendance.Unattended || provenance.origin == RunOrigin.Child) {
-            g.decide(ConfirmChoice.Deny, step)
-            emit(event("declined_unattended"))
-            return error("confirmation_declined", CONFIRMATION_DECLINED, recoverable = false)
-        }
-        // 付款只在手机上同意:渠道、定时、MCP 发起的任务不问
-        if (provenance.origin != RunOrigin.Ui) {
-            g.decide(ConfirmChoice.Deny, step)
-            emit(event("declined_remote"))
-            return error("confirmation_declined", CONFIRMATION_DECLINED, recoverable = false)
-        }
-        val pending = CompletableDeferred<ConfirmChoice>().also { confirmationReply = it }
-        val ask = ask(Delivery.Ask.Kind.Confirm, "${r.action.name}: ${r.target} ${r.content}")
-        activeAsk = ask
-        setState(TaskState.WaitingConfirmation(r))
-        emit(event(null))
-        // 没人回答(不在手机旁)就按不同意,绝不自动同意
-        val timeout = if (provenance.attendance == Attendance.Reachable) confirmTimeoutMs ?: 15 * 60_000L else confirmTimeoutMs
-        val answer = try {
-            if (announce(ask) == DeliveryState.Failed) null
-            else if (timeout == null) pending.await() else withTimeoutOrNull(timeout) { pending.await() }
-        } finally { confirmationReply = null; resolve(ask) }
+        val answer = awaitConfirmation(r, running) { emit(event(null)) }
         val choice = answer ?: ConfirmChoice.Deny
         g.decide(choice, step)
-        setState(running)
         emit(event(when {
             answer == null -> "timed_out"
             choice.approved -> "approved"
@@ -237,6 +215,27 @@ internal class UserExchange(
         }))
         return if (choice.approved) ToolExecution(buildJsonObject { put("ok", true); put("approved", true); put("message", CONFIRMATION_APPROVED) })
         else error("confirmation_declined", CONFIRMATION_DECLINED, recoverable = false)
+    }
+
+    suspend fun awaitConfirmation(
+        r: com.wangzan101.mika.core.safety.gate.ConfirmationRequest, running: TaskState,
+        onWait: () -> Unit = {},
+    ): ConfirmChoice? {
+        if (provenance.attendance == Attendance.Unattended || provenance.origin != RunOrigin.Ui) return ConfirmChoice.Deny
+        val pending = CompletableDeferred<ConfirmChoice>().also { confirmationReply = it }
+        val ask = ask(Delivery.Ask.Kind.Confirm, "${r.action.name}: ${r.target} ${r.content}")
+        activeAsk = ask
+        setState(TaskState.WaitingConfirmation(r))
+        onWait()
+        val timeout = if (provenance.attendance == Attendance.Reachable) confirmTimeoutMs ?: 15 * 60_000L else confirmTimeoutMs
+        return try {
+            if (announce(ask) == DeliveryState.Failed) null
+            else if (timeout == null) pending.await() else withTimeoutOrNull(timeout) { pending.await() }
+        } finally {
+            confirmationReply = null
+            resolve(ask)
+            setState(running)
+        }
     }
 
     private fun detail(s: String) = RunEvent.clip(Redactor.text(s))

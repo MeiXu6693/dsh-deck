@@ -967,8 +967,9 @@ class BuiltinShellEngineTest {
     }
 
     @Test
-    fun wirelessDebuggingModeIgnoresReadyShizuku() = runTest {
+    fun wirelessDebuggingModeIgnoresReadyShizukuAndRoot() = runTest {
         platform.transportMode = ShellTransport.WirelessDebugging
+        platform.enableRoot()
         platform.shizuku = ShizukuPlatformState(installed = true, running = true, permissionGranted = true)
         platform.pairedFlag = false
         val unpaired = engine()
@@ -990,6 +991,7 @@ class BuiltinShellEngineTest {
         paired.start()
         advanceUntilIdle()
         assertEquals(0, shizukuCalls())
+        assertEquals(0, suCalls())
         assertEquals(1, launches())
         assertEquals(BuiltinShellStatus.Running, paired.status.value)
     }

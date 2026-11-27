@@ -39,6 +39,8 @@ object ProcRunner {
         dirs: SandboxDirs, workspace: File, cwd: String, timeoutSec: Int, network: Boolean, standIns: List<String>, command: List<String>,
         devices: List<String> = ProotDevices.bindArgs(),
         pty: Boolean = false, ptyCols: Int = 80, ptyRows: Int = 24, ptySizePath: File? = null,
+        harnessRuntime: File? = null,
+        harnessConfig: File? = null,
     ): List<String> = buildList {
         add(dirs.lib("libmikarun.so").path)
         if (timeoutSec > 0) addAll(listOf("--timeout", timeoutSec.toString()))
@@ -59,6 +61,8 @@ object ProcRunner {
                 "-w", if (cwd.isEmpty()) SandboxPaths.WORKSPACE else "${SandboxPaths.WORKSPACE}/$cwd",
             ),
         )
+        harnessRuntime?.let { addAll(listOf("-b", "${it.path}:/opt/mika-harness")) }
+        harnessConfig?.let { addAll(listOf("-b", "${it.path}:/opt/mika-config")) }
         addAll(command)
     }
 
@@ -70,11 +74,12 @@ object ProcRunner {
         pty: Boolean = false,
         /** 解析出的显式环境(stdio 秘密经这里进进程);只追加、不覆盖基础项,键/值经校验。 */
         extra: Map<String, String> = emptyMap(),
+        harness: Boolean = false,
     ): Map<String, String> = buildMap {
         put("PROOT_LOADER", dirs.lib("libproot_loader.so").path)
         put("PROOT_TMP_DIR", dirs.tmp.path)
         put("HOME", "/root")
-        put("PATH", PATH)
+        put("PATH", if (harness) "/opt/mika-harness/bin:$PATH" else PATH)
         put("LANG", "C.UTF-8")
         put("TMPDIR", "/tmp")
         // 每次启动都读取手机当前时区;Alpine 的 libc 不会读取 Android 的系统时区。

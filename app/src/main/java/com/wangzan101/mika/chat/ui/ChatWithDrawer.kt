@@ -1,6 +1,11 @@
 package com.wangzan101.mika.chat.ui
 
 import android.graphics.Bitmap
+import android.widget.Toast
+import com.wangzan101.mika.BuildConfig
+import com.wangzan101.mika.ui.components.ActionSheet
+import com.wangzan101.mika.ui.components.SheetAction
+import com.wangzan101.mika.ui.theme.MikaIcons
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -99,6 +104,10 @@ fun ChatWithDrawer(
     onCalls: () -> Unit = {},
     onScreens: () -> Unit = {},
     onSettings: () -> Unit,
+    drawerWorkspace: String? = null,
+    onSelectWorkspace: (String?) -> Unit = {},
+    onHarnessSettings: () -> Unit = {},
+    onWorkspaceFiles: (String) -> Unit = {},
     onAbout: () -> Unit = {},
     /** 有新版本:侧栏「关于 Mika」带小红点。 */
     updateAvailable: Boolean = false,
@@ -258,6 +267,9 @@ fun ChatWithDrawer(
     var acting by remember { mutableStateOf<Pair<DrawerConversation, Rect>?>(null) }
     var actingProject by remember { mutableStateOf<Pair<Project, Rect>?>(null) }
     var creatingProject by remember { mutableStateOf(false) }
+    var creatingHarnessWorkspace by remember { mutableStateOf(false) }
+    var pickingWorkspace by remember { mutableStateOf(false) }
+    var workspaceActions by remember { mutableStateOf<Project?>(null) }
     var renamingProject by remember { mutableStateOf<Project?>(null) }
     var confirmingProject by remember { mutableStateOf<Pair<Project, ProjectDeleteImpact>?>(null) }
     /** 菜单出现的进度:0 是没有,1 是完全出来;关了动画时直接到位。 */
@@ -312,6 +324,10 @@ fun ChatWithDrawer(
     val menuOpen = acting != null || actingProject != null
     val projects by vm.projects.collectAsState()
     val collapsedProjects by vm.collapsedProjects.collectAsState()
+    val harnessEnabled = BuildConfig.HARNESS_RUNTIME_PUBLIC_KEY.isNotEmpty()
+    val harnessWorkspaces = remember(projects) { projects.filter(Project::harness) }
+    val workspace = if (harnessEnabled) harnessWorkspaces.firstOrNull { it.id == drawerWorkspace } else null
+    val workspaceId = workspace?.id
     val drawerColors = MikaTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(MikaTheme.colors.bg)) {
         // 与参照一致占手机宽度的 85%;窄窗口也至少留 48dp 供点击/左滑收回。
@@ -352,10 +368,13 @@ fun ChatWithDrawer(
                     if (running) ChatCopy.subtitle(last, last?.let(vm::livePlace))?.first.orEmpty() else "",
                 )
                 val canSwitch = vm.canSwitch()
+                val scoped = remember(all, deleted, workspaceId) {
+                    all.filter { it.id !in deleted && (workspaceId == null || it.projectId == workspaceId) }
+                }
                 // 搜索候选:标题换成侧栏里显示的样子(去掉附件行、网页说明),和行上看到的一致;再按归档状态筛。
                 // 有没有可搜的对话看全部,不看当前筛选——筛到空的时候搜索框和筛选条还得留着,不然退不回来
                 val searchable = remember(all, deleted) { all.any { it.id !in deleted } }
-                val candidates = remember(all, deleted, searchFilter) { drawerSearchCandidates(all, deleted, searchFilter) }
+                val candidates = remember(scoped, searchFilter) { drawerSearchCandidates(scoped, emptySet(), searchFilter) }
                 val engine = search
                 LaunchedEffect(open, query, revision, candidates, engine) {
                     val q = query.trim()
@@ -396,13 +415,20 @@ fun ChatWithDrawer(
                     )
                 }
                 // 删掉的对话当场不列,不等后台删完
-                val sections = remember(all, current, others, canSwitch, deleted, projects) {
-                    drawerSections(all.filter { it.id !in deleted }, current, others.filter { it !in deleted }, vm::runningGoal, canSwitch, System.currentTimeMillis(), projects = projects)
+                val sections = remember(scoped, current, others, canSwitch, deleted, projects, workspaceId, ui.projectId) {
+                    val visibleCurrent = if (workspaceId == null || ui.projectId == workspaceId) current else current.copy(running = false)
+                    val visibleOthers = others.filter { id ->
+                        id !in deleted && (workspaceId == null || scoped.any { it.id == id })
+                    }
+                    drawerSections(
+                        scoped, visibleCurrent, visibleOthers, vm::runningGoal, canSwitch, System.currentTimeMillis(),
+                        projects = projects, flattenHarness = harnessEnabled,
+                    )
                 }
                 // 归档视图里的行:按归档时间倒序,最近收起来的在前;副标题写清所属项目和归档了多久
-                val archivedRows = remember(all, current, canSwitch, deleted, runningIds, projectNames) {
+                val archivedRows = remember(scoped, current, canSwitch, runningIds, projectNames) {
                     val now = System.currentTimeMillis()
-                    all.filter { it.id !in deleted && it.archivedAt != null }
+                    scoped.filter { it.archivedAt != null }
                         .sortedByDescending { it.archivedAt }
                         .map { s ->
                             drawerEntry(
@@ -446,7 +472,7 @@ fun ChatWithDrawer(
                     canSearch = searchable,
                     searchFilter = searchFilter,
                     onSearchFilterChange = { searchFilter = it },
-                    onNew = { close { vm.newConversation(); onRegularChat() } },
+                    onNew = { close { vm.newConversation(workspaceId); onRegularChat() } },
                     onSettings = { leave(onSettings) },
                     onScreens = { leave(onScreens) },
                     onAbout = { leave(onAbout) },
@@ -514,13 +540,39 @@ fun ChatWithDrawer(
                         selecting = false
                         selected = emptySet()
                     },
-                    showProjectsSection = true,
+                    showProjectsSection = workspace == null,
                     collapsedProjects = collapsedProjects,
                     onToggleProject = vm::toggleProjectCollapsed,
                     onNewProject = { creatingProject = true },
+                    workspace = workspace,
+                    workspaceControl = if (harnessEnabled) ({
+                        DrawerWorkspaceControl(
+                            workspace,
+                            onPick = { pickingWorkspace = true },
+                            onFiles = { workspaceId?.let { id -> leave { onWorkspaceFiles(id) } } },
+                            onActions = { workspaceActions = workspace },
+                        )
+                    }) else null,
                     onNewInProject = { pid -> close { vm.newConversation(pid); onRegularChat() } },
                     onProjectActions = { project, bounds -> actingProject = project to bounds },
                 )
+                if (pickingWorkspace) {
+                    val counts = remember(all, deleted) {
+                        all.filter { it.archivedAt == null && it.updatedAt != 0L && it.id !in deleted }
+                            .mapNotNull(ConversationSummary::projectId).groupingBy { it }.eachCount()
+                    }
+                    DrawerWorkspacePicker(
+                        harnessWorkspaces, counts, workspaceId, canSwitch,
+                        onPick = { id -> pickingWorkspace = false; onSelectWorkspace(id) },
+                        onCreate = {
+                            pickingWorkspace = false
+                            creatingHarnessWorkspace = true
+                            creatingProject = true
+                        },
+                        onSettings = { pickingWorkspace = false; leave(onHarnessSettings) },
+                        onDismiss = { pickingWorkspace = false },
+                    )
+                }
             },
             sideContent = if (screenDocked) ({
                 val run = ui.conversationId?.let(operationRun)
@@ -631,23 +683,40 @@ fun ChatWithDrawer(
             )
         }
     }
+    workspaceActions?.let { project ->
+        ActionSheet(
+            title = project.name,
+            actions = listOf(
+                SheetAction(stringResource(R.string.drawer_workspace_rename), MikaIcons.Edit) { renamingProject = project },
+                SheetAction(stringResource(R.string.drawer_workspace_delete), MikaIcons.Trash, destructive = true) {
+                    confirmingProject = project to vm.projectDeleteImpact(project.id)
+                },
+            ),
+            onDismiss = { workspaceActions = null },
+        )
+    }
     if (creatingProject) {
         ProjectNameDialog(
-            title = stringResource(R.string.drawer_project_new_title),
+            title = stringResource(if (creatingHarnessWorkspace) R.string.harness_new_workspace else R.string.drawer_project_new_title),
             initial = "",
             confirmTag = "confirm-create-project",
             onSave = { name ->
                 creatingProject = false
-                vm.createProject(name)?.getOrNull()?.let { p ->
-                    close { vm.newConversation(p.id); onRegularChat() }
+                val harness = creatingHarnessWorkspace
+                creatingHarnessWorkspace = false
+                val project = vm.createProject(name, harness)?.getOrNull()
+                when {
+                    project == null && harness -> Toast.makeText(activity, R.string.harness_workspace_create_failed, Toast.LENGTH_SHORT).show()
+                    project != null && harness -> onSelectWorkspace(project.id)
+                    project != null -> close { vm.newConversation(project.id); onRegularChat() }
                 }
             },
-            onDismiss = { creatingProject = false },
+            onDismiss = { creatingProject = false; creatingHarnessWorkspace = false },
         )
     }
     renamingProject?.let { project ->
         ProjectNameDialog(
-            title = stringResource(R.string.drawer_project_rename_title),
+            title = stringResource(if (project.harness) R.string.drawer_workspace_rename else R.string.drawer_project_rename_title),
             initial = project.name,
             confirmTag = "confirm-rename-project",
             onSave = { name ->

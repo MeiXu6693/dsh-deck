@@ -95,7 +95,7 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
     }
 
     /** 创建新项目。 */
-    fun createProject(name: String): Result<Project>? = projectStore?.create(name)
+    fun createProject(name: String, harness: Boolean = false): Result<Project>? = projectStore?.create(name, harness)
 
     /** 重命名项目。 */
     fun renameProject(projectId: String, name: String): Result<Project>? = projectStore?.rename(projectId, name)

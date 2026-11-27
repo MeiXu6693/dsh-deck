@@ -163,6 +163,18 @@ fun ChatScreen(
     }
     val recommendedTasks by recommendedTasksFlow.collectAsState()
     val ui by vm.ui.collectAsState()
+    val harnessSettings = remember(appContext) { com.wangzan101.mika.harness.HarnessSettings(appContext) }
+    var chooseEngine by remember { mutableStateOf(false) }
+    androidx.compose.runtime.SideEffect { vm.standaloneHarness = harnessSettings::selected }
+    if (chooseEngine) com.wangzan101.mika.harness.HarnessNewChat(
+        onDismiss = { chooseEngine = false },
+        onMika = { chooseEngine = false; vm.newConversation() },
+        onHarness = {
+            chooseEngine = false
+            vm.newConversation()
+            harnessSettings.select(vm.session.draftConversation())
+        },
+    )
     val projects by vm.projects.collectAsState()
     val currentProject = remember(projects, ui.projectId) { ui.projectId?.let { pid -> projects.firstOrNull { it.id == pid } } }
     var deviceBrowserConversation by remember { mutableStateOf<String?>(null) }
@@ -488,7 +500,11 @@ fun ChatScreen(
                             if (!adaptive.hasNavigation || screenDocked) {
                                 TopBarIcon(MikaIcons.Menu, stringResource(R.string.chat_menu), "chat-menu", badge = others.isNotEmpty(), onClick = onOpenDrawer)
                             }
-                            TopBarIcon(MikaIcons.New, stringResource(R.string.chat_new), "chat-new", enabled = vm.canSwitch()) { vm.newConversation() }
+                            TopBarIcon(MikaIcons.New, stringResource(R.string.chat_new), "chat-new", enabled = vm.canSwitch()) {
+                                if (currentProject?.harness == true) vm.newConversation(currentProject.id)
+                                else if (com.wangzan101.mika.BuildConfig.HARNESS_RUNTIME_PUBLIC_KEY.isEmpty()) vm.newConversation()
+                                else chooseEngine = true
+                            }
                         }
                     }
                     GlassSurface(backdrop = backdrop, modifier = Modifier.align(Alignment.Center), shape = TopBarShape) {

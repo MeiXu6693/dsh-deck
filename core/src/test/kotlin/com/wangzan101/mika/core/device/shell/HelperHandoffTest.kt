@@ -91,6 +91,21 @@ class HelperHandoffTest {
     }
 
     @Test
+    fun wirelessHandoffKeepsItsOriginAcrossProcessRestart() {
+        val store = MemStore()
+        val gate = nonces(store)
+        val launch = gate.issueLaunch(HelperSource.WirelessDebugging)
+        val resume = gate.accept(launch)
+        val reopened = nonces(store)
+        assertEquals(HelperSource.WirelessDebugging, reopened.sourceOf(resume))
+        assertEquals(HelperSource.Legacy, reopened.sourceOf(reopened.usbNonce()))
+        assertFalse(ShellTransport.WirelessDebugging.accepts(HelperSource.Legacy))
+        assertTrue(ShellTransport.WirelessDebugging.accepts(HelperSource.WirelessDebugging))
+        assertFalse(ShellTransport.Shizuku.accepts(HelperSource.WirelessDebugging))
+        assertTrue(ShellTransport.Shizuku.accepts(HelperSource.Shizuku))
+    }
+
+    @Test
     fun launchNonceIsSingleUseAndRotates() {
         val g = nonces()
         val launch = g.issueLaunch()

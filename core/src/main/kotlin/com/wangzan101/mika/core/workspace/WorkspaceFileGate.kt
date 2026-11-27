@@ -63,6 +63,17 @@ class WorkspaceFileGate(private val sys: FdSys) {
         if (e.code == FILE_NOT_FOUND) emptyList() else throw e
     }
 
+    /** Read directory entries with the parent held open, without following links. */
+    fun entries(root: File, rel: String): List<Pair<String, FdStat.Kind>> = try {
+        anchored(root, segments(rel), create = false) { _, dir ->
+            sys.list(dir).mapNotNull { name ->
+                sys.lstat(dir, name)?.kind?.let { name to it }
+            }
+        }
+    } catch (e: SandboxError) {
+        if (e.code == FILE_NOT_FOUND) emptyList() else throw e
+    }
+
     /**
      * 整个换掉 [rel]:在同一目录里写好一份新的再改名盖上。原来那一项是链接、FIFO 或硬链接都只是被换掉,不会写进它指向的东西。
      */

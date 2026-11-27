@@ -79,6 +79,7 @@
 
     <!-- list_apps 列出可启动的 App;解析系统权限框所在的包,用于判断「被切走」 -->
     <queries>
+        <package android:name="io.twoyi" />
         <intent><action android:name="android.telecom.InCallService" /></intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -251,6 +252,24 @@
             <meta-data
                 android:name="android.service.notification.disabled_filter_types"
                 android:value="ongoing" />
+        </service>
+
+        <service
+            android:name=".cap.phone.guest.GuestHostService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a user-paired local Android guest reachable while switching into it" />
+        </service>
+
+        <service
+            android:name=".cap.phone.guest.GuestExecutionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled execution bridge inside an isolated Android guest" />
         </service>
 
         <service

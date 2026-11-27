@@ -14,6 +14,7 @@ val gitHash: String = runCatching {
 android {
     namespace = "com.wangzan101.mika"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.wangzan101.mika"
@@ -26,6 +27,9 @@ android {
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
         buildConfigField("boolean", "BETA", "true")
         buildConfigField("boolean", "ADB_LOGS", "false")
+        val harnessKey = providers.gradleProperty("harnessRuntimePublicKey").orNull.orEmpty()
+        require(harnessKey.matches(Regex("[A-Za-z0-9+/=]*"))) { "Expected a base64 DER runtime public key" }
+        buildConfigField("String", "HARNESS_RUNTIME_PUBLIC_KEY", "\"$harnessKey\"")
     }
 
     // 沙箱程序只有 arm64 版本(jniLibs/arm64-v8a);APK 不限 ABI,别的设备照常安装、显示「此设备不支持沙箱」。

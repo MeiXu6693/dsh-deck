@@ -3,6 +3,8 @@ package com.wangzan101.mika.settings.ui
 import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import com.wangzan101.mika.settings.PhoneTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -32,7 +34,6 @@ import com.wangzan101.mika.ui.components.DetailNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
-import com.wangzan101.mika.ui.components.SegmentedControl
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
@@ -56,11 +57,23 @@ fun PhoneOpsScreen(
     onGrantShizuku: () -> Unit = {},
     onOpenShizukuGuide: () -> Unit = {},
     onRefreshShizuku: () -> Unit = {},
+    onGuestExecution: () -> Unit = {},
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshShizuku() }
     val check = Prerequisites.check(status, hasMainModel = true)
     var confirmUnpair by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var target by remember { mutableStateOf(PhoneTarget.current(context)) }
     PageScaffold(stringResource(R.string.settings_phone_ops), onBack) {
+        PhoneTargetPicker(target) {
+            target = it
+            PhoneTarget.select(context, it)
+        }
+        if (target != PhoneTarget.Android) {
+            GuestPhoneSettings(target)
+            return@PageScaffold
+        }
+        if (status.sdkInt >= Prerequisites.MIN_SDK) AndroidTransportPicker(status.shellTransport, onSelectTransport)
         GroupLabel(stringResource(R.string.settings_status))
         GroupCard {
             val (a11yText, a11yTone) = StatusCopy.accessibilityValue(status.accessibility)
@@ -125,24 +138,6 @@ fun PhoneOpsScreen(
             }
         }
         if (status.sdkInt >= Prerequisites.MIN_SDK) {
-            GroupLabel(stringResource(R.string.phone_transport_title))
-            GroupCard {
-                // 固定三选一,和其它页面一样用分段控件
-                val options = listOf(
-                    ShellTransport.Auto to stringResource(R.string.phone_transport_auto),
-                    ShellTransport.WirelessDebugging to stringResource(R.string.phone_transport_wireless),
-                    ShellTransport.Shizuku to stringResource(R.string.phone_transport_shizuku),
-                )
-                SegmentedControl(
-                    options.map { it.second },
-                    options.indexOfFirst { it.first == status.shellTransport },
-                    { onSelectTransport(options[it].first) },
-                    Modifier.padding(12.dp),
-                    tags = options.map { "phone-transport-${it.first.name}" },
-                )
-            }
-            FooterNote(stringResource(R.string.phone_transport_sub))
-
             val shizuku = status.shizuku
             GroupLabel(stringResource(R.string.phone_shizuku_group))
             GroupCard {
@@ -186,6 +181,11 @@ fun PhoneOpsScreen(
                 PhoneSetupCopy.usageNote(status.helperRestart),
                 Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
+        }
+        GroupCard {
+            ListRow(MikaIcons.Link, stringResource(R.string.guest_mode_title), first = true, onClick = onGuestExecution) {
+                RowChevron()
+            }
         }
     }
     if (confirmUnpair) {

@@ -20,6 +20,9 @@ import com.wangzan101.mika.cap.phone.a11y.LazyPhoneScreen
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.cap.phone.a11y.PhoneUnavailable
 import com.wangzan101.mika.cap.phone.a11y.launchableApps
+import com.wangzan101.mika.cap.phone.guest.GuestConnections
+import com.wangzan101.mika.cap.phone.guest.GuestScreenPort
+import com.wangzan101.mika.settings.PhoneTarget
 import com.wangzan101.mika.task.ConfirmationNotifier
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.core.agent.GateReason
@@ -69,12 +72,14 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
     // 助手是否连着;没接上手机之前当作连着(网页、沙箱的步骤不看它)
     val shellUp = MutableStateFlow(true)
     val states = DeviceStateWatcher(service) { id -> phone?.shell?.topTaskId(id) ?: -1 }.also { watcher = it }
+    if (a.phoneTarget != PhoneTarget.Android)
+        return assembleGuestPhone(a, appAccess, metrics, pace, states)
 
     val phoneScreen = LazyPhoneScreen(metrics.widthPixels, metrics.heightPixels,
         listApps = { withContext(Dispatchers.IO) { launchableApps(service.packageManager, service.packageName) } },
         // 另一份用户里的 App 要问内置助手:助手已经连着才问,不为它去接
         appCopies = {
-            phoneServices.hub.shell.value?.let { s ->
+            phoneServices.hub.shell.value?.takeIf { phoneServices.hub.matchesTransport(it, a.transport) }?.let { s ->
                 withContext(Dispatchers.IO) { runCatching { AppCopyReader.read(s, launchableApps(service.packageManager, service.packageName)) }.getOrNull() }
             }.orEmpty()
         },
@@ -95,6 +100,43 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
     return RunPhone(appAccess, metrics, pace, shellUp, states, phoneScreen, accessedPhone, privatePhone)
 }
 
+private suspend fun TaskRun.assembleGuestPhone(
+    a: RunAssembly,
+    appAccess: com.wangzan101.mika.settings.AppAccessStore,
+    metrics: DisplayMetrics,
+    pace: AppPacePlan,
+    states: DeviceStateWatcher,
+): RunPhone {
+    val target = a.phoneTarget
+    val slot = GuestConnections.get(service).slot(target)
+    withContext(Dispatchers.IO) { runCatching { slot.resume() } }
+    val backend = a.resources.acquire(Dispatchers.IO, GuestScreenPort::close) {
+        GuestScreenPort(slot, java.util.UUID.randomUUID().toString(), { PhoneTarget.current(service) == target },
+            metrics.widthPixels, metrics.heightPixels)
+    }
+    val accessed = com.wangzan101.mika.core.screen.uistate.AppAccessScreenPort(
+        backend, appAccess, packages = backend::packages, protectedUi = { appAccess.sensitiveUi }, ownPackage = service.packageName,
+    )
+    val privatePhone = com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen(accessed)
+    a.accessGuard = accessed
+    a.smsPrivacy = privatePhone
+    val available = MutableStateFlow(slot.peer.value != null)
+    a.side.launch {
+        while (true) {
+            val connected = backend.connected()
+            available.value = connected
+            val frame = if (connected && backend.acquired && !runState._webOpen.value && a.previewAllowed())
+                backend.preview()?.takeIf { a.previewAllowed() }
+            else null
+            runState._phoneFrames.value = frame
+            if (!runState._webOpen.value) runState._frames.value = frame
+            runState._appShown.value = backend.acquired
+            delay(if (connected) 950 else 500)
+        }
+    }
+    return RunPhone(appAccess, metrics, pace, available, states, backend, accessed, privatePhone, backend)
+}
+
 /** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
 internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan101.mika.settings.AppAccessStore, metrics: DisplayMetrics, pace: AppPacePlan, shellUp: MutableStateFlow<Boolean>, states: DeviceStateWatcher): AndroidScreen {
     var connection by a::connection
@@ -106,19 +148,23 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
     val side = a.side
     // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
     if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
-    val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
-    val shell = withTimeoutOrNull(SHELL_WAIT_MS) { conn.shell.filterNotNull().first() }
-        ?: run {
-            phoneServices.setupPrompt.request(conversationId, runState.runId.value)
-            // 只用 USB 命令起过的助手停了:照实说要再运行命令,不让人去找无线调试
-            throw PhoneUnavailable(
-                when (phoneServices.shellControl.restart) {
-                    HelperRestart.UsbCommand -> NO_PHONE_HELPER_USB
-                    HelperRestart.Shizuku -> NO_PHONE_HELPER_SHIZUKU
-                    HelperRestart.Wireless, HelperRestart.None -> NO_PHONE_HELPER
-                },
-            )
+    fun unavailable(): Nothing {
+        phoneServices.setupPrompt.request(conversationId, runState.runId.value)
+        val hint = if (a.externalAgent != null || provenance.origin == RunOrigin.Mcp ||
+            phoneServices.shellControl.transport != a.transport
+        ) tr(R.string.phone_selected_transport_unavailable) else when (phoneServices.shellControl.restart) {
+            HelperRestart.UsbCommand -> NO_PHONE_HELPER_USB
+            HelperRestart.Shizuku -> NO_PHONE_HELPER_SHIZUKU
+            HelperRestart.Wireless, HelperRestart.None -> NO_PHONE_HELPER
         }
+        throw PhoneUnavailable(hint)
+    }
+    if (phoneServices.shellControl.transport != a.transport) unavailable()
+    val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
+    val shell = withTimeoutOrNull(SHELL_WAIT_MS) {
+        conn.shell.filterNotNull().first { phoneServices.hub.matchesTransport(it, a.transport) }
+    } ?: unavailable()
+    if (phoneServices.shellControl.transport != a.transport) unavailable()
     // 服务卡在「开着却没运行」、正在自动重启时多等一会儿,修好了接着做,放弃了照常报错
     val a11y = AccessibilityRepair.awaitService(ScreenAccessibility.instance, phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS)
         ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
@@ -130,7 +176,17 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
         if (running != null) running.cancel() else job?.cancel()
     }.also { shell.asBinder().linkToDeath(it, 0) }
     shellBinder = shell.asBinder()
-    side.launch { conn.shell.map { it != null }.collect { shellUp.value = it } }
+    side.launch {
+        combine(conn.shell, phoneServices.shellManager.transport) { current, transport ->
+            current === shell && transport == a.transport && phoneServices.hub.matchesTransport(shell, a.transport)
+        }.collect { sameConnection ->
+            shellUp.value = sameConnection
+            if (!sameConnection) {
+                val running = loop
+                if (running != null) running.cancel() else job?.cancel()
+            }
+        }
+    }
     val agentDisplay = LazyAgentDisplay(metrics.widthPixels, metrics.heightPixels, sizeOf = { it.width to it.height }) {
         suspend fun create() = resources.acquire(Dispatchers.IO, AgentDisplay::release) { AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java)) }
         try {
@@ -240,6 +296,10 @@ internal suspend fun TaskRun.moveBackTarget(ph: RunPhone, fromMainOnly: Boolean 
 internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
     val shellUp = ph.shellUp
     val states = ph.states
+    if (ph.guest != null) {
+        return TaskGate(MutableStateFlow(false), shellUp, moveBack = { ph.guest.snapshot().captureError == null })
+            .also { gate = it }
+    }
     val app = service.application as MikaApp
     // 微信只使用当前绑定会话的独立授权；仍保留 Channel 来源及原有确认/接管规则。
     // 界面任务跟着本机开关走(判定每次重查);定时任务远程/本机两个开关任一即可。

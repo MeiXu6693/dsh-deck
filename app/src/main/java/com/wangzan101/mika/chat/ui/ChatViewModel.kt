@@ -190,7 +190,15 @@ class ChatViewModel(
     internal val desking: ChatDesk? = desk?.let { ChatDesk(this, session, it) }
 
     /** 接这条会话的前台;没接前台、或这是前台派出的子任务的对话时为 null(照旧直接对任务说,见 [ChatDesk.handles])。 */
-    internal fun deskFor(conversationId: String?): ChatDesk? = desking?.takeIf { it.handles(conversationId) }
+    internal var standaloneHarness: (String?) -> Boolean = { false }
+    internal fun harnessSelected(conversationId: String?): Boolean {
+        val projectId = conversationId?.let(session::projectFor)
+            ?: _ui.value.projectId.takeIf { _ui.value.conversationId == conversationId }
+        return standaloneHarness(conversationId) || projectStore?.get(projectId)?.harness == true
+    }
+    internal fun deskFor(conversationId: String?): ChatDesk? =
+        desking?.takeIf { !harnessSelected(conversationId) && it.handles(conversationId) }
+
     private var autoReadKey by session::autoReadKey
     private val _ui = session._ui
     private val _jump = session._jump
@@ -345,7 +353,7 @@ class ChatViewModel(
     suspend fun deskTaskTitles(ids: List<String>): Map<String, String> =
         kotlinx.coroutines.withContext(io) { ids.mapNotNull { id -> store.title(id)?.let { id to it } }.toMap() }
     fun consumeJump(jump: ChatJump) = chats.consumeJump(jump)
-    fun createProject(name: String): Result<Project>? = chats.createProject(name)
+    fun createProject(name: String, harness: Boolean = false): Result<Project>? = chats.createProject(name, harness)
     fun renameProject(projectId: String, name: String): Result<Project>? = chats.renameProject(projectId, name)
     fun projectDeleteImpact(projectId: String): ProjectDeleteImpact = chats.projectDeleteImpact(projectId)
     fun deleteProject(projectId: String) = chats.deleteProject(projectId)

@@ -25,6 +25,7 @@ data class Project(
     val name: String,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    val harness: Boolean = false,
 )
 
 @Serializable
@@ -50,7 +51,7 @@ class ProjectStore(
     fun get(id: String?): Project? = id?.takeIf(Companion::isValidId)?.let { key -> _projects.value.firstOrNull { it.id == key } }
 
     @Synchronized
-    fun create(name: String): Result<Project> = runCatching {
+    fun create(name: String, harness: Boolean = false): Result<Project> = runCatching {
         val trimmed = normalizeName(name)
         val now = clock()
         val project = Project(
@@ -58,6 +59,7 @@ class ProjectStore(
             name = trimmed,
             createdAt = now,
             updatedAt = now,
+            harness = harness,
         )
         validate(project)
         save(_projects.value + project)

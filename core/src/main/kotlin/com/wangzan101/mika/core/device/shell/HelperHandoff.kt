@@ -173,6 +173,7 @@ object HelperHandoff {
         StaleApk,
         NoBinder,
         BadNonce,
+        WrongTransport,
         /** Binder 所在的进程不是来交接的那个。 */
         BinderElsewhere,
     }
@@ -214,6 +215,8 @@ class HandoffDiagnostics {
 data class NonceSlots(
     val resume: String? = null, val launch: String? = null, val launchAt: Long = 0,
     val usb: String? = null, val usbAt: Long = 0,
+    val launchSource: HelperSource = HelperSource.Legacy,
+    val resumeSource: HelperSource = HelperSource.Legacy,
 )
 
 interface NonceStore {
@@ -233,7 +236,9 @@ class HandoffNonces(
     private val random: () -> String = ::randomNonce,
 ) {
     @Synchronized
-    fun issueLaunch(): String = random().also { store.save(store.load().copy(launch = it, launchAt = clock())) }
+    fun issueLaunch(source: HelperSource = HelperSource.Legacy): String = random().also {
+        store.save(store.load().copy(launch = it, launchAt = clock(), launchSource = source))
+    }
 
     /**
      * 写进「用电脑启动」脚本的口令。手上那枚还新(剩下的时效超过一半)就接着用,免得电脑正在跑脚本时被换掉;
@@ -247,23 +252,30 @@ class HandoffNonces(
         return random().also { store.save(s.copy(usb = it, usbAt = wallClock())) }
     }
 
+    fun matches(nonce: String?): Boolean = sourceOf(nonce) != null
+
     @Synchronized
-    fun matches(nonce: String?): Boolean {
-        if (nonce == null) return false
+    fun sourceOf(nonce: String?): HelperSource? {
+        if (nonce == null) return null
         val s = store.load()
         val age = clock() - s.launchAt
         // 启动口令只在交接等待期内有效;没用上的过期作废
         val launch = s.launch?.takeIf { age in 0..LAUNCH_TTL_MS }
         // 脚本里的口令等的是用户插线跑命令,给得长一些;过期或时钟倒退都不认
         val usb = s.usb?.takeIf { wallClock() - s.usbAt in 0..USB_TTL_MS }
-        return same(nonce, s.resume) or same(nonce, launch) or same(nonce, usb)
+        return when {
+            same(nonce, s.resume) -> s.resumeSource
+            same(nonce, launch) -> s.launchSource
+            same(nonce, usb) -> HelperSource.Legacy
+            else -> null
+        }
     }
 
     /** 口令对就用掉它并返回换发的新口令,不对返回 null。 */
     @Synchronized
     fun accept(nonce: String?): String? {
-        if (!matches(nonce)) return null
-        return random().also { store.save(NonceSlots(resume = it)) }
+        val source = sourceOf(nonce) ?: return null
+        return random().also { store.save(NonceSlots(resume = it, resumeSource = source)) }
     }
 
     private val _resets = MutableStateFlow(0)

@@ -44,7 +44,7 @@ import com.wangzan101.mika.ui.theme.MikaRadius
 
 /** 上手第一步:说清 Mika 是什么、能做哪几类事,开始前要做的两件事和大概时间。 */
 @Composable
-fun WelcomeScreen(onStart: () -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit, onGuestExecution: (() -> Unit)? = null) {
     val c = MikaTheme.colors
     PageBackground {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -72,6 +72,9 @@ fun WelcomeScreen(onStart: () -> Unit) {
                     style = MikaType.Hint, color = c.ink3, textAlign = TextAlign.Center,
                 )
                 MikaButton(WelcomeCopy.START, onStart, Modifier.fillMaxWidth().testTag("welcome-start"))
+                if (onGuestExecution != null) androidx.compose.material3.TextButton(
+                    onClick = onGuestExecution, modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text(androidx.compose.ui.res.stringResource(R.string.guest_mode_title)) }
             }
         }
     }

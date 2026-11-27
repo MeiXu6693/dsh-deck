@@ -114,6 +114,46 @@ private val StepSetSaver = Saver<Set<SetupStep>, String>(
 fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit, onboarding: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val phone = remember { PhoneServices.of(context) }
+    var target by rememberSaveable { mutableStateOf(com.wangzan101.mika.settings.PhoneTarget.current(context)) }
+    val selectTarget: (com.wangzan101.mika.settings.PhoneTarget) -> Unit = {
+        target = it
+        com.wangzan101.mika.settings.PhoneTarget.select(context, it)
+    }
+    if (target != com.wangzan101.mika.settings.PhoneTarget.Android) {
+        BackHandler(onBack = onClose)
+        com.wangzan101.mika.ui.components.PageScaffold(PhoneSetupCopy.BAR_TITLE, onClose) {
+            PhoneTargetPicker(target, selectTarget)
+            GuestPhoneSettings(target)
+            MikaButton(PhoneSetupCopy.LATER, onClose, Modifier.fillMaxWidth())
+        }
+        return
+    }
+    if (status.shellTransport == com.wangzan101.mika.core.device.shell.ShellTransport.Shizuku) {
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { phone.shellManager.shizuku.refresh() }
+        BackHandler(onBack = onClose)
+        com.wangzan101.mika.ui.components.PageScaffold(PhoneSetupCopy.BAR_TITLE, onClose) {
+            PhoneTargetPicker(target, selectTarget)
+            AndroidTransportPicker(status.shellTransport, phone.shellControl::selectTransport)
+            val shizuku = status.shizuku
+            if (!shizuku.ready) {
+                MikaButton(
+                    stringResource(if (!shizuku.running) R.string.phone_shizuku_open_app else R.string.phone_shizuku_grant),
+                    { phone.shellManager.shizuku.openGrantPermissionOrApp(context) },
+                    Modifier.fillMaxWidth(),
+                )
+            }
+            if (status.accessibility != com.wangzan101.mika.settings.AccessibilityState.On) {
+                MikaButton(
+                    stringResource(R.string.settings_a11y), { onFix(Fix.OpenAccessibility) }, Modifier.fillMaxWidth(),
+                )
+            }
+            MikaButton(
+                if (shizuku.ready) PhoneSetupCopy.SUCCESS_DONE else PhoneSetupCopy.LATER,
+                onClose, Modifier.fillMaxWidth(),
+            )
+        }
+        return
+    }
     val pairing = phone.pairing
     val discovery by phone.shellControl.pairingDiscovery.collectAsState()
     val scanning by phone.shellManager.scanningPorts.collectAsState()
@@ -235,6 +275,10 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
         usbCommand = usbCommand,
         onAskUsb = { usbAsked = true },
         onCopyUsbCommand = copyUsbCommand,
+        targetControls = {
+            PhoneTargetPicker(target, selectTarget)
+            AndroidTransportPicker(status.shellTransport, phone.shellControl::selectTransport)
+        },
     )
     // 卡在哪一步都能把诊断信息发给作者:用的是引导页此刻的输入,用户确认过的步骤也在里面
     if (diagnosticsOpen) {
@@ -276,6 +320,7 @@ fun PhoneSetupContent(
     usbCommand: String? = null,
     onAskUsb: () -> Unit = {},
     onCopyUsbCommand: () -> Unit = {},
+    targetControls: @Composable () -> Unit = {},
 ) {
     val canRevisit = view.phase == SetupPhase.Guide || view.phase == SetupPhase.Failed
     fun revisitable(step: SetupStep) = canRevisit && step != view.current && step in PhoneSetupFlow.REVISITABLE &&
@@ -285,6 +330,7 @@ fun PhoneSetupContent(
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
             TopBar(PhoneSetupCopy.BAR_TITLE, MikaIcons.Back, onClose, stringResource(R.string.back))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                targetControls()
                 if (view.phase == SetupPhase.Unavailable) {
                     // 这个环境没有能起助手的路:只说明,不列走不通的步骤
                     GroupCard {

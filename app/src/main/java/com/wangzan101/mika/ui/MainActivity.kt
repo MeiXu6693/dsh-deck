@@ -496,6 +496,8 @@ private fun MikaRoot(
     val nav = rememberNavStack(if (personalStart && requestedConversation == null) Route.Personal else Route.Chat)
     var filesFromDrawer by rememberSaveable { mutableStateOf(false) }
     var filesConversation by rememberSaveable { mutableStateOf<String?>(null) }
+    var drawerWorkspace by rememberSaveable { mutableStateOf<String?>(null) }
+    var harnessFilesWorkspace by rememberSaveable { mutableStateOf<String?>(null) }
     // 从设置页「重新配对」进来时先回到配对一步
     var setupRepair by rememberSaveable { mutableStateOf(false) }
     // 首次上手正在走哪一步;为空时不在上手流程里。配置模型页从哪儿来就回哪儿去
@@ -702,7 +704,11 @@ private fun MikaRoot(
             phoneSetup.markGuideSeen()
             if (onboarding == OnboardingStep.Phone) goOnboarding(null) else nav.back()
         }
-        Route.Welcome -> WelcomeScreen { goOnboarding(OnboardingStep.Model) }
+        Route.Welcome -> WelcomeScreen(
+            onStart = { goOnboarding(OnboardingStep.Model) },
+            onGuestExecution = { nav.push(Route.GuestExecution) },
+        )
+        Route.GuestExecution -> com.wangzan101.mika.settings.ui.GuestExecutionScreen(onBack = back)
         Route.ModelSetup -> {
             val inOnboarding = onboarding == OnboardingStep.Model
             ModelSetupScreen(
@@ -795,7 +801,7 @@ private fun MikaRoot(
                     }
                 }
         }
-        Route.Settings -> {
+        Route.Settings, Route.HarnessSettings -> {
             val autonomous by app.approvals.autonomous.collectAsState()
             // 设置用简约列表:浅灰页面、纯白分组、图标不垫底块
             com.wangzan101.mika.ui.components.PlainListTheme { SettingsScreen(store, status, release, onFix, onBack = back, onOpenMemory = { nav.push(Route.Memory) },
@@ -809,7 +815,17 @@ private fun MikaRoot(
                 updateVersion = updateState.update?.version, onOpenAbout = { nav.push(Route.About) },
                 onOpenVoiceCatalog = { nav.push(Route.VoiceServices) },
                 mcpServers = app.mcpServers,
-                openPhoneOps = openPhoneOps, onPhoneOpsOpened = { openPhoneOps = false }) }
+                openPhoneOps = openPhoneOps, onPhoneOpsOpened = { openPhoneOps = false },
+                harnessEntry = route == Route.HarnessSettings,
+                onGuestExecution = { nav.push(Route.GuestExecution) }) }
+        }
+        Route.HarnessFiles -> {
+            val projects by app.projects.projects.collectAsState()
+            val project = projects.firstOrNull { it.id == harnessFilesWorkspace && it.harness }
+            if (project == null) LaunchedEffect(Unit) { back() }
+            else com.wangzan101.mika.ui.components.PlainListTheme {
+                com.wangzan101.mika.harness.HarnessWorkspaceFiles(project, onBack = back)
+            }
         }
         // 设置里点进去的独立页面同样用简约列表样式
         Route.Models -> com.wangzan101.mika.ui.components.PlainListTheme { ModelsScreen(store, onBack = back, onOpenSpeech = { nav.push(Route.SpeechModel) }, onOpenVoice = { nav.push(Route.VoiceModel) }, onOpenImage = { nav.push(Route.ImageModel) }, onOpenUsage = { nav.push(Route.Usage) }, onOpenVoiceCatalog = { nav.push(Route.VoiceServices) }, onOpenCallMode = { nav.push(Route.CallMode) }) }
@@ -966,6 +982,13 @@ private fun MikaRoot(
                 conversationTitle = { ConversationStore.shared(context).title(it) },
                 search = ConversationStore.shared(context).search,
                 onSettings = { openFromSidebar(Route.Settings) },
+                drawerWorkspace = drawerWorkspace,
+                onSelectWorkspace = { drawerWorkspace = it },
+                onHarnessSettings = { openFromSidebar(Route.HarnessSettings) },
+                onWorkspaceFiles = { id ->
+                    harnessFilesWorkspace = id
+                    openFromSidebar(Route.HarnessFiles)
+                },
                 onScreens = { openFromSidebar(Route.Screens) },
                 onAbout = { openFromSidebar(Route.About) },
                 updateAvailable = AboutCopy.drawerDot(updateState),

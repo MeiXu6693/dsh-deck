@@ -33,6 +33,7 @@ import com.wangzan101.mika.core.device.shell.RecoveryConsent
 import com.wangzan101.mika.core.device.shell.WirelessDebuggingAutoOn
 import com.wangzan101.mika.core.device.shell.ShellCommandRunner
 import com.wangzan101.mika.core.device.shell.ShellTransport
+import com.wangzan101.mika.core.device.shell.HelperSource
 import com.wangzan101.mika.core.device.shell.ShizukuPlatformState
 import com.wangzan101.mika.core.device.shell.SuAnswer
 import com.wangzan101.mika.core.device.shell.SuProbe
@@ -82,6 +83,8 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
         ShellTransport.parse(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TRANSPORT, null)),
     )
     val transport: StateFlow<ShellTransport> = _transport.asStateFlow()
+
+    init { hub.selectedTransport = { transport.value } }
 
     private val platform: AndroidPlatform by lazy {
         AndroidPlatform(
@@ -316,7 +319,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
             connection.use {
                 val stream = it.exec(command)
                 launchStage("exec_opened")
-                stream.write(HelperHandoff.stdinLine(hub.issueLaunchNonce()))
+                stream.write(HelperHandoff.stdinLine(hub.issueLaunchNonce(HelperSource.WirelessDebugging)))
                 launchStage("launch_nonce_written")
                 val handedOff = withTimeoutOrNull(HANDOFF_WAIT_MS) { hub.shell.first { s -> s != null && s !== before } }
                 launchStage(if (handedOff != null) "handoff_received" else "handoff_timeout")

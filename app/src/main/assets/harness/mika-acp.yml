@@ -1,0 +1,29 @@
+# Keep tool and permission routing in the official ACP profile.
+- id: system-prompt
+  config:
+    personaPrefix: You are a personal assistant in Mika. Use the Android tools for phone tasks.
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: llm-pi-ai
+  config:
+    providers:
+      opencode-go:
+        apiKeyEnv: OPENCODE_API_KEY
+        api: openai-completions
+        baseURL: https://opencode.ai/inference/go/openai/v1
+        models:
+          - id: deepseek-v4-pro
+- id: acp
+  config:
+    provider: !!js "process.env.OPENCODE_API_KEY ? 'opencode-go' : 'deepseek-official'"
+    model: !!js "process.env.OPENCODE_API_KEY ? 'deepseek-v4-pro' : 'deepseek-v4-flash'"

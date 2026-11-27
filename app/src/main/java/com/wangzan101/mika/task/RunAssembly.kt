@@ -4,6 +4,9 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import com.wangzan101.mika.browser.PageLoans
 import com.wangzan101.mika.cap.phone.a11y.LazyPhoneScreen
+import com.wangzan101.mika.cap.phone.guest.GuestScreenPort
+import com.wangzan101.mika.core.screen.uistate.ScreenPort
+import com.wangzan101.mika.settings.PhoneTarget
 import com.wangzan101.mika.cap.web.WebStack
 import com.wangzan101.mika.cap.web.WebTab
 import com.wangzan101.mika.core.device.access.AppAccessDenied
@@ -40,6 +43,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 internal class RunAssembly(
     val traces: DetailedTraces,
+    val phoneTarget: PhoneTarget,
+    val transport: com.wangzan101.mika.core.device.shell.ShellTransport,
     // 整个运行共用一份已报告 Token 预算；子任务沿用协程上下文里的这份，不另开额度。
     val tokenBudget: Long?,
     showCost: Boolean,
@@ -50,6 +55,7 @@ internal class RunAssembly(
 ) {
     // 虚拟屏、网页显示等:建好当场归它,收尾时一起放掉
     val resources = ResourceScope()
+    var externalAgent: com.wangzan101.mika.core.agent.ExternalAgent? = null
     val traceTicket = traces.ticket()
     // 这次运行里经计量的模型请求(含旁路调用),收尾时记进运行记录
     val tally = RunUsageTally(tokenBudget, if (showCost) DeepSeekRunCost() else null)
@@ -106,10 +112,13 @@ internal class RunPhone(
     val pace: AppPacePlan,
     val shellUp: MutableStateFlow<Boolean>,
     val states: DeviceStateWatcher,
-    val phoneScreen: LazyPhoneScreen,
+    val phoneScreen: ScreenPort,
     val accessedPhone: com.wangzan101.mika.core.screen.uistate.AppAccessScreenPort,
     val privatePhone: com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen,
-)
+    val guest: GuestScreenPort? = null,
+) {
+    val acquired: Boolean get() = guest?.acquired ?: (phoneScreen as? LazyPhoneScreen)?.acquired == true
+}
 
 internal class RunRecord(val sink: RunSink, val trace: RunTrace?)
 

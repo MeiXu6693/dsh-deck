@@ -93,7 +93,7 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
         }
         // 只有引用、没写话时不发
         if (words.isEmpty()) return Routed.NotSent
-        if (!check.canStartTask) {
+        if (!check.canStartTask && !(vm.harnessSelected(ui.conversationId) && check.blockers.all { it == com.wangzan101.mika.settings.Problem.NoModel })) {
             _ui.update { it.copy(blocked = check.blockers) }
             return Routed.NotSent
         }

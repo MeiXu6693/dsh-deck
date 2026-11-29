@@ -139,7 +139,9 @@ internal class ChatSession(private val vm: ChatViewModel) {
         runCatching { sharedDraftUri(attachment) }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     fun sharedAttachments(draft: SharedDraft): List<PendingAttachment> = draft.attachments.mapNotNull { attachment ->
-        attachmentUri(attachment)?.let { PendingAttachment(it, attachment.name, attachment.size, attachment.photo) }
+        attachmentUri(attachment)?.let {
+            PendingAttachment(it, attachment.name, attachment.size, attachment.photo, retainedShare = attachment.retainedUri)
+        }
     }
 
     /** 停止的那一轮:交代还在写时标上「正在整理」;写好了、写不成就去掉。 */

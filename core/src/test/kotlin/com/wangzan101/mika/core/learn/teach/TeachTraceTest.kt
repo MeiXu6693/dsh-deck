@@ -53,6 +53,23 @@ class TeachTraceTest {
         assertFalse(TeachPhase.Reviewing.blocksTasks())
     }
 
+    @Test fun harnessKeepsOrderedRawActionsWhenScrollsAreFolded() {
+        val original = session().copy(harnessTarget = "p:teaching")
+        val events = listOf(
+            obs(TeachEventKind.Scroll, at = 1_000),
+            obs(TeachEventKind.Scroll, at = 1_200),
+            obs(TeachEventKind.Click, at = 1_350, description = "筛选"),
+            obs(TeachEventKind.Text, at = 1_500, text = secret, title = secret, password = true),
+        )
+        val recorded = events.fold(original) { state, event -> TeachTrace.reduce(state, event, own) }
+        assertEquals(listOf(TeachKind.Scroll, TeachKind.Click, TeachKind.Type), recorded.steps.map { it.kind })
+        assertEquals(listOf(TeachKind.Scroll, TeachKind.Scroll, TeachKind.Click, TeachKind.Type),
+            recorded.rawSteps.map { it.kind })
+        val restored = TeachTrace.redactStored(TeachCodec.decode(TeachCodec.encode(recorded)))
+        assertEquals(events.map { it.atMs }, restored.rawSteps.map { it.atMs })
+        assertTrue(TeachDraft.rawStepLabel(restored.rawSteps.last()).let { secret !in it && "123456" !in it })
+    }
+
     @Test fun ignoresOwnUiAndOtherDisplays() {
         val s = session()
         assertSame(s, TeachTrace.reduce(s, obs(TeachEventKind.Click, pkg = own, description = "正在学习"), own))

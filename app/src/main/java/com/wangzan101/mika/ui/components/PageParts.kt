@@ -23,8 +23,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,22 +47,70 @@ import com.wangzan101.mika.ui.theme.MikaType
  * 二级页的骨架:页面底 + 顶栏(左上角返回)+ 下面可滚动的内容(左右各 16)。
  * 内容很长、要懒加载的页面不用它,自己在 [TopBar] 下面放 LazyColumn。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubPage(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     right: (@Composable RowScope.() -> Unit)? = null,
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    refreshLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PageBackground {
         Column(Modifier.fillMaxSize()) {
             TopBar(title, MikaIcons.Back, onBack, stringResource(R.string.back), right = right)
-            Column(
-                modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                content = content,
-            )
+            val body: @Composable (Modifier) -> Unit = { extra ->
+                Column(
+                    modifier.fillMaxSize().then(extra).verticalScroll(rememberScrollState()).navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    content = content,
+                )
+            }
+            if (onRefresh == null) {
+                body(Modifier)
+            } else {
+                val state = rememberPullToRefreshState()
+                PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = onRefresh,
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    indicator = {
+                        if (refreshing || state.distanceFraction > 0f) {
+                            Surface(
+                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                                shape = RoundedCornerShape(percent = 50),
+                                color = MikaTheme.colors.surface,
+                                shadowElevation = 2.dp,
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MikaTheme.colors.accent,
+                                    )
+                                    Text(
+                                        refreshLabel ?: "下拉刷新",
+                                        style = MikaType.Caption,
+                                        color = MikaTheme.colors.ink3,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    body(
+                        Modifier.padding(top = if (refreshing) 48.dp else 48.dp * state.distanceFraction),
+                    )
+                }
+            }
         }
     }
 }

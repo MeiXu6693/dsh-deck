@@ -10,6 +10,21 @@
         </intent>
     </queries>
     <application>
+        <activity android:name="com.wangzan101.mika.harness.HarnessScreenProbeActivity"
+            android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mika-harness-probe" android:host="controlled" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name="com.wangzan101.mika.harness.ShareGrantProbeActivity"
+            android:exported="true" />
+        <provider android:name="com.wangzan101.mika.harness.ShareGrantProbeProvider"
+            android:authorities="sharegrant.${applicationId}"
+            android:exported="false" android:grantUriPermissions="true" />
         <activity android:name="com.wangzan101.mika.cap.phone.display.RotationTestActivity"
             android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:theme="@android:style/Theme.Material.NoActionBar" />

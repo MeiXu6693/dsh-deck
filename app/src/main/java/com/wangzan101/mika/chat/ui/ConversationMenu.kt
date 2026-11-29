@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -134,18 +135,23 @@ internal fun ProjectMenu(
             MenuEntry(stringResource(R.string.confirm_delete), MikaIcons.Trash, "project-menu-delete", c.bad, onDelete),
         ),
         onDismiss = onDismiss,
+    ) { LiftedProjectRow(project) }
+}
+
+/** 抬起的那一行:项目分组头那样的一张白卡(文件夹图标 + 名字)。 */
+@Composable
+private fun LiftedProjectRow(project: Project) {
+    val c = MikaTheme.colors
+    Box(
+        Modifier
+            .floatShadow(c, NavShape)
+            .background(c.surface, NavShape)
+            .clip(NavShape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Box(
-            Modifier
-                .floatShadow(c, NavShape)
-                .background(c.surface, NavShape)
-                .clip(NavShape)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                Icon(MikaIcons.Folder, null, Modifier.size(16.dp), tint = c.ink2)
-                Text(project.name, style = MikaType.Body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(MikaIcons.Folder, null, Modifier.size(16.dp), tint = c.ink2)
+            Text(project.name, style = MikaType.Body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

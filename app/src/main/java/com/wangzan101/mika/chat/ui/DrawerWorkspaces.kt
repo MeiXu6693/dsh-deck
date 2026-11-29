@@ -1,7 +1,10 @@
 package com.wangzan101.mika.chat.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -10,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,14 +22,22 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
@@ -66,12 +79,13 @@ internal fun DrawerWorkspaceControl(
                 Icon(MikaIcons.Doc, stringResource(R.string.harness_workspace_files), tint = colors.ink2)
             }
             IconButton(onActions, Modifier.testTag("drawer-workspace-actions")) {
-                Icon(MikaIcons.More, stringResource(R.string.drawer_project_actions), tint = colors.ink2)
+                Icon(MikaIcons.More, stringResource(R.string.drawer_workspace_actions), tint = colors.ink2)
             }
         }
     }
 }
 
+/** 切换工作区的弹窗:顶部一段工作区列表,底部新建。工作区那一行长按可以重命名 / 删除。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DrawerWorkspacePicker(
@@ -81,7 +95,8 @@ internal fun DrawerWorkspacePicker(
     canCreate: Boolean,
     onPick: (String?) -> Unit,
     onCreate: () -> Unit,
-    onSettings: () -> Unit,
+    onRenameWorkspace: (Project) -> Unit = {},
+    onDeleteWorkspace: (Project) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val colors = MikaTheme.colors
@@ -106,6 +121,8 @@ internal fun DrawerWorkspacePicker(
                         androidx.compose.ui.res.pluralStringResource(R.plurals.drawer_workspace_chat_count, count, count)
                     },
                     onClick = { onPick(workspace.id) },
+                    onRename = { onRenameWorkspace(workspace) },
+                    onDelete = { onDeleteWorkspace(workspace) },
                 )
             }
             item("create") {
@@ -114,13 +131,11 @@ internal fun DrawerWorkspacePicker(
                     onClick = onCreate.takeIf { canCreate }, modifier = Modifier.testTag("drawer-new-harness-workspace"),
                 )
             }
-            item("settings") {
-                ListRow(MikaIcons.Gear, stringResource(R.string.drawer_harness_settings), onClick = onSettings)
-            }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WorkspaceChoice(
     icon: ImageVector,
@@ -128,12 +143,51 @@ private fun WorkspaceChoice(
     selected: Boolean,
     subtitle: String? = null,
     onClick: () -> Unit,
+    /** 长按弹出的重命名 / 删除;为 null 的行(全部对话)没有菜单。 */
+    onRename: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     val colors = MikaTheme.colors
-    ListRow(
-        icon, title, subtitle = subtitle, first = true, titleMaxLines = 1,
-        modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-    ) {
-        if (selected) Icon(MikaIcons.Check, null, Modifier.size(18.dp), tint = colors.accent)
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
+    val manageable = onRename != null || onDelete != null
+    Box {
+        ListRow(
+            icon, title, subtitle = subtitle, first = true, titleMaxLines = 1,
+            modifier = if (!manageable) {
+                Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            } else {
+                Modifier
+                    .combinedClickable(
+                        role = Role.RadioButton,
+                        onLongClickLabel = stringResource(R.string.drawer_workspace_actions),
+                        onLongClick = {
+                            // 和系统里长按一样振一下
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menu = true
+                        },
+                        onClick = onClick,
+                    )
+                    .semantics { this.selected = selected }
+            },
+        ) {
+            if (selected) Icon(MikaIcons.Check, null, Modifier.size(18.dp), tint = colors.accent)
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            onRename?.let { rename ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.drawer_workspace_rename)) },
+                    leadingIcon = { Icon(MikaIcons.Edit, null) },
+                    onClick = { menu = false; rename() },
+                )
+            }
+            onDelete?.let { delete ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.drawer_workspace_delete), color = colors.bad) },
+                    leadingIcon = { Icon(MikaIcons.Trash, null, tint = colors.bad) },
+                    onClick = { menu = false; delete() },
+                )
+            }
+        }
     }
 }

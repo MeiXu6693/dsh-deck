@@ -2,6 +2,7 @@ package com.wangzan101.mika.cap.phone
 
 import android.content.Context
 import com.wangzan101.mika.cap.phone.setup.BuiltinShellManager
+import com.wangzan101.mika.cap.phone.setup.DarkScreenProbe
 import com.wangzan101.mika.cap.phone.setup.BuiltinShellRecovery
 import com.wangzan101.mika.cap.phone.setup.PairingCoordinator
 import com.wangzan101.mika.cap.phone.setup.PhoneSetupPrompt
@@ -39,6 +40,9 @@ class PhoneServices(context: Context) {
 
     /** 任务与启动恢复共用的那条 shell 连接。 */
     val sharedShell = SharedShell { BuiltinShellConnection(hub) { shellManager.need() } }
+
+    /** 任务期音量键熄屏:本机有哪些授权、能走哪条通道(Shizuku > root > 无线调试 > USB > 黑浮层)。 */
+    val darkScreenAccess: DarkScreenProbe by lazy { DarkScreenProbe(app, hub, shellManager) }
 
     /** 一次配对的全过程。 */
     val pairing: PairingCoordinator by lazy { PairingCoordinator(app, shellControl) }

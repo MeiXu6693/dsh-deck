@@ -204,6 +204,11 @@
     <string name="phone_shizuku_action_ready_sub">Permission granted; open Shizuku settings</string>
     <string name="phone_shizuku_guide">How to start Shizuku</string>
     <string name="phone_shizuku_guide_sub">Open Shizuku’s setup guide in your browser</string>
+    <string name="phone_shizuku_install_authorize">Install &amp; authorize</string>
+    <string name="phone_shizuku_install_authorize_sub">Let Mika download and install Shizuku, then grant access</string>
+    <string name="phone_shizuku_install_prompt">Download the Shizuku APK, install it, start it, and grant this app access.</string>
+    <string name="phone_shizuku_install_queued">Added to the composer — go back to chat and send.</string>
+    <string name="phone_shizuku_unavailable_note">This device has no Shizuku access yet. The options below are unavailable; Mika can install and authorize it for you.</string>
     <string name="phone_shizuku_footer">Mika never starts Shizuku itself. If your device only offers Wireless debugging to start Shizuku, enable Wireless debugging only while starting Shizuku.</string>
     <string name="phone_transport_title">Shell transport</string>
     <string name="phone_transport_sub">Auto tries Shizuku first when ready, then falls back to Wireless debugging. Choosing Shizuku never uses Wireless debugging.</string>

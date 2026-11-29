@@ -41,6 +41,7 @@ object ProcRunner {
         pty: Boolean = false, ptyCols: Int = 80, ptyRows: Int = 24, ptySizePath: File? = null,
         harnessRuntime: File? = null,
         harnessConfig: File? = null,
+        harnessHome: File? = null,
     ): List<String> = buildList {
         add(dirs.lib("libmikarun.so").path)
         if (timeoutSec > 0) addAll(listOf("--timeout", timeoutSec.toString()))
@@ -63,6 +64,7 @@ object ProcRunner {
         )
         harnessRuntime?.let { addAll(listOf("-b", "${it.path}:/opt/mika-harness")) }
         harnessConfig?.let { addAll(listOf("-b", "${it.path}:/opt/mika-config")) }
+        harnessHome?.let { addAll(listOf("-b", "${it.path}:/opt/mika-dsh-home")) }
         addAll(command)
     }
 

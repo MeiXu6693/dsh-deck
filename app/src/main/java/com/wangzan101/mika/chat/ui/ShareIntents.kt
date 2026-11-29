@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Parcelable
 import android.os.Process
 import com.wangzan101.mika.chat.SharedDraftStore
 
@@ -35,7 +34,20 @@ internal sealed interface ParsedShare<out U> {
 }
 
 internal fun isShareIntent(intent: Intent): Boolean =
-    intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE
+    intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE ||
+        intent.action == Intent.ACTION_VIEW
+
+/**
+ * EXTRA_STREAM 的形态因发送方而异:单个 URI、URI 列表、Parcelable 数组都见过。
+ * 统一成列表;null 表示这个 extra 存在但内容看不懂,由调用方整单拒收。
+ * 纯逻辑,单测里用字符串代替 URI。
+ */
+internal fun <U> normalizeStreamExtra(raw: Any?, asValue: (Any?) -> U?): List<U>? = when (raw) {
+    null -> emptyList()
+    is Array<*> -> raw.mapNotNull(asValue).takeIf { it.size == raw.size }
+    is List<*> -> raw.mapNotNull(asValue).takeIf { it.size == raw.size }
+    else -> asValue(raw)?.let { listOf(it) }
+}
 
 /** 纯逻辑解析分享字段,便于在 JVM 单测里覆盖单文件、多文件与各类异常输入。 */
 internal fun <U> parseShareInput(
@@ -51,8 +63,10 @@ internal fun <U> parseShareInput(
     val normalizedType = type?.substringBefore(';')?.trim()?.lowercase()
     if (text.length > SharedDraftStore.MAX_TEXT_CHARS) return ParsedShare.Rejected
     if (malformedStream) return ParsedShare.Rejected
-    if (!multiple) {
-        if (clipItemCount > 1) return ParsedShare.Rejected
+    // 发送方常把多个文件塞进 ACTION_SEND(EXTRA_STREAM 是列表),或把单个文件塞进 SEND_MULTIPLE。
+    // 按实际内容判定单/多文件,不因为 action 写法不同就整单拒收。
+    val multi = multiple || streamUris.size > 1 || clipUris.size > 1 || clipItemCount > 1
+    if (!multi) {
         val stream = streamUris.singleOrNull()
         val clipUri = clipUris.singleOrNull()
         if (stream != null && clipUri != null && stream != clipUri) return ParsedShare.Rejected
@@ -74,8 +88,15 @@ internal fun <U> parseShareInput(
     return ParsedShare.Files(text, accepted, normalizedType, clipUris.toSet(), overLimit)
 }
 
-/** 读出分享 intent 的内容;不是分享(ACTION_SEND/ACTION_SEND_MULTIPLE)时为 null。 */
+/** 读出分享/打开 intent 的内容;不是分享(ACTION_SEND/SEND_MULTIPLE/ACTION_VIEW)时为 null。 */
 internal fun readShare(intent: Intent): ShareContent? {
+    // “打开方式”把一个文件交给 Mika:和单文件分享同一条路,没有附言和剪贴内容。
+    if (intent.action == Intent.ACTION_VIEW) {
+        val uri = intent.data ?: return ShareContent.Rejected
+        return ShareContent.Files(
+            "", listOf(uri), intent.type?.substringBefore(';')?.trim()?.lowercase(), emptySet(),
+        )
+    }
     val multiple = when (intent.action) {
         Intent.ACTION_SEND -> false
         Intent.ACTION_SEND_MULTIPLE -> true
@@ -105,22 +126,10 @@ internal fun readShare(intent: Intent): ShareContent? {
     var malformedStream = false
     val streamUris: List<Uri> = if (!intent.hasExtra(Intent.EXTRA_STREAM)) {
         emptyList()
-    } else if (!multiple) {
-        val single = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else @Suppress("DEPRECATION") (intent.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri)
-        if (single == null) {
-            malformedStream = true
-            emptyList()
-        } else listOf(single)
     } else {
-        val parsed = if (Build.VERSION.SDK_INT >= 33) {
-            val raw = runCatching { intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull()
-            raw?.takeIf { it.isNotEmpty() && it.none { u -> u == null } }
-        } else {
-            @Suppress("DEPRECATION")
-            val raw = runCatching { intent.getParcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM) }.getOrNull()
-            raw?.takeIf { it.isNotEmpty() && it.all { p -> p is Uri } }?.map { it as Uri }
-        }
+        // 不按 action 猜形态:单个 Uri、Uri 列表、Parcelable 数组都收。
+        val raw = runCatching { intent.extras?.get(Intent.EXTRA_STREAM) }.getOrNull()
+        val parsed = raw?.let { normalizeStreamExtra(it) { value -> value as? Uri } }
         if (parsed == null) {
             malformedStream = true
             emptyList()

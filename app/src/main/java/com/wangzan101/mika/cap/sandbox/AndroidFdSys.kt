@@ -95,7 +95,8 @@ object AndroidFdSys : FdSys {
     // bionic 的 remove():unlink,是目录时 rmdir;都不跟随最后一段的链接
     override fun remove(dir: OpenFd, name: String) = errno { Os.remove(at(dir, name)) }
 
-    override fun rename(dir: OpenFd, from: String, to: String) = errno { Os.rename(at(dir, from), at(dir, to)) }
+    override fun rename(fromDir: OpenFd, from: String, toDir: OpenFd, to: String) =
+        errno { Os.rename(at(fromDir, from), at(toDir, to)) }
 
     override fun symlink(dir: OpenFd, name: String, target: String) = errno { Os.symlink(target, at(dir, name)) }
 
@@ -113,7 +114,7 @@ object AndroidFdSys : FdSys {
             OsConstants.S_ISLNK(st_mode) -> FdStat.Kind.LINK
             else -> FdStat.Kind.OTHER
         }
-        return FdStat(kind, st_nlink, st_size, st_dev, st_ino)
+        return FdStat(kind, st_nlink, st_size, st_dev, st_ino, st_mode)
     }
 
     private inline fun <T> errno(block: () -> T): T = try { block() } catch (e: ErrnoException) { throw map(e) }

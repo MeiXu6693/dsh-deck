@@ -67,12 +67,18 @@ def install_native(root, lock, package):
                     raise ValueError("Unexpected npm archive entry")
 
 
-def stage(root, modules, node_distribution):
-    lock = json.loads((HERE / "package-lock.json").read_text())
+def stage(root, modules, node_distribution, lock_dir=HERE):
+    lock_path = lock_dir / "package-lock.json"
+    lock_data = lock_path.read_bytes()
+    manifest_data = (lock_dir / "package.json").read_bytes()
+    lock = json.loads(lock_data)
     version = lock["packages"]["node_modules/@deepseek-ai/dsh"]["version"]
+    declared = json.loads(manifest_data)["dependencies"]["@deepseek-ai/dsh"]
+    if declared != version:
+        raise ValueError("The dependency manifest must pin the exact locked Harness version")
+    (root / "package-lock.json").write_bytes(lock_data)
     if modules is None:
-        for name in ("package.json", "package-lock.json"):
-            shutil.copy2(HERE / name, root)
+        (root / "package.json").write_bytes(manifest_data)
         subprocess.run(["npm", "ci", "--ignore-scripts", "--omit=optional", "--no-audit", "--no-fund",
                         "--registry", REGISTRY], cwd=root, check=True)
     elif modules != root / "node_modules":
@@ -97,8 +103,7 @@ def stage(root, modules, node_distribution):
         shutil.copy2(node_distribution / "LICENSE", root / "NODE-LICENSE")
     (root / "version").write_text(version + "\n")
     shutil.copy2(HERE.parent.parent / "app/src/main/assets/harness/mika-acp.yml", root)
-    if (root / "package-lock.json").resolve() != (HERE / "package-lock.json").resolve():
-        shutil.copy2(HERE / "package-lock.json", root / "package-lock.json")
+    return version
 
 
 def pack(root, key, output):
@@ -125,12 +130,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--key", type=Path, required=True, help="RSA-3072 signing key kept outside the source tree")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--lock-dir", type=Path, default=HERE, help="Directory containing the exact candidate package.json and npm lock")
+    parser.add_argument("--channel", choices=("latest", "alpha"))
+    parser.add_argument("--build-info", type=Path, help="Record the bundle and lock digests for compatibility verification")
     args = parser.parse_args()
+    if args.build_info and args.build_info.resolve() == args.out.resolve():
+        parser.error("--build-info must use a different path from --out")
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp) / "runtime"
         root.mkdir()
-        stage(root, None, None)
+        version = stage(root, None, None, lock_dir=args.lock_dir)
         pack(root, args.key, args.out)
+        if args.build_info:
+            with zipfile.ZipFile(args.out) as bundle, bundle.open("runtime.zip") as payload:
+                payload_digest = hashlib.file_digest(payload, "sha256").hexdigest()
+            with args.out.open("rb") as artifact, (root / "package-lock.json").open("rb") as lock:
+                data = {
+                    "runtimeVersion": version,
+                    "channel": args.channel,
+                    "nodeVersion": NODE_VERSION,
+                    "bundleSha256": hashlib.file_digest(artifact, "sha256").hexdigest(),
+                    "payloadSha256": payload_digest,
+                    "bundleBytes": args.out.stat().st_size,
+                    "lockSha256": hashlib.file_digest(lock, "sha256").hexdigest(),
+                }
+            args.build_info.write_text(json.dumps(data, indent=2) + "\n")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** 一份示范轨迹，只留合并后的步骤。放弃、拒绝、删除或收下后整个目录删掉。 */
+/** 一份示范轨迹，含归纳步骤和 Harness 审阅用的脱敏原始动作。 */
 class TeachFiles(dir: File) {
     private val root = File(dir, "teach")
     private val file = File(root, "session.json")

@@ -1,5 +1,6 @@
 package com.wangzan101.mika.about
 
+import com.wangzan101.mika.BuildConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -82,7 +83,7 @@ object Releases {
             notes = "",
             date = null,
             pageUrl = "$base/tag/$tag",
-            apkUrl = apk?.url ?: if (assets == null) "$base/download/$tag/Mika-$tag.apk" else null,
+            apkUrl = apk?.url ?: if (assets == null && !BuildConfig.HARNESS_PRODUCT) "$base/download/$tag/Mika-$tag.apk" else null,
             apkSize = apk?.size,
             apkDigest = apk?.digest,
             apkListKnown = assets != null,
@@ -94,7 +95,10 @@ object Releases {
      * 只有别的架构的专用包时不取(装不上),这时打开发布页。
      */
     internal fun pickAsset(assets: List<ReleaseAsset>, deviceAbis: List<String>): ReleaseAsset? {
-        val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+        val apks = assets.filter {
+            it.name.endsWith(".apk", ignoreCase = true) &&
+                (!BuildConfig.HARNESS_PRODUCT || it.name.startsWith("Mika-Harness-", ignoreCase = true))
+        }
         fun named(suffix: String) = apks.firstOrNull { it.name.endsWith("-$suffix.apk", ignoreCase = true) }
         val forDevice = deviceAbis.firstNotNullOfOrNull { abi -> ABI_APK_SUFFIX[abi]?.let(::named) }
         val universal = apks.firstOrNull { a -> ABI_APK_SUFFIX.values.none { a.name.endsWith("-$it.apk", ignoreCase = true) } }

@@ -308,4 +308,9 @@
     <plurals name="settings_workspace_size_limit_gb_n">
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_dark_screen">Matikan layar dengan tombol volume</string>
+    <string name="settings_dark_screen_sub">Saat tugas berjalan, tekan Volume Naik atau Turun untuk mematikan layar; tekan lagi untuk menyalakannya. Batas waktu layar dipulihkan saat tugas selesai dan Anda mendapat notifikasi.</string>
+    <string name="settings_dark_screen_active">Layar mati lewat %1$s</string>
+    <string name="settings_dark_screen_overlay">Mode lapisan: beri Shizuku atau root untuk benar-benar mematikan layar</string>
+    <string name="settings_dark_screen_unavailable">Tidak tersedia: aktifkan aksesibilitas Mika dan izinkan penyaringan tombol</string>
 </resources>

@@ -81,6 +81,13 @@ data class TeachSession(
     val acceptedName: String? = null,
     /** 整理时正文是模型写的（false 是按本机规则整理）；旧会话没有这个字段。 */
     val byModel: Boolean? = null,
+    /** Stable Android workspace key. An empty key selects the global DSH skill library. */
+    val harnessTarget: String? = null,
+    val harnessOrigin: String? = null,
+    val rawSteps: List<TeachStep> = emptyList(),
+    val rawTruncated: Boolean = false,
+    val finishingLabels: List<String> = emptyList(),
+    val acceptedSkill: String? = null,
 ) {
     fun step(id: Int): TeachStep? = steps.find { it.id == id }
 }
@@ -89,6 +96,7 @@ data class TeachSession(
 const val TEACH_MAIN_DISPLAY = 0
 
 private const val MAX_STEPS = 24
+private const val MAX_RAW_STEPS = 120
 private const val CLICK_DEDUP_MS = 400L
 private const val SCROLL_MERGE_MS = 1_000L
 private const val TYPE_MERGE_MS = 2_000L
@@ -116,7 +124,12 @@ object TeachTrace {
             event.copy(className = null, title = null, text = null, description = null, viewId = null)
         } else event
         val built = build(session, safe, pkg) ?: return session
-        val last = session.steps.lastOrNull()
+        val recorded = when {
+            session.harnessTarget == null -> session
+            session.rawSteps.size >= MAX_RAW_STEPS -> session.copy(rawTruncated = true)
+            else -> session.copy(rawSteps = session.rawSteps + built.copy(id = session.rawSteps.size + 1))
+        }
+        val last = recorded.steps.lastOrNull()
         if (last != null && merge(last, built, event.atMs)) {
             val merged = last.copy(
                 atMs = event.atMs,
@@ -127,23 +140,28 @@ object TeachTrace {
                 insufficient = if (last.nodeName == null && last.viewId == null) built.insufficient else last.insufficient,
                 needsClarification = if (last.nodeName == null && last.viewId == null) built.needsClarification else last.needsClarification,
             )
-            return session.copy(steps = session.steps.dropLast(1) + merged, updatedAt = event.atMs)
+            return recorded.copy(steps = recorded.steps.dropLast(1) + merged, updatedAt = event.atMs)
         }
-        if (session.steps.size >= MAX_STEPS) return session.copy(truncated = true, updatedAt = event.atMs)
-        return session.copy(steps = session.steps + built, updatedAt = event.atMs)
+        if (recorded.steps.size >= MAX_STEPS) return recorded.copy(truncated = true, updatedAt = event.atMs)
+        return recorded.copy(steps = recorded.steps + built, updatedAt = event.atMs)
     }
 
     fun remove(session: TeachSession, id: Int): TeachSession =
         session.copy(steps = session.steps.filterNot { it.id == id })
 
     /** 旧版可能把已标记为敏感的事件内容存成节点标签或窗口。 */
-    fun redactStored(session: TeachSession): TeachSession = session.copy(steps = session.steps.map { step ->
-        if (!step.sensitiveOmitted) step else {
-            val insufficient = step.kind != TeachKind.Scroll
-            step.copy(window = null, nodeName = null, viewId = null,
-                insufficient = insufficient, needsClarification = insufficient)
-        }
-    })
+    fun redactStored(session: TeachSession): TeachSession = session.copy(
+        steps = session.steps.map(::stripSensitiveStep),
+        rawSteps = session.rawSteps.map(::stripSensitiveStep),
+        finishingLabels = session.finishingLabels.filter { SensitiveFilter.hit(it) == null },
+    )
+
+    private fun stripSensitiveStep(step: TeachStep): TeachStep {
+        if (!step.sensitiveOmitted) return step
+        val insufficient = step.kind != TeachKind.Scroll
+        return step.copy(window = null, nodeName = null, viewId = null,
+            insufficient = insufficient, needsClarification = insufficient)
+    }
 
     /** 订正或说明里有敏感内容则不改、不落盘。空白表示去掉。 */
     fun annotate(session: TeachSession, id: Int, correction: String?, explanation: String?): TeachEdit {
@@ -334,7 +352,22 @@ object TeachDraft {
         if (session.truncated) appendLine("步骤较多，只保留了前 ${session.steps.size} 步。")
         route.steps.forEachIndexed { i, step -> appendLine("${i + 1}. ${step.text}") }
         if (session.steps.none { it.needsClarification }) appendLine("没有需要用户另作说明的步骤。")
+        val ending = TeachTrace.redactStored(session)
+        if (ending.finishingLabels.isNotEmpty()) {
+            appendLine("示教结束时实际读到的界面标签；用于核对结果：")
+            ending.finishingLabels.forEach { appendLine("- ${plain(it)}") }
+        }
+        if (session.rawSteps.isNotEmpty()) {
+            appendLine("按时间顺序保存的原始动作，用于核对归纳后的步骤：")
+            ending.rawSteps.forEach { step ->
+                appendLine("${step.id}. ${step.kind.name} ${rawStepLabel(step)}")
+            }
+            if (session.rawTruncated) appendLine("原始动作达到记录上限。")
+        }
     }
+
+    fun rawStepLabel(step: TeachStep): String =
+        listOfNotNull(step.packageName, step.window, step.nodeName, step.viewId).joinToString(" · ", transform = ::plain)
 
     fun assemble(session: TeachSession, route: TeachRoute, name: String): String {
         val apps = route.apps.map { it.packageName }.distinct().take(8).joinToString(", ") { "\"$it\"" }
@@ -361,6 +394,7 @@ object TeachDraft {
             appendLine("## 怎样算办成(核实证据)")
             val last = session.steps.lastOrNull()
             if (last != null) appendLine("[观察到] 示范结束时停在 ${last.packageName.orEmpty()} ${last.window.orEmpty()}。")
+            TeachTrace.redactStored(session).finishingLabels.forEach { appendLine("[观察到] ${plain(it)}") }
             appendLine(TeachSkill.NOT_TRIAL_RUN)
             appendLine("## 什么时候停下交给用户")
             appendLine(TeachSkill.STOP_IF_UNMATCHED)
@@ -409,9 +443,12 @@ object TeachDraft {
         runnableScripts: Set<String>,
         nameTaken: (String) -> Boolean,
         nowMs: Long,
+        generate: (suspend (String) -> String?)? = null,
     ): Result? {
         if (route.steps.none { it.kind != null } || !teachGoalAccepted(session.goal)) return null
-        val fromModel = model?.let { ask(it, session, route) }?.let { raw ->
+        val generated = if (generate != null) generate(request(session, route))
+            else model?.let { ask(it, session, route) }
+        val fromModel = generated?.let { raw ->
             val body = PersonalSkills.withoutField(SkillDrafter.stripFence(raw), "updates")
             // 「试跑成功」要查模型原稿:先补上出处提示再查,那句话就被盖过去了,永远查不出来。
             if (!acceptsModel(body)) return@let null

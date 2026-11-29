@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.os.Build
 import android.util.Log
 import android.view.Display
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.wangzan101.mika.calls.onCallerLabelEvent
@@ -36,14 +37,38 @@ open class ScreenAccessibility : AccessibilityService() {
         // 不少 App 把显示结果的文字控件标成「对无障碍不重要」,不读它们就看不到结果;配置文件里已声明,
         // 这里再按运行时补一次,防止系统沿用旧的服务配置
         serviceInfo?.let { info ->
-            if (info.flags and AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS == 0) {
-                info.flags = info.flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            var flags = info.flags
+            if (flags and AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS == 0) {
+                flags = flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            }
+            // 任务期音量键熄屏靠过滤按键;配置文件里已声明 canRequestFilterKeyEvents,这里按运行时再补一次,
+            // 防止系统沿用旧的服务配置
+            if (flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS == 0) {
+                flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            }
+            if (flags != info.flags) {
+                info.flags = flags
                 serviceInfo = info
             }
         }
         _instance.value = this
         // 配对时读码、引导页打勾都看它;连上和断开各记一句,排查「明明开着却当没开」
         Log.i(TAG, "accessibility service connected")
+    }
+
+    /** 本服务此刻是否真的在过滤按键(任务期音量键熄屏用)。 */
+    fun filtersKeys(): Boolean =
+        serviceInfo?.let { it.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0 } == true
+
+    /**
+     * 音量键:开着「音量键熄屏」且有任务在跑时交给 [VolumeKeyDarkScreen.port];它返回 true 才吞掉这次按键。
+     * 其余按键、其余时候原样放过去。
+     */
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return super.onKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return super.onKeyEvent(event)
+        return VolumeKeyDarkScreen.port?.onVolumeKey(code, event.action) ?: false
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

@@ -40,12 +40,10 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
     private val workspaceResolver = vm.workspaceResolver
 
     /**
-     * 切到某个对话(并行时任务在跑也能切):载入它的历史;它有任务在跑就让服务显示那个任务,并接上它此刻的状态。
-     * 开关关着时同 [openConversation]。
+     * 切到某个对话:只切换显示,任务在跑也允许;载入它的历史,它有任务在跑就让服务显示那个任务,并接上它此刻的状态。
      */
     fun switchTo(conversationId: String) {
         session.refreshParallel()
-        if (!session.parallel()) return openConversation(conversationId)
         if (conversationId == _ui.value.conversationId) return
         vm.drafting.cancelPendingSharedDraft()
         session.keepDraft()
@@ -134,51 +132,27 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
         }
     }
 
-    /** 切到某个对话;任务在跑时不切。 */
+    /** 切到某个对话;任务在跑时也只切显示,不中断任务。 */
     fun openConversation(requested: String) {
         // Mika 办一件事用的子对话不给用户看(通知、小画面、旧链接都可能指向它):打开它所属的那条聊天
         val id = store.deskParent(requested) ?: requested
         if (_ui.value.conversationId == id) return
-        session.refreshParallel()
-        if (session.parallel()) return switchTo(id)
-        if (session.busy()) return
-        vm.drafting.cancelPendingSharedDraft()
-        session.keepDraft()
-        val past = session.saved(id)
-        liveIndex = -1
-        _ui.update {
-            session.restoreDraft(it.rebuildForConversation(conversationId = id, exchanges = past, takeoverStage = it.takeoverStage, projectId = session.projectFor(id)))
-        }
-        session.markCurrent(CurrentChat.Open(id))
-        // 这个对话的任务是别处开始的(悬浮胶囊、定时任务):打开就接上它
-        if (id in activeConversations.value) vm.live.follow(id) else {
-            vm.live.unpark(id)
-            actions.drainFollowUps(id)
-        }
+        switchTo(id)
     }
 
     fun newConversation(projectId: String? = null) {
         val validProject = projectId?.takeIf { projectStore == null || projectStore.get(it) != null }
         session.refreshParallel()
-        if (session.parallel()) {
-            vm.drafting.cancelPendingSharedDraft()
-            session.keepDraft()
-            // 别的任务可能还在跑:先给新对话编号,它的状态就不会被当成这个对话的
-            lingerJob?.cancel()
-            vm.live.parkLive()
-            liveIndex = -1
-            val fresh = store.newConversation()
-            workspaceResolver?.setDraftProject(fresh, validProject)
-            _ui.update { it.rebuildForConversation(conversationId = fresh, projectId = validProject) }
-            // 还没说过话:胶囊上是一张新对话卡片(编号等说出来再定,见 begin)
-            session.markCurrent(CurrentChat.Fresh)
-            return
-        }
-        if (session.busy()) return
         vm.drafting.cancelPendingSharedDraft()
         session.keepDraft()
+        // 别的任务可能还在跑:先给新对话编号,它的状态就不会被当成这个对话的
+        lingerJob?.cancel()
+        vm.live.parkLive()
         liveIndex = -1
-        _ui.update { it.rebuildForConversation(conversationId = null, takeoverStage = it.takeoverStage, projectId = validProject) }
+        val fresh = store.newConversation()
+        workspaceResolver?.setDraftProject(fresh, validProject)
+        _ui.update { it.rebuildForConversation(conversationId = fresh, projectId = validProject) }
+        // 还没说过话:胶囊上是一张新对话卡片(编号等说出来再定,见 begin)
         session.markCurrent(CurrentChat.Fresh)
     }
 
@@ -219,6 +193,8 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
         }
         session.releaseUnusedLibraryCopies()
         if (report) _deleteBatch.value = DeleteBatch(targets.size, 0, 0)
+        // DSH 没有删除接口：删除前按对话此刻的工作区解析出会话编号，退而在 DSH 侧归档。
+        vm.syncHarnessDeleted(targets)
         scope.launch {
             var done = 0
             var failed = 0
@@ -246,13 +222,15 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
     /** 用户在侧栏给对话 [id] 改名:换成 [title](去掉两头空白;空的不改)。之后起好的标题不会再盖掉它。 */
     fun renameConversation(id: String, title: String) {
         if (id in _deleted.value) return
-        runCatching { store.rename(id, title) }
+        if (runCatching { store.rename(id, title) }.getOrDefault(false)) vm.syncHarnessTitle(id, title)
     }
 
     /** 侧栏里置顶或取消置顶对话 [id]。 */
     fun setPinned(id: String, pinned: Boolean) {
         if (id in _deleted.value) return
-        runCatching { store.setPinned(id, pinned, clock()) }
+        if (runCatching { store.setPinned(id, pinned, clock()) }.getOrDefault(false)) {
+            vm.syncHarnessSession(listOf(id), null, pinned)
+        }
     }
 
     /**
@@ -269,6 +247,7 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
             if (session.busy()) return false
         }
         val ok = runCatching { store.setArchived(id, true, clock()) }.getOrDefault(false)
+        if (ok) vm.syncHarnessSession(listOf(id), true, null)
         // 先归档再换:换到新对话时侧栏重读,原来那个已经不在列表里了
         if (ok && current) newConversation()
         return ok
@@ -277,12 +256,16 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
     /** 侧栏里取消归档对话 [id];它回到原来的位置(置顶的还回置顶)。 */
     fun unarchiveConversation(id: String) {
         if (id in _deleted.value) return
-        runCatching { store.setArchived(id, false) }
+        if (runCatching { store.setArchived(id, false) }.getOrDefault(false)) {
+            vm.syncHarnessSession(listOf(id), false, null)
+        }
     }
 
     /** 归档视图里多选恢复:一条条取消归档;已经删掉的跳过。 */
     fun unarchiveConversations(ids: Collection<String>) {
-        ids.filter { it !in _deleted.value }.forEach { runCatching { store.setArchived(it, false) } }
+        val restored = ids.filter { it !in _deleted.value }
+            .filter { runCatching { store.setArchived(it, false) }.getOrDefault(false) }
+        vm.syncHarnessSession(restored, false, null)
     }
 
     /**
@@ -293,10 +276,12 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
         val current = _ui.value.conversationId
         // 与侧栏判断已保存对话的依据一致,不能只看 ID:未发送的草稿也有 ID。
         val savedIds = store.list(includeArchived = true).mapTo(mutableSetOf()) { it.id }
-        return ids.count { id ->
+        val archived = ids.filter { id ->
             id in savedIds && id != current && id !in _deleted.value && id !in deleting && id !in activeConversations.value &&
                 runCatching { store.setArchived(id, true, clock()) }.getOrDefault(false)
         }
+        vm.syncHarnessSession(archived, true, null)
+        return archived.size
     }
 
     /** 屏上的对话被删了:不再跟它的任务(还没交给服务的开始直接作废),换成新的空对话。 */

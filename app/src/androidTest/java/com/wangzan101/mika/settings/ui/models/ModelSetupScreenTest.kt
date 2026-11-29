@@ -92,7 +92,7 @@ class ModelSetupScreenTest {
         compose.setContent { MikaTheme { ModelSetupContent(ui, onboarding = onboarding, actions = actions, onBack = {}) } }
 
     @Test fun welcomeStarts() {
-        compose.setContent { MikaTheme { WelcomeScreen { calls += "start" } } }
+        compose.setContent { MikaTheme { WelcomeScreen(onStart = { calls += "start" }) } }
         compose.onNodeWithText(WelcomeCopy.TITLE).assertIsDisplayed()
         compose.onNodeWithTag("welcome-start").performClick()
         assertEquals(listOf("start"), calls)

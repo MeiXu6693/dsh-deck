@@ -1,5 +1,7 @@
 package com.wangzan101.mika.settings.ui
 
+import com.wangzan101.mika.BuildConfig
+import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
 import com.wangzan101.mika.settings.Prerequisites
 import com.wangzan101.mika.settings.Problem
@@ -111,7 +114,7 @@ fun PhoneOpsScreen(
                     MikaIcons.Shield,
                     stringResource(R.string.phone_shizuku_group),
                     null,
-                    onClick = if (shizuku.installed || shizuku.running) onGrantShizuku else onOpenShizukuGuide,
+                    onClick = if (!shizuku.ready) null else if (shizuku.installed || shizuku.running) onGrantShizuku else onOpenShizukuGuide,
                     modifier = Modifier.testTag("phone-shizuku-status"),
                 ) { RowValue(shizukuValue, shizukuTone) }
             }
@@ -140,25 +143,44 @@ fun PhoneOpsScreen(
         if (status.sdkInt >= Prerequisites.MIN_SDK) {
             val shizuku = status.shizuku
             GroupLabel(stringResource(R.string.phone_shizuku_group))
+            if (!shizuku.ready) {
+                FooterNote(stringResource(R.string.phone_shizuku_unavailable_note))
+            }
             GroupCard {
-                val actionTitle = stringResource(
-                    if (shizuku.running && !shizuku.permissionGranted) R.string.phone_shizuku_grant
-                    else R.string.phone_shizuku_open_app
-                )
-                ListRow(
-                    MikaIcons.Shield,
-                    actionTitle,
-                    first = true,
-                    onClick = if (shizuku.installed || shizuku.running) onGrantShizuku else onOpenShizukuGuide,
-                    modifier = Modifier.testTag("phone-shizuku-action"),
-                ) { RowChevron() }
-                if (!shizuku.installed || !shizuku.running) {
+                if (!shizuku.ready) {
+                    // 没有 Shizuku 权限时整组不可用，只留一个交给 Mika 去装的入口。
                     ListRow(
-                        MikaIcons.Book,
-                        stringResource(R.string.phone_shizuku_guide),
-                        onClick = onOpenShizukuGuide,
-                        modifier = Modifier.testTag("phone-shizuku-guide"),
+                        MikaIcons.Shield,
+                        stringResource(R.string.phone_shizuku_install_authorize),
+                        stringResource(R.string.phone_shizuku_install_authorize_sub),
+                        first = true,
+                        onClick = {
+                            val message = context.getString(R.string.phone_shizuku_install_prompt)
+                            (context.applicationContext as? MikaApp)?.chat?.input(message)
+                            Toast.makeText(context, R.string.phone_shizuku_install_queued, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.testTag("phone-shizuku-install"),
                     ) { RowChevron() }
+                } else {
+                    val actionTitle = stringResource(
+                        if (shizuku.running && !shizuku.permissionGranted) R.string.phone_shizuku_grant
+                        else R.string.phone_shizuku_open_app
+                    )
+                    ListRow(
+                        MikaIcons.Shield,
+                        actionTitle,
+                        first = true,
+                        onClick = if (shizuku.installed || shizuku.running) onGrantShizuku else onOpenShizukuGuide,
+                        modifier = Modifier.testTag("phone-shizuku-action"),
+                    ) { RowChevron() }
+                    if (!shizuku.installed || !shizuku.running) {
+                        ListRow(
+                            MikaIcons.Book,
+                            stringResource(R.string.phone_shizuku_guide),
+                            onClick = onOpenShizukuGuide,
+                            modifier = Modifier.testTag("phone-shizuku-guide"),
+                        ) { RowChevron() }
+                    }
                 }
             }
             FooterNote(stringResource(R.string.phone_shizuku_footer))
@@ -182,7 +204,7 @@ fun PhoneOpsScreen(
                 Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
         }
-        GroupCard {
+        if (!BuildConfig.HARNESS_PRODUCT) GroupCard {
             ListRow(MikaIcons.Link, stringResource(R.string.guest_mode_title), first = true, onClick = onGuestExecution) {
                 RowChevron()
             }

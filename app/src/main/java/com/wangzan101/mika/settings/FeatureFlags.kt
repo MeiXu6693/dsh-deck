@@ -21,6 +21,14 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.LocalTime
 
+/** 工作步骤展示档位:简洁只留最近一步,标准最近几步,详细列出全部步骤,完全展开再自动展开每一步的动作。 */
+enum class WorkStepsLevel {
+    Concise,
+    Standard,
+    Detailed,
+    Full,
+}
+
 /** 功能开关。提速开关存成 [SpeedFlags.describe] 的格式,评测跑器可用参数覆盖。 */
 class FeatureFlags(private val prefs: SharedPreferences) {
     fun scheduledQuietHours(): ScheduledQuietHours {
@@ -142,6 +150,13 @@ class FeatureFlags(private val prefs: SharedPreferences) {
 
     fun setKeepScreenOn(on: Boolean) {
         prefs.edit().putBoolean(KEEP_SCREEN_ON, on).commit()
+    }
+
+    /** 任务运行时按音量键熄屏;默认关。真正生效还要求无障碍按键过滤和一条可用的助手通道。 */
+    fun volumeKeyDarkScreen(): Boolean = prefs.getBoolean(VOLUME_KEY_DARK_SCREEN, false)
+
+    fun setVolumeKeyDarkScreen(on: Boolean) {
+        prefs.edit().putBoolean(VOLUME_KEY_DARK_SCREEN, on).commit()
     }
 
     fun showTaskCost(): Boolean = prefs.getBoolean(SHOW_TASK_COST, false)
@@ -464,6 +479,28 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putFloat(CAPSULE_CARD_HEIGHT, fraction.coerceIn(0f, 1f)).apply()
     }
 
+    /** 工作步骤展开到什么程度;默认标准。 */
+    fun workStepsLevel(): WorkStepsLevel =
+        WorkStepsLevel.entries.firstOrNull { it.name == prefs.getString(WORK_STEPS_LEVEL, null) } ?: WorkStepsLevel.Standard
+
+    fun setWorkStepsLevel(level: WorkStepsLevel) {
+        prefs.edit().putString(WORK_STEPS_LEVEL, level.name).commit()
+    }
+
+    /** 步骤结束后自动收成一行;默认开。 */
+    fun workStepsAutoCollapse(): Boolean = prefs.getBoolean(WORK_STEPS_AUTO_COLLAPSE, false)
+
+    fun setWorkStepsAutoCollapse(on: Boolean) {
+        prefs.edit().putBoolean(WORK_STEPS_AUTO_COLLAPSE, on).commit()
+    }
+
+    /** 自动收起后保留一句回复摘要;默认开。 */
+    fun workStepsCollapsedReply(): Boolean = prefs.getBoolean(WORK_STEPS_COLLAPSED_REPLY, true)
+
+    fun setWorkStepsCollapsedReply(on: Boolean) {
+        prefs.edit().putBoolean(WORK_STEPS_COLLAPSED_REPLY, on).commit()
+    }
+
     companion object {
         const val PREFS = "feature_flags"
         private const val SCHEDULED_QUIET_HOURS = "scheduled_quiet_hours"
@@ -504,6 +541,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val TASK_TOKEN_BUDGET = "task_token_budget"
         private const val PROACTIVE_DAILY_TOKEN_BUDGET = "proactive_daily_token_budget"
         private const val KEEP_SCREEN_ON = "keep_screen_on"
+        private const val VOLUME_KEY_DARK_SCREEN = "volume_key_dark_screen"
         private const val SHOW_TASK_COST = "show_task_cost"
         private const val MUTE_TARGET = "mute_target"
         private const val OPERATING_PACE = "operating_pace"
@@ -536,6 +574,9 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val CAPSULE_SIDE = "capsule_side"
         private const val CAPSULE_HEIGHT = "capsule_height"
         private const val CAPSULE_CARD_HEIGHT = "capsule_card_height"
+        private const val WORK_STEPS_LEVEL = "work_steps_level"
+        private const val WORK_STEPS_AUTO_COLLAPSE = "work_steps_auto_collapse"
+        private const val WORK_STEPS_COLLAPSED_REPLY = "work_steps_collapsed_reply"
 
         fun get(context: Context) = FeatureFlags(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
     }

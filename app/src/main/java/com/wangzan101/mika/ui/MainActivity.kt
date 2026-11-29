@@ -119,6 +119,8 @@ import com.wangzan101.mika.chat.ui.draft
 import com.wangzan101.mika.chat.ui.isShareIntent
 import com.wangzan101.mika.chat.ui.readShare
 import com.wangzan101.mika.chat.ui.shareCanRead
+import com.wangzan101.mika.harness.HarnessShareDestination
+import com.wangzan101.mika.harness.HarnessShareDialog
 import com.wangzan101.mika.files.ui.FileLibraryScreen
 import com.wangzan101.mika.memory.ui.MemoryDataScreen
 import com.wangzan101.mika.memory.ui.MemoryViewModel
@@ -213,9 +215,11 @@ class MainActivity : ComponentActivity() {
                             shareHandled = true
                             // 处理完后换掉 intent,避免后续旋转屏幕再次把这次分享当成新分享或重复弹失败提示。
                             setIntent(Intent(this@MainActivity, MainActivity::class.java))
-                            if (!accepted) {
+                            if (accepted != true) {
                                 (application as MikaApp).sharedDrafts.discard(draft.attachments)
-                                Toast.makeText(this@MainActivity, R.string.share_draft_failed, Toast.LENGTH_SHORT).show()
+                                if (accepted == false) {
+                                    Toast.makeText(this@MainActivity, R.string.share_draft_failed, Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
                         openTeach = openTeach,
@@ -281,7 +285,12 @@ class MainActivity : ComponentActivity() {
                 verifiedShareUris = uriStrings
                 shareJob = lifecycleScope.launch {
                     val prepared = SharedDraftImporter(this@MainActivity, (application as MikaApp).sharedDrafts)
-                        .attachments(content.text, content.uris, content.type)
+                        .attachments(
+                            content.text, content.uris, content.type,
+                            preserveOpaqueFiles = BuildConfig.HARNESS_PRODUCT,
+                            deferLargeFiles = BuildConfig.HARNESS_PRODUCT &&
+                                (intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0,
+                        )
                     if (prepared == null) rejectShare()
                     else requestedSharedDraft = SharedDraftRequest(
                         prepared.draft, ++shareSerial, inCurrentConversation,
@@ -298,6 +307,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // 用户先前点了「完全退出」:打开 Mika 就回来,胶囊和退出时略过的启动工作在这里补上
         com.wangzan101.mika.MikaQuit.resume(this)
+        if (BuildConfig.HARNESS_PRODUCT) com.wangzan101.mika.harness.HarnessWakeService.restoreResident(this)
         monitor.start()
         // 每次打开都悄悄查一次新版本(两分钟内连着打开的只查一次),失败不吭声
         val app = application as MikaApp
@@ -486,7 +496,7 @@ private fun MikaRoot(
     onCallsOpened: () -> Unit,
     voiceCallSignal: Int,
     sharedDraft: SharedDraftRequest?,
-    onSharedDraftOpened: (Boolean, SharedDraft) -> Unit,
+    onSharedDraftOpened: (Boolean?, SharedDraft) -> Unit,
     openTeach: Boolean,
     onTeachOpened: () -> Unit,
 ) {
@@ -600,7 +610,7 @@ private fun MikaRoot(
     }
     LaunchedEffect(sharedDraft) {
         val draft = sharedDraft?.draft
-        if (draft != null) {
+        if (draft != null && !BuildConfig.HARNESS_PRODUCT) {
             val accepted = app.chat.openSharedDraft(
                 draft,
                 inCurrentConversation = sharedDraft.inCurrentConversation,
@@ -609,6 +619,30 @@ private fun MikaRoot(
             )
             if (accepted) nav.reset()
             onSharedDraftOpened(accepted, draft)
+        }
+    }
+    if (BuildConfig.HARNESS_PRODUCT && sharedDraft != null) {
+        androidx.compose.runtime.key(sharedDraft.serial) {
+            HarnessShareDialog(
+                app = app,
+                draft = sharedDraft.draft,
+                omitted = sharedDraft.rejected.size + sharedDraft.overLimit,
+                onDismiss = { onSharedDraftOpened(null, sharedDraft.draft) },
+                onSelect = { destination, text, workspaceId ->
+                    val existing = destination as? HarnessShareDestination.Conversation
+                    if (existing != null) app.chat.openWorkflowConversation(existing.id)
+                    val accepted = (existing == null || app.chat.ui.value.conversationId == existing.id) &&
+                        app.chat.openSharedDraft(
+                            sharedDraft.draft.copy(text = text),
+                            inCurrentConversation = existing != null,
+                            rejected = sharedDraft.rejected,
+                            overLimit = sharedDraft.overLimit,
+                            projectId = workspaceId,
+                        )
+                    if (accepted) nav.reset()
+                    onSharedDraftOpened(accepted, sharedDraft.draft)
+                },
+            )
         }
     }
     // 消费任务或内部通知入口提交的自身操作请求。
@@ -652,6 +686,11 @@ private fun MikaRoot(
     val phoneSetup = remember { PhoneServices.of(context).setupPrompt }
     val openMemory by memoryRuntime.openRequest.collectAsState()
     LaunchedEffect(openMemory) { if (openMemory != null) nav.push(Route.Memory) }
+    LaunchedEffect(Unit) {
+        if (BuildConfig.HARNESS_PRODUCT &&
+            com.wangzan101.mika.harness.HarnessSettings(context).pendingRuntimeUpdate(BuildConfig.VERSION_CODE) != null
+        ) nav.push(Route.HarnessSettings)
+    }
     LaunchedEffect(openTeach) {
         if (openTeach) {
             nav.push(Route.Teach)
@@ -687,7 +726,7 @@ private fun MikaRoot(
     val back: () -> Unit = { nav.back() }
     // 聊天页离开组合树时保留列表位置和输入内容，返回设置页等子页面后原样恢复。
     val screenStates = rememberSaveableStateHolder()
-    val sidebarPage = nav.current in setOf(Route.Chat, Route.Personal, Route.Plans, Route.Memory, Route.Browser)
+    val sidebarPage = nav.current in setOf(Route.Chat, Route.Personal, Route.Plans, Route.Memory, Route.Browser, Route.HarnessSkills)
     // 通话页不在最上面时,顶上一条「通话中 · 回到通话」;下面的页面从它下面开始
     val liveCall = voiceCall.liveCall()
     val callBar = liveCall != null && nav.current != Route.VoiceCall
@@ -706,9 +745,12 @@ private fun MikaRoot(
         }
         Route.Welcome -> WelcomeScreen(
             onStart = { goOnboarding(OnboardingStep.Model) },
-            onGuestExecution = { nav.push(Route.GuestExecution) },
+            onGuestExecution = if (BuildConfig.HARNESS_PRODUCT) null else ({ nav.push(Route.GuestExecution) }),
         )
-        Route.GuestExecution -> com.wangzan101.mika.settings.ui.GuestExecutionScreen(onBack = back)
+        Route.GuestExecution -> {
+            if (BuildConfig.HARNESS_PRODUCT) LaunchedEffect(Unit) { back() }
+            else com.wangzan101.mika.settings.ui.GuestExecutionScreen(onBack = back)
+        }
         Route.ModelSetup -> {
             val inOnboarding = onboarding == OnboardingStep.Model
             ModelSetupScreen(
@@ -804,7 +846,24 @@ private fun MikaRoot(
         Route.Settings, Route.HarnessSettings -> {
             val autonomous by app.approvals.autonomous.collectAsState()
             // 设置用简约列表:浅灰页面、纯白分组、图标不垫底块
-            com.wangzan101.mika.ui.components.PlainListTheme { SettingsScreen(store, status, release, onFix, onBack = back, onOpenMemory = { nav.push(Route.Memory) },
+            com.wangzan101.mika.ui.components.PlainListTheme {
+                if (BuildConfig.HARNESS_PRODUCT) {
+                    com.wangzan101.mika.harness.HarnessProductSettings(
+                        store, status, release, onFix, back,
+                        onOpenModels = { nav.push(Route.Models) },
+                        onOpenScreens = { nav.push(Route.Screens) },
+                        onOpenSkills = { nav.push(Route.HarnessGlobalSkills) },
+                        onOpenAbout = { nav.push(Route.About) },
+                        updateAvailable = AboutCopy.drawerDot(updateState),
+                        openPhoneOps = openPhoneOps, onPhoneOpsOpened = { openPhoneOps = false },
+                        openUpdates = route == Route.HarnessSettings,
+                        autonomous = autonomous,
+                        onAutonomous = app.approvalControl::setAutonomous,
+                        pluginRegistry = app.plugins,
+                        usage = app.usage,
+                        mcpStore = app.mcpServers,
+                    )
+                } else SettingsScreen(store, status, release, onFix, onBack = back, onOpenMemory = { nav.push(if (BuildConfig.HARNESS_PRODUCT) Route.HarnessSkills else Route.Memory) },
                 onOpenModels = { nav.push(Route.Models) },
                 onOpenBrowser = { nav.push(Route.Browser) },
                 onOpenFiles = { filesFromDrawer = false; filesConversation = app.chat.ui.value.conversationId; nav.push(Route.Files) },
@@ -818,6 +877,20 @@ private fun MikaRoot(
                 openPhoneOps = openPhoneOps, onPhoneOpsOpened = { openPhoneOps = false },
                 harnessEntry = route == Route.HarnessSettings,
                 onGuestExecution = { nav.push(Route.GuestExecution) }) }
+        }
+        Route.HarnessSkills, Route.HarnessGlobalSkills -> {
+            val chat = app.chat.ui.value
+            val project = drawerWorkspace?.let(app.projects::get)
+                ?: app.projects.get(chat.projectId ?: chat.conversationId?.let(app.workspaceResolver::projectIdOf))
+            val workspace = project?.let { com.wangzan101.mika.cap.sandbox.WorkspaceKey.Project(it.id) }
+                ?: chat.conversationId?.let(app.workspaceResolver::resolve)
+            com.wangzan101.mika.ui.components.PlainListTheme {
+                val localWorkspace = workspace.takeUnless { route == Route.HarnessGlobalSkills }
+                com.wangzan101.mika.harness.HarnessSkillsScreen(localWorkspace, project?.name, back) { destination ->
+                    app.teach.prefill("", destination, localWorkspace)
+                    nav.push(Route.Teach)
+                }
+            }
         }
         Route.HarnessFiles -> {
             val projects by app.projects.projects.collectAsState()
@@ -951,13 +1024,39 @@ private fun MikaRoot(
             }
             SourceScreen(vm, back)
         }
-        Route.Plans -> com.wangzan101.mika.ui.components.PlainListTheme { PlansScreen(context, onBack = back, onOpenConversation = {
-            app.chat.openConversation(it)
-            nav.reset()
-        }) }
+        Route.Plans -> com.wangzan101.mika.ui.components.PlainListTheme {
+            val openConversation: (String) -> Unit = {
+                app.chat.openConversation(it)
+                nav.reset()
+            }
+            if (com.wangzan101.mika.BuildConfig.HARNESS_PRODUCT) {
+                com.wangzan101.mika.harness.HarnessPlansScreen(context, onBack = back, onOpenConversation = openConversation)
+            } else PlansScreen(context, onBack = back, onOpenConversation = openConversation)
+        }
         Route.Teach -> TeachScreen(
             app.teach,
             onBack = { nav.back() },
+            onUseHarnessSkill = { name, target ->
+                val workspace = target?.takeIf(String::isNotEmpty)?.let(com.wangzan101.mika.cap.sandbox.WorkspaceKey::parse)
+                when (workspace) {
+                    is com.wangzan101.mika.cap.sandbox.WorkspaceKey.Project -> app.chat.newConversation(workspace.id)
+                    is com.wangzan101.mika.cap.sandbox.WorkspaceKey.Conversation -> app.chat.openWorkflowConversation(workspace.id)
+                    null -> app.chat.newConversation()
+                }
+                val current = app.chat.ui.value
+                val opened = when (workspace) {
+                    is com.wangzan101.mika.cap.sandbox.WorkspaceKey.Project -> current.projectId == workspace.id
+                    is com.wangzan101.mika.cap.sandbox.WorkspaceKey.Conversation -> current.conversationId == workspace.id
+                    null -> current.conversationId == null
+                }
+                if (opened) {
+                    val prompt = context.getString(R.string.harness_teach_use_prompt, name)
+                    app.chat.input(listOf(current.input.trimEnd(), prompt).filter(String::isNotEmpty).joinToString("\n"))
+                    nav.reset()
+                } else {
+                    Toast.makeText(context, R.string.harness_teach_open_failed, Toast.LENGTH_SHORT).show()
+                }
+            },
         )
         Route.Screens -> ScreensScreen(app.taskState, onBack = back, onOpenConversation = {
             app.chat.openConversation(it)
@@ -984,7 +1083,6 @@ private fun MikaRoot(
                 onSettings = { openFromSidebar(Route.Settings) },
                 drawerWorkspace = drawerWorkspace,
                 onSelectWorkspace = { drawerWorkspace = it },
-                onHarnessSettings = { openFromSidebar(Route.HarnessSettings) },
                 onWorkspaceFiles = { id ->
                     harnessFilesWorkspace = id
                     openFromSidebar(Route.HarnessFiles)
@@ -1001,6 +1099,11 @@ private fun MikaRoot(
                 onMemory = { openFromSidebar(Route.Memory) },
                 onBrowser = { openFromSidebar(Route.Browser) },
                 onTeach = { app.teach.prefill(""); openFromSidebar(Route.Teach) },
+                onSkills = if (BuildConfig.HARNESS_PRODUCT) ({ openFromSidebar(Route.HarnessSkills) }) else null,
+                onWorkspaceSkills = if (BuildConfig.HARNESS_PRODUCT) ({ id ->
+                    drawerWorkspace = id
+                    openFromSidebar(Route.HarnessSkills)
+                }) else null,
                 onCalls = { openFromSidebar(Route.Calls) },
                 frames = if (nav.current == Route.Chat) app.taskState.frames else null,
                 operationRun = app.taskState::run,

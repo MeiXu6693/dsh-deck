@@ -44,7 +44,8 @@ interface IMikaShell {
     // 剪贴板仍是 Mika 放进去的 ours 时,换回用户原来的文字 original(空串则清空);已被用户换掉时不动
     // 已还原、用户已换掉或已不需要还原返回 true;此刻读不到或写入失败返回 false,调用方保留加密留底
     boolean restoreClipText(String original, String ours) = 20;
-    // 服务所在进程的 [uid, pid];Mika 收下内置助手的 Binder 前据此确认它就在来交接的那个进程里
+    // 服务所在进程的 [uid, pid, 助手 API 版本];Mika 收下内置助手的 Binder 前据此确认它就在来交接的那个进程里。
+    // 旧版助手只有前两位;第 3 位缺失或 <2 时熄屏能力探测会退回黑浮层。
     int[] identity() = 21;
     // 撤掉 Mika 这次绑定留下的改动(还原剪贴板、解除静音、释放所有虚拟屏),进程不退出;内置助手解绑时用
     void releaseAll() = 22;
@@ -152,6 +153,20 @@ interface IMikaShell {
 
     // 找同一份 App 的任务,优先指定屏、再主屏、再其他屏。返回 [taskId, displayId],无任务为空,读取失败为 null。
     @nullable int[] findTaskForPackage(String packageName, int userId, int displayId) = 63;
+
+    // 当前内置助手的 API 版本:旧版助手没有这个方法,收下 Binder 前据此拒绝(见 HelperHub)。2 起有下面的物理屏电源接口。
+    int helperApi() = 64;
+
+    // 物理显示屏电源:true=亮,false=灭(真熄屏)。直接改 SurfaceControl 的显示电源,不经过 PowerManager,
+    // 所以不改变 isInteractive、不锁屏,任务照常在自己的虚拟屏上跑。系统不支持或失败返回 false。
+    boolean setDisplayPower(boolean on) = 65;
+
+    // 只探测真熄屏是否可用(不改变屏幕状态):0=不支持 1=可用。
+    int displayPowerApi() = 66;
+
+    // 熄屏前记下系统原来的 screen_off_timeout;releaseAll 时据此恢复,防止 Mika 进程被杀后系统一直不睡。
+    // 传 -1/0 表示清除记录。
+    void setDisplayTimeoutRestore(int timeoutMs) = 67;
 
     // 沿用早先定下的销毁事务号;AIDL 要求要么全部方法编号要么都不编号
     void destroy() = 16777114;

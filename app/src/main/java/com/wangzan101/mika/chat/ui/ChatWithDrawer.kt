@@ -101,12 +101,13 @@ fun ChatWithDrawer(
     onMemory: () -> Unit = {},
     onBrowser: () -> Unit = {},
     onTeach: () -> Unit = {},
+    onSkills: (() -> Unit)? = null,
+    onWorkspaceSkills: ((String) -> Unit)? = null,
     onCalls: () -> Unit = {},
     onScreens: () -> Unit = {},
     onSettings: () -> Unit,
     drawerWorkspace: String? = null,
     onSelectWorkspace: (String?) -> Unit = {},
-    onHarnessSettings: () -> Unit = {},
     onWorkspaceFiles: (String) -> Unit = {},
     onAbout: () -> Unit = {},
     /** 有新版本:侧栏「关于 Mika」带小红点。 */
@@ -465,6 +466,7 @@ fun ChatWithDrawer(
                     onMemory = { leave(onMemory) },
                     onBrowser = { leave(onBrowser) },
                     onTeach = { leave(onTeach) },
+                    onSkills = onSkills?.let { action -> { leave(action) } },
                     onCalls = { leave(onCalls) },
                     query = query,
                     onQueryChange = { query = it },
@@ -569,7 +571,11 @@ fun ChatWithDrawer(
                             creatingHarnessWorkspace = true
                             creatingProject = true
                         },
-                        onSettings = { pickingWorkspace = false; leave(onHarnessSettings) },
+                        onRenameWorkspace = { project -> pickingWorkspace = false; renamingProject = project },
+                        onDeleteWorkspace = { project ->
+                            pickingWorkspace = false
+                            confirmingProject = project to vm.projectDeleteImpact(project.id)
+                        },
                         onDismiss = { pickingWorkspace = false },
                     )
                 }
@@ -686,7 +692,13 @@ fun ChatWithDrawer(
     workspaceActions?.let { project ->
         ActionSheet(
             title = project.name,
-            actions = listOf(
+            actions = listOfNotNull(
+                onWorkspaceSkills?.let {
+                    SheetAction(stringResource(R.string.harness_skills_title), MikaIcons.Book) {
+                        workspaceActions = null
+                        it(project.id)
+                    }
+                },
                 SheetAction(stringResource(R.string.drawer_workspace_rename), MikaIcons.Edit) { renamingProject = project },
                 SheetAction(stringResource(R.string.drawer_workspace_delete), MikaIcons.Trash, destructive = true) {
                     confirmingProject = project to vm.projectDeleteImpact(project.id)

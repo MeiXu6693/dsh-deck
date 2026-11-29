@@ -39,6 +39,8 @@ data class AttachmentLimits(
 
 /** 用户在聊天里附加的文件:复制进当前对话工作区的 inbox/,沙箱里在 /workspace/inbox/。 */
 object Attachments {
+    data class Source(val uri: Uri, val name: String? = null, val requireRetainedRead: Boolean = false)
+
     const val MAX_BYTES = 200L shl 20
     const val MIN_FREE = 500L shl 20
     const val WORKSPACE_MAX = 4L shl 30
@@ -73,17 +75,29 @@ object Attachments {
         context: Context, uris: List<Uri>, workspace: File, gate: WorkspaceFileGate, tree: SandboxTree,
         freeBytes: () -> Long = { workspace.usableSpace }, workspaceBytes: () -> Long = { 0L },
         limits: AttachmentLimits = AttachmentLimits.DEFAULT,
+    ): ImportResult = importSources(
+        context, uris.map { Source(it) }, workspace, gate, tree, freeBytes, workspaceBytes, limits,
+    )
+
+    suspend fun importSources(
+        context: Context, sources: List<Source>, workspace: File, gate: WorkspaceFileGate, tree: SandboxTree,
+        freeBytes: () -> Long = { workspace.usableSpace }, workspaceBytes: () -> Long = { 0L },
+        limits: AttachmentLimits = AttachmentLimits.DEFAULT,
     ): ImportResult = tree.shared { withContext(Dispatchers.IO) { // 写进 files/sandbox/:和重置互斥
         val added = mutableListOf<Pair<String, Long>>()
         val failures = mutableListOf<AttachmentFailure>()
-        for (uri in uris) {
+        for ((uri, name, requireRetainedRead) in sources) {
             currentCoroutineContext().ensureActive()
-            val display = displayName(context, uri) ?: uri.lastPathSegment ?: "attachment"
+            val display = name ?: displayName(context, uri) ?: uri.lastPathSegment ?: "attachment"
             val base = safeName(display)
             val result = importOne(workspace, gate, base, freeBytes, workspaceBytes, {
-                context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open attachment")
+                val resolver = context.contentResolver
+                if (requireRetainedRead && resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }) {
+                    throw IOException("Attachment read grant expired")
+                }
+                resolver.openInputStream(uri) ?: throw IOException("Cannot open attachment")
             }, logFailure = { e ->
-                Log.w(TAG, "Attachment import failed for \"$base\" (${e.javaClass.simpleName}: ${e.message})")
+                Log.w(TAG, "Attachment import failed (${e.javaClass.simpleName})")
             }, limits = limits)
             added += result.added
             failures += result.failures

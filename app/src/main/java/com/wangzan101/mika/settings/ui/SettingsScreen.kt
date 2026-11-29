@@ -324,6 +324,7 @@ fun SettingsScreen(
             com.wangzan101.mika.harness.HarnessSettingsScreen(
                 store, onBack = back, onOpenModels = onOpenModels,
                 onOpenPhone = { phoneOpsFromHarness = true; page = SettingsPage.PhoneOps },
+                onOpenAppUpdates = onOpenAbout,
             )
         }
         SettingsPage.PhoneOps -> PhoneOpsScreen(

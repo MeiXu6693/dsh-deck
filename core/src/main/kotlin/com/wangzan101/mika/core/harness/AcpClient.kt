@@ -11,20 +11,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 
-/** ACP v1 uses one JSON-RPC message per line. The reader remains active during a permission prompt. */
+/** Line-delimited Harness JSON-RPC. The reader remains active during a permission prompt. */
 class AcpClient(
     private val scope: CoroutineScope,
     input: InputStream,
     output: OutputStream,
     private val update: (JsonObject) -> Unit,
     private val permission: suspend (JsonObject) -> JsonObject,
+    private val notification: (String, JsonObject) -> Unit = { _, _ -> },
+    private val serverRequest: suspend (String, JsonObject) -> JsonObject? = { _, _ -> null },
 ) : AutoCloseable {
     private val reader = input.bufferedReader()
     private val writer = output.bufferedWriter()
     private val ids = AtomicLong()
     private val replies = ConcurrentHashMap<JsonElement, CompletableDeferred<JsonObject>>()
     private val state = Any()
+    private val disconnected = CompletableDeferred<Unit>()
     private var closed = false
+    val connected: Boolean get() = synchronized(state) { !closed }
 
     init {
         thread(name = "mika-acp-reader", isDaemon = true) {
@@ -65,11 +69,16 @@ class AcpClient(
                 val result = permission(params)
                 runCatching { send(buildJsonObject { put("id", id); put("result", result) }) }
             }
+            method != null && id == null -> notification(method, params)
             method != null && id != null -> scope.launch {
+                val result = serverRequest(method, params)
                 runCatching {
                     send(buildJsonObject {
                         put("id", id)
-                        putJsonObject("error") { put("code", -32601); put("message", "Unsupported ACP request") }
+                        if (result != null) put("result", result) else putJsonObject("error") {
+                            put("code", -32601)
+                            put("message", "Unsupported Harness request")
+                        }
                     })
                 }
             }
@@ -92,7 +101,8 @@ class AcpClient(
         try {
             send(buildJsonObject { put("id", id); put("method", method); put("params", params) })
             val response = withTimeout(timeoutMs) { wait.await() }
-            return response["result"] as? JsonObject ?: error("Harness rejected ACP ${method.take(64)}")
+            return response["result"] as? JsonObject
+                ?: error("Harness rejected ACP ${method.take(64)}: ${response["error"]?.toString()?.take(600)}")
         } finally {
             replies.remove(id)
         }
@@ -101,12 +111,15 @@ class AcpClient(
     fun notify(method: String, params: JsonObject) =
         send(buildJsonObject { put("method", method); put("params", params) })
 
+    suspend fun awaitDisconnect(timeoutMs: Long) = withTimeout(timeoutMs) { disconnected.await() }
+
     override fun close() {
         synchronized(state) {
             if (closed) return
             closed = true
             replies.values.forEach { it.completeExceptionally(IllegalStateException("Harness ACP connection closed")) }
             replies.clear()
+            disconnected.complete(Unit)
         }
     }
 

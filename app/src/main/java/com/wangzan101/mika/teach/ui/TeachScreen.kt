@@ -44,8 +44,12 @@ import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.learn.knowledge.FrontMatter
 import com.wangzan101.mika.core.learn.skills.PersonalSkill
+import com.wangzan101.mika.core.learn.teach.TeachDraft
+import com.wangzan101.mika.core.learn.teach.TeachKind
 import com.wangzan101.mika.core.learn.teach.TeachPhase
 import com.wangzan101.mika.core.learn.teach.TeachSession
+import com.wangzan101.mika.core.learn.teach.TeachStep
+import com.wangzan101.mika.core.learn.teach.TeachTrace
 import com.wangzan101.mika.teach.TeachNotice
 import com.wangzan101.mika.teach.TeachRuntime
 import com.wangzan101.mika.teach.TeachUi
@@ -68,10 +72,16 @@ internal data class TeachSummaryView(
     val body: String,
     val folded: List<String>,
     val basic: Boolean,
+    val rawSteps: List<TeachStep> = emptyList(),
+    val rawTruncated: Boolean = false,
 )
 
 @Composable
-fun TeachScreen(runtime: TeachRuntime, onBack: () -> Unit) {
+fun TeachScreen(
+    runtime: TeachRuntime,
+    onBack: () -> Unit,
+    onUseHarnessSkill: ((String, String?) -> Unit)? = null,
+) {
     val ui by runtime.ui.collectAsState()
     val session = ui.session
     PlainListTheme {
@@ -88,8 +98,9 @@ fun TeachScreen(runtime: TeachRuntime, onBack: () -> Unit) {
                 TeachSummaryPage(
                     view = summaryView(draft, ui),
                     onAccept = { runtime.accept() },
-                    onRedo = { teachAgain(runtime, session.goal) },
+                    onRedo = { runtime.repeat(session.goal) },
                     onDiscard = runtime::discard,
+                    saving = ui.saving,
                 )
             } else {
                 Summarizing(failed = true, notice = ui.notice, onRetry = runtime::retry, onDiscard = runtime::discard)
@@ -99,7 +110,10 @@ fun TeachScreen(runtime: TeachRuntime, onBack: () -> Unit) {
                 name = ui.acceptedName ?: metaValue(draft, "display") ?: session.goal,
                 description = metaValue(draft, "description").orEmpty(),
                 onBackToChat = onBack,
-                onTeachAgain = { teachAgain(runtime, session.goal) },
+                onTeachAgain = { runtime.repeat(session.goal) },
+                onUseSkill = session.acceptedSkill?.let { skill ->
+                    onUseHarnessSkill?.let { use -> { use(skill, session.harnessOrigin ?: session.harnessTarget) } }
+                },
             ) else Intro(ui.hint.orEmpty(), runtime)
         }
     }
@@ -229,11 +243,11 @@ private fun TeachStep(n: Int, title: String, note: String, first: Boolean = fals
 
 /** 页面底部的主按钮:铺满、黑底白字,和设置里的黑色开关、单选一致。 */
 @Composable
-internal fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val c = MikaTheme.colors
     Box(
-        modifier.fillMaxWidth().height(MikaSize.Button).clip(MikaShapes.Button).background(c.ink)
-            .clickable(role = Role.Button, onClick = onClick),
+        modifier.fillMaxWidth().height(MikaSize.Button).clip(MikaShapes.Button).background(c.ink.copy(alpha = if (enabled) 1f else 0.55f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = MikaType.BodyStrong, color = c.surface) }
 }
@@ -303,7 +317,9 @@ internal fun TeachSummaryPage(
     onAccept: () -> Unit,
     onRedo: () -> Unit,
     onDiscard: () -> Unit,
+    saving: Boolean = false,
 ) {
+    var rawOpen by remember { mutableStateOf(false) }
     var foldedOpen by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -337,6 +353,27 @@ internal fun TeachSummaryPage(
                     }
                 }
             }
+            if (view.rawSteps.isNotEmpty()) {
+                MikaCard(Modifier.clickable { rawOpen = !rawOpen }.testTag("teach-raw-actions")) {
+                    Text(stringResource(R.string.harness_teach_raw, view.rawSteps.size),
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MikaType.Label)
+                    if (rawOpen) {
+                        view.rawSteps.forEach { step ->
+                            val action = when (step.kind) {
+                                TeachKind.Click -> R.string.harness_teach_click
+                                TeachKind.LongClick -> R.string.harness_teach_hold
+                                TeachKind.Type -> R.string.harness_teach_type
+                                TeachKind.Scroll -> R.string.harness_teach_scroll
+                                TeachKind.Window -> R.string.harness_teach_window
+                            }
+                            Text("${step.id}. ${stringResource(action)} ${TeachDraft.rawStepLabel(step)}",
+                                Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MikaType.Hint)
+                        }
+                        if (view.rawTruncated) Text(stringResource(R.string.harness_teach_raw_truncated),
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MikaType.Hint)
+                    }
+                }
+            }
             if (view.basic) {
                 Text(stringResource(R.string.teach_basic_note), style = MikaType.Caption, color = MikaTheme.colors.warn)
             }
@@ -347,16 +384,19 @@ internal fun TeachSummaryPage(
             Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            InkButton(stringResource(R.string.teach_accept), onAccept, Modifier.testTag("teach-accept"))
+            InkButton(
+                stringResource(if (saving) R.string.harness_teach_saving else R.string.teach_accept),
+                onAccept, Modifier.testTag("teach-accept"), enabled = !saving,
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     stringResource(R.string.teach_redo),
-                    Modifier.clickable(onClick = onRedo).padding(8.dp).testTag("teach-redo"),
+                    Modifier.clickable(enabled = !saving, onClick = onRedo).padding(8.dp).testTag("teach-redo"),
                     style = MikaType.Label, color = MikaTheme.colors.ink3,
                 )
                 Text(
                     stringResource(R.string.teach_discard),
-                    Modifier.clickable {
+                    Modifier.clickable(enabled = !saving) {
                         if (confirmDiscard) onDiscard() else confirmDiscard = true
                     }.padding(8.dp).testTag("teach-discard"),
                     style = MikaType.Label,
@@ -373,6 +413,7 @@ internal fun TeachDonePage(
     description: String,
     onBackToChat: () -> Unit,
     onTeachAgain: () -> Unit,
+    onUseSkill: (() -> Unit)? = null,
 ) {
     Column(
         Modifier.fillMaxSize().padding(20.dp).testTag("teach-done"),
@@ -389,17 +430,17 @@ internal fun TeachDonePage(
             Text(description, style = MikaType.Body, color = MikaTheme.colors.ink2, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(8.dp))
-        InkButton(stringResource(R.string.teach_back_chat), onBackToChat, Modifier.testTag("teach-back-chat"))
+        if (onUseSkill != null) {
+            InkButton(stringResource(R.string.harness_teach_use), onUseSkill, Modifier.testTag("teach-use-skill"))
+            MikaButton(stringResource(R.string.teach_back_chat), onBackToChat, kind = ButtonKind.Text)
+        } else {
+            InkButton(stringResource(R.string.teach_back_chat), onBackToChat, Modifier.testTag("teach-back-chat"))
+        }
         MikaButton(
             stringResource(R.string.teach_teach_again), onTeachAgain,
             kind = ButtonKind.Tonal, modifier = Modifier.fillMaxWidth().testTag("teach-again"),
         )
     }
-}
-
-private fun teachAgain(runtime: TeachRuntime, goal: String) {
-    runtime.discard()
-    runtime.prefill(goal)
 }
 
 private fun summaryView(draft: PersonalSkill, ui: TeachUi) = TeachSummaryView(
@@ -408,6 +449,8 @@ private fun summaryView(draft: PersonalSkill, ui: TeachUi) = TeachSummaryView(
     body = skillPreviewBody(draft.markdown),
     folded = ui.folded,
     basic = ui.basic,
+    rawSteps = ui.session?.let(TeachTrace::redactStored)?.rawSteps.orEmpty(),
+    rawTruncated = ui.session?.rawTruncated == true,
 )
 
 private fun metaValue(draft: PersonalSkill?, field: String): String? =

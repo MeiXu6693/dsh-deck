@@ -8,6 +8,7 @@ import com.wangzan101.mika.core.action.Origin
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.ToolSpec
 import com.wangzan101.mika.core.run.RunInbox
+import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.safety.gate.ConfirmationRequest
 import com.wangzan101.mika.core.safety.guard.OperationGuards
@@ -30,6 +31,10 @@ interface ExternalTurn {
     val prompt: String
     val tools: List<ToolSpec>
     fun preview(text: String)
+
+    /** One external tool call worth showing as a work step; the default hides agents that do not stream steps. */
+    fun activity(name: String, summary: String, failed: Boolean) {}
+
     suspend fun call(name: String, arguments: JsonObject): ToolExecution
     suspend fun approve(request: ConfirmationRequest): Boolean
 }
@@ -40,6 +45,14 @@ private val phoneVerbs = setOf(
     Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser,
 )
 
+/** Candidate descriptions for a scheduled DSH turn before Android has allocated its run. */
+fun harnessPhoneToolSpecs(): List<ToolSpec> =
+    com.wangzan101.mika.core.assembly.allTools().filter {
+        it.verb in phoneVerbs && (it.sandboxCallable || it.verb in userPhoneVerbs)
+    }.map { it.def.spec() }
+
+private val userPhoneVerbs = setOf(Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser)
+
 internal suspend fun AgentLoop.runExternal(
     external: ExternalAgent, raw: String, prior: List<Turn>, inbox: RunInbox?,
 ): TaskState {
@@ -47,7 +60,7 @@ internal suspend fun AgentLoop.runExternal(
     val offered = tools.offeredNow(all = true).filter { spec ->
         tools.verb(spec.name) in phoneVerbs &&
             (tools.index[spec.name]?.sandboxCallable == true ||
-                tools.verb(spec.name) in setOf(Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser))
+                tools.verb(spec.name) in userPhoneVerbs)
     }
     val offeredNames = offered.mapTo(hashSetOf()) { it.name }
     val guards = OperationGuards(maxSteps)
@@ -62,9 +75,22 @@ internal suspend fun AgentLoop.runExternal(
 
     fun error(code: String) = ToolExecution(buildJsonObject { put("ok", false); put("error", code) })
 
+    var externalStep = 0
     fun turn(text: String): ExternalTurn = object : ExternalTurn {
         override val prompt = text
         override val tools = offered
+        override fun activity(name: String, summary: String, failed: Boolean) {
+            val stepNumber = externalStep++
+            val kind = if (name in setOf("read", "grep", "glob", "ls")) "observe" else "act"
+            emit(
+                RunEvent.Activity(
+                    now(), stepNumber, kind, name,
+                    target = summary.takeIf { it.isNotBlank() }?.let { RunEvent.clip(Redactor.text(it)) },
+                    effect = if (failed) "failed" else null,
+                    source = "harness", callId = "harness_$stepNumber", failed = failed,
+                )
+            )
+        }
         override fun preview(text: String) {
             // Updates can arrive while an approval or action is in flight.
             val state = _state.value as? TaskState.Running ?: return

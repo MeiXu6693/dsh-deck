@@ -74,6 +74,22 @@ class WorkspaceFileGate(private val sys: FdSys) {
         if (e.code == FILE_NOT_FOUND) emptyList() else throw e
     }
 
+    /** Move a real directory between roots on the same filesystem without following links. */
+    fun moveDirectory(fromRoot: File, from: String, toRoot: File, to: String) {
+        val source = segments(from)
+        val target = segments(to)
+        require(source.isNotEmpty() && target.isNotEmpty())
+        anchored(fromRoot, source.dropLast(1), create = false) { _, parent ->
+            anchored(toRoot, target.dropLast(1), create = true) { _, destination ->
+                if (sys.lstat(parent, source.last())?.kind != FdStat.Kind.DIR) throw notAFile()
+                if (sys.lstat(destination, target.last()) != null) {
+                    throw SandboxError(FILE_EXISTS, "The destination already exists.", recoverable = true)
+                }
+                sys.rename(parent, source.last(), destination, target.last())
+            }
+        }
+    }
+
     /**
      * 整个换掉 [rel]:在同一目录里写好一份新的再改名盖上。原来那一项是链接、FIFO 或硬链接都只是被换掉,不会写进它指向的东西。
      */
@@ -268,6 +284,10 @@ class GatedFile internal constructor(
     val size: Long get() = stat.size
 
     fun channel() = fd.channel()
+
+    /** Read or preserve only the executable permission bits of this file. */
+    val executeBits: Int get() = fd.stat().mode and 0b001001001
+    fun setExecuteBits(bits: Int) = sys.chmod(fd, 0b110100100 or (bits and 0b001001001))
 
     /** 从头读(或从当前位置);关掉流不关句柄。 */
     fun input(): InputStream = object : java.io.FilterInputStream(Channels.newInputStream(fd.channel())) { override fun close() = Unit }

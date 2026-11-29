@@ -44,10 +44,18 @@ class HelperHub internal constructor(
 
     private val _shell = MutableStateFlow<IMikaShell?>(initialShell)
     private var source = HelperSource.Legacy
+    /** 助手 API 版本;旧版为 0。 */
+    @Volatile private var helperApi = 0
     @Volatile internal var selectedTransport: () -> ShellTransport = { ShellTransport.Auto }
 
     internal fun matchesTransport(shell: IMikaShell, transport: ShellTransport): Boolean =
         synchronized(deviceFilesLock) { _shell.value === shell && transport.accepts(source) }
+
+    /** 当前助手从哪条通道来(设置页显示「通过 Shizuku/root/无线调试」用);没有助手为 null。 */
+    fun currentSource(): HelperSource? = synchronized(deviceFilesLock) { _shell.value?.let { source } }
+
+    /** 当前助手的 API 版本;旧版助手或没有助手为 0。 */
+    fun currentApi(): Int = helperApi
     /** 现在手里的助手接口;助手进程死了就变回 null。 */
     val shell: StateFlow<IMikaShell?> = _shell.asStateFlow()
 
@@ -166,6 +174,8 @@ class HelperHub internal constructor(
         if (ids == null || ids.size < 2 || ids[0] != callingUid || ids[1] != callingPid) {
             return reject(callingUid, HelperHandoff.Reject.BinderElsewhere)
         }
+        // 第 3 位是助手 API 版本;旧版助手没有它,记为 0,熄屏能力探测会退回黑浮层
+        helperApi = ids.getOrNull(2) ?: 0
         val next = gate.accept(nonce) ?: return reject(callingUid, HelperHandoff.Reject.BadNonce)
         try {
             binder.linkToDeath({ synchronized(deviceFilesLock) { if (_shell.compareAndSet(shell, null)) directoryStore.clearSync() } }, 0)
@@ -205,6 +215,7 @@ class HelperHub internal constructor(
             Log.w(TAG, "shizuku helper identity rejected: ${ids?.contentToString()}")
             return null
         }
+        helperApi = ids.getOrNull(2) ?: 0
         try {
             binder.linkToDeath(
                 {

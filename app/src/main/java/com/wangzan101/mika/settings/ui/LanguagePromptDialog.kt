@@ -1,6 +1,7 @@
 package com.wangzan101.mika.settings.ui
 
-import androidx.compose.animation.animateContentSize
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,13 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -27,21 +23,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.ui.components.MikaDialog
@@ -50,7 +49,6 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
-import com.wangzan101.mika.settings.ui.models.pick
 
 /**
  * Filter matching a query against localized name, language tag, and common synonyms.
@@ -81,8 +79,7 @@ internal fun filterLanguages(query: String): List<AppLanguage> {
 }
 
 /**
- * Prompt shown once on update or next launch to allow users to pick Mika's reasoning and UI language.
- * Dynamically scales its content height to the device screen height instead of using hardcoded dimensions.
+ * The dialog measures its scrollable body separately from its fixed action row, including with the keyboard open.
  */
 @Composable
 internal fun LanguagePromptDialog(
@@ -90,26 +87,26 @@ internal fun LanguagePromptDialog(
     onConfirm: (AppLanguage) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selected by remember { mutableStateOf(initial) }
-    var query by remember { mutableStateOf("") }
-    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val maxListHeight = if (imeBottom > 0.dp) {
-        (screenHeight - imeBottom - 260.dp).coerceIn(120.dp, 240.dp)
-    } else {
-        (screenHeight * 0.45f).coerceIn(180.dp, 360.dp)
-    }
+    var selected by rememberSaveable { mutableStateOf(initial) }
+    var query by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
     val colors = MikaTheme.colors
     val filtered = remember(query) { filterLanguages(query) }
 
     MikaDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.imePadding(),
-        properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(R.string.language_prompt_title)) },
         text = {
-            Column(Modifier.animateContentSize()) {
+            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+            DisposableEffect(window) {
+                val previousMode = window?.attributes?.softInputMode
+                if (window != null && previousMode != null) {
+                    val resizeMode = (previousMode and SOFT_INPUT_MASK_ADJUST.inv()) or SOFT_INPUT_ADJUST_RESIZE
+                    window.setSoftInputMode(resizeMode)
+                }
+                onDispose { if (window != null && previousMode != null) window.setSoftInputMode(previousMode) }
+            }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.language_prompt_hint),
                     Modifier.padding(bottom = 10.dp),
@@ -135,7 +132,8 @@ internal fun LanguagePromptDialog(
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { searchFocused = it.isFocused },
+                            modifier = Modifier.fillMaxWidth().testTag("language-prompt-search")
+                                .onFocusChanged { searchFocused = it.isFocused },
                             singleLine = true,
                             textStyle = MikaType.Caption.copy(color = colors.ink),
                             cursorBrush = SolidColor(colors.accent),
@@ -156,9 +154,7 @@ internal fun LanguagePromptDialog(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .heightIn(max = maxListHeight)
-                        .verticalScroll(rememberScrollState()),
+                        .padding(top = 8.dp),
                 ) {
                     if (filtered.isEmpty()) {
                         Box(
@@ -178,10 +174,7 @@ internal fun LanguagePromptDialog(
                             RadioRow(
                                 title = languageLabel(l),
                                 selected = selected == l,
-                                onClick = {
-                                    selected = l
-                                    focusManager.clearFocus()
-                                },
+                                onClick = { selected = l },
                                 first = index == 0,
                             )
                         }
@@ -190,18 +183,15 @@ internal fun LanguagePromptDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                focusManager.clearFocus()
-                onConfirm(selected)
-            }) {
+            TextButton(
+                onClick = { onConfirm(selected) },
+                modifier = Modifier.testTag("language-prompt-confirm"),
+            ) {
                 Text(stringResource(R.string.language_prompt_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = {
-                focusManager.clearFocus()
-                onDismiss()
-            }) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.language_prompt_dismiss))
             }
         },

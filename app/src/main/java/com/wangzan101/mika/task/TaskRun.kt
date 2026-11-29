@@ -211,6 +211,7 @@ class TaskRun(
     internal var triggerCondition: String? = null
     internal var triggerThreadId: String? = null
     internal var mcpExternalId: String? = null
+    internal var harnessScheduleAttachment: com.wangzan101.mika.harness.HarnessScheduledAttachment? = null
     internal var workflowAttemptId: String? = null
     /** 前台派活时附的补充说明;进任务上下文时是 Mika 的说明,不是用户原话。没有为 null。 */
     internal var brief: String? = null
@@ -667,12 +668,14 @@ class TaskRun(
             wakeHandoff?.release()
             wakeHandoff = null
             val project = (service.application as MikaApp).projects.get((workspaceKey as? WorkspaceKey.Project)?.id)
-            val harnessWorkspace = project?.takeIf { it.harness }?.let { WorkspaceKey.Project(it.id) }
-            if (!conditionCheck && provenance.origin == RunOrigin.Ui &&
-                (harnessWorkspace != null || com.wangzan101.mika.harness.HarnessSettings(service).selected(conversationId))
-            ) {
+            val harnessConversation = provenance.origin == RunOrigin.Ui &&
+                (project?.harness == true || com.wangzan101.mika.harness.HarnessSettings(service).selected(conversationId))
+            val receipt = harnessScheduleAttachment
+            if (receipt != null) {
+                a.externalAgent = com.wangzan101.mika.harness.HarnessScheduledAgent(service, receipt)
+            } else if (!conditionCheck && (BuildConfig.HARNESS_PRODUCT || harnessConversation)) {
                 val runtime = com.wangzan101.mika.harness.HarnessRuntime(service).active()
-                a.externalAgent = com.wangzan101.mika.harness.HarnessAgent(service, conversationId, runtime, harnessWorkspace)
+                a.externalAgent = com.wangzan101.mika.harness.HarnessAgent(service, conversationId, runtime, workspaceKey)
             }
             val m = assembleModels(a.externalAgent != null) ?: return TaskState.Failed(tr(R.string.fail_no_main_model), FailKind.Environment)
             val ph = assemblePhone(a)
@@ -748,6 +751,7 @@ class TaskRun(
             if (runState.ended) return
             runState.setState(shown)
             awake?.onState(state)
+            service.darkScreen.onRunState(this, state)
         }
         service.refreshNotifications(this)
     }

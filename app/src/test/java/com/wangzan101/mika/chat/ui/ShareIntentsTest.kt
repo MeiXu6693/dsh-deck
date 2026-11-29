@@ -2,6 +2,7 @@ package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.chat.SharedDraftStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ShareIntentsTest {
@@ -158,6 +159,48 @@ class ShareIntentsTest {
                 type = "text/plain",
                 text = "multi text",
                 streamUris = emptyList(),
+                clipUris = emptyList(),
+                clipItemCount = 0,
+                malformedStream = false,
+            ),
+        )
+    }
+
+    @Test fun streamExtraNormalizesEverySenderShape() {
+        // 单个 Uri(最常见)
+        assertEquals(listOf("content://a/1"), normalizeStreamExtra("content://a/1") { it as? String })
+        // 列表
+        assertEquals(
+            listOf("content://a/1", "content://a/2"),
+            normalizeStreamExtra(listOf("content://a/1", "content://a/2")) { it as? String },
+        )
+        // Parcelable 数组
+        assertEquals(
+            listOf("content://a/1", "content://a/2"),
+            normalizeStreamExtra(arrayOf("content://a/1", "content://a/2")) { it as? String },
+        )
+        // 列表里混入不认识的值:整份不可信,交给调用方拒收
+        assertNull(normalizeStreamExtra(listOf("content://a/1", 42)) { it as? String })
+        // 完全不是 URI 的 extra:同样拒收
+        assertNull(normalizeStreamExtra(42) { it as? String })
+        // 没有 extra 就是空
+        assertEquals(emptyList<String>(), normalizeStreamExtra(null) { it as? String })
+    }
+
+    @Test fun singleSendCarryingSeveralStreamsIsReadAsMultipleFiles() {
+        assertEquals(
+            ParsedShare.Files(
+                "几张图",
+                listOf("content://a/1", "content://a/2"),
+                "image/png",
+                emptySet(),
+                overLimit = 0,
+            ),
+            parseShareInput(
+                multiple = false,
+                type = "image/png",
+                text = "几张图",
+                streamUris = listOf("content://a/1", "content://a/2"),
                 clipUris = emptyList(),
                 clipItemCount = 0,
                 malformedStream = false,

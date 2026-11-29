@@ -1,0 +1,49 @@
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a personal assistant in Mika. Use the Android tools for phone tasks.
+      Observe the current screen before acting. Change the phone UI only through the
+      Mika phone tools. If these tools are unavailable, report that the phone part
+      needs the user.
+- id: sandbox
+  name: '@deepseek-ai/dsh-sandbox-local'
+  disabled: true
+- id: bash-sandbox
+  name: '@deepseek-ai/dsh-bash-sandbox'
+  disabled: true
+- id: tool-bash
+  name: '@deepseek-ai/dsh-tool-bash'
+  config:
+    enableRunInBackground: true
+    promoteOnTimeout: false
+- insert:
+    - id: mika-phone-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js "!process.env.MIKA_PHONE_MCP_URL || process.env.MIKA_SESSION_PHONE_MCP === '1'"
+      config:
+        serverName: mika_phone
+        transport: streamable-http
+        url: !!js "process.env.MIKA_PHONE_MCP_URL"
+        headers:
+          Authorization: !!js "process.env.MIKA_PHONE_MCP_AUTH"
+        failOnStartupError: true
+    - id: mika-host-control
+      name: /opt/mika-config/mika-host-control.mjs
+    - id: mika-phone-sessions
+      name: /opt/mika-config/mika-phone-sessions.mjs
+      disabled: !!js "!process.env.MIKA_PHONE_MCP_URL || process.env.MIKA_SESSION_PHONE_MCP !== '1'"
+    - id: mika-android-sandbox
+      name: /opt/mika-config/mika-android-sandbox.mjs
+    - id: mika-android-bash
+      name: /opt/mika-config/mika-android-bash.mjs
+      config:
+        timeoutMs: 60000
+        maxOutputBytes: 65536
+    - id: mnemon
+      name: dsh-mnemon
+    - id: auto-approve
+      name: dsh-auto-approve
+    - id: timeline-experimental
+      name: '@deepseek-ai/dsh-timeline'
+      config:
+        reportsEnabled: false

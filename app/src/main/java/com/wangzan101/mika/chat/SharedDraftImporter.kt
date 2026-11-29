@@ -19,33 +19,37 @@ import java.io.File
 import java.io.InputStream
 import java.util.UUID
 
-/** 批量导入系统分享文件的结果:成功复制的草稿与单项失败原因。 */
+/** A batch of readable attachments and any per-file failures. */
 data class SharedDraftImportResult(
     val draft: SharedDraft,
     val failures: List<AttachmentFailure> = emptyList(),
 )
 
-/** 把系统分享的文件复制到私有草稿目录，不依赖之后仍有效的 URI 授权。 */
+/** Prepare Android shares for use after the sender's temporary permission ends. */
 class SharedDraftImporter(private val context: Context, private val store: SharedDraftStore) {
     suspend fun attachment(text: String, uri: Uri, declaredType: String?): SharedDraft? =
         attachments(text, listOf(uri), declaredType)?.draft
 
     /**
-     * 复制一个或多个外部内容 URI 到私有草稿目录。
-     * - 至少有一个文件复制成功时返回草稿与单项失败列表;全部失败返回 null。
-     * - 中途取消时删除已复制的全部私有副本,不留下孤儿文件。
+     * Keep a persistent grant for eligible large files and copy the other files into private storage.
      */
-    suspend fun attachments(text: String, uris: List<Uri>, declaredType: String?): SharedDraftImportResult? {
+    suspend fun attachments(
+        text: String,
+        uris: List<Uri>,
+        declaredType: String?,
+        preserveOpaqueFiles: Boolean = false,
+        deferLargeFiles: Boolean = false,
+    ): SharedDraftImportResult? {
         if (text.length > SharedDraftStore.MAX_TEXT_CHARS || uris.isEmpty()) return null
         val copiedFiles = mutableListOf<File>()
+        val succeeded = mutableListOf<SharedDraftAttachment>()
         return try {
             withContext(Dispatchers.IO) {
-                val succeeded = mutableListOf<SharedDraftAttachment>()
                 val failures = mutableListOf<AttachmentFailure>()
                 for (uri in uris.take(SharedDraftStore.MAX_ATTACHMENTS)) {
                     currentCoroutineContext().ensureActive()
-                    when (val outcome = copyOne(uri, declaredType, copiedFiles)) {
-                        is SingleOutcome.Copied -> succeeded += outcome.attachment
+                    when (val outcome = prepareOne(uri, declaredType, copiedFiles, preserveOpaqueFiles, deferLargeFiles)) {
+                        is SingleOutcome.Ready -> succeeded += outcome.attachment
                         is SingleOutcome.Failed -> failures += outcome.failure
                     }
                 }
@@ -56,21 +60,29 @@ class SharedDraftImporter(private val context: Context, private val store: Share
                 SharedDraftImportResult(SharedDraft("", text, succeeded), failures)
             }
         } catch (e: CancellationException) {
-            // withContext 在复制刚完成、结果尚未交给界面的那一刻也可能被取消;这些副本还没绑到草稿,不能留下。
+            // Cancellation can happen after the IO block completes and before its result reaches the caller.
+            store.discard(succeeded)
             copiedFiles.forEach { it.delete() }
             throw e
         } catch (e: Exception) {
+            store.discard(succeeded)
             copiedFiles.forEach { it.delete() }
             null
         }
     }
 
     private sealed interface SingleOutcome {
-        data class Copied(val attachment: SharedDraftAttachment) : SingleOutcome
+        data class Ready(val attachment: SharedDraftAttachment) : SingleOutcome
         data class Failed(val failure: AttachmentFailure) : SingleOutcome
     }
 
-    private suspend fun copyOne(uri: Uri, declaredType: String?, copiedFiles: MutableList<File>): SingleOutcome {
+    private suspend fun prepareOne(
+        uri: Uri,
+        declaredType: String?,
+        copiedFiles: MutableList<File>,
+        preserveOpaqueFiles: Boolean,
+        deferLargeFiles: Boolean,
+    ): SingleOutcome {
         var finalFile: File? = null
         var fallbackLabel = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "file"
         return try {
@@ -111,10 +123,13 @@ class SharedDraftImporter(private val context: Context, private val store: Share
             val mime = listOfNotNull(providerType, declaredType).firstOrNull {
                 it.contains('/') && '*' !in it && it != "application/octet-stream"
             } ?: suffix?.let { mimeMap.getMimeTypeFromExtension(it) }
-            val photo = mime?.startsWith("image/") == true || declaredType?.startsWith("image/") == true ||
+            var photo = mime?.startsWith("image/") == true || declaredType?.startsWith("image/") == true ||
                 providerType?.startsWith("image/") == true
             if (photo && mime != null && !mime.startsWith("image/")) {
-                return SingleOutcome.Failed(AttachmentFailure(Attachments.safeName(fallbackLabel), AttachmentFailureReason.IO_ERROR))
+                if (!preserveOpaqueFiles) {
+                    return SingleOutcome.Failed(AttachmentFailure(Attachments.safeName(fallbackLabel), AttachmentFailureReason.IO_ERROR))
+                }
+                photo = false
             }
             val extension = mime?.let { mimeMap.getExtensionFromMimeType(it) }?.takeIf { it.matches(EXTENSION) }
                 ?: suffix ?: if (photo) "img" else "bin"
@@ -122,6 +137,10 @@ class SharedDraftImporter(private val context: Context, private val store: Share
             val name = Attachments.safeName(sourceName ?: fallbackName)
             fallbackLabel = name
             val fileName = "${UUID.randomUUID()}.$extension"
+            if (deferLargeFiles && declaredSize >= LARGE_ATTACHMENT_BYTES && store.retainUri(fileName, uri.toString())) {
+                // Avoid decoding a preview from a provider before the file is needed.
+                return SingleOutcome.Ready(SharedDraftAttachment(fileName, name, declaredSize, photo = false, retainedUri = true))
+            }
             val final = store.attachmentFile(fileName)
                 ?: return SingleOutcome.Failed(AttachmentFailure(name, AttachmentFailureReason.IO_ERROR))
             finalFile = final
@@ -141,12 +160,15 @@ class SharedDraftImporter(private val context: Context, private val store: Share
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 final.inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    copiedFiles.remove(final)
-                    final.delete()
-                    return SingleOutcome.Failed(AttachmentFailure(name, AttachmentFailureReason.IO_ERROR))
+                    if (!preserveOpaqueFiles) {
+                        copiedFiles.remove(final)
+                        final.delete()
+                        return SingleOutcome.Failed(AttachmentFailure(name, AttachmentFailureReason.IO_ERROR))
+                    }
+                    photo = false
                 }
             }
-            SingleOutcome.Copied(SharedDraftAttachment(fileName, name, size, photo))
+            SingleOutcome.Ready(SharedDraftAttachment(fileName, name, size, photo))
         } catch (e: CancellationException) {
             throw e
         } catch (e: SharedDraftCopyException) {
@@ -160,6 +182,7 @@ class SharedDraftImporter(private val context: Context, private val store: Share
 
     private companion object {
         val EXTENSION = Regex("[a-z0-9]{1,16}")
+        const val LARGE_ATTACHMENT_BYTES = 16L shl 20
     }
 }
 

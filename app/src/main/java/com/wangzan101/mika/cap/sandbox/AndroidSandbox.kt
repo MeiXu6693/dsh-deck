@@ -219,7 +219,9 @@ class AndroidSandbox internal constructor(
         openProcess(workspace, argv, cwd, environment, harnessRuntime = null)
 
     internal suspend fun openProcess(
-        workspace: String, argv: List<String>, cwd: String?, environment: Map<String, String>, harnessRuntime: File?, harnessConfig: File? = null,
+        workspace: String, argv: List<String>, cwd: String?, environment: Map<String, String>,
+        harnessRuntime: File?, harnessConfig: File? = null, harnessHome: File? = null,
+        sharedHarnessWorkspaces: Boolean = false,
     ): SandboxProcess {
         val network = (status() as? SandboxStatus.Ready)?.network == true
         val rel = cwd?.takeIf { it.isNotEmpty() }?.let { c ->
@@ -227,20 +229,23 @@ class AndroidSandbox internal constructor(
                 ?: throw SandboxError("path_outside_workspace", "cwd must be a directory inside /workspace.", recoverable = true)
             n.removePrefix(SandboxPaths.WORKSPACE).trimStart('/')
         }.orEmpty()
+        require(!sharedHarnessWorkspaces || (harnessHome != null && rel.isEmpty()))
         prepare()
         val started = java.util.concurrent.atomic.AtomicReference<Process?>(null)
         val lease = tree.lease(onRevoke = { started.get()?.let(::stopNow) })
         try {
             val process = tree.shared {
                 val ws = withContext(Dispatchers.IO) {
-                    dir(workspace).also {
+                    (if (sharedHarnessWorkspaces) dirs.work else dir(workspace)).also {
                         dirs.ensureBindSources(it)
                         syncClientScript()
                         rel.takeIf { c -> c.isNotEmpty() }?.let { c -> runCatching { files.mkdirs(it, c) } }
                         if (network) writeResolvConf()
                     }
                 }
-                val cmd = ProcRunner.argv(dirs, ws, rel, 3600, network, standIns(), argv, harnessRuntime = harnessRuntime, harnessConfig = harnessConfig)
+                val timeout = if (sharedHarnessWorkspaces) 0 else 3600
+                val cmd = ProcRunner.argv(dirs, ws, rel, timeout, network, standIns(), argv, harnessRuntime = harnessRuntime,
+                    harnessConfig = harnessConfig, harnessHome = harnessHome)
                 val env = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = environment, harness = harnessRuntime != null)
                 val p = withContext(launcherThread + NonCancellable) {
                     ProcessBuilder(cmd).redirectErrorStream(false).apply {
@@ -329,6 +334,17 @@ class AndroidSandbox internal constructor(
             throw e
         }
     }
+
+    /**
+     * DSH's shared SDK host mounts [SandboxDirs.work] at `/workspace`, so a
+     * persisted session cwd `/workspace/<key>/...` maps to this directory.
+     * Only the host may call this; the Bash backend re-validates the trusted
+     * session cwd through HarnessHostControl before using it.
+     */
+    internal fun harnessWorkRoot(): File = dirs.work
+
+    /** The physical directory mounted at `/workspace` by a non-shared host. */
+    internal fun workspaceRoot(workspace: String): File = dir(workspace)
 
     override fun hostPath(workspace: String, sandboxPath: String, forWrite: Boolean): File? {
         val p = SandboxPaths.normalize(sandboxPath) ?: return null

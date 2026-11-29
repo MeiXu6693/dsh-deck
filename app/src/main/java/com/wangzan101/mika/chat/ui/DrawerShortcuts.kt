@@ -30,10 +30,20 @@ import com.wangzan101.mika.ui.theme.MikaType
 
 /** 侧栏顶部的三项主要能力:浏览器、教 Mika、AI 电话,一排三块等宽。 */
 @Composable
-internal fun DrawerShortcuts(onBrowser: () -> Unit, onTeach: () -> Unit, onCalls: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DrawerShortcuts(
+    onBrowser: () -> Unit,
+    onTeach: () -> Unit,
+    onCalls: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSkills: (() -> Unit)? = null,
+) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Shortcut(MikaIcons.Globe, stringResource(R.string.drawer_browser), "drawer-browser", onBrowser, Modifier.weight(1f))
-        Shortcut(MikaIcons.Hand, stringResource(R.string.teach_title), "drawer-teach", onTeach, Modifier.weight(1f))
+        if (onSkills != null) {
+            Shortcut(MikaIcons.Book, stringResource(R.string.harness_skills_title), "drawer-skills", onSkills, Modifier.weight(1f))
+        } else {
+            Shortcut(MikaIcons.Hand, stringResource(R.string.teach_title), "drawer-teach", onTeach, Modifier.weight(1f))
+        }
         Shortcut(MikaIcons.Handset, stringResource(R.string.drawer_calls), "drawer-calls", onCalls, Modifier.weight(1f))
     }
 }

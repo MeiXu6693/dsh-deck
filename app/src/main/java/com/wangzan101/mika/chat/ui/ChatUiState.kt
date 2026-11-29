@@ -211,6 +211,7 @@ data class PendingAttachment(
     val photo: Boolean = AttachmentMessage.isPhoto(name),
     val workspaceConversationId: String? = null,
     val workspacePath: String? = null,
+    val retainedShare: Boolean = false,
 )
 
 enum class PipMode { Running, NeedsYou, Done }
@@ -255,6 +256,8 @@ data class ChatUi(
     val takeoverStage: Takeover.Stage = Takeover.Stage.None,
     /** 沙箱就绪时输入框旁才有附件按钮。 */
     val attachEnabled: Boolean = false,
+    /** 从系统分享进来的内容发出后,输入框只留文字和语音,不再给附件按钮;换会话或新建对话时恢复。 */
+    val attachHidden: Boolean = false,
     val input: String = "",
     val attachments: List<PendingAttachment> = emptyList(),
     /** 正在把附件复制进工作区(发送时)。 */
@@ -321,6 +324,7 @@ internal fun ChatUi.rebuildForConversation(
     importing = false,
     rejectedAttachments = emptyList(),
     overLimit = 0,
+    attachHidden = false,
     sharedDraft = sharedDraft,
     pendingSharedDraft = null,
     quote = null,

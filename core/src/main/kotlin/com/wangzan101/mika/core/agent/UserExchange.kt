@@ -221,7 +221,9 @@ internal class UserExchange(
         r: com.wangzan101.mika.core.safety.gate.ConfirmationRequest, running: TaskState,
         onWait: () -> Unit = {},
     ): ConfirmChoice? {
-        if (provenance.attendance == Attendance.Unattended || provenance.origin != RunOrigin.Ui) return ConfirmChoice.Deny
+        if (provenance.attendance == Attendance.Unattended ||
+            (provenance.origin != RunOrigin.Ui && provenance.origin != RunOrigin.HarnessSchedule)
+        ) return ConfirmChoice.Deny
         val pending = CompletableDeferred<ConfirmChoice>().also { confirmationReply = it }
         val ask = ask(Delivery.Ask.Kind.Confirm, "${r.action.name}: ${r.target} ${r.content}")
         activeAsk = ask

@@ -67,6 +67,7 @@ import com.wangzan101.mika.task.TaskRecovery
 import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.task.TriggerOutcomes
 import com.wangzan101.mika.task.TriggerRuntime
+import com.wangzan101.mika.harness.HarnessAlarm
 import com.wangzan101.mika.teach.TeachRuntime
 import com.wangzan101.mika.chat.ui.AttachFiles
 import com.wangzan101.mika.chat.ui.ChatCopy
@@ -304,10 +305,18 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     val projects: ProjectStore by lazy { ProjectStore(this) }
 
     /** 对话编号到工作区的解析器(不依赖 [chat] 避免循环 lazy)。 */
-    val workspaceResolver: WorkspaceResolver by lazy { WorkspaceResolver(conversations, projects) }
+    val workspaceResolver: WorkspaceResolver by lazy {
+        val links = if (BuildConfig.HARNESS_PRODUCT) com.wangzan101.mika.harness.HarnessConversationLinks(this) else null
+        WorkspaceResolver(conversations, projects, linkedWorkspace = { id -> links?.workspace(id) })
+    }
 
-    /** 系统分享尚未发送的草稿和它的私有附件副本。 */
-    val sharedDrafts: SharedDraftStore by lazy { SharedDraftStore(java.io.File(filesDir, "shared-drafts")) }
+    /** 系统分享尚未发送的草稿、私有附件副本和持久读取授权。 */
+    val sharedDrafts: SharedDraftStore by lazy {
+        SharedDraftStore(
+            java.io.File(filesDir, "shared-drafts"),
+            if (BuildConfig.HARNESS_PRODUCT) com.wangzan101.mika.chat.AndroidSharedUriReadAccess(contentResolver) else null,
+        )
+    }
 
     /** 用户自己打开的终端(按工作区):只从界面进,不交给任何任务,也不写运行记录。 */
     val terminals: com.wangzan101.mika.terminal.TerminalHub by lazy {
@@ -420,7 +429,8 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
 
     /** 检查更新:查到的新版本跟进程走,侧栏、设置首页、关于页的红点看同一份。 */
     val updates: com.wangzan101.mika.about.UpdateChecker by lazy {
-        com.wangzan101.mika.about.UpdateChecker(java.io.File(filesDir, "update-v1.json"), BuildConfig.VERSION_NAME,
+        val cache = if (BuildConfig.HARNESS_PRODUCT) "harness-app-update-v1.json" else "update-v1.json"
+        com.wangzan101.mika.about.UpdateChecker(java.io.File(filesDir, cache), BuildConfig.VERSION_NAME,
             mirrorSettings = updateMirrors::snapshot,
             deviceAbis = android.os.Build.SUPPORTED_ABIS.toList())
     }
@@ -559,12 +569,15 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             activities = taskState.activities,
             steers = taskState.steers,
             summarizing = taskState.summarizing,
-            importAttachments = { id, uris ->
+            materializeAttachments = { id, items ->
                 val sandbox = AndroidSandbox(app, SandboxState.get(app))
                 val dirs = SandboxDirs(app)
                 val key = workspaceResolver.resolve(id)
                 val flags = FeatureFlags.get(app)
-                Attachments.importInto(app, uris.map(Uri::parse), dirs.workspace(key), dirs.gate, dirs.tree,
+                val sources = items.map {
+                    Attachments.Source(Uri.parse(it.uri), it.name.takeIf { BuildConfig.HARNESS_PRODUCT }, it.retainedShare)
+                }
+                Attachments.importSources(app, sources, dirs.workspace(key), dirs.gate, dirs.tree,
                     freeBytes = sandbox::freeBytes, workspaceBytes = { sandbox.workspaceBytes(key) },
                     limits = AttachmentLimits(flags.attachmentMaxBytes(), flags.workspaceMaxBytes()))
             },
@@ -578,7 +591,8 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             branchTitle = { base -> ChatCopy.branchTitle(base, tr(R.string.chat_branch_title_suffix)) },
             sharedDrafts = sharedDrafts,
             sharedDraftUri = { attachment ->
-                sharedDrafts.attachmentFile(attachment.fileName)?.let { file ->
+                if (attachment.retainedUri) sharedDrafts.retainedUri(attachment).orEmpty()
+                else sharedDrafts.attachmentFile(attachment.fileName)?.let { file ->
                     androidx.core.content.FileProvider.getUriForFile(
                         app, com.wangzan101.mika.chat.AttachFilesProvider.authority(app.packageName), file, attachment.name,
                     ).toString()
@@ -599,10 +613,31 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             projectStore = projects,
             projectDeletionImpact = projectDeleter::impact,
             removeProject = { pid ->
-                projectDeleter.memberConversationIds(pid).forEach(followUpQueue::dropConversation)
+                val members = projectDeleter.memberConversationIds(pid)
+                // DSH 没有删除接口:删项目时先把成员会话在 DSH 侧归档(按删前的项目算编号)
+                com.wangzan101.mika.harness.HarnessSessionSync.markDeleted(app, members)
+                members.forEach(followUpQueue::dropConversation)
                 projectDeleter.delete(pid)
+                app.appScope.launch { com.wangzan101.mika.harness.HarnessSessionSync.flush(app) }
             },
             workspaceResolver = workspaceResolver,
+            // 归档 / 置顶同时告诉 DSH;DSH 没就绪时先记下来,等下次能用宿主时补发
+            syncHarnessSession = { ids, archived, pinned ->
+                app.appScope.launch {
+                    com.wangzan101.mika.harness.HarnessSessionSync.update(app, ids, archived, pinned)
+                }
+            },
+            // 改名排队,等这个会话下一轮 resume 起来再写进 DSH(标题事件要求 live 会话)
+            syncHarnessTitle = { id, title ->
+                app.appScope.launch {
+                    com.wangzan101.mika.harness.HarnessSessionSync.updateTitle(app, id, title)
+                }
+            },
+            // 删除:DSH 没有删除会话的接口,删除前先解析会话编号,退而归档
+            syncHarnessDeleted = { ids ->
+                com.wangzan101.mika.harness.HarnessSessionSync.markDeleted(app, ids)
+                app.appScope.launch { com.wangzan101.mika.harness.HarnessSessionSync.flush(app) }
+            },
             // 聊天走前台:和通话共用这条会话的前台与账本;没配思考模型时为 null,发出去会引导去设置
             desk = com.wangzan101.mika.chat.ui.DeskChatDeps(
                 desk = { id -> desks.desk(id) },
@@ -681,7 +716,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         wechat.ensureRunning()
         if (flags.proactive()) proactive.start(paused = quit)
         // 先对一下设备时区;退出期间不排闹钟,重新打开时再补排
-        if (!quit) scope.launch(Dispatchers.IO) { runCatching { TriggerRuntime.syncTimeZone(this@MikaApp); TriggerRuntime.rearm(this@MikaApp) } }
+        if (!quit) scope.launch(Dispatchers.IO) { runCatching { restoreScheduleAlarms() } }
         // 自动归档:太久没新消息的对话收进归档(设置里开着才跑);退出期间等下次打开再补
         if (!quit) autoArchiveNow()
         // 给电脑跑的「经 USB 连接」脚本;顺带清掉上次开机留下的 USB 连接信息
@@ -753,9 +788,16 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         if (FeatureFlags.get(this).proactive()) proactive.start(paused = false)
         scope.launch(Dispatchers.IO) {
             runCatching {
-                TriggerRuntime.syncTimeZone(this@MikaApp)
-                TriggerRuntime.rearm(this@MikaApp)
+                restoreScheduleAlarms()
             }.onFailure { Log.w("MikaTrigger", "could not restore schedules after quit", it) }
+        }
+    }
+
+    private fun restoreScheduleAlarms() {
+        if (BuildConfig.HARNESS_PRODUCT) HarnessAlarm.observe(this)
+        else {
+            TriggerRuntime.syncTimeZone(this)
+            TriggerRuntime.rearm(this)
         }
     }
 }

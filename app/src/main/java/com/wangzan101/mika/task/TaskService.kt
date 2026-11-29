@@ -103,6 +103,9 @@ class TaskService : Service() {
     /** 几个任务共用的屏幕常亮锁。 */
     internal val wakeLock by lazy { SharedWakeLock(ScreenWakeLock(this)) }
 
+    /** 任务期音量键熄屏:服务建时启动,服务销毁时恢复屏和超时。 */
+    internal val darkScreen by lazy { DarkScreen(this) }
+
     internal fun reservePackage(pkg: String, runKey: String, stillUsed: () -> Boolean) = center.reserve(pkg, runKey, stillUsed)
     internal fun packageFree(pkg: String, runKey: String, stillUsed: () -> Boolean) = center.appFree(pkg, runKey, stillUsed)
     internal suspend fun awaitPackage(pkg: String, runKey: String, timeoutMs: Long, free: suspend () -> Boolean) =
@@ -142,6 +145,7 @@ class TaskService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannels(this)
+        darkScreen.start()
         // 留着的那一页变了:通知跟着换;关掉了而没有任务时退出前台、停掉服务
         // 只跟「留着 → 换了 / 关了」:开头那个「没有」不算,免得和正在开始的任务抢着停服务
         scope.launch {
@@ -181,6 +185,18 @@ class TaskService : Service() {
                 if (thread != null && text.isNotBlank()) queueFollowUp(thread, text, id, source)
             }
             ACTION_DRAIN_FOLLOWUPS -> drainReady(intent.getStringExtra(EXTRA_CONVERSATION))
+            ACTION_ATTACH_HARNESS -> if (com.wangzan101.mika.BuildConfig.HARNESS_PRODUCT) {
+                val conversation = intent.getStringExtra(EXTRA_CONVERSATION)
+                val session = intent.getStringExtra(EXTRA_HARNESS_SESSION)
+                val message = intent.getStringExtra(EXTRA_HARNESS_MESSAGE)
+                val title = intent.getStringExtra(EXTRA_GOAL)
+                if (conversation != null && session != null && message != null && title != null &&
+                    center.runs().none { it.harnessScheduleAttachment?.message == message }
+                ) {
+                    startNew(title, conversation, provenance = RunProvenance(RunOrigin.HarnessSchedule, Attendance.Reachable),
+                        harnessSchedule = com.wangzan101.mika.harness.HarnessScheduledAttachment(conversation, session, message, title))
+                }
+            }
             ACTION_START_TRIGGER -> begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
                 provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended),
                 triggerKey = intent.getStringExtra(EXTRA_TRIGGER_KEY),
@@ -272,6 +288,7 @@ class TaskService : Service() {
     }
 
     override fun onDestroy() {
+        darkScreen.close()
         pocketGuard.close()
         scope.cancel()
         // 服务没了就撑不住进程:留着的那一页如实关掉,对话里记下
@@ -322,11 +339,12 @@ class TaskService : Service() {
          * 结果与提示发成通知(服务里的与 App 启动时恢复用的共用);[resultId] 是结果通知的编号。
          * [ownResult] 为 false 时结果不发通知:前台正跟着这次运行,由它汇报(见 [ownResultNotice])。
          */
-        internal fun notifyDelivery(context: Context, delivery: Delivery, resultId: Int, scheduled: Boolean = false, ownResult: Boolean = true): SendOutcome {
+        internal fun notifyDelivery(context: Context, delivery: Delivery, resultId: Int, scheduled: Boolean = false, ownResult: Boolean = true, forceResult: Boolean = false): SendOutcome {
             val nm = context.getSystemService(NotificationManager::class.java)
             when (delivery) {
                 // Mika 在前台(用户正看着聊天页)时不弹任务完成通知,结果只在应用内展示;切到别的 App 才保留通知(#731)。
-                is Delivery.Result -> if (!MainActivity.foreground && ownResult) nm.notify(resultId, Notification.Builder(context, CHANNEL_RESULT)
+                // 用过音量键熄屏的任务:前台也弹,别让用户以为任务还在黑着跑
+                is Delivery.Result -> if (forceResult || (!MainActivity.foreground && ownResult)) nm.notify(resultId, Notification.Builder(context, CHANNEL_RESULT)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(delivery.title)
                     .setContentText(delivery.text)
@@ -351,6 +369,9 @@ class TaskService : Service() {
         const val ACTION_START = "com.wangzan101.mika.task.START"
         const val ACTION_ENQUEUE_FOLLOWUP = "com.wangzan101.mika.task.ENQUEUE_FOLLOWUP"
         const val ACTION_DRAIN_FOLLOWUPS = "com.wangzan101.mika.task.DRAIN_FOLLOWUPS"
+        private const val ACTION_ATTACH_HARNESS = "com.wangzan101.mika.task.ATTACH_HARNESS"
+        private const val EXTRA_HARNESS_SESSION = "harness-session"
+        private const val EXTRA_HARNESS_MESSAGE = "harness-message"
         const val ACTION_START_TRIGGER = "com.wangzan101.mika.task.START_TRIGGER"
         internal const val ACTION_START_WORKFLOW = "com.wangzan101.mika.task.START_WORKFLOW"
         internal const val EXTRA_WORKFLOW_ATTEMPT = "workflow_attempt"
@@ -449,6 +470,13 @@ class TaskService : Service() {
                 Intent(context, TaskService::class.java).setAction(ACTION_START)
                     .apply { startExtras(goal, conversationId, messageId, brief).forEach { (k, v) -> putExtra(k, v) } },
             )
+        }
+
+        internal fun attachHarnessSchedule(context: Context, receipt: com.wangzan101.mika.harness.HarnessScheduledAttachment) {
+            if (FeatureFlags.get(context).quitRequested()) return
+            context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_ATTACH_HARNESS)
+                .putExtra(EXTRA_GOAL, receipt.title).putExtra(EXTRA_CONVERSATION, receipt.conversation)
+                .putExtra(EXTRA_HARNESS_SESSION, receipt.session).putExtra(EXTRA_HARNESS_MESSAGE, receipt.message))
         }
 
         /** [start] 发出的请求带的几项;没有的不带。 */

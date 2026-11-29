@@ -67,6 +67,7 @@ internal fun TaskService.summarizeFailure(run: TaskRun, runId: String, reason: S
 internal fun TaskService.onRunEnded(run: TaskRun, store: ConversationStore) {
     val wasShown = taskState.shownRun === run
     val started = center.onEnded(run)
+    darkScreen.onRunEnded(run)
     // 收尾时替接班的拿着的屏幕锁交给第一个放出来的;没有放出来的(排着的被取消、同一对话还有任务在跑)就放开
     run.wakeHandoff?.let { lease ->
         run.wakeHandoff = null

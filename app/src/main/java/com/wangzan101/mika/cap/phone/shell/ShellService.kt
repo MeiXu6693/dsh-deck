@@ -50,7 +50,7 @@ class ShellService(
     /** 只接受这个 uid(Mika)的调用。 */
     internal val allowedUid: Int,
     /** 静音记录放的目录;shell 身份能写的位置。 */
-    stateDir: File = File("/data/local/tmp"),
+    internal val stateDir: File = File("/data/local/tmp"),
 ) : IMikaShell.Stub() {
     internal val context: Context = ShellContext.create()
     internal val displays = HashMap<Int, VirtualDisplay>()
@@ -84,6 +84,9 @@ class ShellService(
     internal var clipSaved = false
     /** Mika 最后放进去的文字;还原前据此判断剪贴板还是不是 Mika 的(用户中途复制了别的就不动)。 */
     internal var ourText: String? = null
+
+    /** 物理屏电源(真熄屏);只在内置助手进程里用。 */
+    private val displayPower by lazy { DisplayPowerControl() }
 
     internal val taskManager: Any by lazy {
         Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
@@ -857,7 +860,35 @@ class ShellService(
 
     override fun callAudioStats(owner: IBinder): Bundle = asCallAudioShell { callAudio.stats(owner) }
 
-    override fun identity(): IntArray = intArrayOf(Process.myUid(), Process.myPid())
+    override fun identity(): IntArray = intArrayOf(Process.myUid(), Process.myPid(), HELPER_API)
+
+    override fun helperApi(): Int = HELPER_API
+
+    override fun displayPowerApi(): Int = displayPower.api()
+
+    override fun setDisplayPower(on: Boolean): Boolean = displayPower.setPower(on)
+
+    override fun setDisplayTimeoutRestore(timeoutMs: Int) {
+        runCatching {
+            val file = File(stateDir, "mika_screen_timeout_$allowedUid")
+            if (timeoutMs <= 0) file.delete() else file.writeText(timeoutMs.toString())
+        }
+    }
+
+    /**
+     * Mika 进程没了也要把物理屏和熄屏超时还回去:否则屏可能一直是黑的、系统按极大值一直不睡。
+     * 只认自己记下的那一份;正常退出时 App 已清掉记录,这里什么都不做。
+     */
+    private fun restoreDisplayOnRelease() {
+        runCatching { displayPower.setPower(true) }
+        runCatching {
+            val file = File(stateDir, "mika_screen_timeout_$allowedUid")
+            if (!file.isFile) return@runCatching
+            val value = file.readText().trim().toIntOrNull()
+            file.delete()
+            if (value != null && value > 0) exec("settings put system screen_off_timeout $value")
+        }
+    }
 
     override fun runSystemCommand(displayId: Int, command: String): Bundle {
         if (!ownDisplay(displayId)) return commandResult(-1, "No task display is active.")
@@ -906,6 +937,7 @@ class ShellService(
     }
 
     override fun releaseAll() {
+        restoreDisplayOnRelease()
         synchronized(filePolicyLock) { filePolicy = null }
         asCallAudioShell { callAudio.stopAll() }
         restoreClip()

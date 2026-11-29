@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,11 +17,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
+import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.MikaSwitch
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
@@ -43,38 +46,112 @@ internal fun HarnessSettingsScreen(
     onBack: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenPhone: () -> Unit,
+    onOpenAppUpdates: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val settings = remember(context) { HarnessSettings(context) }
     PageScaffold(stringResource(R.string.harness_settings_title), onBack) {
         GroupLabel(stringResource(R.string.harness_tab_runtime))
-        RuntimePanel()
+        RuntimePanel(settings, onOpenAppUpdates)
         ModelPanel(settings, store, onOpenModels)
-        PermissionPanel(settings, onOpenPhone)
+        PermissionPanel(onOpenPhone)
+        if (BuildConfig.HARNESS_PRODUCT) {
+            var resident by remember { mutableStateOf(settings.keepResident) }
+            GroupLabel(stringResource(R.string.harness_schedule_title))
+            GroupCard {
+                ListRow(MikaIcons.Clock, stringResource(R.string.harness_schedule_resident), first = true) {
+                    MikaSwitch(resident, { enabled ->
+                        settings.keepResident = enabled
+                        resident = enabled
+                        HarnessWakeService.start(context)
+                    })
+                }
+            }
+            FooterNote(stringResource(R.string.harness_schedule_resident_summary))
+        }
     }
 }
 
 @Composable
-private fun RuntimePanel() {
+internal fun RuntimePanel(settings: HarnessSettings, onOpenAppUpdates: () -> Unit, standalone: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val runtime = remember(context) { HarnessRuntime(context) }
     val scope = rememberCoroutineScope()
-    var version by remember { mutableStateOf(runtime.activeVersion) }
+    var installed by remember { mutableStateOf(runtime.activeIdentity) }
+    val version = installed?.version
     var previous by remember { mutableStateOf(runtime.previousVersion) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Int?>(null) }
     var latest by remember { mutableStateOf<String?>(null) }
+    val catalog = remember(context) { HarnessReleaseCatalog(context) }
+    var channel by remember(settings) { mutableStateOf(settings.updateChannel) }
+    var statuses by remember { mutableStateOf<Map<HarnessChannel, HarnessReleaseCatalog.ChannelStatus>?>(null) }
+    val product = BuildConfig.HARNESS_PRODUCT
+    val selected = statuses?.get(channel)
+    val upgrade = selected?.upgradeNeedsApk
+    var pending by remember(settings) { mutableStateOf(settings.pendingRuntimeUpdate(BuildConfig.VERSION_CODE)) }
+
+    suspend fun refresh() {
+        statuses = catalog.channels(runtime.activeIdentity)
+    }
+
+    fun download(release: ApprovedHarnessRelease) {
+        if (busy) return
+        busy = true
+        message = null
+        scope.launch {
+            try {
+                catalog.install(release)
+                settings.clearPendingRuntimeUpdate()
+                pending = null
+                installed = runtime.activeIdentity
+                message = R.string.harness_runtime_installed
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: HarnessRuntime.UpgradeNotVerified) {
+                message = R.string.harness_runtime_upgrade_not_verified
+            } catch (_: Exception) {
+                message = R.string.harness_runtime_import_failed
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LaunchedEffect(product, installed) {
+        if (product) {
+            try {
+                refresh()
+                pending?.let { original ->
+                    channel = original.channel
+                    val release = statuses?.get(original.channel)?.compatibleReleases
+                        ?.firstOrNull { it.runtime == original.runtime }
+                    if (release != null) {
+                        if (release.runtime == installed) {
+                            settings.clearPendingRuntimeUpdate()
+                            pending = null
+                        } else download(release)
+                    }
+                }
+            }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { message = R.string.harness_runtime_check_failed }
+        }
+    }
+
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             busy = true
             try {
                 runtime.install(uri)
-                version = runtime.activeVersion
+                installed = runtime.activeIdentity
                 previous = runtime.previousVersion
                 message = R.string.harness_runtime_installed
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: HarnessRuntime.UpgradeNotVerified) {
+                message = R.string.harness_runtime_upgrade_not_verified
             } catch (_: Exception) {
                 message = R.string.harness_runtime_import_failed
             } finally {
@@ -86,7 +163,21 @@ private fun RuntimePanel() {
         ListRow(MikaIcons.Spark, stringResource(R.string.harness_runtime_version), first = true) {
             RowValue(version ?: stringResource(R.string.harness_runtime_not_installed))
         }
-        ListRow(
+        if (product) {
+            if (!standalone) ListRow(MikaIcons.Refresh, stringResource(R.string.harness_app_updates), onClick = onOpenAppUpdates) { RowChevron() }
+            ListRow(MikaIcons.Clock, stringResource(R.string.harness_runtime_updates),
+                onClick = if (busy) null else ({
+                    scope.launch {
+                        busy = true
+                        message = null
+                        try { refresh() }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { message = R.string.harness_runtime_check_failed }
+                        finally { busy = false }
+                    }
+                })) { RowChevron() }
+        }
+        if (!product) ListRow(
             MikaIcons.Clock, stringResource(R.string.harness_runtime_check),
             onClick = if (busy) null else ({
                 scope.launch {
@@ -113,7 +204,7 @@ private fun RuntimePanel() {
             onClick = if (busy) null else ({
                 scope.launch {
                     if (runtime.rollback()) {
-                        version = runtime.activeVersion
+                        installed = runtime.activeIdentity
                         previous = runtime.previousVersion
                         message = R.string.harness_runtime_installed
                     }
@@ -121,6 +212,38 @@ private fun RuntimePanel() {
             }),
             modifier = Modifier.testTag("harness-runtime-rollback"),
         ) { RowValue(previous.orEmpty()); RowChevron() }
+    }
+    if (product) {
+        if (!standalone) SegmentedControl(
+            HarnessChannel.entries.map { it.tag }, channel.ordinal,
+            { if (!busy) { channel = HarnessChannel.entries[it]; settings.updateChannel = channel } },
+            Modifier.padding(vertical = 8.dp),
+        )
+        val release = selected?.compatible
+        when {
+            release != null || upgrade != null -> GroupCard {
+                if (release != null) {
+                    val size = android.text.format.Formatter.formatShortFileSize(context, release.bundleBytes)
+                    val updatable = release.runtime != installed
+                    ListRow(MikaIcons.Spark, stringResource(R.string.harness_runtime_release_details, release.runtimeVersion, size),
+                        first = true, onClick = if (busy || !updatable) null else ({ download(release) })) {
+                        if (updatable) RowChevron()
+                    }
+                }
+                if (upgrade != null) {
+                    val size = android.text.format.Formatter.formatShortFileSize(context, upgrade.bundleBytes)
+                    ListRow(MikaIcons.Refresh, stringResource(R.string.harness_runtime_apk_needed),
+                        subtitle = stringResource(R.string.harness_runtime_release_details, upgrade.runtimeVersion, size),
+                        first = release == null,
+                        onClick = if (busy) null else ({
+                            settings.continueUpdateAfterAppUpgrade(channel, upgrade)
+                            onOpenAppUpdates()
+                        })) { RowChevron() }
+                }
+            }
+            selected?.unverifiedTransition == true -> FooterNote(stringResource(R.string.harness_runtime_upgrade_not_verified))
+            statuses != null -> FooterNote(stringResource(R.string.harness_runtime_no_verified_release))
+        }
     }
     val status = if (busy) R.string.harness_runtime_busy else message
     status?.let { FooterNote(stringResource(it)) }
@@ -130,20 +253,21 @@ private fun RuntimePanel() {
 @Composable
 private fun ModelPanel(settings: HarnessSettings, store: ProviderStore, onOpenModels: () -> Unit) {
     val providers by store.providers.collectAsState()
-    var provider by remember { mutableStateOf(settings.provider) }
-    val configured = remember(provider, providers) { provider.configured(store) }
+    val roles by store.roles.collectAsState()
+    val configs by store.configs.collectAsState()
+    val configured = remember(settings.provider, providers) { settings.provider.configured(store) }
+    val providerName = configured?.providerId(store)?.let { id -> providers.firstOrNull { it.id == id }?.name }
+        ?: configured?.route?.takeIf { it.isNotEmpty() }
+    val model = remember(configured, roles, configs) { configured?.selectedModel(store) }
     GroupLabel(stringResource(R.string.harness_provider))
     GroupCard {
-        SegmentedControl(
-            listOf(stringResource(R.string.phone_transport_auto), "OpenCode Go", "DeepSeek"),
-            provider.ordinal, { provider = HarnessProvider.entries[it]; settings.provider = provider },
-            Modifier.padding(12.dp),
-            tags = HarnessProvider.entries.map { "harness-provider-${it.name.lowercase()}" },
-        )
+        ListRow(MikaIcons.Link, stringResource(R.string.harness_provider), first = true) {
+            RowValue(providerName ?: stringResource(R.string.phone_transport_auto))
+        }
     }
     GroupCard {
         ListRow(MikaIcons.Spark, stringResource(R.string.harness_model), first = true) {
-            RowValue(configured?.model ?: stringResource(R.string.settings_not_set))
+            RowValue(model ?: stringResource(R.string.settings_not_set))
         }
         ListRow(MikaIcons.Link, stringResource(R.string.harness_manage_provider), onClick = onOpenModels) {
             RowChevron()
@@ -153,18 +277,7 @@ private fun ModelPanel(settings: HarnessSettings, store: ProviderStore, onOpenMo
 }
 
 @Composable
-private fun PermissionPanel(settings: HarnessSettings, onOpenPhone: () -> Unit) {
-    var permission by remember { mutableStateOf(settings.filePermission) }
-    GroupLabel(stringResource(R.string.harness_file_permission))
-    GroupCard {
-        SegmentedControl(
-            listOf(stringResource(R.string.harness_permission_workspace), stringResource(R.string.harness_permission_readonly)),
-            permission.ordinal, { permission = HarnessFilePermission.entries[it]; settings.filePermission = permission },
-            Modifier.padding(12.dp),
-            tags = listOf("harness-permission-workspace", "harness-permission-readonly"),
-        )
-    }
-    FooterNote(stringResource(R.string.harness_permission_footer))
+private fun PermissionPanel(onOpenPhone: () -> Unit) {
     GroupCard {
         ListRow(
             MikaIcons.Phone, stringResource(R.string.settings_phone_ops), first = true,

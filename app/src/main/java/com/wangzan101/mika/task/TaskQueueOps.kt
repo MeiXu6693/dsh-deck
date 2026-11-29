@@ -30,7 +30,8 @@ internal fun TaskService.localDeliveryChannel(scheduled: Boolean) = LocalChannel
         val resultId = if (delivery is Delivery.Result && run?.parallel == false) ID_RESULT else nextResultId()
         val own = delivery !is Delivery.Result ||
             ownResultNotice(delivery, run?.key, run?.state?.value ?: TaskState.Idle, (application as MikaApp).deskReportsEnding)
-        notifyDelivery(this, delivery, resultId, scheduled, ownResult = own)
+        val force = delivery is Delivery.Result && run != null && darkScreen.usedFor(run)
+        notifyDelivery(this, delivery, resultId, scheduled, ownResult = own, forceResult = force)
     }
 }
 

@@ -24,10 +24,6 @@
     <string name="harness_model">Default model</string>
     <string name="harness_manage_provider">Manage provider credentials</string>
     <string name="harness_model_footer">Auto uses OpenCode Go when configured, then DeepSeek. Credentials stay in Mika settings.</string>
-    <string name="harness_file_permission">Default file permissions</string>
-    <string name="harness_permission_workspace">Workspace write</string>
-    <string name="harness_permission_readonly">Read-only</string>
-    <string name="harness_permission_footer">New Harness sessions use this setting for files and commands. Existing sessions keep their permissions. Requests for extra access appear in Mika.</string>
     <string name="harness_phone_footer">The selected phone connection is bound for each task. Payment and manual takeover stay on the phone.</string>
     <string name="harness_workspace_create_failed">Could not create the workspace.</string>
     <string name="harness_workspace_files">Files</string>
@@ -39,6 +35,7 @@
     <string name="drawer_harness_settings">DeepSeek Harness settings</string>
     <string name="drawer_harness_workspace_no_chats">No chats here yet. Tap New chat to start one.</string>
     <string name="drawer_workspace_rename">Rename workspace</string>
+    <string name="drawer_workspace_actions">Workspace actions</string>
     <string name="drawer_workspace_delete">Delete workspace</string>
     <string name="drawer_workspace_delete_title">Delete this workspace?</string>
     <plurals name="drawer_workspace_chat_count">
@@ -69,4 +66,8 @@
     <string name="guest_save_code">Save pairing file</string>
     <string name="guest_load_code">Import pairing file</string>
     <string name="guest_host_notification">Listening for the Android container paired on this phone</string>
+    <string name="harness_share_new_session">New chat</string>
+    <string name="harness_share_workspace">Workspace</string>
+    <string name="harness_share_default_workspace">Default workspace</string>
+    <string name="harness_share_no_recent">No recent conversations in this workspace.</string>
 </resources>

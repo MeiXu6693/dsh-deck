@@ -89,7 +89,7 @@ object ExternalSchedule {
 /** 接外部脚本的广播:prompt 必填,at 可选(ISO 8601 带时区,缺省立即执行)。 */
 class ExternalScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ExternalSchedule.ACTION) return
+        if (com.wangzan101.mika.BuildConfig.HARNESS_PRODUCT || intent.action != ExternalSchedule.ACTION) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

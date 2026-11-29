@@ -24,10 +24,6 @@
     <string name="harness_model">默认模型</string>
     <string name="harness_manage_provider">管理服务商凭据</string>
     <string name="harness_model_footer">自动优先使用已配置的 OpenCode Go，其次是 DeepSeek。密钥保存在 Mika 的模型设置中。</string>
-    <string name="harness_file_permission">新会话的文件权限</string>
-    <string name="harness_permission_workspace">工作区内修改</string>
-    <string name="harness_permission_readonly">只读</string>
-    <string name="harness_permission_footer">新的 Harness 会话使用这里的文件和命令权限，已有会话沿用原权限。需要额外权限时，Mika 会显示审批。</string>
     <string name="harness_phone_footer">每次任务使用开工时选定的手机连接。付款和人工接管在手机上完成。</string>
     <string name="harness_workspace_create_failed">未能创建工作区。</string>
     <string name="harness_workspace_files">文件</string>
@@ -39,6 +35,7 @@
     <string name="drawer_harness_settings">DeepSeek Harness 设置</string>
     <string name="drawer_harness_workspace_no_chats">这个工作区还没有对话，点「新对话」开始。</string>
     <string name="drawer_workspace_rename">重命名工作区</string>
+    <string name="drawer_workspace_actions">工作区操作</string>
     <string name="drawer_workspace_delete">删除工作区</string>
     <string name="drawer_workspace_delete_title">删除这个工作区？</string>
     <plurals name="drawer_workspace_chat_count">
@@ -68,4 +65,8 @@
     <string name="guest_save_code">保存配对文件</string>
     <string name="guest_load_code">导入配对文件</string>
     <string name="guest_host_notification">正在等待这台手机上已配对的安卓容器</string>
+    <string name="harness_share_new_session">新会话</string>
+    <string name="harness_share_workspace">工作区</string>
+    <string name="harness_share_default_workspace">默认工作区</string>
+    <string name="harness_share_no_recent">这个工作区还没有最近会话。</string>
 </resources>

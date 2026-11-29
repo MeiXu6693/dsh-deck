@@ -204,6 +204,11 @@
     <string name="phone_shizuku_action_ready_sub">已授权；打开 Shizuku 设置</string>
     <string name="phone_shizuku_guide">如何启动 Shizuku</string>
     <string name="phone_shizuku_guide_sub">在浏览器里打开 Shizuku 的启动指南</string>
+    <string name="phone_shizuku_install_authorize">安装授权</string>
+    <string name="phone_shizuku_install_authorize_sub">让 Mika 下载安装 Shizuku 并授权</string>
+    <string name="phone_shizuku_install_prompt">下载 Shizuku 安装包并安装、激活权限，并向本 APP 授权</string>
+    <string name="phone_shizuku_install_queued">已放进输入框，回到聊天发送</string>
+    <string name="phone_shizuku_unavailable_note">本机还没有 Shizuku 权限，下面的选项暂不可用；可以让 Mika 帮你装好并授权。</string>
     <string name="phone_shizuku_footer">Mika 不会自行启动 Shizuku。如果你的设备启动 Shizuku 只能用无线调试，请仅在启动 Shizuku 期间开启无线调试。</string>
     <string name="phone_transport_title">Shell 传输</string>
     <string name="phone_transport_sub">自动模式在 Shizuku 就绪时优先用它，否则回退到无线调试。选择 Shizuku 时不会使用无线调试。</string>

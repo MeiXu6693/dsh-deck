@@ -1,6 +1,7 @@
 package com.wangzan101.mika.settings
 
 import android.content.Context
+import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.cap.phone.guest.GuestConnections
 import com.wangzan101.mika.cap.phone.guest.GuestHostService
 
@@ -10,12 +11,14 @@ enum class PhoneTarget { Android, TwoYi, OtherGuest;
         private fun store(context: Context) = context.getSharedPreferences("phone-target", Context.MODE_PRIVATE)
 
         fun current(context: Context): PhoneTarget {
+            if (BuildConfig.HARNESS_PRODUCT) return Android
             val prefs = store(context)
             return entries.firstOrNull { it.name == prefs.getString("target", null) }
                 ?: if (prefs.getBoolean("two-yi", false)) TwoYi else Android
         }
 
         fun select(context: Context, target: PhoneTarget) {
+            if (BuildConfig.HARNESS_PRODUCT) return
             val previous = current(context)
             if (previous == target) return
             store(context).edit().putString("target", target.name).remove("two-yi").apply()

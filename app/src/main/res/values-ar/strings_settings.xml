@@ -353,4 +353,9 @@
         <item quantity="many">%1$d GB</item>
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_dark_screen">إطفاء الشاشة بمفتاحي الصوت</string>
+    <string name="settings_dark_screen_sub">أثناء تشغيل مهمة، اضغط رفع أو خفض الصوت لإطفاء الشاشة؛ اضغط مرة أخرى لإضاءتها. يُستعاد مهلة إطفاء الشاشة عند انتهاء المهمة وتصلك إشعار.</string>
+    <string name="settings_dark_screen_active">إطفاء الشاشة عبر %1$s</string>
+    <string name="settings_dark_screen_overlay">وضع التراكب: امنح Shizuku أو root لإطفاء الشاشة فعليًا</string>
+    <string name="settings_dark_screen_unavailable">غير متاح: شغّل إمكانية الوصول في Mika واسمح بتصفية المفاتيح</string>
 </resources>

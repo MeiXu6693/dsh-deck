@@ -27,3 +27,6 @@ plugins/dist/
 
 # DSH 会话转录文件：运行时写入项目/工作树根目录，含完整对话内容，不入库
 .session.jsonl
+
+.codegraph/
+.emu/

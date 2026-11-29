@@ -12,8 +12,14 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** 系统分享附件的私有副本;[fileName] 只由本 App 生成,不保留外部路径。 */
-data class SharedDraftAttachment(val fileName: String, val name: String, val size: Long, val photo: Boolean = true)
+/** A local copy or an Android read grant, identified by an app-generated ID. */
+data class SharedDraftAttachment(
+    val fileName: String,
+    val name: String,
+    val size: Long,
+    val photo: Boolean = true,
+    val retainedUri: Boolean = false,
+)
 
 /** 一个对话里尚未发送的分享内容。只保存草稿,不包含任何执行状态。 */
 data class SharedDraft(
@@ -30,11 +36,14 @@ data class SharedDraft(
 
 /**
  * 系统分享草稿按对话保存的落盘点。对话编号由对话页决定;这里只负责让草稿跨进程存下来。
- * 元数据先写临时文件再改名;附件在写入元数据前已完整复制,外部 URI 授权之后失效也能继续编辑和发送。
+ * 元数据先写临时文件再改名。附件的文件副本或授权记录先于草稿落盘。
  */
-class SharedDraftStore(private val dir: File) {
+class SharedDraftStore internal constructor(private val dir: File, readAccess: SharedUriReadAccess?) {
+    constructor(dir: File) : this(dir, null)
+
     private val metadata: File get() = File(dir, METADATA)
     private val importingAttachments = mutableMapOf<String, Int>()
+    private val grants = readAccess?.let { SharedDraftGrants(File(dir, "read-grants"), it) }
 
     @Synchronized
     fun read(): SharedDraft? = readAll().lastOrNull()
@@ -140,6 +149,20 @@ class SharedDraftStore(private val dir: File) {
             drafts.any { d -> d.attachments.any { it.fileName == fileName } } ||
             pending?.attachments?.any { it.fileName == fileName } == true
         ) return
+        deleteAttachment(fileName)
+    }
+
+    @Synchronized
+    internal fun retainUri(fileName: String, uri: String): Boolean =
+        fileName.matches(FILE) && grants?.retain(fileName, uri) == true
+
+    @Synchronized
+    internal fun retainedUri(attachment: SharedDraftAttachment): String? =
+        if (attachment.retainedUri && attachment.fileName.matches(FILE)) grants?.uri(attachment.fileName) else null
+
+    private fun deleteAttachment(fileName: String) {
+        if (!fileName.matches(FILE)) return
+        grants?.discard(fileName)
         attachmentFile(fileName)?.delete()
     }
 
@@ -149,6 +172,7 @@ class SharedDraftStore(private val dir: File) {
         val (drafts, pending) = readState()
         if (drafts.isEmpty() && pending == null && metadata.exists()) metadata.delete()
         val retained = retainedFiles(drafts, pending)
+        grants?.cleanup(retained)
         dir.listFiles()?.forEach { f ->
             if (f.name == METADATA || f.name in retained) return@forEach
             if (f.isFile) f.delete()
@@ -165,6 +189,7 @@ class SharedDraftStore(private val dir: File) {
         put("name", attachment.name)
         put("size", attachment.size)
         put("photo", attachment.photo)
+        if (attachment.retainedUri) put("retainedUri", true)
     }
 
     private fun encodeDraft(draft: SharedDraft): JsonObject = buildJsonObject {
@@ -204,7 +229,7 @@ class SharedDraftStore(private val dir: File) {
         (oldDrafts.flatMap { d -> d.attachments.map(SharedDraftAttachment::fileName) } +
             oldPending?.attachments.orEmpty().map(SharedDraftAttachment::fileName))
             .filterNot { it in retained }
-            .forEach { attachmentFile(it)?.delete() }
+            .forEach(::deleteAttachment)
         return true
     }
 
@@ -224,6 +249,7 @@ class SharedDraftStore(private val dir: File) {
             string(fields, "name") ?: return null,
             string(fields, "size")?.toLongOrNull() ?: return null,
             photo,
+            string(fields, "retainedUri") == "true",
         )
     }
 
@@ -268,9 +294,10 @@ class SharedDraftStore(private val dir: File) {
         val seen = mutableSetOf<String>()
         return draft.attachments.all { attachment ->
             if (!seen.add(attachment.fileName)) return@all false
-            val file = attachmentFile(attachment.fileName)?.takeIf { it.isFile } ?: return@all false
+            val sourceAvailable = if (attachment.retainedUri) retainedUri(attachment) != null
+                else attachmentFile(attachment.fileName)?.let { it.isFile && it.length() == attachment.size } == true
             attachment.name.isNotBlank() && attachment.name.length <= 240 && attachment.size >= 0 &&
-                attachment.size <= MAX_ATTACHMENT_BYTES && file.length() == attachment.size
+                attachment.size <= MAX_ATTACHMENT_BYTES && sourceAvailable
         }
     }
 

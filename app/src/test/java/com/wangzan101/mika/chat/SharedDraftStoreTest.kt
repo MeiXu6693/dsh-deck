@@ -21,6 +21,78 @@ class SharedDraftStoreTest {
         return SharedDraftAttachment(fileName, "photo.jpg", bytes.size.toLong())
     }
 
+    @Test fun largeShareKeepsItsGrantUntilTheLastDraftAndImportAreDone() {
+        val access = TestReadAccess()
+        val dir = tmp.newFolder()
+        val store = SharedDraftStore(dir, access)
+        val uri = "content://test.documents/original"
+        val first = SharedDraftAttachment("first.bin", "original.bin", 24L shl 20, photo = false, retainedUri = true)
+        val second = first.copy(fileName = "second.pending")
+        assertTrue(store.retainUri(first.fileName, uri))
+        assertTrue(store.retainUri(second.fileName, uri))
+        val original = SharedDraft("project-chat", "first", first)
+        assertTrue(store.save(original))
+        assertTrue(store.save(SharedDraft("other-chat", "second", second)))
+        assertFalse(store.attachmentFile(first.fileName)!!.exists())
+        assertEquals(1, access.taken.size)
+
+        val restored = SharedDraftStore(dir, access)
+        restored.cleanup()
+        assertEquals(original, restored.readAll().first())
+        assertEquals(uri, restored.retainedUri(first))
+        restored.clear("other-chat")
+        assertTrue(access.persisted(uri))
+        restored.setImporting(first.fileName, true)
+        restored.clear("project-chat")
+        assertTrue(access.persisted(uri))
+        restored.setImporting(first.fileName, false)
+        assertEquals(listOf(uri), access.released)
+        assertNull(restored.retainedUri(first))
+    }
+
+    @Test fun interruptedShareReleasesItsOwnedGrantWithoutReleasingAnExistingGrant() {
+        val access = TestReadAccess()
+        val dir = tmp.newFolder()
+        val store = SharedDraftStore(dir, access)
+        val existing = "content://test.documents/preexisting"
+        val orphan = "content://test.documents/unattached"
+        access.held += existing
+        assertTrue(store.retainUri("already.bin", existing))
+        assertTrue(store.retainUri("orphan.bin", orphan))
+        SharedDraftStore(dir, access).cleanup()
+        assertEquals(setOf(existing), access.held)
+        assertEquals(listOf(orphan), access.released)
+    }
+
+    @Test fun failedGrantAcquisitionLeavesTheTemporaryCopyPathAvailable() {
+        val dir = tmp.newFolder()
+        val access = TestReadAccess().apply { accept = false }
+        val store = SharedDraftStore(dir, access)
+        assertFalse(store.retainUri("file.jpg", "content://test.documents/temporary"))
+        val local = image(store, "file.jpg", byteArrayOf(2, 5, 7))
+        val draft = SharedDraft("chat", "", local)
+        assertTrue(store.save(draft))
+        assertEquals(draft, SharedDraftStore(dir, access).read())
+    }
+
+    private class TestReadAccess : SharedUriReadAccess {
+        val held = mutableSetOf<String>()
+        val taken = mutableListOf<String>()
+        val released = mutableListOf<String>()
+        var accept = true
+
+        override fun persisted(uri: String) = uri in held
+        override fun take(uri: String) {
+            if (!accept) throw SecurityException("Grant was temporary")
+            taken += uri
+            held += uri
+        }
+        override fun release(uri: String) {
+            released += uri
+            held -= uri
+        }
+    }
+
     @Test fun draftAndPrivateImageSurviveStoreRecreation() {
         val dir = tmp.newFolder()
         val store = SharedDraftStore(dir)

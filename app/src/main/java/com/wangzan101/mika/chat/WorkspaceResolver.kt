@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 class WorkspaceResolver(
     private val conversations: ConversationStore,
     private val projects: ProjectStore,
+    private val linkedWorkspace: (String) -> WorkspaceKey? = { null },
     private val draftProject: (String) -> String? = { null },
 ) {
     private val draftProjects = ConcurrentHashMap<String, String>()
@@ -27,9 +28,10 @@ class WorkspaceResolver(
             ?.takeIf { projects.get(it) != null }
 
     fun resolve(conversationId: String): WorkspaceKey =
-        projectIdOf(conversationId)?.let(WorkspaceKey::Project) ?: WorkspaceKey.Conversation(conversationId)
+        linkedWorkspace(conversationId) ?: projectIdOf(conversationId)?.let(WorkspaceKey::Project)
+            ?: WorkspaceKey.Conversation(conversationId)
 
-    fun isShared(conversationId: String): Boolean = projectIdOf(conversationId) != null
+    fun isShared(conversationId: String): Boolean = resolve(conversationId) != WorkspaceKey.Conversation(conversationId)
 
     companion object {
         fun resolveFor(context: Context, conversationId: String): WorkspaceKey =

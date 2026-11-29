@@ -86,6 +86,9 @@ class SandboxSmokeTest {
             it.skills.mkdirs()
             it.tmp.mkdirs()
             ensureRootfs(it.rootfs)
+            // PRoot starts the host with -w /workspace; the guest directory must exist
+            // or getcwd(2) fails with ENOSYS before node finishes booting.
+            File(it.rootfs, "workspace").mkdirs()
         }
 
         @BeforeClass

@@ -1,6 +1,8 @@
 package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.core.agent.GoalChecklist
+import com.wangzan101.mika.settings.FeatureFlags
+import com.wangzan101.mika.settings.WorkStepsLevel
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.ui.components.DirectionalIcon
@@ -135,8 +137,11 @@ internal fun LazyListScope.exchange(
     }
     ex.draft?.takeIf(String::isNotBlank)?.let { draft -> item("d$index") { DraftText(draft, ex.waitingForModel) } }
     item("r$index") {
-        JumpHighlight(highlightKey == "r$index", reduceMotion) {
-            StatusCard(ex.status, stage, vm, ex.recordedRun, "r$index", conversationId = conversationId, recover = recover)
+        Column {
+            JumpHighlight(highlightKey == "r$index", reduceMotion) {
+                StatusCard(ex.status, stage, vm, ex.recordedRun, "r$index", conversationId = conversationId, recover = recover)
+            }
+            if (!active && ex.steps.isNotEmpty()) CompletedStepLine(ex.steps, ex.stepActions)
         }
     }
     // 这一轮结束后留在后台运行的那一页:还开着是绿色一行(能关),关了是一句原因
@@ -391,19 +396,52 @@ private fun rememberElapsed(startedAt: Long): Long? {
 
 private enum class Dot { Done, Current, Paused, Dim }
 
+@Composable
+private fun CompletedStepLine(steps: List<StepRow>, actions: Map<Int, List<StepAction>>) {
+    val context = LocalContext.current
+    val flags = remember(context) { FeatureFlags.get(context.applicationContext) }
+    val level = flags.workStepsLevel()
+    if (level == WorkStepsLevel.Concise) return
+    // 标准档默认只留一行「做了 N 步」,点开再列全部;详细/完全展开直接列全部。
+    // 自动收起开关打开时任何档位都先收起;关掉「收起后回复」则不显示。
+    val collapsed = flags.workStepsAutoCollapse() || level == WorkStepsLevel.Standard
+    if (!collapsed) {
+        StepLine(steps, actions, emptyList(), live = false, paused = false)
+        return
+    }
+    if (flags.workStepsAutoCollapse() && !flags.workStepsCollapsedReply()) return
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        StepItem(stringResource(R.string.hsettings_steps_summary, steps.size), "", Dot.Dim,
+            current = false, link = true, onClick = { open = !open })
+        if (open) StepLine(steps, actions, emptyList(), live = false, paused = false, limit = Int.MAX_VALUE)
+    }
+}
+
 /**
- * 竖线步骤。[live] 时最后一步按任务此刻的状态标蓝点或橙点;在跑时只列最近 [ChatCopy.VISIBLE_STEPS] 步,
- * 前面的收成一行,点开看全部。
+ * 竖线步骤。[live] 时最后一步按任务此刻的状态标蓝点或橙点。展示多少步由「工作步骤展示」档位决定:
+ * 简洁只留最近一步、标准留最近几步、详细列全部、完全展开再把每一步的动作自动打开。
  */
 @Composable
-private fun StepLine(steps: List<StepRow>, actions: Map<Int, List<StepAction>>, steers: List<String>, live: Boolean, paused: Boolean) {
+private fun StepLine(
+    steps: List<StepRow>, actions: Map<Int, List<StepAction>>, steers: List<String>, live: Boolean, paused: Boolean,
+    limit: Int = 0, openAll: Boolean = false,
+) {
     val c = MikaTheme.colors
-    var all by rememberSaveable { mutableStateOf(!live) }
+    val context = LocalContext.current
+    val flags = remember(context) { FeatureFlags.get(context.applicationContext) }
+    val level = flags.workStepsLevel()
+    val visibleLimit = if (limit > 0) limit else when (level) {
+        WorkStepsLevel.Concise -> 1
+        WorkStepsLevel.Standard -> ChatCopy.VISIBLE_STEPS
+        WorkStepsLevel.Detailed, WorkStepsLevel.Full -> Int.MAX_VALUE
+    }
+    var all by rememberSaveable { mutableStateOf(!live || visibleLimit == Int.MAX_VALUE) }
     // 哪几步点开了:按这一屏里的序号记,列表变长也不乱
     val expanded = remember { mutableStateMapOf<Int, Boolean>() }
     // 步数多到值得收起来(超过这一屏列出的最近几步)时,才给「展开/收起」的开关
-    val collapsible = steps.size > ChatCopy.VISIBLE_STEPS
-    val hidden = if (all) 0 else (steps.size - ChatCopy.VISIBLE_STEPS).coerceAtLeast(0)
+    val collapsible = steps.size > visibleLimit
+    val hidden = if (all) 0 else (steps.size - visibleLimit).coerceAtLeast(0)
     Column(
         Modifier.padding(top = 6.dp).fillMaxWidth().drawBehind {
             val x = StepRail.toPx()
@@ -427,7 +465,7 @@ private fun StepLine(steps: List<StepRow>, actions: Map<Int, List<StepAction>>, 
                 row.state == StepState.Dim -> Dot.Dim
                 else -> Dot.Done
             }
-            val open = expanded[key] == true
+            val open = openAll || level == WorkStepsLevel.Full || expanded[key] == true
             val detail = actions[row.step].orEmpty()
             StepItem(
                 row.text, row.subtitle, dot, current = dot == Dot.Current || dot == Dot.Paused,

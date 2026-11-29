@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.device.shell.ShellTransport
 import com.wangzan101.mika.settings.PhoneTarget
@@ -15,6 +16,7 @@ import com.wangzan101.mika.ui.components.SegmentedControl
 
 @Composable
 internal fun PhoneTargetPicker(target: PhoneTarget, select: (PhoneTarget) -> Unit) {
+    if (BuildConfig.HARNESS_PRODUCT) return
     GroupLabel(stringResource(R.string.phone_target_title))
     GroupCard {
         SegmentedControl(

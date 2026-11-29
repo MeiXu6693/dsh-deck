@@ -1,7 +1,9 @@
 package com.wangzan101.mika.teach
 
 import android.content.Context
+import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.MikaApp
+import com.wangzan101.mika.cap.sandbox.WorkspaceKey
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.core.assembly.knownToolNames
 import com.wangzan101.mika.core.assembly.knownTools
@@ -25,6 +27,8 @@ import com.wangzan101.mika.core.learn.teach.TeachTrace
 import com.wangzan101.mika.core.learn.teach.TeachWatch
 import com.wangzan101.mika.core.learn.teach.teachGoalAccepted
 import com.wangzan101.mika.core.tool.Verb
+import com.wangzan101.mika.harness.HarnessSkillLibrary
+import com.wangzan101.mika.harness.HarnessTeachDraft
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.modelFor
 import com.wangzan101.mika.task.TaskCenterState
@@ -54,6 +58,7 @@ data class TeachUi(
     /** 这次没有配置模型，技能由本机规则整理。 */
     val basic: Boolean = false,
     val acceptedName: String? = null,
+    val saving: Boolean = false,
 )
 
 /**
@@ -72,6 +77,9 @@ class TeachRuntime(
     /** 正在整理的那一次;用户丢弃或开始新的示范时作废,晚到的结果不许再写。 */
     private var work: Job? = null
     private var draft: PersonalSkill? = null
+    private var nextHarnessTarget: String? = null
+    private var nextHarnessOrigin: String? = null
+    private var saving = false
     private var folded: List<String> = emptyList()
     private var basic = false
     private val _ui = MutableStateFlow(TeachUi())
@@ -103,26 +111,58 @@ class TeachRuntime(
         }
     }
 
+    internal fun savedSkillFor(workspace: WorkspaceKey): String? = synchronized(lock) {
+        val lesson = session ?: return@synchronized null
+        if (lesson.phase == TeachPhase.Saved && lesson.harnessTarget.orEmpty().toWorkspace()?.let { it == workspace } != false) {
+            lesson.acceptedSkill
+        } else null
+    }
+
     fun wantsEvents(): Boolean = synchronized(lock) { session?.phase?.collects() == true }
 
     fun blocksTasks(): Boolean = synchronized(lock) { session?.phase?.blocksTasks() == true }
 
     fun offer(event: TeachObservation) {
-        val saved = synchronized(lock) {
+        synchronized(lock) {
             val cur = session ?: return
             val next = TeachTrace.reduce(cur, event, app.packageName)
             if (next === cur) return
-            val grew = next.steps.size != cur.steps.size || next.phase != cur.phase || next.truncated != cur.truncated
+            val grew = next.steps.size != cur.steps.size || next.phase != cur.phase || next.truncated != cur.truncated ||
+                next.rawSteps.size != cur.rawSteps.size || next.rawTruncated != cur.rawTruncated
             session = next
+            if (grew) files.save(next)
             publish(null)
-            next.takeIf { grew }
         }
-        saved?.let { files.save(it) }
     }
 
     fun prefill(text: String?) {
+        if (!BuildConfig.HARNESS_PRODUCT) {
+            prefill(text, null)
+            return
+        }
+        val mika = app.applicationContext as MikaApp
+        val chat = mika.chat.ui.value
+        val target = chat.projectId?.let(WorkspaceKey::Project)
+            ?: chat.conversationId?.let(mika.workspaceResolver::resolve)
+        prefill(text, target)
+    }
+
+    internal fun prefill(text: String?, workspace: WorkspaceKey?, origin: WorkspaceKey? = workspace) {
         val hint = text?.trim()?.takeIf { teachGoalAccepted(it) }
-        _ui.value = _ui.value.copy(hint = hint)
+        synchronized(lock) {
+            nextHarnessTarget = if (BuildConfig.HARNESS_PRODUCT) workspace?.wire.orEmpty() else null
+            nextHarnessOrigin = origin?.wire.takeIf { BuildConfig.HARNESS_PRODUCT }
+            _ui.value = _ui.value.copy(hint = hint)
+        }
+    }
+
+    fun repeat(goal: String) {
+        val (target, origin) = synchronized(lock) {
+            if (saving) return
+            session?.harnessTarget?.toWorkspace() to session?.harnessOrigin?.toWorkspace()
+        }
+        discard()
+        prefill(goal, target, origin)
     }
 
     fun start(goal: String): TeachNotice? {
@@ -138,7 +178,11 @@ class TeachRuntime(
         work?.cancel()
         if (!chip.show(TeachPhase.Recording)) return fail(TeachNotice.NoVisibleStop)
         synchronized(lock) {
-            session = TeachSession(newId(), clean, TeachPhase.Recording, updatedAt = System.currentTimeMillis())
+            session = TeachSession(
+                newId(), clean, TeachPhase.Recording, updatedAt = System.currentTimeMillis(),
+                harnessTarget = if (BuildConfig.HARNESS_PRODUCT) nextHarnessTarget.orEmpty() else null,
+                harnessOrigin = nextHarnessOrigin,
+            )
             draft = null
             folded = emptyList()
             basic = false
@@ -185,7 +229,10 @@ class TeachRuntime(
         val snapshot = synchronized(lock) {
             val cur = session ?: return
             if (cur.phase != TeachPhase.Recording && cur.phase != TeachPhase.Paused && cur.phase != TeachPhase.Interrupted) return
-            val next = cur.copy(phase = TeachPhase.Drafting, updatedAt = System.currentTimeMillis())
+            val finishingLabels = cur.rawSteps.lastOrNull()?.packageName?.let { pkg ->
+                runCatching { TeachEvents.finishingLabels(pkg) }.getOrDefault(emptyList())
+            }.orEmpty()
+            val next = cur.copy(phase = TeachPhase.Drafting, updatedAt = System.currentTimeMillis(), finishingLabels = finishingLabels)
             session = next
             files.save(next)
             publish(null)
@@ -211,22 +258,68 @@ class TeachRuntime(
 
     /** 用户看过总结后收下：这时技能才启用（试用）。 */
     fun accept(): TeachNotice? {
-        val cur = synchronized(lock) { session } ?: return null
+        val cur = synchronized(lock) { session?.takeIf { it.phase == TeachPhase.Reviewing } } ?: return null
         val id = cur.draftId ?: return fail(TeachNotice.DraftFailed)
-        val approved = runCatching { skills().approve(id) }.getOrNull() ?: return fail(TeachNotice.DraftFailed)
-        val shown = (FrontMatter.parse(approved.markdown).first["display"] as? String)
-            ?.takeIf { it.isNotBlank() } ?: approved.name
-        synchronized(lock) {
-            val live = session
-            if (live?.id != cur.id) return null
-            session = live.copy(phase = TeachPhase.Saved, acceptedName = shown, updatedAt = System.currentTimeMillis())
-            files.save(session!!)
-            publish(null)
+        if (BuildConfig.HARNESS_PRODUCT) {
+            saveHarnessSkill(cur, id)
+            return null
         }
+        val approved = runCatching { skills().approve(id) }.getOrNull() ?: return fail(TeachNotice.DraftFailed)
+        synchronized(lock) { markSaved(cur, approved, harness = false) }
         return null
     }
 
+    private fun saveHarnessSkill(current: TeachSession, id: String) {
+        val pending = synchronized(lock) {
+            if (saving || session?.id != current.id) return
+            val ready = draft ?: return
+            saving = true
+            publish(null)
+            ready
+        }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val target = current.harnessTarget.orEmpty().toWorkspace()
+                if (target is WorkspaceKey.Project) {
+                    check((app.applicationContext as MikaApp).projects.get(target.id) != null)
+                }
+                val library = HarnessSkillLibrary(app)
+                library.prepareNew(target, pending.markdown).use { review ->
+                    // New lessons use unique names. A retry after process death may find the same saved files.
+                    if (review.before != null && review.changes.isNotEmpty()) throw HarnessSkillLibrary.Changed()
+                    library.confirm(review)
+                }
+                synchronized(lock) {
+                    saving = false
+                    markSaved(current, pending, harness = true)
+                }
+                runCatching { skills().reject(id) }
+            } catch (cancelled: CancellationException) {
+                synchronized(lock) { saving = false; publish(null) }
+                throw cancelled
+            } catch (_: Exception) {
+                synchronized(lock) { saving = false; publish(TeachNotice.DraftFailed) }
+            }
+        }
+    }
+
+    private fun markSaved(current: TeachSession, approved: PersonalSkill, harness: Boolean) {
+        val live = session?.takeIf { it.id == current.id } ?: return
+        val label = (FrontMatter.parse(approved.markdown).first["display"] as? String)
+            ?.takeIf { it.isNotBlank() } ?: approved.name
+        val saved = live.copy(
+            phase = TeachPhase.Saved, acceptedName = label, updatedAt = System.currentTimeMillis(),
+            acceptedSkill = approved.name.takeIf { harness },
+        )
+        files.save(saved)
+        session = saved
+        publish(null)
+    }
+
+    private fun String.toWorkspace(): WorkspaceKey? = takeIf(String::isNotEmpty)?.let(WorkspaceKey::parse)
+
     fun discard() {
+        if (synchronized(lock) { saving }) return
         chip.hide()
         work?.cancel()
         val rejected = synchronized(lock) {
@@ -279,7 +372,7 @@ class TeachRuntime(
         val outcome = withContext(Dispatchers.IO) {
             TeachSummary.run(
                 current = { isCurrent(snapshot) },
-                build = { build(snapshot, route, model()) },
+                build = { build(snapshot, route, if (BuildConfig.HARNESS_PRODUCT) null else model()) },
                 store = { draftId, result -> commitDraft(snapshot, route, draftId, result) },
                 newId = ::newId,
             )
@@ -399,6 +492,17 @@ class TeachRuntime(
         return TeachDraft.draft(
             snapshot, route, chosen, knownToolNames(), knownTools().nameOf(Verb.RunBundledScript),
             bundled.runnableScripts(), taken, System.currentTimeMillis(),
+            generate = if (BuildConfig.HARNESS_PRODUCT) {
+                { observations ->
+                    try {
+                        HarnessTeachDraft.generate(app, snapshot.id, observations)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            } else null,
         )
     }
 
@@ -458,6 +562,7 @@ class TeachRuntime(
             folded = folded,
             basic = basic,
             acceptedName = session?.acceptedName,
+            saving = saving,
         )
     }
 

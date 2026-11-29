@@ -14,7 +14,7 @@ import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 
 /** 句柄所指文件的类型与身份(fstat/lstat)。 */
-data class FdStat(val kind: Kind, val nlink: Long, val size: Long, val dev: Long, val ino: Long) {
+data class FdStat(val kind: Kind, val nlink: Long, val size: Long, val dev: Long, val ino: Long, val mode: Int) {
     enum class Kind { FILE, DIR, LINK, OTHER }
 }
 
@@ -50,7 +50,8 @@ interface FdSys {
     /** 删掉这一项本身(文件、链接或空目录),不跟随链接。 */
     fun remove(dir: OpenFd, name: String)
     /** 同一目录里改名,[to] 已有(文件或链接)时整个换掉。 */
-    fun rename(dir: OpenFd, from: String, to: String)
+    fun rename(dir: OpenFd, from: String, to: String) = rename(dir, from, dir, to)
+    fun rename(fromDir: OpenFd, from: String, toDir: OpenFd, to: String)
     fun symlink(dir: OpenFd, name: String, target: String)
     fun chmod(fd: OpenFd, mode: Int)
     /** 按名字改子项权限。删树前用来把只读目录先改成可写(只对 lstat 确认是目录的项调用)。 */
@@ -78,9 +79,9 @@ object NioFdSys : FdSys {
 
     private fun statOf(p: Path): FdStat? {
         val a = try { Files.readAttributes(p, "unix:mode,nlink,size,dev,ino", LinkOption.NOFOLLOW_LINKS) } catch (e: IOException) { return null }
-        val mode = (a["mode"] as Int) and 0xF000
-        val kind = when (mode) { 0x8000 -> FdStat.Kind.FILE; 0x4000 -> FdStat.Kind.DIR; 0xA000 -> FdStat.Kind.LINK; else -> FdStat.Kind.OTHER }
-        return FdStat(kind, (a["nlink"] as Number).toLong(), (a["size"] as Number).toLong(), (a["dev"] as Number).toLong(), (a["ino"] as Number).toLong())
+        val mode = a["mode"] as Int
+        val kind = when (mode and 0xF000) { 0x8000 -> FdStat.Kind.FILE; 0x4000 -> FdStat.Kind.DIR; 0xA000 -> FdStat.Kind.LINK; else -> FdStat.Kind.OTHER }
+        return FdStat(kind, (a["nlink"] as Number).toLong(), (a["size"] as Number).toLong(), (a["dev"] as Number).toLong(), (a["ino"] as Number).toLong(), mode)
     }
 
     private fun dirAt(p: Path): Fd {
@@ -131,9 +132,9 @@ object NioFdSys : FdSys {
         try { Files.delete(fd(dir).path.resolve(name)) } catch (e: NoSuchFileException) { throw FdSysException(FdSysException.Kind.NOT_FOUND, e) }
     }
 
-    override fun rename(dir: OpenFd, from: String, to: String) {
-        val d = fd(dir).path
-        Files.move(d.resolve(from), d.resolve(to), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    override fun rename(fromDir: OpenFd, from: String, toDir: OpenFd, to: String) {
+        Files.move(fd(fromDir).path.resolve(from), fd(toDir).path.resolve(to),
+            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
     override fun symlink(dir: OpenFd, name: String, target: String) {

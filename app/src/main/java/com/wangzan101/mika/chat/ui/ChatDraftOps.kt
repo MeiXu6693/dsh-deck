@@ -74,6 +74,7 @@ internal class ChatDraftOps(private val vm: ChatViewModel, private val session: 
         inCurrentConversation: Boolean = false,
         rejected: List<AttachmentFailure> = emptyList(),
         overLimit: Int = 0,
+        projectId: String? = null,
     ): Boolean {
         val drafts = sharedDrafts ?: return false
         session.refreshParallel()
@@ -99,7 +100,13 @@ internal class ChatDraftOps(private val vm: ChatViewModel, private val session: 
             return false
         }
         val id = store.newConversation()
-        val (draft, attachments) = persistSharedDraft(id, prepared) ?: return false
+        if (projectId != null && (vm.projectStore?.get(projectId) == null || !store.setProject(id, projectId))) {
+            return false
+        }
+        val (draft, attachments) = persistSharedDraft(id, prepared) ?: run {
+            if (projectId != null) store.setProject(id, null)
+            return false
+        }
         cancelPendingSharedDraft()
         session.keepDraft()
         val previous = _ui.value
@@ -113,6 +120,7 @@ internal class ChatDraftOps(private val vm: ChatViewModel, private val session: 
         _ui.update {
             it.rebuildForConversation(
                 conversationId = id,
+                projectId = projectId,
                 sharedDraft = draft,
                 input = draft.text,
                 attachments = attachments,

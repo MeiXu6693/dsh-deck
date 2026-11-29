@@ -25,13 +25,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,8 +59,23 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
+import com.wangzan101.mika.chat.WorkspaceResolver
+import com.wangzan101.mika.harness.HarnessControlException
+import com.wangzan101.mika.harness.HarnessConversationLinks
+import com.wangzan101.mika.harness.HarnessProviderCatalog
+import com.wangzan101.mika.harness.HarnessSdkSessionHost
+import com.wangzan101.mika.harness.SandboxModeState
+import com.wangzan101.mika.harness.harnessSessionId
+import com.wangzan101.mika.harness.permissionModeLabel
+import com.wangzan101.mika.harness.permissionModeReason
+import com.wangzan101.mika.harness.withRunningHarnessHost
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.wangzan101.mika.ui.components.GlassBackdrop
 import com.wangzan101.mika.ui.components.GlassBar
+import com.wangzan101.mika.ui.components.GlassSurface
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -85,6 +104,8 @@ internal fun Composer(
     onText: (String) -> Unit,
     mode: ComposerMode,
     hasHistory: Boolean,
+    /** 这条对话的会话级沙箱权限 chip;null 时不显示(非 Harness 对话)。 */
+    permissionConversation: String? = null,
     onSend: () -> Unit,
     onStop: () -> Unit,
     /** 前台在回话或它派出的事还在跑:和 [ComposerMode.Busy] 一样,没字时右边是停止。 */
@@ -219,6 +240,9 @@ internal fun Composer(
                 else stringResource(R.string.voice_listening)
                 VoiceFloat(vh, vState, title, backdrop, reduceMotion)
             }
+            permissionConversation?.let { conversation ->
+                SessionPermissionChip(conversation, backdrop, Modifier.padding(start = 4.dp, bottom = 6.dp), busy || working)
+            }
             Box(Modifier.fillMaxWidth()) {
             // 实底卡片:半透明玻璃在两行身后衬的底不一致会显出两个色,输入栏不走高斯模糊
             GlassBar(Modifier.fillMaxWidth().keepsKeyboard()) {
@@ -310,3 +334,193 @@ internal fun Composer(
         }
     }
 }
+
+/**
+ * 会话级权限 chip:显示这条对话此刻在宿主里实际生效的沙箱模式,点一下可以切换,只影响这条对话。
+ * 宿主在跑就用 session/sandbox-mode 读/写;会话还没在宿主里开始时如实显示部署默认,不猜具体值。
+ */
+@Composable
+private fun SessionPermissionChip(
+    conversation: String,
+    backdrop: GlassBackdrop?,
+    modifier: Modifier = Modifier,
+    refreshKey: Boolean = false,
+) {
+    val c = MikaTheme.colors
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+    val sessionId = remember(conversation) {
+        val workspace = WorkspaceResolver.resolveFor(appContext, conversation)
+        HarnessConversationLinks(appContext).session(conversation, workspace)
+            ?: harnessSessionId(conversation, workspace)
+    }
+    var state by remember(conversation) { mutableStateOf<SandboxModeState?>(null) }
+    var hostLive by remember(conversation) { mutableStateOf<Boolean?>(null) }
+    var sessionLive by remember(conversation) { mutableStateOf(false) }
+    var deployment by remember(conversation) { mutableStateOf<String?>(null) }
+    var busy by remember(conversation) { mutableStateOf(false) }
+    var failure by remember(conversation) { mutableStateOf<String?>(null) }
+    var open by remember(conversation) { mutableStateOf(false) }
+    var retry by remember(conversation) { mutableIntStateOf(0) }
+
+    LaunchedEffect(conversation, refreshKey, retry) {
+        failure = null
+        if (!HarnessSdkSessionHost.get(appContext).liveStatus().running) {
+            hostLive = false
+            sessionLive = false
+            state = null
+            deployment = null
+            return@LaunchedEffect
+        }
+        hostLive = true
+        try {
+            val session = try {
+                withContext(Dispatchers.IO) {
+                    withRunningHarnessHost(appContext) { HarnessProviderCatalog.sessionSandboxMode(it, sessionId) }
+                }
+            } catch (unknown: HarnessControlException) {
+                if (unknown.code == "unknown_session") null else throw unknown
+            }
+            state = session
+            sessionLive = session != null
+            deployment = session?.defaultMode ?: withContext(Dispatchers.IO) {
+                withRunningHarnessHost(appContext) { HarnessProviderCatalog.defaultSandboxMode(it) }
+            }?.mode
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // 宿主在跑但这次读不到:按部署默认显示,不猜具体值。
+            hostLive = null
+            sessionLive = false
+            state = null
+            deployment = null
+        }
+    }
+
+    LaunchedEffect(failure) {
+        val reason = failure ?: return@LaunchedEffect
+        Toast.makeText(context, context.getString(R.string.hsettings_permission_write_failed, reason), Toast.LENGTH_SHORT).show()
+    }
+
+    fun write(mode: String) {
+        if (busy) return
+        open = false
+        scope.launch {
+            busy = true
+            failure = null
+            try {
+                val next = withContext(Dispatchers.IO) {
+                    withRunningHarnessHost(appContext) {
+                        HarnessProviderCatalog.setSessionSandboxMode(it, sessionId, mode)
+                    }
+                }
+                state = next
+                if (next == null) {
+                    hostLive = false
+                    sessionLive = false
+                    return@launch
+                }
+                hostLive = true
+                sessionLive = true
+                deployment = next.defaultMode ?: deployment
+                if (!next.saved) failure = next.mode
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                failure = (error as? HarnessControlException)?.code ?: error.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val deploymentLabel = stringResource(R.string.hsettings_permission_deployment)
+    val label = when {
+        hostLive == true && sessionLive && state?.source == "deployment" && deployment != null ->
+            deploymentLabel + " · " + permissionModeLabel(deployment)
+        hostLive == true && sessionLive -> permissionModeLabel(state?.mode)
+        hostLive == true && deployment != null -> deploymentLabel + " · " + permissionModeLabel(deployment)
+        else -> deploymentLabel
+    }
+    val offlineHint = stringResource(R.string.hsettings_permission_host_offline)
+    val unstartedHint = stringResource(R.string.hsettings_permission_session_unstarted)
+    Box(modifier) {
+        GlassSurface(backdrop = backdrop, modifier = Modifier.testTag("chat-permission-chip")) {
+            Row(
+                Modifier.clip(CircleShape)
+                    .clickable(onClickLabel = stringResource(R.string.hsettings_session_permission)) {
+                        when {
+                            busy -> Unit
+                            hostLive != true -> {
+                                retry++
+                                Toast.makeText(context, offlineHint, Toast.LENGTH_SHORT).show()
+                            }
+                            !sessionLive -> {
+                                retry++
+                                Toast.makeText(context, unstartedHint, Toast.LENGTH_SHORT).show()
+                            }
+                            else -> open = true
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(MikaIcons.Shield, stringResource(R.string.hsettings_session_permission), Modifier.size(12.dp), tint = c.ink2)
+                Text(label, style = MikaType.Hint, color = c.ink2, maxLines = 1)
+            }
+        }
+        DropdownMenu(open, { open = false }) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Text(stringResource(R.string.hsettings_session_permission), style = MikaType.Body, color = c.ink)
+                Text(stringResource(R.string.hsettings_permission_scope), style = MikaType.Caption, color = c.ink3)
+            }
+            val options = state?.modes.orEmpty()
+            options.forEach { option ->
+                PermissionMenuItem(
+                    title = permissionModeLabel(option.id),
+                    selected = state?.mode == option.id,
+                    enabled = option.available && !busy,
+                    subtitle = permissionModeReason(option.reason),
+                ) {
+                    write(option.id)
+                }
+            }
+            if (options.isEmpty()) {
+                PermissionMenuItem(
+                    title = permissionModeLabel(state?.mode),
+                    selected = true,
+                    enabled = false,
+                    subtitle = stringResource(R.string.hsettings_permission_modes_missing),
+                ) {}
+            }
+        }
+    }
+}
+
+/** 权限菜单的一行:标题(禁用项带原因),选中的打勾。 */
+@Composable
+private fun PermissionMenuItem(
+    title: String,
+    selected: Boolean,
+    enabled: Boolean,
+    subtitle: String? = null,
+    onClick: () -> Unit,
+) {
+    val c = MikaTheme.colors
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(title, style = MikaType.Body, color = if (enabled) c.ink else c.ink3)
+                if (subtitle != null) Text(subtitle, style = MikaType.Caption, color = c.ink3)
+            }
+        },
+        onClick = onClick,
+        enabled = enabled,
+        leadingIcon = if (selected) {
+            { Icon(MikaIcons.Check, null, Modifier.size(16.dp), tint = c.accent) }
+        } else null,
+    )
+}
+

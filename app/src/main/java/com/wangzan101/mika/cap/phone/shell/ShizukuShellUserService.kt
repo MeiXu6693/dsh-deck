@@ -95,6 +95,14 @@ class ShizukuShellUserService : IMikaShell.Stub {
 
     override fun identity(): IntArray = delegate.identity()
 
+    override fun helperApi(): Int = delegate.helperApi()
+
+    override fun displayPowerApi(): Int = delegate.displayPowerApi()
+
+    override fun setDisplayPower(on: Boolean): Boolean = delegate.setDisplayPower(on)
+
+    override fun setDisplayTimeoutRestore(timeoutMs: Int) = delegate.setDisplayTimeoutRestore(timeoutMs)
+
     override fun releaseAll() = delegate.releaseAll()
 
     override fun openDevtoolsSocket(name: String): ParcelFileDescriptor? =

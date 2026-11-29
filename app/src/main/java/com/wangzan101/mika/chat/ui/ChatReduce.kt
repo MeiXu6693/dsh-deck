@@ -42,8 +42,9 @@ internal object ChatReduce {
     /** 按步号归好的动作明细:点开一步时列出来。 */
     internal fun actionsOf(activities: List<RunEvent.Activity>, appLabel: (String) -> String, toolLabel: (String) -> String) =
         activities.groupBy { it.step }.mapValues { (_, list) ->
-            // 用工具的界面说法(和运行过程页同一份),不把工具名露给用户;经 MCP 的调用说连接器名
-            list.map { a ->
+            // 用工具的界面说法(和运行过程页同一份),不把工具名露给用户;经 MCP 的调用说连接器名。
+            // 外部 agent（DSH）的活动本身就是步骤行，再列成动作会在“完全展开”档重复一遍。
+            list.filter { it.source != "harness" }.map { a ->
                 val label = a.mcpConnector?.let(StatusCopy::calledMcp) ?: toolLabel(a.label)
                 StepAction(label, a.target?.let { where(it, appLabel) }, a.effect, a.failed)
             }

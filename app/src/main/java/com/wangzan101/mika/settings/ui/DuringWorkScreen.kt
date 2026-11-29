@@ -22,6 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import com.wangzan101.mika.cap.phone.PhoneServices
+import com.wangzan101.mika.cap.phone.setup.DarkScreenAccess
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -71,6 +76,10 @@ fun DuringWorkScreen(
     scrollState: ScrollState = rememberScrollState(),
 ) {
     val context = LocalContext.current
+    val phone = remember(context.applicationContext) { runCatching { PhoneServices.of(context) }.getOrNull() }
+    val accessFlow: Flow<DarkScreenAccess?> = phone?.darkScreenAccess?.state ?: flowOf<DarkScreenAccess?>()
+    val darkAccess by accessFlow.collectAsState(initial = null)
+    var volumeKeyDarkScreen by remember { mutableStateOf(FeatureFlags.get(context).volumeKeyDarkScreen()) }
     var editingLimit by remember { mutableStateOf(false) }
     var editingTriggerLimit by remember { mutableStateOf(false) }
     var customLimit by remember { mutableStateOf("") }
@@ -86,6 +95,29 @@ fun DuringWorkScreen(
         GroupCard {
             ListRow(MikaIcons.Sun, stringResource(R.string.settings_keep_on), first = true, onClick = { onKeepScreenOn(!keepScreenOn) }) {
                 MikaSwitch(keepScreenOn, onKeepScreenOn, Modifier.testTag("work-keep-screen-on"))
+            }
+            ListRow(
+                MikaIcons.Sun, stringResource(R.string.settings_dark_screen),
+                note = darkScreenNote(darkAccess),
+                onClick = {
+                    if (darkAccess?.available == true) {
+                        val next = !volumeKeyDarkScreen
+                        if (next) phone?.shellManager?.engine?.need()
+                        FeatureFlags.get(context).setVolumeKeyDarkScreen(next)
+                        volumeKeyDarkScreen = next
+                    }
+                },
+            ) {
+                MikaSwitch(
+                    volumeKeyDarkScreen,
+                    { next ->
+                        if (next) phone?.shellManager?.engine?.need()
+                        FeatureFlags.get(context).setVolumeKeyDarkScreen(next)
+                        volumeKeyDarkScreen = next
+                    },
+                    Modifier.testTag("work-dark-screen"),
+                    enabled = darkAccess?.available == true,
+                )
             }
             val pocketAvailable = remember { com.wangzan101.mika.pocket.PocketGuardManager.sensorsAvailable(context) }
             ListRow(MikaIcons.Shield, stringResource(R.string.pocket_guard_title), note = stringResource(if (pocketAvailable) R.string.pocket_guard_summary else R.string.pocket_guard_unavailable), onClick = { if (pocketAvailable || pocketGuard) onPocketGuard(!pocketGuard) }) {

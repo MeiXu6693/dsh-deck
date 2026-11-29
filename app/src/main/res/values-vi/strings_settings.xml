@@ -307,4 +307,9 @@
     <plurals name="settings_workspace_size_limit_gb_n">
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_dark_screen">Tắt màn hình bằng phím âm lượng</string>
+    <string name="settings_dark_screen_sub">Khi tác vụ chạy, nhấn Tăng hoặc Giảm âm lượng để tắt màn hình; nhấn lần nữa để bật lại. Thời gian tắt màn hình được khôi phục khi tác vụ kết thúc và bạn nhận được thông báo.</string>
+    <string name="settings_dark_screen_active">Tắt màn hình qua %1$s</string>
+    <string name="settings_dark_screen_overlay">Chế độ phủ: cấp Shizuku hoặc root để tắt màn hình thật</string>
+    <string name="settings_dark_screen_unavailable">Không khả dụng: bật trợ năng của Mika và cho phép lọc phím</string>
 </resources>

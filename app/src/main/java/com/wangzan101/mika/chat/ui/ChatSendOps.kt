@@ -34,7 +34,7 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
     private val store = vm.store
     private val serviceBusy = vm.serviceBusy
     private val activeConversations = vm.activeConversations
-    private val importAttachments = vm.importAttachments
+    private val materializeAttachments = vm.materializeAttachments
     private val clock = vm.clock
     private val branchWorkspace = vm.branchWorkspace
     private val sharedDrafts = vm.sharedDrafts
@@ -180,7 +180,7 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
                     branchWorkspace?.checkInboxAttachments(id, workspaceItems.map { it.workspacePath!! }).orEmpty()
                 } else emptyList()
                 if (workspaceItems.isEmpty()) {
-                    importAttachments(id, items.map { it.uri })
+                    materializeAttachments(id, items)
                 } else if (checks.size != workspaceItems.size || checks.any { it.status != RetryAttachmentStatus.COPIED || it.sizeBytes == null }) {
                     ImportResult(emptyList(), workspaceItems.map { it.name })
                 } else {
@@ -193,7 +193,7 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
                             val result = checks[checked++]
                             added += result.path to result.sizeBytes!!
                         } else {
-                            val result = importAttachments(id, listOf(item.uri))
+                            val result = materializeAttachments(id, listOf(item))
                             added += result.added
                             rejected += result.rejected
                             failures += result.failures
@@ -238,6 +238,8 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
                         input = if (!draftReplaced && it.input == submitted.input) "" else it.input,
                         quote = if (!draftReplaced && it.quote == submitted.quote) null else it.quote,
                         attachments = if (keepNewerAttachments) currentAttachments else emptyList(),
+                        // 这一句是系统分享带进来的:发出去以后只留文字和语音,不再给附件按钮。
+                        attachHidden = it.attachHidden || submitted.sharedDraft != null,
                     )
                 }
                 session.releaseUnusedLibraryCopies()

@@ -326,4 +326,9 @@
         <item quantity="many">%1$d GB</item>
         <item quantity="other">%1$d GB</item>
     </plurals>
+    <string name="settings_dark_screen">Apagar la pantalla con las teclas de volumen</string>
+    <string name="settings_dark_screen_sub">Mientras se ejecuta una tarea, pulsa Subir o Bajar volumen para apagar la pantalla; pulsa otra vez para encenderla. El tiempo de apagado se restaura al terminar la tarea y recibirás una notificación.</string>
+    <string name="settings_dark_screen_active">Apagado mediante %1$s</string>
+    <string name="settings_dark_screen_overlay">Modo superposición: concede Shizuku o root para apagar la pantalla de verdad</string>
+    <string name="settings_dark_screen_unavailable">No disponible: activa la accesibilidad de Mika y permite el filtrado de teclas</string>
 </resources>

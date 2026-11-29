@@ -164,19 +164,23 @@ fun ChatScreen(
     val recommendedTasks by recommendedTasksFlow.collectAsState()
     val ui by vm.ui.collectAsState()
     val harnessSettings = remember(appContext) { com.wangzan101.mika.harness.HarnessSettings(appContext) }
+    val harnessProduct = com.wangzan101.mika.BuildConfig.HARNESS_PRODUCT
+    val harnessRuntime = remember(appContext) { com.wangzan101.mika.harness.HarnessRuntime(appContext) }
     var chooseEngine by remember { mutableStateOf(false) }
-    androidx.compose.runtime.SideEffect { vm.standaloneHarness = harnessSettings::selected }
-    if (chooseEngine) com.wangzan101.mika.harness.HarnessNewChat(
-        onDismiss = { chooseEngine = false },
-        onMika = { chooseEngine = false; vm.newConversation() },
-        onHarness = {
-            chooseEngine = false
-            vm.newConversation()
-            harnessSettings.select(vm.session.draftConversation())
-        },
-    )
+    var firstRuntimePrompt by remember { mutableStateOf(harnessProduct && !harnessRuntime.installed) }
     val projects by vm.projects.collectAsState()
     val currentProject = remember(projects, ui.projectId) { ui.projectId?.let { pid -> projects.firstOrNull { it.id == pid } } }
+    androidx.compose.runtime.SideEffect { vm.standaloneHarness = harnessSettings::selected }
+    if (chooseEngine || firstRuntimePrompt) com.wangzan101.mika.harness.HarnessNewChat(
+        onDismiss = { chooseEngine = false; firstRuntimePrompt = false },
+        onMika = if (harnessProduct) null else ({ chooseEngine = false; vm.newConversation() }),
+        onHarness = {
+            if (chooseEngine) vm.newConversation(if (harnessProduct) currentProject?.id else null)
+            chooseEngine = false
+            firstRuntimePrompt = false
+            if (!harnessProduct) harnessSettings.select(vm.session.draftConversation())
+        },
+    )
     var deviceBrowserConversation by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(ui.conversationId, deviceBrowserConversation) {
         if (deviceBrowserConversation != null && deviceBrowserConversation != vm.ui.value.conversationId) deviceBrowserConversation = null
@@ -460,8 +464,14 @@ fun ChatScreen(
                         joinedAbove = replyJoinsAbove(ui.exchanges, i, calls),
                         joinedBelow = replyJoinsAbove(ui.exchanges, i + 1, calls),
                         recover = { resume ->
-                            val label = if (resume) R.string.chat_resume_request else R.string.chat_restart_request
-                            vm.send(context.getString(label, ex.goal), check)
+                            if (resume) {
+                                // 从断点继续：留在同一个会话/DSH session 里，让宿主或自动继续插件接着跑。
+                                vm.send(context.getString(R.string.chat_continue), check)
+                            } else {
+                                // 重新开始：新建会话，把用户原始目标原样再发一遍。
+                                vm.newConversation(ui.projectId)
+                                vm.send(ex.goal, check)
+                            }
                         },
                     )
                     // 「去设置」挂在发现手机没就绪的那一轮后面;配不上具体轮次时(下面)照旧挂在最后
@@ -501,9 +511,13 @@ fun ChatScreen(
                                 TopBarIcon(MikaIcons.Menu, stringResource(R.string.chat_menu), "chat-menu", badge = others.isNotEmpty(), onClick = onOpenDrawer)
                             }
                             TopBarIcon(MikaIcons.New, stringResource(R.string.chat_new), "chat-new", enabled = vm.canSwitch()) {
-                                if (currentProject?.harness == true) vm.newConversation(currentProject.id)
-                                else if (com.wangzan101.mika.BuildConfig.HARNESS_RUNTIME_PUBLIC_KEY.isEmpty()) vm.newConversation()
-                                else chooseEngine = true
+                                when {
+                                    harnessProduct && harnessRuntime.installed -> vm.newConversation(currentProject?.id)
+                                    harnessProduct -> chooseEngine = true
+                                    currentProject?.harness == true -> vm.newConversation(currentProject.id)
+                                    com.wangzan101.mika.BuildConfig.HARNESS_RUNTIME_PUBLIC_KEY.isEmpty() -> vm.newConversation()
+                                    else -> chooseEngine = true
+                                }
                             }
                         }
                     }
@@ -551,11 +565,14 @@ fun ChatScreen(
             }
         }
 
+        // 系统分享进来的内容:草稿待发和发出以后都只留文字和语音,不再给附件按钮。
+        val showAttachButton = ui.attachEnabled && !ui.attachHidden && ui.sharedDraft == null
         Composer(
             Modifier.align(Alignment.BottomCenter).behindMenu(menuOpen) { lift.value }.onSizeChanged { composerHeight = it.height },
             backdrop = backdrop,
             text = input,
             draftKey = ui.conversationId,
+            permissionConversation = ui.conversationId?.takeIf { harnessRuntime.installed && vm.harnessSelected(it) },
             onText = vm::input,
             mode = ui.composer,
             hasHistory = ui.exchanges.isNotEmpty(),
@@ -569,13 +586,15 @@ fun ChatScreen(
             },
             onEditQueued = { id -> vm.editQueued(id)?.let { editRequest++ } },
             onStartQueued = vm::startQueued,
-            onPlus = if (ui.attachEnabled) ({
+            onPlus = if (showAttachButton) ({
                 focusManager.clearFocus()
                 keyboardController?.hide()
                 showPlus = true
             }) else null,
-            // 接了前台时随时能加附件;没接前台时附件跟着一件直接开跑的任务走,这条会话自己在跑任务时加不了(见 [ChatSession.canAttach])
-            attachBlocked = ui.attachEnabled && !ui.importing && vm.deskFor(ui.conversationId) == null && ui.composer != ComposerMode.Idle,
+            // 接了前台时随时能加附件;没接前台时附件跟着一件直接开跑的任务走,这条会话自己在跑任务时加不了(见 [ChatSession.canAttach])。
+            // 系统分享进来的内容(待发草稿或已发出)不加附件按钮:只留文字和语音。
+            attachBlocked = showAttachButton && !ui.importing &&
+                vm.deskFor(ui.conversationId) == null && ui.composer != ComposerMode.Idle,
             attachments = ui.attachments,
             importing = ui.importing,
             rejected = ui.rejectedAttachments,

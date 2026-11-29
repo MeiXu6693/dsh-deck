@@ -11,13 +11,19 @@ val gitHash: String = runCatching {
     providers.exec { commandLine("git", "rev-parse", "--short=7", "HEAD") }.standardOutput.asText.get().trim()
 }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
 
+val harnessProduct = providers.gradleProperty("harnessInstall").isPresent
+
 android {
     namespace = "com.wangzan101.mika"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.wangzan101.mika"
+        applicationId = if (harnessProduct) "com.wangzan101.mika.harness" else "com.wangzan101.mika"
+        buildConfigField("boolean", "HARNESS_PRODUCT", harnessProduct.toString())
+        manifestPlaceholders["guestBackendEnabled"] = !harnessProduct
+        // “打开方式”入口只在 Harness 版出现；官方包仍是原来的纯分享入口。
+        manifestPlaceholders["shareOpenEnabled"] = harnessProduct
         minSdk = 29
         targetSdk = 35
         versionCode = 53
@@ -42,7 +48,11 @@ android {
     // 所以只在这次构建要出 perf/release 包时打开,单独构建调试包时产物仍是 app-debug.apk。
     splits {
         abi {
-            isEnable = gradle.startParameter.taskNames.any { Regex("(?i)(perf|release)").containsMatchIn(it) }
+            val requested = gradle.startParameter.taskNames
+            val variantTasks = requested.filterIndexed { index, name ->
+                !name.startsWith("--") && requested.getOrNull(index - 1) != "--tests"
+            }
+            isEnable = variantTasks.any { Regex("(?i)(perf|release)").containsMatchIn(it) }
             reset()
             include("arm64-v8a")
             isUniversalApk = true
@@ -61,7 +71,9 @@ android {
 
     buildTypes {
         // 真机验收时并排安装,保留发行版和用户数据;默认构建标识不变。
-        if (providers.gradleProperty("devInstall").isPresent) getByName("debug") {
+        if (harnessProduct) getByName("debug") {
+            resValue("string", "app_name", "Mika Harness")
+        } else if (providers.gradleProperty("devInstall").isPresent) getByName("debug") {
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "Mika Dev")
         }
@@ -109,6 +121,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
+    // androidx.test (Espresso/Compose tests) needs androidx.tracing.Trace.forceEnableAppTracing().
+    implementation("androidx.tracing:tracing:1.2.0")
     implementation(libs.androidx.window)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
@@ -143,6 +157,7 @@ dependencies {
     // Compose BOM 的旧传递版本在 Android 17 上调用已移除的 InputManager.getInstance。
     androidTestImplementation(libs.androidx.test.espresso)
     androidTestImplementation(libs.okhttp.mockwebserver)
+    androidTestImplementation(libs.commons.compress)
     androidTestImplementation(libs.junit)
 }
 

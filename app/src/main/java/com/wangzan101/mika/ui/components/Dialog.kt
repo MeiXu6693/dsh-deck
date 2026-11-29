@@ -7,11 +7,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -33,6 +43,7 @@ import com.wangzan101.mika.ui.theme.MikaShapes
  * App 内统一弹窗：保留调用方的内容、动作和测试标识，只统一容器、正文层级与操作区。
  * 操作仍由调用方提供；这里只给它们一致的浅色底、圆角和排布，不把确认逻辑收进组件。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MikaDialog(
     onDismissRequest: () -> Unit,
@@ -44,41 +55,44 @@ fun MikaDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     val c = MikaTheme.colors
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    if (!properties.dismissOnBackPress) BackHandler(enabled = true) {}
+    ModalBottomSheet(
+        onDismissRequest = {
+            if (properties.dismissOnClickOutside || properties.dismissOnBackPress) onDismissRequest()
+        },
         modifier = modifier,
-        title = title?.let { content ->
-            {
+        sheetState = sheetState,
+        containerColor = c.surface,
+        shape = MikaShapes.SheetTop,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+        ) {
+            title?.let { content ->
                 CompositionLocalProvider(
                     LocalContentColor provides c.ink,
                     LocalTextStyle provides MikaType.Title,
                 ) { content() }
+                Spacer(Modifier.height(8.dp))
             }
-        },
-        text = text?.let { content ->
-            {
-                CompositionLocalProvider(
-                    LocalContentColor provides c.ink2,
-                    LocalTextStyle provides MikaType.Body,
-                ) { content() }
+            text?.let { content ->
+                Box(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides c.ink2,
+                        LocalTextStyle provides MikaType.Body,
+                    ) { content() }
+                }
             }
-        },
-        confirmButton = {
-            // 操作区不用强调色:两个按钮同一浅灰底,确认用正文色加粗,取消用次要色;调用方自己给的颜色(如删除的红)照旧
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (dismissButton != null) {
                     DialogAction(Modifier.weight(1f), c.fill, c.ink2, androidx.compose.ui.text.font.FontWeight.Normal) { dismissButton() }
                 }
                 DialogAction(Modifier.weight(1f), c.fill, c.ink, androidx.compose.ui.text.font.FontWeight.SemiBold) { confirmButton() }
             }
-        },
-        shape = MikaShapes.Sheet,
-        containerColor = c.surface,
-        titleContentColor = c.ink,
-        textContentColor = c.ink2,
-        tonalElevation = 0.dp,
-        properties = properties,
-    )
+        }
+    }
 }
 
 @Composable

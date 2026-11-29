@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 分享面板的“直接分享”目标:任何类型都能在面板首屏看到 Mika;
+     点开后仍然是现有的“分享给 Harness”对话框,由用户选择新对话/项目/已有会话。 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="com.wangzan101.mika.ui.MainActivity">
+        <data android:mimeType="*/*" />
+    </share-target>
+</shortcuts>

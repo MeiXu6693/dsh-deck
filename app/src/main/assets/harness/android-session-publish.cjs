@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const { syncBuiltinESMExports } = require('node:module');
 
 const link = fs.link;
-const sessionLog = /^\/workspace\/\.dsh\/sessions\/[^/]+\/[^/]+\/session(?:\.v[0-9]+)?\.jsonl(?:\.zstd)?$/;
+const sessionLog = /^\/(?:workspace\/\.dsh|opt\/mika-dsh-home)\/sessions\/[^/]+\/[^/]+\/session(?:\.v[0-9]+)?\.jsonl(?:\.zstd)?$/;
 
 // DSH holds the session's write lease and fsyncs the staged file before this
 // call. Android's hard-link policy and PRoot's emulation cannot publish that

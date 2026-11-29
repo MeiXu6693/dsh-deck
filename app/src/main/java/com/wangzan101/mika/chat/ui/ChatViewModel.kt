@@ -124,6 +124,8 @@ class ChatViewModel(
     internal val generatedPhotos: StateFlow<List<com.wangzan101.mika.core.chat.GeneratedPhoto>> = MutableStateFlow(emptyList()),
     /** 把选中的文件(内容 URI 字符串)复制进对话工作区的 inbox/。 */
     internal val importAttachments: suspend (conversationId: String, uris: List<String>) -> ImportResult = { _, _ -> ImportResult(emptyList(), emptyList()) },
+    internal val materializeAttachments: suspend (conversationId: String, attachments: List<PendingAttachment>) -> ImportResult =
+        { id, attachments -> importAttachments(id, attachments.map { it.uri }) },
     /** 读出选中文件(内容 URI 字符串)的名字、大小和是不是照片;读盘的活由调用方放到后台线程。 */
     internal val describeAttachments: suspend (uris: List<String>) -> List<PendingAttachment> = { uris -> uris.map { PendingAttachment(it, it.substringAfterLast('/'), 0L) } },
     /** 步骤行里工具的说法。 */
@@ -176,6 +178,12 @@ class ChatViewModel(
     internal val projectDeletionImpact: (String) -> ProjectDeleteImpact = { ProjectDeleteImpact(0, 0, 0) },
     internal val removeProject: suspend (String) -> Unit = {},
     internal val workspaceResolver: WorkspaceResolver? = null,
+    /** 把会话的归档 / 置顶同步给 DSH；DSH 没就绪时先记下来，下次补发。没注入时（测试里）只改本地。 */
+    internal val syncHarnessSession: (conversationIds: Collection<String>, archived: Boolean?, pinned: Boolean?) -> Unit = { _, _, _ -> },
+    /** 改名也告诉 DSH（DSH 的标题要等会话下次 resume 才能写）。没注入时只改本地。 */
+    internal val syncHarnessTitle: (conversationId: String, title: String) -> Unit = { _, _ -> },
+    /** 删对话时告诉 DSH（DSH 没有删除接口，退而归档；要在对话文件删掉之前调用）。没注入时不同步。 */
+    internal val syncHarnessDeleted: (conversationIds: Collection<String>) -> Unit = {},
     /** 聊天走前台:打的字交给这条会话的前台,派出的任务挂成卡片;没给时(只在测试里)照旧直接开任务。 */
     desk: DeskChatDeps? = null,
 ) {
@@ -194,7 +202,8 @@ class ChatViewModel(
     internal fun harnessSelected(conversationId: String?): Boolean {
         val projectId = conversationId?.let(session::projectFor)
             ?: _ui.value.projectId.takeIf { _ui.value.conversationId == conversationId }
-        return standaloneHarness(conversationId) || projectStore?.get(projectId)?.harness == true
+        return com.wangzan101.mika.BuildConfig.HARNESS_PRODUCT ||
+            standaloneHarness(conversationId) || projectStore?.get(projectId)?.harness == true
     }
     internal fun deskFor(conversationId: String?): ChatDesk? =
         desking?.takeIf { !harnessSelected(conversationId) && it.handles(conversationId) }
@@ -353,7 +362,8 @@ class ChatViewModel(
     suspend fun deskTaskTitles(ids: List<String>): Map<String, String> =
         kotlinx.coroutines.withContext(io) { ids.mapNotNull { id -> store.title(id)?.let { id to it } }.toMap() }
     fun consumeJump(jump: ChatJump) = chats.consumeJump(jump)
-    fun createProject(name: String, harness: Boolean = false): Result<Project>? = chats.createProject(name, harness)
+    fun createProject(name: String, harness: Boolean = false): Result<Project>? =
+        chats.createProject(name, harness || com.wangzan101.mika.BuildConfig.HARNESS_PRODUCT)
     fun renameProject(projectId: String, name: String): Result<Project>? = chats.renameProject(projectId, name)
     fun projectDeleteImpact(projectId: String): ProjectDeleteImpact = chats.projectDeleteImpact(projectId)
     fun deleteProject(projectId: String) = chats.deleteProject(projectId)
@@ -402,7 +412,8 @@ class ChatViewModel(
         inCurrentConversation: Boolean = false,
         rejected: List<AttachmentFailure> = emptyList(),
         overLimit: Int = 0,
-    ): Boolean = drafting.openSharedDraft(prepared, inCurrentConversation, rejected, overLimit)
+        projectId: String? = null,
+    ): Boolean = drafting.openSharedDraft(prepared, inCurrentConversation, rejected, overLimit, projectId)
     fun confirmPendingSharedDraft(): Boolean = drafting.confirmPendingSharedDraft()
     fun cancelPendingSharedDraft() = drafting.cancelPendingSharedDraft()
 

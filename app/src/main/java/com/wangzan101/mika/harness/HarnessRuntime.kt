@@ -7,11 +7,8 @@ import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
-import java.util.Base64
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -25,18 +22,20 @@ internal class HarnessRuntime(private val context: Context) {
 
     val installed: Boolean get() = active() != null
     val activeVersion: String? get() = version(active())
-    val previousVersion: String? get() = version(readSelection(previousFile)?.let { File(dir, it) })
+    val activeIdentity: HarnessRuntimeIdentity? get() = active()?.let { path ->
+        version(path)?.let { HarnessRuntimeIdentity(it, path.name) }
+    }
+    val previousVersion: String? get() = if (BuildConfig.HARNESS_PRODUCT) null
+        else version(readSelection(previousFile)?.let { File(dir, it) })
 
     private fun version(path: File?): String? = path?.let { File(it, "version") }?.takeIf(File::isFile)
         ?.readText()?.trim()?.takeIf { it.matches(VERSION) }
 
     fun active(): File? = readSelection(currentFile)?.let { File(dir, it) }?.takeIf(File::isDirectory)
 
-    suspend fun install(uri: Uri) = lock.withLock {
+    suspend fun install(uri: Uri, approved: ApprovedHarnessRelease? = null) = lock.withLock {
         withContext(Dispatchers.IO) {
-            val key = KeyFactory.getInstance("RSA").generatePublic(
-                X509EncodedKeySpec(Base64.getDecoder().decode(BuildConfig.HARNESS_RUNTIME_PUBLIC_KEY)),
-            )
+            val key = signingKey()
             dir.mkdirs()
             val staged = Files.createTempDirectory(dir.toPath(), "import-").toFile()
             try {
@@ -62,20 +61,39 @@ internal class HarnessRuntime(private val context: Context) {
                 }
                 require(verifier.verify(signature)) { "Runtime signature verification failed" }
                 val name = digest.digest().joinToString("") { "%02x".format(it) }
+                if (approved != null && approved.payloadSha256 != name) throw UpgradeNotVerified()
                 val dest = File(dir, name)
-                if (!dest.exists()) {
-                    val unpacked = File(staged, "unpacked").apply { mkdir() }
-                    unpack(payload, unpacked)
-                    require(File(unpacked, "bin/node").setExecutable(true, true))
-                    require(File(unpacked, "node_modules/@deepseek-ai/dsh/lib/bin.js").isFile)
-                    require(File(unpacked, "version").readText().trim().matches(VERSION))
-                    Files.move(unpacked.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                }
                 val current = readSelection(currentFile)
-                if (current != name) {
-                    current?.let { writeSelection(previousFile, it) }
-                    writeSelection(currentFile, name)
+                if (current == name && dest.isDirectory) return@withContext
+                val candidate = if (dest.isDirectory) dest else File(staged, "unpacked").apply {
+                    mkdir()
+                    unpack(payload, this)
+                    require(File(this, "bin/node").setExecutable(true, true))
+                    require(File(this, "node_modules/@deepseek-ai/dsh/lib/bin.js").isFile)
                 }
+                val nextVersion = checkNotNull(version(candidate)) { "Invalid Harness runtime version" }
+                val active = activeIdentity
+                if (approved != null && (nextVersion != approved.runtimeVersion ||
+                        (current != null && active == null) || !approved.allowsSource(active))) {
+                    throw UpgradeNotVerified()
+                }
+                if (BuildConfig.HARNESS_PRODUCT && approved == null && current != null) {
+                    throw UpgradeNotVerified()
+                }
+
+                fun publish() {
+                    if (candidate != dest) Files.move(candidate.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                    if (!BuildConfig.HARNESS_PRODUCT) current?.let { writeSelection(previousFile, it) }
+                    writeSelection(currentFile, name)
+                    if (BuildConfig.HARNESS_PRODUCT) {
+                        previousFile.delete()
+                        dir.listFiles().orEmpty().filter { it.name != name && HASH.matches(it.name) }
+                            .forEach { it.deleteRecursively() }
+                    }
+                }
+                if (BuildConfig.HARNESS_PRODUCT) {
+                    HarnessSdkSessionHost.get(context).changeRuntime { publish() }
+                } else publish()
             } finally {
                 staged.deleteRecursively()
             }
@@ -83,6 +101,7 @@ internal class HarnessRuntime(private val context: Context) {
     }
 
     suspend fun rollback(): Boolean = lock.withLock {
+        if (BuildConfig.HARNESS_PRODUCT) return@withLock false
         withContext(Dispatchers.IO) {
             val previous = readSelection(previousFile) ?: return@withContext false
             val current = readSelection(currentFile) ?: return@withContext false
@@ -133,6 +152,8 @@ internal class HarnessRuntime(private val context: Context) {
             output.write(buffer, 0, size)
         }
     }
+
+    class UpgradeNotVerified : IllegalStateException("This version change has no verified compatibility record")
 
     private companion object {
         val lock = Mutex()

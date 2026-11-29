@@ -108,7 +108,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
     triggerActionGoal: String? = null, triggerThreadId: String? = null, mcpExternalId: String? = null,
     followUp: QueuedFollowUp? = null, triggerCondition: String? = null,
     channelPeer: ChannelPeer? = null, channelMessageId: String? = null, workflowAttemptId: String? = null,
-    brief: String? = null) {
+    brief: String? = null, harnessSchedule: com.wangzan101.mika.harness.HarnessScheduledAttachment? = null) {
     if (teachingBlocks()) {
         finishRejectedStart(triggerKey, mcpExternalId)
         if (followUp != null) center.followUps.add(followUp)
@@ -123,7 +123,8 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
     val store = ConversationStore.shared(this)
     val conversationId = requestedConversation ?: store.newConversation()
     // 定时和电脑交来的任务不丢:这个对话还有任务时排在它后面
-    val queueHere = provenance.origin == RunOrigin.Trigger || provenance.origin == RunOrigin.Mcp || provenance.origin == RunOrigin.Channel
+    val queueHere = provenance.origin == RunOrigin.Trigger || provenance.origin == RunOrigin.Mcp ||
+        provenance.origin == RunOrigin.Channel || provenance.origin == RunOrigin.HarnessSchedule
     when (val r = center.tryStart(conversationId, newGoal, queueInConversation = queueHere,
         channelPeer = channelPeer, channelMessageId = channelMessageId, followUp = followUp)) {
         StartResult.DuplicateChannelMessage -> acknowledgeChannel(channelPeer, channelMessageId)
@@ -140,6 +141,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
                 center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
             }
             r.run.mcpExternalId = mcpExternalId
+            r.run.harnessScheduleAttachment = harnessSchedule
             r.run.workflowAttemptId = workflowAttemptId
             r.run.brief = brief
             r.run.channelPeer = channelPeer
@@ -170,6 +172,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
                 center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
             }
             run.mcpExternalId = mcpExternalId
+            run.harnessScheduleAttachment = harnessSchedule
             run.workflowAttemptId = workflowAttemptId
             run.brief = brief
             run.channelPeer = channelPeer
@@ -263,6 +266,13 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
         stopRunId?.let { id -> taskState._summarizing.update { it + id } }
         run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, end, run.steers.value, run.runId.value, run.sharedFiles.value) }
         run.end(end)
+        if (run.harnessScheduleAttachment != null) {
+            run.clearTakeoverStage()
+            synchronized(notifyLock) { getSystemService(NotificationManager::class.java).cancel(id(ID_ATTENTION, run)) }
+            center.markDelivered(run)
+            onRunEnded(run, store)
+            return@launch
+        }
         if (!run.conditionCheck) recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.audios.value, run.photos.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
         // Sequential workflows must know whether the step actually completed before dispatching the next one.
         // Reuse the existing outcome judge once; unknown/partial results remain for the user to resolve.

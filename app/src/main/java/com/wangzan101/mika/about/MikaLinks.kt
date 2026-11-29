@@ -1,5 +1,6 @@
 package com.wangzan101.mika.about
 
+import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import java.net.URLEncoder
@@ -9,12 +10,15 @@ object MikaLinks {
     const val REPO = "https://github.com/wangzan101/Mika"
     const val REPO_LABEL = "github.com/wangzan101/Mika"
     const val README = "$REPO#readme"
-    const val RELEASES = "$REPO/releases"
+    const val HARNESS_REPO = "https://github.com/MeiXu6693/Mika"
+    val RELEASES = if (BuildConfig.HARNESS_PRODUCT) "$HARNESS_REPO/releases" else "$REPO/releases"
     const val NEW_ISSUE = "$REPO/issues/new"
     const val X = "https://x.com/wangzan101"
     const val X_HANDLE = "@wangzan101"
     /** 检查更新只问 GitHub 发布页(不登录,每小时有次数限制)。 */
-    const val LATEST_RELEASE_API = "https://api.github.com/repos/wangzan101/Mika/releases/latest"
+    val LATEST_RELEASE_API = if (BuildConfig.HARNESS_PRODUCT) {
+        "https://api.github.com/repos/MeiXu6693/Mika/releases/latest"
+    } else "https://api.github.com/repos/wangzan101/Mika/releases/latest"
 
     /** 反馈时预先填进问题模板的设备与版本信息。 */
     data class Device(

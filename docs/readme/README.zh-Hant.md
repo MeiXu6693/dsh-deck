@@ -1,15 +1,11 @@
 <!-- translated-from: README.md @ 4dc4add5f2b9 -->
 <div align="center">
 
-<img src="../media/logo.png" alt="DSH Deck" width="88" />
-
 # DSH Deck
 
 **你手機上的 AI 助理：說一句話，它替你操作 App、上網，把事情辦好。**
 
 它在一塊看不見的背景螢幕上做事，你照樣滑你的手機。
-
-<a href="https://github.com/MeiXu6693/dsh-deck"><img src="../media/star-banner-v2.png" alt="喜歡 DSH Deck？點個 Star —— 點右上角的 Star 按鈕" width="620" /></a>
 
 <br/>
 <a href="https://github.com/MeiXu6693/dsh-deck/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89%20APK-Android%2011%2B-2ea043?style=for-the-badge&logo=android&logoColor=white" alt="下載 APK" /></a> <a href="https://github.com/MeiXu6693/dsh-deck"><img src="https://img.shields.io/github/stars/MeiXu6693/dsh-deck?style=for-the-badge&logo=github&label=Star&color=FFD700&logoColor=white" alt="Star this repo" /></a>
@@ -20,7 +16,6 @@
 
 <br/>
 
-
 <br/>
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · 繁體中文 · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md)
@@ -29,39 +24,17 @@
 
 <br/>
 
-<img src="../media/wechat-send-side.gif" alt="一句話，DSH Deck 在背景螢幕上打開微信、找到聯絡人、送出訊息" width="640" />
-
-<sub>一句話「給文件傳輸助手發一則訊息」：左邊是 DSH Deck 的對話，右邊是它在背景螢幕上的每一步（4 倍速播放，聊天列表已打碼）</sub>
-
 </div>
 
 ## 一句話，辦好一件事
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="../media/wechat-group.gif" width="230" alt="翻完微信群組，總結今天聊了什麼" /><br/><b>「總結一下群組裡今天聊了什麼」</b><br/><sub>在背景翻完聊天紀錄再總結</sub></td>
-<td align="center" width="33%"><img src="../media/amazon-cart.gif" width="230" alt="在購物網站挑充電器加入購物車" /><br/><b>「30 美元以內、4.5 星以上的充電器」</b><br/><sub>挑好加入購物車，停在結帳前</sub></td>
-<td align="center" width="33%"><img src="../media/xhs-summary.gif" width="230" alt="總結一位創作者最近發的內容" /><br/><b>「總結這位創作者最近發了什麼」</b><br/><sub>打開 App 逐篇看完再整理</sub></td>
+<b>「總結一下群組裡今天聊了什麼」</b><br/><sub>在背景翻完聊天紀錄再總結</sub></td>
+<b>「30 美元以內、4.5 星以上的充電器」</b><br/><sub>挑好加入購物車，停在結帳前</sub></td>
+<b>「總結這位創作者最近發了什麼」</b><br/><sub>打開 App 逐篇看完再整理</sub></td>
 </tr>
 </table>
-
-<details>
-<summary>更多示範</summary>
-
-<table>
-<tr>
-<td align="center" width="33%"><img src="../media/boss-greet.gif" width="230" alt="在求職網站上向 3 個職缺打招呼" /><br/>在求職網站上向 3 個職缺打招呼</td>
-<td align="center" width="33%"><img src="../media/google-flights.gif" width="230" alt="找最便宜的直飛航班" /><br/>找舊金山飛紐約最便宜的直飛</td>
-<td align="center" width="33%"><img src="../media/hacker-news.gif" width="230" alt="念出首頁前 5 則和分數" /><br/>念出新聞網站首頁前 5 則</td>
-</tr>
-<tr>
-<td align="center"><img src="../media/job-greet.jpg" width="230" alt="找職缺、打招呼" /><br/>找職缺、打招呼</td>
-<td align="center"><img src="../media/music-vip.jpg" width="230" alt="看廣告領聽歌權益" /><br/>看廣告領聽歌權益</td>
-<td align="center"><img src="../media/food-order.jpg" width="230" alt="湊滿額折扣點外送，付款前問你" /><br/>湊滿額折扣點外送，付款前問你</td>
-</tr>
-</table>
-
-</details>
 
 ## 為什麼選 DSH Deck
 

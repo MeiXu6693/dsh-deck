@@ -1,15 +1,11 @@
 <!-- translated-from: README.md @ 4dc4add5f2b9 -->
 <div align="center">
 
-<img src="../media/logo.png" alt="DSH Deck" width="88" />
-
 # DSH Deck
 
 **スマホの中の AI アシスタント。ひと言伝えれば、アプリやウェブを操作して用事を片づけてくれます。**
 
 作業は見えないバックグラウンド画面で進むので、その間もスマホはいつもどおり使えます。
-
-<a href="https://github.com/MeiXu6693/dsh-deck"><img src="../media/star-banner-v2.png" alt="DSH Deck が気に入ったら Star を —— 右上の Star ボタンをクリック" width="620" /></a>
 
 <br/>
 <a href="https://github.com/MeiXu6693/dsh-deck/releases/latest"><img src="https://img.shields.io/badge/APK%20%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Android%2011%2B-2ea043?style=for-the-badge&logo=android&logoColor=white" alt="APK をダウンロード" /></a> <a href="https://github.com/MeiXu6693/dsh-deck"><img src="https://img.shields.io/github/stars/MeiXu6693/dsh-deck?style=for-the-badge&logo=github&label=Star&color=FFD700&logoColor=white" alt="Star this repo" /></a>
@@ -20,7 +16,6 @@
 
 <br/>
 
-
 <br/>
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · 日本語 · [한국어](README.ko.md) · [Español](README.es.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md)
@@ -29,39 +24,17 @@
 
 <br/>
 
-<img src="../media/wechat-send-side.gif" alt="ひと言で、DSH Deck がバックグラウンド画面で WeChat を開き、相手を探してメッセージを送る様子" width="640" />
-
-<sub>「ファイル転送アシスタントにメッセージを送って」のひと言で：左は DSH Deck とのチャット、右はバックグラウンド画面での一つひとつの操作（4 倍速、チャット一覧はぼかし処理済み）</sub>
-
 </div>
 
 ## ひと言で、用事がひとつ片づく
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="../media/wechat-group.gif" width="230" alt="WeChat のグループを読み通して、今日の話題をまとめる" /><br/><b>「グループで今日なにを話してたかまとめて」</b><br/><sub>バックグラウンドで履歴を読み通してから要約</sub></td>
-<td align="center" width="33%"><img src="../media/amazon-cart.gif" width="230" alt="通販サイトで充電器を選んでカートに入れる" /><br/><b>「30 ドル以内で星 4.5 以上の充電器」</b><br/><sub>選んでカートに入れ、決済の手前で止まる</sub></td>
-<td align="center" width="33%"><img src="../media/xhs-summary.gif" width="230" alt="あるクリエイターの最近の投稿をまとめる" /><br/><b>「このクリエイターの最近の投稿をまとめて」</b><br/><sub>アプリを開いて一件ずつ読み、整理する</sub></td>
+<b>「グループで今日なにを話してたかまとめて」</b><br/><sub>バックグラウンドで履歴を読み通してから要約</sub></td>
+<b>「30 ドル以内で星 4.5 以上の充電器」</b><br/><sub>選んでカートに入れ、決済の手前で止まる</sub></td>
+<b>「このクリエイターの最近の投稿をまとめて」</b><br/><sub>アプリを開いて一件ずつ読み、整理する</sub></td>
 </tr>
 </table>
-
-<details>
-<summary>ほかのデモ</summary>
-
-<table>
-<tr>
-<td align="center" width="33%"><img src="../media/boss-greet.gif" width="230" alt="求人サイトで 3 件の求人に挨拶を送る" /><br/>求人サイトで 3 件の求人に挨拶を送る</td>
-<td align="center" width="33%"><img src="../media/google-flights.gif" width="230" alt="いちばん安い直行便を探す" /><br/>サンフランシスコ発ニューヨーク行きの最安直行便を探す</td>
-<td align="center" width="33%"><img src="../media/hacker-news.gif" width="230" alt="トップ 5 件の記事とスコアを読み上げる" /><br/>ニュースサイトのトップ 5 件を読み上げる</td>
-</tr>
-<tr>
-<td align="center"><img src="../media/job-greet.jpg" width="230" alt="求人を探して挨拶を送る" /><br/>求人を探して挨拶を送る</td>
-<td align="center"><img src="../media/music-vip.jpg" width="230" alt="広告を見て音楽アプリの特典をもらう" /><br/>広告を見て音楽アプリの特典をもらう</td>
-<td align="center"><img src="../media/food-order.jpg" width="230" alt="割引条件を満たすようにデリバリーを注文し、支払い前に確認する" /><br/>割引を組み合わせてデリバリーを注文、支払い前に確認</td>
-</tr>
-</table>
-
-</details>
 
 <sub>デモに出てくる WeChat はメッセージアプリ、小紅書（RED）はライフスタイル系の SNS です。DSH Deck は特定のアプリ専用ではなく、スマホに入っているどのアプリやサイトでも使えます。</sub>
 

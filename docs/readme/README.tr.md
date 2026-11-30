@@ -1,15 +1,11 @@
 <!-- translated-from: README.md @ 96cbdcf672d1 -->
 <div align="center">
 
-<img src="../media/logo.png" alt="DSH Deck" width="88" />
-
 # DSH Deck
 
 **Telefonundaki yapay zekâ asistanı: ne istediğini söyle, iş bitene kadar uygulamalarını ve web'i kullansın.**
 
 İşi gizli bir arka plan ekranında yapar, böylece sen telefonunu kullanmaya devam edebilirsin.
-
-<a href="https://github.com/MeiXu6693/dsh-deck"><img src="../media/star-banner-v2.png" alt="DSH Deck'yı beğendin mi? Bir yıldız ver: sağ üst köşedeki Star'a tıkla" width="620" /></a>
 
 <br/>
 
@@ -21,16 +17,11 @@
 
 <br/>
 
-
 <br/>
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · Türkçe · [Tiếng Việt](README.vi.md)
 
 <br/>
-
-<img src="../media/wechat-send-side.gif" alt="Tek bir cümleyle DSH Deck arka plan ekranında WeChat'i açıyor, kişiyi buluyor ve mesajı gönderiyor" width="640" />
-
-<sub>"File Transfer'a bir mesaj gönder": solda DSH Deck'nın sohbeti, sağda arka plan ekranındaki her adım (4× hız; sohbet listesi bulanıklaştırıldı)</sub>
 
 </div>
 
@@ -38,29 +29,11 @@
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="../media/wechat-group.gif" width="230" alt="Bir WeChat grubunu baştan sona okuyup bugünkü sohbeti özetliyor" /><br/><b>"Grupta bugün neler konuşuldu?"</b><br/><sub>Sohbeti arka planda kaydırarak okur, sonra özetler</sub></td>
-<td align="center" width="33%"><img src="../media/amazon-cart.gif" width="230" alt="Bir alışveriş sitesinde şarj cihazı seçip sepete ekliyor" /><br/><b>"30 dolardan ucuz, en az 4,5 yıldızlı bir şarj cihazı"</b><br/><sub>Seçtiğini sepete ekler ve ödemeden önce durur</sub></td>
-<td align="center" width="33%"><img src="../media/xhs-summary.gif" width="230" alt="Bir içerik üreticisinin son gönderilerini özetliyor" /><br/><b>"Bu içerik üreticisi son zamanlarda ne paylaştı?"</b><br/><sub>Uygulamayı açar, gönderileri tek tek okur, sonra özetler</sub></td>
+<b>"Grupta bugün neler konuşuldu?"</b><br/><sub>Sohbeti arka planda kaydırarak okur, sonra özetler</sub></td>
+<b>"30 dolardan ucuz, en az 4,5 yıldızlı bir şarj cihazı"</b><br/><sub>Seçtiğini sepete ekler ve ödemeden önce durur</sub></td>
+<b>"Bu içerik üreticisi son zamanlarda ne paylaştı?"</b><br/><sub>Uygulamayı açar, gönderileri tek tek okur, sonra özetler</sub></td>
 </tr>
 </table>
-
-<details>
-<summary>Daha fazla demo</summary>
-
-<table>
-<tr>
-<td align="center" width="33%"><img src="../media/boss-greet.gif" width="230" alt="Bir iş ilanı sitesinde 3 ilanın işe alımcısına selam gönderiyor" /><br/>Bir iş ilanı sitesinde 3 ilanın işe alımcısına selam gönderir</td>
-<td align="center" width="33%"><img src="../media/google-flights.gif" width="230" alt="En ucuz aktarmasız uçuşu buluyor" /><br/>San Francisco'dan New York'a en ucuz aktarmasız uçuşu bulur</td>
-<td align="center" width="33%"><img src="../media/hacker-news.gif" width="230" alt="En popüler 5 haberi ve puanlarını okuyor" /><br/>Bir haber sitesindeki en popüler 5 haberi okur</td>
-</tr>
-<tr>
-<td align="center"><img src="../media/job-greet.jpg" width="230" alt="İş ilanlarını bulup işe alımcılara selam gönderiyor" /><br/>İş ilanlarını bulur ve işe alımcılara selam gönderir</td>
-<td align="center"><img src="../media/music-vip.jpg" width="230" alt="Müzik ayrıcalıklarının kilidini açmak için reklam izliyor" /><br/>Müzik ayrıcalıklarının kilidini açmak için reklam izler</td>
-<td align="center"><img src="../media/food-order.jpg" width="230" alt="İndirimleri birleştirerek yemek siparişi veriyor ve ödemeden önce soruyor" /><br/>İndirimleri birleştirerek yemek siparişi verir, ödemeden önce sorar</td>
-</tr>
-</table>
-
-</details>
 
 <sub>Demoların bazıları Çin'de yaygın uygulamaları kullanıyor: WeChat oradaki ana mesajlaşma uygulaması, Xiaohongshu (RED) ise bir yaşam tarzı ve sosyal medya platformu. DSH Deck onlara bağlı değil; telefonundaki her uygulama ve web sitesiyle çalışır.</sub>
 

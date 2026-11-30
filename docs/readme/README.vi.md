@@ -1,15 +1,11 @@
 <!-- translated-from: README.md @ 96cbdcf672d1 -->
 <div align="center">
 
-<img src="../media/logo.png" alt="DSH Deck" width="88" />
-
 # DSH Deck
 
 **Trợ lý AI trên điện thoại của bạn: cứ nói điều bạn cần, nó sẽ thao tác các ứng dụng và web cho đến khi xong việc.**
 
 Nó làm việc trên một màn hình nền ẩn, nên bạn vẫn dùng điện thoại như bình thường.
-
-<a href="https://github.com/MeiXu6693/dsh-deck"><img src="../media/star-banner-v2.png" alt="Thích DSH Deck? Hãy cho một sao — bấm Star ở góc trên bên phải" width="620" /></a>
 
 <br/>
 
@@ -21,7 +17,6 @@ Nó làm việc trên một màn hình nền ẩn, nên bạn vẫn dùng điệ
 
 <br/>
 
-
 <br/>
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Türkçe](README.tr.md) · Tiếng Việt
@@ -30,39 +25,17 @@ Nó làm việc trên một màn hình nền ẩn, nên bạn vẫn dùng điệ
 
 <br/>
 
-<img src="../media/wechat-send-side.gif" alt="Chỉ với một câu nói, DSH Deck mở WeChat trên màn hình nền của nó, tìm liên hệ và gửi tin nhắn" width="640" />
-
-<sub>"Gửi một tin nhắn đến File Transfer": bên trái là cuộc trò chuyện với DSH Deck, bên phải là từng bước trên màn hình nền của nó (tốc độ 4×; danh sách trò chuyện đã làm mờ)</sub>
-
 </div>
 
 ## Một câu nói, xong việc
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="../media/wechat-group.gif" width="230" alt="Đọc hết một nhóm WeChat và tóm tắt cuộc trò chuyện hôm nay" /><br/><b>"Nhóm hôm nay đã nói những gì?"</b><br/><sub>Cuộn qua cuộc trò chuyện trong nền, rồi tóm tắt lại</sub></td>
-<td align="center" width="33%"><img src="../media/amazon-cart.gif" width="230" alt="Chọn một chiếc sạc trên trang mua sắm và thêm vào giỏ hàng" /><br/><b>"Một chiếc sạc dưới 30 đô la, từ 4,5 sao trở lên"</b><br/><sub>Thêm lựa chọn vào giỏ hàng và dừng lại trước khi thanh toán</sub></td>
-<td align="center" width="33%"><img src="../media/xhs-summary.gif" width="230" alt="Tóm tắt các bài đăng gần đây của một người sáng tạo" /><br/><b>"Người sáng tạo này gần đây đăng gì?"</b><br/><sub>Mở ứng dụng, đọc từng bài đăng, rồi tóm tắt lại</sub></td>
+<b>"Nhóm hôm nay đã nói những gì?"</b><br/><sub>Cuộn qua cuộc trò chuyện trong nền, rồi tóm tắt lại</sub></td>
+<b>"Một chiếc sạc dưới 30 đô la, từ 4,5 sao trở lên"</b><br/><sub>Thêm lựa chọn vào giỏ hàng và dừng lại trước khi thanh toán</sub></td>
+<b>"Người sáng tạo này gần đây đăng gì?"</b><br/><sub>Mở ứng dụng, đọc từng bài đăng, rồi tóm tắt lại</sub></td>
 </tr>
 </table>
-
-<details>
-<summary>Thêm bản demo</summary>
-
-<table>
-<tr>
-<td align="center" width="33%"><img src="../media/boss-greet.gif" width="230" alt="Chào nhà tuyển dụng cho 3 việc làm trên một trang tuyển dụng" /><br/>Chào nhà tuyển dụng cho 3 việc làm trên một trang tuyển dụng</td>
-<td align="center" width="33%"><img src="../media/google-flights.gif" width="230" alt="Tìm chuyến bay thẳng rẻ nhất" /><br/>Tìm chuyến bay thẳng rẻ nhất từ San Francisco đến New York</td>
-<td align="center" width="33%"><img src="../media/hacker-news.gif" width="230" alt="Đọc to 5 tin hàng đầu và điểm của chúng" /><br/>Đọc to 5 tin hàng đầu trên một trang tin tức</td>
-</tr>
-<tr>
-<td align="center"><img src="../media/job-greet.jpg" width="230" alt="Tìm việc làm và chào nhà tuyển dụng" /><br/>Tìm việc làm và chào nhà tuyển dụng</td>
-<td align="center"><img src="../media/music-vip.jpg" width="230" alt="Xem quảng cáo để mở khóa đặc quyền âm nhạc" /><br/>Xem quảng cáo để mở khóa đặc quyền âm nhạc</td>
-<td align="center"><img src="../media/food-order.jpg" width="230" alt="Đặt đồ ăn mang về với nhiều ưu đãi chồng nhau và hỏi bạn trước khi trả tiền" /><br/>Đặt đồ ăn mang về với ưu đãi chồng nhau, hỏi trước khi trả tiền</td>
-</tr>
-</table>
-
-</details>
 
 <sub>Một số bản demo dùng các ứng dụng phổ biến ở Trung Quốc: WeChat là ứng dụng nhắn tin chính ở đó, và Xiaohongshu (RED) là nền tảng phong cách sống và mạng xã hội. DSH Deck không gắn với chúng; nó hoạt động với mọi ứng dụng hoặc trang web trên điện thoại của bạn.</sub>
 

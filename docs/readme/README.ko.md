@@ -1,15 +1,11 @@
 <!-- translated-from: README.md @ 4dc4add5f2b9 -->
 <div align="center">
 
-<img src="../media/logo.png" alt="DSH Deck" width="88" />
-
 # DSH Deck
 
 **휴대폰 속 AI 비서: 한마디만 하면 앱과 웹을 대신 조작해서 일을 끝내 줍니다.**
 
 보이지 않는 백그라운드 화면에서 일하기 때문에, 그동안에도 휴대폰은 평소처럼 쓰면 됩니다.
-
-<a href="https://github.com/MeiXu6693/dsh-deck"><img src="../media/star-banner-v2.png" alt="DSH Deck가 마음에 들면 Star를 —— 오른쪽 위 Star 버튼을 클릭" width="620" /></a>
 
 <br/>
 <a href="https://github.com/MeiXu6693/dsh-deck/releases/latest"><img src="https://img.shields.io/badge/APK%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Android%2011%2B-2ea043?style=for-the-badge&logo=android&logoColor=white" alt="APK 다운로드" /></a> <a href="https://github.com/MeiXu6693/dsh-deck"><img src="https://img.shields.io/github/stars/MeiXu6693/dsh-deck?style=for-the-badge&logo=github&label=Star&color=FFD700&logoColor=white" alt="Star this repo" /></a>
@@ -20,7 +16,6 @@
 
 <br/>
 
-
 <br/>
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · 한국어 · [Español](README.es.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md)
@@ -29,39 +24,17 @@
 
 <br/>
 
-<img src="../media/wechat-send-side.gif" alt="한마디에 DSH Deck가 백그라운드 화면에서 WeChat을 열고, 상대를 찾아 메시지를 보내는 모습" width="640" />
-
-<sub>"파일 전송 도우미에게 메시지 보내 줘" 한마디: 왼쪽은 DSH Deck와의 대화, 오른쪽은 백그라운드 화면에서 진행한 모든 단계(4배속, 채팅 목록은 모자이크 처리)</sub>
-
 </div>
 
 ## 한마디로 일 하나를 끝내기
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="../media/wechat-group.gif" width="230" alt="WeChat 단톡방을 끝까지 읽고 오늘 나온 이야기를 요약" /><br/><b>"단톡방에서 오늘 무슨 얘기 했는지 정리해 줘"</b><br/><sub>백그라운드에서 대화 기록을 다 읽고 요약</sub></td>
-<td align="center" width="33%"><img src="../media/amazon-cart.gif" width="230" alt="쇼핑 사이트에서 충전기를 골라 장바구니에 담기" /><br/><b>"30달러 이하, 별점 4.5 이상인 충전기"</b><br/><sub>골라서 장바구니에 담고 결제 직전에 멈춤</sub></td>
-<td align="center" width="33%"><img src="../media/xhs-summary.gif" width="230" alt="한 크리에이터의 최근 게시물을 요약" /><br/><b>"이 크리에이터가 요즘 뭘 올렸는지 정리해 줘"</b><br/><sub>앱을 열어 하나씩 본 뒤 정리</sub></td>
+<b>"단톡방에서 오늘 무슨 얘기 했는지 정리해 줘"</b><br/><sub>백그라운드에서 대화 기록을 다 읽고 요약</sub></td>
+<b>"30달러 이하, 별점 4.5 이상인 충전기"</b><br/><sub>골라서 장바구니에 담고 결제 직전에 멈춤</sub></td>
+<b>"이 크리에이터가 요즘 뭘 올렸는지 정리해 줘"</b><br/><sub>앱을 열어 하나씩 본 뒤 정리</sub></td>
 </tr>
 </table>
-
-<details>
-<summary>데모 더 보기</summary>
-
-<table>
-<tr>
-<td align="center" width="33%"><img src="../media/boss-greet.gif" width="230" alt="채용 사이트에서 공고 3개에 인사 보내기" /><br/>채용 사이트에서 공고 3개에 인사 보내기</td>
-<td align="center" width="33%"><img src="../media/google-flights.gif" width="230" alt="가장 싼 직항편 찾기" /><br/>샌프란시스코발 뉴욕행 최저가 직항 찾기</td>
-<td align="center" width="33%"><img src="../media/hacker-news.gif" width="230" alt="상위 5개 기사와 점수를 읽어 주기" /><br/>뉴스 사이트 첫 페이지 상위 5개 읽어 주기</td>
-</tr>
-<tr>
-<td align="center"><img src="../media/job-greet.jpg" width="230" alt="채용 공고를 찾아 인사 보내기" /><br/>채용 공고를 찾아 인사 보내기</td>
-<td align="center"><img src="../media/music-vip.jpg" width="230" alt="광고를 보고 음악 앱 혜택 받기" /><br/>광고를 보고 음악 앱 혜택 받기</td>
-<td align="center"><img src="../media/food-order.jpg" width="230" alt="할인 조건을 맞춰 배달 주문, 결제 전에 확인" /><br/>할인 조건을 맞춰 배달 주문, 결제 전에 확인</td>
-</tr>
-</table>
-
-</details>
 
 <sub>데모에 나오는 WeChat은 메신저 앱이고, 샤오훙수(RED)는 라이프스타일 SNS입니다. DSH Deck는 특정 앱 전용이 아니라 휴대폰에 있는 어떤 앱이나 사이트에서도 동작합니다.</sub>
 

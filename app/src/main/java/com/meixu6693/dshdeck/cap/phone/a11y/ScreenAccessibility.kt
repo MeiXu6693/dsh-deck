@@ -194,11 +194,15 @@ open class ScreenAccessibility : AccessibilityService() {
      * 截一张主屏(用户看着的那块屏,包括 Deck 自己的浮层:要不要藏起来由调用方定)。系统限制两次截图至少隔一会儿,
      * 太快时等一秒再截一次。画面是软件位图(可以读像素、编码)。
      */
-    suspend fun takeMainScreenshot(): MainShot {
+    suspend fun takeMainScreenshot(): MainShot = com.meixu6693.dshdeck.webshell.PhonePreviewPopup.hiddenWhile {
+        // 预览浮层不许进模型看到的画面:截之前先藏起来,截完再放回。
         val first = screenshotOnce()
-        if (first !is MainShot.Failed || first.code != ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) return first
-        kotlinx.coroutines.delay(SCREENSHOT_INTERVAL_MS)
-        return screenshotOnce()
+        if (first !is MainShot.Failed || first.code != ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+            first
+        } else {
+            kotlinx.coroutines.delay(SCREENSHOT_INTERVAL_MS)
+            screenshotOnce()
+        }
     }
 
     private suspend fun screenshotOnce(): MainShot = suspendCancellableCoroutine { cont ->

@@ -28,11 +28,8 @@ object PhonePreview {
                     return@collect
                 }
                 Log.i(TAG, "phone frame ${frame.width}x${frame.height} needs=$needs done=$done")
-                if (android.provider.Settings.canDrawOverlays(app)) {
-                    PhonePreviewOverlay.show(app, frame, needs, done, app.taskState.previewPipInput.value)
-                } else {
-                    Log.w(TAG, "overlay permission missing")
-                }
+                // 无障碍浮层不需要「显示在其他应用上层」权限;无障碍没连上时由浮层自己记一句。
+                PhonePreviewOverlay.show(app, frame, needs, done, app.taskState.previewPipInput.value)
             }
         }
     }

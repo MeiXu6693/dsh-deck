@@ -108,7 +108,8 @@ internal object WebShellHostKeeper {
         while (scope.isActive) {
             val started = try {
                 _state.value = HostState.Starting
-                WebShellKeepAliveService.start(app)
+                // 前台服务等宿主就绪后再起：首启要解压 runtime，主线程还在搭 WebShell，
+                // 先 startForegroundService 会让 onCreate 排在 10s 超时之后（Android 12 直接杀进程）。
                 withContext(Dispatchers.IO) { WebShellHost.start(app) }
             } catch (failure: CancellationException) {
                 throw failure
@@ -121,6 +122,8 @@ internal object WebShellHostKeeper {
             synchronized(lock) { host = started }
             _state.value = HostState.Ready(started.endpoint, started.startedAtMs)
             Log.i(TAG, "dsh host ready at " + started.startedAtMs)
+            // 宿主就绪、主线程已空出来，再起常驻通知；此时不会再撞 Android 12 的 FGS 超时。
+            WebShellKeepAliveService.start(app)
 
             val exit = try {
                 started.awaitExit()

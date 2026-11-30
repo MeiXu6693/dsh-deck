@@ -485,6 +485,16 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putFloat(CAPSULE_CARD_HEIGHT, fraction.coerceIn(0f, 1f)).apply()
     }
 
+    /** 手机预览小窗停在哪:左边还是右边、上角还是下角;没拖过时在右上角。 */
+    fun phonePreviewDock(): CapsuleDock = CapsuleDock(
+        if (prefs.getString(PREVIEW_SIDE, null) == DockSide.Left.name) DockSide.Left else DockSide.Right,
+        prefs.getFloat(PREVIEW_HEIGHT, 0f).coerceIn(0f, 1f),
+    )
+
+    fun setPhonePreviewDock(dock: CapsuleDock) {
+        prefs.edit().putString(PREVIEW_SIDE, dock.side.name).putFloat(PREVIEW_HEIGHT, dock.fraction).apply()
+    }
+
     /** 工作步骤展开到什么程度;默认标准。 */
     fun workStepsLevel(): WorkStepsLevel =
         WorkStepsLevel.entries.firstOrNull { it.name == prefs.getString(WORK_STEPS_LEVEL, null) } ?: WorkStepsLevel.Standard
@@ -547,6 +557,8 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val TASK_TOKEN_BUDGET = "task_token_budget"
         private const val PROACTIVE_DAILY_TOKEN_BUDGET = "proactive_daily_token_budget"
         private const val PREVIEW_AUTO_HIDE = "preview_auto_hide"
+        private const val PREVIEW_SIDE = "preview_side"
+        private const val PREVIEW_HEIGHT = "preview_height"
         private const val KEEP_SCREEN_ON = "keep_screen_on"
         private const val VOLUME_KEY_DARK_SCREEN = "volume_key_dark_screen"
         private const val SHOW_TASK_COST = "show_task_cost"

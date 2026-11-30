@@ -1,77 +1,58 @@
-<!-- translated-from: README.md @ 4dc4add5f2b9 -->
+<!-- translated-from: README.md @ 20e22a4ae7a2 -->
 <div align="center">
 
 # DSH Deck
 
-**你手机上的 AI 助理：说一句话，它替你操作 App、上网，把事办成。**
+**在 Android 手机上运行 DeepSeek Harness 智能体。**
 
-它在一块看不见的后台屏上干活，你照样刷你的手机。
+DSH Deck 把 DeepSeek Harness（DSH）运行时装进手机，并给它一部真正的手机：一块看不见的
+后台屏、一个浏览器、一个 Linux 沙箱和 MCP 工具。它能打开 App、读屏、点击、输入、上网、
+执行命令，把结果交回来，而不是只会聊天。
 
-<br/>
-<a href="https://github.com/MeiXu6693/dsh-deck/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-%E5%AE%89%E5%8D%93%2011%2B-2ea043?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK" /></a> <a href="https://github.com/MeiXu6693/dsh-deck"><img src="https://img.shields.io/github/stars/MeiXu6693/dsh-deck?style=for-the-badge&logo=github&label=Star&color=FFD700&logoColor=white" alt="Star this repo" /></a>
+**Beta** · Android 11+ · 包名 `com.meixu6693.dshdeck` · v0.1.53
 
-<a href="https://github.com/MeiXu6693/dsh-deck/releases"><img src="https://img.shields.io/github/downloads/MeiXu6693/dsh-deck/total?label=%E4%B8%8B%E8%BD%BD&color=2ea043" alt="downloads" /></a>
-<a href="https://github.com/MeiXu6693/dsh-deck/releases/latest"><img src="https://img.shields.io/github/v/release/MeiXu6693/dsh-deck?include_prereleases&label=%E7%89%88%E6%9C%AC" alt="version" /></a>
-<a href="../../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-lightgrey" alt="license" /></a>
-
-<br/>
-
-<br/>
-
-[English](../../README.md) · 简体中文 · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md)
-
-<br/>
+[下载 APK](https://github.com/MeiXu6693/dsh-deck/releases/latest) ·
+[文档](docs/README.md) ·
+[English](../README.md)
 
 </div>
 
-## 一句话，办成一件事
+## 它是什么
 
-<table>
-<tr>
-<b>「总结一下群里今天聊了啥」</b><br/><sub>后台翻完聊天记录再总结</sub></td>
-<b>「30 美元以内、4.5 星以上的充电器」</b><br/><sub>挑好加进购物车，停在结账前</sub></td>
-<b>「总结这个博主最近发了什么」</b><br/><sub>打开 App 逐条看完再整理</sub></td>
-</tr>
-</table>
+DSH Deck 是 DeepSeek Harness 的 Android 宿主。仓库里有两个 Gradle 模块：
 
-## 为什么是 DSH Deck
+- `:core` —— 与平台无关的智能体运行时：主循环、上下文构建、工具调度、提示词、知识、
+  记忆、安全闸门和运行记录。纯 Kotlin，可以在电脑上用假模型跑单测。
+- `:app` —— Android 宿主：界面、前台任务服务、独立虚拟屏、无障碍服务、WebView 外壳、
+  自带的 Linux 沙箱、文件存储，以及 `:core` 各能力的 Android 实现。
 
-| | |
-|---|---|
-| 📱 **不占你的屏幕** | 在一块单独的后台屏上打开 App、点、打字、翻页，你照常用手机；想看就点开小画面 |
-| 🧩 **什么 App 都能用** | 像人一样看屏幕、找按钮，不需要 App 开放接口，也不用事先适配 |
-| 🌐 **网页上直接叫它** | 内置浏览器里，对着正在看的这一页说一句，它就在这一页上干活；你一碰页面它就停 |
-| 🧠 **越用越会** | 记住你说过的偏好；办成的事自动总结成技能，下次更快更稳 |
-| 🔒 **数据只在你手机上** | 没有 DSH Deck 服务器；用你自己的模型 Key，或用 ChatGPT、xAI、OpenRouter 账号登录 |
-| 🆓 **开源、免费** | Apache-2.0，代码全部公开 |
+DSH 运行时随 APK 一起分发，在私有沙箱里启动，不需要另装服务端。你在 App 里看到的是
+DSH 本地提供的 Web 界面，由 WebView 承载；同一个运行时通过 MCP 对外提供手机工具。
 
-## 三步开始
-
-1. **下载安装**：从 [Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest) 下载 APK。
-2. **连上模型**：设置 › 模型，选一家服务商填 API Key，或者直接用账号登录（[模型与登录](../models.md)）。
-3. **要操作手机 App 时**：按设置里「设置手机操作」的向导，在手机上配对一次无线调试（[设置指南](../setup-guide.md)）。只聊天、上网、处理文件可以跳过这一步。
-
-然后说一句试试：「帮我订明天早上 9:40 和 10:00 的闹钟」「每天早上 8 点看看天气，下雨才告诉我」。
-
-> 💡 手边有电脑？把这句话发给电脑上的 AI 助手，它会帮你装好：<br/>
-> `请按 https://github.com/MeiXu6693/dsh-deck/blob/main/docs/install-with-agent.md 的步骤，帮我把 DSH Deck 安装到通过 USB 连着的安卓手机上。`
+DSH Deck 是 [Mika](https://github.com/wangzan101/Mika)（Apache-2.0）的重命名分支，
+上游归属见 [NOTICE](../NOTICE)。
 
 ## 能做什么
 
-| | |
-|---|---|
-| **操作 App** | 读长列表和聊天记录、点击输入、分享文字进 App；登录、验证码、付款请你接管 |
-| **上网** | 内置电脑版浏览器，登录状态保留，能读页面、下载上传；翻页有节奏，遇到拦截交给你 |
-| **此刻的屏幕** | 双击悬浮胶囊，把你正在看的这一屏发给 DSH Deck：「这个怎么回」「帮我记下来」 |
-| **定时与条件** | 「明早 9 点提醒我」「每周五做某件事」，到点在原对话里执行 |
-| **随时插话、随时停** | 任务进行中继续说话补充要求，还没处理的可以长按撤回或修改；停下后交代做到哪了，说「继续」接着做 |
-| **按住说话** | 输入框按住说话，字填进框里改了再发；悬浮胶囊长按说话，松开直接发出。用手机自带的语音识别，没有时可选服务商的语音模型 |
-| **文件与计算** | 每个对话一个 Linux 沙箱，跑 Python、Node 和 shell，处理你发来的文件（arm64） |
-| **电脑上也能用** | 电脑上的 AI 工具通过 CLI + Skill 或 MCP 给 DSH Deck 派任务（[从电脑使用 DSH Deck](../computer.md)） |
-
-默认是**询问模式**：只有花钱（下单、付款）先问你，其他事直接做完；也可以换成**自主模式**。详见[询问与自主](../modes.md)。
-
-每一项怎么用、有哪些细节，见[详细说明](../features.md)。
+- **不用逐个适配就能操作 App。** 智能体在一块隐藏的后台屏上读无障碍树、点击、输入、
+  滚动和等待，你照常用手机。多个任务可以并行；两个任务要用同一个 App 时，后来的会等
+  前一个用完，不会互相抢。
+- **无障碍树表达不了的界面也能处理。** 随 APK 自带的文字识别用来读自己画界面的 App；
+  配了能看图的模型时，还能在截图上找按钮和输入框。
+- **上网。** 内置基于 WebView 的后台浏览器，像用户一样点击、输入，保持登录，读页面
+  正文，支持下载和上传。
+- **跑 Linux 沙箱。** 自带 arm64 rootfs，在 App 内提供 bash、文件工具和装包能力；
+  沙箱由小型原生启动器 `libdeckrun.so` 和 PRoot 支撑。
+- **MCP 双向接入。** App 对外提供 MCP 服务（标识 `dsh-deck-mcp`），电脑端客户端可以
+  接入；也可以把外部 MCP 服务挂成智能体的工具。
+- **用你已有的模型。** 内置多家服务商预设，也可选「自定义」接任意 OpenAI 兼容、
+  Anthropic、Gemini 或 OpenAI Responses 接口；支持 ChatGPT、xAI/Grok、OpenRouter
+  账号登录。
+- **记忆、定时与语音。** 对话记忆、可复用知识与技能、定时/条件任务、主动提醒、
+  TTS/ASR、AI 接打电话（OpenAI Realtime）和通话后摘要。
+- **自带 DSH 客户端插件。** `dsh-deck-bridge`（App 设置分区）、`dsh-deck-touch`
+  （滑动/返回导航），以及 `dsh-auto-approve`、`dsh-mnemon`、
+  `dsh-client-auto-continue`、`@deepseek-ai/dsh-timeline`。
 
 <details>
 <summary>已经写了使用知识的 App 和网站（没写到的照样能用）</summary>
@@ -95,70 +76,92 @@
 内置 DeepSeek、通义千问、Kimi、智谱、智谱 Coding Plan、硅基流动、火山方舟、MiniMax、阶跃星辰、腾讯混元、百度千帆、OpenRouter、OpenDesign Go、OpenCode Go、Anthropic、Gemini、OpenAI、xAI、Mistral、Groq、Cloudflare Workers AI、Ollama、LM Studio 等服务商预设；其他服务商选「自定义」，OpenAI 兼容、Anthropic、Gemini、OpenAI Responses 接口都能接。
 <!-- generated:providers:end -->
 
-也可以不填 Key：ChatGPT（Plus / Pro）、xAI / Grok、OpenRouter 账号登录。添加模型的步骤和各家登录的注意事项见[模型与登录](../models.md)。
-
 </details>
 
-## 能在哪些手机上用
+每一项的细节、确认规则和限制见[功能详细说明](docs/features.md)、
+[询问与自主](docs/modes.md)和[常见问题](docs/faq.md)。
 
-| | 要求 |
+## 安装
+
+1. 从 [Releases](https://github.com/MeiXu6693/dsh-deck/releases) 下载 APK：
+   - `DSH-Deck-*-universal.apk` —— 通用 sideload 包。
+   - `DSH-Deck-*-arm64-v8a.apk` —— 仅 arm64，体积更小。
+2. 安装到 Android 11+ 手机。沙箱和原生启动器只有 arm64 版本，模拟器和 32 位设备
+   可以聊天，但不能使用沙箱。
+3. 当前包用维护者的 debug key 签名，供 sideload 使用，不是 Play Store 版本；
+   后续更新必须保持同一签名。
+
+旧的 Mika 包（`com.wangzan101.mika`）可以和 DSH Deck 并存，但两边的应用数据不互通。
+
+## 首次使用
+
+- 授予**无障碍**权限（操作手机必需）、通知权限；想用悬浮胶囊时再授予「显示在其他
+  应用上层」。
+- 在**设置 › 模型**里添加模型：选预设并粘贴 Key，或用账号登录。Key 加密保存在本机。
+- 可选：配对 **Shizuku** 或无线调试，获得 shell 级能力（启动 App、授权、读系统状态）。
+  只用无障碍也能操作手机。
+- 手机端的逐步设置见[设置手机操作](docs/setup-guide.md)；哪些数据会离开手机见
+  [免责声明与数据隐私](docs/disclaimer.md)。
+
+## 从源码构建
+
+需要 JDK 17、Android SDK 36、Android NDK（编译沙箱启动器）和 Python 3.10+（工具与
+CLI 测试）。在 `local.properties` 里设置 `sdk.dir`，或设置 `ANDROID_HOME`。
+
+```bash
+./gradlew :app:assembleDebug        # 调试包
+./gradlew :app:assemblePerf         # 优化、debug 签名，用来看流畅度
+./gradlew :core:test :app:testDebugUnitTest
+python3 -m unittest discover -s tools/i18n -v
+```
+
+release 构建目前跳过 Android Lint（`lintVital` 在 `HarnessPhoneRecovery.kt` 的
+Kotlin FIR 声明上崩溃，是 lint 的 bug，不是编译错误）：
+
+```bash
+./gradlew :app:assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease
+```
+
+预编译的运行环境（`app/src/main/assets/runtime/rootfs.tar.xz`）和原生库都在仓库里；
+重新生成的办法见 [`tools/sandbox/README.md`](../tools/sandbox/README.md)。
+
+## 仓库结构
+
+| 路径 | 内容 |
 |---|---|
-| 聊天、上网、文件 | 安卓 11 及以上 |
-| 操作手机 App | 安卓 12 及以上；**推荐安卓 14+**（后台屏有自己的焦点，不影响你在主屏打字） |
-| Linux 沙箱 | arm64 设备 |
+| `app/`、`core/` | 两个 Gradle 模块 |
+| `companions/` | 电脑端配套：`deck` CLI 与 Agent 技能、`deck-feishu` 飞书连接器、`relay` Go 网关 |
+| `plugins/` | App 插件系统的示例插件 |
+| `tools/` | 构建、沙箱运行环境、翻译检查和真机探针脚本 |
+| `eval/` | 真机评测题 |
+| `docs/` | 用户与开发文档（主要是中文；英文文档是 `*.en.md`） |
+| `openspec/` | 设计与变更记录 |
 
-不确定自己的手机行不行？设置 › 恢复与修复 › **兼容性自检**，一分钟跑完 12 项，结果可以一键[反馈给我们](https://github.com/MeiXu6693/dsh-deck/issues/new?template=device-report.yml)。
+## 安全与隐私
 
-## 隐私与安全
+DSH Deck 能操作手机界面、在沙箱里执行命令，并访问模型服务和 MCP 服务。把模型输出、
+网页、App 内容和第三方 MCP 工具都当作不可信输入。不可逆操作会走确认闸，但那只是
+安全网，不是安全边界。
 
-- **没有 DSH Deck 服务器**：你的话、屏幕内容只发给你自己配置的模型服务商。
-- API Key、记忆加密保存在手机上；对话、运行记录只存在本机；检查更新只访问 GitHub。
-- 自动操作第三方 App 和网站可能违反它们的用户协议，请自行判断。重要的事用询问模式，并检查结果。详见[免责声明](../disclaimer.md)。
+- 服务商 Key 加密保存在本机；诊断导出会遮蔽已知密钥。
+- MCP 服务需要每台设备独立的令牌，默认只监听本机。
+- 安全问题请按 [SECURITY.md](../SECURITY.md) 私下报告，不要开公开 issue。
 
-<details>
-<summary><b>常见问题</b></summary>
+## 现状与限制
 
-**无线调试自己关掉了？** 安卓在换 Wi-Fi、重启后会关掉它。DSH Deck 会在你允许的前提下自己打开；连不上就回到「设置手机操作」重新配对。
+- **Beta。** 接口、设置和存储格式都可能变。
+- 启动图标和启动图仍是上游美术资源。
+- `libdeckrun.so` 目前是上游预编译二进制改名，后续会从 `deckrun.c` 重新编译。
+- README 目前只有英文和简体中文两份。
+- 仓库以快照形式发布；完整开发历史保留在维护者本地仓库和上游 Mika 仓库。
+- CI 目前有已知的红项（Android 单测漂移、未翻译字符串），与更名分开跟踪。
 
-**系统里找不到无线调试？** 有的手机系统去掉了这一项，可以用电脑经 USB 启动手机助手，见[设置指南](../setup-guide.md)。
+## 参与贡献
 
-**有的页面读不到、截不到？** 付款、输密码这类页面禁止截屏，DSH Deck 会请你接管。
+欢迎 bug 报告、App/网站使用知识和代码。先读[贡献指南](../.github/CONTRIBUTING.zh-CN.md)，
+开发文档在 [docs/dev/](../docs/dev/README.md)。
 
-**能用自己电脑上跑的模型吗？** 可以，服务商选「自定义」，填局域网地址即可。
+## 许可证与归属
 
-**更新从哪来？** 只从本仓库的 [Releases](https://github.com/MeiXu6693/dsh-deck/releases) 发布；App 里「关于 › 检查更新」也能直接升级。
-
-更多问答见[常见问题](../faq.md)。
-
-</details>
-
-## 社区与贡献
-
-- **文档**：全部文档和阅读顺序见[文档目录](../README.md)
-- **交流**：App 里「关于 › 联系作者」扫码加作者微信（请备注 DSH Deck）；不用微信可以加入 [X 群聊](https://x.com/i/chat/group_join/g2116926829198246025/48B52j5svL)
-- **关注作者**：X [@MeiXu6693](https://x.com/MeiXu6693)
-- **反馈问题**：[提 Issue](https://github.com/MeiXu6693/dsh-deck/issues/new/choose)，App 里「关于 › 反馈问题」可以附上诊断信息
-- **参与贡献**：给某个 App、网站补一份使用知识（纯文本，不用写代码），或者贡献代码，见[贡献指南](../../.github/CONTRIBUTING.zh-CN.md)
-
-<p align="center">⭐ 如果 DSH Deck 帮你省了时间，点个 Star，让更多人找到它。</p>
-
-## Star History
-
-<a href="https://star-history.com/#MeiXu6693/dsh-deck&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=MeiXu6693/dsh-deck&type=Date&theme=dark&v=20261125-2135" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=MeiXu6693/dsh-deck&type=Date&v=20261125-2135" width="600" />
-  </picture>
-</a>
-
-## 贡献者
-
-感谢每一位参与 DSH Deck 的人：
-
-<a href="https://github.com/MeiXu6693/dsh-deck/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=MeiXu6693/dsh-deck&max=100&columns=12" alt="Contributors" />
-</a>
-
-## 许可证
-
-[Apache-2.0](../../LICENSE) · [NOTICE](../../NOTICE) · [第三方组件](../../licenses/THIRD_PARTY_NOTICES.md)
+[Apache-2.0](../LICENSE)。DSH Deck 基于 wangzan101 的 Mika；见 [NOTICE](../NOTICE)
+和[第三方组件说明](../licenses/THIRD_PARTY_NOTICES.md)。

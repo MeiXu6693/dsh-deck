@@ -2,83 +2,68 @@
 
 # DSH Deck
 
-**An AI assistant on your phone: say what you need, and it works your apps and the web until it's done.**
+**Run the DeepSeek Harness agent on your Android phone.**
 
-It works on a hidden background screen, so you can keep using your phone.
+DSH Deck embeds the DeepSeek Harness (DSH) runtime and gives it a real phone: a hidden
+background display, a browser, a Linux sandbox and MCP tools. The agent can open apps,
+read screens, tap, type, browse, run commands and hand results back — instead of only
+talking about it.
 
-<br/>
+**Beta** · Android 11+ · package `com.meixu6693.dshdeck` · v0.1.53
 
-<a href="https://github.com/MeiXu6693/dsh-deck/releases/latest"><img src="https://img.shields.io/badge/Download%20APK-Android%2011%2B-2ea043?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a> <a href="https://github.com/MeiXu6693/dsh-deck"><img src="https://img.shields.io/github/stars/MeiXu6693/dsh-deck?style=for-the-badge&logo=github&label=Star&color=FFD700&logoColor=white" alt="Star this repo" /></a>
-
-<br/>
-
-<a href="https://github.com/MeiXu6693/dsh-deck/releases"><img src="https://img.shields.io/github/downloads/MeiXu6693/dsh-deck/total?label=downloads&color=2ea043" alt="downloads" /></a> <a href="https://github.com/MeiXu6693/dsh-deck/releases/latest"><img src="https://img.shields.io/github/v/release/MeiXu6693/dsh-deck?include_prereleases&label=version" alt="version" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-lightgrey" alt="license" /></a>
-
-<br/>
-
-<br/>
-
-English · [简体中文](docs/readme/README.zh-CN.md) · [繁體中文](docs/readme/README.zh-Hant.md) · [日本語](docs/readme/README.ja.md) · [한국어](docs/readme/README.ko.md) · [Español](docs/readme/README.es.md) · [Türkçe](docs/readme/README.tr.md) · [Tiếng Việt](docs/readme/README.vi.md)
-
-<br/>
+[Download APK](https://github.com/MeiXu6693/dsh-deck/releases/latest) ·
+[Documentation](docs/README.en.md) ·
+[简体中文](docs/readme/README.zh-CN.md)
 
 </div>
 
-## Get things done with one sentence
+## What it is
 
-<table>
-<tr>
-<b>"What did the group talk about today?"</b><br/><sub>Scrolls through the chat in the background, then sums it up</sub></td>
-<b>"A charger under $30, rated 4.5 stars or more"</b><br/><sub>Adds the pick to the cart and stops before checkout</sub></td>
-<b>"What has this creator posted lately?"</b><br/><sub>Opens the app, reads post by post, then sums it up</sub></td>
-</tr>
-</table>
+DSH Deck is an Android host for [DeepSeek Harness](https://github.com/deepseek-ai). The
+repository contains two Gradle modules:
 
-<sub>Several demos use apps popular in China: WeChat is the main messaging app there, and Xiaohongshu (RED) is a lifestyle and social platform. DSH Deck isn't tied to them; it works with any app or website on your phone.</sub>
+- `:core` — the platform-independent agent runtime: the agent loop, context building,
+  tool dispatch, prompts, knowledge, memory, safety gates and run records. It is pure
+  Kotlin and can be tested on a JVM with a fake model.
+- `:app` — the Android host: UI, foreground task service, a separate virtual display,
+  accessibility service, WebView shell, bundled Linux sandbox, file storage and the
+  Android implementations of the `:core` capabilities.
 
-## Why DSH Deck
+The DSH runtime itself is bundled with the app and started in a private sandbox, so no
+separate server is needed. The Web UI you see in the app is served by DSH locally and
+wrapped in a WebView; the same runtime exposes phone tools through MCP.
 
-| | |
-|---|---|
-| 📱 **Leaves your screen alone** | Opens apps, taps, types and scrolls on a separate background screen while you use your phone as usual; tap the small live view whenever you want to watch |
-| 🧩 **Works with any app** | Looks at the screen and finds buttons the way a person does: no app APIs, no per-app integration |
-| 🌐 **Call it from any web page** | In the built-in browser, say what you want on the page you're reading and it works right there; touch the page and it stops |
-| 🧠 **Gets better with use** | Remembers the preferences you tell it, and turns tasks it finishes into skills so next time is faster and steadier |
-| 🔒 **Your data stays on your phone** | There is no DSH Deck server; use your own model API key, or sign in with a ChatGPT, xAI or OpenRouter account |
-| 🆓 **Open source and free** | Apache-2.0, all code public |
-
-## Get started in three steps
-
-1. **Install**: download the APK from [Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest).
-2. **Connect a model**: in Settings › Model, pick a provider and enter an API key, or just sign in with an account ([models and sign-in](docs/models.en.md)).
-3. **To operate phone apps**: follow the "Set up phone control" wizard in Settings and pair wireless debugging on the phone once ([setup guide](docs/setup-guide.en.md)). Skip this if you only want chat, web and files.
-
-Then try saying: "Set alarms for 9:40 and 10:00 tomorrow morning" or "Check the weather at 8 every morning and tell me only if it will rain".
-
-> 💡 Have a computer handy? Send this to the AI agent on it and it will set everything up for you:<br/>
-> `Follow https://github.com/MeiXu6693/dsh-deck/blob/main/docs/install-with-agent.en.md to install DSH Deck on the Android phone connected over USB.`
+DSH Deck is a rebranded fork of [Mika](https://github.com/wangzan101/Mika) (Apache-2.0).
+See [NOTICE](NOTICE) for upstream attribution.
 
 ## What it can do
 
-| | |
-|---|---|
-| **Operate apps** | Reads long lists and chat histories, taps and types, shares text into apps; hands logins, verification codes and payments to you |
-| **Browse the web** | A built-in desktop-class browser that keeps you signed in, reads pages, downloads and uploads; paces itself and hands block pages to you |
-| **Your current screen** | Double-tap the floating capsule to send the screen you're looking at: "how should I reply?", "note this down" |
-| **Schedules and conditions** | "Remind me at 9 tomorrow", "do this every Friday"; runs on time in the original conversation |
-| **Jump in or stop anytime** | Keep talking while a task runs to add or correct things (long-press to withdraw or edit one DSH Deck hasn't picked up yet); after a stop it reports where it got to, and "continue" picks up from there |
-| **Hold to talk** | Hold the chat input to speak and edit the words before sending; long-press the floating capsule to speak and release to send. Uses the phone’s built-in speech recognition, or a provider’s speech model if it has none |
-| **Files and computing** | A Linux sandbox per conversation runs Python, Node and shell on the files you send (arm64) |
-| **From your computer** | AI tools on your computer can hand DSH Deck tasks through CLI + Skill or MCP ([use DSH Deck from a computer](docs/computer.en.md)) |
-
-By default DSH Deck runs in **Ask mode**: it checks with you only before spending money (placing orders, paying) and just does everything else. You can switch to **Autonomous mode** instead. See [Ask and Autonomous](docs/modes.en.md).
-
-For how each of these works and the finer details, see [features in detail](docs/features.en.md).
+- **Operate any app without per-app integration.** The agent reads the accessibility
+  tree, taps, types, scrolls and waits on a hidden background display, so you can keep
+  using your phone. Several tasks can run in parallel; a task that needs the same app
+  waits instead of fighting the other one.
+- **Handle what the tree cannot express.** Bundled text recognition reads screens that
+  draw their own UI; a vision-capable model can locate buttons and fields on screenshots.
+- **Browse the web.** A built-in WebView-backed browser opens pages in the background,
+  clicks and types like a user, keeps logins, reads the page and downloads uploads.
+- **Run a Linux sandbox.** A bundled arm64 rootfs provides bash, file tools and package
+  installation inside the app; the sandbox is backed by a small native launcher
+  (`libdeckrun.so`) and PRoot.
+- **Use MCP in both directions.** The app exposes an MCP server (advertised as
+  `dsh-deck-mcp`) for computer-side clients, and can attach external MCP servers as
+  tools for the agent.
+- **Pick a model you already use.** Built-in presets plus "Custom" for any
+  OpenAI-compatible, Anthropic, Gemini or OpenAI Responses endpoint; account sign-in for
+  ChatGPT, xAI/Grok and OpenRouter is also supported.
+- **Remember, schedule and speak.** Conversation memory, reusable knowledge and skills,
+  scheduled/conditional tasks, proactive notices, TTS/ASR, AI call answering
+  (OpenAI Realtime) and post-call summaries.
+- **Ships its own DSH client plugins.** `dsh-deck-bridge` (app settings section),
+  `dsh-deck-touch` (swipe/back navigation), plus bundled `dsh-auto-approve`,
+  `dsh-mnemon`, `dsh-client-auto-continue` and `@deepseek-ai/dsh-timeline`.
 
 <details>
-<summary>Apps and websites with built-in usage knowledge (anything not listed still works)</summary>
-
-The names are shown as they appear in the knowledge files.
+<summary>Apps and websites with built-in usage knowledge (anything else still works)</summary>
 
 <!-- generated:knowledge:start -->
 <!-- Generated by ./gradlew updateReadme; do not edit by hand -->
@@ -99,72 +84,104 @@ The names are shown as they appear in the knowledge files.
 Presets for DeepSeek, 通义千问, Kimi, 智谱, 智谱 Coding Plan, 硅基流动, 火山方舟, MiniMax, 阶跃星辰, 腾讯混元, 百度千帆, OpenRouter, OpenDesign Go, OpenCode Go, Anthropic, Gemini, OpenAI, xAI, Mistral, Groq, Cloudflare Workers AI, Ollama, LM Studio and more; for any other provider pick Custom (自定义), which takes any OpenAI-compatible, Anthropic, Gemini or OpenAI Responses endpoint.
 <!-- generated:providers:end -->
 
-You can also skip the key and sign in with a ChatGPT (Plus / Pro), xAI / Grok or OpenRouter account. Steps for adding a model, and what to know about each sign-in, are in [models and sign-in](docs/models.en.md).
-
 </details>
 
-## Which phones
+Details for each capability, including the confirmation rules, are in
+[features](docs/features.en.md), [modes](docs/modes.en.md) and the
+[FAQ](docs/faq.en.md).
 
-| | Requirement |
+## Install
+
+1. Download an APK from [Releases](https://github.com/MeiXu6693/dsh-deck/releases):
+   - `DSH-Deck-*-universal.apk` — universal sideload build.
+   - `DSH-Deck-*-arm64-v8a.apk` — arm64 only; smaller.
+2. Install it on an Android 11+ phone. The sandbox and native launcher are arm64-only,
+   so emulators and 32-bit devices can chat but cannot use the sandbox.
+3. The build is signed with the maintainer's debug key for sideloading. It is not a Play
+   Store build; updates must keep the same signing key.
+
+The old Mika package (`com.wangzan101.mika`) can coexist with DSH Deck, but app data is
+not migrated between them.
+
+## First run
+
+- Grant **accessibility** (required for phone control), notifications and, if you want
+  the floating capsule, display-over-other-apps.
+- Add a model in **Settings › Models**: choose a preset and paste a key, or sign in with
+  an account. Keys are encrypted on the device.
+- Optional: pair **Shizuku** or wireless debugging if you want shell-level control
+  (starting apps, granting permissions, reading system state). The accessibility path
+  works without it.
+- Read [Setup](docs/setup-guide.md) for the step-by-step phone setup, and
+  [Privacy](docs/disclaimer.en.md) for what leaves the device.
+
+## Build from source
+
+Requirements: JDK 17, Android SDK 36, Android NDK (for the sandbox launcher) and Python
+3.10+ for the tooling/CLI tests. Point `sdk.dir` in `local.properties` at your SDK, or
+set `ANDROID_HOME`.
+
+```bash
+./gradlew :app:assembleDebug        # debug APK
+./gradlew :app:assemblePerf         # optimized, debug-signed build for performance checks
+./gradlew :core:test :app:testDebugUnitTest
+python3 -m unittest discover -s tools/i18n -v
+```
+
+Release builds currently skip Android Lint (`lintVital` crashes on a Kotlin FIR
+declaration in `HarnessPhoneRecovery.kt`; this is a lint bug, not a compile error):
+
+```bash
+./gradlew :app:assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease
+```
+
+The prebuilt runtime (`app/src/main/assets/runtime/rootfs.tar.xz`) and native libraries
+are tracked in the repository; rebuilding them is described in
+[`tools/sandbox/README.md`](tools/sandbox/README.md).
+
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| Chat, web, files | Android 11 or later |
-| Operating phone apps | Android 12 or later; **Android 14+ recommended** (the background screen has its own focus, so it doesn't get in the way of your typing on the main screen) |
-| Linux sandbox | arm64 devices |
+| `app/`, `core/` | the two Gradle modules |
+| `companions/` | desktop companion: `deck` CLI and agent skill, `deck-feishu` connector, `relay` Go gateway |
+| `plugins/` | example plugins for the app's plugin system |
+| `tools/` | build, sandbox-runtime, translation and device-probe scripts |
+| `eval/` | on-device evaluation tasks |
+| `docs/` | user and developer documentation (mostly Chinese; English docs are the `*.en.md` files) |
+| `openspec/` | design/change records |
 
-Not sure your phone is up to it? Run Settings › Recovery & repair › **Compatibility self-check**: 12 checks in about a minute, and you can [send us the results](https://github.com/MeiXu6693/dsh-deck/issues/new?template=device-report.yml) in one tap.
+## Security and privacy
 
-## Privacy & safety
+DSH Deck can drive the phone's UI, run commands in its sandbox and talk to model
+providers and MCP servers. Treat model output, web pages, app content and third-party MCP
+tools as untrusted input. Irreversible actions go through a confirmation gate, but that
+is a safety net, not a security boundary.
 
-- **There is no DSH Deck server**: what you say and what's on your screen go only to the model provider you set up.
-- API keys and memories are stored encrypted on the phone; conversations and run records stay on the device; update checks only contact GitHub.
-- Operating third-party apps and websites automatically may break their terms of service, so use your own judgment. For anything important, use Ask mode and check the results. See the [disclaimer](docs/disclaimer.en.md).
+- Provider keys are encrypted on the device; diagnostics redact known secrets.
+- The MCP server requires a per-device token and listens on localhost by default.
+- Report vulnerabilities privately, per [SECURITY.md](SECURITY.md); do not open a public
+  issue for a security problem.
 
-<details>
-<summary><b>FAQ</b></summary>
+## Status and limitations
 
-**Wireless debugging turned itself off?** Android turns it off when you change Wi-Fi or restart. With your permission, DSH Deck turns it back on by itself; if it still can't connect, go back to "Set up phone control" and pair again.
+- **Beta.** Interfaces, settings and storage formats may change.
+- Brand artwork (launcher icon, splash art) is still the upstream artwork.
+- `libdeckrun.so` is the prebuilt upstream binary renamed; it will be rebuilt from
+  `deckrun.c` in a later release.
+- README translations are currently English and Simplified Chinese only.
+- The repository is published as a snapshot; full development history stays in the
+  maintainer's local repository and the upstream Mika repository.
+- CI currently has known red jobs (Android unit-test drift, untranslated strings); they
+  are tracked separately from the rename.
 
-**Can't find wireless debugging on my phone?** Some phone systems leave it out. You can start the phone helper from a computer over USB instead; see the [setup guide](docs/setup-guide.en.md).
+## Contributing
 
-**Some screens can't be read or captured?** Pages like payments and password entry block screenshots, so DSH Deck asks you to take over there.
+Bug reports, app/website usage knowledge and code are welcome. Start with
+[CONTRIBUTING](.github/CONTRIBUTING.md); the developer docs are in
+[docs/dev/](docs/dev/README.md).
 
-**Can I use a model running on my own computer?** Yes: pick "Custom" as the provider and enter its address on your local network.
+## License and attribution
 
-**Is the app in English?** Yes. The app UI comes in English, Arabic, Persian, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, Portuguese, Russian, Indonesian and Vietnamese, follows your system language, and can be switched in Settings › Language. The built-in app and website knowledge is written in Chinese, but that doesn't limit you: the model reads it fine, and you can talk to DSH Deck in English.
-
-**Where do updates come from?** Only from this repository's [Releases](https://github.com/MeiXu6693/dsh-deck/releases); you can also upgrade in the app from About › Check for updates.
-
-More answers are in the [FAQ](docs/faq.en.md).
-
-</details>
-
-## Community & contributing
-
-- **Docs**: all docs and a suggested reading order are in the [docs index](docs/README.en.md)
-- **Community**: join the [X group chat](https://x.com/i/chat/group_join/g2116926829198246025/48B52j5svL); to reach the author on WeChat, scan the QR code in the app under About › Contact the author (mention DSH Deck in your request)
-- **Follow the author**: X [@MeiXu6693](https://x.com/MeiXu6693)
-- **Report a problem**: [open an issue](https://github.com/MeiXu6693/dsh-deck/issues/new/choose); About › Send feedback in the app can attach diagnostics
-- **Contribute**: add usage knowledge for an app or website (plain text, no code needed), or contribute code; see the [contributing guide](.github/CONTRIBUTING.md)
-
-<p align="center">⭐ If DSH Deck saves you time, give it a star — it helps more people find it.</p>
-
-## Star History
-
-<a href="https://star-history.com/#MeiXu6693/dsh-deck&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=MeiXu6693/dsh-deck&type=Date&theme=dark&v=20261125-2135" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=MeiXu6693/dsh-deck&type=Date&v=20261125-2135" width="600" />
-  </picture>
-</a>
-
-## Contributors
-
-Thanks to everyone who has helped build DSH Deck:
-
-<a href="https://github.com/MeiXu6693/dsh-deck/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=MeiXu6693/dsh-deck&max=100&columns=12" alt="Contributors" />
-</a>
-
-## License
-
-[Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party components](licenses/THIRD_PARTY_NOTICES.md)
+[Apache-2.0](LICENSE). DSH Deck is based on Mika by wangzan101; see [NOTICE](NOTICE) and
+[third-party notices](licenses/THIRD_PARTY_NOTICES.md).

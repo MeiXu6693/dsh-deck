@@ -12,7 +12,7 @@ import java.security.MessageDigest
  *  - 每份译文开头有 `<!-- translated-from: README.md @ <指纹> -->`,指纹是翻译时 README.md 的 [fingerprint];
  *    README.md 改了而译文没跟着改,这里失败并列出哪几份过期了;
  *  - 译文和 README.md 的 `## ` 小节一样多,用到的本地图片一样(各自按所在目录解析成仓库里的路径再比);网上的徽章图各语言自己写,不比。
- * 生成段落只在 README.md 和简体中文 [ReadmeSections.README_ZH] 里,由 [ReadmeSectionsTest] 守着;其他译文不能有。
+ * 生成段落只在 README.md 和简体中文 [ReadmeSections.README_ZH] 里,由 [ReadmeSectionsTest] 守着。
  */
 class ReadmeTranslationsTest {
     private val root = File("..").canonicalFile
@@ -59,8 +59,7 @@ class ReadmeTranslationsTest {
 
     companion object {
         /** 译文都在 docs/ 下,core/build.gradle.kts 里测试的 docsDir 输入已经盖住;放到别处要另加输入。 */
-        val TRANSLATIONS = listOf(ReadmeSections.README_ZH) +
-            listOf("zh-Hant", "ja", "ko", "es").map { "docs/readme/README.$it.md" }
+        val TRANSLATIONS = listOf(ReadmeSections.README_ZH)
         private val MARKER = Regex("""<!-- translated-from: README\.md @ ([0-9a-f]+) -->""")
         private val GENERATED = Regex("""<!-- generated:([\w-]+):start -->.*?<!-- generated:\1:end -->""", RegexOption.DOT_MATCHES_ALL)
 

@@ -7,7 +7,7 @@
 set -euo pipefail
 : "${GITHUB_TOKEN:?Set GITHUB_TOKEN (repo contents:write)}"
 : "${RELEASE_DIR:?Set RELEASE_DIR to the release root (contains latest/, alpha/, catalog-build/)}"
-repo=${GITHUB_REPO:-MeiXu6693/Deck}
+repo=${GITHUB_REPO:-MeiXu6693/dsh-deck}
 api=https://api.github.com/repos/$repo
 upload=https://uploads.github.com/repos/$repo
 auth=(-H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
@@ -18,7 +18,7 @@ ensure_release() {
   local tag=$1 name=$2 body=$3 prerelease=$4
   if ! release_json "$tag" >/dev/null 2>&1; then
     curl -fsS -X POST "${auth[@]}" "$api/releases" \
-      -d "{"tag_name":"$tag","name":"$name","body":"$body","prerelease":$prerelease,"target_commitish":"integration/harness"}" >/dev/null
+      -d "{"tag_name":"$tag","name":"$name","body":"$body","prerelease":$prerelease,"target_commitish":"main"}" >/dev/null
     echo "created release $tag"
   else
     echo "release $tag exists"

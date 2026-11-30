@@ -96,7 +96,7 @@ def verified_release(spec, base, apk_analyzer, public_key, public_der, staging):
     manifest_min = int(subprocess.check_output([apk_analyzer, "manifest", "min-sdk", str(apk)], text=True).strip())
     url = urlsplit(spec["bundleUrl"])
     require(url.scheme == "https" and url.netloc == "github.com" and not url.query and not url.fragment and
-            url.path.startswith("/MeiXu6693/Deck/releases/download/") and url.path.endswith(".zip"),
+            url.path.startswith("/MeiXu6693/dsh-deck/releases/download/") and url.path.endswith(".zip"),
             "Runtime asset is outside the Harness release repository")
     require(build["channel"] in ("latest", "alpha"), "Invalid Harness channel")
     return dict(

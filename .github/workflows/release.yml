@@ -1,9 +1,8 @@
 name: Release APK
 
 on:
-  push:
-    tags:
-      - "v*"
+  # Manual only: the release APK is signed with the maintainer's debug key,
+  # so a CI rebuild would not upgrade over a locally published build.
   workflow_dispatch:
     inputs:
       tag:

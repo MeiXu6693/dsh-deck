@@ -47,11 +47,12 @@ class BundledRuntimeTest {
     fun bundledRuntimeInstalls() = runBlocking {
         val tmp = Files.createTempDirectory("bundled-runtime").toFile()
         val dirs = SandboxDirs(File(tmp, "files/sandbox"), File(tmp, "cache/proot-tmp"), File(tmp, "lib"), JVM_GATE, SandboxTree())
-        val state = SandboxState(dirs, File(tmp, "files/sandbox-settings.json")) { listOf("arm64-v8a") }
+        val state = SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") })
         val bundle = RuntimeBundle(
             BundledRuntime.VERSION, BundledRuntime.SHA256,
             BundledRuntime.FILE_BYTES + BundledRuntime.FILE_BYTES / 4 + (64L shl 20), BundledRuntime.ENTRIES + 1000,
-        ) { asset.inputStream() }
+            open = { asset.inputStream() },
+        )
         RootfsInstaller(
             dirs, state, bundle, abis = { listOf("arm64-v8a") }, freeBytes = { 8L shl 30 }, selfTest = { 0 to "deckrun ok\n" },
             procReadable = { true }, prepareDev = {}, clientScript = { "#!/bin/sh\n".toByteArray() },

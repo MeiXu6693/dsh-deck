@@ -29,7 +29,7 @@ class RootfsInstallerTest {
 
     private val tmp: File = Files.createTempDirectory("rootfs-installer").toFile()
     private val dirs = SandboxDirs(File(tmp, "files/sandbox"), File(tmp, "cache/proot-tmp"), File(tmp, "lib"), JVM_GATE, SandboxTree())
-    private val state = SandboxState(dirs, File(tmp, "files/sandbox-settings.json")) { listOf("arm64-v8a") }
+    private val state = SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") })
     private val v1: ByteArray = makeBundle("one")
     private var opens = 0
 
@@ -89,7 +89,7 @@ class RootfsInstallerTest {
         assertEquals(InstallStep.Extract, state.completedStep())
         assertTrue(state.status.value is SandboxStatus.Broken)
         // 重新读状态(像进程重启那样)也不是就绪
-        assertTrue(SandboxState(dirs, File(tmp, "files/sandbox-settings.json")) { listOf("arm64-v8a") }.status.value is SandboxStatus.Broken)
+        assertTrue(SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") }).status.value is SandboxStatus.Broken)
         val steps = mutableListOf<InstallStep>()
         installer().install { s, _ -> steps += s }
         assertEquals(InstallStep.Configure, steps.first())

@@ -63,7 +63,7 @@ class WebUploadStagingTest {
     @Test
     fun cleansStagingDirectoriesOlderThanRetention() {
         val root = Files.createTempDirectory("upload-stage").toFile()
-        val old = File(root, "old").apply { mkdirs(); lastModified = System.currentTimeMillis() - WebUploadStaging.RETAIN_MS - 1 }
+        val old = File(root, "old").apply { mkdirs(); setLastModified(System.currentTimeMillis() - WebUploadStaging.RETAIN_MS - 1) }
         val fresh = File(root, "fresh").apply { mkdirs() }
         WebUploadStaging(root).cleanup()
         assertTrue(!old.exists())

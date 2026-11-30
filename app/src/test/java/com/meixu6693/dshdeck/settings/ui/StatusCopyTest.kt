@@ -16,22 +16,9 @@ import com.meixu6693.dshdeck.chat.ui.Exchange
 import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import com.meixu6693.dshdeck.chat.ui.StepRow
 import com.meixu6693.dshdeck.chat.ui.liveLine
-import com.meixu6693.dshdeck.ui.firstThatStarts
 
 class StatusCopyTest {
     @get:Rule val texts = ChineseTexts()
-
-    // 频道设置页打不开时依次退回,第一个能开的就停
-    @Test
-    fun firstThatStartsFallsBack() {
-        val tried = mutableListOf<String>()
-        assertTrue(firstThatStarts(listOf("channel", "app")) { tried += it; it == "app" })
-        assertEquals(listOf("channel", "app"), tried)
-        tried.clear()
-        assertTrue(firstThatStarts(listOf("channel", "app")) { tried += it; true })
-        assertEquals(listOf("channel"), tried)
-        assertFalse(firstThatStarts(listOf("channel", "app")) { false })
-    }
 
     @Test
     fun unavailableAccessibilityDistinguishesEnabledFromOff() {

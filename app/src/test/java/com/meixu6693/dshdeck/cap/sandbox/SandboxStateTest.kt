@@ -17,7 +17,8 @@ class SandboxStateTest {
 
     private val tmp: File = Files.createTempDirectory("sandbox-state").toFile()
     private val dirs = SandboxDirs(File(tmp, "files/sandbox"), File(tmp, "cache/proot-tmp"), File(tmp, "lib"), JVM_GATE, SandboxTree())
-    private fun state(abis: List<String> = listOf("arm64-v8a")) = SandboxState(dirs, File(tmp, "files/sandbox-settings.json")) { abis }
+    private fun state(abis: List<String> = listOf("arm64-v8a")) =
+        SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { abis })
 
     @Test
     fun networkDefaultsOn() {

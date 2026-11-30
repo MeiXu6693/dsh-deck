@@ -193,4 +193,37 @@
     <string name="hsettings_memory">记忆</string>
     <string name="hsettings_memory_help">基于 dsh-mnemon 的跨会话记忆，默认开启主动捕获。</string>
     <string name="hsettings_not_checked">未检测</string>
+
+    <!-- DSH 首启:选更新通道 -->
+    <string name="channel_setup_title">选择 DSH 更新通道</string>
+    <string name="channel_setup_lead">DSH 运行在单独下载的运行环境里。选一个通道，装好就直接进入 DSH。</string>
+    <string name="channel_setup_latest">稳定版 · latest</string>
+    <string name="channel_setup_latest_help">经过验证的版本，优先保证可用，推荐。</string>
+    <string name="channel_setup_alpha">开发版 · alpha</string>
+    <string name="channel_setup_alpha_help">新版本先到这里，可能不稳定。</string>
+    <string name="channel_setup_recommended">推荐</string>
+    <string name="channel_setup_pick_hint">点一个通道，下载运行环境后直接进入 DSH。</string>
+    <string name="channel_setup_checking">正在检查 %1$s 通道…</string>
+    <string name="channel_setup_downloading">正在下载 DSH 运行环境</string>
+    <string name="channel_setup_installing">正在安装 DSH 运行环境…</string>
+    <string name="channel_setup_ready">运行环境已就绪</string>
+    <string name="channel_setup_ready_help">DSH %1$s</string>
+    <string name="channel_setup_failed">运行环境没有准备好</string>
+    <string name="channel_setup_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="channel_setup_no_release">这个通道暂时没有可用的运行环境，换个通道或稍后重试。</string>
+    <string name="channel_setup_unreachable">检查更新通道失败，请检查网络后重试。</string>
+    <string name="channel_setup_download_failed">运行环境没有下载完，请重试。</string>
+    <string name="channel_setup_retry">重试</string>
+    <string name="channel_setup_permissions_title">会话权限</string>
+    <string name="channel_setup_permission_overlay">悬浮窗</string>
+    <string name="channel_setup_permission_overlay_help">DSH 显示手机画面和浮层要用它。</string>
+    <string name="channel_setup_permission_accessibility">无障碍</string>
+    <string name="channel_setup_permission_accessibility_help">DSH 读屏和操作手机要用它。</string>
+    <string name="channel_setup_permission_wireless">无线调试</string>
+    <string name="channel_setup_permission_wireless_help">不用插线也能启动手机助手。</string>
+    <string name="channel_setup_permission_wireless_missing">这个系统没有无线调试</string>
+    <string name="channel_setup_permission_granted">已开启</string>
+    <string name="channel_setup_permission_grant">去开启</string>
+    <string name="channel_setup_permissions_note">这些权限影响整个会话；麦克风、相机、定位等用到时再申请。</string>
+    <string name="channel_setup_enter">进入 DSH</string>
 </resources>

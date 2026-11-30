@@ -67,7 +67,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.meixu6693.dshdeck.ui.Route
 
 /** 技能列表里的一项:界面用 SKILL.md 头部写的显示名和说明。 */
 internal data class PlusSkill(val name: String, val display: String, val description: String)

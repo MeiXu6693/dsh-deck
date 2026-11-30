@@ -60,7 +60,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.browser.ui.PageAskCopy
-import com.meixu6693.dshdeck.ui.Route
 
 /**
  * 一条对话:点开它;长按(带一下振动)在原地弹出它的操作菜单(置顶、改名、删除)。换不了对话时(任务进行中、没开并行)点不开,长按照样能用。

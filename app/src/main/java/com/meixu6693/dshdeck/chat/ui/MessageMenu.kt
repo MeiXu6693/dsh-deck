@@ -59,7 +59,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.settings.ui.models.edit
-import com.meixu6693.dshdeck.ui.Route
 
 /**
  * 对话页里长按的一条消息:[key] 认是哪一条(「选择文字」记的就是它),[from] 是谁说的,[text] 是复制、引用用的纯文字

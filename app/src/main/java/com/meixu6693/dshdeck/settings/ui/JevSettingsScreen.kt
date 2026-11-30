@@ -46,7 +46,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import com.meixu6693.dshdeck.settings.ui.models.choose
 import com.meixu6693.dshdeck.settings.ui.models.edit
-import com.meixu6693.dshdeck.ui.Route
 
 enum class JevPreset(val endpoint: String?, val model: String?, val protocol: DecisionProtocol?) {
     Google(DecisionConfig.GOOGLE_ENDPOINT, DecisionConfig.GOOGLE_MODEL, DecisionProtocol.Google),

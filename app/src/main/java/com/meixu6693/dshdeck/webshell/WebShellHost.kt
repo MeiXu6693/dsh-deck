@@ -170,7 +170,8 @@ internal class WebShellHost private constructor(
          */
         suspend fun start(context: Context): WebShellHost {
             val app = context.applicationContext
-            val access = stage(Stage.Runtime) { HarnessAccess.open(app) }
+            // 首启只选了更新通道；DSH Web 在页面里自己配服务商，这里不要求原生服务商。
+            val access = stage(Stage.Runtime) { HarnessAccess.open(app, requireProvider = false) }
             val process = stage(Stage.Host) {
                 HarnessHost(app, access.sandbox, access.configuration.runtime).open(
                     workspace = WORKSPACE,

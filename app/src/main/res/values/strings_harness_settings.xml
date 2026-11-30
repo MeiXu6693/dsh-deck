@@ -193,4 +193,37 @@
     <string name="hsettings_memory">Memory</string>
     <string name="hsettings_memory_help">Cross-session memory from dsh-mnemon; active capture is on by default.</string>
     <string name="hsettings_not_checked">Not checked</string>
+
+    <!-- DSH 首启:选更新通道 -->
+    <string name="channel_setup_title">Choose a DSH update channel</string>
+    <string name="channel_setup_lead">DSH runs on a separate runtime. Pick a channel and it downloads before you go in.</string>
+    <string name="channel_setup_latest">Stable · latest</string>
+    <string name="channel_setup_latest_help">Releases that passed the checks first. Recommended.</string>
+    <string name="channel_setup_alpha">Developer · alpha</string>
+    <string name="channel_setup_alpha_help">New features arrive sooner. May be unstable.</string>
+    <string name="channel_setup_recommended">Recommended</string>
+    <string name="channel_setup_pick_hint">Tap a channel to download its runtime and open DSH.</string>
+    <string name="channel_setup_checking">Checking the %1$s channel…</string>
+    <string name="channel_setup_downloading">Downloading the DSH runtime</string>
+    <string name="channel_setup_installing">Installing the DSH runtime…</string>
+    <string name="channel_setup_ready">The runtime is ready</string>
+    <string name="channel_setup_ready_help">DSH %1$s</string>
+    <string name="channel_setup_failed">The runtime is not ready</string>
+    <string name="channel_setup_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="channel_setup_no_release">No runtime is available on this channel yet. Try the other channel or retry later.</string>
+    <string name="channel_setup_unreachable">Could not check this channel. Check the network and retry.</string>
+    <string name="channel_setup_download_failed">The runtime download did not finish. Retry.</string>
+    <string name="channel_setup_retry">Retry</string>
+    <string name="channel_setup_permissions_title">Session permissions</string>
+    <string name="channel_setup_permission_overlay">Overlay window</string>
+    <string name="channel_setup_permission_overlay_help">Lets DSH show the phone preview and floating panels.</string>
+    <string name="channel_setup_permission_accessibility">Accessibility</string>
+    <string name="channel_setup_permission_accessibility_help">Lets DSH read and operate the phone screen.</string>
+    <string name="channel_setup_permission_wireless">Wireless debugging</string>
+    <string name="channel_setup_permission_wireless_help">Lets DSH start the phone helper without a cable.</string>
+    <string name="channel_setup_permission_wireless_missing">Not available on this system</string>
+    <string name="channel_setup_permission_granted">On</string>
+    <string name="channel_setup_permission_grant">Turn on</string>
+    <string name="channel_setup_permissions_note">These affect every DSH session. Microphone, camera and location are requested when needed.</string>
+    <string name="channel_setup_enter">Enter DSH</string>
 </resources>

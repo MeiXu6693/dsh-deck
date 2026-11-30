@@ -16,15 +16,29 @@ internal data class HarnessAccess(
     val configuration: HarnessSdkSessionHost.Configuration,
 ) {
     companion object {
-        suspend fun open(context: Context, runtime: File? = HarnessRuntime(context).active()): HarnessAccess {
+        /**
+         * [requireProvider] false only for the DSH Web shell: the web host configures its own
+         * providers inside the page, so a fresh install can pick a channel and go straight in.
+         * Scheduled tasks and native conversations keep requiring one here.
+         */
+        suspend fun open(
+            context: Context,
+            runtime: File? = HarnessRuntime(context).active(),
+            requireProvider: Boolean = true,
+        ): HarnessAccess {
             val installed = checkNotNull(runtime) { context.getString(R.string.harness_schedule_runtime_needed) }
             val settings = HarnessSettings(context)
             val providers = ProviderStore.get(context)
-            val provider = checkNotNull(settings.provider.configured(providers)) {
-                context.getString(R.string.harness_schedule_provider_needed)
+            val configured = settings.provider.configured(providers)
+            if (requireProvider) {
+                checkNotNull(configured) { context.getString(R.string.harness_schedule_provider_needed) }
             }
-            val credentials = checkNotNull(provider.credentials(providers)) {
-                context.getString(R.string.harness_schedule_provider_needed)
+            val credentials = if (requireProvider) {
+                checkNotNull(configured?.credentials(providers)) {
+                    context.getString(R.string.harness_schedule_provider_needed)
+                }
+            } else {
+                configured?.credentials(providers).orEmpty()
             }
             RuntimePreparer.ensure(context, retryFailed = true)?.join()
             val sandbox = AndroidSandbox(context, SandboxState.get(context))
@@ -32,7 +46,8 @@ internal data class HarnessAccess(
                 context.getString(R.string.harness_schedule_network_needed)
             }
             val configuration = HarnessSdkSessionHost.Configuration(
-                installed, provider, credentials, settings.permissionMode, provider.selectedModel(providers), settings.provider,
+                installed, configured ?: HarnessProvider.Auto, credentials, settings.permissionMode,
+                configured?.selectedModel(providers), settings.provider,
             )
             return HarnessAccess(sandbox, configuration)
         }

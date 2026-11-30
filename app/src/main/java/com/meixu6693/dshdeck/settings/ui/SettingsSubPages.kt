@@ -39,7 +39,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckType
 import kotlin.math.roundToInt
 import com.meixu6693.dshdeck.browser.ui.WebSitesSection
 import com.meixu6693.dshdeck.browser.ui.WebSitesState
-import com.meixu6693.dshdeck.ui.Route
 
 // ---------- 手机操作 ----------
 

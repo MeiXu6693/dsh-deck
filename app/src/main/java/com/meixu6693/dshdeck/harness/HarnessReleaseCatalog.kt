@@ -74,7 +74,14 @@ internal class HarnessReleaseCatalog(private val context: Context) {
         }
     }
 
-    suspend fun install(release: ApprovedHarnessRelease) = withContext(Dispatchers.IO) {
+    /**
+     * Download and install [release]. [onProgress] reports the bytes received and the expected
+     * total while the bundle downloads; unpacking and the signature checks happen afterwards.
+     */
+    suspend fun install(
+        release: ApprovedHarnessRelease,
+        onProgress: (received: Long, total: Long) -> Unit = { _, _ -> },
+    ) = withContext(Dispatchers.IO) {
         val tmp = File.createTempFile("approved-harness-", ".zip", context.cacheDir)
         try {
             val context = currentCoroutineContext()
@@ -95,6 +102,7 @@ internal class HarnessReleaseCatalog(private val context: Context) {
                             require(received <= release.bundleBytes)
                             digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
+                            onProgress(received, release.bundleBytes)
                         }
                     }
                 }

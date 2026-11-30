@@ -11,8 +11,6 @@ val gitHash: String = runCatching {
     providers.exec { commandLine("git", "rev-parse", "--short=7", "HEAD") }.standardOutput.asText.get().trim()
 }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
 
-val harnessProduct = providers.gradleProperty("harnessInstall").isPresent
-
 android {
     namespace = "com.meixu6693.dshdeck"
     compileSdk = 36
@@ -20,10 +18,10 @@ android {
 
     defaultConfig {
         applicationId = "com.meixu6693.dshdeck"
-        buildConfigField("boolean", "HARNESS_PRODUCT", harnessProduct.toString())
-        manifestPlaceholders["guestBackendEnabled"] = !harnessProduct
-        // “打开方式”入口只在 Harness 版出现；官方包仍是原来的纯分享入口。
-        manifestPlaceholders["shareOpenEnabled"] = harnessProduct
+        // 仓库只剩 DSH 版:不再有 harnessInstall 开关,旧 Deck 聊天版随之停建。
+        buildConfigField("boolean", "HARNESS_PRODUCT", "true")
+        manifestPlaceholders["guestBackendEnabled"] = false
+        manifestPlaceholders["shareOpenEnabled"] = true
         minSdk = 29
         targetSdk = 35
         versionCode = 54
@@ -86,11 +84,8 @@ android {
 
     buildTypes {
         // 真机验收时并排安装,保留发行版和用户数据;默认构建标识不变。
-        if (harnessProduct) getByName("debug") {
+        getByName("debug") {
             resValue("string", "app_name", "DSH Deck")
-        } else if (providers.gradleProperty("devInstall").isPresent) getByName("debug") {
-            applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "DSH Deck Dev")
         }
         // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
         // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf

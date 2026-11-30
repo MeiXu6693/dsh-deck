@@ -25,7 +25,6 @@ import com.meixu6693.dshdeck.memory.ui.Row
 import com.meixu6693.dshdeck.ui.MarkdownBlocks
 import com.meixu6693.dshdeck.ui.MarkdownDocument
 import com.meixu6693.dshdeck.ui.MdBlock
-import com.meixu6693.dshdeck.ui.Route
 
 internal data class ReadingSection(val title: MdBlock.Heading?, val blocks: List<MdBlock>)
 

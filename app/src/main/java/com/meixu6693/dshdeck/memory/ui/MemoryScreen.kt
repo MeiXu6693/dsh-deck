@@ -68,7 +68,6 @@ import com.meixu6693.dshdeck.settings.ui.WebSitesScreen
 import com.meixu6693.dshdeck.settings.ui.models.edit
 import com.meixu6693.dshdeck.skills.ui.SkillMarketScreen
 import com.meixu6693.dshdeck.skills.ui.SkillsSection
-import com.meixu6693.dshdeck.ui.Route
 
 private val SEGMENT_TAGS = Segment.entries.map { "segment-${it.name}" }
 

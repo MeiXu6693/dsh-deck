@@ -21,9 +21,6 @@
 
 <br/>
 
-<a href="https://trendshift.io/repositories/326940#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/326940/daily?language=Kotlin" alt="Günün 1 numaralı Kotlin reposu" width="250" height="55" /></a>
-<a href="https://trendshift.io/repositories/326940#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/326940/weekly?language=Kotlin" alt="Haftanın 1 numaralı Kotlin reposu" width="250" height="55" /></a>
-<a href="https://trendshift.io/repositories/326940#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/326940/daily" alt="Günün 5 numaralı reposu" width="250" height="55" /></a>
 
 <br/>
 

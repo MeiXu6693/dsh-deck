@@ -21,9 +21,6 @@ Nó làm việc trên một màn hình nền ẩn, nên bạn vẫn dùng điệ
 
 <br/>
 
-<a href="https://trendshift.io/repositories/326940#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/326940/daily?language=Kotlin" alt="#1 kho Kotlin của ngày" width="250" height="55" /></a>
-<a href="https://trendshift.io/repositories/326940#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/326940/weekly?language=Kotlin" alt="#1 kho Kotlin của tuần" width="250" height="55" /></a>
-<a href="https://trendshift.io/repositories/326940#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/326940/daily" alt="#5 kho của ngày" width="250" height="55" /></a>
 
 <br/>
 

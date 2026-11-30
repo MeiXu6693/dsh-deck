@@ -1,0 +1,45 @@
+--- a/app/src/main/java/com/meixu6693/dshdeck/webshell/WebShellActivity.kt
++++ b/app/src/main/java/com/meixu6693/dshdeck/webshell/WebShellActivity.kt
+@@ -202,6 +202,7 @@
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
++        liveInstances += 1
+         enableEdgeToEdge()
+         // 正式入口不带 endpoint:自己起 DSH Web host,拿到带 token 的地址再加载。
+         // 显式带 EXTRA_ENDPOINT 的(调试、联调页面)直接开,和以前一样。
+@@ -929,6 +930,7 @@
+     }
+ 
+     override fun onDestroy() {
++        liveInstances = (liveInstances - 1).coerceAtLeast(0)
+         sidebarTimeout?.cancel()
+         panelHideJob?.cancel()
+         bootJob?.cancel()
+@@ -1011,6 +1013,10 @@
+         @Volatile private var sharedHost: WebShellHost? = null
+         @Volatile private var sharedEndpoint: ShellEndpoint? = null
+ 
++        /** 本进程里活着的 WebShellActivity 数量；launcher 再入时用来避免重建整页。 */
++        @Volatile var liveInstances: Int = 0
++            private set
++
+         private const val TAG = "DeckWebShell"
+         private const val BRIDGE_NAME = "DeckShellBridge"
+         private const val SHELL_SCRIPT = "webshell/deck-shell.js"
+--- a/app/src/main/java/com/meixu6693/dshdeck/ui/MainActivity.kt
++++ b/app/src/main/java/com/meixu6693/dshdeck/ui/MainActivity.kt
+@@ -451,6 +451,13 @@
+             Log.i(TAG, "WebShell entry held: native page extra")
+             return false
+         }
++        // 从桌面图标回来时系统会新建一个 MainActivity 压到 WebShell 上；这里再 startActivity
++        // 会重建 WebShellActivity（连同 WebView），整页重新加载。已有实例时只收掉自己。
++        if (WebShellActivity.liveInstances > 0) {
++            Log.i(TAG, "WebShell entry short-circuited: existing instance is alive")
++            finish()
++            return true
++        }
+         Log.i(TAG, "entering WebShell")
+         startActivity(WebShellActivity.intent(this))
+         finish()

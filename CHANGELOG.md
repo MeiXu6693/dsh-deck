@@ -1,0 +1,24 @@
+# Changelog
+
+## v0.1.53 — 2026-11-30
+
+First public release as **DSH Deck**, rebranded from Mika.
+
+- Android package and applicationId renamed to `com.meixu6693.dshdeck`;
+  the app installs alongside the old Mika build.
+- All code, assets, native launcher, docs and tooling renamed from
+  `mika` to `deck`; the AIDL interface is now `IDeckShell`.
+- The bundled DSH settings plugin is now **dsh-deck-bridge**; touch
+  navigation lives in **dsh-deck-touch**.
+- The app's MCP server identifies itself as **dsh-deck-mcp**.
+- Display name **DSH Deck**, publisher **MeiXu6693**.
+- README, NOTICE, docs and CI updated for the new name; upstream Mika
+  attribution is kept in NOTICE (Apache-2.0).
+- Brand artwork (launcher icon, splash art, README media) is still the
+  original Mika artwork and will be replaced separately.
+
+## Earlier history
+
+Releases up to `v0.1.52-harness.1` were published as Mika. See the
+[upstream project](https://github.com/wangzan101/Mika) for the original
+changelog.

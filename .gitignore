@@ -1,0 +1,44 @@
+.superpowers/
+build/
+.gradle/
+local.properties
+*.apk
+.idea/
+*.iml
+.DS_Store
+*.local.txt
+.kotlin/
+
+# 本地构建产物、大文件与个人交接笔记，不随开源发布
+artifacts/
+arm64-runtime.zip
+arm64-runtime.sig
+app/src/x86Runtime/
+emu-shell*.png
+HANDOFF-*.md
+
+# 本地 Agent 工作树与历史安装包
+.claude/
+dist/
+.omc/
+
+# 给 AI 编程助手的本地规则,只留在本机
+CLAUDE.md
+
+# Computer CLI build and test artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# plugin build output
+plugins/dist/
+
+# DSH 会话转录文件：运行时写入项目/工作树根目录，含完整对话内容，不入库
+.session.jsonl
+
+.codegraph/
+.emu/
+
+# 本地参考源码:只在本机对照阅读,不入库
+dsh-go/
+Mika/

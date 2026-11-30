@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harness_share_title">分享给 Harness</string>
+    <string name="harness_share_project">在项目中开启新对话</string>
+    <string name="harness_share_conversation">已有对话</string>
+    <string name="harness_share_instructions">补充要求（可选）</string>
+    <string name="harness_share_add">加入对话</string>
+    <string name="harness_share_omitted">有 %1$d 个附件未能加入</string>
+</resources>

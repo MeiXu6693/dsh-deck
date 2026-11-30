@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">Layanan DSH</string>
+    <string name="webshell_service_running">Layanan berjalan</string>
+    <string name="webshell_service_starting">Layanan memulai pengaktifan</string>
+    <string name="webshell_service_running_detail">DSH berjalan di ponsel ini. Ketuk untuk melanjutkan.</string>
+</resources>

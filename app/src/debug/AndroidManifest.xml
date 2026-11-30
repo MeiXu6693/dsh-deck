@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name=".harness.WebHostForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the local DSH web host alive while the WebView frontend is in use." />
+        </service>
+        <activity
+            android:name=".harness.SettingsPreviewActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Deck" />
+        <activity
+            android:name=".harness.WebVerifyActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Deck" />
+        <activity
+            android:name=".harness.InstallRuntimeDebugActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Deck" />
+        <activity
+            android:name=".harness.SeedProviderDebugActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Deck" />
+        <activity
+            android:name=".webshell.WebShellActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.Deck"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".webshell.WebShellDebugActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Deck" />
+    </application>
+</manifest>

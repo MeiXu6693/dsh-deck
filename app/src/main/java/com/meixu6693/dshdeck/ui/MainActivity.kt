@@ -1,0 +1,73 @@
+package com.meixu6693.dshdeck.ui
+
+import android.content.Context
+import android.os.Bundle
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import com.meixu6693.dshdeck.i18n.AppLanguage
+import com.meixu6693.dshdeck.setup.ui.ChannelSetup
+import com.meixu6693.dshdeck.setup.ui.ChannelSetupScreen
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import com.meixu6693.dshdeck.ui.theme.animationsOff
+import com.meixu6693.dshdeck.ui.theme.appearanceDark
+import com.meixu6693.dshdeck.ui.theme.systemBarsFor
+import com.meixu6693.dshdeck.webshell.WebShellActivity
+
+/**
+ * 启动入口。原生界面已经不在启动链路上:
+ * - 首启:只有「选 DSH 更新通道」一页,选完按通道下载运行环境;
+ * - 之后:直接进 DSH(WebShell 里整屏 WebView 承载本机 DSH Web)。
+ *
+ * 旧的原生页面(对话、任务、通话、胶囊、旧引导等)已删除;设置页和它的子页只作为代码保留,
+ * 启动入口不再提供进入方式。
+ */
+class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        if (ChannelSetup(this).completed) {
+            enterWebShell()
+            return
+        }
+        setContent {
+            val dark = appearanceDark()
+            LaunchedEffect(dark) { systemBarsFor(dark) }
+            DeckTheme(dark = dark, reduceMotion = animationsOff(this@MainActivity)) {
+                ChannelSetupScreen(onEnter = { enterWebShell() })
+            }
+        }
+    }
+
+    /** 直接进 DSH。已经有 WebShell 活着时只收掉自己,让系统把那一页带回前台。 */
+    private fun enterWebShell() {
+        if (WebShellActivity.liveInstances > 0) {
+            Log.i(TAG, "WebShell entry short-circuited: existing instance is alive")
+            finish()
+            return
+        }
+        Log.i(TAG, "entering WebShell")
+        startActivity(WebShellActivity.intent(this))
+        finish()
+    }
+
+    companion object {
+        /** 旧通知/胶囊/任务仍会带上这些 extra;启动入口不再看它们,留着只为 intent 兼容。 */
+        const val EXTRA_OPEN_CONVERSATION = "open_conversation"
+        const val EXTRA_OPEN_CALLS = "open_calls"
+        const val EXTRA_CALL_HISTORY_ID = "call_history_id"
+        const val EXTRA_OPEN_TEACH = "open_teach"
+        const val EXTRA_TEACH_GOAL = "teach_goal"
+        const val EXTRA_OPEN_VOICE_CALL = "open_voice_call"
+        private const val TAG = "DeckMain"
+
+        /** 原生主界面是否在前台;DSH 版没有原生主界面,恒为 false。 */
+        @Volatile var foreground: Boolean = false
+    }
+}

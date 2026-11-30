@@ -368,9 +368,9 @@
 
 ## 53. 04:52 “所有按钮点不动”的根因
 
-- `logcat` 证据：02:00:30 `Force stopping com.meixu6693.dshdeck.harness ... start instr`；04:53:19 `Crash of app com.meixu6693.dshdeck.harness running instrumentation ComponentInfo{com.meixu6693.dshdeck.harness.test/androidx.test.runner.AndroidJUnitRunner}`、`Failure reporting to instrumentation watcher: shortMsg=Process crashed`，随后用户 `SwipeUpClean`。
+- `logcat` 证据：02:00:30 `Force stopping com.meixu6693.dshdeck ... start instr`；04:53:19 `Crash of app com.meixu6693.dshdeck running instrumentation ComponentInfo{com.meixu6693.dshdeck.test/androidx.test.runner.AndroidJUnitRunner}`、`Failure reporting to instrumentation watcher: shortMsg=Process crashed`，随后用户 `SwipeUpClean`。
 - 结论：上一轮回归里 `HarnessProductSettingsUiTest` 挂起（`waitForIdle` 不返回），我们只 `timeout` 掉了 adb 客户端，**设备端 instrumentation 没有退出**，app 进程一直挂在测试运行器里；该状态下界面能画出来但主线程/输入不响应，所以所有按钮像“点不动”。
-- 处置：已 `am force-stop com.meixu6693.dshdeck.harness` 和 `.test`，确认进程已退出、无 instrumentation 存活；重新打开 app 即恢复正常。
+- 处置：已 `am force-stop com.meixu6693.dshdeck` 和 `.test`，确认进程已退出、无 instrumentation 存活；重新打开 app 即恢复正常。
 - 流程修正：以后跑设备测试必须保证超时后 `force-stop` 收尾；根因（UI 测试 hang）仍需修。
 - 用户决定：Shizuku 安装激活、插件索引有效源正例放到后续版本。
 

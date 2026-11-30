@@ -19,7 +19,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = if (harnessProduct) "com.meixu6693.dshdeck.harness" else "com.meixu6693.dshdeck"
+        applicationId = "com.meixu6693.dshdeck"
         buildConfigField("boolean", "HARNESS_PRODUCT", harnessProduct.toString())
         manifestPlaceholders["guestBackendEnabled"] = !harnessProduct
         // “打开方式”入口只在 Harness 版出现；官方包仍是原来的纯分享入口。

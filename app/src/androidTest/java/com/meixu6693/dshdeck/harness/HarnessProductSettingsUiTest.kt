@@ -51,7 +51,7 @@ class HarnessProductSettingsUiTest {
     }
 
     private fun startPreviewActivity() {
-        val component = "com.meixu6693.dshdeck.harness/com.meixu6693.dshdeck.harness.SettingsPreviewActivity"
+        val component = "com.meixu6693.dshdeck/com.meixu6693.dshdeck.harness.SettingsPreviewActivity"
         instrumentation.uiAutomation.executeShellCommand("am start -W -n $component").use { descriptor ->
             FileInputStream(descriptor.fileDescriptor).bufferedReader().readText()
         }

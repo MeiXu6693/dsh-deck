@@ -8,7 +8,7 @@ set -euo pipefail
 adb=(adb)
 if (( $# > 0 )); then adb=("$@"); fi
 device=("${adb[@]}" -s "$DECK_ADB_SERIAL")
-pkg=com.meixu6693.dshdeck.harness
+pkg=com.meixu6693.dshdeck
 runner="$pkg.test/androidx.test.runner.AndroidJUnitRunner"
 logs=${DECK_HARNESS_TEST_LOG_DIR:-$(mktemp -d)}
 mkdir -p "$logs"

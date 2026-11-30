@@ -8,7 +8,7 @@ value was printed or written to evidence.
 
 | Item | Value |
 |---|---|
-| Installed package | `com.meixu6693.dshdeck.harness` |
+| Installed package | `com.meixu6693.dshdeck` |
 | Version | versionCode 53 / 0.1.52 (in-place upgrade, same code) |
 | APK SHA-256 | `fb22e1a9a9a3fd9ef409283497deb8d15ee22394a498f0421b9cee7f27fc909c` |
 | Test APK SHA-256 | `f779095149bbadbae93c55197b9ded9001eaa9a04f26db9a00570cad2dd13b78` |

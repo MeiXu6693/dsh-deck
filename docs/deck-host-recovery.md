@@ -6,7 +6,7 @@
 
 ## 1. 现场（2026-11-29 18:0x 实测）
 
-- App `com.meixu6693.dshdeck.harness` 0.1.52，前台停在 `WebShellActivity` 的整页报错：
+- App `com.meixu6693.dshdeck` 0.1.52，前台停在 `WebShellActivity` 的整页报错：
   「DSH Web 访问地址没能就绪 / 进程在打印访问地址前就退出了」。
 - 私有目录 `no_backup/dsh-host/logs/startup-*.log` 两次启动都是同一个错：
 

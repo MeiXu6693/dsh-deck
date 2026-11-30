@@ -13,7 +13,7 @@
 | 分支 | `integration/harness`，HEAD `bf99819e` |
 | 工作树 | 大量未提交改动（本会话开始时 130 项，暂停时 138 项）；全部保留，禁止 `git reset/clean/checkout --` |
 | 设备 | Redmi `24122RKC7C`，Android 17 / SDK 37 / HyperOS OS4.0.3.0，序列以 `adb devices` 为准（历史 `192.168.43.83:42305`） |
-| 已安装包 | `com.meixu6693.dshdeck.harness`，versionCode 53 / 0.1.52，安装时间 2026-11-28 16:11，数据保留 |
+| 已安装包 | `com.meixu6693.dshdeck`，versionCode 53 / 0.1.52，安装时间 2026-11-28 16:11，数据保留 |
 | 设备上 APK | 仍是旧候选，SHA-256 `fb22e1a9a9a3fd9ef409283497deb8d15ee22394a498f0421b9cee7f27fc909c`（本会话未成功产出新包） |
 | APK 签名 | `0B:EB:AE:9A:C5:A0:D4:3A:E5:D8:42:CA:9E:02:9E:8A:4D:33:19:6F:15:D2:96:2C:37:B1:53:FB:4E:67:A2:42`；密钥 `/home/meixu/.local/share/deck/build-signing/debug.keystore`（不是 `~/.android/debug.keystore`） |
 | Harness 运行时 | 设备已安装 `0.2.2-rc.5`，签名公钥 `tools/device-probes/harness-runtime-public.der`（SHA-256 `6ad0f064…`），payload `no_backup/harness/6720bd69…/` |
@@ -111,9 +111,9 @@ ssh -i /home/meixu/.ssh/id_ed25519 meixu@172.18.0.1 \
 # 设备（先 am start 让应用前台；HyperOS 需要）
 adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s <serial> install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s <serial> shell am start -W -n com.meixu6693.dshdeck.harness/com.meixu6693.dshdeck.ui.MainActivity
+adb -s <serial> shell am start -W -n com.meixu6693.dshdeck/com.meixu6693.dshdeck.ui.MainActivity
 adb -s <serial> shell am instrument -w -r -e class com.meixu6693.dshdeck.harness.HarnessSettingsDeviceTest \
-  com.meixu6693.dshdeck.harness.test/androidx.test.runner.AndroidJUnitRunner
+  com.meixu6693.dshdeck.test/androidx.test.runner.AndroidJUnitRunner
 # 设备安装/仪器测试用 flock /tmp/deck-device.lock 串行
 ```
 

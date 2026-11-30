@@ -8,7 +8,7 @@ set -uo pipefail
 
 ADB=${ADB:-adb}
 SERIAL=${SERIAL:-192.168.82.95:34019}
-PKG=com.meixu6693.dshdeck.harness
+PKG=com.meixu6693.dshdeck
 ACT=$PKG/com.meixu6693.dshdeck.ui.MainActivity
 fail=0
 

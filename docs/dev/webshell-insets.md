@@ -5,7 +5,7 @@
 
 ## 现象
 
-DSH Deck Harness（`com.meixu6693.dshdeck.harness`）在 Android 15+ / HyperOS 上冷启进 WebShell 后，
+DSH Deck Harness（`com.meixu6693.dshdeck`）在 Android 15+ / HyperOS 上冷启进 WebShell 后，
 DSH 页面顶部那条 40 CSS px 的页头压在透明的系统状态栏后面，左侧栏开关、右侧「⋯」等顶部按钮点不动。
 键盘弹起时输入框同样会被输入法盖住。
 

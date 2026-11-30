@@ -12,7 +12,7 @@ Vetro WebView 测试 APK 在 Tower 使用 `docker exec deck-dev bash /src/tools/
 
 ## Harness 宿主恢复测试
 
-在 meixu 的 `~/workspace/DSH Deck` 构建 `com.meixu6693.dshdeck.harness` 调试包。调试签名从 meixu 的 DSH Deck 专用签名目录读取，保留设备上开发包的数据。
+在 meixu 的 `~/workspace/DSH Deck` 构建 `com.meixu6693.dshdeck` 调试包。调试签名从 meixu 的 DSH Deck 专用签名目录读取，保留设备上开发包的数据。
 
 ```bash
 cd ~/workspace/DSH Deck
@@ -29,7 +29,7 @@ toolchain="$HOME/.cache/deck/toolchain"
 
 ```bash
 : "${DECK_ADB_SERIAL:?使用 meixu 上已连通的 Redmi 序列号}"
-pkg=com.meixu6693.dshdeck.harness
+pkg=com.meixu6693.dshdeck
 main=app/build/outputs/apk/debug/app-debug.apk
 tests=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb -s "$DECK_ADB_SERIAL" install -r "$main"

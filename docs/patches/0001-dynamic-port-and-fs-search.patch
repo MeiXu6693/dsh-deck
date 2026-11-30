@@ -1,0 +1,39 @@
+--- a/app/src/main/java/com/meixu6693/dshdeck/harness/HarnessHost.kt
++++ b/app/src/main/java/com/meixu6693/dshdeck/harness/HarnessHost.kt
+@@ -9,8 +9,6 @@
+ import java.nio.file.Files
+ 
+ /** Launches Harness in Deck's ARM64 sandbox. The SDK's data directory survives runtime replacement. */
+-internal const val WEB_PORT = 43199
+-
+ internal class HarnessHost(
+     private val context: Context,
+     private val sandbox: AndroidSandbox,
+@@ -69,6 +67,7 @@
+                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf(
+                     "deck-host-control.mjs", "deck-phone-sessions.mjs",
+                     "deck-android-sandbox.mjs", "deck-android-bash.mjs", "deck-android-subprocess.mjs",
++                    "deck-fs-search.mjs", "deck-fs-search-core.mjs",
+                 ))
+             }
+             for (name in assets) {
+@@ -100,7 +99,7 @@
+                 if (hostEnvironment["DECK_DEBUG_GUARD"] == "1") { add("--require"); add("/opt/deck-config/deck-debug-guard.cjs") }
+                 add("/opt/deck-harness/node_modules/@deepseek-ai/dsh/lib/bin.js")
+                 add("--profile"); add(profile.id); add("--patch"); add("/opt/deck-config/${profile.patch}")
+-                if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf("--host", "127.0.0.1", "--port", WEB_PORT.toString(), "--no-open"))
++                if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf("--host", "127.0.0.1", "--port", "0", "--no-open"))
+             }
+             val process = sandbox.openProcess(workspace, argv, cwd, hostEnvironment, runtime, config, home, sharedHarnessWorkspaces = sharedWorkspaces)
+             val control = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) HarnessHostControl(File(config, "control.sock")) else null
+--- a/app/src/main/assets/harness/deck-web.yml
++++ b/app/src/main/assets/harness/deck-web.yml
+@@ -38,6 +38,8 @@
+       config:
+         timeoutMs: 60000
+         maxOutputBytes: 65536
++    - id: deck-fs-search
++      name: /opt/deck-config/deck-fs-search.mjs
+     - id: mnemon
+       name: dsh-mnemon
+     - id: auto-approve

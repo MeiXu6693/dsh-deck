@@ -1,0 +1,64 @@
+--- a/app/src/main/java/com/meixu6693/dshdeck/webshell/WebShellActivity.kt
++++ b/app/src/main/java/com/meixu6693/dshdeck/webshell/WebShellActivity.kt
+@@ -209,6 +209,18 @@
+         webView.loadUrl(parsed.url)
+     }
+ 
++    /** 重试/冷启前先把上一台 host 收干净：不叠加进程、不留下死 endpoint。 */
++    private fun closeCurrentHost() {
++        val previous = host
++        host = null
++        sharedHost = null
++        sharedEndpoint = null
++        if (previous != null) {
++            runCatching { previous.close() }
++            Log.i(TAG, "closed previous DSH web host")
++        }
++    }
++
+     private fun watchHost(parsed: ShellEndpoint) {
+         healthJob?.cancel()
+         healthJob = lifecycleScope.launch {
+@@ -216,11 +228,13 @@
+                 delay(2000)
+                 val alive = withContext(Dispatchers.IO) {
+                     runCatching {
+-                        val connection = java.net.URL("http://127.0.0.1:" + parsed.port + "/").openConnection()
+-                        connection.connectTimeout = 800
+-                        connection.readTimeout = 800
+-                        connection.getInputStream().close()
+-                        true
++                        val probe = java.net.URL("http://127.0.0.1:" + parsed.port + "/").openConnection() as java.net.HttpURLConnection
++                        probe.connectTimeout = 800
++                        probe.readTimeout = 800
++                        // 401/403 同样证明监听还在：只读状态码，不把"未授权"当成"已断开"。
++                        val code = probe.responseCode
++                        probe.disconnect()
++                        code > 0
+                     }.getOrElse { false }
+                 }
+                 if (!alive) {
+@@ -248,6 +262,7 @@
+      */
+     private fun bootHost() {
+         bootJob?.cancel()
++        closeCurrentHost()
+         bootState.value = ShellBoot.Starting
+         showBootScreen()
+         bootJob = lifecycleScope.launch {
+@@ -294,7 +309,14 @@
+     /** 启动失败:按阶段说清楚哪儿没就绪,并保留原始原因。 */
+     private fun failBoot(failure: Throwable) {
+         val staged = failure as? WebShellHost.StartFailure
+-        val detail = staged?.detail ?: failure.message ?: failure.javaClass.simpleName
++        val tail = staged?.logTail?.takeLast(6).orEmpty()
++        val detail = buildString {
++            append(staged?.detail ?: failure.message ?: failure.javaClass.simpleName)
++            if (tail.isNotEmpty()) {
++                append("\n\n")
++                append(tail.joinToString("\n"))
++            }
++        }
+         Log.e(TAG, "WebShell start failed" + (staged?.let { " (" + it.stage.label + ")" } ?: ""), failure)
+         bootState.value = ShellBoot.Failed(
+             title = staged?.let { it.stage.label + "没能就绪" } ?: "WebShell 启动失败",

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">Dịch vụ DSH</string>
+    <string name="webshell_service_running">Dịch vụ đang chạy</string>
+    <string name="webshell_service_starting">Đang khởi động dịch vụ</string>
+    <string name="webshell_service_running_detail">DSH đang chạy trên điện thoại này. Nhấn để tiếp tục.</string>
+</resources>

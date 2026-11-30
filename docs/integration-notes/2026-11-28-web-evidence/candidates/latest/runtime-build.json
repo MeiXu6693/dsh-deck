@@ -1,0 +1,9 @@
+{
+  "runtimeVersion": "0.2.2-rc.5",
+  "channel": "latest",
+  "nodeVersion": "24.22.3",
+  "bundleSha256": "40dc72cdafae793dbf0ca9c78b603ccdd1cc560ecf4ae4872d02c839b297aa2a",
+  "payloadSha256": "dcaeec9bb9d69994c7458cdb23e7c1c322cec1cc09306904e3c01985a796c58f",
+  "bundleBytes": 221240209,
+  "lockSha256": "e5033d9d11ff2c1e2d93eb65b0468dcb653b9e6199519e4ae78ae7f4117bce11"
+}

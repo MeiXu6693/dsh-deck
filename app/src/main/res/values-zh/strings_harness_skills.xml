@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harness_skills_title">技能</string>
+    <string name="harness_skill_import">导入 ZIP</string>
+    <string name="harness_skill_conversation">当前对话</string>
+    <string name="harness_skill_global">全局</string>
+    <string name="harness_skill_working">正在读取技能…</string>
+    <string name="harness_skill_empty">此范围还没有技能。</string>
+    <string name="harness_skill_error">无法读取技能。</string>
+    <string name="harness_skill_saved">技能已保存。</string>
+    <string name="harness_skill_review">审阅改动</string>
+    <string name="harness_skill_confirm">保存技能</string>
+    <string name="harness_skill_review_target">%1$s · %2$s</string>
+    <string name="harness_skill_no_changes">文件与已安装技能一致。</string>
+    <string name="harness_skill_added">新增 · %1$s</string>
+    <string name="harness_skill_removed">删除 · %1$s</string>
+    <string name="harness_skill_changed">修改 · %1$s</string>
+    <string name="harness_skill_mode_changed">（执行权限已变更）</string>
+    <string name="harness_skill_before">现用版本</string>
+    <string name="harness_skill_draft">草稿</string>
+    <string name="harness_skill_edit">编辑</string>
+    <string name="harness_skill_files">技能文件</string>
+    <string name="harness_teach_raw">原始动作（%1$d）</string>
+    <string name="harness_teach_raw_truncated">已达到动作记录上限。</string>
+    <string name="harness_teach_click">点击</string>
+    <string name="harness_teach_hold">长按</string>
+    <string name="harness_teach_type">输入</string>
+    <string name="harness_teach_scroll">滑动</string>
+    <string name="harness_teach_window">进入界面</string>
+    <string name="harness_teach_saving">正在保存…</string>
+    <string name="harness_teach_use">使用这份技能</string>
+    <string name="harness_teach_use_prompt">这次请使用 %1$s 技能。</string>
+    <string name="harness_teach_open_failed">无法打开示教时的工作区。</string>
+</resources>

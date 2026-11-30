@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">DSH 服務</string>
+    <string name="webshell_service_running">服務運行中</string>
+    <string name="webshell_service_starting">服務啟動中</string>
+    <string name="webshell_service_running_detail">DSH 在本機運行，點開繼續。</string>
+</resources>

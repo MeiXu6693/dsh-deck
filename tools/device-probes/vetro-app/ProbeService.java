@@ -1,4 +1,4 @@
-package com.wangzan101.vetroprobe;
+package com.MeiXu6693.vetroprobe;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -14,7 +14,7 @@ import android.util.Log;
 
 public final class ProbeService extends Service {
     private static final String CHANNEL = "vetro-background-probe";
-    private static final String STOP = "com.wangzan101.vetroprobe.STOP_TEST";
+    private static final String STOP = "com.MeiXu6693.vetroprobe.STOP_TEST";
     private static final long TEST_LIMIT_MS = 20 * 60 * 1000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock wake;

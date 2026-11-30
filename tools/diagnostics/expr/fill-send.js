@@ -1,0 +1,17 @@
+(async () => {
+  const el = document.querySelector('[contenteditable="true"]')
+  if (!el) return JSON.stringify({ error: "no composer" })
+  el.focus()
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  const sel = window.getSelection()
+  sel.removeAllRanges(); sel.addRange(range)
+  document.execCommand("delete", false, null)
+  document.execCommand("insertText", false, "hello")
+  await new Promise(r => setTimeout(r, 400))
+  const before = el.innerText
+  const send = document.querySelector('button[aria-label="发送消息"]')
+  if (send) send.click()
+  await new Promise(r => setTimeout(r, 600))
+  return JSON.stringify({ typed: before, afterSend: el.innerText, clicked: !!send })
+})()

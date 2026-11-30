@@ -1,4 +1,4 @@
-{$MIKA_DOMAIN} {
+{$DECK_DOMAIN} {
 	reverse_proxy relay:8787 {
 		flush_interval -1
 	}

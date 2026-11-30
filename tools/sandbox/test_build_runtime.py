@@ -210,7 +210,7 @@ class PipLockTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         lock = Path(directory.name) / "pip-requires.lock"
-        lock.write_text(json.dumps({"spec": "mika.pip-requires/v1", "wheels": [
+        lock.write_text(json.dumps({"spec": "deck.pip-requires/v1", "wheels": [
             {"pkg": "fpdf2", "version": "2.9.0", "filename": "fpdf2-2.9.0-py3-none-any.whl",
              "sha256": "0" * 64, "url": "https://example.invalid/fpdf2-2.9.0-py3-none-any.whl"}]}),
             encoding="utf-8")

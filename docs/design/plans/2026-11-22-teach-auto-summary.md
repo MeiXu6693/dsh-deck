@@ -1,8 +1,8 @@
-# 教 Mika 自动总结 Implementation Plan
+# 教 DSH Deck 自动总结 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 示范结束即自动把轨迹整理成技能:桌面/图标/地址栏这类人工机械步骤折叠成 Mika 的直达做法,总结页直接展示成品技能供用户收下。
+**Goal:** 示范结束即自动把轨迹整理成技能:桌面/图标/地址栏这类人工机械步骤折叠成 DSH Deck 的直达做法,总结页直接展示成品技能供用户收下。
 
 **Architecture:** core 里新增确定性的 `TeachRoute.fold`(只折叠启动器步骤,识别失败 fail-open),提示词与 `TeachDraft` 接收折叠后的路线并指示模型把浏览器/搜索机械动作改写成直达;app 层 `TeachApps` 用系统意图识别桌面与默认浏览器,`TeachRuntime.end()` 自动触发整理,`TeachScreen` 改为无状态页面组(介绍/示范中/整理中/总结/已学会),总结正文复用 `SkillReadingView`。
 
@@ -32,7 +32,7 @@
 ### Task 1: 交互原型确认(设计闸门,非代码)
 
 **Files:**
-- Create: `/tmp/mika-teach-redesign.html`(本地原型,不入库)
+- Create: `/tmp/deck-teach-redesign.html`(本地原型,不入库)
 
 **Interfaces:**
 - Consumes: 本 spec 的总结页内容与文案。
@@ -40,7 +40,7 @@
 
 - [x] **Step 1: 做五态原型**
 
-单页 HTML,复用现有 Mika 视觉 token(浅色/深色各一版,手机宽度):介绍、示范中、整理中、总结(含折叠提示与五节正文)、已学会。可点击在状态间切换。
+单页 HTML,复用现有 DSH Deck 视觉 token(浅色/深色各一版,手机宽度):介绍、示范中、整理中、总结(含折叠提示与五节正文)、已学会。可点击在状态间切换。
 
 - [x] **Step 2: 给用户看并等确认**
 
@@ -48,15 +48,15 @@
 
 - [x] **Step 3: 记录确认**
 
-2026-11-22 已确认:介绍/整理中/总结/已学会按原型;示范中保留现有实现(顶部提示 + 现有控制),不重做版式。原型留在 `/tmp/mika-teach-redesign.html`,不入库。
+2026-11-22 已确认:介绍/整理中/总结/已学会按原型;示范中保留现有实现(顶部提示 + 现有控制),不重做版式。原型留在 `/tmp/deck-teach-redesign.html`,不入库。
 
 ---
 
 ### Task 2: 路线折叠(确定性)
 
 **Files:**
-- Create: `core/src/main/kotlin/com/wangzan101/mika/core/learn/teach/TeachRoute.kt`
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/learn/teach/TeachRouteTest.kt`
+- Create: `core/src/main/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachRoute.kt`
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachRouteTest.kt`
 
 **Interfaces:**
 - Consumes: `TeachStep(id, atMs, packageName, window, kind, nodeName, viewId, insufficient, sensitiveOmitted, needsClarification, ...)`、`TeachKind`、现有 `teachLine(step)`。
@@ -98,7 +98,7 @@
 
 - [ ] **Step 2: 跑测试确认失败**
 
-Run: `./gradlew :core:test --tests 'com.wangzan101.mika.core.learn.teach.TeachRouteTest'`
+Run: `./gradlew :core:test --tests 'com.meixu6693.dshdeck.core.learn.teach.TeachRouteTest'`
 Expected: FAIL,`TeachRoute` 未定义。
 
 - [ ] **Step 3: 实现 `TeachRoute.fold`**
@@ -112,7 +112,7 @@ Run: 同 Step 2。Expected: PASS。
 - [ ] **Step 5: 提交**
 
 ```bash
-git add core/src/main/kotlin/com/wangzan101/mika/core/learn/teach/TeachRoute.kt core/src/test/kotlin/com/wangzan101/mika/core/learn/teach/TeachRouteTest.kt
+git add core/src/main/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachRoute.kt core/src/test/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachRouteTest.kt
 git commit -m "feat(teach): fold launcher steps into direct app launches"
 ```
 
@@ -121,9 +121,9 @@ git commit -m "feat(teach): fold launcher steps into direct app launches"
 ### Task 3: 提示词与草稿改用折叠路线
 
 **Files:**
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/learn/teach/Teach.kt:312-421`(`TeachDraft`)
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/learn/teach/Teach.kt:312-421`(`TeachDraft`)
 - Modify: `core/src/main/resources/prompts/roles/teach_skill.md`
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/learn/teach/TeachDraftTest.kt`
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachDraftTest.kt`
 
 **Interfaces:**
 - Consumes: Task 2 的 `TeachRoute / RouteStep / RouteApp`。
@@ -144,7 +144,7 @@ git commit -m "feat(teach): fold launcher steps into direct app launches"
 }
 
 @Test fun requestCarriesTheFoldedHumanSteps() {
-    assertTrue(TeachDraft.request(session(), route()).contains("已按 Mika 的直达能力省掉"))
+    assertTrue(TeachDraft.request(session(), route()).contains("已按 DSH Deck 的直达能力省掉"))
 }
 
 @Test fun localAssemblyNeverMentionsTheDesktop() {
@@ -163,13 +163,13 @@ git commit -m "feat(teach): fold launcher steps into direct app launches"
 
 - [ ] **Step 2: 跑测试确认失败**
 
-Run: `./gradlew :core:test --tests 'com.wangzan101.mika.core.learn.teach.TeachDraftTest'`
+Run: `./gradlew :core:test --tests 'com.meixu6693.dshdeck.core.learn.teach.TeachDraftTest'`
 Expected: FAIL(编译错:签名不匹配)。
 
 - [ ] **Step 3: 改 `request` 与 `assemble`**
 
-- `request`:输出「目标」「App: <label>(<pkg>)<浏览器? 是>」「已按 Mika 的直达能力省掉:<folded>」和路线步骤(合成步用其 text);删除对原始 launcher 步骤的输出;保留「输入的文字没有保存」。
-- `assemble`:入口小节改为「Mika 直接启动 <首个 app>」;步骤用 `route.steps`;成功判据仍取最后一个保留步骤的包名/窗口;caveats 原样保留;首尾不再出现「桌面/图标」。
+- `request`:输出「目标」「App: <label>(<pkg>)<浏览器? 是>」「已按 DSH Deck 的直达能力省掉:<folded>」和路线步骤(合成步用其 text);删除对原始 launcher 步骤的输出;保留「输入的文字没有保存」。
+- `assemble`:入口小节改为「DSH Deck 直接启动 <首个 app>」;步骤用 `route.steps`;成功判据仍取最后一个保留步骤的包名/窗口;caveats 原样保留;首尾不再出现「桌面/图标」。
 - `draft`:多一个 `route` 参数并传给二者。
 
 - [ ] **Step 4: 重写提示词 `teach_skill.md` 的规则段**
@@ -192,7 +192,7 @@ Run: 同 Step 2。Expected: PASS。
 - [ ] **Step 6: 提交**
 
 ```bash
-git add core/src/main/kotlin/com/wangzan101/mika/core/learn/teach/Teach.kt core/src/main/resources/prompts/roles/teach_skill.md core/src/test/kotlin/com/wangzan101/mika/core/learn/teach/TeachDraftTest.kt
+git add core/src/main/kotlin/com/meixu6693/dshdeck/core/learn/teach/Teach.kt core/src/main/resources/prompts/roles/teach_skill.md core/src/test/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachDraftTest.kt
 git commit -m "feat(teach): summarize demonstrated routes with direct actions"
 ```
 
@@ -201,11 +201,11 @@ git commit -m "feat(teach): summarize demonstrated routes with direct actions"
 ### Task 4: 自动整理与收下
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/teach/TeachApps.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/teach/TeachRuntime.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/teach/ui/TeachScreen.kt`(只改调用点,保证能编译;版式在 Task 5 重做)
-- Create: `core/src/main/kotlin/com/wangzan101/mika/core/learn/teach/TeachPending.kt`
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/learn/teach/TeachPendingTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/teach/TeachApps.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/teach/TeachRuntime.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/teach/ui/TeachScreen.kt`(只改调用点,保证能编译;版式在 Task 5 重做)
+- Create: `core/src/main/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachPending.kt`
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachPendingTest.kt`
 
 **Interfaces:**
 - Consumes: Task 2/3;`PersonalSkills.drafts()[id]`、`approve(id)`、`reject(id)`;`ConfirmationNotifier.appLabel(context, pkg)`。
@@ -252,7 +252,7 @@ Expected: BUILD SUCCESSFUL。
 - [ ] **Step 6: 提交**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/teach/TeachApps.kt app/src/main/java/com/wangzan101/mika/teach/TeachRuntime.kt app/src/main/java/com/wangzan101/mika/teach/ui/TeachScreen.kt core/src/main/kotlin/com/wangzan101/mika/core/learn/teach/TeachPending.kt core/src/test/kotlin/com/wangzan101/mika/core/learn/teach/TeachPendingTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/teach/TeachApps.kt app/src/main/java/com/meixu6693/dshdeck/teach/TeachRuntime.kt app/src/main/java/com/meixu6693/dshdeck/teach/ui/TeachScreen.kt core/src/main/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachPending.kt core/src/test/kotlin/com/meixu6693/dshdeck/core/learn/teach/TeachPendingTest.kt
 git commit -m "feat(teach): summarize automatically after demonstration"
 ```
 
@@ -261,9 +261,9 @@ git commit -m "feat(teach): summarize automatically after demonstration"
 ### Task 5: 页面改版与文案
 
 **Files:**
-- Rewrite: `app/src/main/java/com/wangzan101/mika/teach/ui/TeachScreen.kt`
+- Rewrite: `app/src/main/java/com/meixu6693/dshdeck/teach/ui/TeachScreen.kt`
 - Modify: `app/src/main/res/values*/strings_teach.xml`(12 个文件)
-- Test: `app/src/androidTest/java/com/wangzan101/mika/ui/TeachScreenTest.kt`(新建)
+- Test: `app/src/androidTest/java/com/meixu6693/dshdeck/ui/TeachScreenTest.kt`(新建)
 
 **Interfaces:**
 - Consumes: Task 4 的 `TeachUi`、`TeachRuntime.accept/discard/resume/end/pause`;`SkillReadingView(markdown)`、`skillPreviewBody(markdown)`、`FrontMatter.parse`。
@@ -278,7 +278,7 @@ git commit -m "feat(teach): summarize automatically after demonstration"
 
 ```kotlin
 @Test fun summaryShowsTheSkillSectionsAndFoldedNote() {
-    compose.setContent { MikaTheme { TeachSummaryPage(fixture(), {}, {}, {}) } }
+    compose.setContent { DeckTheme { TeachSummaryPage(fixture(), {}, {}, {}) } }
     compose.onNodeWithText("入口").assertIsDisplayed()
     compose.onNodeWithText("怎样算办成").assertIsDisplayed()
     compose.onNodeWithText("已自动省掉 2 个只用手的步骤").assertIsDisplayed()
@@ -291,7 +291,7 @@ git commit -m "feat(teach): summarize automatically after demonstration"
 @Test fun donePageOffersChatAndTeachAgain() { /* 两个按钮都显示 */ }
 ```
 
-Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.wangzan101.mika.ui.TeachScreenTest`
+Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.meixu6693.dshdeck.ui.TeachScreenTest`
 Expected: FAIL(TeachSummaryPage 未定义)。
 
 - [ ] **Step 2: 写文案(zh 基准)**
@@ -300,7 +300,7 @@ Expected: FAIL(TeachSummaryPage 未定义)。
 - `teach_intro_body`「你先完整做一遍,我在旁边看。做完自动整理成技能,下次直接用。」
 - `teach_disclosure_short`「只看这台手机上的操作;密码、验证码、支付内容不记录。详细说明」
 - `teach_summarizing`「正在整理成技能…」
-- `teach_summary_head`「按 Mika 自己的做法整理,不是把你的操作重放一遍。」
+- `teach_summary_head`「按 DSH Deck 自己的做法整理,不是把你的操作重放一遍。」
 - `teach_folded_n`「已自动省掉 %1$d 个只用手的步骤」
 - `teach_basic_note`「这次没接模型,按本机规则整理。配好模型后能理解得更细。」
 - `teach_accept`「收下这个技能」
@@ -327,13 +327,13 @@ Expected: FAIL(TeachSummaryPage 未定义)。
 
 - [ ] **Step 4: 跑测试与 i18n**
 
-Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.wangzan101.mika.ui.TeachScreenTest` → PASS。
+Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.meixu6693.dshdeck.ui.TeachScreenTest` → PASS。
 Run: `./gradlew :app:testDebugUnitTest` → PASS(含 `StringResourcesTest`)。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/teach/ui/TeachScreen.kt app/src/main/res/values*/strings_teach.xml app/src/androidTest/java/com/wangzan101/mika/ui/TeachScreenTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/teach/ui/TeachScreen.kt app/src/main/res/values*/strings_teach.xml app/src/androidTest/java/com/meixu6693/dshdeck/ui/TeachScreenTest.kt
 git commit -m "feat(teach): show an auto-written skill instead of raw steps"
 ```
 
@@ -349,7 +349,7 @@ git commit -m "feat(teach): show an auto-written skill instead of raw steps"
 
 - [x] **Step 1: 安装并跑真机示范**
 
-`./gradlew :app:installDebug`;在 A94VUT2C28001694 上从教 Mika 开始,示范「打开小红书 → 搜索装修 → 打开第一条 → 收藏 → 做完了」。截图确认:总结第一步为「启动 小红书」,不含「桌面/图标」;折叠提示数量合理;正文五节齐全。
+`./gradlew :app:installDebug`;在 A94VUT2C28001694 上从教 DSH Deck 开始,示范「打开小红书 → 搜索装修 → 打开第一条 → 收藏 → 做完了」。截图确认:总结第一步为「启动 小红书」,不含「桌面/图标」;折叠提示数量合理;正文五节齐全。
 
 - [x] **Step 2: 收下与可用性**
 
@@ -364,13 +364,13 @@ git commit -m "feat(teach): show an auto-written skill instead of raw steps"
 - [x] **Step 4: 失败与恢复**
 
 - 0 步:开始后立刻结束 → 显示「没看到操作」,可重来。
-- 整理中被杀:整理中按返回/强杀 Mika,重进教 Mika → 自动继续整理或显示重试,轨迹不丢。
+- 整理中被杀:整理中按返回/强杀 DSH Deck,重进教 DSH Deck → 自动继续整理或显示重试,轨迹不丢。
 - 无模型:临时切到一个未配置模型的资料?若成本高,直接用 Task 3 的本机整理单测 + 代码审阅代替,并在真机只看有模型路径。
 
 - [x] **Step 5: 回归**
 
 Run: `./gradlew :core:test :app:testDebugUnitTest` → PASS。
-Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.wangzan101.mika.ui.TeachScreenTest,com.wangzan101.mika.chat.ui.ChatAttachmentsTest` → PASS。
+Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.meixu6693.dshdeck.ui.TeachScreenTest,com.meixu6693.dshdeck.chat.ui.ChatAttachmentsTest` → PASS。
 Run: `./gradlew :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin` → PASS。
 不做全量 connectedAndroidTest。
 

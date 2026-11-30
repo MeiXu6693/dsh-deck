@@ -1,33 +1,33 @@
 # FlashPhone v1.1.6–v1.1.13 call port
 
-MIKA base: `9fd0be4ab7aec2e1167af4bb8583728b78c384ec` (main, 0.1.45).
-Previously handled baseline: FlashPhone v1.1.5, merged MIKA PR [#607](https://github.com/wangzan101/Mika/pull/607).
+DECK base: `9fd0be4ab7aec2e1167af4bb8583728b78c384ec` (main, 0.1.45).
+Previously handled baseline: FlashPhone v1.1.5, merged DECK PR [#607](https://github.com/MeiXu6693/dsh-deck/pull/607).
 Source: [DzsGatsby/FlashPhone](https://github.com/DzsGatsby/FlashPhone), Apache-2.0.
 
 ## Duplicate and repository checks
 
 Before editing, checked the latest main, 50 most recently updated PRs, a repository-wide
-FlashPhone PR search, all MIKA upstream/fork branch names and the existing synchronization
+FlashPhone PR search, all DECK upstream/fork branch names and the existing synchronization
 and follow-up tasks. No later synchronization PR or competing port branch was found.
 The old staged v1.1.5 workspace was left untouched; this port uses a separate clone.
-Neither repository has AGENTS.md or .agents/skills instructions. Followed MIKA's
+Neither repository has AGENTS.md or .agents/skills instructions. Followed DECK's
 .github/CONTRIBUTING.md, developer architecture/roadmap and CI build/test instructions.
 
 ## Version coverage
 
-| Release and source | MIKA disposition | Independent FlashPhone changes excluded |
+| Release and source | DECK disposition | Independent FlashPhone changes excluded |
 | --- | --- | --- |
-| [v1.1.6](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.6) `b080e464adb1c62afbf2c65b60ade1f8349e1c14` | Port foreground microphone/speaker briefing, exact complete current-owner authorization, preserved owner instructions, cancellation, audio focus and number/SIM/config/lifecycle gates. Use the selected MIKA endpoint/model/speaker/credentials. Existing task form, text confirmation, SIM choice and locked dial remain. Add an optional voice button to that form. | iPhone-style dialer, default navigation, standalone workspace and encrypted app-specific draft persistence. MIKA retains its task form and saveable draft. |
-| [v1.1.7](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.7) `af76f180df7798c981431ed60f17e016ef4c268f` | Port AI and manual call-bound DTMF, strict protocol validation/deduplication, finite serial pulses, cancellation, per-call AI budget and local-submission-only results. Add keypad to MIKA's existing current-call card. Tools stay disabled during briefing/connection tests. | Standalone call layout. |
-| [v1.1.8](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.8) `7032d933a5d0dfcc7412df815f2828c2ba4b87f4` | Reviewed; no call engine change. Existing MIKA receiving rules and navigation remain. | FlashPhone page header/navigation renaming and design preview. |
-| [v1.1.9](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.9) `85817240a76d075f951fb51805322375393783f3` | Port briefing playback budget (12 seconds, including in-flight blocks), interruption invalidation, deliberate-stop cancellation handling, ASR full snapshots and payload-free completion. Silence does not authorize or end briefing. | Duplicate text-button removal in FlashPhone's dialer. MIKA keeps its existing text form. |
-| [v1.1.10](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.10) `39cbfdb81acbb8ceec680e1c4df2f5d2e64719e4` | Port pre-start/cleanup cancellation races and unresolved-prior-turn checks for both briefing authorization and natural farewell hangup. | Remote progress/final-result outbox and wider remote brief summary envelope: MIKA has none of FlashPhone's calls/remote, CallDeviceAgent/Store/Results or CallSummaryEngine. Its own transcript summary/follow-up-draft implementation remains. |
-| [v1.1.11](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.11) `c935303595d1fc878a08f83ed8466e1658a7abfb` | Expose only the immutable brief bound to the current call as activeTask; open its complete instructions from the existing MIKA call card. Existing transcript/takeover/hangup remain. | Full standalone native redesign, recording player, bottom navigation, voice-cloning settings, remote settings and design documentation. |
-| [v1.1.12](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.12) `8bcd8d89a20141f47d4d24c61debc42dabaa2676` | Reviewed; release explicitly does not change audio, answering or dialing. MIKA uses its own themed dialogs/system bars. | White-sheet system-bar fix and disclosure for FlashPhone recording/remote uploads: those services are absent from MIKA. |
-| [v1.1.13](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.13) `554e69207de151329f71821f915cde997f8e69fc` | Append to the existing #670 branch: keep the confirmed task bound to the actual carrier Call until disconnect/removal (including service destruction), independent of AI Work cleanup; show the latest nonblank transcript and its speaker in MIKA's existing compact call card. | No batch file-export/CreateDocument flow or saved transcript payload exists in MIKA's call history; it uses clipboard copy. The existing expanded transcript has no auto-follow effect and uses the tab's saveable outer ScrollState. Settings already show results in the same page/current-call card and have no FlashPhone modal settings sheet. Keep those MIKA flows. |
+| [v1.1.6](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.6) `b080e464adb1c62afbf2c65b60ade1f8349e1c14` | Port foreground microphone/speaker briefing, exact complete current-owner authorization, preserved owner instructions, cancellation, audio focus and number/SIM/config/lifecycle gates. Use the selected DECK endpoint/model/speaker/credentials. Existing task form, text confirmation, SIM choice and locked dial remain. Add an optional voice button to that form. | iPhone-style dialer, default navigation, standalone workspace and encrypted app-specific draft persistence. DECK retains its task form and saveable draft. |
+| [v1.1.7](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.7) `af76f180df7798c981431ed60f17e016ef4c268f` | Port AI and manual call-bound DTMF, strict protocol validation/deduplication, finite serial pulses, cancellation, per-call AI budget and local-submission-only results. Add keypad to DECK's existing current-call card. Tools stay disabled during briefing/connection tests. | Standalone call layout. |
+| [v1.1.8](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.8) `7032d933a5d0dfcc7412df815f2828c2ba4b87f4` | Reviewed; no call engine change. Existing DECK receiving rules and navigation remain. | FlashPhone page header/navigation renaming and design preview. |
+| [v1.1.9](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.9) `85817240a76d075f951fb51805322375393783f3` | Port briefing playback budget (12 seconds, including in-flight blocks), interruption invalidation, deliberate-stop cancellation handling, ASR full snapshots and payload-free completion. Silence does not authorize or end briefing. | Duplicate text-button removal in FlashPhone's dialer. DECK keeps its existing text form. |
+| [v1.1.10](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.10) `39cbfdb81acbb8ceec680e1c4df2f5d2e64719e4` | Port pre-start/cleanup cancellation races and unresolved-prior-turn checks for both briefing authorization and natural farewell hangup. | Remote progress/final-result outbox and wider remote brief summary envelope: DECK has none of FlashPhone's calls/remote, CallDeviceAgent/Store/Results or CallSummaryEngine. Its own transcript summary/follow-up-draft implementation remains. |
+| [v1.1.11](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.11) `c935303595d1fc878a08f83ed8466e1658a7abfb` | Expose only the immutable brief bound to the current call as activeTask; open its complete instructions from the existing DECK call card. Existing transcript/takeover/hangup remain. | Full standalone native redesign, recording player, bottom navigation, voice-cloning settings, remote settings and design documentation. |
+| [v1.1.12](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.12) `8bcd8d89a20141f47d4d24c61debc42dabaa2676` | Reviewed; release explicitly does not change audio, answering or dialing. DECK uses its own themed dialogs/system bars. | White-sheet system-bar fix and disclosure for FlashPhone recording/remote uploads: those services are absent from DECK. |
+| [v1.1.13](https://github.com/DzsGatsby/FlashPhone/releases/tag/v1.1.13) `554e69207de151329f71821f915cde997f8e69fc` | Append to the existing #670 branch: keep the confirmed task bound to the actual carrier Call until disconnect/removal (including service destruction), independent of AI Work cleanup; show the latest nonblank transcript and its speaker in DECK's existing compact call card. | No batch file-export/CreateDocument flow or saved transcript payload exists in DECK's call history; it uses clipboard copy. The existing expanded transcript has no auto-follow effect and uses the tab's saveable outer ScrollState. Settings already show results in the same page/current-call card and have no FlashPhone modal settings sheet. Keep those DECK flows. |
 
 The v1.1.6 source range also contains an upstream startup compatibility test for the
-existing v1.1.5 behavior; no startup audio replacement is needed. MIKA's provider-aware
+existing v1.1.5 behavior; no startup audio replacement is needed. DECK's provider-aware
 PCM input/output rates and its configurable realtime model/address are retained.
 New system DTMF status lines are shown as device status and excluded from summary input,
 so a submission is never attributed to the caller. No raw DTMF digits are persisted.
@@ -62,8 +62,8 @@ behavior. Offline protocol and cancellation tests cannot establish those outcome
 
 The release is a single commit after v1.1.12, published 2026-11-16 16:20:54 UTC.
 Before editing, #670 was still the only open same-source port, draft, at `a10b502`;
-its [four CI jobs](https://github.com/wangzan101/Mika/actions/runs/43882563287) all succeeded.
-Latest MIKA main was `e956f5529ad4cfd7881aafaa630318097949f56a`: its change after
+its [four CI jobs](https://github.com/MeiXu6693/dsh-deck/actions/runs/43882563287) all succeeded.
+Latest DECK main was `e956f5529ad4cfd7881aafaa630318097949f56a`: its change after
 `9fd0be4` only touches generic child-task code/tests and prompt goldens, not calls.
 The existing branch remains based on `9fd0be4`; no unrelated core change is copied.
 
@@ -72,7 +72,7 @@ The existing branch remains based on `9fd0be4`; no unrelated core change is copi
   Work cleanup leaves it intact. Disconnect/removal clears it permanently; multiple
   calls, wrong identity, missing service ownership or non-carrier details hide it.
 - `calls/ui/CallSettingsScreen.kt`, `CallHistorySection.kt`: add a one-line latest nonblank
-  transcript preview and reuse the same role label as the full transcript. Keep MIKA's
+  transcript preview and reuse the same role label as the full transcript. Keep DECK's
   theme, controls and original reading layout. No new resources or permissions.
 - `CallTaskBindingTest`: port the five upstream ownership/lifetime regressions.
   `CallLiveContextUiTest`: synthetic Compose regressions for latest role/text, task
@@ -91,7 +91,7 @@ local-only single-worker 6GB Kotlin compiler configuration):
 
 The three Gradle tasks completed together with `BUILD SUCCESSFUL in 8m 53s`.
 Core/CLI/relay code is unchanged in this follow-up; the appended commit is also checked
-by the existing four-job [PR CI](https://github.com/wangzan101/Mika/pull/670/checks).
+by the existing four-job [PR CI](https://github.com/MeiXu6693/dsh-deck/pull/670/checks).
 
 Device tests are compiled only. No app installation, real call, microphone/provider
 session, merge/deployment, SMS-login change or maintainer write grant is performed.

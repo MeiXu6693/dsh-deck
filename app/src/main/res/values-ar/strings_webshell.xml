@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">خدمة DSH</string>
+    <string name="webshell_service_running">الخدمة قيد التشغيل</string>
+    <string name="webshell_service_starting">الخدمة قيد البدء</string>
+    <string name="webshell_service_running_detail">DSH يعمل على هذا الهاتف. اضغط للمتابعة.</string>
+</resources>

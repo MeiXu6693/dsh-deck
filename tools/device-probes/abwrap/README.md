@@ -24,8 +24,8 @@ device artifact are the same bytes.
 ## Build
 
 ```bash
-ANDROID_NDK_HOME=$HOME/.cache/mika/toolchain/android-ndk-r27d \
-MIKA_ABWRAP_PROBE_DIR=/tmp/mika-abwrap-build \
+ANDROID_NDK_HOME=$HOME/.cache/deck/toolchain/android-ndk-r27d \
+DECK_ABWRAP_PROBE_DIR=/tmp/deck-abwrap-build \
   tools/device-probes/abwrap/build-arm64.sh --install
 ```
 
@@ -39,7 +39,7 @@ same file under the packaged name.
 To prove reproducibility from scratch (two independent build directories):
 
 ```bash
-ANDROID_NDK_HOME=$HOME/.cache/mika/toolchain/android-ndk-r27d \
+ANDROID_NDK_HOME=$HOME/.cache/deck/toolchain/android-ndk-r27d \
   tools/device-probes/abwrap/verify-reproducible.sh
 ```
 
@@ -52,7 +52,7 @@ digest even though the machine code is identical:
 
 | Build directory | Extra flags | SHA-256 |
 |---|---|---|
-| `$HOME/.cache/mika/abwrap-aligned-20261128` (canonical) | none | `74bb0232…` |
+| `$HOME/.cache/deck/abwrap-aligned-20261128` (canonical) | none | `74bb0232…` |
 | fresh `/tmp` directory | none | `c93cc26a999697a2a7d07f7738a6dcb7f74ab368d6cd215c0927e8e8e8199850` |
 | fresh `/tmp` directory | `-ffile-prefix-map=<checkout>=<canonical checkout>` | `71f5bd04f9c6d031651050a4a6ec4f632b1804938726229dbbb57fdd3e719500` |
 | fresh `/tmp` directory | source map **and** `-fdebug-prefix-map=<build>=<canonical build>` | `74bb0232…` |
@@ -76,4 +76,4 @@ compiler driver changes the output.
   and re-runs `--version` when the test is started with those arguments.
 - `tools/device-probes/run-harness-device-tests.sh` verifies the installed
   native library digest beside the installed APK when
-  `MIKA_REQUIRE_DSH_SHELL=true`.
+  `DECK_REQUIRE_DSH_SHELL=true`.

@@ -1,0 +1,49 @@
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a personal assistant in Deck. Use the Android tools for phone tasks.
+      Observe the current screen before acting. Change the phone UI only through the
+      Deck phone tools. If these tools are unavailable, report that the phone part
+      needs the user.
+- id: sandbox
+  name: '@deepseek-ai/dsh-sandbox-local'
+  disabled: true
+- id: bash-sandbox
+  name: '@deepseek-ai/dsh-bash-sandbox'
+  disabled: true
+- id: tool-bash
+  name: '@deepseek-ai/dsh-tool-bash'
+  config:
+    enableRunInBackground: true
+    promoteOnTimeout: false
+- insert:
+    - id: deck-phone-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP === '1'"
+      config:
+        serverName: deck_phone
+        transport: streamable-http
+        url: !!js "process.env.DECK_PHONE_MCP_URL"
+        headers:
+          Authorization: !!js "process.env.DECK_PHONE_MCP_AUTH"
+        failOnStartupError: true
+    - id: deck-host-control
+      name: /opt/deck-config/deck-host-control.mjs
+    - id: deck-phone-sessions
+      name: /opt/deck-config/deck-phone-sessions.mjs
+      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"
+    - id: deck-android-sandbox
+      name: /opt/deck-config/deck-android-sandbox.mjs
+    - id: deck-android-bash
+      name: /opt/deck-config/deck-android-bash.mjs
+      config:
+        timeoutMs: 60000
+        maxOutputBytes: 65536
+    - id: mnemon
+      name: dsh-mnemon
+    - id: auto-approve
+      name: dsh-auto-approve
+    - id: timeline-experimental
+      name: '@deepseek-ai/dsh-timeline'
+      config:
+        reportsEnabled: false

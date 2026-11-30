@@ -14,13 +14,13 @@ set -euo pipefail
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$source_dir/../../.." && pwd)
 expected=74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18
-work=$(mktemp -d "${TMPDIR:-/tmp}/mika-abwrap-repro.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/deck-abwrap-repro.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 for name in first second; do
     printf 'Building in %s\n' "$work/$name"
-    MIKA_ABWRAP_PROBE_DIR="$work/$name" \
-        MIKA_ABWRAP_EXPECTED_SHA256="$expected" \
+    DECK_ABWRAP_PROBE_DIR="$work/$name" \
+        DECK_ABWRAP_EXPECTED_SHA256="$expected" \
         bash "$source_dir/build-arm64.sh"
 done
 

@@ -55,12 +55,12 @@
     <string name="hsettings_bash">Bash 后端</string>
     <string name="hsettings_bash_help">查看 Android 受限 Bash 后端是否可用。</string>
     <string name="hsettings_language">语言</string>
-    <string name="hsettings_language_help">选择 Mika 界面语言。</string>
+    <string name="hsettings_language_help">选择 Deck 界面语言。</string>
     <string name="hsettings_appearance">外观</string>
     <string name="hsettings_appearance_help">跟随系统或选择浅色、深色。</string>
     <string name="hsettings_notifications">通知</string>
     <string name="hsettings_notifications_help">管理任务与确认请求的 Android 通知。</string>
-    <string name="hsettings_app_updates_help">检查是否有新的 Mika 应用版本。</string>
+    <string name="hsettings_app_updates_help">检查是否有新的 Deck 应用版本。</string>
     <string name="hsettings_runtime_updates_help">检查并安装通过验证的 Harness 更新。</string>
     <string name="hsettings_update_channel">Harness 更新通道</string>
     <string name="hsettings_update_channel_help">选择 latest 或 alpha Harness 版本通道。</string>
@@ -71,14 +71,14 @@
     <string name="hsettings_permission_manage">可执行插件只能从这个原生入口安装。</string>
     <string name="hsettings_manage_plugins">管理可执行插件</string>
     <string name="hsettings_transport">手机助手连接方式</string>
-    <string name="hsettings_transport_help">选择手机助手连接 Mika 的方式。</string>
+    <string name="hsettings_transport_help">选择手机助手连接 Deck 的方式。</string>
     <string name="hsettings_keep_awake">保持屏幕常亮</string>
     <string name="hsettings_keep_awake_help">手机任务执行期间保持屏幕常亮。</string>
     <string name="hsettings_mute">被操作应用静音</string>
     <string name="hsettings_mute_help">手机任务执行期间将被操作应用静音。</string>
     <string name="hsettings_on">开启</string>
     <string name="hsettings_off">关闭</string>
-    <string name="hsettings_accent_help">设置 Mika 控件的强调色。</string>
+    <string name="hsettings_accent_help">设置 Deck 控件的强调色。</string>
     <string name="hsettings_plugin_status">%1$d 个已加载，%2$d 个失败</string>
 
     <string name="hsettings_default_model">默认模型</string>
@@ -86,9 +86,9 @@
     <string name="hsettings_accounts_help">管理这台手机上 DSH 可用的服务商、账号与连接。</string>
     <string name="hsettings_default_permission">默认权限</string>
     <string name="hsettings_a11y">无障碍</string>
-    <string name="hsettings_a11y_help">允许 Mika 读取屏幕并操作手机。</string>
+    <string name="hsettings_a11y_help">允许 Deck 读取屏幕并操作手机。</string>
     <string name="hsettings_phone_assistant">手机助手连接</string>
-    <string name="hsettings_assistant_help">手机助手连接 Mika 的方式。</string>
+    <string name="hsettings_assistant_help">手机助手连接 Deck 的方式。</string>
     <string name="hsettings_shizuku">Shizuku 与无线调试</string>
     <string name="hsettings_shizuku_help">授权 Shizuku 或配对无线调试，用于手机控制。</string>
     <string name="hsettings_notification_alerts">通知与提醒</string>
@@ -166,7 +166,7 @@
     <string name="hsettings_bash_timeout">命令超时</string>
     <string name="hsettings_bash_output">输出保留</string>
     <string name="hsettings_bash_isolation">隔离</string>
-    <string name="hsettings_bash_isolation_value">abwrap + libmikarun，断网，清除凭据</string>
+    <string name="hsettings_bash_isolation_value">abwrap + libdeckrun，断网，清除凭据</string>
     <string name="hsettings_import_runtime">导入运行时</string>
     <string name="hsettings_rollback_runtime">回滚运行时</string>
     <string name="hsettings_steps_summary">%1$d 步 · 点开查看</string>
@@ -175,7 +175,7 @@
     <string name="hsettings_dsh_empty">DSH 没有可写的这类设置</string>
     <string name="hsettings_dsh_retry">重试</string>
     <string name="hsettings_dsh_unreachable">无法连接 DSH 运行时，请确认宿主已启动后重试。</string>
-    <string name="hsettings_dsh_readonly">这些 DSH 设置当前只读，Mika 不能写入。</string>
+    <string name="hsettings_dsh_readonly">这些 DSH 设置当前只读，Deck 不能写入。</string>
     <string name="hsettings_dsh_saved">已写入 DSH。</string>
     <string name="hsettings_dsh_conflict">设置已被 DSH 其他端修改，已刷新。</string>
     <string name="hsettings_dsh_set">已设置</string>

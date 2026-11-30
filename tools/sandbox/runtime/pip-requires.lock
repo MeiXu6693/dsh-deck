@@ -1,5 +1,5 @@
 {
-  "spec": "mika.pip-requires/v1",
+  "spec": "deck.pip-requires/v1",
   "note": "Pinned pip wheels baked into the Linux sandbox rootfs. Build re-downloads ONLY these exact files and verifies SHA-256; any deviation fails the build. Regenerate by running the same selector on PyPI current releases. `license` is what the wheel declares about itself (its METADATA License-Expression, else its License classifier, else its License header): the GPL source pack collects the source of every copyleft wheel, and it learns which those are from here.",
   "python": "cp312",
   "arch": "aarch64",

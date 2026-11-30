@@ -33,11 +33,11 @@
 ### Task 1: F1 core——WechatOwnerCapability 与意图闸门
 
 **Files:**
-- Create: `core/src/main/kotlin/com/wangzan101/mika/core/cap/wechat/WechatOwnerCapability.kt`
+- Create: `core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/wechat/WechatOwnerCapability.kt`
 - Create: `core/src/main/resources/prompts/tools/wechat_send_owner.md`
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/tool/AgentTool.kt`(Verb 枚举)
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/cap/wechat/WechatOwnerRequestTest.kt`
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/cap/wechat/WechatOwnerToolTest.kt`
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/tool/AgentTool.kt`(Verb 枚举)
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/cap/wechat/WechatOwnerRequestTest.kt`
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/cap/wechat/WechatOwnerToolTest.kt`
 
 **Interfaces:**
 - Produces(后续任务依赖,签名钉死):
@@ -85,15 +85,15 @@ WechatOwnerToolTest:port 为 null 时 tools() 为空;port 给假实现时 tools(
 ### Task 2: F1 app——发送器、绑定查询、TOCTOU 复查、装配
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/wechat/WechatOwnerSender.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/wechat/WechatStore.kt`(尾部加 boundOwnerPeer)
-- Modify: `app/src/main/java/com/wangzan101/mika/wechat/WechatChannel.kt`(文本路径发送前补 accepts 复查)
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/assembly/TaskTools.kt`(toolDispatcher 加 wechatOwner 参数 + provider 登记)
-- Modify: `app/src/main/java/com/wangzan101/mika/task/TaskRun.kt`(工具装配处门控注入)
-- Modify: `app/src/main/java/com/wangzan101/mika/chat/ui/ChatViewModel.kt`(ToolLabels +1 行)
+- Create: `app/src/main/java/com/meixu6693/dshdeck/wechat/WechatOwnerSender.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/wechat/WechatStore.kt`(尾部加 boundOwnerPeer)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/wechat/WechatChannel.kt`(文本路径发送前补 accepts 复查)
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/assembly/TaskTools.kt`(toolDispatcher 加 wechatOwner 参数 + provider 登记)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/task/TaskRun.kt`(工具装配处门控注入)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/chat/ui/ChatViewModel.kt`(ToolLabels +1 行)
 - Modify: `app/src/main/res/values*/strings_tools.xml`(11 个目录,各 +1 条)
-- Test: `app/src/test/java/com/wangzan101/mika/wechat/WechatOwnerSenderTest.kt`
-- Modify: `app/src/test/java/com/wangzan101/mika/wechat/WechatStoreTest.kt`(+1)、ToolRiskTest 白名单
+- Test: `app/src/test/java/com/meixu6693/dshdeck/wechat/WechatOwnerSenderTest.kt`
+- Modify: `app/src/test/java/com/meixu6693/dshdeck/wechat/WechatStoreTest.kt`(+1)、ToolRiskTest 白名单
 
 **Interfaces:**
 - Consumes: Task 1 的 `WechatOwnerPort`/`WechatOwnerResult`/`explicitWechatOwnerRequest`/`WechatOwnerCapability`。
@@ -112,7 +112,7 @@ WechatOwnerToolTest:port 为 null 时 tools() 为空;port 给假实现时 tools(
 - [ ] **Step 3: 实现**
 
 - `WechatStore.boundOwnerPeer()`(~10 行,语义见 Interfaces)。
-- `WechatOwnerSender.kt`:`class AndroidWechatOwnerPort(app: MikaApp, private val runKey: String) : WechatOwnerPort`——构造时快照 expectedAccount+expectedPeer;send 时重读 store 比对(不符 → Unavailable,不发送);投递 id `owner-send:<runKey>:<sha256(threadId+text).take(16)>`;经 outbox.deliver 幂等;Delivered/Uncertain/Failed 按投递结果映射。
+- `WechatOwnerSender.kt`:`class AndroidWechatOwnerPort(app: DeckApp, private val runKey: String) : WechatOwnerPort`——构造时快照 expectedAccount+expectedPeer;send 时重读 store 比对(不符 → Unavailable,不发送);投递 id `owner-send:<runKey>:<sha256(threadId+text).take(16)>`;经 outbox.deliver 幂等;Delivered/Uncertain/Failed 按投递结果映射。
 - `WechatChannel.kt`:文本发送路径在真正调 API 前的 IO 块内补 `if (!store.accepts(peer, account)) return <失败>`(图片路径已有同款,照抄其判定形态;入口 isAlive 检查保留不动)。
 
 - [ ] **Step 4: 装配与门控**
@@ -138,16 +138,16 @@ WechatOwnerToolTest:port 为 null 时 tools() 为空;port 给假实现时 tools(
 ### Task 3: F2——localEnabled 解锁授权链与设置开关
 
 **Files:**
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/device/DeviceAccess.kt`(store 接口加 localEnabled/beginLocalAttempt;unlock 拆 local 分流)
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/DeviceAccessSettings.kt`(config 加字段、setLocalEnabled、beginLocalAttempt、持久化)
-- Modify: `app/src/main/java/com/wangzan101/mika/task/TaskUnlockPolicy.kt`(加 localUnlockEnabled 参数 + Ui 分支)
-- Modify: `app/src/main/java/com/wangzan101/mika/task/TaskRun.kt`(解锁块按来源选 unlockLocal;失败文案三分支)
-- Modify: `app/src/main/java/com/wangzan101/mika/device/ui/DeviceAccessSection.kt`(加 localTasks 变体)
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/device/DeviceAccess.kt`(store 接口加 localEnabled/beginLocalAttempt;unlock 拆 local 分流)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/DeviceAccessSettings.kt`(config 加字段、setLocalEnabled、beginLocalAttempt、持久化)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/task/TaskUnlockPolicy.kt`(加 localUnlockEnabled 参数 + Ui 分支)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/task/TaskRun.kt`(解锁块按来源选 unlockLocal;失败文案三分支)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/device/ui/DeviceAccessSection.kt`(加 localTasks 变体)
 - Modify: 设置「任务运行」页(`SettingsSubPages.DuringWorkScreen` 与 `SettingsScreen`,挂本机开关)
 - Modify: `app/src/main/res/values*/strings_device_access.xml`(11 目录,各 +5 键:device_local_group/title/sub/foot/unlock_failed)
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/device/DeviceAccessTest.kt`(+3)
-- Test: `app/src/test/java/com/wangzan101/mika/settings/DeviceAccessSettingsTest.kt`(+1)
-- Test: `app/src/test/java/com/wangzan101/mika/task/TaskUnlockPolicyTest.kt`(+2)
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/device/DeviceAccessTest.kt`(+3)
+- Test: `app/src/test/java/com/meixu6693/dshdeck/settings/DeviceAccessSettingsTest.kt`(+1)
+- Test: `app/src/test/java/com/meixu6693/dshdeck/task/TaskUnlockPolicyTest.kt`(+2)
 
 **Interfaces:**
 - Produces: `DeviceAccessStore.localEnabled: Boolean`、`DeviceAccessStore.beginLocalAttempt(): Boolean`(接口默认实现都返回 false);`TaskUnlockPolicy(localUnlockEnabled: () -> Boolean = { false }, …其余不变)`。

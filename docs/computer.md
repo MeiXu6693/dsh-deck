@@ -1,12 +1,12 @@
-# 从电脑使用 Mika
+# 从电脑使用 DSH Deck
 
 简体中文 | [English](computer.en.md)
 
-电脑上的 AI 工具（或者你自己在终端里）可以把一件事交给手机上的 Mika，查进度、回答追问，拿回结果。电脑说「要办成什么」，怎么做由手机上的 Mika 决定。这一页帮你选入口、选连法，然后指向具体的步骤。
+电脑上的 AI 工具（或者你自己在终端里）可以把一件事交给手机上的 DSH Deck，查进度、回答追问，拿回结果。电脑说「要办成什么」，怎么做由手机上的 DSH Deck 决定。这一页帮你选入口、选连法，然后指向具体的步骤。
 
 AI Agent 请直接看 [Agent 快速路径](agent-quickstart.md)。
 
-手机端的前提：装好 APK（[Releases](https://github.com/wangzan101/Mika/releases/latest)）、打开过一次 Mika、配好模型。只让 Mika 聊天、上网、处理文件时，安卓 11 就行；要它操作手机 App，还要按[设置指南](setup-guide.md)完成手机操作设置（安卓 12+）。
+手机端的前提：装好 APK（[Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest)）、打开过一次 DSH Deck、配好模型。只让 DSH Deck 聊天、上网、处理文件时，安卓 11 就行；要它操作手机 App，还要按[设置指南](setup-guide.md)完成手机操作设置（安卓 12+）。
 
 ## 第一步：选入口（CLI + Skill 或 MCP）
 
@@ -15,8 +15,8 @@ AI Agent 请直接看 [Agent 快速路径](agent-quickstart.md)。
 | 你的情况 | 选 | 去看 |
 | --- | --- | --- |
 | 电脑上的 Agent 能执行命令、支持 Skill | **Skill**：自带 CLI 脚本，不用另装 CLI，也不用配 MCP | [安装 Skill](computer-install.md#skill安装) |
-| 想在终端或脚本里派任务 | **CLI**：`mika` 命令 | [安装 CLI](computer-install.md#cli安装)，[连接与任务命令](cli.md) |
-| 用的是支持 MCP 的客户端 | **MCP**：Mika 当 MCP 服务器 | [电脑连接（MCP）](mcp.md) |
+| 想在终端或脚本里派任务 | **CLI**：`deck` 命令 | [安装 CLI](computer-install.md#cli安装)，[连接与任务命令](cli.md) |
+| 用的是支持 MCP 的客户端 | **MCP**：DSH Deck 当 MCP 服务器 | [电脑连接（MCP）](mcp.md) |
 
 拿不准时：Agent 支持 Skill 就用 Skill，否则用 MCP。
 
@@ -37,13 +37,13 @@ AI Agent 请直接看 [Agent 快速路径](agent-quickstart.md)。
 
 - **CLI 或 Skill**：先按[安装、升级和卸载](computer-install.md)装好，再看[连接与任务命令](cli.md)。
 - **MCP**：按[电脑连接（MCP）](mcp.md)，USB 和 Wi-Fi / VPN 两种连法都有一步步的说明。
-- **让电脑上的 AI 助手替你装**：手机经 USB 连着电脑时，把[用电脑上的 AI 助手安装](install-with-agent.md)这份说明交给它：它先把 Mika 装到手机上；你也要电脑访问的话，它会按你选的入口接着配好。
+- **让电脑上的 AI 助手替你装**：手机经 USB 连着电脑时，把[用电脑上的 AI 助手安装](install-with-agent.md)这份说明交给它：它先把 DSH Deck 装到手机上；你也要电脑访问的话，它会按你选的入口接着配好。
 
-## 电脑任务台（`mika ui`）
+## 电脑任务台（`deck ui`）
 
 也可以通过可选的[飞书连接器](feishu.md)扫码创建或关联机器人，在飞书私聊中派任务和接收结果；电脑仍需保持在线。
 
-不想敲命令时，连好手机后运行 `mika ui`，电脑浏览器会打开一个任务台：派任务、看步骤进度、回答追问、追加要求、取消任务，其他入口派的近期任务也会列出来。页面在后台时默认暂停读取，切回来再更新；需要接管的步骤要在手机上处理。界面按浏览器语言显示简体中文或英文。
+不想敲命令时，连好手机后运行 `deck ui`，电脑浏览器会打开一个任务台：派任务、看步骤进度、回答追问、追加要求、取消任务，其他入口派的近期任务也会列出来。页面在后台时默认暂停读取，切回来再更新；需要接管的步骤要在手机上处理。界面按浏览器语言显示简体中文或英文。
 
 左侧把最近 50 个远程任务按对话归组。中央按轮次显示要求和答复。一轮结束后，在底部继续输入会沿用同一对话。点某一轮的「查看过程」，手机状态和本页观察到的进展会在这一轮的答复上方展开。点「收起过程」即可合上。底部输入框保留当前草稿。需要另起一段时，点「新对话」。
 
@@ -57,8 +57,8 @@ AI Agent 请直接看 [Agent 快速路径](agent-quickstart.md)。
 
 支持任务恢复的手机会记住每次提交的编号。如果断线时没有收到回执，重新连接后任务台会按编号核对近期任务。原任务没出现在近期列表时，可以点「查找原任务」。找不到时可点「用同一编号重试」。刷新同一标签页后仍可核对，任务台会保留待核对的原始要求，直到找回、重试成功或手动放弃核对。
 
-- 多台 ADB 设备时，在页面里选一台，或启动时用 `mika ui --device SERIAL` 指定；Wi-Fi / 私有 VPN 连接沿用 `--url` 和 `--token-file`。
-- 只装了 Skill 时用 `python3 <技能目录>/mika/scripts/mika_cli.py ui`（Windows 用 `py -3`）。
+- 多台 ADB 设备时，在页面里选一台，或启动时用 `deck ui --device SERIAL` 指定；Wi-Fi / 私有 VPN 连接沿用 `--url` 和 `--token-file`。
+- 只装了 Skill 时用 `python3 <技能目录>/deck/scripts/deck_cli.py ui`（Windows 用 `py -3`）。
 - 浏览器没自动打开时加 `--no-open`，把终端打出的链接复制到本机浏览器。
 - 任务台只监听本机 `127.0.0.1` 的随机端口，每次启动生成新的链接；链接里的密钥就是使用权，不要发给别人。终端按 Ctrl+C 关掉任务台，已经交给手机的任务照常运行。
 
@@ -67,9 +67,9 @@ AI Agent 请直接看 [Agent 快速路径](agent-quickstart.md)。
 任务卡住、结果不对，或要交给电脑上的另一个工具排障时，用同一套连接把手机上这一轮的脱敏记录拉下来。它和手机里「查看过程」是同一份事件，再过一遍脱敏；默认不带截图文件。
 
 ```bash
-mika task export TASK_OR_RUN_ID --json
+deck task export TASK_OR_RUN_ID --json
 ```
 
-返回的 JSON 里 `exportFormat` 为 1，并写明 `task_id`、`conversation_id`、run_id（和 `task status` 里的 `conversation` 是同一个对话编号）。`partial` 为 true 表示这一轮还在进行，内容是到目前为止的事件。编号不存在时命令会失败并给出明确错误。只要事件、一行一个：`mika task export ID --events`。
+返回的 JSON 里 `exportFormat` 为 1，并写明 `task_id`、`conversation_id`、run_id（和 `task status` 里的 `conversation` 是同一个对话编号）。`partial` 为 true 表示这一轮还在进行，内容是到目前为止的事件。编号不存在时命令会失败并给出明确错误。只要事件、一行一个：`deck task export ID --events`。
 
 任务台里的「查看过程」仍是本页观察到的进度，不是这份完整事件流。在任务台上下载同一份 JSON、附带 OTLP Trace 或截图，留作后续。

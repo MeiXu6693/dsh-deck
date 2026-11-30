@@ -1,6 +1,6 @@
 from pathlib import Path
 import base64,re,runpy,shlex,struct,sys
-s=runpy.run_path(str(Path(__file__).with_name("mika-stage-settings.py")))
+s=runpy.run_path(str(Path(__file__).with_name("deck-stage-settings.py")))
 pkg='com.hexadecinull.vineos.debug'
 home='/data/user/0/'+pkg
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">DSH 서비스</string>
+    <string name="webshell_service_running">서비스 실행 중</string>
+    <string name="webshell_service_starting">서비스 시작 중</string>
+    <string name="webshell_service_running_detail">DSH가 이 기기에서 실행 중입니다. 눌러서 계속하세요.</string>
+</resources>

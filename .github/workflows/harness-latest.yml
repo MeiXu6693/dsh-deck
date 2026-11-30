@@ -68,14 +68,14 @@ jobs:
           public_key=$(base64 -w0 dist/harness/runtime-public.der)
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PharnessInstall \
             "-PharnessRuntimePublicKey=$public_key" --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/harness/Mika-Harness-$HARNESS_CHANNEL.apk"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/harness/Mika-Harness-AndroidTest.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/harness/Deck-Harness-$HARNESS_CHANNEL.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/harness/Deck-Harness-AndroidTest.apk
           cp "$RUNNER_TEMP/harness-lock/package-lock.json" dist/harness/package-lock.json
           (cd dist/harness && sha256sum *.apk harness-runtime.zip runtime-public.der > SHA256SUMS.txt)
           printf '%s\n' 'Candidate signed with a temporary test key. Pending Android compatibility verification.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: mika-harness-candidate-${{ matrix.channel }}-${{ github.sha }}
+          name: deck-harness-candidate-${{ matrix.channel }}-${{ github.sha }}
           path: dist/harness/
           if-no-files-found: error
           retention-days: 14

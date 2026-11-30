@@ -1,6 +1,6 @@
 from pathlib import Path
 import re,runpy,sys,time
-s=runpy.run_path(str(Path(__file__).with_name("mika-stage-settings.py")))
+s=runpy.run_path(str(Path(__file__).with_name("deck-stage-settings.py")))
 package, expected = sys.argv[1:]
 assert re.fullmatch(r'[0-9a-f]{64}', expected)
 labels={'继续安装','安装','更新','继续更新','确认更新','仍然安装','允许此次安装'}

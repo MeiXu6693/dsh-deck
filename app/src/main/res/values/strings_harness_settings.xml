@@ -55,12 +55,12 @@
     <string name="hsettings_bash">Bash backend</string>
     <string name="hsettings_bash_help">Check whether the restricted Android Bash backend can run.</string>
     <string name="hsettings_language">Language</string>
-    <string name="hsettings_language_help">Choose the language of the Mika interface.</string>
+    <string name="hsettings_language_help">Choose the language of the Deck interface.</string>
     <string name="hsettings_appearance">Appearance</string>
     <string name="hsettings_appearance_help">Follow the system appearance or choose light or dark.</string>
     <string name="hsettings_notifications">Notifications</string>
     <string name="hsettings_notifications_help">Manage Android notifications for tasks and confirmations.</string>
-    <string name="hsettings_app_updates_help">Check for a newer Mika app release.</string>
+    <string name="hsettings_app_updates_help">Check for a newer Deck app release.</string>
     <string name="hsettings_runtime_updates_help">Check and install a verified Harness update.</string>
     <string name="hsettings_update_channel">Harness update channel</string>
     <string name="hsettings_update_channel_help">Select the latest or alpha Harness release channel.</string>
@@ -71,14 +71,14 @@
     <string name="hsettings_permission_manage">Executable plugins are installed only from this native entry.</string>
     <string name="hsettings_manage_plugins">Manage executable plugins</string>
     <string name="hsettings_transport">Phone helper transport</string>
-    <string name="hsettings_transport_help">Choose how the device helper connects to Mika.</string>
+    <string name="hsettings_transport_help">Choose how the device helper connects to Deck.</string>
     <string name="hsettings_keep_awake">Keep the screen awake</string>
     <string name="hsettings_keep_awake_help">Keep the screen awake during phone tasks.</string>
     <string name="hsettings_mute">Mute controlled apps</string>
-    <string name="hsettings_mute_help">Mute the apps Mika controls during a phone task.</string>
+    <string name="hsettings_mute_help">Mute the apps Deck controls during a phone task.</string>
     <string name="hsettings_on">On</string>
     <string name="hsettings_off">Off</string>
-    <string name="hsettings_accent_help">Choose the highlight color for Mika controls.</string>
+    <string name="hsettings_accent_help">Choose the highlight color for Deck controls.</string>
     <string name="hsettings_plugin_status">%1$d active, %2$d failed</string>
 
     <string name="hsettings_default_model">Default model</string>
@@ -86,9 +86,9 @@
     <string name="hsettings_accounts_help">Manage the DSH providers, accounts and connections available on this phone.</string>
     <string name="hsettings_default_permission">Default permission</string>
     <string name="hsettings_a11y">Accessibility</string>
-    <string name="hsettings_a11y_help">Lets Mika read the screen and operate the phone.</string>
+    <string name="hsettings_a11y_help">Lets Deck read the screen and operate the phone.</string>
     <string name="hsettings_phone_assistant">Phone assistant connection</string>
-    <string name="hsettings_assistant_help">How the phone assistant connects to Mika.</string>
+    <string name="hsettings_assistant_help">How the phone assistant connects to Deck.</string>
     <string name="hsettings_shizuku">Shizuku and wireless debugging</string>
     <string name="hsettings_shizuku_help">Authorize Shizuku or pair wireless debugging for phone control.</string>
     <string name="hsettings_notification_alerts">Notifications and alerts</string>
@@ -166,7 +166,7 @@
     <string name="hsettings_bash_timeout">Command timeout</string>
     <string name="hsettings_bash_output">Output retained</string>
     <string name="hsettings_bash_isolation">Isolation</string>
-    <string name="hsettings_bash_isolation_value">abwrap + libmikarun, network off, credentials cleared</string>
+    <string name="hsettings_bash_isolation_value">abwrap + libdeckrun, network off, credentials cleared</string>
     <string name="hsettings_import_runtime">Import runtime</string>
     <string name="hsettings_rollback_runtime">Roll back runtime</string>
     <string name="hsettings_steps_summary">%1$d steps · tap to expand</string>
@@ -175,7 +175,7 @@
     <string name="hsettings_dsh_empty">DSH has no writable settings of this kind</string>
     <string name="hsettings_dsh_retry">Retry</string>
     <string name="hsettings_dsh_unreachable">The DSH runtime is unreachable. Start the host and retry.</string>
-    <string name="hsettings_dsh_readonly">These DSH settings are read-only; Mika cannot write them.</string>
+    <string name="hsettings_dsh_readonly">These DSH settings are read-only; Deck cannot write them.</string>
     <string name="hsettings_dsh_saved">Saved to DSH.</string>
     <string name="hsettings_dsh_conflict">DSH settings changed elsewhere; refreshed.</string>
     <string name="hsettings_dsh_set">Set</string>

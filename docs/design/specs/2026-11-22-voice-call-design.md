@@ -22,10 +22,10 @@
 - **入口**:聊天输入栏听筒按钮(与按住说话共存,进通话模式);悬浮胶囊菜单「语音聊天」显式 intent 直开。前置 = 实时语音凭据已配置(复用 AI 电话配置)+ 麦克风权限。系统数字助手入口与我们 IA 不同,本规格不做。
 - **权限流**:通话面板里用户点按钮才请求 RECORD_AUDIO(不自动弹);拒绝后按钮变「去设置」跳应用详情页,ON_RESUME 重查;凭据缺失时按钮跳实时语音配置页。
 - **接通**:Connecting(可取消)→ 等界面 RESUMED(3 秒未回前台报「请回到前台」)→ 麦克风型前台服务拿租约 → 申请音频焦点 → 开麦校验(首块 3 秒内非空且未被系统静音)→ 扬声器起播 → 本地两音提示音 → 每次会话只播一次问候语 → 「已连接」绿点 + mm:ss 计时 + 红色挂断钮。
-- **对话**:用户说话 → 服务端 VAD 出转写 → 模型被提示词约束:对每段完整话语只调一个 `mika_request` 工具并沉默 → App 侧严格校验后交给既有聊天/工作入口执行 → 进度以短状态行滚动(最多 12 行,不含坐标/日程标题等细节)→ 结果作为 function result 回模型 → 模型只复述结果一次。面板有文字输入框,打字与说话同路。
+- **对话**:用户说话 → 服务端 VAD 出转写 → 模型被提示词约束:对每段完整话语只调一个 `deck_request` 工具并沉默 → App 侧严格校验后交给既有聊天/工作入口执行 → 进度以短状态行滚动(最多 12 行,不含坐标/日程标题等细节)→ 结果作为 function result 回模型 → 模型只复述结果一次。面板有文字输入框,打字与说话同路。
 - **打断(barge-in)**:用户一开口(服务端 speech_started)→ 播放队列代次作废 + AudioTrack pause/flush/play + 取消尚未完成的本地任务(不声称撤销已生效操作)。
 - **免提**:Android 12+ `setCommunicationDevice`(有线/蓝牙耳机优先于听筒;没有私密听音设备时留扬声器),更老系统用 speakerphone 开关;选中态读系统实际通信设备,热插拔经 AudioDeviceCallback 刷新;挂断恢复原音频模式。
-- **结束**:挂断钮 / 通知栏挂断 / 来电(MODE_IN_CALL/RINGTONE 或电话功能忙 → busy 错误)/ 静默挂断(通话里设定的分钟数没有新内容——没人说话、没人打字、Mika 没说话、任务没进展——就挂断,显示「X 分钟没有动静，通话已结束」,不自动重试;「通话方式」里可选 2 / 5 / 10 分钟、自定义 1–120 分钟或不自动挂断,默认 5 分钟;到点前 30 秒 Mika 先问一句还在不在,这句提醒本身不算新内容;没有总时长上限,AI 电话不受它管)/ 页面 ON_STOP 且不允许后台时收起。通话双方文字在 finally 里 NonCancellable 批量写回发起会话。
+- **结束**:挂断钮 / 通知栏挂断 / 来电(MODE_IN_CALL/RINGTONE 或电话功能忙 → busy 错误)/ 静默挂断(通话里设定的分钟数没有新内容——没人说话、没人打字、DSH Deck 没说话、任务没进展——就挂断,显示「X 分钟没有动静，通话已结束」,不自动重试;「通话方式」里可选 2 / 5 / 10 分钟、自定义 1–120 分钟或不自动挂断,默认 5 分钟;到点前 30 秒 DSH Deck 先问一句还在不在,这句提醒本身不算新内容;没有总时长上限,AI 电话不受它管)/ 页面 ON_STOP 且不允许后台时收起。通话双方文字在 finally 里 NonCancellable 批量写回发起会话。
 - **通话和对话的关系**(2026-11-24 定):对话是主链路,通话只是对话里的一段。
   - **聊天页**是完整的对话:通话里每说完一轮就存进当前对话(轮次带 `callId`),和打字的轮次一样一句句排开;这一段前后各一行浅色小字「📞 语音通话 · 9:41」「通话结束 · 3:12」(静默挂断的写「太久没说话」)。一句话没说的通话只留一行「语音通话 · 0:05 · 没有说话」,按接通时刻排进对话。
   - **通话页**只显示这一通:每次打开都从空白开始,顶部一行「上次通话 · 9:41 ›」点了回聊天里那一段。
@@ -43,7 +43,7 @@
 全部新代码按通用 AOSP 设计:公开 API 能力检测 + 回退链,不为任何机型写特例;代码/注释/文档/提交信息不出现任何外部项目名称。
 
 1. **`voice/PcmRecorder`(+~15,改)**:`inputSource`(通话传 VOICE_COMMUNICATION 触发平台 AEC/NS,初始化失败回退 MIC)、`chunkSamples`、`isSilenced` 读数(能力检测,不支持恒 false)。现有语音输入路径行为不变。
-2. **`calls/VolcRealtimeProtocol`(+~80,改)**:`mikaActions` 配置项、`mika_request` 工具注册帧、`functionResult` 帧、`synthesize` 帧(朗读复用)、`response.done` 事件解析。
+2. **`calls/VolcRealtimeProtocol`(+~80,改)**:`deckActions` 配置项、`deck_request` 工具注册帧、`functionResult` 帧、`synthesize` 帧(朗读复用)、`response.done` 事件解析。
 3. **`calls/VolcRealtimeClient`(+~60,改)**:`VolcRealtimeConfig.agentTools`、`sendFunctionResult(callId, text)`、`synthesize(text)`、`VolcRealtimeEvent.ResponseDone`。
 4. **`voicecall/VoiceCallSession`(~350,新)**:通话编排,**显式枚举状态机**(Connecting→MicCheck→Active→Ended/Error;禁布尔拼接,`ensureActive()` 区分外部取消):RESUMED 等待、焦点、开麦校验(3s 首块 + isSilenced + VOICE_COMMUNICATION→MIC 回退)、提示音、问候语一次、播放 writer(复用 CallPlaybackQueue)、打断(队列作废+pause/flush/play+通知路由取消任务)、静默挂断(见上)、8 类错误文案 + 就地重试、回声守卫(播音时与助手已说内容 500 字环形缓冲互为子串的「用户转写」丢弃,阈值可调)。
 5. **`voicecall/VoiceCallRequest`(~120,新)**:执行安全闸——只有「当轮、final 且 complete」的用户转写能喂执行;`utterance` 参数与转写做归一化**单向**包含校验——utterance 必须落在当轮转写里,比转写还长(模型添了用户没说的话)一律拒(不匹配不消费该转写);callId 一次性(含重连重放);助手回声剔除;转写每轮一次性消费。按语义自行重写。
@@ -53,7 +53,7 @@
 9. **`voicecall/VoiceCallAudioRoute`(~120,新)**:免提路由双路径 + 选中态读系统实际设备 + 热插拔刷新 + 挂断恢复;决策抽纯函数供 JVM 测。
 10. **`voicecall/ui/VoiceCallPage`(原 VoiceCallOverlay)**:页面栈里的一页(`Route.VoiceCall`,2026-11-24 起不再是全屏 Dialog),不透明深色;右上角 ⋯(通话记录 / 通话设置,`VoiceCallRecords`);其余页面顶上的绿条在 `VoiceCallBar`;中央呼吸球随双向电平起伏(**自己画**,复用 VoiceWave/Breathing 语言,不引入第三方粒子引擎);状态行滚动区(≤12 行)+ mm:ss + 挂断 + 免提 + 折叠 + 文字输入框。
 11. **入口(各 ~30,改)**:输入栏听筒按钮进通话模式;胶囊菜单「语音聊天」直开。
-12. **提示词约束**:session instructions 让模型对每段完整话语只调一个 `mika_request` 并沉默、只复述结果一次;进 prompts 资源。
+12. **提示词约束**:session instructions 让模型对每段完整话语只调一个 `deck_request` 并沉默、只复述结果一次;进 prompts 资源。
 13. **字符串**:约 40 条新 key × 12 个目录(values + 11 locale),问候语本地化,不硬编码。
 
 ## 执行安全(移植必须守住的核心)

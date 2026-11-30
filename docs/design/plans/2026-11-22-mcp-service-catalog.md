@@ -64,8 +64,8 @@ git commit -m "docs: design and prototype guided MCP service connections"
 ### Task 2: 版本化预设模型、目录解析与安全模板解析
 
 **Files:**
-- Create: `core/src/main/kotlin/com/wangzan101/mika/core/cap/mcp/McpPreset.kt`
-- Create: `core/src/test/kotlin/com/wangzan101/mika/core/cap/mcp/McpPresetTest.kt`
+- Create: `core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/mcp/McpPreset.kt`
+- Create: `core/src/test/kotlin/com/meixu6693/dshdeck/core/cap/mcp/McpPresetTest.kt`
 
 **Interfaces:**
 - Produces:
@@ -87,7 +87,7 @@ Test `copyResolvesExactLanguageThenBaseThenDefault`: 只测语言回退;Task 7 �
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :core:test --tests 'com.wangzan101.mika.core.cap.mcp.McpPresetTest'`
+Run: `./gradlew :core:test --tests 'com.meixu6693.dshdeck.core.cap.mcp.McpPresetTest'`
 Expected: FAIL, 类型不存在。
 
 - [ ] **Step 3: Implement the catalog model, parser and resolver**
@@ -96,23 +96,23 @@ Expected: FAIL, 类型不存在。
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `./gradlew :core:test --tests 'com.wangzan101.mika.core.cap.mcp.McpPresetTest'`
+Run: `./gradlew :core:test --tests 'com.meixu6693.dshdeck.core.cap.mcp.McpPresetTest'`
 Expected: PASS。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add core/src/main/kotlin/com/wangzan101/mika/core/cap/mcp/McpPreset.kt core/src/test/kotlin/com/wangzan101/mika/core/cap/mcp/McpPresetTest.kt
+git add core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/mcp/McpPreset.kt core/src/test/kotlin/com/meixu6693/dshdeck/core/cap/mcp/McpPresetTest.kt
 git commit -m "feat(mcp): add validated service preset templates"
 ```
 
 ### Task 3: 多字段配置、加密秘密与旧配置兼容
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/settings/McpFieldSecrets.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt`
-- Modify: `app/src/test/java/com/wangzan101/mika/settings/McpServerStoreTest.kt`
-- Modify: `app/src/test/java/com/wangzan101/mika/backup/BackupEngineTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/settings/McpFieldSecrets.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt`
+- Modify: `app/src/test/java/com/meixu6693/dshdeck/settings/McpServerStoreTest.kt`
+- Modify: `app/src/test/java/com/meixu6693/dshdeck/backup/BackupEngineTest.kt`
 
 **Interfaces:**
 - Consumes: Task 2 的 `McpPreset` / `McpPresetField`。
@@ -129,7 +129,7 @@ Test `presetConfigRejectsSecretInPlainFieldValues`: 预设字段声明为秘密�
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.settings.McpServerStoreTest' --tests 'com.wangzan101.mika.backup.BackupEngineTest'`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.settings.McpServerStoreTest' --tests 'com.meixu6693.dshdeck.backup.BackupEngineTest'`
 Expected: FAIL, 新字段/方法不存在。
 
 - [ ] **Step 3: Implement scoped field secrets and compatible config**
@@ -138,22 +138,22 @@ Expected: FAIL, 新字段/方法不存在。
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.settings.McpServerStoreTest' --tests 'com.wangzan101.mika.backup.BackupEngineTest'`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.settings.McpServerStoreTest' --tests 'com.meixu6693.dshdeck.backup.BackupEngineTest'`
 Expected: PASS。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/settings/McpFieldSecrets.kt app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt app/src/test/java/com/wangzan101/mika/settings/McpServerStoreTest.kt app/src/test/java/com/wangzan101/mika/backup/BackupEngineTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/settings/McpFieldSecrets.kt app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt app/src/test/java/com/meixu6693/dshdeck/settings/McpServerStoreTest.kt app/src/test/java/com/meixu6693/dshdeck/backup/BackupEngineTest.kt
 git commit -m "feat(mcp): store multiple preset credentials securely"
 ```
 
 ### Task 4: 预设到 HTTP/OAuth 连接的统一编排
 
 **Files:**
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt`
-- Modify: `app/src/test/java/com/wangzan101/mika/settings/McpServerStoreTest.kt`
-- Create: `app/src/test/java/com/wangzan101/mika/settings/McpPresetConnectionTest.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt`
+- Modify: `app/src/test/java/com/meixu6693/dshdeck/settings/McpServerStoreTest.kt`
+- Create: `app/src/test/java/com/meixu6693/dshdeck/settings/McpPresetConnectionTest.kt`
 
 **Interfaces:**
 - Consumes: Task 2 的 catalog/resolver;Task 3 的配置和秘密 API。
@@ -172,7 +172,7 @@ Test `existingPresetConfigKeepsConnectionSnapshotAfterCatalogUpdate`: 已保存 
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.settings.McpPresetConnectionTest'`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.settings.McpPresetConnectionTest'`
 Expected: FAIL, 预设入口未接线。
 
 - [ ] **Step 3: Implement preset resolution in the existing store**
@@ -181,27 +181,27 @@ Expected: FAIL, 预设入口未接线。
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.settings.McpPresetConnectionTest' --tests 'com.wangzan101.mika.settings.McpServerStoreTest'`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.settings.McpPresetConnectionTest' --tests 'com.meixu6693.dshdeck.settings.McpServerStoreTest'`
 Expected: PASS。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt app/src/test/java/com/wangzan101/mika/settings/McpServerStoreTest.kt app/src/test/java/com/wangzan101/mika/settings/McpPresetConnectionTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt app/src/test/java/com/meixu6693/dshdeck/settings/McpServerStoreTest.kt app/src/test/java/com/meixu6693/dshdeck/settings/McpPresetConnectionTest.kt
 git commit -m "feat(mcp): connect presets through existing client paths"
 ```
 
 ### Task 5: stdio 的显式秘密环境
 
 **Files:**
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/cap/mcp/StdioMcpClient.kt`
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/cap/sandbox/SandboxPort.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/cap/sandbox/AndroidSandbox.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/cap/sandbox/ProcRunner.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/MikaApp.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt`
-- Modify: `core/src/test/kotlin/com/wangzan101/mika/core/cap/mcp/StdioMcpClientTest.kt`
-- Modify: `app/src/test/java/com/wangzan101/mika/cap/sandbox/SandboxUsageConcurrencyTest.kt`
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/mcp/StdioMcpClient.kt`
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/SandboxPort.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/AndroidSandbox.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/ProcRunner.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt`
+- Modify: `core/src/test/kotlin/com/meixu6693/dshdeck/core/cap/mcp/StdioMcpClientTest.kt`
+- Modify: `app/src/test/java/com/meixu6693/dshdeck/cap/sandbox/SandboxUsageConcurrencyTest.kt`
 
 **Interfaces:**
 - Produces: `McpStdioLauncher.launch(workspace: String, argv: List<String>, environment: Map<String, String>)`;`SandboxPort.openProcess(..., environment: Map<String, String> = emptyMap())`。旧调用方使用默认空环境。
@@ -214,8 +214,8 @@ Test `legacyStdioConfigStillLaunchesWithNoExtraEnvironment`: 旧自定义配置�
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :core:test --tests 'com.wangzan101.mika.core.cap.mcp.StdioMcpClientTest'`
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.cap.sandbox.SandboxUsageConcurrencyTest'`
+Run: `./gradlew :core:test --tests 'com.meixu6693.dshdeck.core.cap.mcp.StdioMcpClientTest'`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.cap.sandbox.SandboxUsageConcurrencyTest'`
 Expected: FAIL, 环境参数不存在。
 
 - [ ] **Step 3: Thread explicit environment through launcher and sandbox**
@@ -230,21 +230,21 @@ Expected: PASS。
 - [ ] **Step 5: Commit**
 
 ```bash
-git add core/src/main/kotlin/com/wangzan101/mika/core/cap/mcp/StdioMcpClient.kt core/src/main/kotlin/com/wangzan101/mika/core/cap/sandbox/SandboxPort.kt app/src/main/java/com/wangzan101/mika/cap/sandbox/AndroidSandbox.kt app/src/main/java/com/wangzan101/mika/cap/sandbox/ProcRunner.kt app/src/main/java/com/wangzan101/mika/MikaApp.kt app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt core/src/test/kotlin/com/wangzan101/mika/core/cap/mcp/StdioMcpClientTest.kt app/src/test/java/com/wangzan101/mika/cap/sandbox/SandboxUsageConcurrencyTest.kt
+git add core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/mcp/StdioMcpClient.kt core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/SandboxPort.kt app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/AndroidSandbox.kt app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/ProcRunner.kt app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt core/src/test/kotlin/com/meixu6693/dshdeck/core/cap/mcp/StdioMcpClientTest.kt app/src/test/java/com/meixu6693/dshdeck/cap/sandbox/SandboxUsageConcurrencyTest.kt
 git commit -m "feat(mcp): pass explicit secrets to sandbox stdio"
 ```
 
 ### Task 6: 经确认的 stdio 包安装与工作区缓存
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/McpPackageManager.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/McpPackageConsent.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/MikaApp.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt`
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/cap/sandbox/SandboxPackages.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/McpPackageManager.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/McpPackageConsent.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt`
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/SandboxPackages.kt`
 - Modify: `tools/sandbox/build-runtime.py`
 - Modify: `app/src/main/assets/runtime/rootfs.tar.xz` 与 `app/src/main/assets/runtime/packages.json`(由现有构建脚本生成,不手改二进制)
-- Create: `app/src/test/java/com/wangzan101/mika/mcp/McpPackageManagerTest.kt`
+- Create: `app/src/test/java/com/meixu6693/dshdeck/mcp/McpPackageManagerTest.kt`
 
 **Interfaces:**
 - Consumes: `McpPackageSpec`;Task 5 的 stdio 环境。
@@ -262,7 +262,7 @@ Test `nodeAndPythonPackagesResolvePinnedArgvWithoutSecrets`: 包名@精确版本
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.mcp.McpPackageManagerTest'`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.mcp.McpPackageManagerTest'`
 Expected: FAIL, provisioner 不存在。
 
 - [ ] **Step 3: Implement pinned package provisioning**
@@ -271,13 +271,13 @@ Expected: FAIL, provisioner 不存在。
 
 - [ ] **Step 4: Run tests and runtime asset checks**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.mcp.McpPackageManagerTest' --tests 'com.wangzan101.mika.cap.sandbox.BundledRuntimeTest'`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.mcp.McpPackageManagerTest' --tests 'com.meixu6693.dshdeck.cap.sandbox.BundledRuntimeTest'`
 Expected: PASS;生成资产的版本和包清单一致。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/mcp/McpPackageManager.kt app/src/main/java/com/wangzan101/mika/mcp/McpPackageConsent.kt app/src/main/java/com/wangzan101/mika/MikaApp.kt app/src/main/java/com/wangzan101/mika/settings/McpServerStore.kt core/src/main/kotlin/com/wangzan101/mika/core/cap/sandbox/SandboxPackages.kt tools/sandbox/build-runtime.py app/src/main/assets/runtime/rootfs.tar.xz app/src/main/assets/runtime/packages.json app/src/test/java/com/wangzan101/mika/mcp/McpPackageManagerTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/mcp/McpPackageManager.kt app/src/main/java/com/meixu6693/dshdeck/mcp/McpPackageConsent.kt app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt app/src/main/java/com/meixu6693/dshdeck/settings/McpServerStore.kt core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/SandboxPackages.kt tools/sandbox/build-runtime.py app/src/main/assets/runtime/rootfs.tar.xz app/src/main/assets/runtime/packages.json app/src/test/java/com/meixu6693/dshdeck/mcp/McpPackageManagerTest.kt
 git commit -m "feat(mcp): provision confirmed stdio packages in sandbox"
 ```
 
@@ -285,9 +285,9 @@ git commit -m "feat(mcp): provision confirmed stdio packages in sandbox"
 
 **Files:**
 - Create: `app/src/main/assets/mcp/catalog.json`
-- Create: `app/src/main/java/com/wangzan101/mika/settings/McpCatalogAssets.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/MikaApp.kt`
-- Create: `app/src/test/java/com/wangzan101/mika/settings/McpCatalogAssetsTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/settings/McpCatalogAssets.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt`
+- Create: `app/src/test/java/com/meixu6693/dshdeck/settings/McpCatalogAssetsTest.kt`
 - Create: `tools/mcp/check_catalog.py`
 - Create: `tools/mcp/tests/test_check_catalog.py`
 
@@ -304,16 +304,16 @@ Test `checkerSeparatesVerifiedUnreachableAndUnsupported`: 无秘密 initialize/t
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.settings.McpCatalogAssetsTest' && python3 -I -m unittest discover -s tools/mcp/tests -p 'test_check_catalog.py' -v`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.settings.McpCatalogAssetsTest' && python3 -I -m unittest discover -s tools/mcp/tests -p 'test_check_catalog.py' -v`
 Expected: FAIL, 正式目录和工具不存在。
 
 - [ ] **Step 3: Populate and validate the complete catalog**
 
-批量整理 200–300 条常见服务;远程端点只收官方,stdio 包核验发布者/来源和精确版本;文案全部自行编写并覆盖所有 UI 语言。使用通用类别和通用图标,不复制外部描述。`McpCatalogAssets` 加载资产,`MikaApp` 将目录注入 `McpServerStore`。核验工具只发无秘密协议请求,结果单独输出报告;未实际核验的条目标为未验证,不谎报。
+批量整理 200–300 条常见服务;远程端点只收官方,stdio 包核验发布者/来源和精确版本;文案全部自行编写并覆盖所有 UI 语言。使用通用类别和通用图标,不复制外部描述。`McpCatalogAssets` 加载资产,`DeckApp` 将目录注入 `McpServerStore`。核验工具只发无秘密协议请求,结果单独输出报告;未实际核验的条目标为未验证,不谎报。
 
 - [ ] **Step 4: Run tests and the offline/online checks**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.settings.McpCatalogAssetsTest' && python3 -I -m unittest discover -s tools/mcp/tests -p 'test_check_catalog.py' -v`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.settings.McpCatalogAssetsTest' && python3 -I -m unittest discover -s tools/mcp/tests -p 'test_check_catalog.py' -v`
 Expected: PASS。
 Run: `python3 -I tools/mcp/check_catalog.py app/src/main/assets/mcp/catalog.json --output <临时报告路径>`。
 Expected: 报告逐项区分 verified/unreachable/unsupported;失败项有真实原因,不阻塞其他项。
@@ -321,21 +321,21 @@ Expected: 报告逐项区分 verified/unreachable/unsupported;失败项有真实
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/assets/mcp/catalog.json app/src/main/java/com/wangzan101/mika/settings/McpCatalogAssets.kt app/src/main/java/com/wangzan101/mika/MikaApp.kt app/src/test/java/com/wangzan101/mika/settings/McpCatalogAssetsTest.kt tools/mcp/check_catalog.py tools/mcp/tests/test_check_catalog.py
+git add app/src/main/assets/mcp/catalog.json app/src/main/java/com/meixu6693/dshdeck/settings/McpCatalogAssets.kt app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt app/src/test/java/com/meixu6693/dshdeck/settings/McpCatalogAssetsTest.kt tools/mcp/check_catalog.py tools/mcp/tests/test_check_catalog.py
 git commit -m "feat(mcp): bundle the complete guided service catalog"
 ```
 
 ### Task 8: 目录浏览与引导式连接 UI
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpCatalogScreen.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpConnectScreen.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpConnectorState.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpServersScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ui/SettingsScreen.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpCatalogScreen.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpConnectScreen.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpConnectorState.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpServersScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ui/SettingsScreen.kt`
 - Modify: `app/src/main/res/values*/strings_settings.xml` 与必要的 `strings_mcp.xml`
-- Create: `app/src/test/java/com/wangzan101/mika/mcp/ui/McpConnectorStateTest.kt`
-- Modify: `app/src/androidTest/java/com/wangzan101/mika/settings/ui/SettingsScreenTest.kt`
+- Create: `app/src/test/java/com/meixu6693/dshdeck/mcp/ui/McpConnectorStateTest.kt`
+- Modify: `app/src/androidTest/java/com/meixu6693/dshdeck/settings/ui/SettingsScreenTest.kt`
 
 **Interfaces:**
 - Consumes: Task 1 已确认原型;Task 4/6 的连接与确认 API;Task 7 的目录。
@@ -348,7 +348,7 @@ UI tests 覆盖:空状态进入目录、搜索/分类、预设页无 URL/transpo
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.mcp.ui.McpConnectorStateTest' :app:compileDebugAndroidTestKotlin`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.mcp.ui.McpConnectorStateTest' :app:compileDebugAndroidTestKotlin`
 Expected: FAIL, 状态机和页面不存在。
 
 - [ ] **Step 3: Implement the approved prototype with existing Compose components**
@@ -357,26 +357,26 @@ Expected: FAIL, 状态机和页面不存在。
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.mcp.ui.McpConnectorStateTest' :app:assembleDebugAndroidTest -PdevInstall`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.mcp.ui.McpConnectorStateTest' :app:assembleDebugAndroidTest -PdevInstall`
 Expected: PASS/构建成功;新增字符串完整性测试通过。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/ui app/src/main/java/com/wangzan101/mika/settings/ui/SettingsScreen.kt app/src/main/res app/src/test/java/com/wangzan101/mika/mcp/ui/McpConnectorStateTest.kt app/src/androidTest/java/com/wangzan101/mika/settings/ui/SettingsScreenTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/ui app/src/main/java/com/meixu6693/dshdeck/settings/ui/SettingsScreen.kt app/src/main/res app/src/test/java/com/meixu6693/dshdeck/mcp/ui/McpConnectorStateTest.kt app/src/androidTest/java/com/meixu6693/dshdeck/settings/ui/SettingsScreenTest.kt
 git commit -m "feat(mcp): add guided service catalog connections"
 ```
 
 ### Task 9: 服务管理与完整自定义页面
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpServerManageScreen.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpCustomServerScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpServersScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpConnectorState.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpServerManageScreen.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpCustomServerScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpServersScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpConnectorState.kt`
 - Modify: `app/src/main/res/values*/strings_settings.xml`
-- Modify: `app/src/test/java/com/wangzan101/mika/mcp/ui/McpConnectorStateTest.kt`
-- Modify: `app/src/androidTest/java/com/wangzan101/mika/settings/ui/SettingsScreenTest.kt`
+- Modify: `app/src/test/java/com/meixu6693/dshdeck/mcp/ui/McpConnectorStateTest.kt`
+- Modify: `app/src/androidTest/java/com/meixu6693/dshdeck/settings/ui/SettingsScreenTest.kt`
 
 **Interfaces:**
 - Produces: 管理动作 `test`、`setEnabled`、`reauthorize`、`replaceSecrets`、`delete`;自定义仍产出原 `McpServerConfig`,并支持全部已有高级字段。
@@ -387,7 +387,7 @@ git commit -m "feat(mcp): add guided service catalog connections"
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.mcp.ui.McpConnectorStateTest' :app:compileDebugAndroidTestKotlin`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.mcp.ui.McpConnectorStateTest' :app:compileDebugAndroidTestKotlin`
 Expected: FAIL, 管理/自定义页面未完成。
 
 - [ ] **Step 3: Implement management and custom flows**
@@ -396,13 +396,13 @@ Expected: FAIL, 管理/自定义页面未完成。
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.mcp.ui.McpConnectorStateTest' :app:assembleDebugAndroidTest -PdevInstall`
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.mcp.ui.McpConnectorStateTest' :app:assembleDebugAndroidTest -PdevInstall`
 Expected: PASS/构建成功。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/ui app/src/main/res app/src/test/java/com/wangzan101/mika/mcp/ui/McpConnectorStateTest.kt app/src/androidTest/java/com/wangzan101/mika/settings/ui/SettingsScreenTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/ui app/src/main/res app/src/test/java/com/meixu6693/dshdeck/mcp/ui/McpConnectorStateTest.kt app/src/androidTest/java/com/meixu6693/dshdeck/settings/ui/SettingsScreenTest.kt
 git commit -m "feat(mcp): complete service management and custom setup"
 ```
 

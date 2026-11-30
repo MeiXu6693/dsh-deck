@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Work only in `/Users/bolyn/coding-projects/Mika/.claude/worktrees/voice-model-integration` on branch `worktree-voice-model-integration`; never edit `main`, another branch or another worktree. Do not push.
+- Work only in `/Users/bolyn/coding-projects/DSH Deck/.claude/worktrees/voice-model-integration` on branch `worktree-voice-model-integration`; never edit `main`, another branch or another worktree. Do not push.
 - Standard Android APIs are the main path. No manufacturer/model gates, private API reflection or new native dependency.
 - Keep existing media, realtime task execution, approval and audio-route behavior unchanged. Do not fix unrelated playback or call bugs in this branch.
 - No new cloud provider and no new library dependency. Reuse the existing protocol implementations and request semantics.
@@ -20,7 +20,7 @@
 - Every new user-facing string needs every language folder currently covered by `python3 tools/i18n/translations.py check`; run that check for each UI task.
 - Use `:app:testDebugUnitTest`, not bare `:app:test`. Protocol tests belong in `:core:test` when they touch `:core`.
 - Follow TDD for every task: write the listed failing tests, verify the failure, implement the smallest change, verify the pass, run the neighboring regression tests, then commit only the listed files.
-- New catalog code lives under `app/src/main/java/com/wangzan101/mika/voice/model/`; UI remains under `app/src/main/java/com/wangzan101/mika/ui/`. Do not move the existing audio engines merely to change their package.
+- New catalog code lives under `app/src/main/java/com/meixu6693/dshdeck/voice/model/`; UI remains under `app/src/main/java/com/meixu6693/dshdeck/ui/`. Do not move the existing audio engines merely to change their package.
 - Legacy data is retained as a read-only rollback source. Do not delete old preference keys, encrypted blobs or account records during this plan.
 
 ## Review Focus
@@ -37,9 +37,9 @@
 ### Task 1: Voice catalog types and atomic persistence
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceCatalog.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceCatalogStore.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/VoiceCatalogStoreTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceCatalog.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceCatalogStore.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/VoiceCatalogStoreTest.kt`
 
 **Interfaces:**
 - Consumes: only Kotlin/JVM state and a string backend; no Android framework dependency.
@@ -77,7 +77,7 @@ Also test that an unknown protocol preserves the raw snapshot and exposes `Unsup
 
 - [ ] **Step 2: Run the tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.VoiceCatalogStoreTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.VoiceCatalogStoreTest'`  
 Expected: FAIL because the catalog types and store do not exist.
 
 - [ ] **Step 3: Implement the catalog and store**
@@ -86,13 +86,13 @@ Use immutable snapshots and one serialized document containing services, models,
 
 - [ ] **Step 4: Run catalog tests and verify they pass**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.VoiceCatalogStoreTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.VoiceCatalogStoreTest'`  
 Expected: PASS, including the two Review Focus cases for multi-capability models and corrupt/unknown JSON.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice/model/VoiceCatalog.kt app/src/main/java/com/wangzan101/mika/voice/model/VoiceCatalogStore.kt app/src/test/java/com/wangzan101/mika/voice/model/VoiceCatalogStoreTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceCatalog.kt app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceCatalogStore.kt app/src/test/java/com/meixu6693/dshdeck/voice/model/VoiceCatalogStoreTest.kt
 git commit -m "feat(voice): add an atomic voice model catalog"
 ```
 
@@ -101,15 +101,15 @@ git commit -m "feat(voice): add an atomic voice model catalog"
 ### Task 2: Account resolution and three typed adapter families
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceAccountResolver.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceCredentials.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceAdapterRegistry.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceModelError.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/adapters/SttAdapters.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/adapters/TtsAdapters.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/adapters/RealtimeAdapters.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/VoiceAccountResolverTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/VoiceAdapterRegistryTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceAccountResolver.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceCredentials.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceAdapterRegistry.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceModelError.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/adapters/SttAdapters.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/adapters/TtsAdapters.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/adapters/RealtimeAdapters.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/VoiceAccountResolverTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/VoiceAdapterRegistryTest.kt`
 
 **Interfaces:**
 - Consumes: Task 1 catalog; existing `ProviderStore`, `SpeechEngineSpec`, `SpeechSession`, `TtsModel`, `CallRealtimeProvider`.
@@ -145,7 +145,7 @@ Use fake account sources and fake sessions. Add error-mapping cases for HTTP 401
 
 - [ ] **Step 2: Run the tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.VoiceAccountResolverTest' --tests 'com.wangzan101.mika.voice.model.VoiceAdapterRegistryTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.VoiceAccountResolverTest' --tests 'com.meixu6693.dshdeck.voice.model.VoiceAdapterRegistryTest'`  
 Expected: FAIL because the resolver and registry do not exist.
 
 - [ ] **Step 3: Implement account resolution and encrypted voice-owned credentials**
@@ -158,13 +158,13 @@ Map each existing STT method and streaming service, both existing TTS protocols,
 
 - [ ] **Step 5: Run new and neighboring tests**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.VoiceAccountResolverTest' --tests 'com.wangzan101.mika.voice.model.VoiceAdapterRegistryTest' --tests 'com.wangzan101.mika.voice.ProviderSpeechTest' --tests 'com.wangzan101.mika.calls.CallVoiceProfileStoreTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.VoiceAccountResolverTest' --tests 'com.meixu6693.dshdeck.voice.model.VoiceAdapterRegistryTest' --tests 'com.meixu6693.dshdeck.voice.ProviderSpeechTest' --tests 'com.meixu6693.dshdeck.calls.CallVoiceProfileStoreTest'`  
 Expected: PASS. Account change/missing cases from Review Focus must be green.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice/model app/src/test/java/com/wangzan101/mika/voice/model
+git add app/src/main/java/com/meixu6693/dshdeck/voice/model app/src/test/java/com/meixu6693/dshdeck/voice/model
 git commit -m "feat(voice): resolve accounts through typed model adapters"
 ```
 
@@ -173,12 +173,12 @@ git commit -m "feat(voice): resolve accounts through typed model adapters"
 ### Task 3: Lossless legacy snapshot migration
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/LegacyVoiceMigration.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/LegacyVoiceSnapshot.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/SpeechChoice.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/VoiceSettings.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/calls/CallVoiceProfiles.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/LegacyVoiceMigrationTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/LegacyVoiceMigration.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/LegacyVoiceSnapshot.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/SpeechChoice.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/VoiceSettings.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/calls/CallVoiceProfiles.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/LegacyVoiceMigrationTest.kt`
 
 **Interfaces:**
 - Consumes: Tasks 1–2 and read-only snapshots of all three legacy stores.
@@ -206,7 +206,7 @@ Add the crash/retry case:
 
 - [ ] **Step 2: Run migration tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.LegacyVoiceMigrationTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.LegacyVoiceMigrationTest'`  
 Expected: FAIL because migration does not exist.
 
 - [ ] **Step 3: Add read-only legacy snapshots and implement migration**
@@ -217,13 +217,13 @@ Write owned credentials first, then call `replaceAfterMigration` once with the c
 
 - [ ] **Step 4: Run migration and legacy-store regression tests**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.LegacyVoiceMigrationTest' --tests 'com.wangzan101.mika.voice.SpeechSettingsTest' --tests 'com.wangzan101.mika.settings.VoiceSettingsTest' --tests 'com.wangzan101.mika.calls.CallVoiceProfileStoreTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.LegacyVoiceMigrationTest' --tests 'com.meixu6693.dshdeck.voice.SpeechSettingsTest' --tests 'com.meixu6693.dshdeck.settings.VoiceSettingsTest' --tests 'com.meixu6693.dshdeck.calls.CallVoiceProfileStoreTest'`  
 Expected: PASS, including the credential-write crash and Realtime verification Review Focus cases.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice/model app/src/main/java/com/wangzan101/mika/voice/SpeechChoice.kt app/src/main/java/com/wangzan101/mika/settings/VoiceSettings.kt app/src/main/java/com/wangzan101/mika/calls/CallVoiceProfiles.kt app/src/test/java/com/wangzan101/mika/voice/model app/src/test/java/com/wangzan101/mika/voice/SpeechSettingsTest.kt app/src/test/java/com/wangzan101/mika/settings/VoiceSettingsTest.kt app/src/test/java/com/wangzan101/mika/calls/CallVoiceProfileStoreTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/voice/model app/src/main/java/com/meixu6693/dshdeck/voice/SpeechChoice.kt app/src/main/java/com/meixu6693/dshdeck/settings/VoiceSettings.kt app/src/main/java/com/meixu6693/dshdeck/calls/CallVoiceProfiles.kt app/src/test/java/com/meixu6693/dshdeck/voice/model app/src/test/java/com/meixu6693/dshdeck/voice/SpeechSettingsTest.kt app/src/test/java/com/meixu6693/dshdeck/settings/VoiceSettingsTest.kt app/src/test/java/com/meixu6693/dshdeck/calls/CallVoiceProfileStoreTest.kt
 git commit -m "feat(voice): migrate legacy speech models without loss"
 ```
 
@@ -232,15 +232,15 @@ git commit -m "feat(voice): migrate legacy speech models without loss"
 ### Task 4: Route STT usage through the catalog when migrated
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/SttSelectionController.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/VoiceInput.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/ui/SpeechModelScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ui/models/ModelSetupViewModel.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/task/TaskRun.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/media/AndroidTranscribePort.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/VoiceInputUnifiedTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/SttSelectionControllerTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/media/AndroidTranscribePortTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/SttSelectionController.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/VoiceInput.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/ui/SpeechModelScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ui/models/ModelSetupViewModel.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/task/TaskRun.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/media/AndroidTranscribePort.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/VoiceInputUnifiedTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/SttSelectionControllerTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/media/AndroidTranscribePortTest.kt`
 
 **Interfaces:**
 - Consumes: Tasks 1–3; `SttAdapter.spec/start` and `VoiceCatalogStore.setSttSelection`.
@@ -262,7 +262,7 @@ Cover Auto/System/Off behavior, every adapter family, late selection changes, an
 
 - [ ] **Step 2: Run unified STT tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.VoiceInputUnifiedTest' --tests 'com.wangzan101.mika.voice.model.SttSelectionControllerTest' --tests 'com.wangzan101.mika.media.AndroidTranscribePortTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.VoiceInputUnifiedTest' --tests 'com.meixu6693.dshdeck.voice.model.SttSelectionControllerTest' --tests 'com.meixu6693.dshdeck.media.AndroidTranscribePortTest'`  
 Expected: FAIL because unified selection is not wired.
 
 - [ ] **Step 3: Implement the migrated STT path**
@@ -273,13 +273,13 @@ Change `AndroidTranscribePort` to consume the resolved batch STT model and its e
 
 - [ ] **Step 4: Run STT and transcription regressions**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.*' --tests 'com.wangzan101.mika.media.AndroidTranscribePortTest' --tests 'com.wangzan101.mika.media.ReadAloudTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.*' --tests 'com.meixu6693.dshdeck.media.AndroidTranscribePortTest' --tests 'com.meixu6693.dshdeck.media.ReadAloudTest'`  
 Expected: PASS. The explicit-protocol test must show no silence request and no protocol rotation.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice app/src/main/java/com/wangzan101/mika/voice/ui/SpeechModelScreen.kt app/src/main/java/com/wangzan101/mika/settings/ui/models/ModelSetupViewModel.kt app/src/main/java/com/wangzan101/mika/task/TaskRun.kt app/src/main/java/com/wangzan101/mika/media/AndroidTranscribePort.kt app/src/test/java/com/wangzan101/mika/voice app/src/test/java/com/wangzan101/mika/media/AndroidTranscribePortTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/voice app/src/main/java/com/meixu6693/dshdeck/voice/ui/SpeechModelScreen.kt app/src/main/java/com/meixu6693/dshdeck/settings/ui/models/ModelSetupViewModel.kt app/src/main/java/com/meixu6693/dshdeck/task/TaskRun.kt app/src/main/java/com/meixu6693/dshdeck/media/AndroidTranscribePort.kt app/src/test/java/com/meixu6693/dshdeck/voice app/src/test/java/com/meixu6693/dshdeck/media/AndroidTranscribePortTest.kt
 git commit -m "feat(voice): use catalog-backed speech recognition"
 ```
 
@@ -288,13 +288,13 @@ git commit -m "feat(voice): use catalog-backed speech recognition"
 ### Task 5: Route TTS usage through the catalog when migrated
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/TtsSelectionController.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/VoiceSettings.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/MikaApp.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/task/TaskRun.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/ui/VoiceModelScreen.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/TtsSelectionControllerTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/media/ReadAloudUnifiedTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/TtsSelectionController.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/VoiceSettings.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/task/TaskRun.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/ui/VoiceModelScreen.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/TtsSelectionControllerTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/media/ReadAloudUnifiedTest.kt`
 
 **Interfaces:**
 - Consumes: Tasks 1–3 and `TtsAdapter.create`.
@@ -315,22 +315,22 @@ Test that a TTS model not present in legacy `Provider.ttsModels` still creates t
 
 - [ ] **Step 2: Run unified TTS tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.TtsSelectionControllerTest' --tests 'com.wangzan101.mika.media.ReadAloudUnifiedTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.TtsSelectionControllerTest' --tests 'com.meixu6693.dshdeck.media.ReadAloudUnifiedTest'`  
 Expected: FAIL because TTS still requires the legacy marker.
 
 - [ ] **Step 3: Implement the migrated TTS path**
 
-Keep `enabled`, `autoRead`, `speakTool`, save policy, voice, speed, streaming and max characters in `VoiceSettings`. Replace only its migrated model resolution. `MikaApp.speak`, `TaskRun.audioPort` and the settings preview all call the same controller; the legacy branch remains until migration is activated.
+Keep `enabled`, `autoRead`, `speakTool`, save policy, voice, speed, streaming and max characters in `VoiceSettings`. Replace only its migrated model resolution. `DeckApp.speak`, `TaskRun.audioPort` and the settings preview all call the same controller; the legacy branch remains until migration is activated.
 
 - [ ] **Step 4: Run TTS and audio-tool regressions**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.settings.VoiceSettingsTest' --tests 'com.wangzan101.mika.voice.model.TtsSelectionControllerTest' --tests 'com.wangzan101.mika.media.*' && ./gradlew :core:test --tests 'com.wangzan101.mika.core.model.*Tts*'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.settings.VoiceSettingsTest' --tests 'com.meixu6693.dshdeck.voice.model.TtsSelectionControllerTest' --tests 'com.meixu6693.dshdeck.media.*' && ./gradlew :core:test --tests 'com.meixu6693.dshdeck.core.model.*Tts*'`  
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice/model app/src/main/java/com/wangzan101/mika/settings/VoiceSettings.kt app/src/main/java/com/wangzan101/mika/MikaApp.kt app/src/main/java/com/wangzan101/mika/task/TaskRun.kt app/src/main/java/com/wangzan101/mika/voice/ui/VoiceModelScreen.kt app/src/test/java/com/wangzan101/mika/voice/model app/src/test/java/com/wangzan101/mika/settings/VoiceSettingsTest.kt app/src/test/java/com/wangzan101/mika/media
+git add app/src/main/java/com/meixu6693/dshdeck/voice/model app/src/main/java/com/meixu6693/dshdeck/settings/VoiceSettings.kt app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt app/src/main/java/com/meixu6693/dshdeck/task/TaskRun.kt app/src/main/java/com/meixu6693/dshdeck/voice/ui/VoiceModelScreen.kt app/src/test/java/com/meixu6693/dshdeck/voice/model app/src/test/java/com/meixu6693/dshdeck/settings/VoiceSettingsTest.kt app/src/test/java/com/meixu6693/dshdeck/media
 git commit -m "feat(voice): use catalog-backed speech synthesis"
 ```
 
@@ -339,13 +339,13 @@ git commit -m "feat(voice): use catalog-backed speech synthesis"
 ### Task 6: Route Realtime selection and connections through the catalog
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/RealtimeSelectionController.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/calls/CallRuntime.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/calls/CallSettings.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/calls/ui/CallSettingsScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voicecall/ui/VoiceCallOverlay.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/RealtimeSelectionControllerTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/calls/CallRealtimeUnifiedTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/RealtimeSelectionController.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/calls/CallRuntime.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/calls/CallSettings.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/calls/ui/CallSettingsScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voicecall/ui/VoiceCallOverlay.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/RealtimeSelectionControllerTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/calls/CallRealtimeUnifiedTest.kt`
 
 **Interfaces:**
 - Consumes: Tasks 1–3 and `RealtimeAdapter.create(model): CallRealtimeProvider`.
@@ -357,7 +357,7 @@ Cover both protocols, multiple profiles, exact endpoint/model/speaker mapping, a
 
 - [ ] **Step 2: Run unified Realtime tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.RealtimeSelectionControllerTest' --tests 'com.wangzan101.mika.calls.CallRealtimeUnifiedTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.RealtimeSelectionControllerTest' --tests 'com.meixu6693.dshdeck.calls.CallRealtimeUnifiedTest'`  
 Expected: FAIL because both entry points still read `CallVoiceProfileStore` directly.
 
 - [ ] **Step 3: Implement the migrated Realtime path**
@@ -366,13 +366,13 @@ Before migration, keep current behavior. After migration, resolve the active ref
 
 - [ ] **Step 4: Run Realtime and voice-call regressions**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.calls.*' --tests 'com.wangzan101.mika.voicecall.*' --tests 'com.wangzan101.mika.voice.model.RealtimeSelectionControllerTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.calls.*' --tests 'com.meixu6693.dshdeck.voicecall.*' --tests 'com.meixu6693.dshdeck.voice.model.RealtimeSelectionControllerTest'`  
 Expected: PASS, including preservation and exact ownership of all audio verification records.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice/model app/src/main/java/com/wangzan101/mika/calls app/src/main/java/com/wangzan101/mika/calls/ui/CallSettingsScreen.kt app/src/main/java/com/wangzan101/mika/voicecall/ui/VoiceCallOverlay.kt app/src/test/java/com/wangzan101/mika/voice/model app/src/test/java/com/wangzan101/mika/calls
+git add app/src/main/java/com/meixu6693/dshdeck/voice/model app/src/main/java/com/meixu6693/dshdeck/calls app/src/main/java/com/meixu6693/dshdeck/calls/ui/CallSettingsScreen.kt app/src/main/java/com/meixu6693/dshdeck/voicecall/ui/VoiceCallOverlay.kt app/src/test/java/com/meixu6693/dshdeck/voice/model app/src/test/java/com/meixu6693/dshdeck/calls
 git commit -m "feat(voice): use catalog-backed realtime models"
 ```
 
@@ -381,21 +381,21 @@ git commit -m "feat(voice): use catalog-backed realtime models"
 ### Task 7: Unified management UI, account rules, probes and activation
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceAccountManager.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceModelProbe.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceAccountManager.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceModelProbe.kt`
 - Create: `docs/design/prototypes/2026-11-22-voice-catalog.html` (local approval prototype, not shipped)
-- Create: `app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogViewModel.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/MikaApp.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/ui/Navigation.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/ui/MainActivity.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ui/models/ModelsScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ui/models/ModelSetupViewModel.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/ui/VoiceCatalogViewModel.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/ui/VoiceCatalogScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/ui/Navigation.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/ui/MainActivity.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ui/models/ModelsScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ui/models/ModelSetupViewModel.kt`
 - Modify: `app/src/main/res/values/strings.xml` and every translated values file
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/VoiceAccountManagerTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/model/VoiceModelProbeTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/ui/VoiceCatalogViewModelTest.kt`
-- Test: `app/src/androidTest/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreenTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/VoiceAccountManagerTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/model/VoiceModelProbeTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/ui/VoiceCatalogViewModelTest.kt`
+- Test: `app/src/androidTest/java/com/meixu6693/dshdeck/voice/ui/VoiceCatalogScreenTest.kt`
 
 **Interfaces:**
 - Consumes: Tasks 1–6.
@@ -428,7 +428,7 @@ Also test cancellation, an STT probe sending PCM from a fake microphone rather t
 
 - [ ] **Step 3: Run new tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.VoiceAccountManagerTest' --tests 'com.wangzan101.mika.voice.model.VoiceModelProbeTest' --tests 'com.wangzan101.mika.voice.ui.VoiceCatalogViewModelTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.VoiceAccountManagerTest' --tests 'com.meixu6693.dshdeck.voice.model.VoiceModelProbeTest' --tests 'com.meixu6693.dshdeck.voice.ui.VoiceCatalogViewModelTest'`  
 Expected: FAIL because account management, probes and the management ViewModel do not exist.
 
 - [ ] **Step 4: Implement account management and probes**
@@ -441,22 +441,22 @@ Probe success carries the starting `configurationFingerprint`; the store accepts
 
 Add `Route.VoiceCatalog` and one settings entry, following the approved prototype. The page groups models by service, displays capability badges, supports existing/new voice accounts, explicit per-capability protocols, edit/delete, save-unverified and type-specific test actions. Model-list responses may supply display metadata, but manual model entry remains available and no model-name capability inference is allowed. Existing STT/TTS/Realtime pages remain the places for usage preferences.
 
-Initialize the catalog and run `migrateIfNeeded()` in `MikaApp.onCreate` before lazy consumers. If migration fails, retain legacy behavior and show the migration error when opening the catalog; if a migrated catalog is corrupt, show `ReadFailed` rather than resetting choices.
+Initialize the catalog and run `migrateIfNeeded()` in `DeckApp.onCreate` before lazy consumers. If migration fails, retain legacy behavior and show the migration error when opening the catalog; if a migrated catalog is corrupt, show `ReadFailed` rather than resetting choices.
 
 - [ ] **Step 6: Run management, UI-copy and full voice regressions**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.model.*' --tests 'com.wangzan101.mika.voice.ui.VoiceCatalogViewModelTest' --tests 'com.wangzan101.mika.settings.ui.models.ModelSetupViewModelTest' --tests 'com.wangzan101.mika.voice.*' --tests 'com.wangzan101.mika.voicecall.*' && python3 tools/i18n/translations.py check && ./gradlew :app:assembleDebugAndroidTest`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.model.*' --tests 'com.meixu6693.dshdeck.voice.ui.VoiceCatalogViewModelTest' --tests 'com.meixu6693.dshdeck.settings.ui.models.ModelSetupViewModelTest' --tests 'com.meixu6693.dshdeck.voice.*' --tests 'com.meixu6693.dshdeck.voicecall.*' && python3 tools/i18n/translations.py check && ./gradlew :app:assembleDebugAndroidTest`  
 Expected: PASS; voice-only save issues no chat request and late/cancelled probes cannot update new configuration.
 
 - [ ] **Step 7: Run the Compose test on an available Android device**
 
-Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.wangzan101.mika.voice.ui.VoiceCatalogScreenTest`  
+Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.meixu6693.dshdeck.voice.ui.VoiceCatalogScreenTest`  
 Expected: add/edit/delete and all capability badges work; if no device is connected, record NOT RUN rather than claiming device verification.
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add docs/design/prototypes/2026-11-22-voice-catalog.html app/src/main/java/com/wangzan101/mika/voice/model app/src/main/java/com/wangzan101/mika/ui app/src/main/java/com/wangzan101/mika/MikaApp.kt app/src/main/res app/src/test/java/com/wangzan101/mika/voice/model app/src/test/java/com/wangzan101/mika/ui app/src/androidTest/java/com/wangzan101/mika/voice/ui/VoiceCatalogScreenTest.kt
+git add docs/design/prototypes/2026-11-22-voice-catalog.html app/src/main/java/com/meixu6693/dshdeck/voice/model app/src/main/java/com/meixu6693/dshdeck/ui app/src/main/java/com/meixu6693/dshdeck/DeckApp.kt app/src/main/res app/src/test/java/com/meixu6693/dshdeck/voice/model app/src/test/java/com/meixu6693/dshdeck/ui app/src/androidTest/java/com/meixu6693/dshdeck/voice/ui/VoiceCatalogScreenTest.kt
 git commit -m "feat(voice): manage all speech models in one catalog"
 ```
 
@@ -465,15 +465,15 @@ git commit -m "feat(voice): manage all speech models in one catalog"
 ### Task 8: Add the built-in Android system TTS model
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voice/SystemTtsEngine.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/SystemTtsModel.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voice/model/adapters/AndroidSystemTtsAdapter.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceAdapterRegistry.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/model/VoiceCatalogStore.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/model/TtsSelectionController.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/SystemTtsEngine.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/SystemTtsModel.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voice/model/adapters/AndroidSystemTtsAdapter.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceAdapterRegistry.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/model/VoiceCatalogStore.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/model/TtsSelectionController.kt`
 - Modify: `app/src/main/res/values/strings.xml` and every translated values file
-- Test: `app/src/test/java/com/wangzan101/mika/voice/SystemTtsModelTest.kt`
-- Test: `app/src/androidTest/java/com/wangzan101/mika/voice/SystemTtsDeviceTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/SystemTtsModelTest.kt`
+- Test: `app/src/androidTest/java/com/meixu6693/dshdeck/voice/SystemTtsDeviceTest.kt`
 
 **Interfaces:**
 - Consumes: Tasks 1–7 and the existing `TtsModel` / `VoicePlayer`.
@@ -485,7 +485,7 @@ Use a fake engine to pin async initialization, `LANG_MISSING_DATA`, `LANG_NOT_SU
 
 - [ ] **Step 2: Run system TTS tests and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.SystemTtsModelTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.SystemTtsModelTest'`  
 Expected: FAIL because the system engine/model does not exist.
 
 - [ ] **Step 3: Implement system TTS**
@@ -496,18 +496,18 @@ Register stable built-in IDs `android-system` / `system-tts`. New empty installa
 
 - [ ] **Step 4: Run system TTS, catalog and i18n tests**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.SystemTtsModelTest' --tests 'com.wangzan101.mika.voice.model.*' --tests 'com.wangzan101.mika.media.ReadAloudUnifiedTest' && python3 tools/i18n/translations.py check`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.SystemTtsModelTest' --tests 'com.meixu6693.dshdeck.voice.model.*' --tests 'com.meixu6693.dshdeck.media.ReadAloudUnifiedTest' && python3 tools/i18n/translations.py check`  
 Expected: PASS; every fake-engine exit releases resources.
 
 - [ ] **Step 5: Run the real-device system TTS smoke test**
 
-Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.wangzan101.mika.voice.SystemTtsDeviceTest`  
+Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.meixu6693.dshdeck.voice.SystemTtsDeviceTest`  
 Expected: where the device exposes an engine, synthesis produces non-empty WAV and an unsupported language returns the explicit capability result. Record engine/language skips and NOT RUN separately.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice app/src/main/java/com/wangzan101/mika/voice/model app/src/main/res app/src/test/java/com/wangzan101/mika/voice/SystemTtsModelTest.kt app/src/androidTest/java/com/wangzan101/mika/voice/SystemTtsDeviceTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/voice app/src/main/java/com/meixu6693/dshdeck/voice/model app/src/main/res app/src/test/java/com/meixu6693/dshdeck/voice/SystemTtsModelTest.kt app/src/androidTest/java/com/meixu6693/dshdeck/voice/SystemTtsDeviceTest.kt
 git commit -m "feat(voice): add Android system speech synthesis"
 ```
 
@@ -516,18 +516,18 @@ git commit -m "feat(voice): add Android system speech synthesis"
 ### Task 9: Remove legacy runtime rules and verify the whole branch
 
 **Files:**
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/Transcriber.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ModelOptions.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ProviderStore.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ui/models/ModelSetupViewModel.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ui/models/ModelsScreen.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/settings/ui/models/ModelSetupScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/Transcriber.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ModelOptions.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ProviderStore.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ui/models/ModelSetupViewModel.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ui/models/ModelsScreen.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/settings/ui/models/ModelSetupScreen.kt`
 - Modify: `docs/dev/architecture.md`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/TranscriberTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/settings/ProviderStoreTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/settings/ProviderStoreGroupTest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/settings/ui/models/ModelSetupViewModelTest.kt`
-- Test: `app/src/androidTest/java/com/wangzan101/mika/settings/ui/models/ModelSetupScreenTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/TranscriberTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/settings/ProviderStoreTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/settings/ProviderStoreGroupTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/settings/ui/models/ModelSetupViewModelTest.kt`
+- Test: `app/src/androidTest/java/com/meixu6693/dshdeck/settings/ui/models/ModelSetupScreenTest.kt`
 
 **Interfaces:**
 - Consumes: all previous tasks and their green migrated paths.
@@ -539,7 +539,7 @@ Add tests proving there is no `Transcriber.detect` entry point, no model-name sp
 
 - [ ] **Step 2: Run cleanup guards and verify they fail**
 
-Run: `./gradlew :app:testDebugUnitTest --tests 'com.wangzan101.mika.voice.TranscriberTest' --tests 'com.wangzan101.mika.settings.ProviderStoreTest' --tests 'com.wangzan101.mika.settings.ProviderStoreGroupTest' --tests 'com.wangzan101.mika.settings.ui.models.ModelSetupViewModelTest'`  
+Run: `./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.TranscriberTest' --tests 'com.meixu6693.dshdeck.settings.ProviderStoreTest' --tests 'com.meixu6693.dshdeck.settings.ProviderStoreGroupTest' --tests 'com.meixu6693.dshdeck.settings.ui.models.ModelSetupViewModelTest'`  
 Expected: FAIL while legacy runtime calls remain.
 
 - [ ] **Step 3: Remove obsolete runtime rules and update architecture documentation**
@@ -553,12 +553,12 @@ Expected: all tasks `BUILD SUCCESSFUL`; translation check exits 0. Any failure i
 
 - [ ] **Step 5: Run the targeted Android regression set**
 
-Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.wangzan101.mika.voice.ui.VoiceCatalogScreenTest,com.wangzan101.mika.voice.SystemTtsDeviceTest,com.wangzan101.mika.voice.ui.VoiceHoldTest,com.wangzan101.mika.voicecall.ui.VoiceCallPageTest,com.wangzan101.mika.settings.ui.models.ModelSetupScreenTest`  
+Run: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.meixu6693.dshdeck.voice.ui.VoiceCatalogScreenTest,com.meixu6693.dshdeck.voice.SystemTtsDeviceTest,com.meixu6693.dshdeck.voice.ui.VoiceHoldTest,com.meixu6693.dshdeck.voicecall.ui.VoiceCallPageTest,com.meixu6693.dshdeck.settings.ui.models.ModelSetupScreenTest`  
 Expected: PASS on a real Android device. Record NOT RUN if no device is available; do not use emulator-only behavior to change implementation.
 
 - [ ] **Step 6: Perform the migration and protocol smoke matrix on the real test phone**
 
-Run: `./gradlew :app:assemblePerf && adb -s 64cd3508 install -r app/build/outputs/apk/perf/app-perf.apk && adb -s 64cd3508 shell cmd package compile -m speed -f com.wangzan101.mika`  
+Run: `./gradlew :app:assemblePerf && adb -s 64cd3508 install -r app/build/outputs/apk/perf/app-perf.apk && adb -s 64cd3508 shell cmd package compile -m speed -f com.meixu6693.dshdeck`  
 Expected: the performance APK installs and forced compilation succeeds on the real phone. Use a test account or local fake services, never real user credentials. Verify one legacy configuration of each capability, a fresh TTS-only account, explicit batch STT, streaming STT, streaming TTS, both existing Realtime protocols where credentials permit, and system STT/TTS. Check Logcat/diagnostics for plaintext keys and record the exact untested services instead of claiming full provider coverage.
 
 - [ ] **Step 7: Review the complete branch diff**
@@ -569,6 +569,6 @@ Expected: no whitespace errors; no changes outside this feature; no legacy data 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/voice app/src/main/java/com/wangzan101/mika/settings app/src/main/java/com/wangzan101/mika/ui app/src/test app/src/androidTest docs/dev/architecture.md docs/design/specs/2026-11-22-voice-model-integration-design.md docs/design/plans/2026-11-22-voice-model-integration.md
+git add app/src/main/java/com/meixu6693/dshdeck/voice app/src/main/java/com/meixu6693/dshdeck/settings app/src/main/java/com/meixu6693/dshdeck/ui app/src/test app/src/androidTest docs/dev/architecture.md docs/design/specs/2026-11-22-voice-model-integration-design.md docs/design/plans/2026-11-22-voice-model-integration.md
 git commit -m "refactor(voice): retire legacy speech model rules"
 ```

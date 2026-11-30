@@ -17,14 +17,14 @@
 - 不引入图片加载库；图标槽保持 `ImageVector`。
 - 不新增用户可见文案（无 12 语言翻译负担）；不碰连接逻辑、秘密、`McpPreset` 模型字段。
 - 官方品牌色原样用；logo 放固定浅色 tile（两种模式都浅色），深色品牌在深色模式下仍可读。
-- 兜底：`logo(id)` 为 null（无 slug 的 stdio 包、自定义服务器）时退回现有分类图标 / `MikaIcons.Link`。
+- 兜底：`logo(id)` 为 null（无 slug 的 stdio 包、自定义服务器）时退回现有分类图标 / `DeckIcons.Link`。
 
 ## Review Focus
 
 1. **近乎白色的品牌色在浅色 tile 上洗白** → 生成器把亮度过高的 hex 压到一个下限，保证对比度（测试 pin）。
 2. **presetId 无匹配 slug** → `logo(id)` 返回 null，页面退回分类图标，不崩（测试 pin `logo(unknown) == null`）。
 3. **mcp-logos.json 损坏 / 缺字段 / 非法 hex** → 宽松解析跳过坏条目、返回可用子集，不崩（测试 pin）。
-4. **自定义服务器（presetId = null）或已存服务器 presetId 无 logo** → 列表/管理页退回 `MikaIcons.Link`（测试 pin 选择逻辑）。
+4. **自定义服务器（presetId = null）或已存服务器 presetId 无 logo** → 列表/管理页退回 `DeckIcons.Link`（测试 pin 选择逻辑）。
 5. **深色模式可读性** → tile 恒为浅色、图标自着色（设计决定，无需运行时分支）。
 
 ---
@@ -78,8 +78,8 @@ git commit -m "feat(mcp): 生成服务品牌 logo 资产(mcp-logos.json)"
 ### Task 2: `McpLogos` 模型 + 解析 + ImageVector 构建
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpLogos.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/mcp/ui/McpLogosTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpLogos.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/mcp/ui/McpLogosTest.kt`
 
 **Interfaces:**
 - Consumes: 资产 `mcp/mcp-logos.json`（Task 1 形状）。
@@ -97,7 +97,7 @@ git commit -m "feat(mcp): 生成服务品牌 logo 资产(mcp-logos.json)"
 
 - [ ] **Step 2: 运行确认失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests com.wangzan101.mika.mcp.ui.McpLogosTest`
+Run: `./gradlew :app:testDebugUnitTest --tests com.meixu6693.dshdeck.mcp.ui.McpLogosTest`
 Expected: FAIL（`McpLogos` / `McpLogoData` 未定义）。
 
 - [ ] **Step 3: 实现 `McpLogos.kt`**
@@ -106,13 +106,13 @@ Expected: FAIL（`McpLogos` / `McpLogoData` 未定义）。
 
 - [ ] **Step 4: 运行确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests com.wangzan101.mika.mcp.ui.McpLogosTest`
+Run: `./gradlew :app:testDebugUnitTest --tests com.meixu6693.dshdeck.mcp.ui.McpLogosTest`
 Expected: PASS。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/mcp/ui/McpLogos.kt app/src/test/java/com/wangzan101/mika/mcp/ui/McpLogosTest.kt
+git add app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpLogos.kt app/src/test/java/com/meixu6693/dshdeck/mcp/ui/McpLogosTest.kt
 git commit -m "feat(mcp): McpLogos 解析并懒加载品牌 logo 为 ImageVector"
 ```
 
@@ -121,7 +121,7 @@ git commit -m "feat(mcp): McpLogos 解析并懒加载品牌 logo 为 ImageVector
 ### Task 3: `IconTile` / `ListRow` 品牌自着色支持
 
 **Files:**
-- Modify: `app/src/main/java/com/wangzan101/mika/ui/components/Rows.kt`（`IconTile`、`ListRow`）
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/ui/components/Rows.kt`（`IconTile`、`ListRow`）
 
 **Interfaces:**
 - Produces:
@@ -140,7 +140,7 @@ Expected: BUILD SUCCESSFUL（本任务无独立 JVM 测试，行为在 Task 4/5 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/ui/components/Rows.kt
+git add app/src/main/java/com/meixu6693/dshdeck/ui/components/Rows.kt
 git commit -m "feat(ui): IconTile/ListRow 支持品牌自着色浅色 tile"
 ```
 
@@ -149,16 +149,16 @@ git commit -m "feat(ui): IconTile/ListRow 支持品牌自着色浅色 tile"
 ### Task 4: 三个页面接入 logo
 
 **Files:**
-- Modify: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpCatalogScreen.kt`（第 170 行附近的 preset 行）
-- Modify: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpServersScreen.kt`（第 111 行 server 行）
-- Modify: `app/src/main/java/com/wangzan101/mika/mcp/ui/McpServerManageScreen.kt`（第 94 行状态行）
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpCatalogScreen.kt`（第 170 行附近的 preset 行）
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpServersScreen.kt`（第 111 行 server 行）
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpServerManageScreen.kt`（第 94 行状态行）
 
 **Interfaces:**
 - Consumes: `McpLogos.load(context)`、`McpLogos.logo(id)`、`ListRow(..., brand = ...)`。
 - 规则（三处一致）：`val logo = presetIdOrNull?.let { logos.logo(it) }`；`ListRow(icon = logo ?: fallbackIcon, brand = logo != null, ...)`。
   - 目录：`fallbackIcon = McpCategory.icon(McpCategory.of(p))`，key 为 `p.id`。
-  - 列表：`presetIdOrNull = server.presetId`，`fallbackIcon = MikaIcons.Link`。
-  - 管理页：`presetIdOrNull = config.presetId`，`fallbackIcon = MikaIcons.Link`。
+  - 列表：`presetIdOrNull = server.presetId`，`fallbackIcon = DeckIcons.Link`。
+  - 管理页：`presetIdOrNull = config.presetId`，`fallbackIcon = DeckIcons.Link`。
 - 每屏 `val logos = remember(context) { McpLogos.load(context) }`（`context = LocalContext.current`）。
 
 - [ ] **Step 1: 接入目录页**（`McpCatalogScreen`）。
@@ -169,13 +169,13 @@ git commit -m "feat(ui): IconTile/ListRow 支持品牌自着色浅色 tile"
 
 - [ ] **Step 4: 编译 + 既有测试**
 
-Run: `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests com.wangzan101.mika.settings.McpCatalogAssetsTest`
+Run: `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests com.meixu6693.dshdeck.settings.McpCatalogAssetsTest`
 Expected: BUILD SUCCESSFUL（既有 catalog 测试不回归）。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/com/wangzan101/mika/mcp/ui/McpCatalogScreen.kt app/src/main/java/com/wangzan101/mika/mcp/ui/McpServersScreen.kt app/src/main/java/com/wangzan101/mika/mcp/ui/McpServerManageScreen.kt
+git add app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpCatalogScreen.kt app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpServersScreen.kt app/src/main/java/com/meixu6693/dshdeck/mcp/ui/McpServerManageScreen.kt
 git commit -m "feat(mcp): 目录/列表/管理页显示服务品牌 logo"
 ```
 

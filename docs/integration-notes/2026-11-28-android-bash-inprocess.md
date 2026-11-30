@@ -7,29 +7,29 @@ runs below are pasted in; nothing here is a release approval by itself.
 ## Failure being removed
 
 The real DSH session runs inside PRoot on the phone. The confined Bash
-executor (`mika-android-bash.mjs`, a `SandboxBashExecutor`) delegated to
+executor (`deck-android-bash.mjs`, a `SandboxBashExecutor`) delegated to
 `executeArgv`, which calls `ctx.subprocess.spawn` with the connector argv
-`[process.execPath, mika-android-subprocess.mjs, request]`. At the first Bash
+`[process.execPath, deck-android-subprocess.mjs, request]`. At the first Bash
 call PRoot terminated the DSH tracee (`libproot.so` → `node`), the Android
 side never received a request, and stderr was empty. `PROOT_NO_SECCOMP=1` did
-not change it. The abwrap/mikarun isolation probes themselves passed.
+not change it. The abwrap/deckrun isolation probes themselves passed.
 
 ## Replacement
 
-`MikaAndroidBashExecutor.execute(spec)` no longer spawns anything:
+`DeckAndroidBashExecutor.execute(spec)` no longer spawns anything:
 
 1. Refuse `danger-full-access` and any non-confined policy (unchanged).
 2. Arm the same `deadline(spec.signal, spec.timeoutMs, "BASH_TIMEOUT")`
    classification the local executor uses.
 3. Call `this.confine(spec.command, policy, signal)`. The
-   `mika-android-sandbox` provider validates `bash -c` and returns the JSON
-   request plus the socket path in a `mika` field (the spawn-shaped `argv` is
+   `deck-android-sandbox` provider validates `bash -c` and returns the JSON
+   request plus the socket path in a `deck` field (the spawn-shaped `argv` is
    still populated for the seam contract).
 4. `buildRequest` adds the executor's cwd and only the trusted `DSH_*` facts
    (`spec.dshEnv` + `spec.env`, `^DSH_[A-Z0-9_]{1,80}$`, ≤4096 bytes, ≤32
    entries). Credentials and ambient variables never pass. The 512 KiB
    request bound is enforced before connecting.
-5. `MikaSandboxChannel` connects to `/opt/mika-config/sandbox.sock` in the DSH
+5. `DeckSandboxChannel` connects to `/opt/deck-config/sandbox.sock` in the DSH
    process and speaks the existing protocol: one JSON header line, then `I`/`C`
    inward and `R`/`O`/`D`/`X`/`F` outward.
 6. The returned handle implements the `ShellProcess` shape the bash tool and
@@ -43,11 +43,11 @@ not change it. The abwrap/mikarun isolation probes themselves passed.
 EOF and runs the same `stop(process)` path (SIGTERM, then the 14 s
 last-resort budget), so the command tree is still reaped outside PRoot. An `F`
 frame, socket error, or early close becomes `SandboxUnavailableError` after the
-`abwrap: ` / `mikarun: ` runner-failure rule, never a silent local run.
+`abwrap: ` / `deckrun: ` runner-failure rule, never a silent local run.
 
 ## Semantics preserved
 
-- abwrap + libre mikarun still execute outside PRoot; the DSH host only
+- abwrap + libre deckrun still execute outside PRoot; the DSH host only
   forwards bytes.
 - read-only / workspace-write come from the resolved DSH policy and are
   re-validated by Android against the persisted session cwd.
@@ -60,16 +60,16 @@ frame, socket error, or early close becomes `SandboxUnavailableError` after the
 
 ## Files
 
-- `app/src/main/assets/harness/mika-android-bash.mjs` (rewritten executor)
-- `app/src/main/assets/harness/mika-android-subprocess.mjs` (channel + CLI)
-- `app/src/main/assets/harness/mika-android-sandbox.mjs` (`mika` transport)
-- `app/src/main/java/com/wangzan101/mika/harness/HarnessBashSandbox.kt` (doc only)
-- `app/src/androidTest/java/com/wangzan101/mika/harness/HarnessBashDeviceTest.kt` (env comment only)
+- `app/src/main/assets/harness/deck-android-bash.mjs` (rewritten executor)
+- `app/src/main/assets/harness/deck-android-subprocess.mjs` (channel + CLI)
+- `app/src/main/assets/harness/deck-android-sandbox.mjs` (`deck` transport)
+- `app/src/main/java/com/meixu6693/dshdeck/harness/HarnessBashSandbox.kt` (doc only)
+- `app/src/androidTest/java/com/meixu6693/dshdeck/harness/HarnessBashDeviceTest.kt` (env comment only)
 
 ## Host-side protocol tests (no device)
 
-`/tmp/mika-proot/channel-test.mjs`: 15/15 passed (byte-split frames and oversized-frame rejection included).
-`/tmp/mika-proot/executor-test.mjs`: 29/29 passed.
+`/tmp/deck-proot/channel-test.mjs`: 15/15 passed (byte-split frames and oversized-frame rejection included).
+`/tmp/deck-proot/executor-test.mjs`: 29/29 passed.
 
 Covered: header round trip, cwd/`DSH_*` filtering, env credential rejection,
 stdout/stderr ordering across split frames, stdin before/after ready, `F`
@@ -87,7 +87,7 @@ Measured:
 
 | Build directory | Extra flags | SHA-256 |
 |---|---|---|
-| canonical `~/.cache/mika/abwrap-aligned-20261128` | none | `74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18` |
+| canonical `~/.cache/deck/abwrap-aligned-20261128` | none | `74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18` |
 | fresh `/tmp` | none | `c93cc26a999697a2a7d07f7738a6dcb7f74ab368d6cd215c0927e8e8e8199850` |
 | fresh `/tmp` | source `-ffile-prefix-map` only | `71f5bd04f9c6d031651050a4a6ec4f632b1804938726229dbbb57fdd3e719500` |
 | fresh `/tmp` | source map + `-fdebug-prefix-map` for the build dir | `74bb0232…` |
@@ -102,7 +102,7 @@ directories and requires both to equal `74bb…`.
 ## Device-test design
 
 - `HarnessBashDeviceTest` (6 deterministic cases) runs a scripted model
-  against the real SDK host, real bash tool, real abwrap/mikarun. The timeout
+  against the real SDK host, real bash tool, real abwrap/deckrun. The timeout
   case now writes `timeout-started.txt` before `sleep 12` with a 4000 ms
   deadline, so a first-call capability probe cannot make the cleanup assertion
   pass vacuously.
@@ -116,11 +116,11 @@ directories and requires both to equal `74bb…`.
 - `HarnessHostDeviceTest` cold schedule resumes the project session and must
   exercise the same bash tool (`-e requireDshShell true`).
 
-Device evidence is collected by the host script `/tmp/mika-bash-verify/run.sh`:
+Device evidence is collected by the host script `/tmp/deck-bash-verify/run.sh`:
 it verifies the installed, candidate app and test APK signer with `apksigner`,
 installs with `install -r`, reads back the installed digest, records the
 preserved provider/channel/runtime selection, runs the suites under
-`/tmp/mika-device.lock`, and captures logcat key lines plus leftover runner
+`/tmp/deck-device.lock`, and captures logcat key lines plus leftover runner
 processes.
 
 ## Device runs

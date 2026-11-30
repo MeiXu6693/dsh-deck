@@ -1,7 +1,7 @@
 from pathlib import Path
 import json,runpy,sys,time
 v=runpy.run_path(str(Path(__file__).with_name("vetro-phone-probe.py")))
-s=runpy.run_path(str(Path(__file__).with_name("mika-stage-settings.py")))
+s=runpy.run_path(str(Path(__file__).with_name("deck-stage-settings.py")))
 
 def guest(cmd,timeout=12):
     return v['evaluate']('window.vetroAndroid.shell('+json.dumps(cmd)+')',timeout)

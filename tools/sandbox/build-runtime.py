@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (c) 2026 Mika authors
+# Copyright (c) 2026 Deck authors
 """Assemble the runtime that ships inside the APK: the Alpine minirootfs plus pinned packages, as one .tar.xz.
 
 Nothing runs apk: packages are unpacked the way apk lays them out, and /lib/apk/db/installed is written
@@ -36,11 +36,14 @@ import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 HERE = os.path.join(ROOT, "tools", "sandbox", "runtime")
-LOCK = os.path.join(HERE, "sources.lock")
+LOCK = os.environ.get("DECK_RUNTIME_LOCK", os.path.join(HERE, "sources.lock"))
 MANIFEST = os.path.join(ROOT, "app", "src", "main", "assets", "runtime", "packages.json")
 ASSET = os.path.join(ROOT, "app", "src", "main", "assets", "runtime", "rootfs.tar.xz")
-KOTLIN = os.path.join(ROOT, "app", "src", "main", "java", "com", "wangzan101", "mika", "cap", "sandbox", "BundledRuntime.kt")
-CLIENT = os.path.join(ROOT, "app", "src", "main", "assets", "sandbox", "mika")
+KOTLIN = os.path.join(ROOT, "app", "src", "main", "java", "com", "MeiXu6693", "deck", "cap", "sandbox", "BundledRuntime.kt")
+# x86_64 模拟器运行时的元数据:由 tools/sandbox/install-x86-runtime.py 从 build/x86-runtime 生成。
+# BundledRuntime.kt 同时写两套常量;arm64 重建时从这里读 x86 那套,不会把 x86 支持写丢。
+X86_META = os.path.join(HERE, "rootfs-x86_64.json")
+CLIENT = os.path.join(ROOT, "app", "src", "main", "assets", "sandbox", "deck")
 CACHE = os.path.join(ROOT, "build", "sandbox-runtime", "dl")
 CDN = os.environ.get("ALPINE_CDN", "https://dl-cdn.alpinelinux.org/alpine")
 MIRROR_CN = os.environ.get("ALPINE_MIRROR_CN", "")
@@ -58,12 +61,24 @@ def _opener(url):
     else:
         opener = urllib.request.build_opener()
     return opener.open(req, timeout=120)
-ARCH = "aarch64"
+# 目标架构:默认 aarch64(手机);DECK_RUNTIME_ARCH=x86_64 给 x86_64 模拟器用。
+ARCH = os.environ.get("DECK_RUNTIME_ARCH", "aarch64")
+if ARCH != "aarch64":
+    # 每个架构一个下载缓存:同名 .apk 在两边内容不同,共用一个目录会反复重下。
+    CACHE = os.environ.get("DECK_RUNTIME_CACHE",
+                           os.path.join(ROOT, "build", "sandbox-runtime", f"dl-{ARCH}"))
 # What `apk add` would be asked for. Keep in sync with core SANDBOX_PACKAGES (a JVM test checks it).
 # Base set: Python/Node + npm + Pillow + pypdf + tzdata + the pip toolchain.
 # Doc set: poppler-utils (PDF->text/image), a CJK font + fontconfig (CJK output).
 # Everyday CLI: curl/unzip/zip/git/jq for fetch/unpack/repo work in scripts.
-WANT = ["python3", "nodejs", "npm", "py3-pillow", "py3-pypdf", "tzdata", "py3-pip", "py3-setuptools", "py3-wheel", "py3-packaging", "poppler-utils", "font-wqy-zenhei", "fontconfig", "curl", "unzip", "zip", "git", "jq"]
+# GNU userland where busybox differs (audited 2026-11-29 against busybox 1.37 applets):
+#   coreutils  ls --time-style / du --max-depth / env -S / join
+#   findutils  find -printf, -newermt, -delete
+#   grep       grep -P, --include
+#   xz         tar -J and .tar.xz archives (busybox tar shells out to xz)
+#   file       binary type detection; xdg-utils depends on it
+#   xdg-utils  xdg-open/xdg-mime (claim-only so far: no call site in the repo yet)
+WANT = ["python3", "nodejs", "npm", "py3-pillow", "py3-pypdf", "tzdata", "py3-pip", "py3-setuptools", "py3-wheel", "py3-packaging", "poppler-utils", "font-wqy-zenhei", "fontconfig", "curl", "unzip", "zip", "git", "jq", "xdg-utils", "coreutils", "findutils", "grep", "xz", "file"]
 # Install scripts and triggers that a real `apk add` would run on the phone, pinned by SHA-256 of the script, and why
 # the runtime is already right without running them. Any other install script or trigger stops the build.
 SCRIPTS_NOT_RUN = {
@@ -461,7 +476,7 @@ def installed_entry(index_lines, members):
     return "\n".join(out) + "\n\n"
 
 
-PIP_LOCK = os.path.join(HERE, "pip-requires.lock")
+PIP_LOCK = os.environ.get("DECK_RUNTIME_PIP_LOCK", os.path.join(HERE, "pip-requires.lock"))
 
 def index_header(p, info, payload_size):
     """The installed-db header for a package, rebuilt from its signed .PKGINFO (same fields apk writes)."""
@@ -576,7 +591,7 @@ trusted-host = pypi.tuna.tsinghua.edu.cn
     # use it without the user having to configure it.  CN mirrors stay direct via NO_PROXY.
     if PROXY:
         proxy_script = f"""#!/bin/sh
-# Mika sandbox network config (auto-generated).
+# Deck sandbox network config (auto-generated).
 # Domestic CN package mirrors go direct; only non-CN hosts use the proxy.
 export HTTP_PROXY="{PROXY}"
 export HTTPS_PROXY="{PROXY}"
@@ -584,7 +599,7 @@ export NO_PROXY="mirrors.aliyun.com,registry.npmmirror.com,registry.npm.taobao.o
 export no_proxy="$NO_PROXY"
 """
         gen("etc/profile.d/99-proxy.sh", proxy_script.encode(), 0o755)
-    gen("usr/local/bin/mika", open(CLIENT, "rb").read(), 0o755)
+    gen("usr/local/bin/deck", open(CLIENT, "rb").read(), 0o755)
 
     buf = io.BytesIO()
     total = 0
@@ -624,7 +639,7 @@ def read_pip_lock():
     if not os.path.isfile(path):
         die("runtime/pip-requires.lock is missing; it lists the wheels baked into site-packages")
     data = json.load(open(path, encoding="utf-8"))
-    if data.get("spec") != "mika.pip-requires/v1":
+    if data.get("spec") != "deck.pip-requires/v1":
         die(f"{path}: unknown spec {data.get('spec')}")
     # `license` is required, not decorative: runtime-sources.py reads it to decide which wheels the GPL
     # source pack has to ship the source of, and a wheel with no license would be silently skipped there.
@@ -694,21 +709,96 @@ def bake_pip_wheels(tree, epoch):
     return [(f"{w['pkg']}=={w['version']}") for w in wheels]
 
 
-def kotlin(r):
-    asset_path = os.path.relpath(ASSET, os.path.join(ROOT, "app", "src", "main", "assets")).replace(os.sep, "/")
-    return f"""package com.wangzan101.mika.cap.sandbox
+def arm_variant(r):
+    """The arm64 variant generated from a real build-runtime.py run."""
+    return {
+        "asset": "runtime/rootfs.tar.xz",
+        "version": version_id(r),
+        "sha256": r["sha256"],
+        "bytes": r["bytes"],
+        "file_bytes": r["fileBytes"],
+        "entries": r["entries"],
+    }
+
+
+def read_x86_variant():
+    """The x86_64 constants from build/x86-runtime, recorded by install-x86-runtime.py.
+
+    A missing file is fatal: silently generating an arm64-only BundledRuntime.kt would
+    drop the x86_64 asset from a checkout that already supports it.
+    """
+    if not os.path.isfile(X86_META):
+        die("runtime/rootfs-x86_64.json is missing; run tools/sandbox/install-x86-runtime.py "
+            "to copy build/x86-runtime into app/src/x86Runtime")
+    with open(X86_META, encoding="utf-8") as f:
+        x = json.load(f)
+    if x.get("arch") != "x86_64":
+        die(f"runtime/rootfs-x86_64.json: expected arch x86_64, got {x.get('arch')}")
+    for field in ("version", "sha256", "bytes", "fileBytes", "entries"):
+        if not x.get(field):
+            die(f"runtime/rootfs-x86_64.json: missing {field}")
+    return {
+        "asset": "runtime/rootfs-x86_64.tar.xz",
+        "version": x["version"],
+        "sha256": x["sha256"],
+        "bytes": x["bytes"],
+        "file_bytes": x["fileBytes"],
+        "entries": x["entries"],
+    }
+
+
+def kotlin(arm, x86):
+    """BundledRuntime.kt: one const set per ABI. arm64 keeps the original top-level names."""
+    return f"""package com.meixu6693.dshdeck.cap.sandbox
 
 // Generated by tools/sandbox/build-runtime.py; do not edit.
 
-/** 随安装包自带的运行环境(assets/{asset_path})。 */
+/**
+ * 随安装包自带的运行环境:每个 ABI 一套 assets 里的 rootfs,版本与 SHA-256 由
+ * tools/sandbox/build-runtime.py 和 tools/sandbox/install-x86-runtime.py 生成。
+ */
 object BundledRuntime {{
-    const val ASSET = "runtime/rootfs.tar.xz"
-    const val VERSION = "{version_id(r)}"
-    const val SHA256 = "{r['sha256']}"
-    const val BYTES = {r['bytes']}L
+    /** 一套 ABI 对应的资产与解包上限。 */
+    class Variant(
+        val abi: String,
+        val asset: String,
+        val version: String,
+        val sha256: String,
+        val bytes: Long,
+        val fileBytes: Long,
+        val entries: Int,
+    )
+
+    // arm64:手机。旧的顶格常量保留原名,现有调用与单元测试按这套读。
+    const val ASSET = "{arm['asset']}"
+    const val VERSION = "{arm['version']}"
+    const val SHA256 = "{arm['sha256']}"
+    const val BYTES = {arm['bytes']}L
     /** 解出的普通文件总字节数与条目数:解包时的上限按它们定,多一点余量。 */
-    const val FILE_BYTES = {r['fileBytes']}L
-    const val ENTRIES = {r['entries']}
+    const val FILE_BYTES = {arm['file_bytes']}L
+    const val ENTRIES = {arm['entries']}
+
+    // x86_64:模拟器调试包。默认 release 不带这套资产,见 app/build.gradle.kts。
+    const val X86_64_ASSET = "{x86['asset']}"
+    const val X86_64_VERSION = "{x86['version']}"
+    const val X86_64_SHA256 = "{x86['sha256']}"
+    const val X86_64_BYTES = {x86['bytes']}L
+    const val X86_64_FILE_BYTES = {x86['file_bytes']}L
+    const val X86_64_ENTRIES = {x86['entries']}
+
+    val arm64 = Variant("arm64-v8a", ASSET, VERSION, SHA256, BYTES, FILE_BYTES, ENTRIES)
+    val x86_64 = Variant("x86_64", X86_64_ASSET, X86_64_VERSION, X86_64_SHA256, X86_64_BYTES, X86_64_FILE_BYTES, X86_64_ENTRIES)
+
+    /** 按设备 ABI 的偏好顺序选一套;设备两套都不支持时为 null。 */
+    fun forAbis(abis: List<String>): Variant? {{
+        for (abi in abis) {{
+            when (abi) {{
+                arm64.abi -> return arm64
+                x86_64.abi -> return x86_64
+            }}
+        }}
+        return null
+    }}
 }}
 """
 
@@ -724,7 +814,17 @@ def main():
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--resolve", action="store_true")
     g.add_argument("--check", action="store_true")
+    ap.add_argument("--out-dir", help="只把 rootfs.tar.xz 和 runtime.json 写到这里,不碰仓库里的产物(给 x86_64 用)")
     a = ap.parse_args()
+    if getattr(a, "out_dir", None):
+        out = os.path.abspath(a.out_dir)
+        os.makedirs(out, exist_ok=True)
+        r = build(os.path.join(out, "rootfs.tar.xz"))
+        info = {"version": version_id(r), "arch": ARCH, "alpine": r["alpine"], "sha256": r["sha256"],
+                "bytes": r["bytes"], "fileBytes": r["fileBytes"], "entries": r["entries"]}
+        open(os.path.join(out, "runtime.json"), "w", encoding="utf-8").write(json.dumps(info, indent=2) + "\n")
+        print(json.dumps(info))
+        return
     if a.resolve:
         resolve()
         return
@@ -737,7 +837,7 @@ def main():
             if not os.path.isfile(path):
                 die(f"{os.path.relpath(path, ROOT)} is missing; --check compares it with a rebuild")
         committed = open(KOTLIN, encoding="utf-8").read()
-        if kotlin(r) != committed:
+        if kotlin(arm_variant(r), read_x86_variant()) != committed:
             die(f"rebuilt runtime {r['sha256']} differs from BundledRuntime.kt")
         if sha256(open(ASSET, "rb").read()) != r["sha256"]:
             die("assets/runtime/rootfs.tar.xz differs from the rebuild")
@@ -746,7 +846,7 @@ def main():
         print(f"ok {version_id(r)} ({r['bytes']} bytes)")
         return
     r = build(ASSET)
-    open(KOTLIN, "w", encoding="utf-8").write(kotlin(r))
+    open(KOTLIN, "w", encoding="utf-8").write(kotlin(arm_variant(r), read_x86_variant()))
     open(MANIFEST, "w", encoding="utf-8").write(manifest(r))
     print(f"built {version_id(r)}: {r['bytes']} bytes compressed, {r['fileBytes']} bytes of files, {r['entries']} entries")
 

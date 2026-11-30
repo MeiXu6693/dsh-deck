@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (c) 2026 Mika authors
+# Copyright (c) 2026 Deck authors
 """Collect the corresponding source for every copyleft package in the bundled runtime (for the GPL source pack).
 
 Usage:
@@ -81,7 +81,7 @@ def collect_wheels(out, only, index):
     was therefore never collected and nothing said so.
     """
     lock = json.load(open(PIP_LOCK, encoding="utf-8"))
-    if lock.get("spec") != "mika.pip-requires/v1":
+    if lock.get("spec") != "deck.pip-requires/v1":
         sys.exit(f"runtime-sources: {PIP_LOCK}: unknown spec {lock.get('spec')}")
     for w in lock.get("wheels", []):
         if not COPYLEFT.search(w.get("license", "")):

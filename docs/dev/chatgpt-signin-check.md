@@ -1,6 +1,6 @@
 # 桌面检查「用 ChatGPT 登录」
 
-上手机之前,先在电脑(macOS)上把 OpenAI 那一侧走通。这个检查用的是 App 同一套代码:登录在 `core/src/main/kotlin/com/wangzan101/mika/core/model/chatgpt/`,模型列表是 `ModelCatalog`,调用是 `ResponsesModel`;入口在 `core/src/chatgptCheck/`,不进 App。
+上手机之前,先在电脑(macOS)上把 OpenAI 那一侧走通。这个检查用的是 App 同一套代码:登录在 `core/src/main/kotlin/com/meixu6693/dshdeck/core/model/chatgpt/`,模型列表是 `ModelCatalog`,调用是 `ResponsesModel`;入口在 `core/src/chatgptCheck/`,不进 App。
 
 ## 命令
 
@@ -18,7 +18,7 @@
 
 ## 会发生什么
 
-1. 在 `~/.mika-dev/chatgpt-check/` 建目录(权限 0700),本机标识和注册到的 client_id 记在里面的 host.json;再跑沿用同一份注册,和 App 一样。第一次跑会注册新的 client。
+1. 在 `~/.deck-dev/chatgpt-check/` 建目录(权限 0700),本机标识和注册到的 client_id 记在里面的 host.json;再跑沿用同一份注册,和 App 一样。第一次跑会注册新的 client。
 2. 在 127.0.0.1 上开回调监听,打印授权地址并用默认浏览器打开(打不开就自己复制地址)。
 3. 在浏览器里登录 ChatGPT 账号并同意授权。终端里依次出现:收到回调、换令牌、验 ID 令牌、授予了 `chatgpt.tokens.use.direct`,以及授予的权限、邮箱、令牌有效期。
 4. 列出模型(slug 和显示名)。
@@ -35,5 +35,5 @@
 
 - 访问令牌、刷新令牌、授权码、ID 令牌一律不打印。授权地址里不带 ID 令牌。
 - 默认令牌只在这次运行的内存里,进程退出就没了。
-- 加 `-Pkeep` 才会写到 `~/.mika-dev/chatgpt-check/session.json`(权限 0600);下次运行只用它里面的邮箱当登录提示。不需要了直接删掉这个文件。
+- 加 `-Pkeep` 才会写到 `~/.deck-dev/chatgpt-check/session.json`(权限 0600);下次运行只用它里面的邮箱当登录提示。不需要了直接删掉这个文件。
 - 这些文件都在家目录下,不在仓库里。

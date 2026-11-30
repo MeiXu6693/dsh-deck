@@ -60,9 +60,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-      # cliTest 先跑 cliContractTest（经真实子进程调 Python CLI），再跑 companions/mika/tests 下的 unittest。
+      # cliTest 先跑 cliContractTest（经真实子进程调 Python CLI），再跑 companions/deck/tests 下的 unittest。
       - name: CLI tests
-        run: ./gradlew :core:cliTest -PmikaPython=python3 --stacktrace
+        run: ./gradlew :core:cliTest -PdeckPython=python3 --stacktrace
       - name: Translation tool tests
         run: python3 -m unittest discover -s tools/i18n -v
       - name: Translation resource checks

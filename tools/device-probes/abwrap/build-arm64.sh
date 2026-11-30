@@ -23,16 +23,16 @@ set -euo pipefail
 #   arbitrary dir, both maps      -> 74bb0232... (verified)
 #
 # Usage:
-#   ANDROID_NDK_HOME=/path/to/ndk MIKA_ABWRAP_PROBE_DIR=/tmp/abwrap-build \
+#   ANDROID_NDK_HOME=/path/to/ndk DECK_ABWRAP_PROBE_DIR=/tmp/abwrap-build \
 #     tools/device-probes/abwrap/build-arm64.sh [--install]
 #
 #   --install   also copy the verified library to
 #               app/src/main/jniLibs/arm64-v8a/libabwrap.so
 
 : "${ANDROID_NDK_HOME:?Point ANDROID_NDK_HOME to Android NDK r27d}"
-: "${MIKA_ABWRAP_PROBE_DIR:?Provide the scratch directory for the Android probe build}"
+: "${DECK_ABWRAP_PROBE_DIR:?Provide the scratch directory for the Android probe build}"
 
-expected_sha256=${MIKA_ABWRAP_EXPECTED_SHA256:-74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18}
+expected_sha256=${DECK_ABWRAP_EXPECTED_SHA256:-74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18}
 install_library=false
 for argument in "$@"; do
     case "$argument" in
@@ -43,13 +43,13 @@ done
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$source_dir/../../.." && pwd)
-output_dir=$(mkdir -p -- "$MIKA_ABWRAP_PROBE_DIR" && cd -- "$MIKA_ABWRAP_PROBE_DIR" && pwd)
+output_dir=$(mkdir -p -- "$DECK_ABWRAP_PROBE_DIR" && cd -- "$DECK_ABWRAP_PROBE_DIR" && pwd)
 revision=2134e0b1ac571db0bb54b7c6a695686c35d43092
 expected_ndk=27.3.13750724
 # The prefix-map targets are the canonical build coordinates of the artifact
 # that was verified on the Redmi. They are not a local path dependency: the
 # compiler rewrites its own paths into these strings.
-canonical_root=/home/meixu/.cache/mika/abwrap-aligned-20261128
+canonical_root=/home/meixu/.cache/deck/abwrap-aligned-20261128
 canonical_checkout=$canonical_root/upstream
 canonical_build=$canonical_root/build
 

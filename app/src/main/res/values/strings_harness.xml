@@ -11,7 +11,7 @@
     <string name="phone_twoyi_missing">Not installed</string>
     <string name="harness_workspaces">Harness workspaces</string>
     <string name="harness_new_workspace">New workspace</string>
-    <string name="phone_selected_transport_unavailable">The selected phone connection is unavailable. Check phone setup in Mika.</string>
+    <string name="phone_selected_transport_unavailable">The selected phone connection is unavailable. Check phone setup in Deck.</string>
     <string name="harness_settings_title">DeepSeek Harness</string>
     <string name="harness_tab_runtime">Runtime</string>
     <string name="harness_runtime_version">Installed version</string>
@@ -23,7 +23,7 @@
     <string name="harness_provider">Provider</string>
     <string name="harness_model">Default model</string>
     <string name="harness_manage_provider">Manage provider credentials</string>
-    <string name="harness_model_footer">Auto uses OpenCode Go when configured, then DeepSeek. Credentials stay in Mika settings.</string>
+    <string name="harness_model_footer">Auto uses OpenCode Go when configured, then DeepSeek. Credentials stay in Deck settings.</string>
     <string name="harness_phone_footer">The selected phone connection is bound for each task. Payment and manual takeover stay on the phone.</string>
     <string name="harness_workspace_create_failed">Could not create the workspace.</string>
     <string name="harness_workspace_files">Files</string>
@@ -44,7 +44,7 @@
     </plurals>
     <string name="phone_target_other_guest">Other container</string>
     <string name="guest_mode_title">Container execution mode</string>
-    <string name="guest_mode_running">Mika is available to the paired host</string>
+    <string name="guest_mode_running">Deck is available to the paired host</string>
     <string name="guest_status_title">Guest connection</string>
     <string name="guest_connected">Connected</string>
     <string name="guest_disconnected">Disconnected</string>
@@ -56,13 +56,13 @@
     <string name="guest_copy_code">Copy pairing code</string>
     <string name="guest_pair_expiry">The code is valid for five minutes until the first pairing.</string>
     <string name="guest_pair_failed">The guest connection could not be changed. Check the address and finish any active task before trying again.</string>
-    <string name="guest_pair_instructions">Install Mika inside the container on this phone. Open Container execution mode in that copy, enable Accessibility there and paste the pairing code.</string>
-    <string name="guest_execution_instructions">Use this page in the container copy of Mika. Once connected, go back to the container home screen and keep the container running.</string>
+    <string name="guest_pair_instructions">Install Deck inside the container on this phone. Open Container execution mode in that copy, enable Accessibility there and paste the pairing code.</string>
+    <string name="guest_execution_instructions">Use this page in the container copy of Deck. Once connected, go back to the container home screen and keep the container running.</string>
     <string name="guest_a11y_ready">Enabled</string>
     <string name="guest_pair_code">Pairing code</string>
-    <string name="guest_start">Connect to Mika</string>
+    <string name="guest_start">Connect to Deck</string>
     <string name="guest_stop">Disconnect</string>
-    <string name="guest_takeover_hint">Open the same Android container on this phone to continue, then return to Mika and tap Done.</string>
+    <string name="guest_takeover_hint">Open the same Android container on this phone to continue, then return to Deck and tap Done.</string>
     <string name="guest_save_code">Save pairing file</string>
     <string name="guest_load_code">Import pairing file</string>
     <string name="guest_host_notification">Listening for the Android container paired on this phone</string>

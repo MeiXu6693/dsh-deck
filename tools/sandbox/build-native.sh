@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# 编译沙箱的三个原生程序(安卓 arm64),产物放进 app/src/main/jniLibs/arm64-v8a/:
+# 编译沙箱的三个原生程序(安卓 arm64 或 x86_64),产物放进 app/src/main/jniLibs/arm64-v8a/
+# 或 build/x86-runtime/lib/:
 #   libproot.so         PRoot(GPL-2.0-or-later),静态链接 talloc(LGPL-3.0-or-later)
 #   libproot_loader.so  PRoot 的载入器(静态、-nostdlib)
-#   libmikarun.so       Mika 的启动器(MIT)
+#   libdeckrun.so       Deck 的启动器(MIT)
 #
 # 用法:tools/sandbox/build-native.sh [--check]
 #   --check  只重编并与仓库里的产物比较 SHA-256,不一致退出 1(不覆盖仓库文件)
+#   DECK_SANDBOX_ABI=x86_64  给 x86_64 模拟器编一份,产物在 build/x86-runtime/lib/
+#   DECK_NDK_PIN=0           用本机已有的其它 NDK(产物不再可重现,arm64 发布不要这样编)
 #
 # 需要 ANDROID_NDK_HOME(或 ANDROID_HOME 下的 ndk/28.2.13676358)、curl、shasum/sha256sum、patch。
 set -euo pipefail
@@ -13,10 +16,24 @@ set -euo pipefail
 NDK_VERSION=28.2.13676358
 API=30
 
+# 目标架构。默认 arm64-v8a,与仓库里的 jniLibs 产物保持一致。
+# x86_64 只产到 build/x86-runtime/lib/,不进 jniLibs:要不要收进 APK 由打包流程决定。
+ABI="${DECK_SANDBOX_ABI:-arm64-v8a}"
+case "$ABI" in
+	arm64-v8a) ANDROID_TARGET=aarch64-linux-android ;;
+	x86_64) ANDROID_TARGET=x86_64-linux-android ;;
+	*) echo "unsupported DECK_SANDBOX_ABI: $ABI (arm64-v8a|x86_64)" >&2; exit 2 ;;
+esac
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SANDBOX_DIR="$ROOT/tools/sandbox"
-OUT_DIR="$ROOT/app/src/main/jniLibs/arm64-v8a"
-WORK="$ROOT/build/sandbox-native"
+if [ "$ABI" = arm64-v8a ]; then
+	OUT_DIR="$ROOT/app/src/main/jniLibs/arm64-v8a"
+	WORK="$ROOT/build/sandbox-native"
+else
+	OUT_DIR="$ROOT/build/x86-runtime/lib"
+	WORK="$ROOT/build/sandbox-native-$ABI"
+fi
 
 CHECK=0
 case "${1:-}" in
@@ -32,14 +49,18 @@ case "$(uname -s)" in
 	*) echo "unsupported host $(uname -s)" >&2; exit 2 ;;
 esac
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin"
-CC="$TOOLCHAIN/aarch64-linux-android$API-clang"
+CC="$TOOLCHAIN/$ANDROID_TARGET$API-clang"
 AR="$TOOLCHAIN/llvm-ar"
 STRIP="$TOOLCHAIN/llvm-strip"
 [ -x "$CC" ] || { echo "NDK clang not found: $CC" >&2; exit 2; }
 NDK_REVISION="$(awk -F' *= *' '$1=="Pkg.Revision"{print $2}' "$NDK/source.properties" 2>/dev/null || true)"
 if [ "$NDK_REVISION" != "$NDK_VERSION" ]; then
-	echo "NDK version mismatch: $NDK has '${NDK_REVISION:-unknown}', need $NDK_VERSION" >&2
-	exit 2
+	if [ "${DECK_NDK_PIN:-1}" = 0 ]; then
+		echo "warning: unpinned NDK ${NDK_REVISION:-unknown} (pinned $NDK_VERSION); artifacts are not reproducible" >&2
+	else
+		echo "NDK version mismatch: $NDK has '${NDK_REVISION:-unknown}', need $NDK_VERSION (DECK_NDK_PIN=0 to override)" >&2
+		exit 2
+	fi
 fi
 
 sha256() {
@@ -75,6 +96,12 @@ while read -r name version url sum; do
 	# ---- 2. 打补丁(tools/sandbox/patches/<名称>-*.patch,按文件名顺序) ----
 	for p in "$SANDBOX_DIR/patches/$name"-*.patch; do
 		[ -f "$p" ] || continue
+		# 补丁按架构分工:文件名带 -arm64- 的只在 arm64 打,带 -x86_64- 的只在 x86_64 打。
+		# 其余补丁两边都打(它们改的是与架构无关的公共代码)。
+		case "$(basename "$p")" in
+			*-arm64-*) [ "$ABI" = arm64-v8a ] || continue ;;
+			*-x86_64-*) [ "$ABI" = x86_64 ] || continue ;;
+		esac
 		patch -d "$WORK/src/$name" -p1 --forward --quiet < "$p"
 	done
 done < "$SANDBOX_DIR/sources.lock"
@@ -166,7 +193,7 @@ LOADER_CFLAGS=(-O2 -fPIC -ffreestanding -Wno-inline-asm "${REPRO_FLAGS[@]}")
 "$STRIP" -o "$WORK/out/libproot_loader.so" "$PO/loader/loader"
 
 # 上游会把载入器内嵌进 PRoot,PROOT_LOADER 未设置时写到临时目录再执行;安卓不允许执行数据目录里的文件。
-# 这里只嵌一个空占位:PRoot 只能经 PROOT_LOADER 用 nativeLibraryDir 里那份(mikarun 会检查)。
+# 这里只嵌一个空占位:PRoot 只能经 PROOT_LOADER 用 nativeLibraryDir 里那份(deckrun 会检查)。
 cat > "$PO/loader/loader-wrapped.S" <<'EOF'
 	.section .rodata
 	.global _binary_loader_elf_start
@@ -201,13 +228,13 @@ PROOT_OBJECTS+=("$PO/loader/loader-wrapped.o")
 "$STRIP" -o "$WORK/out/libproot.so" "$PO/proot"
 
 # ---- 6. 启动器 ----
-mkdir -p "$WORK/obj/mikarun"
+mkdir -p "$WORK/obj/deckrun"
 "$CC" "${COMMON_CFLAGS[@]}" -Wall -Wextra -Werror "${EXE_LDFLAGS[@]}" \
-	-o "$WORK/obj/mikarun/mikarun" "$ROOT/app/src/main/cpp/mikarun/mikarun.c"
-"$STRIP" -o "$WORK/out/libmikarun.so" "$WORK/obj/mikarun/mikarun"
+	-o "$WORK/obj/deckrun/deckrun" "$ROOT/app/src/main/cpp/deckrun/deckrun.c"
+"$STRIP" -o "$WORK/out/libdeckrun.so" "$WORK/obj/deckrun/deckrun"
 
 # ---- 7. 安装或比较 ----
-ARTIFACTS=(libproot.so libproot_loader.so libmikarun.so)
+ARTIFACTS=(libproot.so libproot_loader.so libdeckrun.so)
 if [ "$CHECK" = 1 ]; then
 	status=0
 	for a in "${ARTIFACTS[@]}"; do

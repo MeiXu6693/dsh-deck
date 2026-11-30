@@ -1,0 +1,279 @@
+package com.meixu6693.dshdeck.webshell
+
+import android.content.Context
+import android.util.Log
+import com.meixu6693.dshdeck.harness.HarnessAccess
+import com.meixu6693.dshdeck.harness.HarnessHost
+import java.io.BufferedReader
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URI
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * 正式入口用的 DSH Web host 启动器。
+ *
+ * WebShell 不再自己拼启动参数:把「打开运行环境 → 起 Web profile → 等到 dsh web 打出带 token 的回环地址」
+ * 这三步收在这里,WebShellActivity 只拿 [endpoint] 去加载 WebView。
+ *
+ * 三步各自对应 [Stage] 的一个阶段,失败抛 [StartFailure],界面据此给出明确的报错文案,
+ * 不退回 SDK/ACP/原生 chat,也不输出空白页。
+ *
+ * 0.2.3-alpha.4 起补了 host 生命周期:地址就绪后继续 awaitExit()，并把最近的启动输出留在
+ * [recentLog] 里；页面据此显示「连接已断开 / 重试」，而不是冻在上一帧。
+ */
+internal class WebShellHost private constructor(
+    private val process: HarnessHost.Process,
+    /** dsh web 打印的带 token 地址;只交给 WebView,不写日志以外的地方。 */
+    val endpoint: String,
+    initialLog: List<String>,
+) : AutoCloseable {
+
+    /** 就绪时刻：用来区分「起来就跑」和「正常跑了一阵才被环境打死」。 */
+    val startedAtMs: Long = System.currentTimeMillis()
+
+    /** host 退出后在这里拿到退出码与关闭原因；-1 表示 awaitExit 本身失败（例如已被强行关闭）。 */
+    private val exit = CompletableDeferred<Exit>()
+
+    @Volatile
+    private var exitValue: Int? = null
+
+    /** 我们自己发起的关闭原因；null 表示没主动关过（意外退出）。 */
+    @Volatile
+    private var closingReason: CloseReason? = null
+
+    /** 最近的启动输出（token 已打码）。失败时交给界面，避免只剩一句「没能就绪」。 */
+    private val logTail = ArrayDeque(initialLog)
+
+    private val logLock = Any()
+
+    init {
+        thread(name = "deck-webshell-host-exit", isDaemon = true) {
+            val code = runCatching { process.awaitExit() }.getOrDefault(-1)
+            val reason = closingReason
+            val uptime = System.currentTimeMillis() - startedAtMs
+            Log.i(TAG, "dsh web exited code=" + code + " reason=" + reason + " uptimeMs=" + uptime)
+            exitValue = code
+            exit.complete(Exit(code, reason, uptime, recentLog(EXIT_LOG_LINES)))
+        }
+    }
+
+    fun isAlive(): Boolean = process.isAlive() && !exit.isCompleted
+
+    /** 挂起直到 host 退出；界面用来从「已连接」切到「断线可重试」。 */
+    suspend fun awaitExit(): Exit = exit.await()
+
+    fun exitCodeOrNull(): Int? = exitValue
+
+    /** 我们主动关的原因；null 表示没主动关过。 */
+    fun closeReason(): CloseReason? = closingReason
+
+    fun recentLog(limit: Int = 20): List<String> = synchronized(logLock) {
+        logTail.toList().takeLast(limit)
+    }
+
+    private fun record(line: String) {
+        synchronized(logLock) {
+            logTail.addLast(line)
+            while (logTail.size > LOG_TAIL_LINES) logTail.removeFirst()
+        }
+    }
+
+    /**
+     * 端点就绪后先真打一次 HTTP：监听是否可用在加载 WebView 之前就确认。
+     * 任何异常都原样返回，由调用方决定怎么报错——这里不吞错、不重试到别的端口。
+     */
+    suspend fun probe(timeoutMs: Int = PROBE_TIMEOUT_MS): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = URI.create(endpoint).toURL()
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                instanceFollowRedirects = false
+            }
+            try {
+                val code = connection.responseCode
+                if (code <= 0) error("探测没有拿到 HTTP 状态码")
+                Log.i(TAG, "dsh web probe http=" + code)
+            } finally {
+                connection.disconnect()
+            }
+            Unit
+        }
+    }
+
+    override fun close() = close(CloseReason.Replace)
+
+    /** 主动关闭：幂等，记下原因，退出观察据此判定「是我们关的」。 */
+    @Synchronized
+    fun close(reason: CloseReason) {
+        if (closingReason != null) return
+        closingReason = reason
+        Log.i(TAG, "closing dsh web host: " + reason + "\n" + Log.getStackTraceString(Throwable()))
+        process.close()
+    }
+
+    /** 一次宿主退出的完整描述：退出码、是否我们自己关的、活了多久、最后几行输出。 */
+    data class Exit(
+        val code: Int,
+        val reason: CloseReason?,
+        val uptimeMs: Long,
+        val lastLines: List<String>,
+    ) {
+        val expected: Boolean get() = reason != null
+    }
+
+    /** 启动阶段;界面按阶段说明是哪儿没就绪。 */
+    enum class Stage(val label: String) {
+        Runtime("运行环境"),
+        Host("DSH Web host"),
+        Endpoint("DSH Web 访问地址"),
+    }
+
+    /** 启动失败:保留阶段、原始原因和启动日志尾巴,消息直接给用户看。 */
+    class StartFailure(
+        val stage: Stage,
+        val detail: String,
+        cause: Throwable? = null,
+        val logTail: List<String> = emptyList(),
+    ) : IllegalStateException("${stage.label}: $detail", cause)
+
+    companion object {
+        private const val TAG = "DeckWebShellHost"
+
+        /** WebShell 与 Web host 共用的 Android 工作区;整台 host 的 DSH 会话都落在这里。 */
+        const val WORKSPACE = "c:harness-host"
+        const val CWD = "/workspace"
+
+        /** 第一次启动要解运行环境、起 node,给足时间;超时明确报错。 */
+        private const val ENDPOINT_TIMEOUT_MS = 45_000L
+        private const val PROBE_TIMEOUT_MS = 5_000
+        private const val LOG_TAIL_LINES = 40
+
+        /** 退出时带给界面的最后几行宿主输出。 */
+        private const val EXIT_LOG_LINES = 5
+
+        private val ENDPOINT = Regex("dsh web:\\s*(http://127\\.0\\.0\\.1:\\d+/\\?token=\\S+)")
+        private val TOKEN = Regex("token=[^&\\s]+")
+
+        /**
+         * 启动 Web profile 并等到访问地址。
+         *
+         * 任何一步失败都会关掉已经起来的进程,再抛 [StartFailure];调用方不用自己清理。
+         * 端口由 DSH 自己分配（HarnessHost 传 --port 0），这里只认回环地址，不假设固定端口。
+         */
+        suspend fun start(context: Context): WebShellHost {
+            val app = context.applicationContext
+            val access = stage(Stage.Runtime) { HarnessAccess.open(app) }
+            val process = stage(Stage.Host) {
+                HarnessHost(app, access.sandbox, access.configuration.runtime).open(
+                    workspace = WORKSPACE,
+                    cwd = CWD,
+                    environment = access.configuration.credentials,
+                    profile = HarnessHost.Profile.Web,
+                    sharedWorkspaces = true,
+                )
+            }
+            val tail = ArrayDeque<String>()
+            val onLine: (String) -> Unit = { line ->
+                synchronized(tail) {
+                    tail.addLast(line)
+                    while (tail.size > LOG_TAIL_LINES) tail.removeFirst()
+                }
+            }
+            val host = try {
+                val endpoint = stage(Stage.Endpoint) { awaitEndpoint(process, onLine) }
+                WebShellHost(process, endpoint, synchronized(tail) { tail.toList() })
+            } catch (failure: Throwable) {
+                process.close()
+                val staged = failure as? StartFailure
+                throw if (staged == null) {
+                    StartFailure(Stage.Endpoint, failure.message ?: failure.javaClass.simpleName, failure, synchronized(tail) { tail.toList() })
+                } else {
+                    StartFailure(staged.stage, staged.detail, staged.cause, synchronized(tail) { tail.toList() })
+                }
+            }
+            val probe = host.probe()
+            if (probe.isFailure) {
+                val detail = probe.exceptionOrNull()?.message ?: "unknown"
+                val log = host.recentLog()
+                host.close()
+                throw StartFailure(Stage.Endpoint, "访问地址没有响应：" + detail, probe.exceptionOrNull(), log)
+            }
+            Log.i(TAG, "dsh web ready on " + redact(host.endpoint))
+            return host
+        }
+
+        private suspend fun <T> stage(stage: Stage, block: suspend () -> T): T = try {
+            block()
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Throwable) {
+            throw StartFailure(stage, failure.message ?: failure.javaClass.simpleName, failure)
+        }
+
+        /** 读 stdout 等 dsh web 打出地址;超时/进程先退出都算失败,不无限等。 */
+        private suspend fun awaitEndpoint(process: HarnessHost.Process, onLine: (String) -> Unit): String {
+            drain(process.stderr, "stderr", onLine)
+            val endpoint = CompletableDeferred<String>()
+            val reader = BufferedReader(InputStreamReader(process.stdout))
+            thread(name = "deck-webshell-host-stdout", isDaemon = true) {
+                runCatching {
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        onLine(line)
+                        Log.i(TAG, redact(line))
+                        if (endpoint.isCompleted) continue
+                        ENDPOINT.find(line)?.let { hit -> endpoint.complete(hit.groupValues[1]) }
+                    }
+                }.onFailure { failure ->
+                    if (!endpoint.isCompleted) endpoint.completeExceptionally(failure)
+                }
+                if (!endpoint.isCompleted) {
+                    endpoint.completeExceptionally(IllegalStateException("进程在打印访问地址前就退出了"))
+                }
+            }
+            return withTimeoutOrNull(ENDPOINT_TIMEOUT_MS) { endpoint.await() }
+                ?: throw IllegalStateException("等了 " + ENDPOINT_TIMEOUT_MS / 1000 + " 秒还没打印访问地址")
+        }
+
+        /** 把另一路输出持续读掉,避免宿主写 stdout/stderr 写满后卡住。 */
+        private fun drain(stream: InputStream, name: String, onLine: (String) -> Unit) {
+            thread(name = "deck-webshell-host-" + name, isDaemon = true) {
+                runCatching {
+                    BufferedReader(InputStreamReader(stream)).forEachLine { line ->
+                        onLine(line)
+                        Log.i(TAG, redact(line))
+                    }
+                }
+            }
+        }
+
+        /** 访问地址里有一次性 token,日志里一律打码。 */
+        private fun redact(line: String): String = TOKEN.replace(line, "token=***")
+    }
+}
+
+/** 谁、为什么关掉了 DSH Web host。非 null 的关闭原因（expected）不提示用户。 */
+internal enum class CloseReason {
+    /** 页面重试/重建前的收尾。 */
+    Retry,
+
+    /** 用户完全退出 Deck。 */
+    Quit,
+
+    /** 启动流程失败后的清场。 */
+    BootFailed,
+
+    /** 就绪探测没通过。 */
+    ProbeFailed,
+
+    /** 换一台宿主/替换进程。 */
+    Replace,
+}

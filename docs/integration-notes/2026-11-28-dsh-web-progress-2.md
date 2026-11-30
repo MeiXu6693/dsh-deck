@@ -40,8 +40,8 @@
 
 1. 修 `/linkerconfig` 后，app 侧 abwrap 能力探测已通过：logcat `probe functional exit=0`，随后 `starting confined command`（`HarnessBashSandbox`，18:16:52）。
 2. 但 DSH host 侧仍判定 workspace-write 不可用：会话日志里第一次 bash 调用失败，模型随后升级 `danger-full-access`，app 按设计拒绝（“does not provide an unconfined bash channel”）；再之后 host 在 `glob` 调用时 ACP 连接关闭，对话显示“模型调用异常:Harness ACP connection closed”。两次复现。
-3. 线索：运行时 payload 仍是 11-27 的 `6720bd69…`，`no_backup` 与 `dsh-host` 下都找不到 `mika-android-bash.mjs`；新 mjs 只在 APK assets 里。host 侧很可能仍在用旧插件/旧 payload，未接上进程内 socket。需要 bash-proot 把新 plugin 装进运行时/profile，或刷新 payload 后复测。
-4. 设备上 `libabwrap.so --version` = `abwrap 3.0.4`，`libmikarun.so --self-test` = `mikarun ok / seccomp ok / pty ok`，二进制本身可用。
+3. 线索：运行时 payload 仍是 11-27 的 `6720bd69…`，`no_backup` 与 `dsh-host` 下都找不到 `deck-android-bash.mjs`；新 mjs 只在 APK assets 里。host 侧很可能仍在用旧插件/旧 payload，未接上进程内 socket。需要 bash-proot 把新 plugin 装进运行时/profile，或刷新 payload 后复测。
+4. 设备上 `libabwrap.so --version` = `abwrap 3.0.4`，`libdeckrun.so --self-test` = `deckrun ok / seccomp ok / pty ok`，二进制本身可用。
 
 ## 5. 新发现的不一致
 
@@ -60,15 +60,15 @@
 ## 7. 第二轮（18:30–19:05）
 
 1. **工作步骤入口去重**：首页 `preferences.steps` 行已移除，只在「偏好」分组保留一份；真机确认首页不再出现“工作步骤展示”，偏好页内仍在。
-2. **插件页按 DSH 插件包展示**：`plugin/list` 增加本地化 `meta.title/description`、`rows`（并与 loader 行状态合并）、`hidden`；Android 页改为包卡片（标题、说明、运行行数），隐藏 DSH HIDDEN_BUNDLES 与 Mika 内部 `file://` 插件；包详情里才看逐行状态。真机看到“自动继续”“持久终端”“自动授权审查”等中文标题与说明。
+2. **插件页按 DSH 插件包展示**：`plugin/list` 增加本地化 `meta.title/description`、`rows`（并与 loader 行状态合并）、`hidden`；Android 页改为包卡片（标题、说明、运行行数），隐藏 DSH HIDDEN_BUNDLES 与 DSH Deck 内部 `file://` 插件；包详情里才看逐行状态。真机看到“自动继续”“持久终端”“自动授权审查”等中文标题与说明。
 3. **插件索引独立页**：`tools.plugin_index` 现在打开独立“插件索引”页（空态“还没有添加索引源 / DSH 不内置索引源”）。
-4. **默认内置 dsh-client-auto-continue 0.21.1**：APK assets 预置 → 启动时幂等复制到 `profiles/sdk/node_modules` → `package.json` 加一条依赖 → `mika-sdk.yml` patch insert。设备验证：`node_modules/dsh-client-auto-continue` 已存在、`package.json` 仅新增该依赖且 bundles 不变、插件页“自动继续”显示 `1/1 行运行中`。
+4. **默认内置 dsh-client-auto-continue 0.21.1**：APK assets 预置 → 启动时幂等复制到 `profiles/sdk/node_modules` → `package.json` 加一条依赖 → `deck-sdk.yml` patch insert。设备验证：`node_modules/dsh-client-auto-continue` 已存在、`package.json` 仅新增该依赖且 bundles 不变、插件页“自动继续”显示 `1/1 行运行中`。
 5. **从断点继续闪退修复**：根因是 `ChatTurn.kt` 把 `"r\$index"` 当字面量 key（所有轮次重复）。改成插值后，真机点按钮不再闪退（pid 不变），发送“继续”留在同一会话。
 6. **重新开始语义**：改为新建会话 + 把用户原始输入原样重发。真机点“重新开始”后进入新会话，首条消息就是原目标 `Use bash to list the workspace.`。
 
 ## 8. 仍未完成
 
-- Bash host 侧仍报 workspace-write sandbox backend 不可用；已派代理定位 mika-android-*.mjs 是否没被加载。
+- Bash host 侧仍报 workspace-write sandbox backend 不可用；已派代理定位 deck-android-*.mjs 是否没被加载。
 - 会话级权限 chip 与 settings/default-sandbox-mode 接线在实现中。
 - MCP / 网页搜索 / 调参 / 会话日志页仍是占位；MCP 写入确认、搜索、深浅色/大字号、旧 11/2/5/1、冷启动、定义增删改移、latest/alpha 门禁均未跑。
 
@@ -76,15 +76,15 @@
 
 - **会话级权限 chip**：已实现并编译通过（ChatComposer 输入胶囊上方，testTag `chat-permission-chip`；session id 经 WorkspaceResolver + HarnessConversationLinks/harnessSessionId；读写 `session/sandbox-mode`；宿主不 live 显示“部署默认”）。真机已看到“部署默认”chip，菜单交互/写入读回尚未完成验收。
 - **默认权限编辑器**：改走 `settings/default-sandbox-mode`（GET/PUT + 读回，失败显示错误码），完全权限/自动审查仍禁用带原因。
-- **自动继续插件幂等验证**：`profiles/sdk/.mika-default-plugins/dsh-client-auto-continue` 内容 `0.21.1/53`；多次启动 host 后 `node_modules/.../lib/index.js` mtime 仍为 18:51，未重拷。
+- **自动继续插件幂等验证**：`profiles/sdk/.deck-default-plugins/dsh-client-auto-continue` 内容 `0.21.1/53`；多次启动 host 后 `node_modules/.../lib/index.js` mtime 仍为 18:51，未重拷。
 - **Bash 仍阻塞**：最新 APK 真机发 bash 任务，模型要求升级 danger-full-access，justification 明说 “workspace-write sandbox backend cannot start (bubblewrap bind error)”；本轮 logcat 没有 HarnessBashSandbox 记录。随后的回合仍以 “Harness ACP connection closed” 结束。已让代理给宿主 node stderr 加落盘，等下一版定位是哪个插件/哪一步在报 bubblewrap。
 
 ## 10. 19:40–20:05 Shizuku 门禁与 chip 刷新
 
 - **Shizuku 设置门禁已实现并真机验证**：Harness 设置 → 手机控制 → “Shizuku 与无线调试”，无权限时整页只显示“安装授权”（截图 37）；点击后预填聊天消息“下载 Shizuku 安装包并安装、激活权限，并向本 APP 授权”并 toast“已放进输入框”（截图 38）。安装/激活自动化按用户要求标记为待开发。
-- **测试副作用**：为模拟“无 Shizuku 权限”杀掉 `shizuku_server`；Mika 的授权记录没动，但 adb 无法把 server 拉起来，需要用户在 Shizuku 里用无线调试启动一次，或重启设备后再看。
+- **测试副作用**：为模拟“无 Shizuku 权限”杀掉 `shizuku_server`；DSH Deck 的授权记录没动，但 adb 无法把 server 拉起来，需要用户在 Shizuku 里用无线调试启动一次，或重启设备后再看。
 - **权限 chip**：增加回合开始/结束时重新读取（`refreshKey = busy || working`）与点击重试；会话 live 时菜单才可写。编译通过，待装设备验证写入读回。
-- **Bash**：host stderr tee 已生效（`host-stderr.log` 会创建），本次失败仍无 stderr、logcat 无 HarnessHost；已让代理查 mika-android-* 插件是否真正挂载。
+- **Bash**：host stderr tee 已生效（`host-stderr.log` 会创建），本次失败仍无 stderr、logcat 无 HarnessHost；已让代理查 deck-android-* 插件是否真正挂载。
 
 ## 11. 20:00–20:10 Bash 修好、Shizuku 恢复
 
@@ -107,7 +107,7 @@
 
 ## 14. 20:30–20:40 厂商权限探测
 
-- `phone.popup` 不再写死：改为 `Settings.canDrawOverlays()`（HyperOS「显示弹出窗口」= overlay）。本机真实结果“未允许”；Mika 未声明 SYSTEM_ALERT_WINDOW，adb 也不允许改这个 op，所以没能在测试里翻成 true。
+- `phone.popup` 不再写死：改为 `Settings.canDrawOverlays()`（HyperOS「显示弹出窗口」= overlay）。本机真实结果“未允许”；DSH Deck 未声明 SYSTEM_ALERT_WINDOW，adb 也不允许改这个 op，所以没能在测试里翻成 true。
 - `phone.background_popup` 改为 MIUI 隐藏 op 10021（`checkOpNoThrow(10021, uid, pkg)`）。真机 `appops set … 10021 allow` 后页面立即显示“已允许”，恢复为 ignore 后又显示“未允许”，证明是实探。
 - 非 MIUI / 读不到 10021 时显示“不可用”，不再出现 needs_check。
 
@@ -121,7 +121,7 @@
 
 - `HarnessBashDeviceTest` 现在 **7 项只 1 失败**（取消清理）。
 - 关键限制：abwrap 的 workspace 规则只有读写、没有 EXECUTE，所以工作区里的脚本不能直接 `./script`（126 Permission denied），要 `sh script` 运行；测试已按此改，真实用户 skill 也需这样写。
-- 取消清理失败：`cancelSession` 后 `sleep 3; write cancel-leak.txt` 仍执行；已把检查等待从 6s 提到 16s 仍复现，说明取消没有及时关掉正在跑的 bash 通道/进程树，留下真实缺陷待查（mika-android-bash 的 abort 路径 / 宿主 cancel 是否关 socket）。
+- 取消清理失败：`cancelSession` 后 `sleep 3; write cancel-leak.txt` 仍执行；已把检查等待从 6s 提到 16s 仍复现，说明取消没有及时关掉正在跑的 bash 通道/进程树，留下真实缺陷待查（deck-android-bash 的 abort 路径 / 宿主 cancel 是否关 socket）。
 - 调参/会话日志页仍未在真机进入验证（“更多显示选项”未点开），网页搜索页已验真实字段。
 
 ## 17. 21:10–21:16 三个 DSH 设置目录页真机验收
@@ -186,7 +186,7 @@
 ## 26. 22:50–23:00 “标准”档真机复验 → 发现 DSH 路径缺口
 
 - 新建会话、Standard 档、两工具轮（`ls` + `pwd`）成功完成，回复正常，但提示与回复之间仍然**没有「做了 N 步」行**（截图 101）。
-- 代码链路：步骤行来自 `CompletedStepLine`，数据源是 `Exchange.activities: List<RunEvent.Activity>`，而 activities 只由 Mika 自带 task runner 的 `taskState.activities` 填充（`MikaApp.kt:569`）。DSH Web 会话走 ACP/SDK host，不产生 `RunEvent.Activity`，所以 `steps` 恒为空，Standard/Detailed 的折叠行在 DSH 会话里都不会出现。
+- 代码链路：步骤行来自 `CompletedStepLine`，数据源是 `Exchange.activities: List<RunEvent.Activity>`，而 activities 只由 DSH Deck 自带 task runner 的 `taskState.activities` 填充（`DeckApp.kt:569`）。DSH Web 会话走 ACP/SDK host，不产生 `RunEvent.Activity`，所以 `steps` 恒为空，Standard/Detailed 的折叠行在 DSH 会话里都不会出现。
 - 这是产品缺口，不是档位或渲染 bug：要么把 DSH 的 `session.event`（tool/call、tool/result）映射成 Activity 行喂给同一套 UI，要么在 DSH 会话里明确隐藏“工作步骤展示”相关设置。
 - 另：新建会话输入框不是不能聚焦，前两次点在了输入框下沿/按钮行；点文本框中部（如 500,2210）即可聚焦并弹出键盘。
 
@@ -242,7 +242,7 @@
 ## 34. 23:45–00:05 更新与诊断整组验收（并修一个真 bug）
 
 - 组页：更新应用 0.1.52、更新 Harness 0.2.2-rc.5、Harness 更新通道 alpha、宿主诊断、运行时维护（138）。
-- 宿主诊断：已安装版本 0.2.2-rc.5、手机控制已就绪、Bash 后端/mika_settings 不可用（宿主空闲时的状态展示）（139）。
+- 宿主诊断：已安装版本 0.2.2-rc.5、手机控制已就绪、Bash 后端/deck_settings 不可用（宿主空闲时的状态展示）（139）。
 - 运行时维护：版本、更新 Harness、导入已签名运行时、"暂无适用运行时"说明（140）。
 - **发现并修复 bug**：`HarnessSetting.opensEditor` 只认 `Native/Harness/editor/action`，**非布尔 Preference**（更新通道、语言、外观、强调色）整行不可点、也没有 chevron。改成包含 `Preference`（choices 不是 false/true）后，通道行可点，弹出 latest/alpha 选择页（143），选 latest 回读为 latest（146），再切回 alpha（147）。
 - 语言/外观/强调色同样受益，但本轮没逐个点开验证。
@@ -264,12 +264,12 @@
 ## 37. 00:14–00:17 简洁档 + 通知/免打扰/后台常驻
 
 - 简洁档：两工具轮完成后**不显示任何步骤行**（`CompletedStepLine` 对 Concise 直接 return），回复正常（163）。
-- 通知页：通知总开关已允许、需要你处理/任务结果“会弹出”、任务进度“只进通知栏”、实时任务通知入口；下方写明每类通知只能在系统设置改，点条目会跳到系统通知页（165）。实测点进去打开了「Mika Harness」的系统通知设置（166）。
+- 通知页：通知总开关已允许、需要你处理/任务结果“会弹出”、任务进度“只进通知栏”、实时任务通知入口；下方写明每类通知只能在系统设置改，点条目会跳到系统通知页（165）。实测点进去打开了「DSH Deck Harness」的系统通知设置（166）。
 - 定时任务免打扰、后台常驻两个开关都能切换并回读（167 开、168 关），已恢复关闭。
 
 ## 38. 00:18–00:30 关于页 + 模型测试
 
-- 更新应用 → “关于 Mika”：版本 0.1.52 Beta、构建 bf99819、检查更新（GitHub）、自动更新（关）、使用镜像更新（开）、更新镜像 3、更新记录、联系/关注作者、反馈、开源仓库（169）。
+- 更新应用 → “关于 DSH Deck”：版本 0.1.52 Beta、构建 bf99819、检查更新（GitHub）、自动更新（关）、使用镜像更新（开）、更新镜像 3、更新记录、联系/关注作者、反馈、开源仓库（169）。
 - 默认模型编辑器：OpenCode Go · deepseek-v4.1-flash、推理强度（模型默认/low/high/max）、服务商与账号入口（172）。
 - 测试连接：第一次“模型连接测试失败”（宿主刚拉起/超时），第二次“模型已成功返回。”（178）。顺手把失败路径改成显示宿主返回的 error code/message（新增 `testModelResult`），不再只有一句“失败”。
 - 搜索 `test` 能直达“测试连接 · 模型”和“Harness 更新通道”（173）。
@@ -284,7 +284,7 @@
 ## 40. 00:30–00:35 默认模型与 DSH 的接线现状
 
 - **模型**：`HarnessAccess.Configuration.model = provider.selectedModel(store)`，`HarnessSdkSessionHost` 在 `initialize` 里把 `provider`+`model` 发给 SDK（HarnessSdkSessionHost.kt:299-302），所以编辑器选模型会作用到新 DSH 会话。
-- **推理强度**：只写 ProviderStore 的 role reasoning；SDK 的推理强度由 ACP 会话配置 `thought_level` / DSH 设置 `agent-default-model.reasoningEffort` 决定，Mika 目前**没有传**。DSH 包 `dsh-agent-default-model` 的字段是 `provider`（required）、`model`（required）、`reasoningEffort`（optional）。
+- **推理强度**：只写 ProviderStore 的 role reasoning；SDK 的推理强度由 ACP 会话配置 `thought_level` / DSH 设置 `agent-default-model.reasoningEffort` 决定，DSH Deck 目前**没有传**。DSH 包 `dsh-agent-default-model` 的字段是 `provider`（required）、`model`（required）、`reasoningEffort`（optional）。
 - 结论：模型选择可用；推理强度在 DSH 会话里不生效，要么改成写 `agent-default-model.reasoningEffort`（可复用 `writeSetting`），要么在编辑器里明确标注只对旧原生会话生效。
 - 另：`dsh-acp` 支持 `thought_level` 配置项，后续也可以按会话设置。
 
@@ -328,7 +328,7 @@
 
 ## 49. 01:10–01:15 有效索引源尝试（未闭环）
 
-- 在宿主起 `python3 -m http.server 8899` 提供 `{"format":1,"title":"Mika Test Index","plugins":[]}`，`adb reverse tcp:8899 tcp:8899` 打通设备 127.0.0.1:8899。
+- 在宿主起 `python3 -m http.server 8899` 提供 `{"format":1,"title":"DSH Deck Test Index","plugins":[]}`，`adb reverse tcp:8899 tcp:8899` 打通设备 127.0.0.1:8899。
 - 输入 `http://127.0.0.1:8899/index.json?v=1`（IME 会把 `json` 自动纠成 `noon`，加 `?v=1` 可规避），点“添加”后对话框关闭。
 - 结果：列表仍空、**页面没有成功/失败提示**（对比假 URL 时有明确失败提示）。可能原因：索引 JSON 合法但 `plugins: []` 被当作“无变化”直接丢弃，或刷新列表没把已配置 URL 映射出来。有效索引总算是一次推理；下一步应看 `plugin/index/list` 的返回和 mjs 里 `setMarketIndexes` 的归一化逻辑。
 - 测试后已 `adb reverse --remove tcp:8899` 并停掉宿主上的 http.server。
@@ -368,15 +368,15 @@
 
 ## 53. 04:52 “所有按钮点不动”的根因
 
-- `logcat` 证据：02:00:30 `Force stopping com.wangzan101.mika.harness ... start instr`；04:53:19 `Crash of app com.wangzan101.mika.harness running instrumentation ComponentInfo{com.wangzan101.mika.harness.test/androidx.test.runner.AndroidJUnitRunner}`、`Failure reporting to instrumentation watcher: shortMsg=Process crashed`，随后用户 `SwipeUpClean`。
+- `logcat` 证据：02:00:30 `Force stopping com.meixu6693.dshdeck.harness ... start instr`；04:53:19 `Crash of app com.meixu6693.dshdeck.harness running instrumentation ComponentInfo{com.meixu6693.dshdeck.harness.test/androidx.test.runner.AndroidJUnitRunner}`、`Failure reporting to instrumentation watcher: shortMsg=Process crashed`，随后用户 `SwipeUpClean`。
 - 结论：上一轮回归里 `HarnessProductSettingsUiTest` 挂起（`waitForIdle` 不返回），我们只 `timeout` 掉了 adb 客户端，**设备端 instrumentation 没有退出**，app 进程一直挂在测试运行器里；该状态下界面能画出来但主线程/输入不响应，所以所有按钮像“点不动”。
-- 处置：已 `am force-stop com.wangzan101.mika.harness` 和 `.test`，确认进程已退出、无 instrumentation 存活；重新打开 app 即恢复正常。
+- 处置：已 `am force-stop com.meixu6693.dshdeck.harness` 和 `.test`，确认进程已退出、无 instrumentation 存活；重新打开 app 即恢复正常。
 - 流程修正：以后跑设备测试必须保证超时后 `force-stop` 收尾；根因（UI 测试 hang）仍需修。
 - 用户决定：Shizuku 安装激活、插件索引有效源正例放到后续版本。
 
 ## 54. 05:00–05:50 发布候选生成（latest + alpha）
 
-- 生成临时 RSA-3072 签名密钥（`~/.cache/mika/release/latest/runtime.pem`，与构建流程一致；非长期发布密钥）。
+- 生成临时 RSA-3072 签名密钥（`~/.cache/deck/release/latest/runtime.pem`，与构建流程一致；非长期发布密钥）。
 - latest：npm 0.2.2-rc.5，runtime bundle 221,240,209 B，payload `dcaeec…6c58f`；APK `ba684c…a33d8`（versionCode 53）、test APK `2c4a178…f06`。
 - alpha：npm 0.2.3-alpha.3，bundle 128,702,100 B，payload `f7c18e0…72790`；复用同一 APK（同密钥）。
 - 两次设备门禁 `EXIT=0`：ShareGrant 2、SharedSession 5、Host 3（`initializedSignedRuntime=true`、payload/version 匹配、`dshShell=Executed`）、Bash 7（live 用例按设计 -4 skip）。SDK 37 / arm64-v8a。
@@ -387,8 +387,8 @@
 ## 55. 06:10 HarnessProductSettingsUiTest 挂起根因（环境）
 
 - 现象：`am instrument` 只打印类名后无输出；加一个只 `setContent { Text("smoke") }` 的 smoke 用例，同样挂起，说明与设置页代码无关。
-- 证据：复跑时 `topResumedActivity=com.android.settings/.MiuiSettings`（用户正在使用手机），Mika 测试窗口只画出来、没有进入 RESUMED；Compose 测试等不到 idle。
-- 结论：这是**设备前台被占用 / 屏幕非交互**时的测试环境问题，不是产品代码回归。设备空闲（亮屏、桌面或 Mika 在前台）时需要复跑确认。
+- 证据：复跑时 `topResumedActivity=com.android.settings/.MiuiSettings`（用户正在使用手机），DSH Deck 测试窗口只画出来、没有进入 RESUMED；Compose 测试等不到 idle。
+- 结论：这是**设备前台被占用 / 屏幕非交互**时的测试环境问题，不是产品代码回归。设备空闲（亮屏、桌面或 DSH Deck 在前台）时需要复跑确认。
 - 流程：跑 UI 套件前先确保设备空闲；非 UI 套件（ShareGrant/SharedSession/Host/Bash）不受影响。
 - 本轮临时探针（smoke 用例、状态加载实验开关、访问超时）已全部回滚，工作树保持原样。
 
@@ -418,7 +418,7 @@
 - 两条通道目录逐项 openssl 验签通过；APK 摘要均为 `d7cc4e48…`。
 - 已按 app 实际拉取地址生成**合并目录** `harness-catalog.zip`（schema 2，latest + alpha 两条 entry），验签通过，sha256 `c7751522…4179`。
 - 发布资产布局（app 期望）：
-  - `harness-catalog` tag：`harness-catalog.zip`（app 固定 URL：`MikaLinks.HARNESS_REPO/releases/download/harness-catalog/harness-catalog.zip`）
+  - `harness-catalog` tag：`harness-catalog.zip`（app 固定 URL：`DeckLinks.HARNESS_REPO/releases/download/harness-catalog/harness-catalog.zip`）
   - `harness-latest` tag：`harness-runtime.zip`（221,240,209 B）
   - `harness-alpha` tag：`harness-runtime.zip`（128,702,100 B）
   - APK / test APK 也需要挂到 release（更新检查会解析 `.apk` 资产）
@@ -427,13 +427,13 @@
 ## 59. 发布上传待办（需要授权）
 
 - 授权方式：明确说「用 ~/.git-credentials 的凭据上传」或提供一个仅限该仓库 Release 权限的 token。
-- 上传清单：`harness-catalog.zip`、两份 `harness-runtime.zip`、`Mika-Harness-latest.apk`、`Mika-Harness-AndroidTest.apk`。
+- 上传清单：`harness-catalog.zip`、两份 `harness-runtime.zip`、`DSH Deck-Harness-latest.apk`、`DSH Deck-Harness-AndroidTest.apk`。
 - 上传后可在真机验证一次「检查更新 → 下载 → 安装」。
 
 ## 60. 门禁脚本自动管理 BAL 开关
 
 - 背景：MIUI/HyperOS 默认拦后台 Activity 启动（Abort background activity starts），ShareGrant/SharedSession 用例需要它；手动 settings put 容易忘记还原。
 - 改动：run-harness-device-tests.sh 开跑前读取 enable_background_activity_starts 原值 → 置 1 → trap 在退出（成功/失败/中断）时还原（原值为空或为 null 就删除该键）。
-- 可用 MIKA_MANAGE_BACKGROUND_ACTIVITY_STARTS=false 关闭自动管理。
+- 可用 DECK_MANAGE_BACKGROUND_ACTIVITY_STARTS=false 关闭自动管理。
 - 该开关只影响「后台 App 能否拉起界面」，不影响后台服务/通知/同步/省电策略；不建议常驻开启（全局放开防钓鱼保护）。
 

@@ -14,12 +14,12 @@ val gitHash: String = runCatching {
 val harnessProduct = providers.gradleProperty("harnessInstall").isPresent
 
 android {
-    namespace = "com.wangzan101.mika"
+    namespace = "com.meixu6693.dshdeck"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = if (harnessProduct) "com.wangzan101.mika.harness" else "com.wangzan101.mika"
+        applicationId = if (harnessProduct) "com.meixu6693.dshdeck.harness" else "com.meixu6693.dshdeck"
         buildConfigField("boolean", "HARNESS_PRODUCT", harnessProduct.toString())
         manifestPlaceholders["guestBackendEnabled"] = !harnessProduct
         // “打开方式”入口只在 Harness 版出现；官方包仍是原来的纯分享入口。
@@ -61,6 +61,21 @@ android {
     // 自带的运行环境(assets/runtime/rootfs.tar.xz,tools/sandbox/build-runtime.py 生成)已是 xz,不再压一遍
     androidResources { noCompress += "xz" }
 
+    // x86_64 模拟器运行时(lib/x86_64/*.so + assets/runtime/rootfs-x86_64.tar.xz)由
+    // tools/sandbox/install-x86-runtime.py 落到 src/x86Runtime/。默认只进 debug 包:
+    // release/perf 不带这套约 60 MB 的资产;发布包确实要带时加 -Px86Runtime。
+    val x86Runtime = layout.projectDirectory.dir("src/x86Runtime")
+    sourceSets.getByName("debug") {
+        jniLibs.srcDir(x86Runtime.dir("jniLibs"))
+        assets.srcDir(x86Runtime.dir("assets"))
+    }
+    if (providers.gradleProperty("x86Runtime").isPresent) {
+        sourceSets.getByName("main") {
+            jniLibs.srcDir(x86Runtime.dir("jniLibs"))
+            assets.srcDir(x86Runtime.dir("assets"))
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -72,10 +87,10 @@ android {
     buildTypes {
         // 真机验收时并排安装,保留发行版和用户数据;默认构建标识不变。
         if (harnessProduct) getByName("debug") {
-            resValue("string", "app_name", "Mika Harness")
+            resValue("string", "app_name", "DSH Deck")
         } else if (providers.gradleProperty("devInstall").isPresent) getByName("debug") {
             applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "Mika Dev")
+            resValue("string", "app_name", "DSH Deck Dev")
         }
         // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
         // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf
@@ -87,7 +102,7 @@ android {
             // 真机比较滑动手感也用优化包,仍覆盖 .dev 测试版并保留它的数据。
             if (providers.gradleProperty("devInstall").isPresent) {
                 applicationIdSuffix = ".dev"
-                resValue("string", "app_name", "Mika Dev")
+                resValue("string", "app_name", "DSH Deck Dev")
             }
         }
         // 本地日志检查包：并排安装，允许 adb run-as，首次启动即记录详细 Trace。
@@ -97,7 +112,7 @@ android {
             versionNameSuffix = "-logs"
             isDebuggable = true
             isProfileable = false
-            resValue("string", "app_name", "Mika Logs")
+            resValue("string", "app_name", "DSH Deck Logs")
             buildConfigField("boolean", "ADB_LOGS", "true")
             matchingFallbacks += "release"
         }

@@ -3,7 +3,7 @@
 The Bash work adds one control operation to the SDK host:
 
 - `HarnessHostControl.sessionCwd(id)` calls `session/cwd`.
-- `mika-host-control.mjs` answers with `sessionPersistence.stat(id).header.cwd`
+- `deck-host-control.mjs` answers with `sessionPersistence.stat(id).header.cwd`
   for every persisted session, including subagent sessions. The existing
   `session/directory` operation still excludes subagents for the Android phone
   tool binding.
@@ -14,4 +14,4 @@ must not fall back to a provider-supplied path. No other control behavior
 changes.
 
 Files touched for this note: `HarnessHostControl.kt` and
-`mika-host-control.mjs`. `HarnessSdkSessionHost.kt` is untouched.
+`deck-host-control.mjs`. `HarnessSdkSessionHost.kt` is untouched.

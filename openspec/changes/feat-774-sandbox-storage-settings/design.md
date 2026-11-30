@@ -61,7 +61,7 @@ FeatureFlags 新键（只认档位内的值，档位外回落默认）→ 调用
    牵动大）。档位读取是 SharedPreferences 一次 getInt，渲染频次低，无性能问题。
 
 5. **接线点：两条入口，档位逐次现取。**
-   `MikaApp.importAttachments`（聊天附件）与 `TaskRun` 构造 `DeviceWorkspaceImports` 时注入
+   `DeckApp.importAttachments`（聊天附件）与 `TaskRun` 构造 `DeviceWorkspaceImports` 时注入
    `limits: () -> AttachmentLimits` provider，`copy()` 每次导入现取传给 `Attachments.importOne`
    （#800 把设备导入收拢进这个类，SAF `fromFolder` 与助手 `fromHelper` 共用 `copy`，一处接线两路生效）。
    微信与电脑路径不接（见 Non-Goals）。改设置即刻生效（下一次导入就读新值）——存储限额没有

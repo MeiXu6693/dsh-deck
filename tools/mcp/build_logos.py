@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (c) 2026 Mika authors
+# Copyright (c) 2026 Deck authors
 """Generate app/src/main/assets/mcp/mcp-logos.json — service brand logos (path + brand color).
 
 The catalog is secret-free connection data; logos are presentation data, kept in a separate asset.
@@ -88,7 +88,7 @@ DARK_MARK = "1A1A1A"
 
 
 def _fetch(url: str) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "mika-build-logos"})
+    req = urllib.request.Request(url, headers={"User-Agent": "deck-build-logos"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read()
 

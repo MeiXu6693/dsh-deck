@@ -32,9 +32,9 @@
 ### Task 1: 复活 same_state / state_cycle 守卫
 
 **Files:**
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/safety/guard/OperationGuards.kt`(frame() 169-189 行区域)
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/safety/guard/GuardRules.kt`(cycleLadder 57 行 + 类注释兜圈行)
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/safety/guard/OperationGuardsTest.kt`(114-183 行的三个测试)
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/safety/guard/OperationGuards.kt`(frame() 169-189 行区域)
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/safety/guard/GuardRules.kt`(cycleLadder 57 行 + 类注释兜圈行)
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/safety/guard/OperationGuardsTest.kt`(114-183 行的三个测试)
 
 **Interfaces:**
 - Consumes: 现有 `OperationGuards.frame(id: String, hash: Long): List<GuardVerdict>`、`GuardRules.cycle(trail: List<Long>): Cycle?`、`GuardVerdict(code, severity, evidence, nudge)`。
@@ -129,7 +129,7 @@ Expected: PASS(含保留的 `backAndForth…`、`manyActionsWithoutANewScreen…
 - [ ] **Step 6: Commit**
 
 ```bash
-git add core/src/main/kotlin/com/wangzan101/mika/core/safety/guard/OperationGuards.kt core/src/main/kotlin/com/wangzan101/mika/core/safety/guard/GuardRules.kt core/src/test/kotlin/com/wangzan101/mika/core/safety/guard/OperationGuardsTest.kt
+git add core/src/main/kotlin/com/meixu6693/dshdeck/core/safety/guard/OperationGuards.kt core/src/main/kotlin/com/meixu6693/dshdeck/core/safety/guard/GuardRules.kt core/src/test/kotlin/com/meixu6693/dshdeck/core/safety/guard/OperationGuardsTest.kt
 git commit -m "fix(guard): 接回 same_state/state_cycle 判定,兜圈提醒首级 2→3"
 ```
 
@@ -138,21 +138,21 @@ git commit -m "fix(guard): 接回 same_state/state_cycle 判定,兜圈提醒首�
 ### Task 2: EachLoopDetector 纯状态机
 
 **Files:**
-- Create: `core/src/main/kotlin/com/wangzan101/mika/core/agent/EachLoopDetector.kt`
-- Test: `core/src/test/kotlin/com/wangzan101/mika/core/agent/EachLoopDetectorTest.kt`
+- Create: `core/src/main/kotlin/com/meixu6693/dshdeck/core/agent/EachLoopDetector.kt`
+- Test: `core/src/test/kotlin/com/meixu6693/dshdeck/core/agent/EachLoopDetectorTest.kt`
 
 **Interfaces:**
 - Produces:
   - `internal class EachLoopDetector`,`fun feed(verb: Verb?, ok: Boolean): Boolean`(该提醒返回 true,每任务最多一次),`fun reset()`
   - 常量 `EachLoopDetector.REPEATS = 3`、`MAX_MOTIF = 5`、`WINDOW = REPEATS * MAX_MOTIF`
-- Consumes: `com.wangzan101.mika.core.tool.Verb`。
+- Consumes: `com.meixu6693.dshdeck.core.tool.Verb`。
 
 - [ ] **Step 1: 写失败测试**
 
 ```kotlin
-package com.wangzan101.mika.core.agent
+package com.meixu6693.dshdeck.core.agent
 
-import com.wangzan101.mika.core.tool.Verb
+import com.meixu6693.dshdeck.core.tool.Verb
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -230,9 +230,9 @@ Expected: FAIL——`EachLoopDetector` 不存在(编译错误)。
 语义(唯一合理实现):
 
 ```kotlin
-package com.wangzan101.mika.core.agent
+package com.meixu6693.dshdeck.core.agent
 
-import com.wangzan101.mika.core.tool.Verb
+import com.meixu6693.dshdeck.core.tool.Verb
 
 /**
  * 逐条干活的识别:最近动词序列里「开详情→动作→返回」的 motif 完整重复 [REPEATS] 次时提醒一次 do_each。
@@ -289,7 +289,7 @@ Expected: PASS(8 个用例)。
 - [ ] **Step 5: Commit**
 
 ```bash
-git add core/src/main/kotlin/com/wangzan101/mika/core/agent/EachLoopDetector.kt core/src/test/kotlin/com/wangzan101/mika/core/agent/EachLoopDetectorTest.kt
+git add core/src/main/kotlin/com/meixu6693/dshdeck/core/agent/EachLoopDetector.kt core/src/test/kotlin/com/meixu6693/dshdeck/core/agent/EachLoopDetectorTest.kt
 git commit -m "feat(agent): EachLoopDetector 识别逐条干活的动词形状"
 ```
 
@@ -298,7 +298,7 @@ git commit -m "feat(agent): EachLoopDetector 识别逐条干活的动词形状"
 ### Task 3: AgentLoop 接线 + loop.repeating_items 文案
 
 **Files:**
-- Modify: `core/src/main/kotlin/com/wangzan101/mika/core/agent/AgentLoop.kt`(`val track = StepTrack()` 附近 ~515 行、单步路径 `track.after(...)` ~779 行、`batch()` 开头 ~955 行)
+- Modify: `core/src/main/kotlin/com/meixu6693/dshdeck/core/agent/AgentLoop.kt`(`val track = StepTrack()` 附近 ~515 行、单步路径 `track.after(...)` ~779 行、`batch()` 开头 ~955 行)
 - Modify: `core/src/main/resources/prompts/feedback/loop.md`(末尾追加新键)
 - Modify(再生成): `core/src/test/resources/prompt-surface/feedback-loop.txt`
 
@@ -350,7 +350,7 @@ Expected: PASS。
 - [ ] **Step 6: Commit**
 
 ```bash
-git add core/src/main/kotlin/com/wangzan101/mika/core/agent/AgentLoop.kt core/src/main/resources/prompts/feedback/loop.md core/src/test/resources/prompt-surface/feedback-loop.txt
+git add core/src/main/kotlin/com/meixu6693/dshdeck/core/agent/AgentLoop.kt core/src/main/resources/prompts/feedback/loop.md core/src/test/resources/prompt-surface/feedback-loop.txt
 git commit -m "feat(agent): 逐条干活重复 3 次时提醒改用 do_each,提醒后回主模型"
 ```
 

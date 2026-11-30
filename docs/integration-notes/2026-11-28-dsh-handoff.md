@@ -1,6 +1,6 @@
 # DSH handoff — 2026-11-28 (meixu → Redmi)
 
-All work below ran in `~/workspace/Mika` on branch `integration/harness` with the existing dirty
+All work below ran in `~/workspace/DSH Deck` on branch `integration/harness` with the existing dirty
 worktree preserved. No commit, push, publication or device data reset was performed. No credential
 value was printed or written to evidence.
 
@@ -8,7 +8,7 @@ value was printed or written to evidence.
 
 | Item | Value |
 |---|---|
-| Installed package | `com.wangzan101.mika.harness` |
+| Installed package | `com.meixu6693.dshdeck.harness` |
 | Version | versionCode 53 / 0.1.52 (in-place upgrade, same code) |
 | APK SHA-256 | `fb22e1a9a9a3fd9ef409283497deb8d15ee22394a498f0421b9cee7f27fc909c` |
 | Test APK SHA-256 | `f779095149bbadbae93c55197b9ded9001eaa9a04f26db9a00570cad2dd13b78` |
@@ -24,20 +24,20 @@ The device app data, preferences, provider configuration and default model were 
 
 ## Changes in this pass
 
-- `mika-android-sandbox.mjs`: removed the implicit stock-local fallback (host development must opt
-  in with `MIKA_ANDROID_SANDBOX_ALLOW_LOCAL=1`); send the trusted `workspaceRoot` together with the
+- `deck-android-sandbox.mjs`: removed the implicit stock-local fallback (host development must opt
+  in with `DECK_ANDROID_SANDBOX_ALLOW_LOCAL=1`); send the trusted `workspaceRoot` together with the
   session id.
-- `mika-android-subprocess.mjs`: send the executor's working directory (`process.cwd()`) so the
+- `deck-android-subprocess.mjs`: send the executor's working directory (`process.cwd()`) so the
   model's `workdir` and project-relative script references reach Android. Android still re-resolves
   the persisted session cwd and rejects anything outside it.
 - `HarnessBashSandbox.kt`: exact `abwrap 3.0.4` version match; functional probe now proves a
   writable project bind and a denying read-only bind with the real argv shape; 14 s cleanup budget
   before the last-resort supervisor kill; close/start race check; live `status()` exposure.
-- `HarnessHost.kt` / `HarnessSdkSessionHost.kt`: expose live host, `mika_phone`, `mika_settings`
+- `HarnessHost.kt` / `HarnessSdkSessionHost.kt`: expose live host, `deck_phone`, `deck_settings`
   and Bash status without starting a host as a side effect.
 - `HarnessSettingCatalog.kt`: `tools.approval` now reads the real `ApprovalStore` and opens a native
   approval page; `tools.bash` opens a live Bash diagnostics page; `tools.plugins` reports live
-  `mika_settings` readiness; native destinations carry machine-readable ids.
+  `deck_settings` readiness; native destinations carry machine-readable ids.
 - `HarnessSettingsMcp.kt`: every native entry returns `{native:{id,setting,group,sensitive,action}}`
   with `native_entry_required`; non-preference writes can no longer fall through to
   `invalid_value`; cancellation is checked immediately before/after approval and before a write.
@@ -59,7 +59,7 @@ The device app data, preferences, provider configuration and default model were 
 | `LanguagePromptDeviceTest` (1) | **OK (1 test)** |
 | `HarnessHostDeviceTest` (3) | **2 pass, 1 fail** — `coldScheduleResumesWithProjectSkillAndFreshPhoneMcp` dies when DSH first spawns Bash (see blocker) |
 | `HarnessAbwrapProbe` (4 isolation probes, aligned probe build) | **OK (4 tests)**; normal APKs restored and digests re-verified |
-| Real OpenCode Go `deepseek-v4.1-flash` turn (`HarnessLiveModelDeviceTest`) | **OK (2 tests)** — `FLASH_OK`; model called `mika_settings.search_settings`/`get_setting` and returned the real channel value |
+| Real OpenCode Go `deepseek-v4.1-flash` turn (`HarnessLiveModelDeviceTest`) | **OK (2 tests)** — `FLASH_OK`; model called `deck_settings.search_settings`/`get_setting` and returned the real channel value |
 | `HarnessBashDeviceTest` (6 tests) | **blocked**; first case fails when the host process is killed at the Bash spawn (see blocker) |
 | `HarnessProductSettingsUiTest` (1 test) | **blocked by device policy**; every Compose `ComponentActivity` test on this HyperOS build hangs because background activity launch is denied (`ActivityTaskManager ... result code=102`, MIUI “Permission Denied Activity”). Reproduced with the pre-existing `RecoverySectionTest` too. |
 | Manual production UI pass | Settings home has search + six entries; `channel` search → “Harness 更新通道” in “更新与诊断”; selecting it opens the group with Advanced expanded and the channel row focused (current `latest`); clearing search returns home; Tools → Advanced shows live `审批策略=ask` and `Bash 后端=unavailable`; approval, Bash diagnostics and plugin pages open from their rows. |
@@ -76,7 +76,7 @@ build still reported `BUILD SUCCESSFUL`.
    DSH host process (`libproot.so` → `node`) is SIGKILLed by PRoot before the connector reaches
    Android: `kill: send 9 to pid <node>`, then `PhantomProcessRecord ... libproot.so died`. No
    `HarnessBashSandbox` request/probe marker is logged, and host stderr is empty. Setting
-   `PROOT_NO_SECCOMP=1` did not change it. `libabwrap`/`libmikarun` themselves pass the four
+   `PROOT_NO_SECCOMP=1` did not change it. `libabwrap`/`libdeckrun` themselves pass the four
    isolation probes, so the failure is in DSH's subprocess spawn path
    (`dsh-subprocess-local` fallback → `spawnSubprocess`), not in the Android runner. This blocks
    the Bash integration gate, the Host cold-schedule case, and therefore both release channels.

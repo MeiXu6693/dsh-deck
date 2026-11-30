@@ -23,7 +23,7 @@
 - **core 传 `Long` 毫秒，app 侧换算。** `FeatureFlags.sandboxBudgetMinutes(): Int` 给 UI/存储用；`TaskRun` 接线时 `* 60_000L` 传给 `toolDispatcher(sandboxBudgetMs = …)`（新参数，默认 `SANDBOX_BUDGET_MS`，core 单测与其他调用方零改动）。
 - **`SandboxCapability` 加 `budgetMs` 构造参数**，`guard() = SandboxGuard(budgetMs)`；`SANDBOX_BUDGET_MS` 常量保留为默认值与换算基准。
 - **耗尽消息动态化**：`"Sandbox commands in this task have used their ${budgetMs / 60_000} minutes. …"`，英文给模型，与现有文案只差分钟数。
-- **设置入口放「干活时」页**，紧跟「定时任务最长运行时间」之后（同属任务时长类限制），复用 `MikaIcons.Clock`、`RadioRow`、`trPlural`。
+- **设置入口放「干活时」页**，紧跟「定时任务最长运行时间」之后（同属任务时长类限制），复用 `DeckIcons.Clock`、`RadioRow`、`trPlural`。
 
 ## Risks / Trade-offs
 

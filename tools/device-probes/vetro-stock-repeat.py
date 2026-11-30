@@ -10,7 +10,7 @@ try:
 except Exception as e:
  log('precondition failed',str(e))
  raise
-assert 'com.wangzan101.vetroprobe/' in s['foreground']()
+assert 'com.MeiXu6693.vetroprobe/' in s['foreground']()
 s['device']('shell am start -W -a android.settings.SETTINGS')
 assert 'com.android.settings/' in s['foreground']()
 t=time.monotonic()

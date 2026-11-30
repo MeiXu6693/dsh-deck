@@ -2,7 +2,7 @@
 
 - [x] 1.1 `Attachments` 加 `AttachmentLimits(maxFileBytes, workspaceMaxBytes)` + `DEFAULT`（=现常量）；`importInto`/`withTaskFiles`/`roomFailure`/`copyOne` 增加 `limits` 参数（默认 DEFAULT，行为零变化）
 - [x] 1.2 `FeatureFlags` 加 `attachment_max_mb`（档位 200/512/1024/2048，默认 200）与 `workspace_max_gb`（档位 4/8/16/32，默认 4）读取/写入 + 档位外回落默认
-- [x] 1.3 接线三处调用方：`MikaApp.importAttachments`、`androidWechatImages` 的 room lambda、`PhoneTaskFiles.start`（前置 sum 检查与 room lambda）
+- [x] 1.3 接线三处调用方：`DeckApp.importAttachments`、`androidWechatImages` 的 room lambda、`PhoneTaskFiles.start`（前置 sum 检查与 room lambda）
 
 ## 2. 设置 UI 与文案
 

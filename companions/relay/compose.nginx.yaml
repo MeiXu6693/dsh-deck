@@ -6,7 +6,7 @@ services:
       - -listen
       - 0.0.0.0:8787
       - -public-url
-      - https://${MIKA_DOMAIN:?Set MIKA_DOMAIN in .env}
+      - https://${DECK_DOMAIN:?Set DECK_DOMAIN in .env}
       - -data
       - /data/relay.json
       - -owner-key-file

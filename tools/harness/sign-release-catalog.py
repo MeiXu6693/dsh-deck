@@ -91,12 +91,12 @@ def verified_release(spec, base, apk_analyzer, public_key, public_der, staging):
         require(source not in compatible, "Duplicate source migration evidence")
         compatible.append(source)
     package = subprocess.check_output([apk_analyzer, "manifest", "application-id", str(apk)], text=True).strip()
-    require(package == "com.wangzan101.mika.harness", "Unexpected app package")
+    require(package == "com.meixu6693.dshdeck.harness", "Unexpected app package")
     version = int(subprocess.check_output([apk_analyzer, "manifest", "version-code", str(apk)], text=True).strip())
     manifest_min = int(subprocess.check_output([apk_analyzer, "manifest", "min-sdk", str(apk)], text=True).strip())
     url = urlsplit(spec["bundleUrl"])
     require(url.scheme == "https" and url.netloc == "github.com" and not url.query and not url.fragment and
-            url.path.startswith("/MeiXu6693/Mika/releases/download/") and url.path.endswith(".zip"),
+            url.path.startswith("/MeiXu6693/Deck/releases/download/") and url.path.endswith(".zip"),
             "Runtime asset is outside the Harness release repository")
     require(build["channel"] in ("latest", "alpha"), "Invalid Harness channel")
     return dict(

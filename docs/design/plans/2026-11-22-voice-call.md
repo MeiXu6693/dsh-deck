@@ -34,8 +34,8 @@
 ### Task 1: PcmRecorder 参数化(inputSource / chunkMs / 静音读数)
 
 **Files:**
-- Modify: `app/src/main/java/com/wangzan101/mika/voice/PcmRecorder.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voice/PcmRecorderTest.kt`(已存在则加例)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/voice/PcmRecorder.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voice/PcmRecorderTest.kt`(已存在则加例)
 
 **Interfaces:**
 - Produces: `class PcmRecorder(maxMs: Int = 60_000, streaming: Boolean = false, unbounded: Boolean = false, inputSource: Int = MediaRecorder.AudioSource.MIC, chunkMs: Int = 50) : StreamingRecorder`,新增 `val silenced: StateFlow<Boolean>`(每块读 `AudioRecord.isClientSilenced()`)。既有三参数调用方行为不变(语音输入不受影响)。
@@ -45,27 +45,27 @@
 - [ ] **Step 3: 跑绿** + 全量 `./gradlew :app:testDebugUnitTest --tests '*Voice*' -q` 确认既有语音路径零回归。
 - [ ] **Step 4: Commit** `feat(voicecall): PcmRecorder 参数化采集源/块长/静音读数`
 
-### Task 2: 协议补齐——mika_request 注册与 agentTools 配置
+### Task 2: 协议补齐——deck_request 注册与 agentTools 配置
 
 **Files:**
-- Modify: `app/src/main/java/com/wangzan101/mika/calls/VolcRealtimeProtocol.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/calls/VolcRealtimeClient.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/calls/VolcRealtimeAgentToolsTest.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/calls/VolcRealtimeProtocol.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/calls/VolcRealtimeClient.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/calls/VolcRealtimeAgentToolsTest.kt`
 
 **Interfaces:**
 - Consumes: 现有 `enablePhoneTools`(session.update tools 帧的样板)、`VolcRealtimeConfig`、`sendToolResult`(function result 已存在,直接用)。
-- Produces: `VolcRealtimeConfig` 加 `agentTools: Boolean = false`;`VolcRealtimeProtocol.mikaRequestTool(): JsonObject`(工具定义:mika_request,参数 `utterance` string 必填);SESSION_CREATED 后 agentTools=true 时自动发 session.update 注册。**spec 里的 functionResult/synthesize/response.done 不再新增**(sendToolResult/sendGreeting/AssistantAudioEnded 已覆盖)——这是盘点后的收窄裁决。
+- Produces: `VolcRealtimeConfig` 加 `agentTools: Boolean = false`;`VolcRealtimeProtocol.deckRequestTool(): JsonObject`(工具定义:deck_request,参数 `utterance` string 必填);SESSION_CREATED 后 agentTools=true 时自动发 session.update 注册。**spec 里的 functionResult/synthesize/response.done 不再新增**(sendToolResult/sendGreeting/AssistantAudioEnded 已覆盖)——这是盘点后的收窄裁决。
 
-- [ ] **Step 1: 写失败测试(MockWebServer 假实时服务)**——agentTools=true 时连接后收到含 mika_request 的 session.update;false 时不发;工具定义 JSON 含 utterance 必填。跑确认红。
-- [ ] **Step 2: 实现**——照 enablePhoneTools 的帧构造与发送时机;mika_request 的 description 写「把用户这句完整请求交给任务系统执行」(英文,与现有工具帧同风格)。同时:agentTools=true 时 session instructions 追加约束段(模型对每段完整话语只调一个 mika_request 并沉默、结果只复述一次)——instructions 资源进 prompts,不进代码硬编码;测试钉住 instructions 含约束段。
+- [ ] **Step 1: 写失败测试(MockWebServer 假实时服务)**——agentTools=true 时连接后收到含 deck_request 的 session.update;false 时不发;工具定义 JSON 含 utterance 必填。跑确认红。
+- [ ] **Step 2: 实现**——照 enablePhoneTools 的帧构造与发送时机;deck_request 的 description 写「把用户这句完整请求交给任务系统执行」(英文,与现有工具帧同风格)。同时:agentTools=true 时 session instructions 追加约束段(模型对每段完整话语只调一个 deck_request 并沉默、结果只复述一次)——instructions 资源进 prompts,不进代码硬编码;测试钉住 instructions 含约束段。
 - [ ] **Step 3: 跑绿** `./gradlew :app:testDebugUnitTest --tests '*VolcRealtime*' -q`。
-- [ ] **Step 4: Commit** `feat(voicecall): 实时会话 mika_request 工具注册与配置开关`
+- [ ] **Step 4: Commit** `feat(voicecall): 实时会话 deck_request 工具注册与配置开关`
 
 ### Task 3: VoiceCallRequest 执行安全闸(纯逻辑)
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallRequest.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voicecall/VoiceCallRequestTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallRequest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voicecall/VoiceCallRequestTest.kt`
 
 **Interfaces:**
 - Produces:
@@ -83,10 +83,10 @@
 ### Task 4: VoiceCallSession 通话编排(状态机核心)
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallSession.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallAudio.kt`(AudioRecord/AudioTrack 抽象,便于 fake)
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallTone.kt`(本地两音提示音合成,纯函数出 PCM)
-- Test: `app/src/test/java/com/wangzan101/mika/voicecall/VoiceCallSessionTest.kt`、`VoiceCallToneTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallSession.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallAudio.kt`(AudioRecord/AudioTrack 抽象,便于 fake)
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallTone.kt`(本地两音提示音合成,纯函数出 PCM)
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voicecall/VoiceCallSessionTest.kt`、`VoiceCallToneTest.kt`
 
 **Interfaces:**
 - Consumes: Task 1 PcmRecorder、Task 2 agentTools、`CallRealtimeSession`、`CallPlaybackQueue`、Task 3 VoiceCallRequest。
@@ -103,9 +103,9 @@
 ### Task 5: VoiceCallRoute 任务路由 + VoiceCallTranscript 转写落地
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallRoute.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallTranscript.kt`
-- Test: `app/src/test/java/com/wangzan101/mika/voicecall/VoiceCallRouteTest.kt`、`VoiceCallTranscriptTest.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallRoute.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallTranscript.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voicecall/VoiceCallRouteTest.kt`、`VoiceCallTranscriptTest.kt`
 
 **Interfaces:**
 - Consumes: Task 3 的 `VoiceCallDecision.Accept`、`TaskState`(core)、`sendToolResult`。
@@ -123,10 +123,10 @@
 ### Task 6: VoiceCallService(麦克风前台服务)+ VoiceCallAudioRoute(免提)
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallService.kt`
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/VoiceCallAudioRoute.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallService.kt`
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/VoiceCallAudioRoute.kt`
 - Modify: `app/src/main/AndroidManifest.xml`(服务声明,foregroundServiceType="microphone")
-- Test: `app/src/test/java/com/wangzan101/mika/voicecall/VoiceCallAudioRouteTest.kt`
+- Test: `app/src/test/java/com/meixu6693/dshdeck/voicecall/VoiceCallAudioRouteTest.kt`
 
 **Interfaces:**
 - Produces: `VoiceCallService`(CATEGORY_CALL ongoing 通知 + 挂断 action;`select` 竞速通话协程与通知挂断);`enum class RouteDevice { Speaker, Earpiece, Wired, Bluetooth }`;`fun chooseRoute(available: List<RouteDevice>, sdkInt: Int, speakerRequested: Boolean): RouteDevice`(纯函数:有线/蓝牙优先于听筒;无私密设备留扬声器);`class VoiceCallAudioRoute`(API 31+ setCommunicationDevice,以下 speakerphone;AudioDeviceCallback 热插拔;挂断恢复)。
@@ -139,12 +139,12 @@
 ### Task 7: VoiceCallOverlay 全屏 UI + 入口 + 字符串
 
 **Files:**
-- Create: `app/src/main/java/com/wangzan101/mika/voicecall/ui/VoiceCallOverlay.kt`
-- Modify: `app/src/main/java/com/wangzan101/mika/chat/ui/ChatScreen.kt`(输入栏听筒按钮)
-- Modify: `app/src/main/java/com/wangzan101/mika/capsule/CapsuleController.kt` + `CapsuleCardContent.kt`(菜单「语音聊天」)
-- Modify: `app/src/main/java/com/wangzan101/mika/ui/MainActivity.kt`(EXTRA_OPEN_VOICE_CALL 直开)
+- Create: `app/src/main/java/com/meixu6693/dshdeck/voicecall/ui/VoiceCallOverlay.kt`
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/chat/ui/ChatScreen.kt`(输入栏听筒按钮)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/capsule/CapsuleController.kt` + `CapsuleCardContent.kt`(菜单「语音聊天」)
+- Modify: `app/src/main/java/com/meixu6693/dshdeck/ui/MainActivity.kt`(EXTRA_OPEN_VOICE_CALL 直开)
 - Create: `app/src/main/res/values*/strings_voicecall.xml`(×12 目录)
-- Test: `app/src/androidTest/java/com/wangzan101/mika/voicecall/ui/VoiceCallPageTest.kt`
+- Test: `app/src/androidTest/java/com/meixu6693/dshdeck/voicecall/ui/VoiceCallPageTest.kt`
 
 **Interfaces:**
 - Consumes: Task 4 的 `VoiceCallState`/`micLevel/speakerLevel`、Task 5 的状态行流、Task 6 的免提。

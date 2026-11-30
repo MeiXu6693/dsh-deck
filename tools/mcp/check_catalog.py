@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (c) 2026 Mika authors
+# Copyright (c) 2026 Deck authors
 """Validate and (optionally) probe the bundled MCP service catalog.
 
 Offline mode (default) re-checks the catalog against the same structural rules the app's parser
@@ -54,7 +54,7 @@ INITIALIZE_BODY = json.dumps({
     "params": {
         "protocolVersion": "2025-03-26",
         "capabilities": {},
-        "clientInfo": {"name": "mika-catalog-check", "version": "0.0.0"},
+        "clientInfo": {"name": "deck-catalog-check", "version": "0.0.0"},
     },
 })
 
@@ -243,7 +243,7 @@ _resourceMetadataParam = re.compile(r'resource_metadata=(?:"([^"]+)"|([^,\s]+))'
 
 
 def _get_json(url, timeout):
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "mika-catalog-check/0.0.0"})
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "deck-catalog-check/0.0.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status != 200:
@@ -313,7 +313,7 @@ def probe_http(endpoint, timeout, transport="streamable-http"):
         return "templated", "endpoint needs user configuration"
     if transport == "http-sse":
         req = urllib.request.Request(endpoint, headers={
-            "Accept": "text/event-stream", "User-Agent": "mika-catalog-check/0.0.0"}, method="GET")
+            "Accept": "text/event-stream", "User-Agent": "deck-catalog-check/0.0.0"}, method="GET")
     else:
         req = urllib.request.Request(
             endpoint,
@@ -321,7 +321,7 @@ def probe_http(endpoint, timeout, transport="streamable-http"):
             headers={
                 "Content-Type": "application/json",
                 "Accept": "application/json, text/event-stream",
-                "User-Agent": "mika-catalog-check/0.0.0",
+                "User-Agent": "deck-catalog-check/0.0.0",
             },
             method="POST",
         )

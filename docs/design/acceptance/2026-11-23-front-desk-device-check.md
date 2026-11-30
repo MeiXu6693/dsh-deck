@@ -4,7 +4,7 @@
 范围:`front-desk` 分支(设计见 `docs/design/specs/2026-11-23-front-desk-design.md`,计划见 `docs/design/plans/2026-11-23-front-desk.md` Task 11)。
 用法:能自动跑的由 `LiveRunTest#runDesk` 在真机上跑,结果打 `[x]`;要人开口、要真实来电的标「待真机」,写清步骤留给主人。**任一项不通过都算这一版不达验收。**
 
-测试环境:安卓 14 测试机;装的是 perf 包(和发布版一样不可调试、预先编译:`./gradlew :app:assemblePerf` → `adb install -r` → `adb shell cmd package compile -f -m speed com.wangzan101.mika`)。前台和后台任务用的是手机上已配好的主模型(轻模型设成「跟主模型」);任务并行开关关着,所以并行上限为 1。
+测试环境:安卓 14 测试机;装的是 perf 包(和发布版一样不可调试、预先编译:`./gradlew :app:assemblePerf` → `adb install -r` → `adb shell cmd package compile -f -m speed com.meixu6693.dshdeck`)。前台和后台任务用的是手机上已配好的主模型(轻模型设成「跟主模型」);任务并行开关关着,所以并行上限为 1。
 
 安全约束:真机上只派无害、可撤销的活(开设置页、查天气、打开计算器看一眼);不发消息、不打给真人、不付钱、不删东西、不改账号和系统设置。
 
@@ -20,10 +20,10 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 #   wait:running|queued|needsyou|idle|tasks=N|report
 #   home            退到桌面(之后的汇报应走兜底:写回会话 + 通知)
 #   sleep:<秒> / notifications
-adb shell am instrument -w -r -e class com.wangzan101.mika.acceptance.LiveRunTest#runDesk \
+adb shell am instrument -w -r -e class com.meixu6693.dshdeck.acceptance.LiveRunTest#runDesk \
   -e deskRun desk-chat -e deskWaitSec 240 [-e deskParallelMax 1] \
   -e deskScript "'say:...||wait:running||...'" \
-  com.wangzan101.mika.test/androidx.test.runner.AndroidJUnitRunner
+  com.meixu6693.dshdeck.test/androidx.test.runner.AndroidJUnitRunner
 # 结果:App 外部文件目录 acceptance/<deskRun>/ 下的 result.txt、log.txt、每步截图 step-NN.png
 ```
 
@@ -76,7 +76,7 @@ adb shell am instrument -w -r -e class com.wangzan101.mika.acceptance.LiveRunTes
 1. 用 AI 电话打给自己的第二台手机(或让它打进来),接通后由「对方」问一个只能主人拿主意的问题,例如「明天下午三点方便吗?」。
    - [ ] 主人手机上收到一条带回复框的通知,问题原文在里面;对应会话里也有这条请示。
 2. 在通知的回复框里回「方便」。
-   - [ ] 通话里 Mika 用自己的话转告对方(不是逐字念),对方听得到。
+   - [ ] 通话里 DSH Deck 用自己的话转告对方(不是逐字念),对方听得到。
 3. 在会话里再回一次。
    - [ ] 已经答过的请示不再被重复转告。
 4. 让「对方」再问一个只能主人拿主意的问题(例如「那后天呢?」),主人这次先不回,直接挂断。
@@ -93,7 +93,7 @@ adb shell am instrument -w -r -e class com.wangzan101.mika.acceptance.LiveRunTes
 
 1. **(已修)刚派出的任务先显示「排队中」,前台跟着说「还在排队」。** 任务服务接手前状态是 `Idle`,任务板把 `Idle` 一律记成排队;派单结果其实是「已开始」。卡片会闪一下「排队中」,前台看任务板回话时也说「任务还在排队」。修法:`FrontDesk` 更新任务板时,`Idle` 而且端口说它不在开始队列里(`queuePosition == null`)的,记成在做;真排队的(端口给了位置)照旧。单测 `FrontDeskTest.startingTaskIsNotShownAsQueued` / `idleTaskWithAQueuePositionIsQueued`。
 2. **(已修)页面不在时同一件任务办完收到两条通知,排队的那件开始时也发一条「开始做了」。** 前台是它正跟着的那次运行的唯一声音:
-   - 只有一个前台此刻正跟着**这次运行**、会把结局说出来时,任务才不发自己的「任务完成」。判断在 `DeskRegistry.reportsEnding`:端口按运行编号认它跟的那次运行(`followedTaskOf`),再看还在的前台里有没有跟着这件(`FrontDesk.tracks`);用户自己取消的前台不说(`ReportPolicy.saysEnding`),任务照发。任务服务经 `MikaApp.deskReportsEnding` 这个谓词问,任务包不引用前台包。
+   - 只有一个前台此刻正跟着**这次运行**、会把结局说出来时,任务才不发自己的「任务完成」。判断在 `DeskRegistry.reportsEnding`:端口按运行编号认它跟的那次运行(`followedTaskOf`),再看还在的前台里有没有跟着这件(`FrontDesk.tracks`);用户自己取消的前台不说(`ReportPolicy.saysEnding`),任务照发。任务服务经 `DeckApp.deskReportsEnding` 这个谓词问,任务包不引用前台包。
    - 其余情况任务照旧自己发:子会话里收尾后直接打字开的另一件、进程没了以后补送的结果(`restored`)、前台会话已删、不是前台派的任务。
    - 第一版按子会话上的 `deskParent` 标记判断,会把上面几种也压成零条通知;评审指出后改成按运行判断。
    - 兜底路径里开始、排队、进度只写回会话,不发通知;判断只在 `ReportPolicy.notifies`。

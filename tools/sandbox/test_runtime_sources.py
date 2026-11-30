@@ -27,7 +27,7 @@ def wheel(pkg, version, license):
 class WheelsTest(unittest.TestCase):
     """The runtime bakes pip wheels into site-packages; a copyleft one owes the pack its source."""
 
-    def collect(self, wheels, only=None, sha256=None, files=None, lock_spec="mika.pip-requires/v1"):
+    def collect(self, wheels, only=None, sha256=None, files=None, lock_spec="deck.pip-requires/v1"):
         """Run the wheel collection over a temporary lock; return (exit code, stdout, index, files, stderr)."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -128,7 +128,7 @@ class WheelsTest(unittest.TestCase):
 
     def test_an_unknown_lock_spec_is_a_failure(self):
         code, _, _, _, err = self.collect([wheel("fpdf2", "2.9.0", "LGPL-3.0-only")],
-                                          lock_spec="mika.pip-requires/v0")
+                                          lock_spec="deck.pip-requires/v0")
         self.assertEqual(1, code)
         self.assertIn("unknown spec", err)
 
@@ -137,7 +137,7 @@ class WheelsTest(unittest.TestCase):
         # silence; that is why build-runtime.py requires the field.
         with open(runtime_sources.PIP_LOCK, encoding="utf-8") as f:
             lock = json.load(f)
-        self.assertEqual("mika.pip-requires/v1", lock["spec"])
+        self.assertEqual("deck.pip-requires/v1", lock["spec"])
         self.assertTrue(lock["wheels"])
         for w in lock["wheels"]:
             self.assertTrue(w.get("license"), w["pkg"])

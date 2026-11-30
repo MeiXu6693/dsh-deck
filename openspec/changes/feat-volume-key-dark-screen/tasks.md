@@ -1,7 +1,7 @@
 # 任务
 
 - [x] `DarkScreenProbe` 授权探测(Shizuku > root > 无线调试 > USB)
-- [x] `IMikaShell` 熄屏接口 + 助手 API 版本
+- [x] `IDeckShell` 熄屏接口 + 助手 API 版本
 - [x] `DisplayPowerControl`(SurfaceControl 隐藏接口)
 - [x] 超时写入/恢复 + 助手 `releaseAll` 兜底 + App 启动补恢复
 - [x] 无障碍按键过滤 + `ScreenAccessibility.onKeyEvent`

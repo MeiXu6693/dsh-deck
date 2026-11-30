@@ -14,14 +14,14 @@
 
 ## 真熄屏
 
-- `IMikaShell` 新增 `helperApi/setDisplayPower/displayPowerApi/setDisplayTimeoutRestore`。
+- `IDeckShell` 新增 `helperApi/setDisplayPower/displayPowerApi/setDisplayTimeoutRestore`。
 - 助手(shell uid)里 `DisplayPowerControl` 先取 services.jar 的 `DisplayControl` 物理屏 token,失败退 `SurfaceControl.getInternalDisplayToken()`,再调 `SurfaceControl.setDisplayPowerMode(token, OFF/NORMAL)`。
-- 不改 PowerManager 的交互状态,所以不会锁屏,也不会触发 Mika #638 的「锁屏暂停」。
+- 不改 PowerManager 的交互状态,所以不会锁屏,也不会触发 DSH Deck #638 的「锁屏暂停」。
 - 助手 API < 2 时探测为不可用,自动退黑浮层,不打断旧助手。
 
 ## 超时与崩溃恢复
 
-- 熄屏前把原 `screen_off_timeout` 同时写到 App SharedPreferences 和助手侧文件;助手 `releaseAll()`(Mika 进程死亡/解绑)恢复物理屏和超时。
+- 熄屏前把原 `screen_off_timeout` 同时写到 App SharedPreferences 和助手侧文件;助手 `releaseAll()`(DSH Deck 进程死亡/解绑)恢复物理屏和超时。
 - 亮屏时只恢复仍等于极大值的记录;用户中途改过就不覆盖。
 - App 下次启动时若发现残留记录且助手已连,补一次恢复。
 

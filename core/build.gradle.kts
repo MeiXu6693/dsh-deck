@@ -52,7 +52,7 @@ val knowledgeIndex by tasks.registering(JavaExec::class) {
     inputs.dir(resources.resolve("skills")).withPropertyName("skills")
     outputs.dir(out)
     classpath = sourceSets.main.get().output.classesDirs + configurations.runtimeClasspath.get()
-    mainClass.set("com.wangzan101.mika.core.learn.knowledge.KnowledgeIndex")
+    mainClass.set("com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeIndex")
     argumentProviders.add(CommandLineArgumentProvider {
         listOf(resources.absolutePath, out.get().file("knowledge/index.json").asFile.absolutePath)
     })
@@ -64,7 +64,7 @@ val updateReadme by tasks.registering(JavaExec::class) {
     group = "documentation"
     description = "重新生成 README.md、docs/readme/README.zh-CN.md 里 generated 标记之间的段落"
     classpath = sourceSets["testFixtures"].runtimeClasspath
-    mainClass.set("com.wangzan101.mika.core.docs.ReadmeSections")
+    mainClass.set("com.meixu6693.dshdeck.core.docs.ReadmeSections")
     args(rootProject.projectDir.absolutePath)
     outputs.upToDateWhen { false }
 }
@@ -82,7 +82,7 @@ val chatgptSignInCheck by tasks.registering(JavaExec::class) {
     group = "verification"
     description = "用 App 的登录代码对着 OpenAI 走一遍 ChatGPT 登录;-Ptimeout=<秒> -Pmodel=<slug> -Pkeep"
     classpath = chatgptCheck.runtimeClasspath
-    mainClass.set("com.wangzan101.mika.core.model.chatgpt.check.ChatGptSignInCheckKt")
+    mainClass.set("com.meixu6693.dshdeck.core.model.chatgpt.check.ChatGptSignInCheckKt")
     args(listOfNotNull(
         providers.gradleProperty("timeout").orNull?.let { "--timeout=$it" },
         providers.gradleProperty("model").orNull?.let { "--model=$it" },
@@ -107,13 +107,13 @@ tasks.test {
     // updateReadme 先改写 README,同一次构建里测试要读改写后的
     mustRunAfter(updateReadme)
     // 循环场景的消息序列金样;-PupdateSnapshots 时重新生成(见 LoopSnapshot)
-    systemProperty("mika.snapshotDir", file("src/test/resources/loop-snapshots").absolutePath)
+    systemProperty("deck.snapshotDir", file("src/test/resources/loop-snapshots").absolutePath)
     // 提示词表面(系统提示词、工具定义、反馈文字)的金样;同样用 -PupdateSnapshots 重新生成(见 PromptSurface)
-    systemProperty("mika.promptSurfaceDir", file("src/test/resources/prompt-surface").absolutePath)
+    systemProperty("deck.promptSurfaceDir", file("src/test/resources/prompt-surface").absolutePath)
     val updateSnapshots = project.hasProperty("updateSnapshots")
     inputs.property("updateSnapshots", updateSnapshots)
     if (updateSnapshots) {
-        systemProperty("mika.updateSnapshots", "true")
+        systemProperty("deck.updateSnapshots", "true")
         outputs.upToDateWhen { false }
     }
 }
@@ -121,7 +121,7 @@ tasks.test {
 val relayGatewayBinary = tasks.register<Exec>("relayGatewayBinary") {
     group = "verification"
     description = "构建自托管远程 MCP 网关,供跨语言集成测试使用"
-    val output = layout.buildDirectory.file("relay-check/mika-relay")
+    val output = layout.buildDirectory.file("relay-check/deck-relay")
     workingDir(rootProject.file("companions/relay"))
     inputs.files(fileTree(rootProject.file("companions/relay")) { include("*.go", "go.mod", "go.sum", "web/**") })
     outputs.file(output)
@@ -134,11 +134,11 @@ tasks.register<Test>("relayTest") {
     group = "verification"
     description = "真实 Go 网关连接 Kotlin 手机隧道,验证远程 CLI / MCP 全链路"
     dependsOn(relayGatewayBinary)
-    inputs.file(layout.buildDirectory.file("relay-check/mika-relay")).withPropertyName("relayGatewayBinary")
+    inputs.file(layout.buildDirectory.file("relay-check/deck-relay")).withPropertyName("relayGatewayBinary")
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     include("**/RelayGatewayIntegrationTest*")
-    systemProperty("mika.relayBinary", layout.buildDirectory.file("relay-check/mika-relay").get().asFile.absolutePath)
+    systemProperty("deck.relayBinary", layout.buildDirectory.file("relay-check/deck-relay").get().asFile.absolutePath)
 }
 
 val cliContractTest by tasks.registering(Test::class) {
@@ -147,8 +147,8 @@ val cliContractTest by tasks.registering(Test::class) {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.main.get().output + sourceSets.test.get().runtimeClasspath
     include("**/RemoteCliContractTest*")
-    inputs.dir(rootProject.file("companions/mika/scripts"))
-    systemProperty("mika.python", providers.gradleProperty("mikaPython").getOrElse("python3"))
+    inputs.dir(rootProject.file("companions/deck/scripts"))
+    systemProperty("deck.python", providers.gradleProperty("deckPython").getOrElse("python3"))
 }
 
 // 要 Python 3.10+,不挂在 check 上;需要时显式运行 ./gradlew :core:cliTest
@@ -157,5 +157,5 @@ val cliTest by tasks.registering(Exec::class) {
     description = "CLI 进程、假 ADB、独立 Skill 与真实 HTTP 契约测试 (Python 3.10+)"
     dependsOn(cliContractTest)
     workingDir(rootProject.projectDir)
-    commandLine(providers.gradleProperty("mikaPython").getOrElse("python3"), "-m", "unittest", "discover", "-s", "companions/mika/tests", "-v")
+    commandLine(providers.gradleProperty("deckPython").getOrElse("python3"), "-m", "unittest", "discover", "-s", "companions/deck/tests", "-v")
 }

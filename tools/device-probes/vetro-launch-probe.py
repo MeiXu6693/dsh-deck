@@ -1,8 +1,8 @@
 from pathlib import Path
 import os,runpy,re,time
-s=runpy.run_path(str(Path(__file__).with_name("mika-stage-settings.py")))
+s=runpy.run_path(str(Path(__file__).with_name("deck-stage-settings.py")))
 if s['call_active']():raise SystemExit('Active call')
-pkg='com.wangzan101.vetroprobe'
+pkg='com.MeiXu6693.vetroprobe'
 if os.environ.get('PROBE_KEEPALIVE') == '1':
     s['device']('shell am force-stop '+pkg)
     extra=' --ez probe-keepalive true'

@@ -183,7 +183,7 @@ internal class HarnessReleaseCatalog(private val context: Context) {
                 require(entry.bundleBytes in 1..MAX_BUNDLE_BYTES && entry.apkVersionCode > 0 && entry.minSdk >= 26)
                 val url = entry.bundleUrl.toHttpUrl()
                 require(url.isHttps && url.host == "github.com" && url.port == 443 && url.username.isEmpty() && url.password.isEmpty())
-                require(url.encodedPath.startsWith("/MeiXu6693/Deck/releases/download/") && url.encodedPath.endsWith(".zip"))
+                require(url.encodedPath.startsWith("/MeiXu6693/dsh-deck/releases/download/") && url.encodedPath.endsWith(".zip"))
                 require(url.encodedQuery == null && url.encodedFragment == null)
             }
             return manifest.entries

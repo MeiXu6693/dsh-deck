@@ -10,14 +10,14 @@ object DeckLinks {
     const val REPO = "https://github.com/MeiXu6693/dsh-deck"
     const val REPO_LABEL = "github.com/MeiXu6693/dsh-deck"
     const val README = "$REPO#readme"
-    const val HARNESS_REPO = "https://github.com/MeiXu6693/Deck"
+    const val HARNESS_REPO = "https://github.com/MeiXu6693/dsh-deck"
     val RELEASES = if (BuildConfig.HARNESS_PRODUCT) "$HARNESS_REPO/releases" else "$REPO/releases"
     const val NEW_ISSUE = "$REPO/issues/new"
     const val X = "https://x.com/MeiXu6693"
     const val X_HANDLE = "@MeiXu6693"
     /** 检查更新只问 GitHub 发布页(不登录,每小时有次数限制)。 */
     val LATEST_RELEASE_API = if (BuildConfig.HARNESS_PRODUCT) {
-        "https://api.github.com/repos/MeiXu6693/Deck/releases/latest"
+        "https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest"
     } else "https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest"
 
     /** 反馈时预先填进问题模板的设备与版本信息。 */

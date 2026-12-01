@@ -21,7 +21,10 @@ internal sealed interface HostState {
     data object Stopped : HostState
 
     /** 正在解运行环境 / 起 node / 等访问地址；自动恢复时也是这个状态。 */
-    data object Starting : HostState
+    data class Starting(
+        val stage: WebShellHost.Stage = WebShellHost.Stage.Runtime,
+        val progress: Float = 0f,
+    ) : HostState
 
     /** 地址就绪，并通过了一次真实 HTTP 探测。 */
     data class Ready(val endpoint: String, val startedAtMs: Long) : HostState
@@ -107,10 +110,15 @@ internal object WebShellHostKeeper {
     private suspend fun runHost(app: Context) {
         while (scope.isActive) {
             val started = try {
-                _state.value = HostState.Starting
+                _state.value = HostState.Starting()
                 // 前台服务等宿主就绪后再起：首启要解压 runtime，主线程还在搭 WebShell，
                 // 先 startForegroundService 会让 onCreate 排在 10s 超时之后（Android 12 直接杀进程）。
-                withContext(Dispatchers.IO) { WebShellHost.start(app) }
+                withContext(Dispatchers.IO) {
+                    WebShellHost.start(app) { stage, local ->
+                        // 阶段内 0..1 换算成整条进度条的位置，界面只认一个数。
+                        _state.value = HostState.Starting(stage, StartupProgress.global(stage, local))
+                    }
+                }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Throwable) {

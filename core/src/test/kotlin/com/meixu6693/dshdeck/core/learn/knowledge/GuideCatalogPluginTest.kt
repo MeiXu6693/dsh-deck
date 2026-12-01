@@ -9,13 +9,13 @@ import org.junit.Test
 class GuideCatalogPluginTest {
     private val bundled = GuideCatalog.loadBundled()
 
-    private val feishu = GuideInfo(
+    private val notes = GuideInfo(
         kind = PLUGIN_KIND,
-        name = "com.example.feishu/feishu",
-        display = "飞书通知",
-        description = "发飞书消息",
-        aliases = listOf("feishu"),
-        terms = listOf("飞书"),
+        name = "com.example.notes/notes",
+        display = "笔记整理",
+        description = "发笔记消息",
+        aliases = listOf("notes"),
+        terms = listOf("笔记"),
         files = listOf("SKILL.md"),
     )
 
@@ -28,30 +28,30 @@ class GuideCatalogPluginTest {
             if (file == "SKILL.md") bodies[info.name] else null
     }
 
-    private fun catalog(vararg infos: GuideInfo, body: String = "用 webhook 发消息。") =
+    private fun catalog(vararg infos: GuideInfo, body: String = "整理一份笔记。") =
         GuideCatalog.withPlugins(bundled, FakePlugins(infos.toList(), infos.associate { it.name to body }))
 
     @Test fun pluginSkillAppearsInSearchAndReadsWithSourceMarker() {
-        val c = catalog(feishu)
-        assertTrue(c.items.any { it.kind == PLUGIN_KIND && it.name == feishu.name })
-        assertEquals(listOf(feishu.name), c.find("feishu", among = SKILL_KINDS).map { it.name })
+        val c = catalog(notes)
+        assertTrue(c.items.any { it.kind == PLUGIN_KIND && it.name == notes.name })
+        assertEquals(listOf(notes.name), c.find("notes", among = SKILL_KINDS).map { it.name })
 
-        val v = c.view("plugin:com.example.feishu/feishu") as GuideView.Found
+        val v = c.view("plugin:com.example.notes/notes") as GuideView.Found
         assertEquals(PLUGIN_KIND, v.info.kind)
-        assertTrue(v.content.startsWith("(third-party plugin skill: com.example.feishu)"))
-        assertTrue(v.content.endsWith("用 webhook 发消息。"))
+        assertTrue(v.content.startsWith("(third-party plugin skill: com.example.notes)"))
+        assertTrue(v.content.endsWith("整理一份笔记。"))
     }
 
     @Test fun plainNameAndPluginPrefixAlsoFindPluginSkill() {
-        val c = catalog(feishu)
-        assertEquals(feishu.name, (c.view("com.example.feishu/feishu") as GuideView.Found).info.name)
-        assertEquals(feishu.name, (c.view("plugin:com.example.feishu/feishu") as GuideView.Found).info.name)
+        val c = catalog(notes)
+        assertEquals(notes.name, (c.view("com.example.notes/notes") as GuideView.Found).info.name)
+        assertEquals(notes.name, (c.view("plugin:com.example.notes/notes") as GuideView.Found).info.name)
     }
 
     @Test fun disabledPluginDisappears() {
         val c = GuideCatalog.withPlugins(bundled, FakePlugins(emptyList()))
-        assertTrue(c.find("feishu", among = SKILL_KINDS).isEmpty())
-        val v = c.view("plugin:com.example.feishu/feishu") as GuideView.Failed
+        assertTrue(c.find("notes", among = SKILL_KINDS).isEmpty())
+        val v = c.view("plugin:com.example.notes/notes") as GuideView.Failed
         assertEquals("skill_not_found", v.error)
     }
 
@@ -67,15 +67,15 @@ class GuideCatalogPluginTest {
     }
 
     @Test fun pluginSkillCannotReadOutsideItsFiles() {
-        val c = catalog(feishu)
-        val v = c.view("plugin:com.example.feishu/feishu", "settings.json") as GuideView.Failed
+        val c = catalog(notes)
+        val v = c.view("plugin:com.example.notes/notes", "settings.json") as GuideView.Failed
         assertEquals("file_not_found", v.error)
     }
 
     @Test fun pluginSkillsBelongToSkillKindsOnly() {
-        val c = catalog(feishu)
-        // 内置目录里本来就有飞书相关的 App/站点知识,插件技能不能出现在那一组
-        assertTrue(c.find("feishu", among = KNOWLEDGE_KINDS).none { it.kind == PLUGIN_KIND })
-        assertTrue(c.find("飞书", among = SKILL_KINDS).any { it.name == feishu.name })
+        val c = catalog(notes)
+        // 内置目录里本来就有笔记相关的 App/站点知识,插件技能不能出现在那一组
+        assertTrue(c.find("notes", among = KNOWLEDGE_KINDS).none { it.kind == PLUGIN_KIND })
+        assertTrue(c.find("笔记", among = SKILL_KINDS).any { it.name == notes.name })
     }
 }

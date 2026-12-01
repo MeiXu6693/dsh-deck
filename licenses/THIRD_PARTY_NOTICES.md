@@ -170,39 +170,22 @@ The Apache Software Foundation (https://www.apache.org/).
 
 ## PRoot
 
-- Project: PRoot
-- Copyright: Copyright (C) 2015 STMicroelectronics(作者名单见源码包内 `AUTHORS`)
-- License: GPL-2.0-or-later,全文见 `licenses/GPL-2.0.txt`
-- Source: https://github.com/proot-me/proot/archive/refs/tags/v5.4.0.tar.gz
-- Version: 5.4.0
-- SHA-256 (source archive): 29248aac2a7ce10c3bd5ee5602742ec33b2532310ff9cf73b79f3c133e5a5f68
-- Usage: 独立可执行程序。由 `tools/sandbox/build-native.sh` 从上述源码编译为
-  `app/src/main/jniLibs/arm64-v8a/libproot.so` 与其载入器 `libproot_loader.so`,随 APK 发布;
-  DSH Deck 只以子进程方式运行它,不链接它。源码地址、版本与校验值同时记录在 `tools/sandbox/sources.lock`。
-  `libproot.so` 不内嵌载入器(只嵌空占位),运行时经 `PROOT_LOADER` 使用 `libproot_loader.so`。
-- Modifications: 打了四个补丁,同样以 GPL-2.0-or-later 发布:
-  `tools/sandbox/patches/proot-0001-exitkill.patch`(跟踪选项加上 `PTRACE_O_EXITKILL`:PRoot 退出时内核杀掉所有被跟踪的进程);
-  `tools/sandbox/patches/proot-0002-seccomp-trap-enosys.patch`(被 PRoot 之外的 seccomp 过滤器以 SIGSYS 拦下的系统调用改为返回
-  `-ENOSYS` 并取消信号;arm64 上只带 `AT_EACCESS` 标志的 faccessat2 改发成 faccessat);
-  `tools/sandbox/patches/proot-0003-arm64-new-path-syscalls.patch`(arm64 系统调用号表补上 statx 之后新增的带路径调用:
-  faccessat2、fchmodat2 做路径转换,execveat、openat2、io_uring_setup、新挂载接口与 *xattrat/file_*attr 返回 `-ENOSYS`;
-  并修正调用号查表的越界判断);
-  `tools/sandbox/patches/proot-0004-link2symlink-fstat-nonfile.patch`(link2symlink 扩展在 fstat 管道、套接字等非文件描述符时
-  不再读未初始化的 stat 结构、把成功的调用改成失败)。
-- 附带组件 uthash(BSD 许可证,Copyright (c) Troy D. Hanson):PRoot 源码树以子模块形式引用它,
-  只有 `care` 扩展用到;源码归档里该目录为空,DSH Deck 的编译不包含 `care`,因此 `libproot.so` 里没有 uthash 的代码。
+- PRoot 5.1.107.102, GPL-2.0. [Termux recipe](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages/proot) and [source archive](https://github.com/termux/proot/archive/v5.1.107.102.zip). Source SHA-256 `30d12a6e2cc4147123756ff58edea262d3083bbc238c12d0ab9b39e3d1c40852`.
+- `libproot.so` is the Termux AArch64 executable with its `libtalloc.so.2` dependency renamed to `libtalloc.so` by `tools/harness/elf-replace-needed.py`. `libproot_loader.so` is the matching loader. Deck runs PRoot as a child process.
 
 ## talloc
 
-- Project: talloc (Samba)
-- Copyright: Copyright (C) Andrew Tridgell 2004;Copyright (C) Stefan Metzmacher 2006
-- License: LGPL-3.0-or-later,全文见 `licenses/LGPL-3.0.txt`;LGPL-3.0 是在 GPL-3.0 之上的附加条款,
-  GPL-3.0 全文见 `licenses/GPL-3.0.txt`
-- Source: https://www.samba.org/ftp/talloc/talloc-2.4.3.tar.gz
-- Version: 2.4.3
-- SHA-256 (source archive): dc46c40b9f46bb34dd97fe41f548b0e8b247b77a918576733c528e83abd854dd
-- Usage: 只编译 `talloc.c`(未修改),静态链接进独立可执行程序 `libproot.so`;DSH Deck 自身不链接它。
-  重新链接所需的全部源码与编译脚本见 `tools/sandbox/`。
+- talloc 2.5.0. [Termux recipe](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages/libtalloc) and [source archive](https://www.samba.org/ftp/talloc/talloc-2.5.0.tar.gz). Source SHA-256 `912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007`. The upstream library uses LGPL-3.0-or-later and the Termux package metadata lists GPL-3.0.
+
+## libandroid-shmem
+
+- libandroid-shmem 0.7, BSD-3-Clause. [Termux recipe](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages/libandroid-shmem) and [source archive](https://github.com/termux/libandroid-shmem/archive/refs/tags/v0.7.tar.gz). Source SHA-256 `1e5ff8459bc0a8c229dd8a94b27d119987e09ef3414331c2b5ebfff20b98e867`.
+
+## Android Bionic runtime and toolbox
+
+- Node.js, ripgrep, GNU Bash, CPython, their Android-linked libraries, and the CA bundle come from Termux. Package versions, original package SHA-256 values, repackage paths and link-name rewrites are recorded in `tools/harness/bionic-runtime.json` and `tools/harness/bionic-toolbox.json`.
+- Build recipes and source patches are in the [Termux package tree](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages). The release source archive must include the matching recipes and upstream source for the bundled copyleft components, including Bash, GDBM, GNU libiconv, GNU Readline, XZ and the util-linux libraries.
+- The accompanying native add-ons use the Node-PTY, Node Addon API and DeepSeek Harness source versions pinned in `tools/harness/build-bionic-nodepty.sh` and `tools/harness/build-bionic-narb.sh`. The source for the file-locking add-on is `tools/harness/android-flock-addon.c`.
 
 ## Alpine Linux
 
@@ -374,3 +357,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## DeepSeek Harness artwork
+
+- Source: https://github.com/deepseek-ai/deepseek-harness/blob/a9840f055f0091a3b729191a82fed28025ded3e1/apps/web/public/favicon.svg
+- Dark variant: https://github.com/deepseek-ai/deepseek-harness/blob/a9840f055f0091a3b729191a82fed28025ded3e1/apps/web/public/favicon-dark.svg
+- Usage: The original mark is used in the Android launcher, notification, in-app and desktop icons. The splash animation uses the original `breach-atlas.webp` from `@deepseek-ai/dsh-client-ui-brand-official`.
+- Brand owner: DeepSeek. DSH Deck is an independent project using DeepSeek Harness. See the [DeepSeek Harness brand guidelines](https://github.com/deepseek-ai/deepseek-harness/blob/master/BRAND_GUIDELINES.md).
+
+## DSH Deck plugins
+
+- `dsh-deck-bridge` and `dsh-deck-touch` are installed with the runtime from npm and licensed under Apache-2.0. The source and notices are in the sibling `dsh-deck-bridge` and `dsh-deck-touch` repositories.

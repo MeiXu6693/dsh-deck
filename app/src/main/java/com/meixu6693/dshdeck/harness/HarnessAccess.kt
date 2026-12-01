@@ -10,6 +10,8 @@ import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.settings.ProviderStore
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 internal data class HarnessAccess(
     val sandbox: AndroidSandbox,
@@ -25,6 +27,7 @@ internal data class HarnessAccess(
             context: Context,
             runtime: File? = HarnessRuntime(context).active(),
             requireProvider: Boolean = true,
+            onRuntimeProgress: (Float) -> Unit = {},
         ): HarnessAccess {
             val installed = checkNotNull(runtime) { context.getString(R.string.harness_schedule_runtime_needed) }
             val settings = HarnessSettings(context)
@@ -40,7 +43,15 @@ internal data class HarnessAccess(
             } else {
                 configured?.credentials(providers).orEmpty()
             }
-            RuntimePreparer.ensure(context, retryFailed = true)?.join()
+            val preparing = RuntimePreparer.ensure(context, retryFailed = true)
+            if (preparing != null) {
+                // 解包百分比每 120ms 采一次喂给启动页；job 结束照旧等它。
+                while (preparing.isActive) {
+                    RuntimePreparer.progress.value?.let(onRuntimeProgress)
+                    delay(120)
+                }
+                preparing.join()
+            }
             val sandbox = AndroidSandbox(context, SandboxState.get(context))
             check((sandbox.status() as? SandboxStatus.Ready)?.network == true) {
                 context.getString(R.string.harness_schedule_network_needed)

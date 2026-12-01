@@ -79,6 +79,8 @@ object ProcRunner {
         harness: Boolean = false,
     ): Map<String, String> = buildMap {
         put("PROOT_LOADER", dirs.lib("libproot_loader.so").path)
+        // Termux proot 构建依赖 libtalloc / libandroid-shmem,它们随 APK 在 nativeLibraryDir。
+        put("LD_LIBRARY_PATH", dirs.nativeDir.path)
         put("PROOT_TMP_DIR", dirs.tmp.path)
         put("HOME", "/root")
         put("PATH", if (harness) "/opt/deck-harness/bin:$PATH" else PATH)

@@ -261,8 +261,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                     put("DECK_PHONE_MCP_AUTH", endpoint.authorization)
                     put("DECK_SESSION_PHONE_MCP", "1")
                     put("DECK_ALARM_PROJECTION", "1")
-                } + configuration.model?.takeIf { configuration.provider == HarnessProvider.OpenCodeGo }
-                    ?.let { mapOf("DECK_OPENCODE_MODEL" to it) }.orEmpty(), HarnessHost.Profile.Sdk, sharedWorkspaces = true,
+                }, HarnessHost.Profile.Sdk, sharedWorkspaces = true,
             )
         } catch (failure: Throwable) {
             endpoint.close()

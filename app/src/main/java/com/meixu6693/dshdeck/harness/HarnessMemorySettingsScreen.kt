@@ -20,7 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,19 +48,19 @@ internal fun HarnessMemorySettingsScreen(
     control: suspend () -> HarnessHostControl,
     onBack: () -> Unit,
 ) {
-    val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val prefs = remember { appContext.getSharedPreferences("harness-memory", android.content.Context.MODE_PRIVATE) }
     var bundle by remember { mutableStateOf<ManagedBundleRow?>(null) }
     var fields by remember { mutableStateOf<List<DshSettingField>>(emptyList()) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var epoch by remember { mutableIntStateOf(0) }
     var choiceFor by remember { mutableStateOf<DshSettingField?>(null) }
     var editFor by remember { mutableStateOf<DshSettingField?>(null) }
     var editText by remember { mutableStateOf("") }
 
     LaunchedEffect(epoch) {
+        loading = true
         loadError = null
         try {
             val catalog = withTimeout(45_000) {
@@ -73,29 +72,14 @@ internal fun HarnessMemorySettingsScreen(
             val loaded = catalog.bundles.firstOrNull { it.name == "dsh-mnemon" }
             bundle = loaded
             fields = settings.fields.filter { it.namespace == "mnemon" }
-            if (loaded != null) {
-                if (!loaded.enabled && !prefs.getBoolean("mnemonBundleEnabled", false)) {
-                    prefs.edit().putBoolean("mnemonBundleEnabled", true).apply()
-                    runCatching { HarnessPluginCatalog.setBundleEnabled(control(), "dsh-mnemon", true) }
-                    epoch++
-                    return@LaunchedEffect
-                }
-                if (loaded.enabled && !prefs.getBoolean("mnemonDefaultsApplied", false)) {
-                    prefs.edit().putBoolean("mnemonDefaultsApplied", true).apply()
-                    val rows = loaded.rows
-                    val main = rows.firstOrNull { it.moduleName.contains("strategy-default-three-tier") }
-                    val auto = rows.firstOrNull { it.moduleName.contains("auto-capture") }
-                    runCatching { main?.takeIf { !it.enabled }?.let { HarnessPluginCatalog.setPluginEnabled(control(), it.entryId, true) } }
-                    runCatching { auto?.takeIf { !it.enabled }?.let { HarnessPluginCatalog.setPluginEnabled(control(), it.entryId, true) } }
-                    epoch++
-                }
-            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             bundle = null
             fields = emptyList()
             loadError = failure.message?.takeIf { it.isNotBlank() } ?: "无法读取 dsh-mnemon 状态"
+        } finally {
+            loading = false
         }
     }
 
@@ -161,13 +145,13 @@ internal fun HarnessMemorySettingsScreen(
             EmptyNote(loadError ?: "无法读取记忆状态")
             TextButton(onClick = { epoch++ }, modifier = Modifier.testTag("memory-retry")) { Text("重试") }
         } else if (current == null) {
-            EmptyNote("正在读取 dsh-mnemon…")
+            EmptyNote(if (loading) "正在读取 dsh-mnemon…" else "可在 DSH 插件页面安装 dsh-mnemon。")
         } else {
             GroupCard {
                 ListRow(
                     icon = null,
                     title = "dsh-mnemon",
-                    subtitle = current.version ?: "内置插件",
+                    subtitle = current.version ?: "DSH 插件",
                     first = true,
                     detail = if (current.enabled) "已启用" else "已停用",
                     trailing = {
@@ -296,7 +280,7 @@ internal fun HarnessMemorySettingsScreen(
                     }
                 }
             }
-            FooterNote("记忆由 dsh-mnemon 提供；自动捕获默认开启。修改后由插件在下一轮生效。")
+            FooterNote("记忆由 dsh-mnemon 提供。修改在下一轮生效。")
         }
     }
 

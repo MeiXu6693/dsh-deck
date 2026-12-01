@@ -1,14 +1,13 @@
-# Computer CLI and Agent Skill
+# Computer CLI
 
 [简体中文](cli.md) | English
 
-> Using DSH Deck from a computer? Start with [Use DSH Deck from a computer](computer.en.md): how to choose between CLI + Skill and MCP, and how to connect.
+> Using DSH Deck from a computer? Start with [Use DSH Deck from a computer](computer.en.md): how to choose between CLI and MCP, and how to connect.
 
-CLI and MCP are peer entry points backed by the same remote task service on the phone. The CLI calls an ordinary HTTP task API; it needs no MCP SDK, handshake, tool discovery or MCP client configuration. The Skill tells a computer agent how to delegate, handle questions and report actual results. DSH Deck on Android still plans and executes the task.
+CLI and MCP are peer entry points backed by the same remote task service on the phone. The CLI calls an ordinary HTTP task API; it needs no MCP SDK, handshake, tool discovery or MCP client configuration. DSH Deck on Android still plans and executes the task.
 
 ```mermaid
 flowchart LR
-    Skill["Computer agent + Skill"] --> CLI["DSH Deck CLI"]
     Shell["User / shell script"] --> CLI
     Client["MCP client"] --> MCP
     subgraph Phone["Android phone · shared listener and authentication"]
@@ -26,9 +25,7 @@ flowchart LR
 
 ## Installation and maintenance
 
-See the [CLI / Skill installation guide](computer-install.en.md) for installation, updates, rollback and removal. Normally choose either the CLI or MCP. The phone must support task API v1, first shipped in official APK v0.1.23.
-
-With only the Skill installed, `deck` below means `python3 <skills-directory>/deck/scripts/deck_cli.py` (`py -3` on Windows).
+See the [CLI installation guide](computer-install.en.md) for installation, updates, rollback and removal. Normally choose either the CLI or MCP. The phone must support task API v1, first shipped in official APK v0.1.23.
 
 ## Connect
 
@@ -159,4 +156,4 @@ Only `offset` and `limit` query parameters are accepted. Pages default to 20 ite
 python3 -m unittest discover -s companions/deck/tests -v
 ```
 
-Pure JVM tests cover the shared service, API/MCP interoperability, authentication, states and existing protocol regressions. `cliTest` (needs Python 3.10+; not part of `check`, run it explicitly) runs the real CLI against the Kotlin HTTP server, checking it only requests `/api/v1`, plus fake-ADB, lost-response, token-rotation, forwarding-cleanup and standalone-Skill tests. No phone or model key is required. Actual wireless disconnects, phone reboot and real agent execution need separate device acceptance; isolated tests do not establish those results.
+Pure JVM tests cover the shared service, API/MCP interoperability, authentication, states and existing protocol regressions. `cliTest` (needs Python 3.10+; not part of `check`, run it explicitly) runs the real CLI against the Kotlin HTTP server, checking it only requests `/api/v1`, plus fake-ADB, lost-response, token-rotation and forwarding-cleanup tests. No phone or model key is required. Actual wireless disconnects, phone reboot and real agent execution need separate device acceptance; isolated tests do not establish those results.

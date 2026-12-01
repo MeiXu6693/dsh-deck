@@ -155,11 +155,11 @@ export DECK_REQUIRE_DSH_SHELL=true
 
 验证迁移时使用发布测试设备，安装源签名运行时，再把目标签名包放在调试应用私有缓存 `harness-probe-migration.zip`。设置 `DECK_REQUIRE_DSH_SHELL=true`、`DECK_VERIFY_RUNTIME_MIGRATION=true` 及目标版本与摘要，运行同一套设备测试。用例在源运行时创建项目会话和任务，停止 SDK，经应用的运行时替换入口安装目标，再等待 Android 唤醒并从目标会话读回原项目 skill、脚本与手机工具结果。将每次成功迁移的测试目录列入发版配置的 `migrationDeviceLogs`，目录记录须与目标 APK、测试 APK、运行时和基准设备 SDK 一致。
 
-### 首次设置与 OpenCode Go
+### 首次设置与模型连接
 
 2026-11-27，语言偏好弹窗改为内容区滚动，确认和取消留在独立操作区。Redmi 上的 `LanguagePromptDeviceTest` 使用实际生产入口，依次打开语言偏好、聚焦搜索、输入和触屏确认，检查弹窗关闭并记录确认状态。测试未改变设备原先选定的语言。耗时 3.877 秒通过。
 
-SDK 初始化及已存在会话恢复使用所选 OpenCode Go 主模型。手机上的主模型设为 `deepseek-v4.1-flash`，轻量模型跟随主模型。使用有效订阅完成一条真机聊天，界面返回 `FLASH_OK`，落盘的 DSH 会话也记录了同一个供应商和模型。DSH Deck 通过 DSH 的 `llm-pi-ai/request-headers` 扩展为官方 Go 地址附加会话标识。
+SDK 初始化及已存在会话恢复使用所选 OpenCode Go 主模型。手机上的主模型设为 `deepseek-v4.1-flash`，轻量模型跟随主模型。使用有效订阅完成一条真机聊天，界面返回 `FLASH_OK`，落盘的 DSH 会话也记录了同一个供应商和模型。此记录来自旧版 Deck 适配。当前 OpenCode Go 使用 DSH 原生 provider，在 DSH 设置中连接和验证。
 
 ## 2026-11-27 来宾实验记录
 

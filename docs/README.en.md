@@ -23,13 +23,12 @@ All of DSH Deck's documentation lives here. If you're new, reading the "Getting 
 
 ## Using it from a computer
 
-Start with [Use DSH Deck from a computer](computer.en.md): pick CLI + Skill or MCP, and USB or Wi-Fi / VPN. Then follow the matching doc below.
+Start with [Use DSH Deck from a computer](computer.en.md): pick CLI or MCP, and USB or Wi-Fi / VPN. Then follow the matching doc below.
 
 | Doc | What it covers |
 | --- | --- |
-| [CLI / Skill: install, update and remove](computer-install.en.md) | Installing the `deck` command or the Skill for your agent |
-| [CLI and Skill: connection and task commands](cli.en.md) | Commands to connect to the phone, submit tasks, check progress, answer questions and add instructions |
-| [Feishu bot](feishu.en.md) | QR creation, linking an existing app, private-message tasks and results |
+| [CLI: install, update and remove](computer-install.en.md) | Installing the `deck` command |
+| [CLI: connection and task commands](cli.en.md) | Commands to connect to the phone, submit tasks, check progress, answer questions and add instructions |
 | [Computer access (MCP)](mcp.en.md) | Letting an MCP client hand tasks to DSH Deck: USB, Wi-Fi / VPN, tools, security |
 | [Install with an AI agent on your computer](install-with-agent.en.md) | Installation steps written for an AI agent on your computer: with the phone on USB, hand it this doc and it sets things up for you |
 

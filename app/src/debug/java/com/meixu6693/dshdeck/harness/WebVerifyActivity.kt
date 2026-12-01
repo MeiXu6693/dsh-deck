@@ -80,7 +80,6 @@ class WebVerifyActivity : ComponentActivity() {
                         workspace = "c:harness-host",
                         cwd = "/workspace",
                         environment = access.configuration.credentials + mapOf(
-                            "DECK_SKIP_PROVIDER_SEED" to "1",
                         ),
                         profile = HarnessHost.Profile.Web,
                         sharedWorkspaces = true,

@@ -18,8 +18,11 @@ import com.meixu6693.dshdeck.webshell.WebShellActivity
 
 /**
  * 启动入口。原生界面已经不在启动链路上:
- * - 首启:只有「选 DSH 更新通道」一页,选完按通道下载运行环境;
+ * - 首启:按所选通道准备运行环境，再显示可跳过的权限设置;
  * - 之后:直接进 DSH(WebShell 里整屏 WebView 承载本机 DSH Web)。
+ *
+ * 分享和「用其他应用打开」不经过这里,走 share/ShareEntryActivity(半透明中转):
+ * 用户只会看到 WebShell 那一次滑入,不会先看到 MainActivity 的窗口再叠一次动画。
  *
  * 旧的原生页面(对话、任务、通话、胶囊、旧引导等)已删除;设置页和它的子页只作为代码保留,
  * 启动入口不再提供进入方式。
@@ -32,6 +35,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        enter()
+    }
+
+    private fun enter() {
         if (ChannelSetup(this).completed) {
             enterWebShell()
             return

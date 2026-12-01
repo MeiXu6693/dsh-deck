@@ -11,23 +11,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.meixu6693.dshdeck.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun HarnessNewChat(onDismiss: () -> Unit, onDeck: (() -> Unit)?, onHarness: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val runtime = remember(context) { HarnessRuntime(context) }
+    val installer = remember(context) { HarnessNpmInstaller(context) }
     val scope = rememberCoroutineScope()
     var ready by remember { mutableStateOf(runtime.installed) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<Int?>(null) }
-    val catalog = remember(context) { HarnessReleaseCatalog(context) }
-    var stable by remember { mutableStateOf<ApprovedHarnessRelease?>(null) }
+    var latest by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(onDeck == null, ready) {
         if (onDeck == null && !ready) {
             try {
-                stable = catalog.channels(null)[HarnessChannel.Latest]?.compatible
-                if (stable == null && status == null) status = R.string.harness_runtime_no_verified_release
+                latest = withContext(Dispatchers.IO) { installer.resolveVersion(HarnessChannel.Latest) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -57,10 +58,7 @@ internal fun HarnessNewChat(onDismiss: () -> Unit, onDeck: (() -> Unit)?, onHarn
         title = { Text(if (onDeck == null) "DeepSeek Harness" else stringResource(R.string.harness_choose_engine)) },
         text = {
             Column {
-                stable?.takeUnless { ready }?.let { release ->
-                    val size = android.text.format.Formatter.formatShortFileSize(context, release.bundleBytes)
-                    Text(stringResource(R.string.harness_runtime_release_details, release.runtimeVersion, size))
-                }
+                if (!ready) latest?.let { version -> Text("DeepSeek Harness " + version) }
                 TextButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !busy) {
                     Text(stringResource(R.string.harness_runtime_import))
                 }
@@ -73,14 +71,14 @@ internal fun HarnessNewChat(onDismiss: () -> Unit, onDeck: (() -> Unit)?, onHarn
             }
         },
         confirmButton = {
-            val release = stable
-            if (!ready && release != null) {
-                TextButton(enabled = !busy, onClick = {
+            if (!ready) {
+                TextButton(enabled = !busy && latest != null, onClick = {
                     scope.launch {
                         busy = true
                         status = null
                         try {
-                            catalog.install(release)
+                            withContext(Dispatchers.IO) { installer.install(HarnessChannel.Latest) { _, _ -> } }
+                            ready = true
                             onHarness()
                         } catch (e: CancellationException) {
                             throw e

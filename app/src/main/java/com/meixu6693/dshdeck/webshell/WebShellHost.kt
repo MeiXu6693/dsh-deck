@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.webshell
 
 import android.content.Context
 import android.util.Log
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.harness.HarnessAccess
 import com.meixu6693.dshdeck.harness.HarnessHost
 import java.io.BufferedReader
@@ -168,10 +169,18 @@ internal class WebShellHost private constructor(
          * 任何一步失败都会关掉已经起来的进程,再抛 [StartFailure];调用方不用自己清理。
          * 端口由 DSH 自己分配（HarnessHost 传 --port 0），这里只认回环地址，不假设固定端口。
          */
-        suspend fun start(context: Context): WebShellHost {
+        suspend fun start(
+            context: Context,
+            onProgress: (Stage, Float) -> Unit = { _, _ -> },
+        ): WebShellHost {
             val app = context.applicationContext
             // 首启只选了更新通道；DSH Web 在页面里自己配服务商，这里不要求原生服务商。
-            val access = stage(Stage.Runtime) { HarnessAccess.open(app, requireProvider = false) }
+            onProgress(Stage.Runtime, 0f)
+            val access = stage(Stage.Runtime) {
+                // 正在解运行环境时把真实百分比透出去；已经装好就直接进下一步。
+                HarnessAccess.open(app, requireProvider = false) { fraction -> onProgress(Stage.Runtime, fraction) }
+            }
+            onProgress(Stage.Host, 0f)
             val process = stage(Stage.Host) {
                 HarnessHost(app, access.sandbox, access.configuration.runtime).open(
                     workspace = WORKSPACE,
@@ -181,6 +190,8 @@ internal class WebShellHost private constructor(
                     sharedWorkspaces = true,
                 )
             }
+            onProgress(Stage.Host, 1f)
+            onProgress(Stage.Endpoint, 0f)
             val tail = ArrayDeque<String>()
             val onLine: (String) -> Unit = { line ->
                 synchronized(tail) {
@@ -200,6 +211,7 @@ internal class WebShellHost private constructor(
                     StartFailure(staged.stage, staged.detail, staged.cause, synchronized(tail) { tail.toList() })
                 }
             }
+            onProgress(Stage.Endpoint, 1f)
             val probe = host.probe()
             if (probe.isFailure) {
                 val detail = probe.exceptionOrNull()?.message ?: "unknown"
@@ -208,6 +220,7 @@ internal class WebShellHost private constructor(
                 throw StartFailure(Stage.Endpoint, "访问地址没有响应：" + detail, probe.exceptionOrNull(), log)
             }
             Log.i(TAG, "dsh web ready on " + redact(host.endpoint))
+        if (BuildConfig.DEBUG) Log.i(TAG, "dsh endpoint raw=" + host.endpoint)
             return host
         }
 

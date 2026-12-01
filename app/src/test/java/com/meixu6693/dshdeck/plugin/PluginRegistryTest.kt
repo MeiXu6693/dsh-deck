@@ -23,7 +23,7 @@ class PluginRegistryTest {
         id: String,
         name: String = id,
         version: String = "1.0.0",
-        skill: String? = "feishu",
+        skill: String? = "notes",
     ) = """
         {"schema":1,"id":"$id","name":"$name","version":"$version","kind":"capability",
          "skills":[${skill?.let { """{"name":"$it","path":"skills/$it"}""" } ?: ""}]}
@@ -33,8 +33,8 @@ class PluginRegistryTest {
         id: String,
         name: String = id,
         version: String = "1.0.0",
-        skill: String? = "feishu",
-        skillBody: String = "---\nname: feishu\ndisplay: 飞书\n---\n正文",
+        skill: String? = "notes",
+        skillBody: String = "---\nname: notes\ndisplay: 笔记\n---\n正文",
     ) {
         val dir = File(root, id).apply { mkdirs() }
         File(dir, "manifest.json").writeText(manifest(id, name, version, skill))

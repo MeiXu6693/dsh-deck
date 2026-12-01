@@ -33,13 +33,12 @@ object Licenses {
     data class Entry(val name: String, val license: String, val note: String)
 
     const val GPL_SOURCE_OFFER =
-        "PRoot(GPL-2.0-or-later)与 talloc(LGPL-3.0-or-later)以独立程序的形式随 Deck 安装包发布,Deck 不链接它们。" +
-            "它们的完整源码、Deck 打的补丁和编译脚本随每个版本放在 Deck 的发布页,文件名 deck-<版本>-gpl-sources.tar.gz;" +
-            "源码仓库的 tools/sandbox/ 里也有源码地址、校验值、补丁与编译脚本,可以自己重新编译。"
+        "随安装包发布的 PRoot、talloc 和其他 GPL、LGPL、MPL 组件的对应源码、构建配方及补丁见发行页的 deck-<版本>-gpl-sources.tar.gz。" +
+            "源码地址与校验值见仓库的第三方组件说明。"
 
     const val RUNTIME_NOTE =
-        "运行 Python、Node 等程序用的系统随 Deck 安装包发布,来自 Alpine Linux 3.22,下面逐个列出其中的软件包与许可证。" +
-            "其中 GPL、LGPL、MPL 软件包的源码(Alpine 的构建配方与上游源码)同样放在 deck-<版本>-gpl-sources.tar.gz 里。"
+        "应用随包提供 Alpine Linux 文件系统。下面列出其中的软件包和许可证。" +
+            "其中 GPL、LGPL、MPL 软件包的源码与构建配方随发行页的 deck-<版本>-gpl-sources.tar.gz 提供。"
 
     /** 自带运行环境里的软件包(assets/runtime/packages.json,由 tools/sandbox/build-runtime.py 生成)。 */
     fun runtimePackages(json: String): List<Entry> =
@@ -51,8 +50,13 @@ object Licenses {
 
     val ENTRIES = listOf(
         Entry("Deck", "Apache-2.0", "Deck 本身,包括运行环境的启动器、其中的 deck 命令与技能脚本。许可证全文见本页顶上。"),
-        Entry("PRoot", "GPL-2.0-or-later", "运行 Python、Node 等程序用的环境,版本 5.4.0,打了一个补丁(PRoot 退出时结束所有子进程)。$GPL_SOURCE_OFFER"),
-        Entry("talloc", "LGPL-3.0-or-later", "版本 2.4.3,未修改,静态链接进 PRoot 程序。可用 tools/sandbox/ 的源码与脚本重新链接。"),
+        Entry("PRoot", "GPL-2.0-or-later", "Termux 5.1.107.102 及配套加载器。Deck 以子进程运行它。$GPL_SOURCE_OFFER"),
+        Entry("talloc", "LGPL-3.0-or-later", "Termux 2.5.0，作为 PRoot 的动态库随包发布。"),
+        Entry("abwrap (Android userspace filesystem sandbox)", "MIT", "abwrap 3.0.4。用于约束 Android 上运行的 Bash 命令。"),
+        Entry("libandroid-shmem", "BSD-3-Clause", "Termux 0.7，作为 PRoot 的动态库随包发布。"),
+        Entry("Android Bionic runtime and toolbox", "各软件包各自的许可证", "Termux 提供的 Node.js、ripgrep、Bash、CPython 及其依赖。组件版本和来源见仓库的第三方组件说明。"),
+        Entry("DeepSeek Harness artwork", "DeepSeek 品牌素材", "应用图标和启动动画使用 DeepSeek Harness 的素材。DSH Deck 是独立项目。"),
+        Entry("DSH Deck plugins", "Apache-2.0", "Bridge 和 Touch 随运行环境从 npm 安装。"),
         Entry("Apache Commons Compress", "Apache-2.0", "首次启动时解包自带的运行环境。Copyright 2002-2025 The Apache Software Foundation."),
         Entry("Apache Commons Codec", "Apache-2.0", "Apache Commons Compress 的依赖。Copyright 2002-2025 The Apache Software Foundation."),
         Entry("Apache Commons IO", "Apache-2.0", "Apache Commons Compress 的依赖。Copyright 2002-2025 The Apache Software Foundation."),

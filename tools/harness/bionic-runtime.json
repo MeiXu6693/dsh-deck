@@ -1,0 +1,106 @@
+{
+  "schema": 2,
+  "target": "android/arm64-v8a (bionic)",
+  "source": "Termux packages built from https://github.com/termux/termux-packages",
+  "mirror": "https://packages.termux.dev/apt/termux-main",
+  "notes": [
+    "Android's packaging only merges jniLibs files whose name ends in .so, so every shipped file uses a lib*.so name and the consumers' DT_NEEDED entries are rewritten with patchelf.",
+    "app/build.gradle.kts keeps useLegacyPackaging=true so the installed nativeLibraryDir holds the files the linker opens."
+  ],
+  "node": {
+    "package": "nodejs-lts",
+    "version": "24.22.3",
+    "deb": "pool/main/n/nodejs-lts/nodejs-lts_24.22.3_aarch64.deb",
+    "sha256": "80edcc73db025db0baa09be27e3d65a16e6f2a72ab925f1873a1b808ab857c28"
+  },
+  "packages": [
+    {
+      "package": "zlib",
+      "version": "1.4",
+      "deb": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+      "sha256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e",
+      "files": [{ "from": "data/data/com.termux/files/usr/lib/libz.so.1.4", "to": "libz.so" }]
+    },
+    {
+      "package": "libicu",
+      "version": "79.1",
+      "deb": "pool/main/libi/libicu/libicu_79.1_aarch64.deb",
+      "sha256": "83c980a010e957738e3567127801d66a1b9bd7e404a4fda98788048ee57d606c",
+      "files": [
+        { "from": "data/data/com.termux/files/usr/lib/libicui18n.so.79.1", "to": "libicui18n.so" },
+        { "from": "data/data/com.termux/files/usr/lib/libicuuc.so.79.1", "to": "libicuuc.so" },
+        { "from": "data/data/com.termux/files/usr/lib/libicudata.so.79.1", "to": "libicudata.so" }
+      ]
+    },
+    {
+      "package": "openssl",
+      "version": "1:3.6.5",
+      "deb": "pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb",
+      "sha256": "a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b",
+      "files": [
+        { "from": "data/data/com.termux/files/usr/lib/libcrypto.so.3", "to": "libcrypto.so" },
+        { "from": "data/data/com.termux/files/usr/lib/libssl.so.3", "to": "libssl.so" }
+      ]
+    },
+    {
+      "package": "c-ares",
+      "version": "1.34.9",
+      "deb": "pool/main/c/c-ares/c-ares_1.34.9_aarch64.deb",
+      "sha256": "623d84855e176f3f2a415d24c0e1d2f529356f4b5439bb3313e6d7ff0da4585c",
+      "files": [{ "from": "data/data/com.termux/files/usr/lib/libcares.so", "to": "libcares.so" }]
+    },
+    {
+      "package": "libsqlite",
+      "version": "3.54.1-2",
+      "deb": "pool/main/libs/libsqlite/libsqlite_3.54.1-2_aarch64.deb",
+      "sha256": "3f6368dbaa1faf4d6edf2844f6312d5eea25ebf1aea5912bd5cf622f7cb0083c",
+      "files": [{ "from": "data/data/com.termux/files/usr/lib/libsqlite3.so", "to": "libsqlite3.so" }]
+    },
+    {
+      "package": "libc++",
+      "version": "30",
+      "deb": "pool/main/libc/libc++/libc++_30_aarch64.deb",
+      "sha256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+      "files": [{ "from": "data/data/com.termux/files/usr/lib/libc++_shared.so", "to": "libc++_shared.so" }]
+    },
+    {
+      "package": "ripgrep",
+      "version": "16.0.0",
+      "deb": "pool/main/r/ripgrep/ripgrep_16.0.0_aarch64.deb",
+      "sha256": "b24d44fd66baf62aeee78c12fabe9dcac6424add0daa271645312d4276be9f59",
+      "files": [{ "from": "data/data/com.termux/files/usr/bin/rg", "to": "libdeckrg.so" }]
+    },
+    {
+      "package": "pcre2",
+      "version": "10.49",
+      "deb": "pool/main/p/pcre2/pcre2_10.49_aarch64.deb",
+      "sha256": "c27995e5f52b8ecc9b8b3e662eb08e49f82a18bfd3f34343936acc7b23964724",
+      "files": [{ "from": "data/data/com.termux/files/usr/lib/libpcre2-8.so", "to": "libpcre2-8.so" }]
+    }
+  ],
+  "assetPackages": [
+    {
+      "package": "ca-certificates",
+      "version": "1:2026.11.05-1",
+      "deb": "pool/main/c/ca-certificates/ca-certificates_1:2026.11.05-1_all.deb",
+      "sha256": "12fc350fc5ad638338b06b04835bce897615f8c93f96d30ac396cdb39b850c6b",
+      "files": [{ "from": "data/data/com.termux/files/usr/etc/tls/cert.pem", "to": "app/src/main/assets/harness/ca-certificates.pem" }]
+    }
+  ],
+  "neededRewrites": [
+    { "lib": "libnodebionic.so", "replace": {
+      "libz.so.1": "libz.so", "libcrypto.so.3": "libcrypto.so", "libssl.so.3": "libssl.so",
+      "libicui18n.so.79": "libicui18n.so", "libicuuc.so.79": "libicuuc.so"
+    }},
+    { "lib": "libsqlite3.so", "replace": { "libz.so.1": "libz.so" }},
+    { "lib": "libssl.so", "replace": { "libcrypto.so.3": "libcrypto.so" }},
+    { "lib": "libicui18n.so", "replace": { "libicuuc.so.79": "libicuuc.so", "libicudata.so.79": "libicudata.so" }},
+    { "lib": "libicuuc.so", "replace": { "libicudata.so.79": "libicudata.so" }},
+    { "lib": "libz.so", "replace": { "libz.so.1": "libz.so" }},
+    { "lib": "libcrypto.so", "replace": { "libcrypto.so.3": "libcrypto.so" }},
+    { "lib": "libssl.so", "replace": { "libssl.so.3": "libssl.so" }},
+    { "lib": "libicui18n.so", "replace": { "libicui18n.so.79": "libicui18n.so" }},
+    { "lib": "libicuuc.so", "replace": { "libicuuc.so.79": "libicuuc.so" }},
+    { "lib": "libicudata.so", "replace": { "libicudata.so.79": "libicudata.so" }}
+  ]
+}

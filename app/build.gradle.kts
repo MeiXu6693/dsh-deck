@@ -11,6 +11,8 @@ val gitHash: String = runCatching {
     providers.exec { commandLine("git", "rev-parse", "--short=7", "HEAD") }.standardOutput.asText.get().trim()
 }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
 
+val emulatorRuntime = providers.gradleProperty("x86Runtime").isPresent
+
 android {
     namespace = "com.meixu6693.dshdeck"
     compileSdk = 36
@@ -24,12 +26,13 @@ android {
         manifestPlaceholders["shareOpenEnabled"] = true
         minSdk = 29
         targetSdk = 35
-        versionCode = 54
-        versionName = "0.1.53"
+        if (emulatorRuntime) ndk { abiFilters += "x86_64" }
+        versionCode = 55
+        versionName = "0.1.54"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
-        buildConfigField("boolean", "BETA", "true")
+        buildConfigField("boolean", "BETA", "false")
         buildConfigField("boolean", "ADB_LOGS", "false")
         val harnessKey = providers.gradleProperty("harnessRuntimePublicKey").orNull.orEmpty()
         require(harnessKey.matches(Regex("[A-Za-z0-9+/=]*"))) { "Expected a base64 DER runtime public key" }
@@ -50,7 +53,7 @@ android {
             val variantTasks = requested.filterIndexed { index, name ->
                 !name.startsWith("--") && requested.getOrNull(index - 1) != "--tests"
             }
-            isEnable = variantTasks.any { Regex("(?i)(perf|release)").containsMatchIn(it) }
+            isEnable = !emulatorRuntime && variantTasks.any { Regex("(?i)(perf|release)").containsMatchIn(it) }
             reset()
             include("arm64-v8a")
             isUniversalApk = true
@@ -59,15 +62,10 @@ android {
     // 自带的运行环境(assets/runtime/rootfs.tar.xz,tools/sandbox/build-runtime.py 生成)已是 xz,不再压一遍
     androidResources { noCompress += "xz" }
 
-    // x86_64 模拟器运行时(lib/x86_64/*.so + assets/runtime/rootfs-x86_64.tar.xz)由
-    // tools/sandbox/install-x86-runtime.py 落到 src/x86Runtime/。默认只进 debug 包:
-    // release/perf 不带这套约 60 MB 的资产;发布包确实要带时加 -Px86Runtime。
-    val x86Runtime = layout.projectDirectory.dir("src/x86Runtime")
-    sourceSets.getByName("debug") {
-        jniLibs.srcDir(x86Runtime.dir("jniLibs"))
-        assets.srcDir(x86Runtime.dir("assets"))
-    }
-    if (providers.gradleProperty("x86Runtime").isPresent) {
+    // 发行包带 ARM64 Termux Node。用 -Px86Runtime 构建独立的 x86_64 模拟器包，
+    // 模拟器 rootfs 内带 x86_64 Node，同一 APK 只带一份 Node。
+    if (emulatorRuntime) {
+        val x86Runtime = layout.projectDirectory.dir("src/x86Runtime")
         sourceSets.getByName("main") {
             jniLibs.srcDir(x86Runtime.dir("jniLibs"))
             assets.srcDir(x86Runtime.dir("assets"))

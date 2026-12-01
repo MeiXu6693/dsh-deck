@@ -43,7 +43,7 @@ DSH Deck 在一块单独的后台屏上操作 App，安卓 12 起可以使用手
 ## 电脑上使用
 
 **能从电脑上给 DSH Deck 派任务吗？**
-可以，电脑上的 AI 工具通过 CLI + Skill 或 MCP 都行，通常选一种，见[从电脑使用 DSH Deck](computer.md)。
+可以，电脑上的 AI 工具通过 CLI 或 MCP 都行，通常选一种，见[从电脑使用 DSH Deck](computer.md)。
 
 ## 语言
 

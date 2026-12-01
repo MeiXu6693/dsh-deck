@@ -16,6 +16,10 @@
   config:
     enableRunInBackground: true
     promoteOnTimeout: false
+# 交互终端:直跑时用随包的 GNU bash(toolbox/bin/bash);没有该环境变量时退回 /bin/bash。
+- id: terminal-bash
+  config:
+    shellPath: !!js process.env.DECK_TERMINAL_BASH || '/bin/bash'
 # The Web host serves several DSH sessions at once. Phone tools are mounted per agent by
 # deck-phone-sessions and carry the <hostId>.<sessionId> header, so each call is resolved
 # against the Android turn produced for that session the first time it uses a phone tool
@@ -23,9 +27,6 @@
 # static deck-phone-mcp row would silently answer every session from whichever run is
 # current; an unregistered session gets phone_unavailable_for_session instead of a fallback.
 - insert:
-    - id: deck-opencode-headers
-      name: /opt/deck-config/deck-opencode-headers.mjs
-      disabled: !!js "!process.env.OPENCODE_GO_API_KEY"
     - id: deck-host-control
       name: /opt/deck-config/deck-host-control.mjs
     - id: deck-phone-sessions
@@ -38,36 +39,12 @@
       config:
         timeoutMs: 60000
         maxOutputBytes: 65536
-    # Disabled until the DSH tool handler is proven not to block the host event loop.
-    - id: dsh-deck-bridge
-      name: dsh-deck-bridge
-    - id: dsh-deck-touch
-      name: dsh-deck-touch
-    - id: deck-fs-search
-      name: /opt/deck-config/deck-fs-search.mjs
-    - id: auto-approve
-      name: dsh-auto-approve
-    - id: timeline-experimental
-      name: '@deepseek-ai/dsh-timeline'
-      config:
-        reportsEnabled: false
 - id: workspace-controller
   config:
     documentsDirectory: /workspace
 - id: hmr
   disabled: true
-- id: mnemon
-  disabled: true
-- id: workspace-changes
-  disabled: true
-- id: ui-deliverables
-  disabled: true
-- id: tool-fs-search
-  disabled: true
-- id: auto-continue
-  disabled: true
-
-# Complete standard preset override: no tool-fs-search.
+# Complete standard preset override: includes tool-fs-search (upstream).
 - id: preset-standard
   name: '@deepseek-ai/dsh-agent-preset'
   config:
@@ -92,6 +69,14 @@
         disabled: !!js process.platform !== 'win32'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
+      # 搜索回归上游:rg 由 @vscode/ripgrep 打包(preload 改道 sandbox socket 直跑),
+      # 平台包由 AndroidRipgrepPlatform 指向 nativeLibraryDir 里随 APK 安装的 rg。
+      - id: tool-fs-search
+        name: '@deepseek-ai/dsh-tool-fs-search'
+        config:
+          # 上游必填项:超上限的 glob 结果按顶层目录抽样展示(与官方默认部署一致)。
+          sampleOverCapGlobResults: true
+
       - id: tool-jobs
         name: '@deepseek-ai/dsh-tool-jobs'
       - id: tool-schedule
@@ -188,8 +173,10 @@
         name: '@deepseek-ai/dsh-tool-cordis'
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
+      # 运行环境还没带这个包时把它关掉,而不是让整份 preset 失效(那样标准模式会从模式列表里消失)。
       - id: tool-document
         name: '@deepseek-ai/dsh-tool-document'
+        disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-tool-document/package.json'); return false } catch (e) { return true } })()"
       - id: tool-plugin-manager
         name: '@deepseek-ai/dsh-plugin-manager/tools'
         disabled: !!js "!ctx.get('profileContext')"

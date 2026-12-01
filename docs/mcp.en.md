@@ -2,7 +2,7 @@
 
 [简体中文](mcp.md) | English
 
-> Using DSH Deck from a computer? Start with [Use DSH Deck from a computer](computer.en.md): how to choose between CLI + Skill and MCP, and how to connect. For terminal or Skill-based use, see [CLI and Skill](cli.en.md).
+> Using DSH Deck from a computer? Start with [Use DSH Deck from a computer](computer.en.md): how to choose between CLI and MCP, and how to connect. For terminal use, see [CLI](cli.en.md).
 
 With "Computer access" on, DSH Deck is an MCP server: an AI tool on your computer that speaks MCP (an MCP client) can hand DSH Deck a job, and DSH Deck does it on the phone its own way (operating apps, using the built-in browser, working with files), then hands back the result. The computer says what to get done; DSH Deck on the phone decides how.
 
@@ -83,7 +83,7 @@ adb shell am start-foreground-service -n com.meixu6693.dshdeck/.mcp.McpService -
 3. Select an address reachable from the computer, then tap "Copy config" and add it to your MCP client. The copied config contains the address and token. "Preview" is collapsed by default and only displays a token placeholder when expanded.
 4. Connect or refresh tools in the client, then check that the page shows "Request received from a computer" and the request time.
 
-Access switches, token copying and replacement, and remote wake/unlock are under "Advanced settings", collapsed by default. "CLI / Skill" and "MCP" share the USB / Wi-Fi / VPN connection selector. "CLI / Skill" has two steps: install and connect; connect verifies the connection. Network mode uses the HTTP origin and a token file, without MCP configuration.
+Access switches, token copying and replacement, and remote wake/unlock are under "Advanced settings", collapsed by default. "CLI" and "MCP" share the USB / Wi-Fi / VPN connection selector. "CLI" has two steps: install and connect; connect verifies the connection. Network mode uses the HTTP origin and a token file, without MCP configuration.
 
 The token is stored encrypted on the phone, the same way as provider API keys. Turning the switch off closes the port (if USB mode is still on, only the listener on the phone itself stays). If the default port 8765 is taken by another service on the phone, change it under Advanced settings › Listening port (1024–65535); it applies immediately, and `connect` and `adb forward` on the computer follow the port shown on the phone.
 
@@ -119,7 +119,7 @@ curl -s http://192.168.1.23:8765/mcp \
 
 ## Self-hosted remote access
 
-For public remote access, deploy the optional self-hosted gateway. Pair and explicitly enable access under **MCP → Remote**, then copy the config to a client supporting Authorization headers. **CLI / Skill → Remote** uses the same gateway and phone LAN access token. The phone authenticates requests; the gateway manages pairing and forwards requests, without access-token management or OAuth flows. No shared Wi-Fi or VPN is required. The first version is single-owner, single-device. See the [deployment guide](../companions/relay/README.md). HTTPS ends at the gateway, which can read forwarded contents; use one you trust.
+For public remote access, deploy the optional self-hosted gateway. Pair and explicitly enable access under **MCP → Remote**, then copy the config to a client supporting Authorization headers. **CLI → Remote** uses the same gateway and phone LAN access token. The phone authenticates requests; the gateway manages pairing and forwards requests, without access-token management or OAuth flows. No shared Wi-Fi or VPN is required. The first version is single-owner, single-device. See the [deployment guide](../companions/relay/README.md). HTTPS ends at the gateway, which can read forwarded contents; use one you trust.
 
 ## Tools
 

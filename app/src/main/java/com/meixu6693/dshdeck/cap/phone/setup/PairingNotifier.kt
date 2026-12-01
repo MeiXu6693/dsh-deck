@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.cap.phone.setup
 
+import com.meixu6693.dshdeck.settings.NotificationPermission
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -161,6 +162,7 @@ object PairingNotifier {
     }
 
     fun show(context: Context, notice: PairingNotice) {
+        if (!NotificationPermission.mayPostWithoutPrompt(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
         val channel = ensureChannel(context).id
         val open = PendingIntent.getActivity(

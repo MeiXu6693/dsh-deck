@@ -14,39 +14,18 @@ curl -s https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest   # 取 
 (Invoke-RestMethod https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest).tag_name
 ```
 
-下文 `<tag>` 即该值（如 `v0.1.31`），`<ver>` 是去掉 `v` 的版本号（如 `0.1.31`）。
+下文 `<tag>` 即该值（如 `v0.1.31`）。
 
-## 2. 选 CLI 还是 Skill
+## 2. 安装 CLI
 
-- Agent 支持 Skill：**默认装 Skill**，它自带 CLI 脚本。
-- 否则装 CLI：`pipx install 'git+https://github.com/MeiXu6693/dsh-deck.git@<tag>#subdirectory=companions/deck'`。
-
-## 3. 安装 Skill
-
-`<技能目录>` 是你所用 Agent 的技能目录，按该 Agent 自己的文档确定；Skill 装在它下面的 `deck` 文件夹里。
-
-POSIX：
+需要 Python 3.10+、Git 和 pipx。
 
 ```sh
-curl -L -o deck.zip https://github.com/MeiXu6693/dsh-deck/archive/refs/tags/<tag>.zip
-unzip -q deck.zip -d deck-src
-mkdir -p <技能目录> && cp -R deck-src/DSH Deck-<ver>/companions/deck <技能目录>/deck
-python3 <技能目录>/deck/scripts/deck_cli.py --version
+pipx install 'git+https://github.com/MeiXu6693/dsh-deck.git@<tag>#subdirectory=companions/deck'
+deck --version
 ```
 
-Windows PowerShell：
-
-```powershell
-Invoke-WebRequest https://github.com/MeiXu6693/dsh-deck/archive/refs/tags/<tag>.zip -OutFile deck.zip
-Expand-Archive deck.zip -DestinationPath deck-src
-New-Item -ItemType Directory -Force "<技能目录>" | Out-Null
-Copy-Item -Recurse deck-src\DSH Deck-<ver>\tools\deck "<技能目录>\deck"
-py -3 "<技能目录>\deck\scripts\deck_cli.py" --version
-```
-
-解释器：Windows 用 `py -3`，其他系统用 `python3`。下文 `deck` 在只装 Skill 时即 `python3 <技能目录>/deck/scripts/deck_cli.py`（Windows `py -3 ...`）。
-
-## 4. 连接
+## 3. 连接
 
 按用户在手机上选的方式连接（设置 › 连接电脑）。Agent 看不到手机：用户没说用哪种时，问一次，不要猜。
 

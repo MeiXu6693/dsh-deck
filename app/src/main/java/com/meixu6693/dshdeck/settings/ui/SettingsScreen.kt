@@ -102,7 +102,7 @@ import com.meixu6693.dshdeck.workflow.ui.WorkflowsScreen
 private const val SHIZUKU_SETUP_GUIDE_URL = "https://shizuku.rikka.app/guide/setup/"
 
 /** 设置里能进入的子页面;[Home] 是设置首页,[Advanced] 集中放置连接、维护和工程能力。 */
-private enum class SettingsPage { Home, Harness, Advanced, AppAccess, SmsLogin, PhoneOps, Calls, Wechat, DuringWork, AppPace, Capsule, Language, Notifications, Recommendations, Checklists, Workflows, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup }
+private enum class SettingsPage { Home, Advanced, AppAccess, SmsLogin, PhoneOps, Calls, Wechat, DuringWork, AppPace, Capsule, Language, Notifications, Recommendations, Checklists, Workflows, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup }
 
 /**
  * 设置页:总状态卡 + 常用 / 我的数据 / 其他。高级与其他只增加一层,各子页返回来时的页面。
@@ -136,7 +136,6 @@ fun SettingsScreen(
     onOpenPersonas: (() -> Unit)? = null,
     openPhoneOps: Boolean = false,
     onPhoneOpsOpened: () -> Unit = {},
-    harnessEntry: Boolean = false,
     onGuestExecution: () -> Unit = {},
 ) {
     val configs by store.configs.collectAsState()
@@ -146,15 +145,12 @@ fun SettingsScreen(
     val visionConfig = remember(configs, roles) { store.configFor(ModelRole.Vision) }
     var page by rememberSaveable {
         mutableStateOf(when {
-            harnessEntry -> SettingsPage.Harness
             openPhoneOps -> SettingsPage.PhoneOps
             else -> SettingsPage.Home
         })
     }
     // 进子页时当前页离开组合,它自己记的滚动位置随之丢掉;有子页可进的几页在这里记,回来接着刚才的位置
     val pageScrolls = rememberSaveable(saver = PageScrolls.Saver) { PageScrolls() }
-    val harnessPageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    var phoneOpsFromHarness by rememberSaveable { mutableStateOf(false) }
     var explaining by remember { mutableStateOf<Problem?>(null) }
     // 「完全退出」先问一句:任务、胶囊和通知都会停
     var confirmingQuit by remember { mutableStateOf(false) }
@@ -249,14 +245,13 @@ fun SettingsScreen(
     val toHome = { page = SettingsPage.Home }
     val toAdvanced = { page = SettingsPage.Advanced }
     val back = {
-        if (harnessEntry && page == SettingsPage.Harness) onBack()
-        else page = when (page) {
+        page = when (page) {
             SettingsPage.RunStats, SettingsPage.DeviceDirectories -> SettingsPage.Developer
             SettingsPage.SelfCheck -> SettingsPage.Recovery
             SettingsPage.Sandbox, SettingsPage.Recovery, SettingsPage.ComputerAccess,
             SettingsPage.McpServers, SettingsPage.Root, SettingsPage.Developer, SettingsPage.EnvVars -> SettingsPage.Advanced
             SettingsPage.AppPace -> SettingsPage.DuringWork
-            SettingsPage.PhoneOps -> if (phoneOpsFromHarness) SettingsPage.Harness else SettingsPage.Home
+            SettingsPage.PhoneOps -> SettingsPage.Home
             else -> SettingsPage.Home
         }
     }
@@ -274,8 +269,7 @@ fun SettingsScreen(
             mainModel = roles.main?.let { id -> configs.firstOrNull { it.id == id } }?.let(ProviderConnection::displayName)
                 ?: roles.mainGroup?.let { id -> groups.firstOrNull { it.id == id }?.name },
             onBack = onBack, onProblem = onProblem, onOpenModels = onOpenModels,
-            onOpenPhoneOps = { phoneOpsFromHarness = false; page = SettingsPage.PhoneOps },
-            onOpenHarness = if (BuildConfig.HARNESS_RUNTIME_PUBLIC_KEY.isBlank()) null else ({ page = SettingsPage.Harness }),
+            onOpenPhoneOps = { page = SettingsPage.PhoneOps },
             onOpenCalls = { page = SettingsPage.Calls },
             wechatState = wechatState, wechatBound = wechat.store.account() != null,
             onOpenWechat = { page = SettingsPage.Wechat },
@@ -320,13 +314,6 @@ fun SettingsScreen(
         SettingsPage.AppAccess -> AppAccessScreen(onBack = toHome)
         SettingsPage.SmsLogin -> SmsLoginSettingsScreen(onBack = toHome)
         SettingsPage.Wechat -> WechatSettingsScreen(wechat, onBack = toHome)
-        SettingsPage.Harness -> harnessPageState.SaveableStateProvider("harness-settings") {
-            com.meixu6693.dshdeck.harness.HarnessSettingsScreen(
-                store, onBack = back, onOpenModels = onOpenModels,
-                onOpenPhone = { phoneOpsFromHarness = true; page = SettingsPage.PhoneOps },
-                onOpenAppUpdates = onOpenAbout,
-            )
-        }
         SettingsPage.PhoneOps -> PhoneOpsScreen(
             status, androidRelease, onProblem,
             onRepair = { onFix(Fix.RepairPhoneHelper) }, onUnpair = { onFix(Fix.UnpairPhoneHelper) }, onBack = back,
@@ -502,7 +489,6 @@ fun SettingsContent(
     onProblem: (Problem) -> Unit,
     onOpenModels: () -> Unit,
     onOpenPhoneOps: () -> Unit = {},
-    onOpenHarness: (() -> Unit)? = null,
     onOpenCalls: () -> Unit = {},
     wechatState: WechatConnectionState = WechatConnectionState.NeedsBinding,
     wechatBound: Boolean = false,
@@ -549,10 +535,6 @@ fun SettingsContent(
                 RowValue(mainModel ?: stringResource(R.string.settings_not_set))
                 RowChevron()
             }
-            if (onOpenHarness != null) ListRow(
-                DeckIcons.Spark, stringResource(R.string.harness_settings_title),
-                onClick = onOpenHarness, modifier = Modifier.testTag("settings-harness"),
-            ) { RowChevron() }
         }
 
         GroupLabel(stringResource(R.string.settings_capabilities))

@@ -19,4 +19,4 @@ packages = ["deck_desk"]
 package-dir = {"" = "scripts"}
 
 [tool.setuptools.package-data]
-deck_desk = ["*.html", "*.css", "*.js", "deck-logo.png"]
+deck_desk = ["*.html", "*.css", "*.js", "deck-logo.png", "deck-logo*.svg"]

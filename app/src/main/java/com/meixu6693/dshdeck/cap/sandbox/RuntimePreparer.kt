@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -21,6 +24,10 @@ object RuntimePreparer {
     private const val TAG = "RuntimePreparer"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var job: Job? = null
+
+    /** 解包进度（0..1）；没有在准备时为 null，启动页据此显示真实百分比。 */
+    private val _progress = MutableStateFlow<Float?>(null)
+    val progress: StateFlow<Float?> = _progress.asStateFlow()
     /** 这个进程里准备失败过:App 启动时不再自动重试,任务要用时([ensure] 的 retryFailed)才再试。 */
     @Volatile private var failed = false
 
@@ -37,13 +44,17 @@ object RuntimePreparer {
         if (!needsWork(state.status.value, state.installedVersion, BundledRuntime.VERSION, skipBroken = failed && !retryFailed)) return null
         val j = scope.launch {
             try {
-                RootfsInstaller.create(app).install { _, _ -> }
+                RootfsInstaller.create(app).install { _, percent ->
+                    _progress.value = percent.coerceIn(0, 100) / 100f
+                }
                 failed = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 failed = true
                 Log.w(TAG, "runtime preparation failed", e)
+            } finally {
+                _progress.value = null
             }
         }
         job = j

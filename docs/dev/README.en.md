@@ -6,6 +6,19 @@ For people who want to read or change the code, or add knowledge. For building a
 
 Apart from the knowledge format, the developer docs are in Chinese for now.
 
+## Build and troubleshoot
+
+You need JDK 17, Android SDK 36 with Build Tools 36.0.0, and Python 3.10+. Set `sdk.dir` in `local.properties` or set `ANDROID_HOME`.
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :core:test :core:cliTest :app:testDebugUnitTest
+```
+
+Use `./gradlew :app:assemblePerf -PdevInstall` to test on a phone alongside the installed release. Build the official APKs with `./gradlew :app:assembleRelease`. When installing the DSH runtime on the phone, Deck installs the Bridge and Touch packages tagged `latest` on npm. Users can install Mnemon from the DSH Plugins page. Sign both APKs with the same key as the previous release. See the [sandbox build guide](../../tools/sandbox/README.md) for preparing the source archive that accompanies the APKs.
+
+For download, startup and connection failures, see [host startup and recovery](../deck-host-recovery.md) and [ADB logs](adb-logs.md) (Chinese).
+
 ## Read first
 
 | Doc | What it covers |

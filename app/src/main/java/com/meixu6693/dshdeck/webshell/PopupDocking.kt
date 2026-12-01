@@ -4,18 +4,31 @@ import com.meixu6693.dshdeck.capsule.CapsuleDock
 import com.meixu6693.dshdeck.capsule.CapsuleDocking
 import com.meixu6693.dshdeck.capsule.DockArea
 import com.meixu6693.dshdeck.capsule.DockSide
+import kotlin.math.roundToInt
 
 /**
- * 小窗停靠:水平按中线分左右、竖直按中线分上下,合成最近的那个屏幕角。
- * 摆位、拖动、夹取全部借胶囊自己的纯函数([CapsuleDocking]),这里只把「贴边」换成「贴角」。
+ * 小窗停靠:只按水平中线决定贴左还是贴右,竖直位置留着不动,所以能停在侧边正中。
+ * 松手时先按速度算出「甩到哪儿」,再按那个落点决定贴哪边——和薄荷小窗同一套惯性([project])。
  */
 object PopupDocking {
-    /** 松手:[x]/[y] 是窗口左上角,[area] 是此刻能摆的范围;返回要贴的角。 */
-    fun snap(x: Int, y: Int, width: Int, height: Int, area: DockArea): CapsuleDock {
-        val side = if (x + width / 2 < area.width / 2) DockSide.Left else DockSide.Right
-        val fraction = if (CapsuleDocking.fraction(y, area, height) < 0.5f) 0f else 1f
-        return CapsuleDock(side, fraction)
+    /** 每毫秒速度衰减到 0.998,与薄荷小窗的物理参数一致。 */
+    private const val DECELERATION = 0.998f
+
+    /** 以 [velocity](像素/秒)甩出后还能滑多远。 */
+    fun project(velocity: Float): Float = (velocity / 1000f) * DECELERATION / (1f - DECELERATION)
+
+    /** 松手:[x]/[y] 是窗口左上角,[vx]/[vy] 是松手时的速度(像素/秒)。 */
+    fun snap(x: Int, y: Int, vx: Float, vy: Float, width: Int, height: Int, area: DockArea): CapsuleDock {
+        val landX = x + project(vx)
+        val landY = y + project(vy)
+        val side = if (landX + width / 2f < area.width / 2f) DockSide.Left else DockSide.Right
+        val fraction = CapsuleDocking.fraction(landY.roundToInt(), area, height)
+        return CapsuleDock(side, if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f)
     }
+
+    /** 原地松手(没有速度)。 */
+    fun snap(x: Int, y: Int, width: Int, height: Int, area: DockArea): CapsuleDock =
+        snap(x, y, 0f, 0f, width, height, area)
 
     /** 停靠在 [dock] 时窗口的左边。 */
     fun dockX(dock: CapsuleDock, area: DockArea, width: Int): Int = CapsuleDocking.dockedX(dock.side, area, width)

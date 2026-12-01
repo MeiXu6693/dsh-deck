@@ -252,20 +252,7 @@ class HarnessHostDeviceTest {
                 assertTrue(due > System.currentTimeMillis())
             }
             assertEquals(0, calls.get())
-            if (migration) {
-                val bundle = File(context.cacheDir, "harness-probe-migration.zip")
-                check(bundle.isFile) { "Stage the signed candidate in cache/harness-probe-migration.zip" }
-                val target = HarnessRuntimeIdentity(expectedVersion, checkNotNull(expectedDigest))
-                check(target != source) { "Migration requires separate source and target runtime payloads" }
-                val trial = ApprovedHarnessRelease(
-                    channel = "latest", runtimeVersion = target.version, payloadSha256 = target.payloadSha256,
-                    bundleUrl = "", bundleSha256 = "", bundleBytes = bundle.length(), apkVersionCode = 0,
-                    apkSha256 = "", minSdk = android.os.Build.VERSION.SDK_INT, abi = android.os.Build.SUPPORTED_ABIS.first(),
-                    compatibleFrom = listOf(source),
-                )
-                runtimeStore.install(Uri.fromFile(bundle), approved = trial)
-                attestSelectedRuntime()
-            }
+
             while (events.tryReceive().isSuccess) Unit
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due + 1_000, pending)
             withTimeout(150_000) { fired.await() }

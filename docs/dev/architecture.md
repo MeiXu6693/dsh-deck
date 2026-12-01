@@ -40,7 +40,7 @@
 | 目录 | 放什么 |
 |---|---|
 | `app/`、`core/` | 两个 Gradle 模块 |
-| `companions/` | 不进 APK、单独发布给用户的配套程序:`deck`(电脑端 CLI 与 Agent 技能)、`deck-feishu`(飞书连接器)、`relay`(Go 远程网关) |
+| `companions/` | 不进 APK、单独发布给用户的配套程序:`deck`(电脑端 CLI)、`relay`(Go 远程网关) |
 | `plugins/` | 官方插件;`plugins/examples/` 是给插件作者看的示例 |
 | `tools/` | 只给开发用的脚本:翻译检查、MCP 目录生成、沙箱运行环境构建、日志拉取 |
 | `eval/` | 真机评测题 |
@@ -300,7 +300,7 @@ The MCP client passes each connected server's `instructions` to the model as bou
   - 保留:收件时和打开库时各清一次,只清已收尾的和占位——收件超过 30 天的,以及按收件先后排在最近 1000 条之外的;没收尾的不清。清掉后同一编号再来按新请求处理,所以去重只在这个窗口里成立。升级前只在内存里的编号无法恢复。
   - 回答直接交给 `TaskRun.answer`，停止经 `TaskService` 的 `ACTION_CANCEL_MCP` 处理，排队中的任务直接移出。只有在这里登记过的远程任务可以从电脑查询和控制。新对话照常请模型起标题。
 - 安全上的几道保证:付款和确认永远不能从电脑放行——`deck_answer` 只把回答交给等着追问的任务;`request_confirmation` 在非手机发起的运行里直接拒绝(`declined_remote`),`ApprovalPolicy` 对非手机发起的付款一律 Deny;CLI 或 MCP 发起的运行不管自主开关都按询问开工(`ApprovalControl.start(remote = true)`),所以自主模式也放不行付款。手机上照常弹出提问、接管的通知。运行记录的开始事件写明来源(`RunEvent.TaskStarted.origin` = `mcp`,手机上发起的不写),概要里也有。
-- 设置页(`mcp/ui/McpScreen.kt`):顶部区分访问未开启、等待电脑请求、最近收到请求和启动失败;监听或开关打开不表示电脑已经连接。先选 CLI / Skill 或 MCP,再选两者共用的 USB 或 Wi-Fi / 私有网络方式。CLI 只有安装和连接两步,connect 自带验连;网络方式提供 HTTP 根地址、令牌文件命令及令牌复制,MCP 则提供 /mcp 配置。切换引导不改变权限。访问开关、令牌管理和远程唤醒放在默认收起的高级设置中;网络 MCP 配置预览也默认收起且隐藏令牌,复制时才生成完整配置。地址和请求时间沿用页面内两秒刷新。`ComputerAccessScreenTest` 验证引导切换、显式权限操作、状态和配置复制。
+- 设置页(`mcp/ui/McpScreen.kt`):顶部区分访问未开启、等待电脑请求、最近收到请求和启动失败;监听或开关打开不表示电脑已经连接。先选 CLI 或 MCP,再选两者共用的 USB 或 Wi-Fi / 私有网络方式。CLI 只有安装和连接两步,connect 自带验连;网络方式提供 HTTP 根地址、令牌文件命令及令牌复制,MCP 则提供 /mcp 配置。切换引导不改变权限。访问开关、令牌管理和远程唤醒放在默认收起的高级设置中;网络 MCP 配置预览也默认收起且隐藏令牌,复制时才生成完整配置。地址和请求时间沿用页面内两秒刷新。`ComputerAccessScreenTest` 验证引导切换、显式权限操作、状态和配置复制。
 
 `deck_steer_task` 与 `POST /api/v1/tasks/ID/steer`(CLI `task steer`)经同一个 `RemoteTaskService.steer` 追加要求。只收 `running` 远程任务;`TaskRun.steerRemote` 再核对运行、暂停/等待与取消状态,`RunInbox.steerCurrent` 和关闭/取消互斥。消息只归当前任务,未消费就结束时标为未用上,不沿用 UI 插话的下一任务兜底。返回消息编号和收件箱接收确认;任务状态的 `steers` 只列远程消息的 `received`/`joined`/`not_applied`,不带手机插话或消息正文,终态保留快照。
 

@@ -2,13 +2,12 @@
  * deck-shell.js — WebShell 注入脚本(WebShellActivity 在 document-start 注入)。
  *
  * 只在本机回环页面生效:http://127.0.0.1:<port>。别的来源一律不定义任何东西,
- * 也不去碰原生桥。原生桥(DeckShellBridge)只有四个白名单方法,没有通用调用入口:
- *   openSidebar() / closeSidebar() / openJobs() / openSystemSettings()
+ * 也不去碰原生桥。原生桥只暴露白名单方法,没有通用调用入口;这里用到:
+ *   openSidebar() / closeSidebar() / openSystemSettings()
  *
  * 页面侧 API(window.DeckShell):
  *   openSidebar()         打开网页自己的侧栏(由页面实现,原生不代劳)
  *   closeSidebar()        关掉网页自己的侧栏
- *   openJobs()            请原生打开快捷面板;返回是否调到了原生桥
  *   openSystemSettings()  请原生打开 Deck 的应用设置页
  *   version               版本号,便于页面判断注入是否成功
  *
@@ -17,8 +16,6 @@
  *   2. 监听 CustomEvent:deck-shell:open-sidebar / deck-shell:close-sidebar,并调用 event.preventDefault()
  *   3. 都不接时返回 false,原生侧会显示顶部兜底条,不会静默回到旧界面
  *
- * 原生 QuickPanel 的四项动作会以 CustomEvent(deck-shell:action, detail.action) 交给页面:
- * schedules / running / notifications。
  */
 (function () {
   "use strict";
@@ -169,10 +166,6 @@
     return true;
   }
 
-  function openJobs() {
-    return nativeCall("openJobs");
-  }
-
   function openSystemSettings() {
     return nativeCall("openSystemSettings");
   }
@@ -226,133 +219,6 @@
     return "missing";
   }
 
-  var APP_SETTINGS_LABEL = "APP 设置";
-  var APP_SETTINGS_ACTIVE_CLASS = "";
-
-  function deckAppSettingsRow(title, desc, value) {
-    return '<div style="display:flex;align-items:center;gap:8px;padding:16px 0;border-bottom:0.5px solid var(--dsw-alias-border-l2);">' +
-      '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">' +
-        '<div style="font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);">' + title + '</div>' +
-        (desc ? '<div style="font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);">' + desc + '</div>' : '') +
-      '</div>' +
-      '<div style="flex:none;font-size:14px;line-height:22px;color:var(--dsw-alias-label-secondary);">' + value + '</div>' +
-    '</div>';
-  }
-
-  function deckAppSettingsGroup(title, rows) {
-    return '<div style="font-size:14px;font-weight:500;line-height:22px;color:var(--dsw-alias-label-primary);padding:20px 0 2px;">' + title + '</div>' + rows.join("");
-  }
-
-  function deckAppSettingsPage() {
-    var page = document.createElement("div");
-    page.setAttribute("data-dsh-deck-bridge", "true");
-    page.style.cssText = "display:none;flex-direction:column;width:100%;";
-    page.innerHTML =
-      '<div style="font-size:16px;font-weight:500;line-height:24px;color:var(--dsw-alias-label-primary);padding:8px 0 4px;">APP 设置</div>' +
-      deckAppSettingsGroup("连接", [
-        deckAppSettingsRow("DSH 连接", "本机 WebShell host", "运行中"),
-        deckAppSettingsRow("手机连接", "USB / 无线 ADB、内置 shell", "查看"),
-        deckAppSettingsRow("Shizuku", "授权、服务状态", "检查"),
-      ]) +
-      deckAppSettingsGroup("权限", [
-        deckAppSettingsRow("麦克风", "语音输入与通话", "检查"),
-        deckAppSettingsRow("相机", "拍照与扫码", "检查"),
-        deckAppSettingsRow("通知", "常驻保活与任务提醒", "检查"),
-        deckAppSettingsRow("悬浮窗", "画中画与悬浮面板", "检查"),
-        deckAppSettingsRow("无障碍", "屏幕读取与自动操作", "检查"),
-        deckAppSettingsRow("通知使用权", "读取通知内容", "检查"),
-      ]) +
-      deckAppSettingsGroup("能力", [
-        deckAppSettingsRow("画中画", "离开 Deck 后悬浮查看任务", "已保留"),
-        deckAppSettingsRow("Teach", "演示一次生成技能", "已保留"),
-        deckAppSettingsRow("自动归档会话", "最多 20 个 / 7 天，可配置", "开启"),
-      ]) +
-      deckAppSettingsGroup("会话", [
-        deckAppSettingsRow("当前会话", "自动归档只影响显示归档状态", "—"),
-        deckAppSettingsRow("显示全部", "包含已归档会话", "查看"),
-      ]) +
-      deckAppSettingsGroup("诊断与关于", [
-        deckAppSettingsRow("Host", "端口与运行状态", "运行中"),
-        deckAppSettingsRow("版本", "Deck / DSH runtime", "—"),
-      ]);
-    return page;
-  }
-
-  function hideDeckAppSettings() {
-    var state = window.__deckAppSettingsState;
-    if (!state) return;
-    for (var i = 0; i < state.hidden.length; i++) state.hidden[i][0].style.display = state.hidden[i][1];
-    state.hidden = [];
-    state.page.style.display = "none";
-    state.button.classList.remove(state.activeClass);
-    state.button.removeAttribute("aria-current");
-  }
-
-  function showDeckAppSettings() {
-    var state = window.__deckAppSettingsState;
-    if (!state) return;
-    state.hidden = [];
-    for (var i = 0; i < state.options.children.length; i++) {
-      var child = state.options.children[i];
-      if (child === state.page) continue;
-      state.hidden.push([child, child.style.display]);
-      child.style.display = "none";
-    }
-    state.page.style.display = "flex";
-    state.button.classList.add(state.activeClass);
-    state.button.setAttribute("aria-current", "true");
-  }
-
-  function installDeckAppSettings() {
-    // APP 设置已由 DSH client 插件 (dsh-deck-bridge) 注册，保留空实现避免旧注入重复。
-    return;
-    var dialog = document.querySelector('[data-shortcut-modal="settings"]');
-    if (!dialog) return;
-    if (dialog.querySelector("[data-deck-app-nav]")) return;
-    var first = dialog.querySelector("nav button");
-    if (!first || !first.parentElement) return;
-    var state = window.__deckAppSettingsState;
-    if (state && state.dialog === dialog) return;
-    var active = dialog.querySelector('nav button[aria-current="true"]') || first;
-    var activeClass = "";
-    for (var i = 0; i < active.classList.length; i++) {
-      if (/active/i.test(active.classList[i])) { activeClass = active.classList[i]; break; }
-    }
-    if (!activeClass) activeClass = String(active.className).split(" ").filter(function (c) { return /active/i.test(c); }).pop() || "";
-    var button = first.cloneNode(true);
-    button.setAttribute("data-deck-app-nav", "true");
-    button.removeAttribute("aria-current");
-    button.removeAttribute("data-modal-autofocus");
-    button.setAttribute("aria-label", APP_SETTINGS_LABEL);
-    if (activeClass) button.classList.remove(activeClass);
-    var label = button.querySelector('[class*="navLabel"]');
-    if (label) label.textContent = APP_SETTINGS_LABEL;
-    var use = button.querySelector("svg use");
-    if (use) use.setAttribute("href", "#dsw-icon-settings-outline-medium");
-    button.addEventListener("click", function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-      showDeckAppSettings();
-    });
-    first.parentElement.insertBefore(button, first);
-    var options = dialog.querySelector('[class*="options"]');
-    if (!options) return;
-    var page = deckAppSettingsPage();
-    options.appendChild(page);
-    window.__deckAppSettingsState = { dialog: dialog, button: button, page: page, options: options, hidden: [], activeClass: activeClass };
-    if (!window.__deckAppSettingsWired) {
-      window.__deckAppSettingsWired = true;
-      dialog.addEventListener("click", function (event) {
-        var target = event.target;
-        if (!target || !target.closest) return;
-        if (target.closest("[data-deck-app-nav]")) return;
-        hideDeckAppSettings();
-      }, true);
-    }
-  }
-
-  setInterval(installDeckAppSettings, 800);
-
   function back() {
     // Page-level navigation belongs to the dsh-deck-touch client plugin; this
     // bridge only closes the DSH sidebar the page itself renders.
@@ -367,14 +233,13 @@
     openLeftSidebar: openLeftSidebar,
     openRightSidebar: openRightSidebar,
     back: back,
-    openJobs: openJobs,
     openSystemSettings: openSystemSettings
   });
 
   try {
     var existing = window.DeckShell;
     if (existing && typeof existing === "object") {
-      ["openSidebar", "closeSidebar", "openJobs", "openSystemSettings"].forEach(function (name) {
+      ["openSidebar", "closeSidebar", "openSystemSettings"].forEach(function (name) {
         if (typeof existing[name] !== "function") {
           Object.defineProperty(existing, name, {
             value: api[name], configurable: true, writable: false, enumerable: true

@@ -39,11 +39,3 @@
       config:
         timeoutMs: 60000
         maxOutputBytes: 65536
-    - id: mnemon
-      name: dsh-mnemon
-    - id: auto-approve
-      name: dsh-auto-approve
-    - id: timeline-experimental
-      name: '@deepseek-ai/dsh-timeline'
-      config:
-        reportsEnabled: false

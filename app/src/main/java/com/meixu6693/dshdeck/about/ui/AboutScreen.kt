@@ -57,6 +57,7 @@ import com.meixu6693.dshdeck.about.DeckLinks
 import com.meixu6693.dshdeck.about.QrImage
 import com.meixu6693.dshdeck.about.ReleaseInfo
 import com.meixu6693.dshdeck.about.UpdateState
+import com.meixu6693.dshdeck.ui.components.DeckLogo
 import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.GroupCard
 import com.meixu6693.dshdeck.ui.components.ListRow
@@ -223,10 +224,7 @@ private fun Hero(versionName: String, build: String, beta: Boolean) {
         Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painterResource(R.drawable.deck_launcher_art), contentDescription = null,
-            Modifier.size(72.dp).clip(RoundedCornerShape(DeckRadius.Bubble)),
-        )
+        DeckLogo(72.dp, corner = DeckRadius.Bubble)
         Text("Deck", Modifier.padding(top = 12.dp), style = DeckType.Title, fontWeight = FontWeight.Bold, color = c.ink)
         Text(AboutCopy.TAGLINE, Modifier.padding(top = 4.dp), style = DeckType.Caption, color = c.ink2, textAlign = TextAlign.Center)
         Row(Modifier.padding(top = 10.dp).testTag("about-version"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

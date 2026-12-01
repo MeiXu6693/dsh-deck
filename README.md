@@ -1,69 +1,25 @@
-<div align="center">
-
 # DSH Deck
 
-**Run the DeepSeek Harness agent on your Android phone.**
+Run [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) on your Android phone. Deck hosts DSH on the device and lets you work with its conversations, files and terminal from a mobile interface.
 
-DSH Deck embeds the DeepSeek Harness (DSH) runtime and gives it a real phone: a hidden
-background display, a browser, a Linux sandbox and MCP tools. The agent can open apps,
-read screens, tap, type, browse, run commands and hand results back — instead of only
-talking about it.
+[Download APK](https://github.com/MeiXu6693/dsh-deck/releases/latest) · [User guide](docs/README.en.md) · [简体中文](docs/readme/README.zh-CN.md)
 
-**Beta** · Android 11+ · package `com.meixu6693.dshdeck` · v0.1.53
+## What you can do on your phone
 
-[Download APK](https://github.com/MeiXu6693/dsh-deck/releases/latest) ·
-[Documentation](docs/README.en.md) ·
-[简体中文](docs/readme/README.zh-CN.md)
+- **Share a file into a conversation.** From your browser, file manager or another app, share a PDF with DSH Deck. Choose a workspace and ask DSH to find dates, compare it with other files there or turn it into a checklist. Open the result in Deck or share it onward.
+- **Pick up where you left off.** Keep a conversation and related files in one workspace. Find an earlier result by keyword, or open a terminal in the same workspace to check a file or run a command.
+- **Work with phone apps.** With phone controls enabled, ask DSH to read a screen or carry out steps in another app. Deck offers a separate display for supported background operations.
 
-</div>
+## Install and get started
 
-## What it is
+1. Download the **arm64-v8a** APK for an arm64 phone running Android 11 or later. Releases also provide a **universal** APK. The on-device DSH runtime requires arm64. Phone app control requires Android 12 or later.
+2. Open Deck and download the default **Latest** DSH runtime. Setup installs the `latest` Bridge and Touch packages from npm alongside DSH. When DSH opens, connect your model provider in its settings.
+3. Start a chat, or use the Android **Share** menu in another app and select **DSH Deck**. To let DSH tap and type in phone apps, set up phone control when you need it.
 
-DSH Deck is an Android host for [DeepSeek Harness](https://github.com/deepseek-ai). The
-repository contains two Gradle modules:
-
-- `:core` — the platform-independent agent runtime: the agent loop, context building,
-  tool dispatch, prompts, knowledge, memory, safety gates and run records. It is pure
-  Kotlin and can be tested on a JVM with a fake model.
-- `:app` — the Android host: UI, foreground task service, a separate virtual display,
-  accessibility service, WebView shell, bundled Linux sandbox, file storage and the
-  Android implementations of the `:core` capabilities.
-
-The DSH runtime itself is bundled with the app and started in a private sandbox, so no
-separate server is needed. The Web UI you see in the app is served by DSH locally and
-wrapped in a WebView; the same runtime exposes phone tools through MCP.
-
-DSH Deck is a rebranded fork of [Mika](https://github.com/wangzan101/Mika) (Apache-2.0).
-See [NOTICE](NOTICE) for upstream attribution.
-
-## What it can do
-
-- **Operate any app without per-app integration.** The agent reads the accessibility
-  tree, taps, types, scrolls and waits on a hidden background display, so you can keep
-  using your phone. Several tasks can run in parallel; a task that needs the same app
-  waits instead of fighting the other one.
-- **Handle what the tree cannot express.** Bundled text recognition reads screens that
-  draw their own UI; a vision-capable model can locate buttons and fields on screenshots.
-- **Browse the web.** A built-in WebView-backed browser opens pages in the background,
-  clicks and types like a user, keeps logins, reads the page and downloads uploads.
-- **Run a Linux sandbox.** A bundled arm64 rootfs provides bash, file tools and package
-  installation inside the app; the sandbox is backed by a small native launcher
-  (`libdeckrun.so`) and PRoot.
-- **Use MCP in both directions.** The app exposes an MCP server (advertised as
-  `dsh-deck-mcp`) for computer-side clients, and can attach external MCP servers as
-  tools for the agent.
-- **Pick a model you already use.** Built-in presets plus "Custom" for any
-  OpenAI-compatible, Anthropic, Gemini or OpenAI Responses endpoint; account sign-in for
-  ChatGPT, xAI/Grok and OpenRouter is also supported.
-- **Remember, schedule and speak.** Conversation memory, reusable knowledge and skills,
-  scheduled/conditional tasks, proactive notices, TTS/ASR, AI call answering
-  (OpenAI Realtime) and post-call summaries.
-- **Ships its own DSH client plugins.** `dsh-deck-bridge` (app settings section),
-  `dsh-deck-touch` (swipe/back navigation), plus bundled `dsh-auto-approve`,
-  `dsh-mnemon`, `dsh-client-auto-continue` and `@deepseek-ai/dsh-timeline`.
+[Phone setup](docs/setup-guide.en.md) · [Privacy](docs/disclaimer.en.md) · [Computer CLI and MCP](docs/computer.en.md)
 
 <details>
-<summary>Apps and websites with built-in usage knowledge (anything else still works)</summary>
+<summary>Built-in app and website knowledge</summary>
 
 <!-- generated:knowledge:start -->
 <!-- Generated by ./gradlew updateReadme; do not edit by hand -->
@@ -77,7 +33,7 @@ See [NOTICE](NOTICE) for upstream attribution.
 </details>
 
 <details>
-<summary>Supported model providers</summary>
+<summary>Model provider presets</summary>
 
 <!-- generated:providers:start -->
 <!-- Generated by ./gradlew updateReadme; do not edit by hand -->
@@ -86,102 +42,6 @@ Presets for DeepSeek, 通义千问, Kimi, 智谱, 智谱 Coding Plan, 硅基流�
 
 </details>
 
-Details for each capability, including the confirmation rules, are in
-[features](docs/features.en.md), [modes](docs/modes.en.md) and the
-[FAQ](docs/faq.en.md).
+## Development and licensing
 
-## Install
-
-1. Download an APK from [Releases](https://github.com/MeiXu6693/dsh-deck/releases):
-   - `DSH-Deck-*-universal.apk` — universal sideload build.
-   - `DSH-Deck-*-arm64-v8a.apk` — arm64 only; smaller.
-2. Install it on an Android 11+ phone. The sandbox and native launcher are arm64-only,
-   so emulators and 32-bit devices can chat but cannot use the sandbox.
-3. The build is signed with the maintainer's debug key for sideloading. It is not a Play
-   Store build; updates must keep the same signing key.
-
-The old Mika package (`com.wangzan101.mika`) can coexist with DSH Deck, but app data is
-not migrated between them.
-
-## First run
-
-- Grant **accessibility** (required for phone control), notifications and, if you want
-  the floating capsule, display-over-other-apps.
-- Add a model in **Settings › Models**: choose a preset and paste a key, or sign in with
-  an account. Keys are encrypted on the device.
-- Optional: pair **Shizuku** or wireless debugging if you want shell-level control
-  (starting apps, granting permissions, reading system state). The accessibility path
-  works without it.
-- Read [Setup](docs/setup-guide.md) for the step-by-step phone setup, and
-  [Privacy](docs/disclaimer.en.md) for what leaves the device.
-
-## Build from source
-
-Requirements: JDK 17, Android SDK 36, Android NDK (for the sandbox launcher) and Python
-3.10+ for the tooling/CLI tests. Point `sdk.dir` in `local.properties` at your SDK, or
-set `ANDROID_HOME`.
-
-```bash
-./gradlew :app:assembleDebug        # debug APK
-./gradlew :app:assemblePerf         # optimized, debug-signed build for performance checks
-./gradlew :core:test :app:testDebugUnitTest
-python3 -m unittest discover -s tools/i18n -v
-```
-
-Release builds currently skip Android Lint (`lintVital` crashes on a Kotlin FIR
-declaration in `HarnessPhoneRecovery.kt`; this is a lint bug, not a compile error):
-
-```bash
-./gradlew :app:assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease
-```
-
-The prebuilt runtime (`app/src/main/assets/runtime/rootfs.tar.xz`) and native libraries
-are tracked in the repository; rebuilding them is described in
-[`tools/sandbox/README.md`](tools/sandbox/README.md).
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `app/`, `core/` | the two Gradle modules |
-| `companions/` | desktop companion: `deck` CLI and agent skill, `deck-feishu` connector, `relay` Go gateway |
-| `plugins/` | example plugins for the app's plugin system |
-| `tools/` | build, sandbox-runtime, translation and device-probe scripts |
-| `eval/` | on-device evaluation tasks |
-| `docs/` | user and developer documentation (mostly Chinese; English docs are the `*.en.md` files) |
-| `openspec/` | design/change records |
-
-## Security and privacy
-
-DSH Deck can drive the phone's UI, run commands in its sandbox and talk to model
-providers and MCP servers. Treat model output, web pages, app content and third-party MCP
-tools as untrusted input. Irreversible actions go through a confirmation gate, but that
-is a safety net, not a security boundary.
-
-- Provider keys are encrypted on the device; diagnostics redact known secrets.
-- The MCP server requires a per-device token and listens on localhost by default.
-- Report vulnerabilities privately, per [SECURITY.md](SECURITY.md); do not open a public
-  issue for a security problem.
-
-## Status and limitations
-
-- **Beta.** Interfaces, settings and storage formats may change.
-- Brand artwork (launcher icon, splash art) is still the upstream artwork.
-- `libdeckrun.so` is the prebuilt upstream binary renamed; it will be rebuilt from
-  `deckrun.c` in a later release.
-- README translations are currently English and Simplified Chinese only.
-- The repository is published as a snapshot; full development history stays in the
-  maintainer's local repository and the upstream Mika repository.
-- CI currently has known red jobs (Android unit-test drift, untranslated strings); they
-  are tracked separately from the rename.
-
-## Contributing
-
-Bug reports, app/website usage knowledge and code are welcome. Start with
-[CONTRIBUTING](.github/CONTRIBUTING.md); the developer docs are in
-[docs/dev/](docs/dev/README.md).
-
-## License and attribution
-
-[Apache-2.0](LICENSE). DSH Deck is based on Mika by wangzan101; see [NOTICE](NOTICE) and
-[third-party notices](licenses/THIRD_PARTY_NOTICES.md).
+See the [developer guide](docs/dev/README.en.md) for builds, tests and troubleshooting. DSH Deck is based on [Mika](https://github.com/wangzan101/Mika) and is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](licenses/THIRD_PARTY_NOTICES.md).

@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.DirectHost
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
@@ -8,6 +9,8 @@ import android.os.Build
 import android.system.Os
 import android.util.Log
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
+import com.meixu6693.dshdeck.cap.sandbox.DeckGuestPaths
+import com.meixu6693.dshdeck.cap.sandbox.DeckMount
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
@@ -56,6 +59,8 @@ internal class HarnessBashSandbox(
     private val control: HarnessHostControl,
     private val socketFile: File,
     private val singleWorkspace: File?,
+    /** guest 路径 → Android 路径;通用 argv 必须落在这些挂载里才能执行。 */
+    private val mounts: List<DeckMount> = emptyList(),
 ) : Closeable {
     private val running = AtomicBoolean(false)
     private val server = AtomicReference<Listener?>(null)
@@ -179,14 +184,21 @@ internal class HarnessBashSandbox(
         if (mode != "read-only" && mode != "workspace-write" && mode != "danger-full-access") {
             throw Rejected("invalid sandbox mode")
         }
-        val argv = request["argv"] as? JsonArray ?: throw Rejected("missing command")
-        if (argv.size != 3) throw Rejected("invalid command")
-        val command = (argv[0] as? JsonPrimitive)?.contentOrNull
-        val flag = (argv[1] as? JsonPrimitive)?.contentOrNull
-        val text = (argv[2] as? JsonPrimitive)?.contentOrNull
-        if (command != "bash" || flag != "-c" || text == null || text.isEmpty()) throw Rejected("invalid command")
-        if (text.contains('\u0000') || text.toByteArray(StandardCharsets.UTF_8).size > MAX_COMMAND) {
-            throw Rejected("command is too large")
+        val argvJson = request["argv"] as? JsonArray ?: throw Rejected("missing command")
+        if (argvJson.size == 0 || argvJson.size > MAX_ARGS) throw Rejected("invalid command")
+        val raw = argvJson.map { (it as? JsonPrimitive)?.contentOrNull ?: throw Rejected("invalid command") }
+        val invalid = raw.any { it.isEmpty() || it.contains('\u0000') || it.toByteArray(StandardCharsets.UTF_8).size > MAX_ARG }
+        if (invalid) throw Rejected("invalid command")
+        // bash -c 保持原样:在 Android 世界跑 /system/bin/sh。其它 argv 是通用执行面,
+        // 必须先把 guest 路径翻成 Android 路径,翻不出来就拒绝,避免在错误的世界里执行。
+        val exec: List<String>
+        if (raw.size == 3 && raw[0] == "bash" && raw[1] == "-c") {
+            if (raw[2].toByteArray(StandardCharsets.UTF_8).size > MAX_COMMAND) throw Rejected("command is too large")
+            val bash = File(context.applicationInfo.nativeLibraryDir, "libdeckbash.so").takeIf(File::isFile)?.path ?: "/system/bin/sh"
+            exec = listOf(bash, "-c", raw[2])
+        } else {
+            exec = DeckGuestPaths.translateArgv(raw, mounts)
+                ?: throw Rejected("command path is outside the sandbox mounts")
         }
 
         val env = linkedMapOf<String, String>()
@@ -202,7 +214,14 @@ internal class HarnessBashSandbox(
             }
         }
 
-        val cwd = (request["cwd"] as? JsonPrimitive)?.contentOrNull ?: throw Rejected("missing working directory")
+        val rawCwd = (request["cwd"] as? JsonPrimitive)?.contentOrNull ?: throw Rejected("missing working directory")
+        // Direct host has no namespace: DSH passes the real workspace path. Map it back
+        // onto the virtual /workspace boundary the sandbox uses, so the rest of the
+        // request handling (validation, project choice, cwd) stays identical.
+        val workspaceRoot = singleWorkspace?.canonicalPath
+        val cwd = if (DirectHost.enabled(context) && workspaceRoot != null && (rawCwd == workspaceRoot || rawCwd.startsWith(workspaceRoot + "/"))) {
+            if (rawCwd == workspaceRoot) "/workspace" else "/workspace/" + rawCwd.removePrefix(workspaceRoot + "/")
+        } else rawCwd
         validateCwd(cwd)
         val requestedRoot = (request["root"] as? JsonPrimitive)?.contentOrNull
 
@@ -214,10 +233,20 @@ internal class HarnessBashSandbox(
         } catch (_: Exception) {
             null
         } ?: throw Rejected("sandbox session is unavailable")
-        if (requestedRoot != null && requestedRoot != trusted) {
+        // Direct host persists real workspace paths; the sandbox boundary below is virtual.
+        val directRoot = singleWorkspace?.canonicalPath
+        var trustedPath = trusted
+        if (DirectHost.enabled(context) && directRoot != null) {
+            trustedPath = when {
+                trusted == directRoot -> "/workspace"
+                trusted.startsWith(directRoot + "/") -> "/workspace/" + trusted.removePrefix(directRoot + "/")
+                else -> trusted
+            }
+        }
+        if (requestedRoot != null && requestedRoot != trusted && requestedRoot != trustedPath) {
             throw Rejected("working directory root is outside the session")
         }
-        val match = SESSION_CWD.matchEntire(trusted) ?: throw Rejected("sandbox session workspace is invalid")
+        val match = SESSION_CWD.matchEntire(trustedPath) ?: throw Rejected("sandbox session workspace is invalid")
         val key = match.groupValues[1].takeIf(String::isNotEmpty)
         // A session cwd may point at a subdirectory of its project (a subagent
         // can have its own narrower cwd). The project directory, not the cwd,
@@ -250,7 +279,7 @@ internal class HarnessBashSandbox(
             project = project,
             virtualRoot = virtualRoot,
             workdir = workdir,
-            command = text,
+            argv = exec,
             env = env,
         )
     }
@@ -282,7 +311,7 @@ internal class HarnessBashSandbox(
         try {
             val process = try {
                 Log.i(TAG, "starting confined command")
-                start(prepared, state, emptyParent, emptyTmp)
+                if (DirectHost.enabled(context)) startDirect(prepared, state) else start(prepared, state, emptyParent, emptyTmp)
             } catch (failure: Exception) {
                 sendFrame(client, 'F', "sandbox runner could not start".toByteArray())
                 return
@@ -347,6 +376,35 @@ internal class HarnessBashSandbox(
         }
     }
 
+    /**
+     * Direct host mode has no abwrap/landlock runner: the command runs as the app
+     * process itself, with the same app-uid confinement Android gives the host.
+     * The workspace boundary is the session project directory we computed above.
+     */
+    private fun startDirect(prepared: Prepared, state: File): Process {
+        val native = File(context.applicationInfo.nativeLibraryDir)
+        val toolbox = File(context.filesDir, "sandbox/toolbox").canonicalFile
+        val toolboxBin = File(toolbox, "bin")
+        val relative = prepared.workdir.removePrefix(prepared.virtualRoot).trimStart('/')
+        val workdir = if (relative.isEmpty()) prepared.project else File(prepared.project, relative)
+        val builder = ProcessBuilder(prepared.argv).redirectErrorStream(false)
+        builder.directory(if (workdir.isDirectory) workdir else prepared.project)
+        val env = builder.environment()
+        env.clear()
+        val hasBash = File(toolboxBin, "bash").exists()
+        env["PATH"] = (if (hasBash) toolboxBin.path + ":" else "") + "/system/bin:/system/xbin"
+        env["LD_LIBRARY_PATH"] = native.path
+        env["HOME"] = prepared.project.path
+        env["TMPDIR"] = state.path
+        env["TMP"] = state.path
+        env["TEMP"] = state.path
+        env["LANG"] = "C.UTF-8"
+        env["SHELL"] = File(native, "libdeckbash.so").takeIf(File::isFile)?.path ?: "/system/bin/sh"
+        if (File(toolbox, "usr/lib/python3.14/os.py").isFile) env["PYTHONHOME"] = File(toolbox, "usr").path
+        for ((key, value) in prepared.env) env[key] = value
+        return builder.start()
+    }
+
     private fun start(prepared: Prepared, state: File, emptyParent: File, emptyTmp: File): Process {
         val native = File(context.applicationInfo.nativeLibraryDir)
         val launcher = File(native, "libdeckrun.so")
@@ -404,7 +462,7 @@ internal class HarnessBashSandbox(
             "--setenv", "SHELL", "/system/bin/sh",
         )
         for ((key, value) in prepared.env) args += listOf("--setenv", key, value)
-        args += listOf("--", "/system/bin/sh", "-c", prepared.command)
+        args += listOf("--") + prepared.argv
         val builder = ProcessBuilder(args).redirectErrorStream(false)
         builder.directory(state)
         builder.environment().clear()
@@ -520,6 +578,7 @@ internal class HarnessBashSandbox(
     }
 
     private fun probe(): Capability {
+        if (DirectHost.enabled(context)) return Capability(true, "direct")
         if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) return Capability(false, "backend unavailable: arm64-v8a is required")
         val native = File(context.applicationInfo.nativeLibraryDir)
         val launcher = File(native, "libdeckrun.so")
@@ -603,7 +662,7 @@ internal class HarnessBashSandbox(
         val project: File,
         val virtualRoot: String,
         val workdir: String,
-        val command: String,
+        val argv: List<String>,
         val env: Map<String, String>,
     )
 
@@ -616,6 +675,8 @@ internal class HarnessBashSandbox(
 
     private companion object {
         const val TAG = "HarnessBashSandbox"
+        const val MAX_ARGS = 64
+        const val MAX_ARG = 4096
         const val MAX_CONCURRENT = 4
         const val MAX_HEADER = 512 * 1024
         const val MAX_COMMAND = 256 * 1024

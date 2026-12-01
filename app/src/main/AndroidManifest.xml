@@ -116,6 +116,9 @@
             <action android:name="android.accounts.AccountAuthenticator" />
         </intent>
         <package android:name="moe.shizuku.privileged.api" />
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application
@@ -145,7 +148,29 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- 系统分享的文字、链接或文件（单个或多个）先进对话草稿。
+        </activity>
+
+        <activity
+            android:name=".setup.ui.SetupPermissionsActivity"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true"
+            android:theme="@style/Theme.Deck" />
+
+        <!-- 分享和「用其他应用打开」的入口:半透明、不画界面的中转站,只在 Harness 版启用。
+             它收下内容后只启动一次 WebShell,用户只会看到 WebShell 那一次滑入。
+             以前这些 intent 落在 MainActivity 上:MainActivity 自己是一层可见窗口,启动后立刻再
+             启动 WebShell 并 finish(),两次滑入叠在一起,看起来就是「进来一半闪一下」。
+             主题是透明的,没有窗口内容;noHistory/excludeFromRecents 让它不在返回栈和最近任务里留痕。
+             收下的文件先复制进私有目录,复制完才 finish,所以发送方的读授权不会中途失效。 -->
+        <activity
+            android:name=".share.ShareEntryActivity"
+            android:enabled="${shareOpenEnabled}"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!-- 系统分享的文字、链接或文件（单个或多个）。
                  priority 和具体大类让分享面板把 Deck 排在前面；*/* 兜底任意类型，保证所有文件都能分享进来。 -->
             <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.SEND" />
@@ -167,7 +192,15 @@
                 <data android:mimeType="application/*" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-            <!-- 分享面板的“直接分享”目标：所有类型都能在面板首屏看到 Deck（点开后仍由用户选会话）。 -->
+            <!-- 打开方式:把系统“用其他应用打开”的文件也转进 DSH 的导入框,和系统分享走同一条接收路径。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- 分享面板的“直接分享”目标:所有类型都能在面板首屏看到 Deck。 -->
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/share_shortcuts" />
@@ -200,24 +233,6 @@
                 android:value="Keeps the local DSH Web host alive while the user opens system settings or a file picker" />
         </service>
 
-        <!-- 打开方式：把系统“用其他应用打开”的文件转给主界面，和系统分享走同一条路。
-             只在 Harness 版启用；官方包不出现这个入口。 -->
-        <activity
-            android:name=".ui.OpenWithActivity"
-            android:enabled="${shareOpenEnabled}"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:scheme="file" />
-                <data android:mimeType="*/*" />
-            </intent-filter>
-        </activity>
 
         <activity
             android:name=".self.SelfNotificationActivity"

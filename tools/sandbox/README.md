@@ -67,6 +67,9 @@ tools/sandbox/build-native.sh --check   # 只重编并与仓库里的产物比�
 
 ## 发布 APK 时一起发布源码包
 
+发布归档以 APK 中的文件为准。当前 Android 构建还随包分发 Termux Bionic 运行环境及工具，版本和原包校验值见 [运行时清单](../harness/bionic-runtime.json)与[工具箱清单](../harness/bionic-toolbox.json)。PRoot、加载器、talloc 与 libandroid-shmem 的发布版源文件及校验值见[第三方组件说明](../../licenses/THIRD_PARTY_NOTICES.md#proot)。下面的命令收集 Alpine 与旧版开发构建的源码。发布归档还要加入实际随包分发的 Termux 对应源码、配方、补丁和许可证。
+
+
 每次发布 APK,都要把 `sources.lock` 列出的源码包、`patches/`、编译脚本和许可证打包成 `deck-<版本>-gpl-sources.tar.gz`,和 APK 放在同一个发布页。在仓库根目录运行:
 
 ```bash

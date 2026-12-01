@@ -1,4 +1,4 @@
-name: Release APK
+name: Build release APKs
 
 on:
   # Manual only: the release APK is signed with the maintainer's debug key,
@@ -10,7 +10,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
@@ -33,14 +33,9 @@ jobs:
           cache-provider: basic
       - name: Build release APKs
         run: ./gradlew :app:assembleRelease --stacktrace
-      - name: List artifacts
-        run: ls -lh app/build/outputs/apk/release/
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: |
-          set -euo pipefail
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "DSH Deck $TAG" --generate-notes
-          gh release upload "$TAG" app/build/outputs/apk/release/*.apk --clobber
+      - name: Upload unsigned APKs for signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-deck-apks
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

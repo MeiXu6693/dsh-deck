@@ -1,14 +1,13 @@
-# 电脑端 CLI 与 Agent Skill
+# 电脑端 CLI
 
 简体中文 | [English](cli.en.md)
 
-> 从电脑使用 DSH Deck，先看[从电脑使用 DSH Deck](computer.md)：怎么在 CLI + Skill 和 MCP 之间选、怎么连。
+> 从电脑使用 DSH Deck，先看[从电脑使用 DSH Deck](computer.md)：怎么在 CLI 和 MCP 之间选、怎么连。
 
-CLI 与 MCP 是并列入口,共用手机端的远程任务服务。CLI 调用普通 HTTP 任务 API,不需要 MCP SDK、握手、工具发现或 MCP 客户端配置。Skill 告诉电脑 Agent 怎样使用 CLI、处理追问和报告真实结果;手机上的 DSH Deck 仍负责规划和执行。
+CLI 与 MCP 是并列入口,共用手机端的远程任务服务。CLI 调用普通 HTTP 任务 API,不需要 MCP SDK、握手、工具发现或 MCP 客户端配置。手机上的 DSH Deck 仍负责规划和执行。
 
 ```mermaid
 flowchart LR
-    Skill["电脑 Agent + Skill"] --> CLI["DSH Deck CLI"]
     Shell["用户 / Shell 脚本"] --> CLI
     Client["MCP 客户端"] --> MCP
     subgraph Phone["Android 手机 · 同一监听与鉴权"]
@@ -26,9 +25,7 @@ flowchart LR
 
 ## 安装与维护
 
-安装、升级、回退和卸载见 [CLI / Skill 安装指南](computer-install.md)。CLI 与 MCP 通常二选一。手机需要 task API v1,官方 APK 从 v0.1.23 起提供。
-
-只装 Skill 时,下面的 `deck` 代表 `python3 <技能目录>/deck/scripts/deck_cli.py`（Windows 用 `py -3`）。
+安装、升级、回退和卸载见 [CLI 安装指南](computer-install.md)。CLI 与 MCP 通常二选一。手机需要 task API v1,官方 APK 从 v0.1.23 起提供。
 
 ## 连接手机
 

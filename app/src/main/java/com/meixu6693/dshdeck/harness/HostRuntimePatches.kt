@@ -1,0 +1,168 @@
+package com.meixu6693.dshdeck.harness
+
+import android.content.Context
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Android adaptations applied to an installed DSH runtime tree.
+ *
+ * Upstream publishes native artifacts only for linux/darwin/windows. Each block below
+ * supplies the artifact the upstream code already looks for on its own platform path,
+ * plus two small platform guards Android trips. Idempotent; re-run after every install.
+ */
+internal object HostRuntimePatches {
+    private const val TAG = "DeckHostPatches"
+    private const val LINUX_TERMINAL_INSPECTOR =
+        "if (platform === \"linux\") return new LinuxProcessInspector(arch, internals);"
+    private const val ANDROID_TERMINAL_INSPECTOR =
+        "if (platform === \"linux\" || platform === \"android\") return new LinuxProcessInspector(arch, internals);"
+
+    fun apply(context: Context, runtime: File) {
+        val modules = File(runtime, "node_modules")
+        if (!modules.isDirectory) return
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        runCatching { requireBuiltin(context, modules) }.onFailure { android.util.Log.w(TAG, "require-builtin: " + it.message) }
+        runCatching { flock(context, modules) }.onFailure { android.util.Log.w(TAG, "flock: " + it.message) }
+        runCatching { AndroidRipgrepPlatform.install(runtime, nativeDir) }.onFailure { android.util.Log.w(TAG, "ripgrep: " + it.message) }
+        runCatching { persistenceWithoutHardLinks(modules) }.onFailure { android.util.Log.w(TAG, "persistence: " + it.message) }
+        runCatching { nodePty(context, modules) }.onFailure { android.util.Log.w(TAG, "node-pty: " + it.message) }
+        runCatching { terminalInspection(modules) }.onFailure { android.util.Log.w(TAG, "terminal inspection: " + it.message) }
+    }
+
+    /** Problems that make this runtime unusable on bionic; empty means ready to activate. */
+    fun verify(context: Context, runtime: File): List<String> {
+        val modules = File(runtime, "node_modules")
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val problems = mutableListOf<String>()
+        fun need(path: String) { if (!File(runtime, path).isFile) problems += "missing " + path }
+        need("node_modules/node-addon-require-builtin-android-arm64/prebuilt/android-arm64-napi-v9.node")
+        need("node_modules/@deepseek-ai/node-addon-system-android-arm64/bin/system.node")
+        need("node_modules/node-pty/prebuilds/android-arm64/pty.node")
+        if (terminalRunner(modules)?.readText()?.contains(ANDROID_TERMINAL_INSPECTOR) != true) {
+            problems += "Android terminal inspector missing"
+        }
+        val flock = File(modules, "@deepseek-ai/node-addon-system/lib/flock.js")
+        if (flock.isFile && !flock.readText().contains("platform !== \"android\"") && !flock.readText().contains("platform !== 'android'")) {
+            problems += "flock.js platform guard not widened"
+        }
+        val persistence = File(modules, "@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js")
+        if (!persistence.isFile || !persistence.readText().contains("deckPublishNoReplace")) problems += "JSONL publish patch missing"
+        val rg = File(runtime, "node_modules/@vscode/ripgrep-android-arm64/bin/rg")
+        if (!rg.exists()) problems += "ripgrep platform package missing"
+        if (!File(nativeDir, "libnodebionic.so").isFile) problems += "libnodebionic.so missing from nativeLibraryDir"
+        if (!File(nativeDir, "libdeckrg.so").isFile) problems += "libdeckrg.so missing from nativeLibraryDir"
+        return problems
+    }
+
+    private fun requireBuiltin(context: Context, modules: File) {
+        val dir = File(modules, "node-addon-require-builtin-android-arm64")
+        File(dir, "prebuilt").mkdirs()
+        copyAsset(context, "harness/android/require_builtin.node", File(dir, "prebuilt/android-arm64-napi-v9.node"))
+        writeIfChanged(File(dir, "package.json"), JSONObject()
+            .put("name", "node-addon-require-builtin-android-arm64").put("version", "0.1.10")
+            .put("description", "Deck-built Android arm64 native addon package for node-addon-require-builtin.")
+            .put("main", "./index.js").put("os", JSONArray().put("android")).put("cpu", JSONArray().put("arm64"))
+            .put("license", "MIT").toString(2) + "\n")
+        writeIfChanged(File(dir, "prebuilds.json"), JSONObject().put("platform", "android-arm64")
+            .put("binaries", JSONArray().put(JSONObject().put("backend", "napi").put("abi", "napi-v9")
+                .put("binaryTag", "napi-v9").put("node", ">=20").put("path", "prebuilt/android-arm64-napi-v9.node")))
+            .toString(2) + "\n")
+        writeIfChanged(File(dir, "index.js"), "'use strict';\n\nconst { loadPrebuild } = require('node-addon-native-custom-loader');\n\nmodule.exports = loadPrebuild(__dirname);\n")
+    }
+
+    private fun flock(context: Context, modules: File) {
+        val dir = File(modules, "@deepseek-ai/node-addon-system-android-arm64")
+        File(dir, "bin").mkdirs()
+        copyAsset(context, "harness/android/system.node", File(dir, "bin/system.node"))
+        writeIfChanged(File(dir, "package.json"), JSONObject()
+            .put("name", "@deepseek-ai/node-addon-system-android-arm64").put("version", "0.1.2")
+            .put("description", "Deck-built Android arm64 system addons (flock).").put("license", "MIT")
+            .toString(2) + "\n")
+        val source = File(modules, "@deepseek-ai/node-addon-system/lib/flock.js")
+        if (!source.isFile) return
+        val before = source.readText()
+        if (before.contains("platform !== 'android'") || before.contains("platform !== \"android\"")) return
+        var text = before.replace("if (platform !== 'linux' && platform !== 'darwin') {",
+            "if (platform !== 'linux' && platform !== 'darwin' && platform !== 'android') {")
+        if (text == before) text = before.replace("if (platform !== \"linux\" && platform !== \"darwin\") {",
+            "if (platform !== \"linux\" && platform !== \"darwin\" && platform !== \"android\") {")
+        if (text == before) android.util.Log.w(TAG, "flock.js platform guard not found") else source.writeText(text)
+    }
+
+    private fun terminalRunner(modules: File): File? =
+        File(modules, "@deepseek-ai/dsh-subprocess-local/lib").listFiles()
+            ?.singleOrNull { it.isFile && it.name.startsWith("runner-launch-") && it.extension == "js" }
+
+    private fun terminalInspection(modules: File) {
+        val source = checkNotNull(terminalRunner(modules)) { "DSH terminal runner not found" }
+        val before = source.readText()
+        if (ANDROID_TERMINAL_INSPECTOR in before) return
+        val offset = before.indexOf(LINUX_TERMINAL_INSPECTOR)
+        check(offset >= 0 && offset == before.lastIndexOf(LINUX_TERMINAL_INSPECTOR)) {
+            "DSH terminal inspector selector changed"
+        }
+        // The Linux inspector reads /proc for the PTY’s own process group on Android too.
+        source.writeText(before.replaceRange(offset, offset + LINUX_TERMINAL_INSPECTOR.length, ANDROID_TERMINAL_INSPECTOR))
+    }
+
+    /** node-pty only ships linux/darwin/windows prebuilds; this is the Android arm64 build. */
+    private fun nodePty(context: Context, modules: File) {
+        val dir = File(modules, "node-pty/prebuilds/android-arm64")
+        dir.mkdirs()
+        copyAsset(context, "harness/android/pty.node", File(dir, "pty.node"))
+    }
+
+    /**
+     * Android SELinux denies link(2) in app data, so the JSONL store cannot use upstream's
+     * hard-link publish. renameat2(RENAME_NOREPLACE), exposed by our system addon, keeps
+     * both guarantees: the target appears only as a complete file and an existing target
+     * is never replaced. The temp file is already fsynced by upstream before the publish.
+     */
+    private fun persistenceWithoutHardLinks(modules: File) {
+        val source = File(modules, "@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js")
+        if (!source.isFile) return
+        val before = source.readText()
+        if (before.contains("deckPublishNoReplace")) return
+        var text = before.replace("await internals.fs.link(staged, currentPath);",
+            "await deckPublishNoReplace(staged, currentPath);")
+        text = text.replace("await link(tmp, finalPath);", "await deckPublishNoReplace(tmp, finalPath);")
+        // Runtimes patched by the earlier copyFile/rename attempt are upgraded in place.
+        text = text.replace("await internals.fs.copyFile(staged, currentPath, 1);",
+            "await deckPublishNoReplace(staged, currentPath);")
+        text = text.replace("await rename(tmp, finalPath);", "await deckPublishNoReplace(tmp, finalPath);")
+        if (text == before) {
+            android.util.Log.w(TAG, "persistence link sites not found")
+            return
+        }
+        val helper = listOf(
+            "import { createRequire as __deckCreateRequire } from \"node:module\";",
+            "const __deckNative = __deckCreateRequire(import.meta.url)(\"../../node-addon-system-android-arm64/bin/system.node\");",
+            "function deckPublishNoReplace(src, dst) {",
+            "  const rc = __deckNative.renameNoReplace(src, dst);",
+            "  if (rc === 0) return;",
+            "  const code = rc === -17 ? \"EEXIST\" : \"EIO\";",
+            "  const error = new Error(\"renameat2: \" + code);",
+            "  error.code = code;",
+            "  error.errno = rc;",
+            "  throw error;",
+            "}",
+            "",
+        ).joinToString("\n")
+        source.writeText(helper + text)
+    }
+
+    private fun copyAsset(context: Context, asset: String, target: File) {
+        val bytes = context.assets.open(asset).use { it.readBytes() }
+        if (target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) return
+        target.parentFile?.mkdirs()
+        target.writeBytes(bytes)
+    }
+
+    private fun writeIfChanged(target: File, content: String) {
+        if (target.isFile && target.readText() == content) return
+        target.parentFile?.mkdirs()
+        target.writeText(content)
+    }
+}

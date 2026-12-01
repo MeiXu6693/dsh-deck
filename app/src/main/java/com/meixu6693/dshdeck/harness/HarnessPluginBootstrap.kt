@@ -1,13 +1,10 @@
 package com.meixu6693.dshdeck.harness
 
-import android.content.Context
 import android.util.Log
-import com.meixu6693.dshdeck.BuildConfig
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,202 +14,159 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * Seeds the DSH SDK profile with the plugins Deck bundles inside the APK.
- *
- * The embedded runtime has neither pnpm nor network access, so `dsh plugin add`
- * cannot run on the device. This launcher materializes the same on-disk shape a
- * package-manager install would leave behind: the package tree under
- * `<profile>/node_modules/<name>` plus its `dependencies` entry in the profile
- * manifest. DSH's profile loader treats a manifest dependency as a resolvable
- * local package, and the `deck-sdk.yml` overlay inserts the plugin's loader row,
- * so the host mounts it without a package manager.
- *
- * The profile lives in `<app>/no_backup/dsh-host/profiles/sdk`, mounted into the
- * sandbox as `/opt/deck-dsh-home/profiles/sdk`.
- */
-internal class HarnessPluginBootstrap(private val context: Context) {
-    /**
-     * Idempotent: a plugin whose marker already matches this APK's version code
-     * and bundled version is left untouched. Any mismatch (new APK, interrupted
-     * copy, deleted files) rewrites the package and re-merges the dependency.
-     * Failures are logged, never thrown: an unseeded plugin leaves one unresolved
-     * loader row, which DSH reports and skips while every other plugin mounts.
-     */
-    suspend fun installDefaults(profileId: String = PROFILE) = withContext(Dispatchers.IO) {
+/** Registers the npm-installed Deck plugins in the persistent Web profile. */
+internal class HarnessPluginBootstrap(private val home: File) {
+    /** Returns only old packages that still need direct entries in the command-line patch. */
+    suspend fun installDefaults(runtime: File): Set<String> = withContext(Dispatchers.IO) {
         lock.withLock {
-            try {
-                val profile = profileDir(context, profileId)
-                for (plugin in BUNDLED) install(profile, plugin, profileId)
-            } catch (failure: Throwable) {
-                Log.w(TAG, "Bundled DSH plugins were not seeded", failure)
+            val profile = File(home, "profiles/web")
+            names.filterTo(mutableSetOf()) { name ->
+                try {
+                    install(profile, runtime, name)
+                } catch (failure: Exception) {
+                    Log.w(TAG, "Could not configure Web plugin $name", failure)
+                    false
+                }
             }
         }
     }
 
-    private fun install(profile: File, plugin: BundledPlugin, profileId: String) {
+    private fun install(profile: File, runtime: File, name: String): Boolean {
         val modules = File(profile, "node_modules")
-        val target = File(modules, plugin.name)
-        val marker = File(profile, "$MARKER_DIR/${plugin.name}")
-        val stamp = bundledStamp(plugin.version, BuildConfig.VERSION_CODE, assetDigest(plugin.asset))
-        val installed = target.isDirectory && stampOf(marker) == stamp &&
-            File(target, plugin.entry).isFile && versionOf(File(target, "package.json")) == plugin.version
-        if (installed) return
-        if (!modules.isDirectory && !modules.mkdirs()) throw IOException("Could not create $modules")
-        // Scoped names nest one directory deep (@scope/name), so the target parent may not exist yet.
-        target.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw IOException("Could not create $it") }
-        marker.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw IOException("Could not create $it") }
-        val staging = File(modules, STAGING_PREFIX + plugin.name)
-        staging.deleteRecursively()
-        copyAssetTree(plugin.asset, staging)
-        val copied = versionOf(File(staging, "package.json"))
-        check(copied == plugin.version) { "Bundled ${plugin.name} is $copied, expected ${plugin.version}" }
-        check(File(staging, plugin.entry).isFile) { "Bundled ${plugin.name} has no ${plugin.entry}" }
-        if (target.exists() && !target.deleteRecursively()) throw IOException("Could not replace $target")
-        if (!staging.renameTo(target)) throw IOException("Could not publish $target")
-        ensureDependency(profile, plugin, profileId)
-        writeAtomically(marker, stamp)
-    }
-
-    /**
-     * Merge the plugin into the profile's `dependencies` while preserving every
-     * other manifest field (bundle list, name, user edits). A manifest created
-     * here matches what DSH's own `initProfile` would write for the sdk template.
-     */
-    private fun ensureDependency(profile: File, plugin: BundledPlugin, profileId: String) {
+        val target = File(modules, name)
+        val backup = File(modules, ".deck-previous-$name")
+        val recoveredPrevious = !target.exists() && backup.exists()
+        if (recoveredPrevious) move(backup, target)
         val manifestFile = File(profile, "package.json")
         val manifest = if (manifestFile.isFile) {
             json.parseToJsonElement(manifestFile.readText()) as? JsonObject
                 ?: throw IOException("The DSH profile manifest is not a JSON object")
-        } else templateManifest(profileId)
-        val dependencies = manifest["dependencies"] as? JsonObject ?: JsonObject(emptyMap())
-        if (dependencies[plugin.name] == JsonPrimitive(plugin.version)) return
-        val next = JsonObject(
-            manifest + ("dependencies" to JsonObject(dependencies + (plugin.name to JsonPrimitive(plugin.version)))),
-        )
-        writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), next) + "\n")
-    }
+        } else templateManifest()
+        val dependencies = manifest.objectValue("dependencies")
+        val current = versionOf(target, name)
+        val marker = File(profile, ".deck-default-plugins/$name")
+        val previousMarker = marker.takeIf(File::isFile)?.readText()
+        val managedVersion = previousMarker?.lineSequence()?.firstOrNull()
+        val bundleWasRegistered = previousMarker?.lineSequence()?.drop(1)?.firstOrNull() == BUNDLE_MARKER
 
-    /** SHA-256 over the packaged asset tree, so a same-version rebuild still refreshes the profile. */
-    private fun assetDigest(asset: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        fun visit(path: String) {
-            val children = context.assets.list(path).orEmpty().sorted()
-            if (children.isEmpty()) {
-                digest.update(path.toByteArray())
-                context.assets.open(path).use { input ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        digest.update(buffer, 0, read)
-                    }
-                }
-                return
+        // A plugin removed from the DSH profile should stay removed.
+        if (bundleWasRegistered && manifestFile.isFile && name !in dependencies) return false
+        // Preserve packages managed by the user, including their selection and dependency source.
+        if (target.exists() && !backup.exists() && !recoveredPrevious &&
+            (managedVersion == null || (current != null && current != managedVersion))
+        ) return current != null && !hasBundle(target)
+
+        val source = moduleDir(runtime, name)
+        // A runtime installed before bundles were published must not downgrade a migrated profile.
+        val sourceVersion = versionOf(source, name)?.takeUnless { hasBundle(target) && !hasBundle(source) }
+        val version = sourceVersion ?: current ?: return false
+        if (sourceVersion != null && (current != sourceVersion || (!hasBundle(target) && hasBundle(source)))) {
+            val staging = File(modules, ".deck-staging-$name")
+            staging.deleteRecursively()
+            check(source.copyRecursively(staging) && versionOf(staging, name) == version) {
+                "Could not copy $name from the installed runtime"
             }
-            digest.update((path + "/").toByteArray())
-            for (child in children) visit("$path/$child")
-        }
-        visit(asset)
-        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    }
-
-    private fun copyAssetTree(asset: String, target: File) {
-        val children = context.assets.list(asset).orEmpty()
-        if (children.isEmpty()) {
-            target.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw IOException("Could not create $it") }
-            context.assets.open(asset).use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+            if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear previous $name" }
+            if (target.exists()) move(target, backup)
+            marker.parentFile?.mkdirs()
+            try {
+                writeAtomically(marker, markerText(version, bundleWasRegistered))
+                move(staging, target)
+            } catch (failure: IOException) {
+                if (backup.exists()) move(backup, target)
+                if (previousMarker == null) marker.delete() else writeAtomically(marker, previousMarker)
+                throw failure
             }
-            return
         }
-        if (!target.isDirectory && !target.mkdirs()) throw IOException("Could not create $target")
-        for (child in children) copyAssetTree("$asset/$child", File(target, child))
+
+        val bundle = hasBundle(target)
+        val next = withDependency(manifest, name, version, enableBundle = bundle && !bundleWasRegistered)
+        if (next != manifest) writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), next) + "\n")
+        if (bundle && !bundleWasRegistered) {
+            marker.parentFile?.mkdirs()
+            writeAtomically(marker, markerText(version, true))
+        }
+        if (backup.exists()) backup.deleteRecursively()
+        return !bundle
     }
 
-    private fun versionOf(manifest: File): String? = runCatching {
-        (json.parseToJsonElement(manifest.readText()) as? JsonObject)
-            ?.get("version")?.let { (it as? JsonPrimitive)?.content }
-    }.getOrNull()
+    private fun withDependency(manifest: JsonObject, name: String, version: String, enableBundle: Boolean): JsonObject {
+        val dependencies = manifest.objectValue("dependencies")
+        val next = manifest + ("dependencies" to JsonObject(dependencies + (name to JsonPrimitive(version))))
+        if (!enableBundle) return JsonObject(next)
 
-    private fun stampOf(marker: File): String? =
-        if (marker.isFile) runCatching { marker.readText() }.getOrNull() else null
+        val dsh = manifest.objectValue("dsh")
+        val profile = dsh.objectValue("profile")
+        val bundles = profile["bundles"] as? JsonArray ?: defaultBundles
+        val entry = JsonPrimitive(name)
+        if (entry in bundles) return JsonObject(next)
+        val updatedProfile = JsonObject(profile + ("bundles" to JsonArray(bundles + entry)))
+        return JsonObject(next + ("dsh" to JsonObject(dsh + ("profile" to updatedProfile))))
+    }
+
+    private fun hasBundle(directory: File): Boolean = runCatching {
+        val manifest = json.parseToJsonElement(File(directory, "package.json").readText()) as JsonObject
+        val bundle = manifest.objectValue("dsh").objectValue("bundle")
+        val patch = (bundle["patch"] as? JsonPrimitive)?.content ?: return false
+        File(directory, patch).isFile
+    }.getOrDefault(false)
+
+    private fun markerText(version: String, registered: Boolean): String =
+        if (registered) "$version\n$BUNDLE_MARKER\n" else version
+
+    private fun JsonObject.objectValue(key: String): JsonObject = this[key] as? JsonObject ?: JsonObject(emptyMap())
 
     private fun writeAtomically(file: File, text: String) {
         val tmp = File(file.parentFile, ".${file.name}.tmp")
         tmp.writeText(text)
-        Files.move(
-            tmp.toPath(), file.toPath(),
-            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
-        )
+        move(tmp, file)
     }
 
-    private class BundledPlugin(val name: String, val version: String, val asset: String, val entry: String = MAIN_ENTRY)
+    private fun move(source: File, target: File) {
+        Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
 
     companion object {
         private const val TAG = "HarnessPluginBootstrap"
-        private const val PROFILE = "sdk"
-        private const val MARKER_DIR = ".deck-default-plugins"
-        private const val STAGING_PREFIX = ".deck-staging-"
-        private const val MAIN_ENTRY = "lib/index.js"
+        private const val BUNDLE_MARKER = "profile-bundle"
+        private val defaultBundles = JsonArray(listOf(
+            JsonPrimitive("@deepseek-ai/dsh-base"),
+            JsonPrimitive("@deepseek-ai/dsh-web-app"),
+        ))
         private val lock = Mutex()
         private val json = Json { prettyPrint = true }
-        private val BUNDLED = listOf(
-            BundledPlugin(
-                name = "dsh-client-auto-continue",
-                version = "0.21.1",
-                asset = "harness/plugins/dsh-client-auto-continue",
-            ),
-            BundledPlugin(
-                name = "dsh-mnemon",
-                version = "0.5.56",
-                asset = "harness/plugins/dsh-mnemon",
-            ),
-            BundledPlugin(
-                name = "dsh-auto-approve",
-                version = "0.7.1",
-                asset = "harness/plugins/dsh-auto-approve",
-                entry = "index.js",
-            ),
-            BundledPlugin(
-                name = "@deepseek-ai/dsh-timeline",
-                version = "0.2.3-alpha.3",
-                asset = "harness/plugins/@deepseek-ai/dsh-timeline",
-                entry = "lib/index.js",
-            ),
-            BundledPlugin(
-                name = "dsh-deck-bridge",
-                version = "0.2.4",
-                asset = "harness/plugins/dsh-deck-bridge",
-                entry = "lib/index.js",
-            ),
-            BundledPlugin(
-                name = "dsh-deck-touch",
-                version = "0.1.0",
-                asset = "harness/plugins/dsh-deck-touch",
-                entry = "lib/index.js",
-            ),
-        )
+        val names = listOf("dsh-deck-bridge", "dsh-deck-touch")
 
-        fun profileDir(context: Context, profileId: String = PROFILE): File =
-            File(HarnessSkillLibrary.hostHome(context), "profiles/$profileId")
+        fun installedVersions(runtime: File?): Map<String, String> {
+            if (runtime == null) return emptyMap()
+            return names.mapNotNull { name ->
+                versionOf(moduleDir(runtime, name), name)?.let { name to it }
+            }.toMap()
+        }
 
-        /** The shipped sdk template: bundle order is the runtime's own default. */
-        private fun templateManifest(profileId: String): JsonObject = JsonObject(
+        fun hasInstalledPlugins(runtime: File?): Boolean = installedVersions(runtime).size == names.size
+
+        private fun moduleDir(runtime: File, name: String): File = File(runtime, "node_modules/$name")
+
+        private fun versionOf(directory: File, name: String): String? = runCatching {
+            if (!File(directory, "lib/index.js").isFile || !File(directory, "lib/client.js").isFile) return null
+            val manifest = json.parseToJsonElement(File(directory, "package.json").readText()) as? JsonObject
+                ?: return null
+            if (manifest["name"] != JsonPrimitive(name)) return null
+            (manifest["version"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+        }.getOrNull()
+
+        /** The shipped Web template: bundle order is the runtime's own default. */
+        private fun templateManifest(): JsonObject = JsonObject(
             mapOf(
-                "name" to JsonPrimitive("dsh-profile-$profileId"),
+                "name" to JsonPrimitive("dsh-profile-web"),
                 "private" to JsonPrimitive(true),
                 "dependencies" to JsonObject(emptyMap()),
                 "dsh" to JsonObject(
                     mapOf(
                         "profile" to JsonObject(
                             mapOf(
-                                "bundles" to JsonArray(
-                                    listOf(
-                                        JsonPrimitive("@deepseek-ai/dsh-base"),
-                                        JsonPrimitive(if (profileId == "web") "@deepseek-ai/dsh-web-app" else "@deepseek-ai/dsh-sdk-app"),
-                                    ),
-                                ),
+                                "bundles" to defaultBundles,
                             ),
                         ),
                     ),

@@ -43,7 +43,7 @@ chmod 600 owner-key
 手机现有 `McpSettings` 访问令牌同时用于局域网、远程 CLI 和 MCP。网关不生成、校验、摘要保存或同步该令牌，只透明转发 `Authorization`，每个请求由手机 `RemoteAccess` 校验。局域网开关关闭时，已显式开启的远程连接仍可使用此令牌。USB 临时令牌继续仅用于回环入口，不能通过远程访问。
 
 - MCP：手机选「MCP → 远程」，复制配置到支持自定义 Authorization 请求头的客户端，地址为 `https://你的域名/mcp`。
-- CLI：手机选「CLI / Skill → 远程」，复制访问令牌到电脑私密文件，运行页面上的连接命令。命令不携带令牌原文。
+- CLI：手机选「CLI → 远程」，复制访问令牌到电脑私密文件，运行页面上的连接命令。命令不携带令牌原文。
 
 ```sh
 chmod 600 /path/to/token

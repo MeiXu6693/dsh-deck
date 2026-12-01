@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Publish signed Harness candidates to GitHub Releases.
+# Publish Harness candidate APKs and runtime bundles to GitHub Releases.
+# The signed release catalog (harness-catalog) is retired; runtime updates go through npm.
 # Requires: GITHUB_TOKEN (repo contents:write) and RELEASE_DIR with the built artifacts.
 # Expected layout: $RELEASE_DIR/latest/{Deck-Harness-latest.apk,Deck-Harness-AndroidTest.apk,harness-runtime.zip}
 #                  $RELEASE_DIR/alpha/{harness-runtime.zip}
-#                  $RELEASE_DIR/catalog-build/harness-catalog.zip
 set -euo pipefail
 : "${GITHUB_TOKEN:?Set GITHUB_TOKEN (repo contents:write)}"
-: "${RELEASE_DIR:?Set RELEASE_DIR to the release root (contains latest/, alpha/, catalog-build/)}"
+: "${RELEASE_DIR:?Set RELEASE_DIR to the release root (contains latest/ and alpha/)}"
 repo=${GITHUB_REPO:-MeiXu6693/dsh-deck}
 api=https://api.github.com/repos/$repo
 upload=https://uploads.github.com/repos/$repo
@@ -41,11 +41,9 @@ upload_asset() {
     --data-binary @"$file" "$upload/releases/$id/assets?name=$name" >/dev/null
 }
 
-ensure_release harness-catalog "Deck Harness catalog" "Signed Harness release catalog (schema 2)." false
 ensure_release harness-latest "Deck Harness latest" "latest runtime bundle and APK" false
 ensure_release harness-alpha "Deck Harness alpha" "alpha runtime bundle" true
 
-upload_asset harness-catalog "$RELEASE_DIR/catalog-build/harness-catalog.zip"
 upload_asset harness-latest "$RELEASE_DIR/latest/harness-runtime.zip"
 upload_asset harness-latest "$RELEASE_DIR/latest/Deck-Harness-latest.apk"
 upload_asset harness-latest "$RELEASE_DIR/latest/Deck-Harness-AndroidTest.apk"

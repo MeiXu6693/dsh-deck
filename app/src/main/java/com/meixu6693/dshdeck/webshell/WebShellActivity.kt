@@ -104,6 +104,7 @@ import android.content.res.Configuration
 import android.webkit.ConsoleMessage
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlin.coroutines.resume
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.share.ShareIntake
 import com.meixu6693.dshdeck.settings.ThemeMode
@@ -113,6 +114,8 @@ import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
@@ -185,6 +188,7 @@ class WebShellActivity : ComponentActivity() {
     private val uploadStaging by lazy { WebUploadStaging(File(cacheDir, "webupload")) }
 
     private val noticeState = mutableStateOf<ShellNotice?>(null)
+    private var composerVoiceJob: Job? = null
 
     private var settingsExportReply: Pair<Int, androidx.webkit.JavaScriptReplyProxy>? = null
     private val settingsExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri ->
@@ -319,6 +323,7 @@ class WebShellActivity : ComponentActivity() {
         ShareIntake.addListener(listener)
         enableEdgeToEdge()
         buildShellRoot()
+        requestComposerVoice(intent)
         // 正式入口不带 endpoint:宿主由进程级的 [WebShellHostKeeper] 持有,这里只观察状态。
         // 显式带 EXTRA_ENDPOINT 的(调试、联调页面)直接开,和以前一样。
         val provided = intent.getStringExtra(EXTRA_ENDPOINT)
@@ -335,6 +340,35 @@ class WebShellActivity : ComponentActivity() {
                 splashState.value = SplashState.Starting
                 WebShellHostKeeper.ensureStarted(this)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requestComposerVoice(intent)
+    }
+
+    private fun requestComposerVoice(intent: Intent) {
+        if (!intent.getBooleanExtra(EXTRA_COMPOSER_VOICE, false)) return
+        intent.removeExtra(EXTRA_COMPOSER_VOICE)
+        composerVoiceJob?.cancel()
+        composerVoiceJob = lifecycleScope.launch {
+            val handled = withTimeoutOrNull(6_000) {
+                while (isActive) {
+                    if (hasWindowFocus() && ::webView.isInitialized && onLoopbackPage && pressComposerVoice()) {
+                        return@withTimeoutOrNull true
+                    }
+                    delay(150)
+                }
+                false
+            }
+            if (handled != true && hasWindowFocus()) toast(getString(R.string.web_composer_voice_unavailable))
+        }
+    }
+
+    private suspend fun pressComposerVoice(): Boolean = suspendCancellableCoroutine { continuation ->
+        webView.evaluateJavascript(COMPOSER_VOICE_JS) { result ->
+            if (continuation.isActive) continuation.resume(result == "true")
         }
     }
 
@@ -1607,6 +1641,29 @@ class WebShellActivity : ComponentActivity() {
         private const val EXTRA_CUSTOM_TABS_TOOLBAR_COLOR = "android.support.customtabs.extra.TOOLBAR_COLOR"
         private const val EXTRA_CUSTOM_TABS_SHARE_STATE = "androidx.browser.customtabs.extra.SHARE_STATE"
         private const val CUSTOM_TABS_SHARE_STATE_ON = 1
+
+        private const val EXTRA_COMPOSER_VOICE = "com.meixu6693.dshdeck.webshell.COMPOSER_VOICE"
+        private val COMPOSER_VOICE_JS = """
+            (function () {
+              if (document.hidden) return false;
+              if (document.querySelector('[data-voice-activity]')) return true;
+              for (const button of document.querySelectorAll('[data-deck-composer-voice] button:not(:disabled)')) {
+                const bounds = button.getBoundingClientRect();
+                const target = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+                if (bounds.width > 0 && bounds.height > 0 && target && button.contains(target)) {
+                  button.click();
+                  return true;
+                }
+              }
+              return false;
+            })()
+        """.trimIndent()
+
+        internal fun openComposerVoice(context: Context) {
+            context.startActivity(intent(context)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(EXTRA_COMPOSER_VOICE, true))
+        }
 
         /** 正式入口:不带 endpoint,由 WebShell 自己起 DSH Web host 再加载。 */
         @JvmStatic

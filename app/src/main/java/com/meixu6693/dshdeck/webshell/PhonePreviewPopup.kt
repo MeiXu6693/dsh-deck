@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.ViewConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +40,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -83,7 +88,6 @@ import kotlinx.coroutines.withContext
  */
 object PhonePreviewPopup {
     private const val TAG = "DeckPhonePreview"
-    private const val LONG_PRESS_HIDE_MS = 800L
     /** 收起的小窗让开网页顶栏/输入框的高度(dp);展开时只让开系统栏。 */
     private const val COLLAPSED_TOP_DP = 56
     private const val COLLAPSED_BOTTOM_DP = 72
@@ -207,7 +211,7 @@ object PhonePreviewPopup {
             DeckTheme(reduceMotion = animationsOff(content)) { Bubble() }
         } ?: return false
         bubble?.draggable(drag)
-        bubble?.holdable(hold, LONG_PRESS_HIDE_MS)
+        bubble?.holdable(hold, ViewConfiguration.getLongPressTimeout().toLong())
         bubble?.onResize { placeBubble(context) }
         return true
     }
@@ -424,10 +428,16 @@ object PhonePreviewPopup {
         }
     }
 
+    private fun openComposerVoice(): Boolean {
+        val service = ScreenAccessibility.instance.value ?: return false
+        WebShellActivity.openComposerVoice(service)
+        return true
+    }
+
     private val hold = object : OverlayHold {
-        override fun start(rawX: Float, rawY: Float) = Unit
+        override fun start(rawX: Float, rawY: Float) { openComposerVoice() }
         override fun move(rawX: Float, rawY: Float) = Unit
-        override fun end(rawX: Float, rawY: Float) { hide() }
+        override fun end(rawX: Float, rawY: Float) = Unit
         override fun cancel() = Unit
     }
 
@@ -487,6 +497,7 @@ object PhonePreviewPopup {
         val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
         val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
         val shape = RoundedCornerShape(18.dp)
+        val voiceInput = stringResource(R.string.preview_voice_input)
         val ring = when {
             needsYou -> Color(0xFFFF9F0A)
             done -> Color(0x00000000)
@@ -499,7 +510,8 @@ object PhonePreviewPopup {
                 .clip(shape)
                 .background(Color(0xCC101010))
                 .then(if (ring.alpha > 0f) Modifier.border(2.dp, ring, shape) else Modifier)
-                .clickable { expand() },
+                .clickable { expand() }
+                .semantics { onLongClick(label = voiceInput, action = ::openComposerVoice) },
         ) {
             FrameCanvas(Modifier.fillMaxSize().padding(3.dp))
             DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(7.dp))
@@ -606,6 +618,12 @@ object PhonePreviewPopup {
                     }
                 }
             }
+            SizeChip(
+                label = "×",
+                description = stringResource(R.string.preview_hide),
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                onClick = ::hide,
+            )
             // 缩放:和薄荷小窗一样给 − / + / 复位,倍率会记住。
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(8.dp),
@@ -620,9 +638,15 @@ object PhonePreviewPopup {
 
     /** 展开时右下角的缩放按钮。 */
     @Composable
-    private fun SizeChip(label: String, onClick: () -> Unit) {
+    private fun SizeChip(
+        label: String,
+        description: String? = null,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit,
+    ) {
         Box(
-            Modifier
+            modifier
+                .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color(0xE61A1A1A))
                 .clickable { onClick() }

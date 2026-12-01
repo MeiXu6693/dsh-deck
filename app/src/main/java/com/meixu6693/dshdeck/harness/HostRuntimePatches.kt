@@ -46,6 +46,21 @@ internal object HostRuntimePatches {
         }.onFailure { android.util.Log.w(TAG, "Web settings editor: " + it.javaClass.simpleName) }
     }
 
+    /** Mark the original DSH microphone button so the floating preview can press it. */
+    fun webComposerVoice(runtime: File) {
+        val source = File(runtime, "node_modules/@deepseek-ai/dsh-experimental-client-ui-voice-input/lib/client.js")
+        if (!source.isFile) return
+        runCatching {
+            val before = source.readText()
+            val attribute = "\"data-deck-composer-voice\":true,"
+            if (attribute in before) return
+            val marker = Regex("""className:[\w.$]+\.triggerAnchor,children:""").findAll(before).single()
+            val original = marker.value
+            val replacement = original.replace(",children:", ",$attribute" + "children:")
+            writeIfChanged(source, before.replaceRange(marker.range, replacement))
+        }.onFailure { android.util.Log.w(TAG, "Web composer microphone: " + it.javaClass.simpleName) }
+    }
+
     /** Problems that make this runtime unusable on bionic; empty means ready to activate. */
     fun verify(context: Context, runtime: File): List<String> {
         val modules = File(runtime, "node_modules")

@@ -64,8 +64,12 @@ open class ScreenAccessibility : AccessibilityService() {
      * 音量键:开着「音量键熄屏」且有任务在跑时交给 [VolumeKeyDarkScreen.port];它返回 true 才吞掉这次按键。
      * 其余按键、其余时候原样放过去。
      */
-    override fun onKeyEvent(event: KeyEvent): Boolean =
-        VolumeKeyDarkScreen.handle(event) || super.onKeyEvent(event)
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return super.onKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return super.onKeyEvent(event)
+        return VolumeKeyDarkScreen.port?.onVolumeKey(code, event.action) ?: false
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         Log.i(TAG, "accessibility service unbound")

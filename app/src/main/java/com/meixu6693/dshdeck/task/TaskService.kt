@@ -126,7 +126,6 @@ class TaskService : Service() {
 
     internal fun otherRunHasDisplay(run: TaskRun) = center.running().any { it !== run && it.displayId.value >= 0 }
     internal fun hasActiveRuns() = center.running().isNotEmpty()
-    internal fun screenControlRuns(): List<TaskRun> = center.running() + webPhoneRuns.values
     internal fun hasQueuedRuns() = center.queued().isNotEmpty()
 
     // ---------- DSH Web 会话的 phone run ----------

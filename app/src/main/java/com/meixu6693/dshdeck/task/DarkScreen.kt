@@ -107,7 +107,7 @@ internal class DarkScreen(private val service: TaskService) : VolumeKeyDarkScree
     }
 
     fun onRunEnded(@Suppress("UNUSED_PARAMETER") run: TaskRun) {
-        if (dark && service.screenControlRuns().isEmpty()) io.launch { lock.withLock { restoreLocked("task-ended") } }
+        if (dark && !service.hasActiveRuns()) io.launch { lock.withLock { restoreLocked("task-ended") } }
     }
 
     override fun onVolumeKey(keyCode: Int, action: Int): Boolean {
@@ -213,10 +213,10 @@ internal class DarkScreen(private val service: TaskService) : VolumeKeyDarkScree
     }
 
     /** 只有 Running 才接管音量键;等待用户接管/回答时音量键照常。 */
-    private fun hasRunningRun(): Boolean = service.screenControlRuns().any { it.state.value is TaskState.Running }
+    private fun hasRunningRun(): Boolean = service.center.running().any { it.state.value is TaskState.Running }
 
     private fun markRunningRuns() {
-        service.screenControlRuns().forEach { usedRuns.add(it.key) }
+        service.center.running().forEach { usedRuns.add(it.key) }
     }
 
     private fun persist(original: Int) {

@@ -17,7 +17,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.webkit.CookieManager
@@ -1519,25 +1518,6 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
-
-    override fun onDestroy() {
-        shareListener?.let(ShareIntake::removeListener)
-        shareListener = null
-        liveInstances = (liveInstances - 1).coerceAtLeast(0)
-        pendingMediaPermission?.deny()
-        pendingMediaPermission = null
-        hostStateJob?.cancel()
-        healthJob?.cancel()
-        // The DSH host is process-scoped: an Activity recreation must not kill it.
-        if (::webView.isInitialized) {
-            webView.stopLoading()
-            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
-            webView.destroy()
-        }
-        super.onDestroy()
-    }
 
     /** 兜底条:顶部一条可见的提示 + 重试,不会静默回到旧界面。 */
     @Composable

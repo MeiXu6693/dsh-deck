@@ -26,7 +26,7 @@ read -r -a tasks <<< "${TASKS:-:app:assembleDebug}"
 # of Gradle children so a lingering JVM cannot hold up the next build.
 # Compile Kotlin in the Gradle JVM instead of retaining a separate compiler heap.
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:ActiveProcessorCount=2"
-jvm_args="-Xmx2304m -XX:MaxMetaspaceSize=768m -XX:+UseSerialGC -Dfile.encoding=UTF-8"
+jvm_args="-Xmx4g -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8"
 
 echo "Waiting for the Deck Android build slot..." >&2
 exec flock --close "$cache_home/android-build.lock" "$gradle_bin" -p "$root" \

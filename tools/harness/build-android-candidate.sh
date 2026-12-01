@@ -25,7 +25,8 @@ read -r -a tasks <<< "${TASKS:-:app:assembleDebug}"
 # Use the same lock in all Deck checkouts on this host. Keep the descriptor out
 # of Gradle children so a lingering JVM cannot hold up the next build.
 # Compile Kotlin in the Gradle JVM instead of retaining a separate compiler heap.
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:ActiveProcessorCount=2"
+# Give GC and DEX up to four CPUs within the single build worker.
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-XX:ActiveProcessorCount=4"
 jvm_args="-Xmx4g -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8"
 
 echo "Waiting for the Deck Android build slot..." >&2

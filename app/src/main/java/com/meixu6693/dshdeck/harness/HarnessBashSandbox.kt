@@ -10,6 +10,7 @@ import android.system.Os
 import android.util.Log
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.DeckGuestPaths
+import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.DeckMount
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -383,24 +384,26 @@ internal class HarnessBashSandbox(
      */
     private fun startDirect(prepared: Prepared, state: File): Process {
         val native = File(context.applicationInfo.nativeLibraryDir)
-        val toolbox = File(context.filesDir, "sandbox/toolbox").canonicalFile
-        val toolboxBin = File(toolbox, "bin")
+        val tools = Toolbox.environment(SandboxDirs(context), requireNotNull(socketFile.parentFile))
         val relative = prepared.workdir.removePrefix(prepared.virtualRoot).trimStart('/')
         val workdir = if (relative.isEmpty()) prepared.project else File(prepared.project, relative)
-        val builder = ProcessBuilder(prepared.argv).redirectErrorStream(false)
+        val command = prepared.argv.first()
+        // Android ProcessBuilder may search the parent process PATH for a bare argv[0].
+        val executable = if ('/' in command) null else tools.getValue("PATH").split(':')
+            .map { File(it, command) }.firstOrNull { it.isFile && it.canExecute() }
+        val builder = ProcessBuilder(if (executable == null) prepared.argv else
+            listOf(executable.path) + prepared.argv.drop(1)).redirectErrorStream(false)
         builder.directory(if (workdir.isDirectory) workdir else prepared.project)
         val env = builder.environment()
         env.clear()
-        val hasBash = File(toolboxBin, "bash").exists()
-        env["PATH"] = (if (hasBash) toolboxBin.path + ":" else "") + "/system/bin:/system/xbin"
+        env.putAll(tools)
         env["LD_LIBRARY_PATH"] = native.path
         env["HOME"] = prepared.project.path
         env["TMPDIR"] = state.path
         env["TMP"] = state.path
         env["TEMP"] = state.path
         env["LANG"] = "C.UTF-8"
-        env["SHELL"] = File(native, "libdeckbash.so").takeIf(File::isFile)?.path ?: "/system/bin/sh"
-        if (File(toolbox, "usr/lib/python3.14/os.py").isFile) env["PYTHONHOME"] = File(toolbox, "usr").path
+        env.putIfAbsent("SHELL", "/system/bin/sh")
         for ((key, value) in prepared.env) env[key] = value
         return builder.start()
     }

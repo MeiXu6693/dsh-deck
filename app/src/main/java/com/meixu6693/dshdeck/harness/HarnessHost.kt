@@ -90,9 +90,12 @@ internal class HarnessHost(
                     File(config, name).outputStream().use { input.copyTo(it) }
                 }
             }
-            if (usesPluginManager) {
+            val dirs = SandboxDirs(context)
+            val bionic = DirectHost.hasBionicNode(dirs)
+            if (usesPluginManager || bionic) {
                 Toolbox.extractAssetZip(context, "harness/pnpm.zip", File(config, "pnpm"))
             }
+            if (bionic) Toolbox.registerNodeTools(dirs, config)
             val home = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
                 HarnessSkillLibrary(context).recoverForHost()
                 HarnessSkillLibrary.hostHome(context).apply {

@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
+import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipInputStream
@@ -19,6 +21,7 @@ import java.util.zip.ZipInputStream
  *   files/sandbox/toolbox/usr/lib/python3.14/...                   (from the asset zip)
  */
 internal object Toolbox {
+    private val commandName = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
     private const val ASSET = "toolbox/python3.14.zip"
     private const val MARKER = ".deck-toolbox-1"
 
@@ -43,6 +46,27 @@ internal object Toolbox {
         link(File(native, "libnodebionic.so"), File(bin, "node"))
         for (name in listOf("python3", "python3.14", "python")) link(File(native, "libdeckpython.so"), File(bin, name))
         link(File(native, "libdeckrg.so"), File(bin, "rg"))
+    }
+
+    /** The config belongs to one host. Its launchers and targets share that host's lifetime. */
+    fun registerNodeTools(dirs: SandboxDirs, config: File) {
+        val launcher = dirs.lib("libdecknodecli.so")
+        if (!launcher.isFile) return
+        val packages = listOf(File(dirs.rootfs, "usr/lib/node_modules/npm"), File(config, "pnpm"))
+        val bin = File(config, "bin").apply { mkdirs() }
+        val entries = File(config, "cli").apply { mkdirs() }
+        for (pkg in packages) {
+            val manifest = File(pkg, "package.json")
+            if (!manifest.isFile) continue
+            val commands = JSONObject(manifest.readText()).getJSONObject("bin")
+            for (name in commands.keys()) {
+                require(commandName.matches(name)) { "Invalid packaged command name: $name" }
+                val script = File(pkg, commands.getString(name)).canonicalFile
+                require(script.startsWith(pkg.canonicalFile) && script.isFile) { "Missing packaged command: $name" }
+                link(script, File(entries, name))
+                link(launcher, File(bin, name))
+            }
+        }
     }
 
     fun extractAssetZip(context: Context, asset: String, directory: File) {
@@ -76,14 +100,21 @@ internal object Toolbox {
         Files.createSymbolicLink(link.toPath(), target.toPath())
     }
 
-    /** Environment entries for any process that should see bash/python3 on PATH. */
-    fun environment(context: Context): Map<String, String> {
-        if (!installed(context)) return emptyMap()
-        val root = root(context)
-        return mapOf(
-            "PATH" to File(root, "bin").path + ":/system/bin:/system/xbin",
-            "PYTHONHOME" to File(root, "usr").path,
-            "PYTHONNOUSERSITE" to "1",
-        )
+    /** Shared by the host, its interactive terminal, and the session command runner. */
+    fun environment(dirs: SandboxDirs, config: File): Map<String, String> = buildMap {
+        val root = File(dirs.root, "toolbox")
+        val nativeBin = File(root, "bin")
+        val cliBin = File(config, "bin")
+        val path = listOf(nativeBin, cliBin).filter(File::isDirectory).map(File::getCanonicalPath)
+        put("PATH", (path + listOf("/system/bin", "/system/xbin")).joinToString(":"))
+        if (File(root, "usr/lib/python3.14/os.py").isFile) put("PYTHONHOME", File(root, "usr").canonicalPath)
+        val bash = File(nativeBin, "bash")
+        if (bash.canExecute()) {
+            put("SHELL", bash.absolutePath)
+            put("DECK_TERMINAL_BASH", bash.canonicalPath)
+            put("npm_config_script_shell", bash.absolutePath)
+        }
+        val certificates = File(config, "ca-certificates.pem")
+        if (certificates.isFile) put("NODE_EXTRA_CA_CERTS", certificates.canonicalPath)
     }
 }

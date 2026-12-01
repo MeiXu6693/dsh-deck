@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.cap.phone.shell
 
+import android.annotation.SuppressLint
 import android.os.IBinder
+import android.os.Process
 import android.util.Log
 import java.lang.reflect.Method
 
@@ -14,6 +16,7 @@ internal const val HELPER_API = 2
  * SurfaceControl.getInternalDisplayToken();只在内置助手进程(shell/root 身份)里用。
  */
 internal class DisplayPowerControl {
+    private val isPrivilegedHelper = Process.myUid().let { it == ShellContext.SHELL_UID || it == 0 }
     @Volatile private var token: IBinder? = null
     @Volatile private var logged = false
 
@@ -38,9 +41,10 @@ internal class DisplayPowerControl {
         runCatching { surfaceControl?.getField(name)?.getInt(null) }.getOrNull() ?: fallback
 
     /** 只解析 token 和方法,不改变屏幕状态。0=不支持 1=可用。 */
-    fun api(): Int = if (setPowerMethod != null && displayToken() != null) 1 else 0
+    fun api(): Int = if (isPrivilegedHelper && setPowerMethod != null && displayToken() != null) 1 else 0
 
     fun setPower(on: Boolean): Boolean {
+        if (!isPrivilegedHelper) return false
         val method = setPowerMethod ?: return false
         val display = token ?: displayToken()?.also { token = it } ?: return false
         return try {
@@ -75,6 +79,9 @@ internal class DisplayPowerControl {
         cls.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType).invoke(null, id) as? IBinder
     }.getOrNull()
 
+    // Physical display power without locking the device requires framework APIs.
+    // Both entry points restrict this lookup to the shell or root helper process.
+    @SuppressLint("BlockedPrivateApi")
     private fun displayControlClass(): Class<*>? = runCatching {
         val factory = Class.forName("com.android.internal.os.ClassLoaderFactory")
         val create = factory.getDeclaredMethod(

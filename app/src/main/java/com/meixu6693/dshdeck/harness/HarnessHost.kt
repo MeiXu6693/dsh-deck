@@ -95,7 +95,12 @@ internal class HarnessHost(
             if (usesPluginManager || bionic) {
                 Toolbox.extractAssetZip(context, "harness/pnpm.zip", File(config, "pnpm"))
             }
-            if (bionic) Toolbox.registerNodeTools(dirs, config)
+            if (bionic) {
+                context.assets.open("harness/deck-alpine-tools.sh").use { input ->
+                    File(config, "deck-alpine-tools.sh").outputStream().use { input.copyTo(it) }
+                }
+                Toolbox.registerCommands(dirs, config)
+            }
             val home = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
                 HarnessSkillLibrary(context).recoverForHost()
                 HarnessSkillLibrary.hostHome(context).apply {

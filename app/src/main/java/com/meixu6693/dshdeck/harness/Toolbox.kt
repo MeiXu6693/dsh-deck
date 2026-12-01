@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.ProcRunner
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import org.json.JSONObject
 import java.io.File
@@ -49,8 +50,8 @@ internal object Toolbox {
     }
 
     /** The config belongs to one host. Its launchers and targets share that host's lifetime. */
-    fun registerNodeTools(dirs: SandboxDirs, config: File) {
-        val launcher = dirs.lib("libdecknodecli.so")
+    fun registerCommands(dirs: SandboxDirs, config: File) {
+        val launcher = dirs.lib("libdecktoolcli.so")
         if (!launcher.isFile) return
         val packages = listOf(File(dirs.rootfs, "usr/lib/node_modules/npm"), File(config, "pnpm"))
         val bin = File(config, "bin").apply { mkdirs() }
@@ -67,6 +68,17 @@ internal object Toolbox {
                 link(launcher, File(bin, name))
             }
         }
+        val alpineBin = File(config, "alpine-bin").apply { mkdirs() }
+        for (guestDir in ProcRunner.PATH.split(':')) {
+            val directory = File(dirs.rootfs, guestDir.removePrefix("/"))
+            for (entry in directory.listFiles().orEmpty()) {
+                if (commandName.matches(entry.name) && (Files.isSymbolicLink(entry.toPath()) ||
+                        (entry.isFile && entry.canExecute()))) {
+                    link(launcher, File(alpineBin, entry.name))
+                }
+            }
+        }
+        link(launcher, File(alpineBin, "alpine"))
     }
 
     fun extractAssetZip(context: Context, asset: String, directory: File) {
@@ -101,12 +113,21 @@ internal object Toolbox {
     }
 
     /** Shared by the host, its interactive terminal, and the session command runner. */
-    fun environment(dirs: SandboxDirs, config: File): Map<String, String> = buildMap {
+    fun environment(dirs: SandboxDirs, config: File, workspace: File, network: Boolean): Map<String, String> = buildMap {
         val root = File(dirs.root, "toolbox")
         val nativeBin = File(root, "bin")
         val cliBin = File(config, "bin")
         val path = listOf(nativeBin, cliBin).filter(File::isDirectory).map(File::getCanonicalPath)
-        put("PATH", (path + listOf("/system/bin", "/system/xbin")).joinToString(":"))
+        val search = path + listOf("/system/bin", "/system/xbin")
+        val alpineBin = File(config, "alpine-bin")
+        if (alpineBin.isDirectory) {
+            put("DECK_ALPINE_WORKSPACE", workspace.canonicalPath)
+            put("DECK_ALPINE_ROOTFS", dirs.rootfs.canonicalPath)
+            put("DECK_ALPINE_NATIVE", dirs.nativeDir.canonicalPath)
+            put("DECK_ALPINE_NETWORK", if (network) "on" else "off")
+            put("DECK_ALPINE_PATH", ProcRunner.PATH)
+            put("PATH", (search + alpineBin.canonicalPath).joinToString(":"))
+        } else put("PATH", search.joinToString(":"))
         if (File(root, "usr/lib/python3.14/os.py").isFile) put("PYTHONHOME", File(root, "usr").canonicalPath)
         val bash = File(nativeBin, "bash")
         if (bash.canExecute()) {

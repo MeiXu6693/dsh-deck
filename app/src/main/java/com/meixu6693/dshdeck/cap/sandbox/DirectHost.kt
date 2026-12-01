@@ -113,6 +113,7 @@ object DirectHost {
         home: File?,
         workspace: File,
         extra: Map<String, String>,
+        network: Boolean,
     ): Map<String, String> = buildMap {
         // 没有 namespace:NODE_OPTIONS、DECK_* 这类环境变量里同样写着 /opt/... 的 guest 路径,
         // 直跑前一并换成 App 里的真实路径(只换值,不改名字)。
@@ -129,6 +130,6 @@ object DirectHost {
         put("TMP", tmp.canonicalPath)
         put("TEMP", tmp.canonicalPath)
         put("LANG", "C.UTF-8")
-        putAll(Toolbox.environment(dirs, config))
+        putAll(Toolbox.environment(dirs, config, workspace, network))
     }
 }

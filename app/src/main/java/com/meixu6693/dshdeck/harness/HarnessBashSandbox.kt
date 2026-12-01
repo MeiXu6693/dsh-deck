@@ -10,6 +10,7 @@ import android.system.Os
 import android.util.Log
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.DeckGuestPaths
+import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.DeckMount
 import java.io.ByteArrayOutputStream
@@ -384,7 +385,8 @@ internal class HarnessBashSandbox(
      */
     private fun startDirect(prepared: Prepared, state: File): Process {
         val native = File(context.applicationInfo.nativeLibraryDir)
-        val tools = Toolbox.environment(SandboxDirs(context), requireNotNull(socketFile.parentFile))
+        val network = (sandbox.status() as? SandboxStatus.Ready)?.network == true
+        val tools = Toolbox.environment(SandboxDirs(context), requireNotNull(socketFile.parentFile), prepared.project, network)
         val relative = prepared.workdir.removePrefix(prepared.virtualRoot).trimStart('/')
         val workdir = if (relative.isEmpty()) prepared.project else File(prepared.project, relative)
         val command = prepared.argv.first()

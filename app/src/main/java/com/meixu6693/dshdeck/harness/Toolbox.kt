@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import android.system.Os
+import android.system.OsConstants
 import com.meixu6693.dshdeck.cap.sandbox.ProcRunner
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import org.json.JSONObject
@@ -72,10 +74,11 @@ internal object Toolbox {
         for (guestDir in ProcRunner.PATH.split(':')) {
             val directory = File(dirs.rootfs, guestDir.removePrefix("/"))
             for (entry in directory.listFiles().orEmpty()) {
-                if (commandName.matches(entry.name) && (Files.isSymbolicLink(entry.toPath()) ||
-                        (entry.isFile && entry.canExecute()))) {
-                    link(launcher, File(alpineBin, entry.name))
-                }
+                if (!commandName.matches(entry.name)) continue
+                // Android may deny execve on app-data files. Alpine uses the archive's mode bits.
+                val mode = Os.lstat(entry.path).st_mode
+                val runnable = OsConstants.S_ISREG(mode) && (mode and 73 /* 0111 */) != 0
+                if (runnable || OsConstants.S_ISLNK(mode)) link(launcher, File(alpineBin, entry.name))
             }
         }
         link(launcher, File(alpineBin, "alpine"))

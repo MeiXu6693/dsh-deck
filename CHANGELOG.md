@@ -2,6 +2,7 @@
 
 ## v0.1.55
 
+- 系统分享的文件进入选定会话的输入框草稿。修复 Android 附件保存失败。
 - Load updated Deck plugins from the DSH web profile after a restart.
 - Edit or export the DSH configuration from the Bridge settings dialog.
 - Enable volume-key screen-off during DSH web phone-control tasks.

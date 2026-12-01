@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build and sign Deck APKs with the certificate used by the installed release.
-# Choose Gradle tasks with TASKS (for example TASKS=:app:assembleRelease).
+# For a local device install, use --device-apk to produce the signed release APKs.
+# For the full release lifecycle, set TASKS=:app:assembleRelease.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -20,7 +21,12 @@ key=${HARNESS_RUNTIME_PUBLIC_DER:-$root/tools/device-probes/harness-runtime-publ
 [[ -r $DECK_ANDROID_KEYSTORE ]] || { echo "Deck signing keystore unavailable: $DECK_ANDROID_KEYSTORE" >&2; exit 2; }
 
 pub=$(base64 -w0 "$key")
-read -r -a tasks <<< "${TASKS:-:app:assembleDebug}"
+if [[ ${1:-} == --device-apk ]]; then
+    tasks=(:app:packageRelease)
+    shift
+else
+    read -r -a tasks <<< "${TASKS:-:app:assembleDebug}"
+fi
 
 # Use the same lock in all Deck checkouts on this host. Keep the descriptor out
 # of Gradle children so a lingering JVM cannot hold up the next build.

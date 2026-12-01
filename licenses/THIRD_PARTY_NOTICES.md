@@ -367,4 +367,4 @@ SOFTWARE.
 
 ## DSH Deck plugins
 
-- `dsh-deck-bridge` 0.2.5 and `dsh-deck-touch` 0.1.3 are installed with the runtime from npm and licensed under Apache-2.0. The source and notices are under `tools/harness/plugins/`.
+- `dsh-deck-bridge` and `dsh-deck-touch` are installed with the runtime from npm and licensed under Apache-2.0. The source and notices are under `tools/harness/plugins/`.

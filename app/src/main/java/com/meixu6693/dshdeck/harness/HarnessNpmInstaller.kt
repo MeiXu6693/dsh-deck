@@ -23,16 +23,26 @@ import okhttp3.Request
 import java.net.Proxy
 import org.json.JSONObject
 
-/** Installs DSH and the pinned Deck Web plugins. Node and npm ship with Deck. */
+/** Installs DSH and the current Deck Web plugins. Node and npm ship with Deck. */
 internal class HarnessNpmInstaller(private val context: Context) {
     enum class Phase { Preparing, Installing, Done }
 
-    suspend fun resolveVersion(channel: HarnessChannel): String = withContext(Dispatchers.IO) {
-        MirrorRoute.first(MirrorRoute.candidates(PACKUMENT, policy = MirrorRoute.Policy.Npm)) { url ->
+    suspend fun resolveVersion(channel: HarnessChannel): String = resolveTaggedVersion(PACKUMENT, channel.tag)
+
+    suspend fun webPluginsAreCurrent(runtime: File?): Boolean {
+        val installed = HarnessPluginBootstrap.installedVersions(runtime)
+        if (installed.size != HarnessPluginBootstrap.names.size) return false
+        return installed.all { (name, version) ->
+            version == resolveTaggedVersion("${MirrorRoute.NPM_OFFICIAL}/$name", "latest")
+        }
+    }
+
+    private suspend fun resolveTaggedVersion(packument: String, tag: String): String = withContext(Dispatchers.IO) {
+        MirrorRoute.first(MirrorRoute.candidates(packument, policy = MirrorRoute.Policy.Npm)) { url ->
             openSmall(url).use { response ->
                 check(response.isSuccessful) { "npm registry HTTP " + response.code }
                 val body = checkNotNull(response.body).string()
-                val version = JSONObject(body).getJSONObject("dist-tags").getString(channel.tag)
+                val version = JSONObject(body).getJSONObject("dist-tags").getString(tag)
                 check(VERSION.matches(version)) { "Invalid npm dist-tag version" }
                 android.util.Log.i(TAG, "npm metadata source=${response.request.url.host}, version=$version")
                 version
@@ -101,7 +111,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
                 addAll(listOf("--prefix=/opt/deck-harness", "--cache=/opt/deck-config/npm-cache", "--registry=$registry"))
                 if (bionic) addAll(listOf("--os=linux", "--cpu=arm64", "--libc=musl"))
                 add("@deepseek-ai/dsh@$version")
-                for ((name, pin) in HarnessPluginBootstrap.versions) add("$name@$pin")
+                for (name in HarnessPluginBootstrap.names) add("$name@latest")
             }
             val process = sandbox.openProcess(
                 workspace = WORKSPACE, argv = argv, cwd = CWD,

@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ 386c30427c03 -->
+<!-- translated-from: README.md @ c8e1e5be811b -->
 # DSH Deck
 
 在安卓手机上运行 [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh)。DSH 在手机本地运行，你可以用 Deck 管理它的会话、文件和终端。
@@ -14,7 +14,7 @@
 ## 安装与首次使用
 
 1. Android 11 或更新版本的 arm64 手机下载 **arm64-v8a** APK。发行页也提供 **universal** APK。手机本地运行 DSH 需要 arm64，手机 App 操作需要 Android 12 或更新版本。
-2. 打开 Deck，下载默认的 **Latest** DSH 运行环境。首启会从 npm 一并安装 Bridge 和 Touch。进入 DSH 后，在设置里连接你的模型服务。
+2. 打开 Deck，下载默认的 **Latest** DSH 运行环境。首启会从 npm 一并安装 Bridge 和 Touch 的 `latest` 版本。进入 DSH 后，在设置里连接你的模型服务。
 3. 新开一个会话，或从其他 App 的系统分享菜单选 **DSH Deck**。需要 DSH 在手机 App 里点击和输入时，再按设置指南启用手机操作。
 
 [手机操作设置](../setup-guide.md) · [隐私说明](../disclaimer.md) · [电脑端 CLI 与 MCP](../computer.md)

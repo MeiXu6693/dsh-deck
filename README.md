@@ -13,7 +13,7 @@ Run [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) on your A
 ## Install and get started
 
 1. Download the **arm64-v8a** APK for an arm64 phone running Android 11 or later. Releases also provide a **universal** APK. The on-device DSH runtime requires arm64. Phone app control requires Android 12 or later.
-2. Open Deck and download the default **Latest** DSH runtime. Setup installs Bridge and Touch from npm alongside DSH. When DSH opens, connect your model provider in its settings.
+2. Open Deck and download the default **Latest** DSH runtime. Setup installs the `latest` Bridge and Touch packages from npm alongside DSH. When DSH opens, connect your model provider in its settings.
 3. Start a chat, or use the Android **Share** menu in another app and select **DSH Deck**. To let DSH tap and type in phone apps, set up phone control when you need it.
 
 [Phone setup](docs/setup-guide.en.md) · [Privacy](docs/disclaimer.en.md) · [Computer CLI and MCP](docs/computer.en.md)

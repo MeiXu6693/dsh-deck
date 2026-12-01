@@ -6,6 +6,7 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -885,26 +886,48 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun openExternally(uri: Uri) {
+        if (uri.scheme == "https" && uri.host.equals("platform.deepseek.com", ignoreCase = true) &&
+            uri.encodedPath == "/dsh/authorize" && uri.userInfo == null && uri.port in listOf(-1, 443)
+        ) {
+            openFeedbackSignIn(uri)
+            return
+        }
         when (uri.scheme) {
             "intent" -> {
                 openIntentUri(uri.toString())
                 return
             }
-            "http", "https" -> {
-                val extras = Bundle().apply {
-                    putBinder(EXTRA_CUSTOM_TABS_SESSION, null)
-                    putInt(EXTRA_CUSTOM_TABS_TOOLBAR_COLOR, ContextCompat.getColor(this@WebShellActivity, R.color.deck_bg))
-                    putInt(EXTRA_CUSTOM_TABS_SHARE_STATE, CUSTOM_TABS_SHARE_STATE_ON)
-                }
-                val customTab = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addCategory(Intent.CATEGORY_BROWSABLE)
-                    putExtras(extras)
-                }
-                if (startSafely(customTab)) return
-            }
+            "http", "https" -> if (startSafely(customTabIntent(uri))) return
         }
         if (startSafely(Intent(Intent.ACTION_VIEW, uri))) return
         toast("没有可以打开这个链接的应用")
+    }
+
+    private fun customTabIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW, uri).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        putExtras(Bundle().apply {
+            putBinder(EXTRA_CUSTOM_TABS_SESSION, null)
+            putInt(EXTRA_CUSTOM_TABS_TOOLBAR_COLOR, ContextCompat.getColor(this@WebShellActivity, R.color.deck_bg))
+            putInt(EXTRA_CUSTOM_TABS_SHARE_STATE, CUSTOM_TABS_SHARE_STATE_ON)
+        })
+    }
+
+    private fun openFeedbackSignIn(uri: Uri) {
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val flags = PackageManager.MATCH_DEFAULT_ONLY
+        val packages = linkedSetOf<String>()
+        packageManager.resolveActivity(probe, flags)?.activityInfo?.packageName?.let { packages.add(it) }
+        for (activity in packageManager.queryIntentActivities(probe, flags)) {
+            activity.activityInfo?.packageName?.let { packages.add(it) }
+        }
+
+        for (provider in packages) {
+            val service = Intent(ACTION_CUSTOM_TABS_CONNECTION).setPackage(provider)
+            if (packageManager.resolveService(service, 0) == null) continue
+            if (startSafely(customTabIntent(uri).setPackage(provider))) return
+        }
+        toast(getString(R.string.deck_feedback_custom_tab_unavailable))
     }
 
     private fun openIntentUri(raw: String) {
@@ -1522,6 +1545,7 @@ class WebShellActivity : ComponentActivity() {
         private const val PROBE_TIMEOUT_MS = 2_000
         /** 页面迟迟画不出来时，启动页最多盖这么久。 */
         private const val SPLASH_WATCHDOG_MS = 25_000L
+        private const val ACTION_CUSTOM_TABS_CONNECTION = "android.support.customtabs.action.CustomTabsService"
         private const val EXTRA_CUSTOM_TABS_SESSION = "android.support.customtabs.extra.SESSION"
         private const val EXTRA_CUSTOM_TABS_TOOLBAR_COLOR = "android.support.customtabs.extra.TOOLBAR_COLOR"
         private const val EXTRA_CUSTOM_TABS_SHARE_STATE = "androidx.browser.customtabs.extra.SHARE_STATE"

@@ -254,4 +254,5 @@
     <string name="setup_permission_camera_help">用于主动拍照或扫码。</string>
     <string name="setup_permission_notification_access">通知使用权</string>
     <string name="setup_permission_notification_access_help">允许通知自动化读取其他应用的通知内容。</string>
+    <string name="deck_feedback_custom_tab_unavailable">意见反馈登录需要支持临时浏览器页的浏览器。</string>
 </resources>

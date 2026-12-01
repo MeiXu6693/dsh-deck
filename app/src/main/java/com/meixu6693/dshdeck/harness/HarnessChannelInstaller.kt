@@ -69,10 +69,10 @@ internal object HarnessChannelInstaller {
     private suspend fun replace(context: Context, channel: HarnessChannel) {
         val runtime = HarnessRuntime(context)
         val installer = HarnessNpmInstaller(context)
-        // 同一运行时版本在配套插件齐全时可继续使用。
+        // DSH 版本与两个插件的 latest 都一致时，可以继续使用当前安装。
         val version = installer.resolveVersion(channel)
         val active = runtime.activeIdentity
-        if (active?.version == version && HarnessPluginBootstrap.hasInstalledPlugins(runtime.active())) {
+        if (active?.version == version && installer.webPluginsAreCurrent(runtime.active())) {
             stateFlow.value = Snapshot(
                 phase = Phase.Done,
                 channel = channel.tag,

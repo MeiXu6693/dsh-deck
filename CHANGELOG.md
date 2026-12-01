@@ -7,7 +7,7 @@
 - Use the on-device search and terminal with the updated Android runtime.
 - Use DSH's native OpenCode Go provider.
 - Use the DeepSeek Harness mark across the Android app and desktop task desk.
-- Install `dsh-deck-bridge@0.2.5` and `dsh-deck-touch@0.1.3` from npm with the DSH runtime. Mnemon is available from the DSH Plugins page.
+- Install the latest `dsh-deck-bridge` and `dsh-deck-touch` packages from npm with the DSH runtime. Mnemon is available from the DSH Plugins page.
 
 ## v0.1.53 — 2026-11-30
 

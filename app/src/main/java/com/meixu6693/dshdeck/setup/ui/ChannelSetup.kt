@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.setup.ui
 import android.content.Context
 import com.meixu6693.dshdeck.harness.HarnessChannel
 import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
-import com.meixu6693.dshdeck.harness.HarnessPluginBootstrap
 import com.meixu6693.dshdeck.harness.HarnessRuntime
 import com.meixu6693.dshdeck.harness.HarnessSettings
 import com.meixu6693.dshdeck.harness.deckInstallLog
@@ -44,23 +43,23 @@ internal class ChannelSetup(context: Context) {
     suspend fun plan(): Plan {
         val runtime = HarnessRuntime(app)
         val active = runtime.activeIdentity
-        val version = try {
+        val installer = HarnessNpmInstaller(app)
+        val plan = try {
             kotlinx.coroutines.withTimeoutOrNull(50_000) {
-                HarnessNpmInstaller(app).resolveVersion(channel)
+                val version = installer.resolveVersion(channel)
+                if (active?.version == version && installer.webPluginsAreCurrent(runtime.active())) {
+                    Plan.Ready
+                } else Plan.Install(version)
             }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
             null
         }
-        if (version == null) {
-            // 断网/镜像不可用/超时:已经装过运行环境就照常进。
-            deckInstallLog(app, "plan resolve failed channel=" + channel.tag)
-            return if (active != null) Plan.Ready else Plan.Unreachable
-        }
-        return if (active?.version == version && HarnessPluginBootstrap.hasInstalledPlugins(runtime.active())) {
-            Plan.Ready
-        } else Plan.Install(version)
+        if (plan != null) return plan
+        // 断网或镜像不可用时仍可进入已经安装的运行环境。
+        deckInstallLog(app, "plan resolve failed channel=" + channel.tag)
+        return if (active != null) Plan.Ready else Plan.Unreachable
     }
 
     sealed interface Plan {

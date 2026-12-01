@@ -20,9 +20,9 @@ internal class HarnessPluginBootstrap(private val context: Context) {
     suspend fun installDefaults(runtime: File): Set<String> = withContext(Dispatchers.IO) {
         lock.withLock {
             val profile = File(HarnessSkillLibrary.hostHome(context), "profiles/web")
-            versions.keys.filterTo(mutableSetOf()) { name ->
+            names.filterTo(mutableSetOf()) { name ->
                 try {
-                    install(profile, runtime, name, versions.getValue(name))
+                    install(profile, runtime, name)
                 } catch (failure: Exception) {
                     Log.w(TAG, "Could not configure Web plugin $name", failure)
                     false
@@ -31,7 +31,7 @@ internal class HarnessPluginBootstrap(private val context: Context) {
         }
     }
 
-    private fun install(profile: File, runtime: File, name: String, version: String): Boolean {
+    private fun install(profile: File, runtime: File, name: String): Boolean {
         val modules = File(profile, "node_modules")
         val target = File(modules, name)
         val backup = File(modules, ".deck-previous-$name")
@@ -41,7 +41,7 @@ internal class HarnessPluginBootstrap(private val context: Context) {
         val marker = File(profile, ".deck-default-plugins/$name")
         val managedVersion = marker.takeIf(File::isFile)?.bufferedReader()?.use { it.readLine() }
         val source = moduleDir(runtime, name)
-        if (versionOf(source, name) != version) return current != null
+        val version = versionOf(source, name) ?: return current != null
         // Preserve a manually installed package, including one missing its entry point.
         if (target.exists() && managedVersion == null && !backup.exists()) return current != null
         if (current != null && current != managedVersion && !backup.exists() && !recoveredPrevious) return true
@@ -98,10 +98,16 @@ internal class HarnessPluginBootstrap(private val context: Context) {
         private const val TAG = "HarnessPluginBootstrap"
         private val lock = Mutex()
         private val json = Json { prettyPrint = true }
-        val versions = mapOf("dsh-deck-bridge" to "0.2.5", "dsh-deck-touch" to "0.1.3")
+        val names = listOf("dsh-deck-bridge", "dsh-deck-touch")
 
-        fun hasInstalledPlugins(runtime: File?): Boolean =
-            runtime != null && versions.all { (name, version) -> versionOf(moduleDir(runtime, name), name) == version }
+        fun installedVersions(runtime: File?): Map<String, String> {
+            if (runtime == null) return emptyMap()
+            return names.mapNotNull { name ->
+                versionOf(moduleDir(runtime, name), name)?.let { name to it }
+            }.toMap()
+        }
+
+        fun hasInstalledPlugins(runtime: File?): Boolean = installedVersions(runtime).size == names.size
 
         private fun moduleDir(runtime: File, name: String): File = File(runtime, "node_modules/$name")
 
@@ -109,7 +115,8 @@ internal class HarnessPluginBootstrap(private val context: Context) {
             if (!File(directory, "lib/index.js").isFile || !File(directory, "lib/client.js").isFile) return null
             val manifest = json.parseToJsonElement(File(directory, "package.json").readText()) as? JsonObject
                 ?: return null
-            if (manifest["name"] == JsonPrimitive(name)) (manifest["version"] as? JsonPrimitive)?.content else null
+            if (manifest["name"] != JsonPrimitive(name)) return null
+            (manifest["version"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
         }.getOrNull()
 
         /** The shipped Web template: bundle order is the runtime's own default. */

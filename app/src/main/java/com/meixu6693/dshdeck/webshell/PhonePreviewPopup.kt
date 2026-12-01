@@ -453,7 +453,10 @@ object PhonePreviewPopup {
     private fun tapPreview(fx: Float, fy: Float) {
         if (moving || mainInput != null) return
         val input = pipInput ?: return
-        if (!takingOver) beginTakeover()
+        if (!takingOver) {
+            beginTakeover()
+            return
+        }
         scope.launch { runCatching { input.tap(fx, fy) } }
     }
 

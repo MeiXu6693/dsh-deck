@@ -2,7 +2,7 @@
 
 简体中文 | [English](mcp.en.md)
 
-> 从电脑使用 DSH Deck，先看[从电脑使用 DSH Deck](computer.md)：怎么在 CLI + Skill 和 MCP 之间选、怎么连。想在终端或通过 Skill 使用，见 [CLI 与 Skill](cli.md)。
+> 从电脑使用 DSH Deck，先看[从电脑使用 DSH Deck](computer.md)：怎么在 CLI 和 MCP 之间选、怎么连。想在终端使用，见 [CLI](cli.md)。
 
 打开「电脑连接」后，DSH Deck 就是一个 MCP 服务器：电脑上支持 MCP 的 AI 工具（MCP 客户端）可以把一件事交给 DSH Deck，DSH Deck 在手机上用自己的方式去做（操作 App、用内置浏览器、处理文件），做完把结果交回去。电脑说「要办成什么」，怎么做由手机上的 DSH Deck 决定。
 
@@ -83,7 +83,7 @@ adb shell am start-foreground-service -n com.meixu6693.dshdeck/.mcp.McpService -
 3. 选择电脑能访问的地址，然后点「复制配置」添加到 MCP 客户端。配置包含地址和令牌；「查看配置」默认收起，展开也只显示令牌占位符。
 4. 客户端连接或刷新工具后，确认页面顶部出现「已收到电脑请求」及请求时间。
 
-访问开关、令牌的复制与更换、远程亮屏与解锁都在「高级设置」中，默认收起。「CLI / Skill」与「MCP」共用 USB / Wi-Fi / VPN 连接方式选择。「CLI / Skill」只有安装和连接两步，connect 会验证连接；网络方式使用 HTTP 根地址和令牌文件，使用 CLI 不需要 MCP 配置。
+访问开关、令牌的复制与更换、远程亮屏与解锁都在「高级设置」中，默认收起。「CLI」与「MCP」共用 USB / Wi-Fi / VPN 连接方式选择。「CLI」只有安装和连接两步，connect 会验证连接；网络方式使用 HTTP 根地址和令牌文件，使用 CLI 不需要 MCP 配置。
 
 令牌和服务商的 API Key 一样加密存在手机上。关掉开关，端口就关了（USB 那种还开着的话，只留本机上的监听）。默认端口 8765 被手机上其他服务占用时，可以在「高级设置 › 监听端口」里换一个（1024–65535），改完立即生效；电脑上的 `connect` 和 `adb forward` 都以手机上显示的端口为准。
 
@@ -119,7 +119,7 @@ curl -s http://192.168.1.23:8765/mcp \
 
 ## 自托管远程连接
 
-公网远程连接可使用自托管网关：在「MCP → 远程」配对后显式开启访问，复制 HTTPS 配置到支持 Authorization 请求头的客户端。手机主动连接，不需要同一 Wi-Fi 或 VPN。CLI / Skill 也可选择远程，共用手机的局域网访问令牌，由手机鉴权；网关不管理访问令牌，不提供 OAuth 流程。首版为单用户、单设备，部署见[自托管远程 CLI / MCP](dev/remote-mcp.md)。网关终止 HTTPS，可读取转发内容，请使用可信网关。
+公网远程连接可使用自托管网关：在「MCP → 远程」配对后显式开启访问，复制 HTTPS 配置到支持 Authorization 请求头的客户端。手机主动连接，不需要同一 Wi-Fi 或 VPN。CLI 也可选择远程，共用手机的局域网访问令牌，由手机鉴权；网关不管理访问令牌，不提供 OAuth 流程。首版为单用户、单设备，部署见[自托管远程 CLI / MCP](dev/remote-mcp.md)。网关终止 HTTPS，可读取转发内容，请使用可信网关。
 
 ## 工具
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Deck authors
-"""Copy the built x86_64 emulator runtime into the app debug-only source set.
+"""Copy the built x86_64 emulator runtime into the app source set used by -Px86Runtime.
 
 Reads build/x86-runtime (rootfs/rootfs.tar.xz + rootfs/runtime.json + lib/*.so),
 verifies the recorded SHA-256 and the ELF machine, copies the asset and native
@@ -28,7 +28,7 @@ ASSET = os.path.join(ROOT, "app", "src", "x86Runtime", "assets", "runtime", "roo
 JNI = os.path.join(ROOT, "app", "src", "x86Runtime", "jniLibs", "x86_64")
 IGNORE = os.path.join(ROOT, "app", "src", "x86Runtime", ".gitignore")
 META = os.path.join(ROOT, "tools", "sandbox", "runtime", "rootfs-x86_64.json")
-KOTLIN = os.path.join(ROOT, "app", "src", "main", "java", "com", "MeiXu6693", "deck", "cap", "sandbox", "BundledRuntime.kt")
+KOTLIN = os.path.join(ROOT, "app", "src", "main", "java", "com", "meixu6693", "dshdeck", "cap", "sandbox", "BundledRuntime.kt")
 LIBS = ("libdeckrun.so", "libproot.so", "libproot_loader.so")
 
 

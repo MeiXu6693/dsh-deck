@@ -167,6 +167,10 @@ class AndroidSandbox internal constructor(
                         return@Thread
                     }
                     continuation.resume(p to keeperThread)
+                    Thread({
+                        val code = runCatching { p.waitFor() }.getOrElse { -1 }
+                        android.util.Log.i("DeckDirect", "process exited code=" + code)
+                    }, "deck-direct-exit").apply { isDaemon = true; start() }
                     while (true) Thread.sleep(60_000)
                 } catch (_: InterruptedException) {
                 } catch (failure: Throwable) {
@@ -262,6 +266,8 @@ class AndroidSandbox internal constructor(
         }.orEmpty()
         require(!sharedHarnessWorkspaces || (harnessHome != null && rel.isEmpty()))
         prepare()
+        val direct = DirectHost.enabled(dirs) && harnessRuntime != null && harnessConfig != null &&
+            argv.firstOrNull() in setOf("/usr/bin/node", "/opt/deck-harness/bin/node")
         val started = java.util.concurrent.atomic.AtomicReference<Process?>(null)
         val lease = tree.lease(onRevoke = {
             android.util.Log.i("AndroidSandbox", "tree lease revoked; stopping host process\n" + android.util.Log.getStackTraceString(Throwable()))
@@ -278,9 +284,22 @@ class AndroidSandbox internal constructor(
                     }
                 }
                 val timeout = if (sharedHarnessWorkspaces) 0 else 3600
-                val cmd = ProcRunner.argv(dirs, ws, rel, timeout, network, standIns(), argv, harnessRuntime = harnessRuntime,
-                    harnessConfig = harnessConfig, harnessHome = harnessHome)
-                val env = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = environment, harness = harnessRuntime != null)
+                // 有 direct-host 标记时宿主是普通 App 进程:musl loader 直加载 node,路径换成本机真实路径。
+                val cmd = if (direct) {
+                    DirectHost.command(dirs, requireNotNull(harnessRuntime), requireNotNull(harnessConfig), harnessHome, ws, argv)
+                } else {
+                    ProcRunner.argv(dirs, ws, rel, timeout, network, standIns(), argv, harnessRuntime = harnessRuntime,
+                        harnessConfig = harnessConfig, harnessHome = harnessHome)
+                }
+                val env = if (direct) {
+                    val proxyEnv = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "")
+                        .filterKeys { it.endsWith("_proxy", ignoreCase = true) }
+                    DirectHost.environment(
+                        dirs, requireNotNull(harnessRuntime), requireNotNull(harnessConfig), harnessHome, ws, proxyEnv + environment,
+                    )
+                } else {
+                    ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = environment, harness = harnessRuntime != null)
+                }
                 val startedPair = if (harnessRuntime != null) startKeeper(cmd, env) else {
                     withContext(launcherThread + NonCancellable) {
                         ProcessBuilder(cmd).redirectErrorStream(false).apply {
@@ -299,7 +318,11 @@ class AndroidSandbox internal constructor(
                 // A 的 close() 会打断 B 的 keeper,PR_SET_PDEATHSIG 把 B 的宿主一起收掉。
                 p to startedPair.second
             }
-            return SandboxProcessHandle(hosted, lease, keeper)
+            // 直跑宿主:stderr 复制一份到文件,启动失败才有东西可查。
+            val tee = if (direct && sharedHarnessWorkspaces) {
+                DirectHost.teeStderr(hosted, File(dirs.root, "host-stderr.log"))
+            } else null
+            return SandboxProcessHandle(hosted, lease, keeper, tee)
         } catch (e: Throwable) {
             started.get()?.let(::stopNow)
             lease.close()
@@ -647,10 +670,12 @@ private class SandboxProcessHandle(
     private val process: Process,
     private val lease: com.meixu6693.dshdeck.core.workspace.SandboxTree.Lease,
     private val keeper: Thread? = null,
+    /** 直跑宿主时用一条 tee 管道:stderr 既能给上层读,也落一份到文件。 */
+    private val teeStderr: java.io.InputStream? = null,
 ) : SandboxProcess {
     override val stdin: java.io.OutputStream get() = process.outputStream
     override val stdout: java.io.InputStream get() = process.inputStream
-    override val stderr: java.io.InputStream get() = process.errorStream
+    override val stderr: java.io.InputStream get() = teeStderr ?: process.errorStream
 
     override fun isAlive(): Boolean = process.isAlive
 

@@ -47,7 +47,7 @@ internal class GuestExecutionService : Service() {
         val channel = NotificationChannel(CHANNEL, getString(R.string.guest_mode_title), NotificationManager.IMPORTANCE_LOW)
         manager.createNotificationChannel(channel)
         startForeground(NOTIFICATION, Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.deck_launcher_art)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.guest_mode_title))
             .setContentText(getString(R.string.guest_mode_running)).setOngoing(true).build())
         if (session?.isActive != true) session = scope.launch { runGuest(pairing) }

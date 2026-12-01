@@ -22,10 +22,6 @@
             android:exported="true"
             android:theme="@style/Theme.Deck" />
         <activity
-            android:name=".harness.SeedProviderDebugActivity"
-            android:exported="true"
-            android:theme="@style/Theme.Deck" />
-        <activity
             android:name=".webshell.WebShellActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"

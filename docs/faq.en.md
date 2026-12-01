@@ -43,7 +43,7 @@ Yes, sign in with a ChatGPT (Plus / Pro), xAI / Grok or OpenRouter account; see 
 ## Using it from a computer
 
 **Can I hand tasks to DSH Deck from my computer?**
-Yes. AI tools on your computer can use either CLI + Skill or MCP; normally you pick one. See [Use DSH Deck from a computer](computer.en.md).
+Yes. AI tools on your computer can use either the CLI or MCP; normally you pick one. See [Use DSH Deck from a computer](computer.en.md).
 
 ## Language
 

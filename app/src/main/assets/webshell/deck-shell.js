@@ -2,13 +2,12 @@
  * deck-shell.js — WebShell 注入脚本(WebShellActivity 在 document-start 注入)。
  *
  * 只在本机回环页面生效:http://127.0.0.1:<port>。别的来源一律不定义任何东西,
- * 也不去碰原生桥。原生桥(DeckShellBridge)只有四个白名单方法,没有通用调用入口:
- *   openSidebar() / closeSidebar() / openJobs() / openSystemSettings()
+ * 也不去碰原生桥。原生桥只暴露白名单方法,没有通用调用入口;这里用到:
+ *   openSidebar() / closeSidebar() / openSystemSettings()
  *
  * 页面侧 API(window.DeckShell):
  *   openSidebar()         打开网页自己的侧栏(由页面实现,原生不代劳)
  *   closeSidebar()        关掉网页自己的侧栏
- *   openJobs()            请原生打开快捷面板;返回是否调到了原生桥
  *   openSystemSettings()  请原生打开 Deck 的应用设置页
  *   version               版本号,便于页面判断注入是否成功
  *
@@ -17,8 +16,6 @@
  *   2. 监听 CustomEvent:deck-shell:open-sidebar / deck-shell:close-sidebar,并调用 event.preventDefault()
  *   3. 都不接时返回 false,原生侧会显示顶部兜底条,不会静默回到旧界面
  *
- * 原生 QuickPanel 的四项动作会以 CustomEvent(deck-shell:action, detail.action) 交给页面:
- * schedules / running / notifications。
  */
 (function () {
   "use strict";
@@ -167,10 +164,6 @@
     if (dispatch("deck-shell:close-sidebar")) return true;
     nativeCall("closeSidebar");
     return true;
-  }
-
-  function openJobs() {
-    return nativeCall("openJobs");
   }
 
   function openSystemSettings() {
@@ -367,14 +360,13 @@
     openLeftSidebar: openLeftSidebar,
     openRightSidebar: openRightSidebar,
     back: back,
-    openJobs: openJobs,
     openSystemSettings: openSystemSettings
   });
 
   try {
     var existing = window.DeckShell;
     if (existing && typeof existing === "object") {
-      ["openSidebar", "closeSidebar", "openJobs", "openSystemSettings"].forEach(function (name) {
+      ["openSidebar", "closeSidebar", "openSystemSettings"].forEach(function (name) {
         if (typeof existing[name] !== "function") {
           Object.defineProperty(existing, name, {
             value: api[name], configurable: true, writable: false, enumerable: true

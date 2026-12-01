@@ -13,7 +13,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -58,6 +60,7 @@ import com.meixu6693.dshdeck.capsule.DockSide
 import com.meixu6693.dshdeck.capsule.OverlayMotion
 import com.meixu6693.dshdeck.core.harness.UserTakeover
 import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import kotlin.coroutines.resume
@@ -81,6 +84,11 @@ import kotlinx.coroutines.withContext
 object PhonePreviewPopup {
     private const val TAG = "DeckPhonePreview"
     private const val LONG_PRESS_HIDE_MS = 800L
+    /** 收起的小窗让开网页顶栏/输入框的高度(dp);展开时只让开系统栏。 */
+    private const val COLLAPSED_TOP_DP = 56
+    private const val COLLAPSED_BOTTOM_DP = 72
+    /** 弹簧归位的响应时长(秒),与薄荷小窗一致。 */
+    private const val SPRING_RESPONSE_S = 0.4
 
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -106,8 +114,19 @@ object PhonePreviewPopup {
     private var bubbleY = 0
     private var dragFromX = 0
     private var dragFromY = 0
+    // 松手速度(像素/秒):照薄荷小窗,甩一下要能飞到另一边。
+    private var dragVx = 0f
+    private var dragVy = 0f
+    private var dragLastDx = 0f
+    private var dragLastDy = 0f
+    private var dragLastAt = 0L
+    // 弹簧归位的代次:新动作一开始就把旧的作废。
+    private var settleToken = 0
     private var lastArea: OverlayArea? = null
     private var warnedUnavailable = false
+    // 最近一帧和正在画它的 View:帧走这条直路,不进 Compose。
+    private var latestFrame: Bitmap? = null
+    private var frameView: FrameView? = null
 
     /** 画面来了:小窗不在就建,在就只换图。 */
     fun show(context: Context, bitmap: Bitmap, needsYou: Boolean, done: Boolean, pipInput: PipInput?) {
@@ -150,7 +169,11 @@ object PhonePreviewPopup {
     private fun render(context: Context, bitmap: Bitmap, needs: Boolean, finished: Boolean, input: PipInput?) {
         if (suppressed) return
         appContext = context
-        frame = bitmap
+        // 画面直接交给自绘 View:每帧只 invalidate,不触发 Compose 重组;只有长宽比变了才更新 state(要重算窗口大小)。
+        latestFrame = bitmap
+        frameView?.bitmap = bitmap
+        val aspectChanged = frame == null || frame!!.width != bitmap.width || frame!!.height != bitmap.height
+        if (aspectChanged) frame = bitmap
         needsYou = needs
         done = finished
         pipInput = input
@@ -246,38 +269,59 @@ object PhonePreviewPopup {
         bubble = null
         host = null
         lastArea = null
+        frameView = null
     }
 
-    /** 松手贴到最近的角,再把窗口滑过去。 */
-    private fun releaseBubble(context: Context) {
+    /** 松手:按速度投射落点决定贴哪边,再用临界阻尼弹簧滑过去(可从甩出的速度接着走)。 */
+    private fun releaseBubble(context: Context, vx: Float = 0f, vy: Float = 0f) {
         val area = host?.area() ?: return
         val a = dockArea(area, context)
         val size = bubbleSize(context)
-        val next = PopupDocking.snap(bubbleX, bubbleY, size.width, size.height, a)
+        val next = PopupDocking.snap(bubbleX, bubbleY, vx, vy, size.width, size.height, a)
         dock = next
         FeatureFlags.get(context).setPhonePreviewDock(next)
         val toX = PopupDocking.dockX(next, a, size.width)
         val toY = PopupDocking.dockY(next, a, size.height)
         if (animationsOff(context) || (toX == bubbleX && toY == bubbleY)) {
+            settleToken++
             bubbleX = toX
             bubbleY = toY
             bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, toX, toY))
             return
         }
-        // 照薄荷胶囊的贴边动画:整窗平移,时长同一份。
-        val fromX = bubbleX
-        val fromY = bubbleY
-        android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(CapsuleController.SNAP_MS).apply {
-            addUpdateListener { animator ->
-                val t = animator.animatedValue as Float
-                val x = (fromX + (toX - fromX) * t).roundToInt()
-                val y = (fromY + (toY - fromY) * t).roundToInt()
-                bubbleX = x
-                bubbleY = y
-                bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, x, y))
+        settle(toX.toFloat(), toY.toFloat(), vx, vy)
+    }
+
+    /**
+     * 临界阻尼弹簧归位(响应 0.4s,阻尼比 1):不回弹、能接着松手速度走,随时可被下一次拖动打断。
+     * 只动窗口位置,不碰布局。
+     */
+    private fun settle(toX: Float, toY: Float, vx0: Float, vy0: Float) {
+        val omega = (2.0 * Math.PI / SPRING_RESPONSE_S).toFloat()
+        var x = bubbleX.toFloat()
+        var y = bubbleY.toFloat()
+        var vx = vx0
+        var vy = vy0
+        var lastAt = 0L
+        val token = ++settleToken
+        val step = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (token != settleToken || bubble == null) return
+                val dt = if (lastAt == 0L) 1f / 60f else ((frameTimeNanos - lastAt) / 1e9f).coerceIn(0f, 0.032f)
+                lastAt = frameTimeNanos
+                vx += (-omega * omega * (x - toX) - 2f * omega * vx) * dt
+                vy += (-omega * omega * (y - toY) - 2f * omega * vy) * dt
+                x += vx * dt
+                y += vy * dt
+                bubbleX = x.roundToInt()
+                bubbleY = y.roundToInt()
+                bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, bubbleX, bubbleY))
+                val still = kotlin.math.abs(x - toX) < 0.5f && kotlin.math.abs(y - toY) < 0.5f &&
+                    kotlin.math.abs(vx) < 8f && kotlin.math.abs(vy) < 8f
+                if (!still) Choreographer.getInstance().postFrameCallback(this)
             }
-            start()
         }
+        Choreographer.getInstance().postFrameCallback(step)
     }
 
     private fun bubbleSize(context: Context): PopupSize {
@@ -286,10 +330,28 @@ object PhonePreviewPopup {
         return PopupSizing.small(bitmap?.width ?: 1, bitmap?.height ?: 1, density)
     }
 
+    /**
+     * 可摆范围:收起时让开网页顶栏和输入框(别挡住打字和顶栏按钮),展开时整块背景已经压暗、那些按钮本来也点不到,
+     * 小窗改放到整屏、只让开系统栏。
+     */
     private fun dockArea(area: OverlayArea, context: Context): DockArea {
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).roundToInt()
-        return DockArea.of(area, margin = dp(CapsuleController.EDGE_MARGIN_DP), gap = dp(CapsuleController.TOP_GAP_DP), room = 0)
+        val margin = dp(CapsuleController.EDGE_MARGIN_DP)
+        val gap = dp(CapsuleController.TOP_GAP_DP)
+        val extraTop = if (expanded) 0 else dp(COLLAPSED_TOP_DP)
+        val extraBottom = if (expanded) 0 else dp(COLLAPSED_BOTTOM_DP)
+        val top = area.insetTop + gap + extraTop
+        val bottom = (area.height - area.insetBottom - gap - extraBottom).coerceAtLeast(top)
+        return DockArea(
+            width = area.width,
+            left = area.insetLeft + margin,
+            top = top,
+            right = area.width - area.insetRight - margin,
+            bottom = bottom,
+            edgeLeft = area.insetLeft,
+            edgeRight = area.width - area.insetRight,
+        )
     }
 
     /** 第一下点/滑:进入接管,并把 agent 的手机调用挂起。 */
@@ -318,8 +380,14 @@ object PhonePreviewPopup {
 
     private val drag = object : OverlayDrag {
         override fun start() {
+            settleToken++
             dragFromX = bubbleX
             dragFromY = bubbleY
+            dragVx = 0f
+            dragVy = 0f
+            dragLastDx = 0f
+            dragLastDy = 0f
+            dragLastAt = 0L
         }
 
         override fun move(dx: Float, dy: Float) {
@@ -327,6 +395,7 @@ object PhonePreviewPopup {
             val area = host?.area() ?: return
             val a = dockArea(area, context)
             val size = bubbleSize(context)
+            trackVelocity(dx, dy)
             bubbleX = PopupDocking.dragX(dragFromX + dx.roundToInt(), a, size.width)
             bubbleY = PopupDocking.dragY(dragFromY + dy.roundToInt(), a, size.height)
             bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, bubbleX, bubbleY))
@@ -334,7 +403,24 @@ object PhonePreviewPopup {
 
         override fun end(dx: Float, dy: Float) {
             val context = appContext ?: return
-            releaseBubble(context)
+            releaseBubble(context, dragVx, dragVy)
+        }
+
+        /** 指数平滑的松手速度;两次采样间隔太短或太长都不算。 */
+        private fun trackVelocity(dx: Float, dy: Float) {
+            val now = System.nanoTime()
+            if (dragLastAt != 0L) {
+                val dt = (now - dragLastAt) / 1e9f
+                if (dt > 0.001f && dt < 0.2f) {
+                    val vx = (dx - dragLastDx) / dt
+                    val vy = (dy - dragLastDy) / dt
+                    dragVx = dragVx * 0.6f + vx * 0.4f
+                    dragVy = dragVy * 0.6f + vy * 0.4f
+                }
+            }
+            dragLastDx = dx
+            dragLastDy = dy
+            dragLastAt = now
         }
     }
 
@@ -347,12 +433,59 @@ object PhonePreviewPopup {
 
     // 界面
 
+    /**
+     * 画面用自绘 View 画:每帧只 [invalidate],不走 Compose 的重组和布局。
+     * 和薄荷小窗一样按长宽比塞满、不裁不拉伸。
+     */
+    private class FrameView(context: Context) : android.view.View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        private val dst = android.graphics.RectF()
+
+        var bitmap: Bitmap? = null
+            set(value) {
+                if (field === value) return
+                field = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val source = bitmap ?: return
+            if (source.isRecycled || width == 0 || height == 0) return
+            val fit = minOf(width.toFloat() / source.width, height.toFloat() / source.height)
+            val drawWidth = source.width * fit
+            val drawHeight = source.height * fit
+            dst.set(
+                (width - drawWidth) / 2f,
+                (height - drawHeight) / 2f,
+                (width + drawWidth) / 2f,
+                (height + drawHeight) / 2f,
+            )
+            canvas.drawBitmap(source, null, dst, paint)
+        }
+    }
+
+    @Composable
+    private fun FrameCanvas(modifier: Modifier) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                FrameView(context).also { view ->
+                    frameView = view
+                    view.bitmap = latestFrame
+                }
+            },
+        )
+    }
+
     @Composable
     private fun Bubble() {
         val bitmap = frame ?: return
         val context = LocalContext.current
         val density = context.resources.displayMetrics.density
         val size = PopupSizing.small(bitmap.width, bitmap.height, density)
+        // 尺寸算出来是像素,Compose 要 dp:用 LocalDensity 转,别把像素再乘一次密度。
+        val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
+        val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
         val shape = RoundedCornerShape(18.dp)
         val ring = when {
             needsYou -> Color(0xFFFF9F0A)
@@ -361,19 +494,15 @@ object PhonePreviewPopup {
         }
         Box(
             Modifier
-                .size(size.width.dp, size.height.dp)
+                .size(widthDp, heightDp)
                 .alpha(if (done) 0.85f else 1f)
                 .clip(shape)
                 .background(Color(0xCC101010))
                 .then(if (ring.alpha > 0f) Modifier.border(2.dp, ring, shape) else Modifier)
                 .clickable { expand() },
         ) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(3.dp),
-            )
+            FrameCanvas(Modifier.fillMaxSize().padding(3.dp))
+            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(7.dp))
         }
     }
 
@@ -385,28 +514,42 @@ object PhonePreviewPopup {
         LocalConfiguration.current
         val area = host?.area() ?: return
         val density = context.resources.displayMetrics.density
+        // 展开后可以按 ± 缩放(0.65–1.8 倍),和薄荷小窗一致;倍率留在下次。
+        val flags = FeatureFlags.get(context)
+        var scale by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(flags.phonePreviewScale()) }
         val size = PopupSizing.expanded(
             bitmap.width, bitmap.height, area.width, area.height, density,
             area.insetLeft, area.insetTop, area.insetRight, area.insetBottom,
+            zoom = scale,
         )
         val a = dockArea(area, context)
         val x = ((area.width - size.width) / 2).coerceAtLeast(a.left)
         val y = CapsuleDocking.fitY((a.top + a.bottom - size.height) / 2, a, size.height)
+        val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
+        val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { collapse() } }) {
-            Box(Modifier.offset { IntOffset(x, y) }.size(size.width.dp, size.height.dp)) {
+            Box(Modifier.offset { IntOffset(x, y) }.size(widthDp, heightDp)) {
                 OverlayMotion(
                     open = panelOpen,
                     origin = { TransformOrigin(0.5f, 0.5f) },
                     onClosed = { panelClosed() },
                 ) {
-                    PreviewCard(bitmap, size, context.getString(R.string.preview_takeover))
+                    PreviewCard(
+                        size = size,
+                        takeoverLabel = context.getString(R.string.preview_takeover),
+                        scale = scale,
+                        onScale = { next ->
+                            scale = PopupSizing.scale(next)
+                            flags.setPhonePreviewScale(scale)
+                        },
+                    )
                 }
             }
         }
     }
 
     @Composable
-    private fun PreviewCard(bitmap: Bitmap, size: PopupSize, takeoverLabel: String) {
+    private fun PreviewCard(size: PopupSize, takeoverLabel: String, scale: Float, onScale: (Float) -> Unit) {
         val width = size.width.coerceAtLeast(1).toFloat()
         val height = size.height.coerceAtLeast(1).toFloat()
         val shape = RoundedCornerShape(18.dp)
@@ -446,24 +589,46 @@ object PhonePreviewPopup {
                     )
                 },
         ) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(3.dp),
-            )
-            if (takingOver) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xE61A1A1A))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    BasicText(takeoverLabel, style = TextStyle(color = Color(0xFFFF9F0A), fontSize = 12.sp))
+            FrameCanvas(Modifier.fillMaxSize().padding(3.dp))
+            Row(
+                Modifier.align(Alignment.TopStart).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DeckFloatingMark(22.dp)
+                if (takingOver) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xE61A1A1A))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        BasicText(takeoverLabel, style = TextStyle(color = Color(0xFFFF9F0A), fontSize = 12.sp))
+                    }
                 }
             }
+            // 缩放:和薄荷小窗一样给 − / + / 复位,倍率会记住。
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SizeChip("−") { onScale(scale / 1.2f) }
+                SizeChip("+") { onScale(scale * 1.2f) }
+                SizeChip("↺") { onScale(1f) }
+            }
+        }
+    }
+
+    /** 展开时右下角的缩放按钮。 */
+    @Composable
+    private fun SizeChip(label: String, onClick: () -> Unit) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xE61A1A1A))
+                .clickable { onClick() }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            BasicText(label, style = TextStyle(color = Color(0xFFEDEDED), fontSize = 14.sp))
         }
     }
 }

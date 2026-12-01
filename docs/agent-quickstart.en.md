@@ -14,39 +14,18 @@ curl -s https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest   # read
 (Invoke-RestMethod https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest).tag_name
 ```
 
-Below, `<tag>` is that value (e.g. `v0.1.31`) and `<ver>` is the version without the `v` (e.g. `0.1.31`).
+Below, `<tag>` is that value (e.g. `v0.1.31`).
 
-## 2. CLI or Skill
+## 2. Install the CLI
 
-- Agent supports skills: **install the Skill by default**; it bundles the CLI script.
-- Otherwise install the CLI: `pipx install 'git+https://github.com/MeiXu6693/dsh-deck.git@<tag>#subdirectory=companions/deck'`.
-
-## 3. Install the Skill
-
-`<skills-directory>` is your agent's skills directory, as given in that agent's own documentation; the Skill goes into a `deck` folder inside it.
-
-POSIX:
+Requires Python 3.10+, Git and pipx.
 
 ```sh
-curl -L -o deck.zip https://github.com/MeiXu6693/dsh-deck/archive/refs/tags/<tag>.zip
-unzip -q deck.zip -d deck-src
-mkdir -p <skills-directory> && cp -R deck-src/DSH Deck-<ver>/companions/deck <skills-directory>/deck
-python3 <skills-directory>/deck/scripts/deck_cli.py --version
+pipx install 'git+https://github.com/MeiXu6693/dsh-deck.git@<tag>#subdirectory=companions/deck'
+deck --version
 ```
 
-Windows PowerShell:
-
-```powershell
-Invoke-WebRequest https://github.com/MeiXu6693/dsh-deck/archive/refs/tags/<tag>.zip -OutFile deck.zip
-Expand-Archive deck.zip -DestinationPath deck-src
-New-Item -ItemType Directory -Force "<skills-directory>" | Out-Null
-Copy-Item -Recurse deck-src\DSH Deck-<ver>\tools\deck "<skills-directory>\deck"
-py -3 "<skills-directory>\deck\scripts\deck_cli.py" --version
-```
-
-Interpreter: `py -3` on Windows, `python3` elsewhere. With only the Skill, `deck` below means `python3 <skills-directory>/deck/scripts/deck_cli.py` (`py -3 ...` on Windows).
-
-## 4. Connect
+## 3. Connect
 
 Use the connection method the user picked on the phone (Settings › Connect a computer). The agent cannot see the phone: if the user has not said which one, ask once; do not guess.
 

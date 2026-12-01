@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
+import com.meixu6693.dshdeck.settings.NotificationPermission
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -79,6 +80,7 @@ open class SandboxForeground : Service() {
 
         /** 进入前台、等 [RuntimePreparer] 当前的准备结束。只由 [RuntimePreparer] 调用。 */
         internal fun start(context: Context) {
+            if (!NotificationPermission.mayPostWithoutPrompt(context)) return
             context.startForegroundService(Intent(context, SandboxService::class.java))
         }
     }

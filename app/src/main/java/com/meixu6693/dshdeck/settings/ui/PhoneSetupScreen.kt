@@ -98,6 +98,7 @@ import com.meixu6693.dshdeck.settings.ui.models.refresh
 import com.meixu6693.dshdeck.setup.ui.Onboarding
 import com.meixu6693.dshdeck.setup.ui.OnboardingStep
 import com.meixu6693.dshdeck.ui.DiagnosticsSheet
+import com.meixu6693.dshdeck.ui.openInBrowser
 
 /** 用户确认做好的几步,转屏、进后台后还在。 */
 private val StepSetSaver = Saver<Set<SetupStep>, String>(
@@ -138,7 +139,11 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
             if (!shizuku.ready) {
                 DeckButton(
                     stringResource(if (!shizuku.running) R.string.phone_shizuku_open_app else R.string.phone_shizuku_grant),
-                    { phone.shellManager.shizuku.openGrantPermissionOrApp(context) },
+                    {
+                        if (!phone.shellManager.shizuku.openGrantPermissionOrApp(context)) {
+                            openInBrowser(context, "https://shizuku.rikka.app/guide/setup/")
+                        }
+                    },
                     Modifier.fillMaxWidth(),
                 )
             }
@@ -163,7 +168,6 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
     val repairing by pairing.repairing.collectAsState()
     var confirmed by rememberSaveable(stateSaver = StepSetSaver) { mutableStateOf(emptySet<SetupStep>()) }
     var revisit by rememberSaveable { mutableStateOf<SetupStep?>(null) }
-    var askedNotifications by rememberSaveable { mutableStateOf(false) }
     var accessibilitySkipped by rememberSaveable { mutableStateOf(false) }
 
     var diagnosticsOpen by rememberSaveable { mutableStateOf(false) }
@@ -194,8 +198,7 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
     }
     // 开始连接或已经成功:以助手为准,不再停在回头的那一步
     LaunchedEffect(view.phase) { if (view.phase == SetupPhase.Working || view.phase == SetupPhase.Success) revisit = null }
-    // 到了配对一步:开始找配对窗口;通知没允许就在这时请求(配对码要填在通知里)。
-    // 「配对」通知被关掉要去系统设置里开,不自动跳过去,页面上给按钮
+    // 到了配对一步就找配对窗口；需要通知权限时在页内提供按钮。
     LaunchedEffect(view.current) {
         if (view.current == SetupStep.PairingCode) pairing.begin()
     }
@@ -208,13 +211,6 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
     // 和跳过一样留在配对一步、改说在通知里填;又连上了照样自己读
     LaunchedEffect(view.current) {
         if (view.current == SetupStep.PairingCode) accessibilitySkipped = true
-    }
-    val notificationsOff = view.notifyIssue == PairingNotifyIssue.NotificationsOff
-    LaunchedEffect(notificationsOff) {
-        if (notificationsOff && !askedNotifications) {
-            askedNotifications = true
-            onFix(Fix.AllowNotifications)
-        }
     }
     LaunchedEffect(view.phase) { if (view.phase == SetupPhase.Success) phone.setupPrompt.clear() }
     // 打开引导页时把「用电脑启动」的脚本备好(助手不在时带新口令)

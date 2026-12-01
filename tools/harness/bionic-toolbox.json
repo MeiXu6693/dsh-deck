@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "target": "android/arm64-v8a (bionic)",
+  "source": "Termux packages built from https://github.com/termux/termux-packages",
+  "mirror": "https://packages.termux.dev/apt/termux-main",
+  "notes": [
+    "GNU bash and CPython come from Termux; only the two executables live in nativeLibraryDir (libdeckbash.so / libdeckpython.so) because Android forbids execve from app data.",
+    "Every recursively needed bionic library is copied next to them under a lib*.so packaging name; consumers' DT_NEEDED/DT_SONAME are rewritten in place by tools/harness/elf-replace-needed.py.",
+    "The CPython standard library (pure python + lib-dynload extension modules) ships as a zip asset and is extracted into files/sandbox/toolbox/usr/lib/python3.14; extension modules are dlopen()ed from app data, which Android allows."
+  ],
+  "packages": [
+    { "package": "bash", "version": "5.3.20", "deb": "pool/main/b/bash/bash_5.3.20_aarch64.deb", "sha256": "26b5b3ab5b0ac0e3b372ac1e7ddd89270519c1eb25b88fe4175485c2de8086b2" },
+    { "package": "libandroid-support", "version": "29-1", "deb": "pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb", "sha256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517" },
+    { "package": "libiconv", "version": "1.19.1", "deb": "pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb", "sha256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1" },
+    { "package": "readline", "version": "8.3.6", "deb": "pool/main/r/readline/readline_8.3.6_aarch64.deb", "sha256": "616cc73009bc0223f61caed8dd09455714455aa5ea5e180126e2f69c4c775136" },
+    { "package": "ncurses", "version": "6.6.20260307+really6.5.20250830", "deb": "pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb", "sha256": "f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99" },
+    { "package": "ncurses-ui-libs", "version": "6.6.20260307+really6.5.20250830", "deb": "pool/main/n/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb", "sha256": "7393f369009be189b3d4ec1f9b16ebd57621d6a1b22949ae07685573950d1f37" },
+    { "package": "python", "version": "3.14.10-1", "deb": "pool/main/p/python/python_3.14.10-1_aarch64.deb", "sha256": "ebb1206a033e314759725f9e006c9a2d6066040c302c1ba7fa2014038e94d673" },
+    { "package": "gdbm", "version": "1.26-1", "deb": "pool/main/g/gdbm/gdbm_1.26-1_aarch64.deb", "sha256": "c378de833aae3cf41f3028491ea11836479d9833ab653edc27d0c0e0e691d5c5" },
+    { "package": "libandroid-posix-semaphore", "version": "0.1-4", "deb": "pool/main/liba/libandroid-posix-semaphore/libandroid-posix-semaphore_0.1-4_aarch64.deb", "sha256": "0efa8677a0166315ba4e685863712eba0ca0a1732827492f38226e2723730c7a" },
+    { "package": "libcrypt", "version": "0.2-6", "deb": "pool/main/libc/libcrypt/libcrypt_0.2-6_aarch64.deb", "sha256": "6c283eed576b98cc3568f99638156f8588f77d979579d03bef8683d6eb8601e1" },
+    { "package": "libexpat", "version": "2.11.0", "deb": "pool/main/libe/libexpat/libexpat_2.11.0_aarch64.deb", "sha256": "ac744cb7cd047997da4410ca11d356ca9c952aa474b14a0032414d5677e0fbf1" },
+    { "package": "liblzma", "version": "5.8.4", "deb": "pool/main/libl/liblzma/liblzma_5.8.4_aarch64.deb", "sha256": "44e95e6e60dddb3705e60a344a4f009a1085a210797342b721eaff41b44033c0" },
+    { "package": "libbz2", "version": "1.0.8-8", "deb": "pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb", "sha256": "4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba" },
+    { "package": "zstd", "version": "1.6.0", "deb": "pool/main/z/zstd/zstd_1.6.0_aarch64.deb", "sha256": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a" },
+    { "package": "libffi", "version": "3.8.2", "deb": "pool/main/libf/libffi/libffi_3.8.2_aarch64.deb", "sha256": "24e32ef321a2c8969cece066422d94928b1062f8fb4ed44b2e3d55bd85903863" },
+    { "package": "openssl", "version": "1:3.6.5", "deb": "pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb", "sha256": "a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b" },
+    { "package": "zlib", "version": "1.4", "deb": "pool/main/z/zlib/zlib_1.4_aarch64.deb", "sha256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e" },
+    { "package": "libsqlite", "version": "3.54.1-2", "deb": "pool/main/libs/libsqlite/libsqlite_3.54.1-2_aarch64.deb", "sha256": "3f6368dbaa1faf4d6edf2844f6312d5eea25ebf1aea5912bd5cf622f7cb0083c" },
+    { "package": "libc++", "version": "30", "deb": "pool/main/libc/libc++/libc++_30_aarch64.deb", "sha256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca" },
+    { "package": "libuuid", "version": "2.42.4", "deb": "pool/main/libu/libuuid/libuuid_2.42.4_aarch64.deb", "sha256": "ecbaab0afd7f4c2c84d687c8e4ba46794d71001866efc261a7015f663eec4e85" }
+  ],
+  "executables": [
+    { "from": "data/data/com.termux/files/usr/bin/bash", "to": "libdeckbash.so" },
+    { "from": "data/data/com.termux/files/usr/bin/python3.14", "to": "libdeckpython.so" }
+  ],
+  "stdlib": {
+    "from": "data/data/com.termux/files/usr/lib/python3.14",
+    "asset": "app/src/main/assets/toolbox/python3.14.zip"
+  }
+}

@@ -144,7 +144,7 @@ internal fun ComputerAccessPage(
     PageScaffold(stringResource(R.string.mcp_title), onBack) {
         ConnectionStatus(ui)
         GroupLabel(stringResource(R.string.mcp_choose_client))
-        SegmentedControl(listOf("CLI / Skill", "MCP"), client, { client = it },
+        SegmentedControl(listOf("CLI", "MCP"), client, { client = it },
             Modifier.padding(bottom = 12.dp), tags = listOf("computer-cli", "computer-mcp"))
         GroupLabel(stringResource(R.string.mcp_choose_transport))
         val remoteChoice = relayGuide != null

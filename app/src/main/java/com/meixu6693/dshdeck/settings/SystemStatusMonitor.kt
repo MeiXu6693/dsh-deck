@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.settings
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import com.meixu6693.dshdeck.task.TaskService
-import android.content.ComponentName
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Build
@@ -15,6 +14,7 @@ import android.provider.Settings
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellControl
+import com.meixu6693.dshdeck.core.device.shell.PairingChannelHealth
 import com.meixu6693.dshdeck.core.device.shell.ShizukuPlatformState
 import com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings
 import com.meixu6693.dshdeck.cap.phone.setup.PairingNotifier
@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import com.meixu6693.dshdeck.a11y.DeckAccessibilityService
 
 /**
  * 实时汇总开始任务需要的系统状态。内置助手、无障碍、开发者开关有回调就跟着变;
@@ -78,16 +77,17 @@ class SystemStatusMonitor(context: Context, private val shell: BuiltinShellContr
     private fun read(): SystemStatus {
         val shizukuState = (app as? PhoneServices.Owner)?.phone?.shellManager?.shizuku?.state?.value
             ?: ShizukuPlatformState.Unavailable
+        val notificationsAllowed = DeckPermissions.notificationsAllowed(app)
         return SystemStatus(
             sdkInt = Build.VERSION.SDK_INT,
             builtinShell = shell.status.value,
-            accessibility = accessibilityState(),
+            accessibility = DeckPermissions.accessibilityState(app),
             userLocked = userLocked(),
-            notificationsAllowed = app.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+            notificationsAllowed = notificationsAllowed,
             attentionLowered = channelLowered(TaskService.CHANNEL_ATTENTION),
             resultLowered = channelLowered(TaskService.CHANNEL_RESULT),
-            // 先建好频道:配对前就能看出它是不是被关了或调低了,也能直接打开它的设置页
-            pairingChannel = PairingNotifier.ensureChannel(app).health,
+            // 部分系统在创建第一个频道时就会请求通知权限。用户开启通知后再创建配对频道。
+            pairingChannel = if (notificationsAllowed) PairingNotifier.ensureChannel(app).health else PairingChannelHealth.Ready,
             attentionImportance = channelImportance(TaskService.CHANNEL_ATTENTION),
             resultImportance = channelImportance(TaskService.CHANNEL_RESULT),
             progressImportance = channelImportance(TaskService.CHANNEL_PROGRESS),
@@ -123,14 +123,6 @@ class SystemStatusMonitor(context: Context, private val shell: BuiltinShellContr
             app.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(OP_RESTRICTED_SETTINGS, Process.myUid(), app.packageName)
         }.getOrNull()
         return mode != AppOpsManager.MODE_ALLOWED
-    }
-
-    private fun accessibilityState(): AccessibilityState {
-        if (ScreenAccessibility.instance.value != null) return AccessibilityState.On
-        val enabled = Settings.Secure.getString(app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            .orEmpty().split(':').mapNotNull { ComponentName.unflattenFromString(it.trim()) }
-        val me = ComponentName(app, DeckAccessibilityService::class.java)
-        return if (me in enabled) AccessibilityState.EnabledNotRunning else AccessibilityState.Off
     }
 
     /** 开机后还没解锁过一次:这时无障碍服务绑不上是系统行为,不是故障。 */

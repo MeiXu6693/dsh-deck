@@ -495,6 +495,13 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putString(PREVIEW_SIDE, dock.side.name).putFloat(PREVIEW_HEIGHT, dock.fraction).apply()
     }
 
+    /** 展开后额外缩放:用户在浮层里按 ± 调,留在下次。 */
+    fun phonePreviewScale(): Float = prefs.getFloat(PREVIEW_SCALE, 1f)
+
+    fun setPhonePreviewScale(scale: Float) {
+        prefs.edit().putFloat(PREVIEW_SCALE, scale).apply()
+    }
+
     /** 工作步骤展开到什么程度;默认标准。 */
     fun workStepsLevel(): WorkStepsLevel =
         WorkStepsLevel.entries.firstOrNull { it.name == prefs.getString(WORK_STEPS_LEVEL, null) } ?: WorkStepsLevel.Standard
@@ -559,6 +566,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val PREVIEW_AUTO_HIDE = "preview_auto_hide"
         private const val PREVIEW_SIDE = "preview_side"
         private const val PREVIEW_HEIGHT = "preview_height"
+        private const val PREVIEW_SCALE = "preview_scale"
         private const val KEEP_SCREEN_ON = "keep_screen_on"
         private const val VOLUME_KEY_DARK_SCREEN = "volume_key_dark_screen"
         private const val SHOW_TASK_COST = "show_task_cost"

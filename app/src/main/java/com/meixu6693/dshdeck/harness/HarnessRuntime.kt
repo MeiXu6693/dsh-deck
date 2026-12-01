@@ -33,7 +33,7 @@ internal class HarnessRuntime(private val context: Context) {
 
     fun active(): File? = readSelection(currentFile)?.let { File(dir, it) }?.takeIf(File::isDirectory)
 
-    suspend fun install(uri: Uri, approved: ApprovedHarnessRelease? = null) = lock.withLock {
+    suspend fun install(uri: Uri) = lock.withLock {
         withContext(Dispatchers.IO) {
             val key = signingKey()
             dir.mkdirs()
@@ -45,7 +45,16 @@ internal class HarnessRuntime(private val context: Context) {
                         require(zip.nextEntry?.name == "runtime.zip")
                         payload.outputStream().use { copyBounded(zip, it, MAX_PAYLOAD) }
                         require(zip.nextEntry?.name == "runtime.sig")
-                        zip.readNBytes(385).also { require(it.size == 384 && zip.nextEntry == null) }
+                        // Android 12(API 31)没有 InputStream.readNBytes(Java 9);手工读满 384 字节。
+                        val signature = ByteArray(384)
+                        var read = 0
+                        while (read < signature.size) {
+                            val count = zip.read(signature, read, signature.size - read)
+                            if (count < 0) break
+                            read += count
+                        }
+                        require(read == signature.size && zip.nextEntry == null)
+                        signature
                     }
                 } ?: error("Runtime bundle unavailable")
                 val verifier = Signature.getInstance("SHA256withRSA").apply { initVerify(key) }
@@ -61,7 +70,6 @@ internal class HarnessRuntime(private val context: Context) {
                 }
                 require(verifier.verify(signature)) { "Runtime signature verification failed" }
                 val name = digest.digest().joinToString("") { "%02x".format(it) }
-                if (approved != null && approved.payloadSha256 != name) throw UpgradeNotVerified()
                 val dest = File(dir, name)
                 val current = readSelection(currentFile)
                 if (current == name && dest.isDirectory) return@withContext
@@ -71,15 +79,7 @@ internal class HarnessRuntime(private val context: Context) {
                     require(File(this, "bin/node").setExecutable(true, true))
                     require(File(this, "node_modules/@deepseek-ai/dsh/lib/bin.js").isFile)
                 }
-                val nextVersion = checkNotNull(version(candidate)) { "Invalid Harness runtime version" }
-                val active = activeIdentity
-                if (approved != null && (nextVersion != approved.runtimeVersion ||
-                        (current != null && active == null) || !approved.allowsSource(active))) {
-                    throw UpgradeNotVerified()
-                }
-                if (BuildConfig.HARNESS_PRODUCT && approved == null && current != null) {
-                    throw UpgradeNotVerified()
-                }
+                checkNotNull(version(candidate)) { "Invalid Harness runtime version" }
 
                 fun publish() {
                     if (candidate != dest) Files.move(candidate.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -98,6 +98,27 @@ internal class HarnessRuntime(private val context: Context) {
                 staged.deleteRecursively()
             }
         }
+    }
+
+    /**
+     * 把按 npm 装好的运行环境目录收进来(不是签名 bundle 那条路):
+     * 移进 harness 目录、记下版本,并切成当前版本。返回版本号。
+     */
+    fun adopt(prepared: File): String {
+        val version = checkNotNull(version(prepared)) { "Invalid Harness runtime version" }
+        dir.mkdirs()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("${System.nanoTime()}:$version".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val dest = File(dir, digest)
+        if (!prepared.renameTo(dest)) {
+            prepared.copyRecursively(dest, overwrite = true)
+            prepared.deleteRecursively()
+        }
+        val previous = readSelection(currentFile)
+        if (previous != null && previous != digest) writeSelection(previousFile, previous)
+        writeSelection(currentFile, digest)
+        return version
     }
 
     suspend fun rollback(): Boolean = lock.withLock {
@@ -153,7 +174,6 @@ internal class HarnessRuntime(private val context: Context) {
         }
     }
 
-    class UpgradeNotVerified : IllegalStateException("This version change has no verified compatibility record")
 
     private companion object {
         val lock = Mutex()

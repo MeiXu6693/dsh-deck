@@ -70,7 +70,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.ui.ScreenCopy
 import com.meixu6693.dshdeck.ui.components.ButtonSize
 import com.meixu6693.dshdeck.ui.components.DeckButton
-import com.meixu6693.dshdeck.ui.components.DeckLogo
+import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
 import com.meixu6693.dshdeck.ui.theme.DeckColors
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
@@ -446,7 +446,7 @@ private fun TakeoverBar(view: CapsuleView.Shown, onStop: () -> Unit, onHandBack:
 /** 胶囊上的 Deck 图标(圆形)。 */
 @Composable
 private fun CapsuleLogo() {
-    DeckLogo(LogoSize, corner = LogoSize / 2)
+    DeckFloatingMark(LogoSize)
 }
 
 /**

@@ -1,0 +1,35 @@
+{
+  "name": "dsh-deck-touch",
+  "version": "0.1.3",
+  "description": "DSH Deck touch navigation: swipe/back routing for the Deck WebShell",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "package.json",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MeiXu6693/dsh-deck.git",
+    "directory": "tools/harness/plugins/dsh-deck-touch"
+  }
+}

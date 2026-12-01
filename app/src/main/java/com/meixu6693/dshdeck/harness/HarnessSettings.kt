@@ -8,7 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal enum class HarnessProvider(val route: String, val envKey: String) {
     Auto("", ""),
-    OpenCodeGo("opencode-go", "OPENCODE_GO_API_KEY"),
+    OpenCodeGo("opencode-go", "OPENCODE_API_KEY"),
     DeepSeek("deepseek-official", "DEEPSEEK_API_KEY");
 
     fun providerId(store: ProviderStore): String? = store.providers.value.firstOrNull { provider ->
@@ -31,9 +31,8 @@ internal enum class HarnessProvider(val route: String, val envKey: String) {
             ?.let { key ->
                 buildMap {
                     put(envKey, key)
-                    // ACP/SDK profile patches still name OPENCODE_API_KEY; keep the alias so
-                    // switching the Web profile to the dedicated OpenCode Go key breaks nothing.
-                    if (envKey != "OPENCODE_API_KEY") put("OPENCODE_API_KEY", key)
+                    // Older user profile overrides can still refer to the Deck-specific alias.
+                    if (this@HarnessProvider == OpenCodeGo) put("OPENCODE_GO_API_KEY", key)
                 }
             }
 
@@ -58,27 +57,6 @@ internal class HarnessSettings(context: Context) {
             ?: HarnessChannel.Latest
         set(value) { prefs.edit().putString("update-channel", value.name).apply() }
 
-    data class PendingRuntimeUpdate(val channel: HarnessChannel, val runtime: HarnessRuntimeIdentity)
-
-    fun continueUpdateAfterAppUpgrade(channel: HarnessChannel, release: ApprovedHarnessRelease) {
-        prefs.edit().putString("pending-harness-channel", channel.name)
-            .putInt("pending-harness-apk-code", release.apkVersionCode)
-            .putString("pending-harness-payload", release.payloadSha256)
-            .putString("pending-harness-version", release.runtimeVersion).apply()
-    }
-
-    fun pendingRuntimeUpdate(currentApkCode: Int): PendingRuntimeUpdate? {
-        if (currentApkCode < prefs.getInt("pending-harness-apk-code", Int.MAX_VALUE)) return null
-        val channel = HarnessChannel.entries.firstOrNull { it.name == prefs.getString("pending-harness-channel", null) } ?: return null
-        val version = prefs.getString("pending-harness-version", null) ?: return null
-        val payload = prefs.getString("pending-harness-payload", null) ?: return null
-        return PendingRuntimeUpdate(channel, HarnessRuntimeIdentity(version, payload))
-    }
-
-    fun clearPendingRuntimeUpdate() {
-        prefs.edit().remove("pending-harness-channel").remove("pending-harness-apk-code")
-            .remove("pending-harness-version").remove("pending-harness-payload").apply()
-    }
 
     /**
      * 启动时交给 DSH 的默认沙箱模式(DSH_PERMISSION_MODE)。null 表示不覆盖,

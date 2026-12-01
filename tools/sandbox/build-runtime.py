@@ -39,7 +39,7 @@ HERE = os.path.join(ROOT, "tools", "sandbox", "runtime")
 LOCK = os.environ.get("DECK_RUNTIME_LOCK", os.path.join(HERE, "sources.lock"))
 MANIFEST = os.path.join(ROOT, "app", "src", "main", "assets", "runtime", "packages.json")
 ASSET = os.path.join(ROOT, "app", "src", "main", "assets", "runtime", "rootfs.tar.xz")
-KOTLIN = os.path.join(ROOT, "app", "src", "main", "java", "com", "MeiXu6693", "deck", "cap", "sandbox", "BundledRuntime.kt")
+KOTLIN = os.path.join(ROOT, "app", "src", "main", "java", "com", "meixu6693", "dshdeck", "cap", "sandbox", "BundledRuntime.kt")
 # x86_64 模拟器运行时的元数据:由 tools/sandbox/install-x86-runtime.py 从 build/x86-runtime 生成。
 # BundledRuntime.kt 同时写两套常量;arm64 重建时从这里读 x86 那套,不会把 x86 支持写丢。
 X86_META = os.path.join(HERE, "rootfs-x86_64.json")
@@ -497,6 +497,24 @@ def index_header(p, info, payload_size):
     return h
 
 
+def prepare_bundled_node(tree):
+    """ARM64 executes Node from jniLibs. The emulator's rootfs supplies its own Node 24."""
+    if ARCH == "aarch64":
+        del tree.entries["usr/bin/node"]
+        return
+    node = "node-v24.22.3-linux-x64-musl"
+    archive = node + ".tar.xz"
+    raw = cached(
+        "https://unofficial-builds.nodejs.org/download/release/v24.22.3/" + archive,
+        archive, "f44568163cd3671fe8273f47f10a9e8b3117c5a2c7add40d53d01a89c13e6095",
+    )
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:xz") as package:
+        binary = package.extractfile(node + "/bin/node").read()
+    info, _ = tree.entries["usr/bin/node"]
+    info.size = len(binary)
+    tree.entries["usr/bin/node"] = (info, binary)
+
+
 def build(out_asset):
     alpine, pkgs = read_lock()
     base_raw, keys = minirootfs(alpine)
@@ -600,6 +618,9 @@ export no_proxy="$NO_PROXY"
 """
         gen("etc/profile.d/99-proxy.sh", proxy_script.encode(), 0o755)
     gen("usr/local/bin/deck", open(CLIENT, "rb").read(), 0o755)
+    prepare_bundled_node(tree)
+    if ARCH == "aarch64":
+        manifest = [entry for entry in manifest if entry["name"] != "nodejs"]
 
     buf = io.BytesIO()
     total = 0

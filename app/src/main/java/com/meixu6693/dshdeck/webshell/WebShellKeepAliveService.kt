@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.settings.NotificationPermission
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -131,6 +132,7 @@ class WebShellKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 43199
 
         fun start(context: Context) {
+            if (!NotificationPermission.mayPostWithoutPrompt(context)) return
             val intent = Intent(context, WebShellKeepAliveService::class.java)
             runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure { Log.w(TAG, "Android declined the WebShell foreground service", it) }

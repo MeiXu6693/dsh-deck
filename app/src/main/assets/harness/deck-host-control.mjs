@@ -1139,54 +1139,6 @@ function writeProfileRow(patchPath, entryId, entryName, config) {
   renameSync(`${patchPath}.tmp`, patchPath)
 }
 
-/**
- * Move the deployment's OpenCode Go provider from the shipped overlay into the
- * profile's own user layer once, so later provider edits are not shadowed by
- * the overlay. Applies the change to the live entry directly: a volatile
- * config update re-registers the pi-ai routes without a Loader-wide reload, so
- * the SDK's first `initialize` already sees the route.
- */
-async function seedProvider(ctx) {
-  const profile = ctx.get('profileContext')
-  if (profile === undefined) return
-  const marker = join(profile.home, '.deck-provider-seeded')
-  if (existsSync(marker)) return
-  const key = process.env.OPENCODE_API_KEY
-  if (typeof key !== 'string' || key.length === 0) return
-  const model = process.env.DECK_OPENCODE_MODEL
-  if (typeof model !== 'string' || model.length === 0) return
-  const editor = ctx.get('configEditor')
-  const llmPiAi = editor?.entries().find(row => row.options.id === 'llm-pi-ai')
-  if (llmPiAi === undefined) return
-  // Only the profile's own user layer may be migrated: a row that exists in a
-  // bundle carries composed values, and rewriting those would freeze them.
-  const configuration = editor.configuration()
-  const overrideOf = id => configuration.find(row => row.entry.options.id === id)?.override ?? {}
-  const current = overrideOf('llm-pi-ai')
-  const providers = current.providers !== null && typeof current.providers === 'object' ? { ...current.providers } : {}
-  if (providers['opencode-go'] === undefined) {
-    providers['opencode-go'] = {
-      apiKeyEnv: 'OPENCODE_API_KEY',
-      api: 'openai-completions',
-      baseURL: 'https://opencode.ai/inference/go/openai/v1',
-      models: [{ id: model }],
-    }
-    const next = { ...current, providers }
-    writeProfileRow(profile.patchPath, 'llm-pi-ai', llmPiAi.options.name, next)
-    await llmPiAi.update({ config: next })
-  }
-  const defaultEntry = editor?.entries().find(row => row.options.id === 'agent-default-model')
-  if (defaultEntry !== undefined) {
-    const saved = overrideOf('agent-default-model')
-    if (saved.provider === undefined || saved.model === undefined) {
-      const next = { ...saved, provider: 'opencode-go', model }
-      writeProfileRow(profile.patchPath, 'agent-default-model', defaultEntry.options.name, next)
-      await defaultEntry.update({ config: next })
-    }
-  }
-  writeFileSync(marker, JSON.stringify({ version: 1, provider: 'opencode-go', model }))
-}
-
 // ---------------------------------------------------------------------------
 
 async function execute(ctx, request, signal) {
@@ -1395,14 +1347,6 @@ export async function apply(ctx) {
         return agent === undefined ? { error: new Error('Session must be activated through the SDK') } : { agent }
       },
     })
-  }
-  // Run before the socket opens: the first SDK initialize must already see the
-  // migrated provider route.
-  try {
-    if (process.env.DECK_SKIP_PROVIDER_SEED !== '1') await seedProvider(ctx)
-  } catch (error) {
-    ctx.logger.warn('deck-host-control: provider seeding failed')
-    ctx.logger.warn(error)
   }
   const sockets = new Set()
   const server = createServer(socket => {

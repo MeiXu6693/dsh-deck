@@ -21,7 +21,9 @@ ASSETS = {
     "/desk.css": ("desk.css", "text/css"),
     "/desk.js": ("desk.js", "text/javascript"),
     "/notifications.js": ("notifications.js", "text/javascript"),
-    # 3× header rendition of Android's drawable-nodpi/deck_launcher_art.png.
+    "/deck-logo.svg": ("deck-logo.svg", "image/svg+xml"),
+    "/deck-logo-dark.svg": ("deck-logo-dark.svg", "image/svg+xml"),
+    # The light tile is used for notifications and exported cards.
     "/deck-logo.png": ("deck-logo.png", "image/png"),
 }
 WATCH_SECONDS = 4

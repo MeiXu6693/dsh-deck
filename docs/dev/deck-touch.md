@@ -29,20 +29,22 @@
 
 | 输入 | 优先级 1 | 优先级 2 | 优先级 3 |
 | --- | --- | --- | --- |
-| 右滑 | 下一个可见 tab | 页面返回控件 | `DeckShell.openLeftSidebar()` |
-| 左滑 | 上一个可见 tab | `DeckShell.openRightSidebar()` | — |
-| 返回键 | 页面返回控件 | `DeckShell.back()`（关侧栏） | `none`（原生回退到 WebView 历史/后台） |
+| 右滑 | 左边一个可见 tab | 页面返回控件 | `DeckShell.openLeftSidebar()` |
+| 左滑 | 右边一个可见 tab | `DeckShell.openRightSidebar()` | — |
+| 返回键（设置页打开） | 设置子页返回控件 | 设置关闭按钮 / Escape | `handled`（不退回桌面） |
+| 返回键（其它页面） | 页面返回控件 | `DeckShell.back()`（关侧栏） | `none`（原生回退到 WebView 历史/后台） |
+
+设置页是例外：只切设置 nav，切到两端就停；左右滑不再触发侧栏或页面返回，所以从设置返回会话时侧栏状态不会被改。
 
 ## 探测规则
 
 - tab 组：最靠上的可见 `[role="tablist"]`，至少 2 个可见 `[role="tab"]`；排除 `ASIDE` / `[data-sidebar]` / `[data-sidebar-panel]` 与 `[data-conversation-tabs]`（对话页的「对话/轨迹」不参与左右切）。
-- 设置弹窗：`[data-shortcut-modal="settings"], [role="dialog"]` 里的 `nav` 按钮作为兜底 tab 组。
+- 设置弹窗：`[data-shortcut-modal="settings"], [role="dialog"]` 里带 ≥2 个可见按钮的 `nav`；一旦识别为设置页，后台 tablist 不参与切换。
 - 当前 tab：`aria-selected` → `aria-current` → `aria-pressed` → `data-active` → class 含 active/selected/current → 索引 0。
 - 页面返回：`[data-page-back]` 或 `aria-label` 以「返回/Back」开头的可见控件，取最靠上的一个。
 
 ## 已知限制
 
-- 设置弹窗打开时，页面背后的 tablist 仍可能先被选中（沿用既有行为，本次拆分不改）。
 - 插件加载完成前（页面刚打开的一小段时间）没有 `DeckShellNav`，此时滑动会触发原生重载提示；原生会重试 6 次 ×700ms。
 - 横向拖动的领取仍在 `deck-shell.js`：必须在 document-start 生效，不能搬进插件。
 
@@ -54,6 +56,6 @@
 
 ## 文件
 
-- 插件：`app/src/main/assets/harness/plugins/dsh-deck-touch/`（package.json / lib/index.js / lib/client.js）。
-- 接线：`HarnessPluginBootstrap.kt` 的 `BUNDLED`、`assets/harness/deck-web.yml` 的 `insert` 行。
+- 插件：`tools/harness/plugins/dsh-deck-touch/`（package.json / lib/index.js / lib/client.js）。
+- 运行环境安装时从 npm 安装 Touch。`HarnessPluginBootstrap.kt` 将已安装的插件注册到 Web profile。
 - 单测：`tools/harness/test-shell-nav.mjs`。

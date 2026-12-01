@@ -10,13 +10,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.chat.ui.AgentPip
 import com.meixu6693.dshdeck.chat.ui.PipMode
 import com.meixu6693.dshdeck.chat.ui.PipUi
+import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 
 /** 手机操作接管：直接复用 Deck 原生 AgentPip 的展开态。 */
@@ -91,6 +95,9 @@ class PhonePreviewActivity : ComponentActivity() {
                         onAttention = {},
                         onClose = { finish() },
                     )
+                    if (!fullscreen && frame != null) {
+                        DeckFloatingMark(22.dp, Modifier.align(Alignment.TopStart).padding(8.dp))
+                    }
                 }
             }
         }

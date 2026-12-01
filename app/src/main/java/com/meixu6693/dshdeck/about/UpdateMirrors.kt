@@ -262,4 +262,21 @@ object UpdateMirrors {
         if (settings.enabled) settings.mirrors.forEach { add(it.prefix + officialUrl) }
         add(officialUrl)
     }.distinct()
+
+    /**
+     * 首次运行环境目录/安装包用的地址列表。
+     *
+     * 和 [candidates] 的区别:用户没开镜像时,直连失败也要能落到预设镜像上——
+     * 第一次进入 DSH 之前没有设置页可开,国内网络直连 GitHub 常常失败。
+     * 用户显式开启镜像时,仍然按用户排序,官方最后。
+     */
+    fun runtimeCandidates(officialUrl: String, settings: MirrorSettings): List<String> = buildList {
+        if (settings.enabled) {
+            settings.mirrors.forEach { add(it.prefix + officialUrl) }
+            add(officialUrl)
+        } else {
+            add(officialUrl)
+            PRESETS.forEach { add(it.prefix + officialUrl) }
+        }
+    }.distinct()
 }

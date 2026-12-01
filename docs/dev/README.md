@@ -4,6 +4,19 @@
 
 写给想读代码、改代码、补知识的人。怎么构建、怎么提 PR，先看[贡献指南](../../.github/CONTRIBUTING.zh-CN.md)。用户文档在[上一级](../README.md)。
 
+## 构建与排查
+
+需要 JDK 17、Android SDK 36（含 Build Tools 36.0.0）和 Python 3.10+。在 `local.properties` 设置 `sdk.dir`，或设置 `ANDROID_HOME`。
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :core:test :core:cliTest :app:testDebugUnitTest
+```
+
+可用 `./gradlew :app:assemblePerf -PdevInstall` 构建与发行版并存的真机测试包。正式版使用 `./gradlew :app:assembleRelease`。首次安装 DSH 运行环境时，手机会从 npm 安装固定版本的 Bridge 和 Touch。Mnemon 可在 DSH 插件页面按需安装。发布签名必须匹配上一版。随包组件的源码归档步骤见[沙箱构建文档](../../tools/sandbox/README.md)。
+
+运行环境下载、启动或连接异常时，参见[宿主启动与故障恢复](../deck-host-recovery.md)和 [ADB 日志](adb-logs.md)。
+
 ## 先读
 
 | 文档 | 讲什么 |

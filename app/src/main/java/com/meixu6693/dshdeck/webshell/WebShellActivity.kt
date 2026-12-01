@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -42,6 +43,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +74,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
+import com.meixu6693.dshdeck.settings.DeckPermission
+import com.meixu6693.dshdeck.settings.DeckPermissionGroup
+import com.meixu6693.dshdeck.settings.DeckPermissionRequests
+import com.meixu6693.dshdeck.settings.DeckPermissions
+import com.meixu6693.dshdeck.settings.NotificationPermission
 import com.meixu6693.dshdeck.DeckApp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
@@ -85,6 +94,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.ui.theme.DeckMotion
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckSpace
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
@@ -93,6 +103,7 @@ import android.webkit.ConsoleMessage
 import androidx.core.content.FileProvider
 import java.io.File
 import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.share.ShareIntake
 import com.meixu6693.dshdeck.settings.ThemeMode
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.animationsOff
@@ -100,7 +111,6 @@ import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
@@ -127,7 +137,6 @@ class WebShellActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var gestureHost: EdgeGestureHost
     private lateinit var webView: WebView
-    private lateinit var quickPanelView: ComposeView
     private lateinit var noticeView: ComposeView
 
     private var endpoint: ShellEndpoint? = null
@@ -146,13 +155,20 @@ class WebShellActivity : ComponentActivity() {
     /** 当前顶部提示是不是探活给的；宿主恢复后只自动清掉这一条。 */
     private var probeNotice: ShellNotice? = null
 
-    private val bootState = mutableStateOf<ShellBoot>(ShellBoot.Starting)
+    /** 启动页状态：宿主没就绪之前整页盖住 WebView，页面画出第一帧才撤。 */
+    private val splashState = mutableStateOf<SplashState>(SplashState.Starting)
+
+    /** 盖在 WebView 上的启动页；撤掉后置空。 */
+    private var splashView: ComposeView? = null
+
+    private val splashGate = SplashGate()
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fullscreenVideo = false
     private var imeVisible = false
     private var rendererGone = false
+    private var shareListener: (() -> Unit)? = null
 
     /** Set by the DSH page on pointerdown when the page owns the horizontal gesture. */
     @Volatile private var pageCapturesHorizontal = false
@@ -163,12 +179,9 @@ class WebShellActivity : ComponentActivity() {
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingMediaPermission: PermissionRequest? = null
     private var pendingMediaPlan: WebShellMediaPermission.Plan? = null
-    private var panelHideJob: Job? = null
 
     private val uploadStaging by lazy { WebUploadStaging(File(cacheDir, "webupload")) }
 
-    private val panelVisible = mutableStateOf(false)
-    private val panelHighlight = mutableStateOf<QuickPanelAction?>(null)
     private val noticeState = mutableStateOf<ShellNotice?>(null)
 
     private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -228,6 +241,20 @@ class WebShellActivity : ComponentActivity() {
         else request.deny()
     }
 
+    private val deckPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        publishPermissionChange()
+    }
+
+    private val deckPermissionRequests by lazy {
+        DeckPermissionRequests(this, { deckPermissionLauncher.launch(it) }, { openPermissionGuide(phoneSetup = true) })
+    }
+
+    private fun publishPermissionChange() {
+        if (::webView.isInitialized && onLoopbackPage) {
+            webView.evaluateJavascript("window.dispatchEvent(new Event('deck-permissions-changed'))", null)
+        }
+    }
+
     private val navSwipeJs = """
         (function () {
           try {
@@ -263,12 +290,11 @@ class WebShellActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         liveInstances += 1
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0x4D4B)
-        }
+        val listener = { runOnUiThread { dispatchPendingShare() } }
+        shareListener = listener
+        ShareIntake.addListener(listener)
         enableEdgeToEdge()
+        buildShellRoot()
         // 正式入口不带 endpoint:宿主由进程级的 [WebShellHostKeeper] 持有,这里只观察状态。
         // 显式带 EXTRA_ENDPOINT 的(调试、联调页面)直接开,和以前一样。
         val provided = intent.getStringExtra(EXTRA_ENDPOINT)
@@ -279,14 +305,10 @@ class WebShellActivity : ComponentActivity() {
         observeHost()
         when (val state = WebShellHostKeeper.state.value) {
             is HostState.Ready -> onHostReady(state)
-            HostState.Starting -> {
-                bootState.value = ShellBoot.Starting
-                showBootScreen()
-            }
+            is HostState.Starting -> onHostStarting()
             is HostState.Failed -> onHostFailed(state)
             is HostState.Exited, HostState.Stopped -> {
-                bootState.value = ShellBoot.Starting
-                showBootScreen()
+                splashState.value = SplashState.Starting
                 WebShellHostKeeper.ensureStarted(this)
             }
         }
@@ -305,11 +327,14 @@ class WebShellActivity : ComponentActivity() {
     private fun startShell(parsed: ShellEndpoint) {
         endpoint = parsed
         noticeState.value = null
-        buildViews()
+        // 宿主就绪：进度条收尾，但页面还盖着，等 WebView 真的画出第一帧再撤。
+        splashState.value = SplashState.Opening
+        attachWebView()
         configureWebView(parsed)
         observeInsets()
         installBackHandler()
         webView.loadUrl(parsed.url)
+        armSplashWatchdog()
     }
 
     /**
@@ -326,7 +351,7 @@ class WebShellActivity : ComponentActivity() {
     private fun onHostState(state: HostState) {
         when (state) {
             HostState.Stopped -> Unit
-            HostState.Starting -> onHostStarting()
+            is HostState.Starting -> onHostStarting()
             is HostState.Ready -> onHostReady(state)
             is HostState.Failed -> onHostFailed(state)
             is HostState.Exited -> onHostExited(state)
@@ -344,8 +369,7 @@ class WebShellActivity : ComponentActivity() {
             )
             return
         }
-        bootState.value = ShellBoot.Starting
-        showBootScreen()
+        splashState.value = SplashState.Starting
     }
 
     private fun onHostReady(state: HostState.Ready) {
@@ -388,7 +412,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun onHostFailed(state: HostState.Failed) {
-        bootState.value = ShellBoot.Failed(state.title, state.detail, state.hint)
+        splashState.value = SplashState.Failed(state.title, state.detail, state.hint)
         if (::webView.isInitialized && endpoint != null) {
             noticeState.value = ShellNotice(
                 message = state.title,
@@ -398,12 +422,12 @@ class WebShellActivity : ComponentActivity() {
             )
             return
         }
-        showBootScreen()
     }
 
     private fun retryHost() {
         probeNotice = null
         noticeState.value = null
+        splashState.value = SplashState.Starting
         WebShellHostKeeper.restart(this)
     }
 
@@ -476,84 +500,98 @@ class WebShellActivity : ComponentActivity() {
         }.getOrDefault(false)
     }
 
-    /** 启动中/失败的整页界面;只在正式入口启动 host 时出现,不会盖住已经打开的页面。 */
-    private fun showBootScreen() {
+    /**
+     * 搭一次界面骨架：root + 盖在上面的启动页 + 顶部提示条。
+     *
+     * 启动页和 WebView 不再互相替换：WebView 之后插到 root 的第 0 层（启动页下面），
+     * 页面画出第一帧才把启动页淡出，中间不会露出空白 WebView。
+     */
+    private fun buildShellRoot() {
         if (::root.isInitialized) return
-        setContent {
-            DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
-                val colors = DeckTheme.colors
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(colors.bg)
-                        .windowInsetsPadding(WindowInsets.systemBars)
-                        .padding(DeckSpace.S24),
-                ) {
-                    val failure = bootState.value as? ShellBoot.Failed
-                    Column(Modifier.fillMaxWidth().align(Alignment.CenterStart)) {
-                        if (failure == null) {
-                            Text("正在启动 WebShell", style = DeckType.Title, color = colors.ink)
-                            Spacer(Modifier.height(DeckSpace.S12))
-                            Text(
-                                "正在准备运行环境并启动 DSH Web。第一次启动可能要等几十秒。",
-                                style = DeckType.Body,
-                                color = colors.ink2,
-                            )
-                        } else {
-                            Text(failure.title, style = DeckType.Title, color = colors.ink)
-                            Spacer(Modifier.height(DeckSpace.S12))
-                            Text(failure.detail, style = DeckType.Body, color = colors.ink2)
-                            Spacer(Modifier.height(DeckSpace.S8))
-                            Text(failure.hint, style = DeckType.Hint, color = colors.ink3)
-                            Spacer(Modifier.height(DeckSpace.S24))
-                            Row {
-                                TextButton(onClick = { retryHost() }) { Text("重试") }
-                                TextButton(onClick = { finish() }) { Text("关闭") }
-                            }
-                        }
-                    }
+        val background = ContextCompat.getColor(this, R.color.deck_bg)
+        root = FrameLayout(this).apply { setBackgroundColor(background) }
+        val splash = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
+            setContent {
+                DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
+                    val host by WebShellHostKeeper.state.collectAsState()
+                    val starting = host as? HostState.Starting
+                    WebShellSplash(
+                        state = splashState.value,
+                        stage = starting?.stage ?: WebShellHost.Stage.Runtime,
+                        progress = starting?.progress ?: 0f,
+                        onRetry = { retryHost() },
+                        onClose = { finish() },
+                    )
                 }
             }
         }
+        splashView = splash
+        root.addView(
+            splash,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+        )
+        splashGate.markShown(SystemClock.elapsedRealtime())
+        noticeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
+            setContent {
+                DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
+                    ShellNoticeBar(
+                        notice = noticeState.value,
+                        onRetry = { noticeState.value?.retryAction?.invoke() },
+                    )
+                }
+            }
+        }
+        root.addView(
+            noticeView,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.TOP
+            },
+        )
+        setContentView(root)
+        // 页面首帧之前先按 App 外观定一次系统栏图标,避免深色界面里短暂出现看不清的图标。
+        applySurfaceColor(null)
     }
 
-    /** 正式入口的启动状态:启动中 → 打开页面;失败停下来整页报错。 */
-    private sealed interface ShellBoot {
-        object Starting : ShellBoot
-        class Failed(val title: String, val detail: String, val hint: String) : ShellBoot
+    /** 页面首帧到了：启动页至少显示够久再淡出，之后不再盖住页面。 */
+    private fun hideSplash() {
+        val view = splashView ?: return
+        if (!splashGate.canHide(SystemClock.elapsedRealtime())) {
+            root.postDelayed({ hideSplash() }, 60)
+            return
+        }
+        splashView = null
+        val duration = if (animationsOff(this)) 0L else 220L
+        view.animate().alpha(0f).setDuration(duration).withEndAction {
+            runCatching { root.removeView(view) }
+        }.start()
     }
+
+    /** 页面迟迟画不出来时的兜底：25 秒后也撤掉启动页，把报错/空白交给页面自己说。 */
+    private fun armSplashWatchdog() {
+        root.postDelayed({
+            if (splashView != null) {
+                Log.w(TAG, "page did not paint in time; revealing WebView")
+                hideSplash()
+            }
+        }, SPLASH_WATCHDOG_MS)
+    }
+
 
     /** endpoint 不合法时给一个能看懂的整页错误,不静默打开空白页。 */
     private fun showInvalidEndpoint(raw: String?) {
-        setContent {
-            DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
-                val colors = DeckTheme.colors
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(colors.bg)
-                        .windowInsetsPadding(WindowInsets.systemBars)
-                        .padding(DeckSpace.S24),
-                ) {
-                    Column(Modifier.fillMaxWidth().align(Alignment.CenterStart)) {
-                        Text("无法打开 WebShell", style = DeckType.Title, color = colors.ink)
-                        Spacer(Modifier.height(DeckSpace.S12))
-                        Text("只支持 http://127.0.0.1:<端口> 的地址。", style = DeckType.Body, color = colors.ink2)
-                        if (!raw.isNullOrBlank()) {
-                            Spacer(Modifier.height(DeckSpace.S8))
-                            Text(raw, style = DeckType.Hint, color = colors.ink3)
-                        }
-                        Spacer(Modifier.height(DeckSpace.S24))
-                        TextButton(onClick = { finish() }) { Text("关闭") }
-                    }
-                }
-            }
-        }
+        splashState.value = SplashState.Failed(
+            title = "无法打开 WebShell",
+            detail = "只支持 http://127.0.0.1:<端口> 的地址。" + (if (raw.isNullOrBlank()) "" else "\n" + raw),
+            hint = "点「关闭」离开；从桌面重新打开会走正常入口。",
+        )
     }
 
-    private fun buildViews() {
+    /** WebView 插到启动页下面；和 host 启动并行，页面出来时立刻能画。 */
+    private fun attachWebView() {
+        if (::webView.isInitialized) return
         val background = ContextCompat.getColor(this, R.color.deck_bg)
-        root = FrameLayout(this).apply { setBackgroundColor(background) }
         webView = WebView(this).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
             setBackgroundColor(background)
@@ -573,48 +611,11 @@ class WebShellActivity : ComponentActivity() {
                 }
             }
         }
-        root.addView(gestureHost, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-
-        quickPanelView = ComposeView(this).apply {
-            visibility = View.GONE
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
-            setContent {
-                DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
-                    QuickPanel(
-                        visible = panelVisible.value,
-                        highlighted = panelHighlight.value,
-                        onDismiss = ::dismissQuickPanel,
-                        onSelect = ::onQuickPanelAction,
-                    )
-                }
-            }
-        }
-        root.addView(quickPanelView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-
-        noticeView = ComposeView(this).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
-            setContent {
-                DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
-                    ShellNoticeBar(
-                        notice = noticeState.value,
-                        onRetry = { noticeState.value?.retryAction?.invoke() },
-                        onOpenPanel = {
-                            noticeState.value = null
-                            openQuickPanel()
-                        },
-                    )
-                }
-            }
-        }
         root.addView(
-            noticeView,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.TOP
-            },
+            gestureHost,
+            0,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
         )
-        setContentView(root)
-        // 页面首帧之前先按 App 外观定一次系统栏图标,避免深色界面里短暂出现看不清的图标。
-        applySurfaceColor(null)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -759,7 +760,6 @@ class WebShellActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
-                    panelVisible.value -> dismissQuickPanel()
                     fullscreenVideo -> hideFullscreenVideo()
                     else -> requestNavigationBack()
                 }
@@ -857,54 +857,7 @@ class WebShellActivity : ComponentActivity() {
 
     private fun updateGestureEnabled() {
         if (!::gestureHost.isInitialized) return
-        gestureHost.setGesturesEnabled(!imeVisible && !fullscreenVideo && !panelVisible.value && !rendererGone)
-    }
-
-    private fun openQuickPanel(highlight: QuickPanelAction? = null) {
-        if (rendererGone || !::quickPanelView.isInitialized) return
-        panelHideJob?.cancel()
-        panelHighlight.value = highlight
-        panelVisible.value = true
-        quickPanelView.visibility = View.VISIBLE
-        updateGestureEnabled()
-    }
-
-    private fun dismissQuickPanel() {
-        if (!panelVisible.value) return
-        panelVisible.value = false
-        panelHighlight.value = null
-        panelHideJob?.cancel()
-        panelHideJob = lifecycleScope.launch {
-            delay(PANEL_EXIT_MS)
-            if (!panelVisible.value) quickPanelView.visibility = View.GONE
-        }
-        updateGestureEnabled()
-    }
-
-    private fun onQuickPanelAction(action: QuickPanelAction) {
-        dismissQuickPanel()
-        when (action) {
-            QuickPanelAction.Settings -> openSystemSettings()
-            QuickPanelAction.ScheduledTasks -> emitShellAction("schedules")
-            QuickPanelAction.Running -> emitShellAction("running")
-            QuickPanelAction.Notifications -> emitShellAction("notifications")
-        }
-    }
-
-    /** 把快捷面板的动作交给网页(web patch 监听 deck-shell:action)。 */
-    private fun emitShellAction(action: String) {
-        if (rendererGone || !::webView.isInitialized) return
-        val js = """
-            (function () {
-              try {
-                window.dispatchEvent(new CustomEvent("deck-shell:action", { detail: { action: "$action" } }));
-                return true;
-              } catch (error) {
-                return false;
-              }
-            })()
-        """.trimIndent()
-        webView.evaluateJavascript(js, null)
+        gestureHost.setGesturesEnabled(!imeVisible && !fullscreenVideo && !rendererGone)
     }
 
     private fun showSidebarNotice(message: String, hint: String) {
@@ -914,8 +867,11 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun showLoadNotice(message: String) {
-        if (panelVisible.value) return
         noticeState.value = ShellNotice(message, "页面没有加载出来", "重新加载", retryAction = { webView.reload() })
+    }
+
+    private fun openPermissionGuide(phoneSetup: Boolean = false) {
+        startActivity(com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity.intent(this, phoneSetup))
     }
 
     private fun openSystemSettings() {
@@ -1015,6 +971,16 @@ class WebShellActivity : ComponentActivity() {
     }
 
     /** 页面侧问原生要动作时,只在回环页面上执行。 */
+    /** 有分享在等时让页面弹导入框;页面没就绪就等 onPageFinished。 */
+    private fun dispatchPendingShare() {
+        if (!ShareIntake.hasPending()) return
+        if (!::webView.isInitialized || rendererGone || !onLoopbackPage) return
+        webView.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('deck-share:pending'))",
+            null,
+        )
+    }
+
     private fun bridgeOnShell(action: () -> Unit) {
         runOnUiThread {
             if (rendererGone || !::webView.isInitialized) return@runOnUiThread
@@ -1056,17 +1022,10 @@ class WebShellActivity : ComponentActivity() {
             PhonePreviewOverlay.show(this@WebShellActivity, bmp, needsYou, false, null)
         }
 
+        /** Cached Web clients open the same permission guide as Deck settings. */
         @JavascriptInterface
         fun requestOverlayPermission() {
-            bridgeOnShell {
-                if (!android.provider.Settings.canDrawOverlays(this@WebShellActivity)) {
-                    val intent = android.content.Intent(
-                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        android.net.Uri.parse("package:" + packageName),
-                    )
-                    runCatching { startActivity(intent) }
-                }
-            }
+            requestPermission(DeckPermission.Overlay.key)
         }
 
         @JavascriptInterface
@@ -1078,11 +1037,6 @@ class WebShellActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun openJobs() {
-            bridgeOnShell { openQuickPanel(QuickPanelAction.Running) }
-        }
-
-        @JavascriptInterface
         fun openSystemSettings() {
             // 必须显式指到外层:不写 this@WebShellActivity 会解析成这个桥方法自身,
             // 点一次「Deck 系统设置」就无限递归 → StackOverflowError 把进程干掉。
@@ -1090,32 +1044,157 @@ class WebShellActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun openPermissionGuide() {
+            bridgeOnShell { this@WebShellActivity.openPermissionGuide() }
+        }
+
+        /** 刷新 Shizuku 状态(插件设置里点一下就重查);不主动连接、不改设置。 */
+        @JavascriptInterface
+        fun refreshPhoneStatus() {
+            Log.i(BRIDGE_TAG, "refreshPhoneStatus")
+            val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity) ?: return
+            runCatching { phone.shellManager.refreshShizukuAsync() }
+        }
+
+        /** 插件里点「手机连接」:让看门狗去连助手(配对过才会真连),并回一句人话。 */
+        @JavascriptInterface
+        fun connectPhone(): String {
+            Log.i(BRIDGE_TAG, "connectPhone")
+            val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
+                ?: return "{\"ok\":false,\"message\":\"手机连接不可用\"}"
+            val started = runCatching { phone.shellManager.need(); true }.getOrDefault(false)
+            toast(if (started) "正在连接手机助手" else "没能启动手机助手")
+            return if (started) "{\"ok\":true,\"message\":\"正在连接手机助手\"}"
+            else "{\"ok\":false,\"message\":\"没能启动手机助手\"}"
+        }
+
+        @JavascriptInterface
+        fun grantShizuku(): String = requestPermission(DeckPermission.PhoneHelper.key)
+
+        /** 分享导入:页面取待处理批次(JSON),没有待处理返回 null。 */
+        @JavascriptInterface
+        fun pendingShare(): String? = if (onLoopbackPage) ShareIntake.pendingJson() else null
+
+        /** 分块读暂存文件,返回 base64;单次最多 256 KiB。 */
+        @JavascriptInterface
+        fun readShareFile(token: String, index: Int, offset: Long, length: Int): String? =
+            if (onLoopbackPage) ShareIntake.readChunk(token, index, offset, length) else null
+
+        /** 页面处理完(或放弃)后清掉暂存。 */
+        @JavascriptInterface
+        fun finishShare(token: String, done: Boolean) {
+            if (onLoopbackPage) ShareIntake.finish(token, done)
+        }
+
+        /** 桥只能从页面线程调,Toast 得回主线程。 */
+        private fun toast(text: String) {
+            runOnUiThread { android.widget.Toast.makeText(this@WebShellActivity, text, android.widget.Toast.LENGTH_SHORT).show() }
+        }
+
+        @JavascriptInterface
         fun getAppSettings(): String {
-            fun granted(permission: String): Boolean =
-                checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            val notifications = if (android.os.Build.VERSION.SDK_INT >= 33) {
-                granted(android.Manifest.permission.POST_NOTIFICATIONS)
-            } else true
-            val microphone = granted(android.Manifest.permission.RECORD_AUDIO)
-            val camera = granted(android.Manifest.permission.CAMERA)
-            val overlay = android.provider.Settings.canDrawOverlays(this@WebShellActivity)
-            val accessibility = runCatching {
-                getSystemService(android.view.accessibility.AccessibilityManager::class.java)
-                    ?.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-                    ?.any { it.resolveInfo?.serviceInfo?.packageName == packageName } == true
-            }.getOrDefault(false)
             val version = runCatching { BuildConfig.VERSION_NAME }.getOrDefault("—")
+            val runtimeVersion = runCatching {
+                com.meixu6693.dshdeck.harness.HarnessRuntime(this@WebShellActivity).activeVersion
+            }.getOrNull().orEmpty()
+            val updateChannel = com.meixu6693.dshdeck.harness.HarnessSettings(this@WebShellActivity).updateChannel
+            val update = com.meixu6693.dshdeck.harness.HarnessChannelInstaller.snapshot()
+            val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(this@WebShellActivity)
+            val permissionRows = DeckPermissions.read(this@WebShellActivity)
+            // The published Bridge package still reads the flat permission flags.
+            val permissions = org.json.JSONObject()
+            for (row in permissionRows) {
+                if (row.permission.supported) permissions.put(row.permission.key, row.enabled)
+            }
+            val permissionGroups = org.json.JSONArray(DeckPermissionGroup.entries.map { group ->
+                org.json.JSONObject()
+                    .put("title", resources.getString(group.title))
+                    .put("rows", org.json.JSONArray(permissionRows.filter { it.permission.group == group }.map { row ->
+                        org.json.JSONObject()
+                            .put("key", row.permission.key)
+                            .put("title", resources.getString(row.permission.title))
+                            .put("detail", resources.getString(row.detail))
+                            .put("status", resources.getString(row.status))
+                            .put("enabled", row.enabled)
+                    }))
+            })
+            // 手机助手/Shizuku 的真实状态:插件里的「Deck 设置」直接显示,不再永远挂着「检查」。
+            val phoneText = runCatching {
+                val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
+                    ?: return@runCatching "不可用"
+                when (phone.shellControl.status.value) {
+                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.Running -> "运行中"
+                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.Connecting -> "连接中"
+                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.NotPaired -> "未配对"
+                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.WirelessDebuggingOff -> "无线调试关闭"
+                    is com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.Failed -> "未连接"
+                }
+            }.getOrDefault("不可用")
+            val shizukuText = runCatching {
+                val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
+                    ?: return@runCatching "不可用"
+                val state = phone.shellManager.shizuku.state.value
+                when {
+                    state.ready -> "已授权"
+                    !state.installed -> "未安装"
+                    !state.running -> "未运行"
+                    else -> "未授权"
+                }
+            }.getOrDefault("不可用")
             return "{" +
                 "\"host\":{\"alive\":" + (WebShellHostKeeper.current()?.isAlive() == true) + "}," +
-                "\"permissions\":{" +
-                "\"microphone\":" + microphone + "," +
-                "\"camera\":" + camera + "," +
-                "\"notifications\":" + notifications + "," +
-                "\"overlay\":" + overlay + "," +
-                "\"accessibility\":" + accessibility + "," +
-                "\"notificationListener\":null}," +
+                "\"permissions\":" + permissions + "," +
+                "\"permissionGroups\":" + permissionGroups + "," +
                 "\"autoArchive\":{\"enabled\":true,\"maxSessions\":20,\"maxDays\":7}," +
-                "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + com.meixu6693.dshdeck.settings.FeatureFlags.get(this@WebShellActivity).previewAutoHide() + ",\"version\":\"" + version + "\"}"
+                "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + com.meixu6693.dshdeck.settings.FeatureFlags.get(this@WebShellActivity).previewAutoHide() + "," +
+                "\"phone\":\"" + phoneText + "\",\"shizuku\":\"" + shizukuText + "\",\"version\":\"" + version + "\"," +
+                "\"updateChannel\":\"" + updateChannel.tag + "\"," +
+                "\"runtimeVersion\":" + quote(runtimeVersion) + "," +
+                "\"update\":{" +
+                "\"phase\":\"" + update.phase.name.lowercase() + "\"," +
+                "\"channel\":\"" + update.channel + "\"," +
+                "\"received\":" + update.received + "," +
+                "\"total\":" + update.total + "," +
+                "\"version\":" + quote(update.version) + "," +
+                "\"message\":" + quote(update.message) + "}}"
+        }
+
+        @JavascriptInterface
+        fun requestPermission(name: String): String {
+            val permission = DeckPermission.fromKey(name)
+            if (!onLoopbackPage || permission?.supported != true) return "{\"ok\":false}"
+            bridgeOnShell { deckPermissionRequests.request(permission) }
+            return "{\"ok\":true}"
+        }
+
+        /** 插件里切换运行时通道:记住选择并在后台下载替换,页面继续可用。 */
+        @JavascriptInterface
+        fun setUpdateChannel(tag: String): String {
+            val channel = com.meixu6693.dshdeck.harness.HarnessChannel.entries
+                .firstOrNull { it.tag == tag }
+                ?: return "{\"ok\":false,\"message\":\"未知通道\"}"
+            val started = com.meixu6693.dshdeck.harness.HarnessChannelInstaller
+                .start(this@WebShellActivity.applicationContext, channel)
+            return if (started) "{\"ok\":true,\"message\":\"已开始下载\"}"
+            else "{\"ok\":false,\"message\":\"已有任务在进行\"}"
+        }
+
+        /** 桥上的 JSON 只拼自己写的字段,顺手做一次转义,免得异常文本把整个 JSON 弄坏。 */
+        private fun quote(value: String): String {
+            val out = StringBuilder(value.length + 2)
+            out.append('"')
+            for (ch in value) {
+                when (ch) {
+                    '"' -> out.append("\\\"")
+                    '\\' -> out.append("\\\\")
+                    '\n' -> out.append("\\n")
+                    '\r' -> out.append("\\r")
+                    '\t' -> out.append("\\t")
+                    else -> if (ch < ' ') out.append("\\u").append(ch.code.toString(16).padStart(4, '0')) else out.append(ch)
+                }
+            }
+            out.append('"')
+            return out.toString()
         }
     }
 
@@ -1171,7 +1250,10 @@ class WebShellActivity : ComponentActivity() {
             onLoopbackPage = true
             // 首帧画出来就能采到页面底色,不必等整页加载完;条带颜色的切换越早越不显眼。
             applyPageSurface()
+            // 主文档真的画出来了：撤掉启动页，用户看到的直接是页面。
+            hideSplash()
         }
+
 
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
@@ -1180,7 +1262,10 @@ class WebShellActivity : ComponentActivity() {
             if (!ep.matches(uri)) return
             onLoopbackPage = true
             applyPageSurface()
+            // onPageCommitVisible 是首选；个别 WebView 不回调时这里兜底。
+            hideSplash()
             verifyNavigationPlugin(view, 0)
+            dispatchPendingShare()
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -1312,18 +1397,23 @@ class WebShellActivity : ComponentActivity() {
         super.onResume()
         // 回到前台立刻补一次探活：后台期间暂停，恢复后不该还挂着旧提示。
         probeNow.trySend(Unit)
+        if (WebShellHostKeeper.state.value is HostState.Ready && NotificationPermission.isBackported(this)) {
+            WebShellKeepAliveService.start(this)
+        }
         if (::webView.isInitialized) {
             webView.onResume()
+            publishPermissionChange()
             // 页面里可能刚切过深浅色,回到前台重新采一次底色。
             applyPageSurface()
         }
     }
 
     override fun onDestroy() {
+        shareListener?.let(ShareIntake::removeListener)
+        shareListener = null
         liveInstances = (liveInstances - 1).coerceAtLeast(0)
         pendingMediaPermission?.deny()
         pendingMediaPermission = null
-        panelHideJob?.cancel()
         hostStateJob?.cancel()
         healthJob?.cancel()
         // The DSH host is process-scoped: an Activity recreation must not kill it.
@@ -1340,7 +1430,6 @@ class WebShellActivity : ComponentActivity() {
     private fun ShellNoticeBar(
         notice: ShellNotice?,
         onRetry: () -> Unit,
-        onOpenPanel: () -> Unit,
     ) {
         val colors = DeckTheme.colors
         val reduceMotion = DeckTheme.reduceMotion
@@ -1367,7 +1456,6 @@ class WebShellActivity : ComponentActivity() {
                         Text(notice.hint, style = DeckType.Hint, color = colors.ink3, maxLines = 2)
                     }
                     TextButton(onClick = onRetry) { Text(notice.retryLabel, style = DeckType.Label) }
-                    TextButton(onClick = onOpenPanel) { Text("面板", style = DeckType.Label) }
                 }
             }
         }
@@ -1407,6 +1495,7 @@ class WebShellActivity : ComponentActivity() {
 
         private const val TAG = "DeckWebShell"
         private const val BRIDGE_NAME = "DeckShellBridge"
+        private const val BRIDGE_TAG = "DeckShellBridge"
         private const val SHELL_SCRIPT = "webshell/deck-shell.js"
 
         /** 只读一次页面底色:body 透明时退到 html,都取不到返回空串,由原生回退 deck_bg。 */
@@ -1431,7 +1520,8 @@ class WebShellActivity : ComponentActivity() {
         /** 探活间隔与单次超时；连续 3 次失败（约 15s）才判断开。 */
         private const val PROBE_INTERVAL_MS = 5_000L
         private const val PROBE_TIMEOUT_MS = 2_000
-        private const val PANEL_EXIT_MS = 240L
+        /** 页面迟迟画不出来时，启动页最多盖这么久。 */
+        private const val SPLASH_WATCHDOG_MS = 25_000L
         private const val EXTRA_CUSTOM_TABS_SESSION = "android.support.customtabs.extra.SESSION"
         private const val EXTRA_CUSTOM_TABS_TOOLBAR_COLOR = "android.support.customtabs.extra.TOOLBAR_COLOR"
         private const val EXTRA_CUSTOM_TABS_SHARE_STATE = "androidx.browser.customtabs.extra.SHARE_STATE"
@@ -1447,3 +1537,7 @@ class WebShellActivity : ComponentActivity() {
             Intent(context, WebShellActivity::class.java).putExtra(EXTRA_ENDPOINT, endpoint)
     }
 }
+
+/** 边缘面板/兜底条的动效:关掉动画时直接到位。 */
+private fun <T> edgeMotion(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+    if (reduceMotion) snap() else tween(DeckMotion.PAGE_MS, easing = DeckMotion.Decelerate)

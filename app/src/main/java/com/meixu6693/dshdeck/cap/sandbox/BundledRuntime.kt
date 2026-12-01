@@ -20,19 +20,19 @@ object BundledRuntime {
 
     // arm64:手机。旧的顶格常量保留原名,现有调用与单元测试按这套读。
     const val ASSET = "runtime/rootfs.tar.xz"
-    const val VERSION = "3.22.7-b2717ad50737"
-    const val SHA256 = "b2717ad50737277a79b713e539237a5786590ecfa370214f6de987016622a94a"
-    const val BYTES = 60512656L
+    const val VERSION = "3.22.7-94fbc3a26f49"
+    const val SHA256 = "94fbc3a26f49b0fb330a755a99244784efd12ad77f10ea9e6603d96183851dc0"
+    const val BYTES = 48301476L
     /** 解出的普通文件总字节数与条目数:解包时的上限按它们定,多一点余量。 */
-    const val FILE_BYTES = 250877618L
-    const val ENTRIES = 8786
+    const val FILE_BYTES = 199258770L
+    const val ENTRIES = 8785
 
     // x86_64:模拟器调试包。默认 release 不带这套资产,见 app/build.gradle.kts。
     const val X86_64_ASSET = "runtime/rootfs-x86_64.tar.xz"
-    const val X86_64_VERSION = "3.22.7-ac00e4c1f3b4"
-    const val X86_64_SHA256 = "ac00e4c1f3b45f2fea2bbeec97b6e8fbecd9d54c7eaf198ab01ab3accd22ab06"
-    const val X86_64_BYTES = 63419220L
-    const val X86_64_FILE_BYTES = 247777035L
+    const val X86_64_VERSION = "3.22.7-97e7b79f7f3c"
+    const val X86_64_SHA256 = "97e7b79f7f3c83b062dc29051c7943254620540aedcf4c5c8c43b2af1f51283c"
+    const val X86_64_BYTES = 80545032L
+    const val X86_64_FILE_BYTES = 323761707L
     const val X86_64_ENTRIES = 8786
 
     val arm64 = Variant("arm64-v8a", ASSET, VERSION, SHA256, BYTES, FILE_BYTES, ENTRIES)

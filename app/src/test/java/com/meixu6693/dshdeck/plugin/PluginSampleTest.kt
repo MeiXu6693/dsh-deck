@@ -12,7 +12,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** 仓库里的飞书示例要和当前阶段的校验规则一致:P1a 能装,工具版/连接器版留给后续阶段。 */
+/** 仓库里的笔记示例要和当前阶段的校验规则一致:P1a 能装,工具版/连接器版留给后续阶段。 */
 class PluginSampleTest {
     @get:Rule val tmp = TemporaryFolder()
 
@@ -23,48 +23,48 @@ class PluginSampleTest {
         File(dir, "plugins/examples")
     }
 
-    private val feishu get() = File(examples, "com.example.feishu")
+    private val notes get() = File(examples, "com.example.notes")
 
     @Test fun p1aSampleManifestIsValid() {
-        val m = PluginManifest.parse(File(feishu, "manifest.json").readText())
-        assertEquals("com.example.feishu", m.id)
-        assertEquals(listOf("feishu"), m.skills.map { it.name })
+        val m = PluginManifest.parse(File(notes, "manifest.json").readText())
+        assertEquals("com.example.notes", m.id)
+        assertEquals(listOf("notes"), m.skills.map { it.name })
         assertTrue(m.validate("0.1.33").isEmpty())
-        assertTrue(File(feishu, "skills/feishu/SKILL.md").isFile)
+        assertTrue(File(notes, "skills/notes/SKILL.md").isFile)
     }
 
     @Test fun p1aSampleInstallsAndItsSkillIsReadable() {
-        val zip = File(tmp.root, "feishu.zip")
+        val zip = File(tmp.root, "notes.zip")
         ZipOutputStream(zip.outputStream()).use { z ->
-            add(z, File(feishu, "manifest.json"), "manifest.json")
-            val skills = File(feishu, "skills")
+            add(z, File(notes, "manifest.json"), "manifest.json")
+            val skills = File(notes, "skills")
             for (f in skills.walkTopDown().filter { it.isFile }) {
-                add(z, f, f.relativeTo(feishu).invariantSeparatorsPath)
+                add(z, f, f.relativeTo(notes).invariantSeparatorsPath)
             }
         }
         val files = tmp.newFolder("files")
         val record = PluginInstaller(files, appVersion = "0.1.33").installZip(zip).getOrThrow()
-        assertEquals(record.skillNames, listOf("feishu"))
+        assertEquals(record.skillNames, listOf("notes"))
 
         val registry = PluginRegistry(files, CoroutineScope(Dispatchers.Unconfined), appVersion = "0.1.33")
         val info = registry.skillsProvider.entries().single()
-        assertEquals("com.example.feishu/feishu", info.name)
+        assertEquals("com.example.notes/notes", info.name)
         assertEquals(PLUGIN_KIND, info.kind)
         val body = registry.skillsProvider.read(info, "SKILL.md").orEmpty()
-        assertTrue(body.contains("飞书"))
+        assertTrue(body.contains("笔记"))
         assertTrue(body.contains("连接器"))
     }
 
     @Test fun fullManifestRejectedForNonShScriptAndPermissions() {
-        val m = PluginManifest.parse(File(feishu, "manifest.full.json").readText())
+        val m = PluginManifest.parse(File(notes, "manifest.full.json").readText())
         val problems = m.validate("0.1.33")
         assertTrue(problems.toString(), PluginManifest.ERR_INVALID_PERMISSION in problems)
         assertTrue(problems.toString(), PluginManifest.ERR_SCRIPT_NOT_SH in problems)
-        assertTrue(File(feishu, "scripts/send.py").isFile)
+        assertTrue(File(notes, "scripts/send.py").isFile)
     }
 
     @Test fun connectorManifestAwaitsP4() {
-        val m = PluginManifest.parse(File(examples, "com.example.feishu-connector/manifest.json").readText())
+        val m = PluginManifest.parse(File(examples, "com.example.notes-connector/manifest.json").readText())
         assertEquals("connector", m.kind)
         assertTrue(PluginManifest.ERR_KIND in m.validate("0.1.33"))
     }

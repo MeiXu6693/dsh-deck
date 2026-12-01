@@ -153,10 +153,7 @@ class UpdateChecker(
 
     /** 各来源并行查询，结果按到达顺序交给同一个协程处理。 */
     private suspend fun fetchLatest(settings: MirrorSettings, onResult: (ReleaseInfo, Boolean) -> Unit) = coroutineScope {
-        val sources = buildList {
-            add("")
-            if (settings.enabled) settings.mirrors.forEach { add(it.prefix) }
-        }
+        val sources = MirrorRoute.githubPrefixes(settings)
         val results = Channel<Pair<ReleaseInfo?, Boolean>>(sources.size)
         sources.forEach { source ->
             launch(Dispatchers.IO) {

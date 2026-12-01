@@ -32,7 +32,7 @@ internal class GuestHostService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.guest_status_title), NotificationManager.IMPORTANCE_LOW))
         startForeground(NOTIFICATION, Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.deck_launcher_art)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.guest_status_title))
             .setContentText(getString(R.string.guest_host_notification)).setOngoing(true).build())
         scope.launch { runCatching { GuestConnections.get(this@GuestHostService).slot(current).resume() } }

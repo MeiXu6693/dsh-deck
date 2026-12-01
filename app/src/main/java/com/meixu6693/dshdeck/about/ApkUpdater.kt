@@ -73,7 +73,7 @@ class ApkUpdater(
         val official = requireNotNull(release.apkUrl)
         ApkIntegrity.requireOfficialUrl(official)
         val settings = mirrorSettings()
-        val sources = UpdateMirrors.candidates(official, settings)
+        val sources = MirrorRoute.candidates(official, settings)
         sources.forEach { ApkIntegrity.requireTrustedDownloadUrl(it, official, settings.mirrors) }
         val proxy = net.proxyFor(Uri.parse(official).host.orEmpty())
         // 下载的「身份」始终是官方地址:镜像开关或顺序变了,已经下好的同一份包不用重下。

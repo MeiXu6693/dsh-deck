@@ -12,7 +12,8 @@ import com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.cap.phone.display.AgentDisplay
 import com.meixu6693.dshdeck.cap.phone.display.LazyAgentDisplay
-import com.meixu6693.dshdeck.cap.phone.display.PipInput
+import com.meixu6693.dshdeck.cap.phone.display.PreviewPhoneInput
+import com.meixu6693.dshdeck.core.run.ManualControl
 import com.meixu6693.dshdeck.cap.phone.shell.AppAudioKey
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
@@ -49,7 +50,44 @@ internal class PhoneSide(
 internal class PipInputImpl(
     private val shell: IDeckShell,
     private val display: AgentDisplay,
-) : PipInput {
+    private val control: ManualControl,
+    override val sessionId: String?,
+) : PreviewPhoneInput {
+    @Volatile private var handedTask = -1
+    override val onMain: Boolean get() = handedTask >= 0
+    override val closed: Boolean get() = control.state.value == ManualControl.State.Closed
+
+    override suspend fun takeToMain(): Boolean = withContext(Dispatchers.IO) {
+        if (!control.begin()) return@withContext false
+        try {
+            control.userInput {
+                val task = shell.topTaskId(display.displayId)
+                if (task < 0 || shell.displayOfTask(task) != display.displayId) return@userInput false
+                handedTask = task
+                if (shell.moveTask(task, Display.DEFAULT_DISPLAY)) true
+                else { handedTask = -1; false }
+            } == true
+        } finally {
+            if (!onMain) control.end()
+        }
+    }
+
+    override suspend fun returnToPreview(): Boolean = withContext(Dispatchers.IO) {
+        var returned = closed
+        control.end {
+            if (!closed && onMain) {
+                returned = when (shell.displayOfTask(handedTask)) {
+                    Display.DEFAULT_DISPLAY -> shell.moveTask(handedTask, display.displayId)
+                    -1, display.displayId -> true
+                    else -> false
+                }
+            }
+            if (returned) handedTask = -1
+            returned
+        }
+        returned
+    }
+
     override suspend fun tap(fx: Float, fy: Float) {
         withContext(Dispatchers.IO) {
             runCatching { shell.injectTap(display.displayId, (fx * display.width).toInt(), (fy * display.height).toInt()) }
@@ -211,7 +249,7 @@ internal class PhoneRuntime(
                 val displayId = p.display.current?.displayId
                 if (t.taskId >= 0 && displayId != null) {
                     states.taskMovedAway(displayId, t.taskId).collect {
-                        if (handoverRef()?.handedOver == true) return@collect
+                        if (handoverRef()?.handedOver == true || (state._pipInput.value as? PreviewPhoneInput)?.onMain == true) return@collect
                         gate()?.onTaskMovedAway()
                         publish(state._state.value)
                     }

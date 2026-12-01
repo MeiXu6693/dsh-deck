@@ -346,6 +346,7 @@ internal class WebPhoneBridge private constructor(
             val registry = WebSessionRegistry.get()
             val hostId = WebSessionRegistry.newHostId()
             val endpoint = LocalPhoneMcp(
+                gateTakeover = true,
                 unboundTools = if (BuildConfig.HARNESS_PRODUCT) harnessPhoneToolSpecs() else emptyList(),
                 awaitBinding = { raw -> withTimeoutOrNull(BIND_WAIT_MS) { registry.obtain(raw) } },
                 resolve = registry::resolve,

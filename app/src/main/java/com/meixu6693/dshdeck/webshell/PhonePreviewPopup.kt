@@ -56,6 +56,7 @@ import com.meixu6693.dshdeck.cap.phone.a11y.OverlayHost
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayPlacement
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayWindow
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
+import com.meixu6693.dshdeck.cap.phone.display.PreviewPhoneInput
 import com.meixu6693.dshdeck.cap.phone.display.PipInput
 import com.meixu6693.dshdeck.capsule.CapsuleController
 import com.meixu6693.dshdeck.capsule.CapsuleDock
@@ -112,7 +113,52 @@ object PhonePreviewPopup {
     private var host: OverlayHost? = null
     private var bubble: OverlayWindow? = null
     private var panel: OverlayWindow? = null
-    private var pipInput: PipInput? = null
+    private var pipInput by mutableStateOf<PipInput?>(null)
+    private var mainInput by mutableStateOf<PreviewPhoneInput?>(null)
+    private var moving by mutableStateOf(false)
+
+    private fun switchDisplay() {
+        if (moving) return
+        val previous = mainInput
+        val input = previous ?: pipInput as? PreviewPhoneInput ?: return
+        moving = true
+        scope.launch {
+            try {
+                if (previous == null) {
+                    if (!takingOver) beginTakeover()
+                    if (input.takeToMain()) {
+                        mainInput = input
+                        panelClosed()
+                    } else {
+                        endInlineControl()
+                        message("无法将副屏任务移到主屏")
+                    }
+                } else if (input.returnToPreview()) {
+                    mainInput = null
+                    endInlineControl()
+                } else message("交还失败，请再点一次完成")
+            } catch (_: Exception) {
+                if (input.onMain) {
+                    mainInput = input
+                    panelClosed()
+                } else endInlineControl()
+                message("未能完成屏幕切换")
+            } finally {
+                moving = false
+            }
+        }
+    }
+
+    private fun message(text: String) {
+        appContext?.let { android.widget.Toast.makeText(it, text, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun endInlineControl() {
+        if (takingOver && mainInput == null) {
+            takingOver = false
+            UserTakeover.end()
+        }
+    }
     private var dock: CapsuleDock = CapsuleDock()
     private var bubbleX = 0
     private var bubbleY = 0
@@ -143,7 +189,10 @@ object PhonePreviewPopup {
     fun hide() {
         main.post {
             Log.i(TAG, "overlay hide")
-            closeWindows()
+            if (!moving && (mainInput == null || mainInput?.closed == true)) {
+                mainInput = null
+                closeWindows()
+            }
         }
     }
 
@@ -180,6 +229,7 @@ object PhonePreviewPopup {
         if (aspectChanged) frame = bitmap
         needsYou = needs
         done = finished
+        if (mainInput?.closed == true) { mainInput = null; endInlineControl() }
         pipInput = input
         val created = ensureBubble(context)
         val area = host?.area()
@@ -248,7 +298,7 @@ object PhonePreviewPopup {
 
     /** 收起:先让面板缩回去,收尾在 [panelClosed]。 */
     private fun collapse() {
-        if (!expanded || !panelOpen) return
+        if (moving || !expanded || !panelOpen) return
         panelOpen = false
     }
 
@@ -257,14 +307,12 @@ object PhonePreviewPopup {
         panel?.close()
         panel = null
         expanded = false
-        takingOver = false
-        UserTakeover.end()
+        endInlineControl()
         bubble?.setVisible(!suppressed)
     }
 
     private fun closeWindows() {
-        takingOver = false
-        UserTakeover.end()
+        endInlineControl()
         panelOpen = false
         expanded = false
         panel?.close()
@@ -510,11 +558,15 @@ object PhonePreviewPopup {
                 .clip(shape)
                 .background(Color(0xCC101010))
                 .then(if (ring.alpha > 0f) Modifier.border(2.dp, ring, shape) else Modifier)
-                .clickable { expand() }
+                .clickable { if (mainInput != null) switchDisplay() else if (!moving) expand() }
                 .semantics { onLongClick(label = voiceInput, action = ::openComposerVoice) },
         ) {
             FrameCanvas(Modifier.fillMaxSize().padding(3.dp))
-            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(7.dp))
+            if (mainInput != null) {
+                Box(Modifier.fillMaxSize().background(Color(0xEF1A1A1A)), contentAlignment = Alignment.Center) {
+                    BasicText(if (moving) "交还中…" else "完成", style = TextStyle(color = Color.White, fontSize = 18.sp))
+                }
+            } else DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(7.dp))
         }
     }
 
@@ -629,6 +681,9 @@ object PhonePreviewPopup {
                 Modifier.align(Alignment.BottomEnd).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (pipInput is PreviewPhoneInput && !done) {
+                    SizeChip(if (moving) "切换中…" else "我来操作") { switchDisplay() }
+                }
                 SizeChip("−") { onScale(scale / 1.2f) }
                 SizeChip("+") { onScale(scale * 1.2f) }
                 SizeChip("↺") { onScale(1f) }

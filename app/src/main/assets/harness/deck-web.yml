@@ -39,12 +39,6 @@
       config:
         timeoutMs: 60000
         maxOutputBytes: 65536
-    - id: dsh-deck-bridge
-      name: dsh-deck-bridge
-      disabled: !!js process.env.DECK_WEB_BRIDGE_INSTALLED !== '1'
-    - id: dsh-deck-touch
-      name: dsh-deck-touch
-      disabled: !!js process.env.DECK_WEB_TOUCH_INSTALLED !== '1'
 - id: workspace-controller
   config:
     documentsDirectory: /workspace

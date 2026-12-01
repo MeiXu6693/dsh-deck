@@ -123,23 +123,24 @@ internal class HarnessHost(
                         }
                     }
             }
-            if (profile.isWebProfile) resetLegacyWebWorkspace(home)
-            val webPlugins = if (profile.isWebProfile) {
-                HarnessPluginBootstrap(context).installDefaults(runtime)
-            } else emptySet()
-            // Off-by-default plugins belong to the profile's user layer, not to the command-line
-            // overlay: the overlay is applied last, so a `disabled: true` there could never be
-            // undone from the DSH plugin page.
-            if (profile.isWebProfile && home != null) HarnessPluginDefaults.seed(context, home, profile.id)
+            if (profile.isWebProfile && home != null) {
+                resetLegacyWebWorkspace(home)
+                val legacyPlugins = HarnessPluginBootstrap(home).installDefaults(runtime)
+                if (legacyPlugins.isNotEmpty()) {
+                    File(config, profile.patch).appendText(
+                        legacyPlugins.joinToString(separator = "", prefix = "\n- insert:\n") { name ->
+                            "    - id: $name\n      name: $name\n"
+                        },
+                    )
+                }
+                // Off-by-default plugins must remain configurable from DSH's plugin page.
+                HarnessPluginDefaults.seed(context, home, profile.id)
+            }
             val hostEnvironment = buildMap {
                 putAll(environment)
                 // Inside PRoot HOME is /root, which the app uid cannot write, so the Web host's
                 // default workspace creation fails on first open. Point HOME at the shared workspace.
-                if (profile.isWebProfile) {
-                    put("HOME", "/workspace")
-                    put("DECK_WEB_BRIDGE_INSTALLED", if ("dsh-deck-bridge" in webPlugins) "1" else "0")
-                    put("DECK_WEB_TOUCH_INSTALLED", if ("dsh-deck-touch" in webPlugins) "1" else "0")
-                }
+                if (profile.isWebProfile) put("HOME", "/workspace")
                 put("DSH_HOME", if (home == null) "/workspace/.dsh" else "/opt/deck-dsh-home")
                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) put("DECK_ANDROID_SANDBOX_SOCKET", "/opt/deck-config/sandbox.sock")
                 // Termux 版 Node 的 OpenSSL 只认 Termux 私有路径下的 CA,Android 上没有;

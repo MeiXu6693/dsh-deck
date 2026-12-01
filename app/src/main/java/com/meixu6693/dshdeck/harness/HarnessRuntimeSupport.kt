@@ -6,8 +6,12 @@ import java.security.PublicKey
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
-/** 已安装运行环境的身份:版本 + 内容摘要(安装目录名)。 */
-internal data class HarnessRuntimeIdentity(val version: String, val payloadSha256: String)
+/** The installed version, its directory identity and the channel that selected it. */
+internal data class HarnessRuntimeIdentity(
+    val version: String,
+    val payloadSha256: String,
+    val channel: HarnessChannel,
+)
 
 /** 安装失败的现场记录:logcat 缓冲区会滚掉,这里落一份到 files/install.log。 */
 internal fun deckInstallLog(context: android.content.Context, message: String) {

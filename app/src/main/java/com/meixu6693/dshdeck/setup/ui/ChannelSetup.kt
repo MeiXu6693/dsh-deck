@@ -13,7 +13,6 @@ import kotlinx.coroutines.CancellationException
  *
  * 选完就按这个通道准备运行环境:npm 上的版本和已装的一致就直接返回 [Plan.Ready];
  * 没装或版本不同时返回 [Plan.Install],由界面下载并显示进度。
- * 选择同时写进 [HarnessSettings.updateChannel],和设置页里的「版本通道」是同一项。
  */
 internal class ChannelSetup(context: Context) {
     private val app = context.applicationContext
@@ -28,7 +27,6 @@ internal class ChannelSetup(context: Context) {
             ?: HarnessSettings(app).updateChannel
         private set(value) {
             prefs.edit().putString(KEY_CHANNEL, value.name).apply()
-            HarnessSettings(app).updateChannel = value
         }
 
     fun choose(value: HarnessChannel) {
@@ -46,8 +44,11 @@ internal class ChannelSetup(context: Context) {
         val installer = HarnessNpmInstaller(app)
         val plan = try {
             kotlinx.coroutines.withTimeoutOrNull(50_000) {
-                val version = installer.resolveVersion(channel)
+                val picked = channel
+                val version = installer.resolveVersion(picked)
                 if (active?.version == version && installer.webPluginsAreCurrent(runtime.active())) {
+                    runtime.recordChannel(active, picked)
+                    HarnessSettings(app).updateChannel = picked
                     Plan.Ready
                 } else Plan.Install(version)
             }

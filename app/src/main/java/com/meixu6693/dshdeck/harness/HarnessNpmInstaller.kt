@@ -64,8 +64,10 @@ internal class HarnessNpmInstaller(private val context: Context) {
             RuntimePreparer.ensure(context, retryFailed = true)?.join()
             val installed = withContext(Dispatchers.IO) { runNpm(staging, config, version, onPhase) }
             File(staging, "version").writeText(installed + "\n")
+            File(staging, "channel").writeText(channel.tag + "\n")
             onPhase(Phase.Done, NpmInstallProgress())
             val adopted = HarnessRuntime(context).adopt(staging)
+            HarnessSettings(context).updateChannel = channel
             android.util.Log.i(TAG, "adopted runtime $adopted")
             adopted
         } catch (failure: Throwable) {

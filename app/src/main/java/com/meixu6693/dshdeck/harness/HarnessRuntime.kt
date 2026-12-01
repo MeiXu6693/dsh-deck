@@ -23,7 +23,11 @@ internal class HarnessRuntime(private val context: Context) {
     val installed: Boolean get() = active() != null
     val activeVersion: String? get() = version(active())
     val activeIdentity: HarnessRuntimeIdentity? get() = active()?.let { path ->
-        version(path)?.let { HarnessRuntimeIdentity(it, path.name) }
+        version(path)?.let { installedVersion ->
+            val tag = runCatching { File(path, "channel").readText().trim() }.getOrNull()
+            val channel = HarnessChannel.fromTag(tag) ?: HarnessChannel.inferFromVersion(installedVersion)
+            HarnessRuntimeIdentity(installedVersion, path.name, channel)
+        }
     }
     val previousVersion: String? get() = if (BuildConfig.HARNESS_PRODUCT) null
         else version(readSelection(previousFile)?.let { File(dir, it) })
@@ -32,6 +36,12 @@ internal class HarnessRuntime(private val context: Context) {
         ?.readText()?.trim()?.takeIf { it.matches(VERSION) }
 
     fun active(): File? = readSelection(currentFile)?.let { File(dir, it) }?.takeIf(File::isDirectory)
+
+    fun recordChannel(runtime: HarnessRuntimeIdentity, channel: HarnessChannel) {
+        val path = active()?.takeIf { it.name == runtime.payloadSha256 }
+            ?: error("The active DSH runtime changed")
+        writeSelection(File(path, "channel"), channel.tag)
+    }
 
     suspend fun install(uri: Uri) = lock.withLock {
         withContext(Dispatchers.IO) {

@@ -198,6 +198,10 @@
     <string name="phone_shizuku_perm_missing">Not granted</string>
     <string name="phone_shizuku_grant">Grant Shizuku permission</string>
     <string name="phone_shizuku_open_app">Open Shizuku</string>
+    <string name="phone_shizuku_setup_install">View setup instructions</string>
+    <string name="phone_shizuku_setup_install_hint">Install and start Shizuku, then return to Deck to grant access.</string>
+    <string name="phone_shizuku_setup_authorize">Allow Deck to use Shizuku</string>
+    <string name="phone_shizuku_setup_ready_hint">Deck can use Shizuku to start the phone helper.</string>
     <string name="phone_shizuku_action_install_sub">Shizuku isn’t installed yet; open setup instructions</string>
     <string name="phone_shizuku_action_start_sub">Open Shizuku to start its service</string>
     <string name="phone_shizuku_action_grant_sub">Request permission in Shizuku so Deck can use it</string>

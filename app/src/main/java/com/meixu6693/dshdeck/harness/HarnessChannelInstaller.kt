@@ -42,13 +42,13 @@ internal object HarnessChannelInstaller {
     fun snapshot(): Snapshot = stateFlow.value
 
     /**
-     * 记住用户选的通道并开始后台替换。
-     * @returns false 表示已有任务在跑,这次点击被忽略(通道也不会改)。
+     * 开始后台替换，已安装的通道随运行时采用成功后才改变。
+     * @return false 表示已有任务在跑。
      */
+    @Synchronized
     fun start(context: Context, channel: HarnessChannel): Boolean {
         val app = context.applicationContext
         if (job?.isActive == true) return false
-        HarnessSettings(app).updateChannel = channel
         stateFlow.value = Snapshot(phase = Phase.Checking, channel = channel.tag)
         job = scope.launch {
             try {
@@ -69,10 +69,11 @@ internal object HarnessChannelInstaller {
     private suspend fun replace(context: Context, channel: HarnessChannel) {
         val runtime = HarnessRuntime(context)
         val installer = HarnessNpmInstaller(context)
-        // DSH 版本与两个插件的 latest 都一致时，可以继续使用当前安装。
         val version = installer.resolveVersion(channel)
         val active = runtime.activeIdentity
         if (active?.version == version && installer.webPluginsAreCurrent(runtime.active())) {
+            runtime.recordChannel(active, channel)
+            HarnessSettings(context).updateChannel = channel
             stateFlow.value = Snapshot(
                 phase = Phase.Done,
                 channel = channel.tag,
@@ -106,12 +107,6 @@ internal object HarnessChannelInstaller {
                 )
             }
         }
-        stateFlow.value = Snapshot(
-            phase = Phase.Done,
-            channel = channel.tag,
-            version = installed,
-            message = "已切换到 " + installed,
-        )
         // WebShell 宿主还指着旧目录:跑着的话重启一次,新运行时才真正生效。
         val running = runCatching {
             com.meixu6693.dshdeck.webshell.WebShellHostKeeper.current()
@@ -119,5 +114,11 @@ internal object HarnessChannelInstaller {
         if (running) {
             runCatching { com.meixu6693.dshdeck.webshell.WebShellHostKeeper.restart(context) }
         }
+        stateFlow.value = Snapshot(
+            phase = Phase.Done,
+            channel = channel.tag,
+            version = installed,
+            message = "已切换到 " + installed,
+        )
     }
 }

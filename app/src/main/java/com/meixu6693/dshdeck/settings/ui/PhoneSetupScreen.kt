@@ -67,11 +67,15 @@ import com.meixu6693.dshdeck.core.device.shell.PhoneSetupFlow
 import com.meixu6693.dshdeck.core.device.shell.SetupPhase
 import com.meixu6693.dshdeck.core.device.shell.SetupStep
 import com.meixu6693.dshdeck.core.device.shell.SetupView
+import com.meixu6693.dshdeck.core.device.shell.ShellTransport
 import com.meixu6693.dshdeck.core.device.shell.StepMark
+import com.meixu6693.dshdeck.settings.AccessibilityState
 import com.meixu6693.dshdeck.settings.SystemStatus
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.ui.components.PageBackground
 import com.meixu6693.dshdeck.ui.components.GroupCard
+import com.meixu6693.dshdeck.ui.components.GroupLabel
+import com.meixu6693.dshdeck.ui.components.IconTile
 import com.meixu6693.dshdeck.ui.components.TopBar
 import com.meixu6693.dshdeck.ui.components.ListRow
 import com.meixu6693.dshdeck.ui.components.RowValue
@@ -129,34 +133,20 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
         }
         return
     }
-    if (status.shellTransport == com.meixu6693.dshdeck.core.device.shell.ShellTransport.Shizuku) {
+    if (status.shellTransport == ShellTransport.Shizuku) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { phone.shellManager.shizuku.refresh() }
-        BackHandler(onBack = onClose)
-        com.meixu6693.dshdeck.ui.components.PageScaffold(PhoneSetupCopy.BAR_TITLE, onClose) {
-            PhoneTargetPicker(target, selectTarget)
-            AndroidTransportPicker(status.shellTransport, phone.shellControl::selectTransport)
-            val shizuku = status.shizuku
-            if (!shizuku.ready) {
-                DeckButton(
-                    stringResource(if (!shizuku.running) R.string.phone_shizuku_open_app else R.string.phone_shizuku_grant),
-                    {
-                        if (!phone.shellManager.shizuku.openGrantPermissionOrApp(context)) {
-                            openInBrowser(context, "https://shizuku.rikka.app/guide/setup/")
-                        }
-                    },
-                    Modifier.fillMaxWidth(),
-                )
-            }
-            if (status.accessibility != com.meixu6693.dshdeck.settings.AccessibilityState.On) {
-                DeckButton(
-                    stringResource(R.string.settings_a11y), { onFix(Fix.OpenAccessibility) }, Modifier.fillMaxWidth(),
-                )
-            }
-            DeckButton(
-                if (shizuku.ready) PhoneSetupCopy.SUCCESS_DONE else PhoneSetupCopy.LATER,
-                onClose, Modifier.fillMaxWidth(),
-            )
-        }
+        val openGuide = { openInBrowser(context, "https://shizuku.rikka.app/guide/setup/") }
+        ShizukuSetupContent(
+            status,
+            onSelectTransport = phone.shellControl::selectTransport,
+            onOpenShizuku = {
+                if (!phone.shellManager.shizuku.openGrantPermissionOrApp(context)) openGuide()
+            },
+            onOpenGuide = openGuide,
+            onOpenAccessibility = { onFix(Fix.OpenAccessibility) },
+            onClose = onClose,
+            targetControl = { PhoneTargetPicker(target, selectTarget) },
+        )
         return
     }
     val pairing = phone.pairing
@@ -279,6 +269,112 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
     // 卡在哪一步都能把诊断信息发给作者:用的是引导页此刻的输入,用户确认过的步骤也在里面
     if (diagnosticsOpen) {
         DiagnosticsSheet(load = { Diagnostics.render(DiagnosticsCollector.collect(context, status, inputs)) }, onDismiss = { diagnosticsOpen = false })
+    }
+}
+
+@Composable
+private fun ShizukuSetupContent(
+    status: SystemStatus,
+    onSelectTransport: (ShellTransport) -> Unit,
+    onOpenShizuku: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onClose: () -> Unit,
+    targetControl: @Composable () -> Unit,
+) {
+    val shizuku = status.shizuku
+    val statusLabel = when {
+        !shizuku.installed -> R.string.phone_shizuku_not_installed
+        !shizuku.running -> R.string.phone_shizuku_not_running
+        !shizuku.permissionGranted -> R.string.phone_shizuku_perm_needed
+        else -> R.string.phone_shizuku_ready
+    }
+    val nextAction = when {
+        !shizuku.installed -> R.string.phone_shizuku_setup_install
+        !shizuku.running -> R.string.phone_shizuku_open_app
+        !shizuku.permissionGranted -> R.string.phone_shizuku_setup_authorize
+        else -> null
+    }
+    val c = DeckTheme.colors
+    BackHandler(onBack = onClose)
+    PageBackground {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
+            TopBar(PhoneSetupCopy.BAR_TITLE, DeckIcons.Back, onClose, stringResource(R.string.back))
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            ) {
+                targetControl()
+                AndroidTransportPicker(status.shellTransport, onSelectTransport)
+                GroupCard(Modifier.padding(top = 8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            IconTile(DeckIcons.Shield, if (shizuku.ready) TileTone.Ok else TileTone.Accent)
+                            Column {
+                                Text("Shizuku", style = DeckType.BodyStrong, color = c.ink)
+                                Text(
+                                    stringResource(statusLabel), Modifier.padding(top = 2.dp),
+                                    style = DeckType.Caption, color = if (shizuku.ready) c.ok else c.ink2,
+                                )
+                            }
+                        }
+                        val hint = when {
+                            !shizuku.installed -> R.string.phone_shizuku_setup_install_hint
+                            !shizuku.running -> R.string.phone_shizuku_action_start_sub
+                            shizuku.ready -> R.string.phone_shizuku_setup_ready_hint
+                            else -> null
+                        }
+                        if (hint != null) Text(stringResource(hint), style = DeckType.Caption, color = c.ink2)
+                        if (nextAction != null) {
+                            DeckButton(
+                                stringResource(nextAction),
+                                if (shizuku.installed) onOpenShizuku else onOpenGuide,
+                                Modifier.fillMaxWidth().testTag("shizuku-setup-action"),
+                                size = ButtonSize.Medium,
+                            )
+                        }
+                    }
+                    if (shizuku.installed && !shizuku.running) {
+                        ListRow(
+                            DeckIcons.Book, stringResource(R.string.phone_shizuku_guide),
+                            onClick = onOpenGuide,
+                        ) { RowChevron() }
+                    }
+                }
+                GroupLabel(stringResource(R.string.setup_permission_phone_group), Modifier.padding(top = 16.dp))
+                val accessibilityOn = status.accessibility == AccessibilityState.On
+                GroupCard {
+                    ListRow(
+                        DeckIcons.Eye, stringResource(R.string.settings_a11y),
+                        stringResource(
+                            if (status.accessibility == AccessibilityState.EnabledNotRunning)
+                                R.string.setup_permission_accessibility_restart
+                            else R.string.channel_setup_permission_accessibility_help,
+                        ),
+                        first = true,
+                        onClick = if (accessibilityOn) null else onOpenAccessibility,
+                    ) {
+                        RowValue(
+                            stringResource(
+                                if (accessibilityOn) R.string.channel_setup_permission_granted
+                                else R.string.channel_setup_permission_grant,
+                            ),
+                            if (accessibilityOn) ValueTone.Ok else ValueTone.Link,
+                        )
+                        if (!accessibilityOn) RowChevron()
+                    }
+                }
+            }
+            DeckButton(
+                if (shizuku.ready) PhoneSetupCopy.SUCCESS_DONE else PhoneSetupCopy.LATER,
+                onClose,
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                kind = if (shizuku.ready) ButtonKind.Primary else ButtonKind.Text,
+            )
+        }
     }
 }
 

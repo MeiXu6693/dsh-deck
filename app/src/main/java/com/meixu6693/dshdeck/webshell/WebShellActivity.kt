@@ -1079,17 +1079,9 @@ class WebShellActivity : ComponentActivity() {
             runCatching { phone.shellManager.refreshShizukuAsync() }
         }
 
-        /** 插件里点「手机连接」:让看门狗去连助手(配对过才会真连),并回一句人话。 */
+        /** Cached Web clients use the same phone setup as the permission rows. */
         @JavascriptInterface
-        fun connectPhone(): String {
-            Log.i(BRIDGE_TAG, "connectPhone")
-            val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
-                ?: return "{\"ok\":false,\"message\":\"手机连接不可用\"}"
-            val started = runCatching { phone.shellManager.need(); true }.getOrDefault(false)
-            toast(if (started) "正在连接手机助手" else "没能启动手机助手")
-            return if (started) "{\"ok\":true,\"message\":\"正在连接手机助手\"}"
-            else "{\"ok\":false,\"message\":\"没能启动手机助手\"}"
-        }
+        fun connectPhone(): String = requestPermission(DeckPermission.PhoneHelper.key)
 
         @JavascriptInterface
         fun grantShizuku(): String = requestPermission(DeckPermission.PhoneHelper.key)
@@ -1109,18 +1101,13 @@ class WebShellActivity : ComponentActivity() {
             if (onLoopbackPage) ShareIntake.finish(token, done)
         }
 
-        /** 桥只能从页面线程调,Toast 得回主线程。 */
-        private fun toast(text: String) {
-            runOnUiThread { android.widget.Toast.makeText(this@WebShellActivity, text, android.widget.Toast.LENGTH_SHORT).show() }
-        }
-
         @JavascriptInterface
         fun getAppSettings(): String {
             val version = runCatching { BuildConfig.VERSION_NAME }.getOrDefault("—")
-            val runtimeVersion = runCatching {
-                com.meixu6693.dshdeck.harness.HarnessRuntime(this@WebShellActivity).activeVersion
-            }.getOrNull().orEmpty()
-            val updateChannel = com.meixu6693.dshdeck.harness.HarnessSettings(this@WebShellActivity).updateChannel
+            val activeRuntime = runCatching {
+                com.meixu6693.dshdeck.harness.HarnessRuntime(this@WebShellActivity).activeIdentity
+            }.getOrNull()
+            val runtimeChannel = activeRuntime?.channel?.tag.orEmpty()
             val update = com.meixu6693.dshdeck.harness.HarnessChannelInstaller.snapshot()
             val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(this@WebShellActivity)
             val permissionRows = DeckPermissions.read(this@WebShellActivity)
@@ -1171,8 +1158,9 @@ class WebShellActivity : ComponentActivity() {
                 "\"autoArchive\":{\"enabled\":true,\"maxSessions\":20,\"maxDays\":7}," +
                 "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + com.meixu6693.dshdeck.settings.FeatureFlags.get(this@WebShellActivity).previewAutoHide() + "," +
                 "\"phone\":\"" + phoneText + "\",\"shizuku\":\"" + shizukuText + "\",\"version\":\"" + version + "\"," +
-                "\"updateChannel\":\"" + updateChannel.tag + "\"," +
-                "\"runtimeVersion\":" + quote(runtimeVersion) + "," +
+                "\"updateChannel\":" + quote(runtimeChannel.ifEmpty { "latest" }) + "," +
+                "\"runtimeChannel\":" + quote(runtimeChannel) + "," +
+                "\"runtimeVersion\":" + quote(activeRuntime?.version.orEmpty()) + "," +
                 "\"update\":{" +
                 "\"phase\":\"" + update.phase.name.lowercase() + "\"," +
                 "\"channel\":\"" + update.channel + "\"," +
@@ -1193,8 +1181,8 @@ class WebShellActivity : ComponentActivity() {
         /** 插件里切换运行时通道:记住选择并在后台下载替换,页面继续可用。 */
         @JavascriptInterface
         fun setUpdateChannel(tag: String): String {
-            val channel = com.meixu6693.dshdeck.harness.HarnessChannel.entries
-                .firstOrNull { it.tag == tag }
+            if (!onLoopbackPage) return "{\"ok\":false}"
+            val channel = com.meixu6693.dshdeck.harness.HarnessChannel.fromTag(tag)
                 ?: return "{\"ok\":false,\"message\":\"未知通道\"}"
             val started = com.meixu6693.dshdeck.harness.HarnessChannelInstaller
                 .start(this@WebShellActivity.applicationContext, channel)

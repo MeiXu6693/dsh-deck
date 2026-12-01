@@ -198,6 +198,10 @@
     <string name="phone_shizuku_perm_missing">未授权</string>
     <string name="phone_shizuku_grant">给 Shizuku 授权</string>
     <string name="phone_shizuku_open_app">打开 Shizuku</string>
+    <string name="phone_shizuku_setup_install">查看安装说明</string>
+    <string name="phone_shizuku_setup_install_hint">安装并启动 Shizuku 后，回到 Deck 授权。</string>
+    <string name="phone_shizuku_setup_authorize">允许 Deck 使用 Shizuku</string>
+    <string name="phone_shizuku_setup_ready_hint">Deck 可以通过 Shizuku 启动手机助手。</string>
     <string name="phone_shizuku_action_install_sub">尚未安装 Shizuku；打开安装说明</string>
     <string name="phone_shizuku_action_start_sub">打开 Shizuku 以启动它的服务</string>
     <string name="phone_shizuku_action_grant_sub">在 Shizuku 里请求授权，让 Deck 能使用它</string>

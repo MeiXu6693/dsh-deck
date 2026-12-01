@@ -32,17 +32,19 @@ fun DeckLogo(size: Dp, modifier: Modifier = Modifier, corner: Dp = size * 0.28f)
     )
 }
 
-/** The Deck launcher mark on a compact, high-contrast surface for floating controls. */
+/** The DSH mark on a compact, high-contrast surface for floating controls. */
 @Composable
 internal fun DeckFloatingMark(size: Dp, modifier: Modifier = Modifier) {
+    val dark = DeckTheme.colors.isDark
     Box(
-        modifier.size(size).background(Color(0xFF15151A), CircleShape),
+        modifier.size(size).background(if (dark) Color.Black else Color.White, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painterResource(R.drawable.ic_notification), contentDescription = null,
+            painterResource(R.drawable.dsh_brand_mark), contentDescription = null,
             modifier = Modifier.size(size * 0.88f),
-            colorFilter = ColorFilter.tint(Color.White),
+            contentScale = ContentScale.Fit,
+            colorFilter = ColorFilter.tint(if (dark) Color.White else Color.Black),
         )
     }
 }

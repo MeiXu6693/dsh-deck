@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.harness
 
-import android.content.Context
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -15,11 +14,12 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Exposes the Web plugins installed with the runtime to DSH's persistent Web profile. */
-internal class HarnessPluginBootstrap(private val context: Context) {
+/** Registers the npm-installed Deck plugins in the persistent Web profile. */
+internal class HarnessPluginBootstrap(private val home: File) {
+    /** Returns only old packages that still need direct entries in the command-line patch. */
     suspend fun installDefaults(runtime: File): Set<String> = withContext(Dispatchers.IO) {
         lock.withLock {
-            val profile = File(HarnessSkillLibrary.hostHome(context), "profiles/web")
+            val profile = File(home, "profiles/web")
             names.filterTo(mutableSetOf()) { name ->
                 try {
                     install(profile, runtime, name)
@@ -37,15 +37,30 @@ internal class HarnessPluginBootstrap(private val context: Context) {
         val backup = File(modules, ".deck-previous-$name")
         val recoveredPrevious = !target.exists() && backup.exists()
         if (recoveredPrevious) move(backup, target)
+        val manifestFile = File(profile, "package.json")
+        val manifest = if (manifestFile.isFile) {
+            json.parseToJsonElement(manifestFile.readText()) as? JsonObject
+                ?: throw IOException("The DSH profile manifest is not a JSON object")
+        } else templateManifest()
+        val dependencies = manifest.objectValue("dependencies")
         val current = versionOf(target, name)
         val marker = File(profile, ".deck-default-plugins/$name")
-        val managedVersion = marker.takeIf(File::isFile)?.bufferedReader()?.use { it.readLine() }
+        val previousMarker = marker.takeIf(File::isFile)?.readText()
+        val managedVersion = previousMarker?.lineSequence()?.firstOrNull()
+        val bundleWasRegistered = previousMarker?.lineSequence()?.drop(1)?.firstOrNull() == BUNDLE_MARKER
+
+        // A plugin removed from the DSH profile should stay removed.
+        if (bundleWasRegistered && manifestFile.isFile && name !in dependencies) return false
+        // Preserve packages managed by the user, including their selection and dependency source.
+        if (target.exists() && !backup.exists() && !recoveredPrevious &&
+            (managedVersion == null || (current != null && current != managedVersion))
+        ) return current != null && !hasBundle(target)
+
         val source = moduleDir(runtime, name)
-        val version = versionOf(source, name) ?: return current != null
-        // Preserve a manually installed package, including one missing its entry point.
-        if (target.exists() && managedVersion == null && !backup.exists()) return current != null
-        if (current != null && current != managedVersion && !backup.exists() && !recoveredPrevious) return true
-        if (current != version) {
+        // A runtime installed before bundles were published must not downgrade a migrated profile.
+        val sourceVersion = versionOf(source, name)?.takeUnless { hasBundle(target) && !hasBundle(source) }
+        val version = sourceVersion ?: current ?: return false
+        if (sourceVersion != null && (current != sourceVersion || (!hasBundle(target) && hasBundle(source)))) {
             val staging = File(modules, ".deck-staging-$name")
             staging.deleteRecursively()
             check(source.copyRecursively(staging) && versionOf(staging, name) == version) {
@@ -54,35 +69,52 @@ internal class HarnessPluginBootstrap(private val context: Context) {
             if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear previous $name" }
             if (target.exists()) move(target, backup)
             marker.parentFile?.mkdirs()
-            writeAtomically(marker, version)
             try {
+                writeAtomically(marker, markerText(version, bundleWasRegistered))
                 move(staging, target)
             } catch (failure: IOException) {
-                if (backup.exists()) {
-                    move(backup, target)
-                    current?.let { writeAtomically(marker, it) }
-                }
+                if (backup.exists()) move(backup, target)
+                if (previousMarker == null) marker.delete() else writeAtomically(marker, previousMarker)
                 throw failure
             }
         }
-        ensureDependency(profile, name, version)
+
+        val bundle = hasBundle(target)
+        val next = withDependency(manifest, name, version, enableBundle = bundle && !bundleWasRegistered)
+        if (next != manifest) writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), next) + "\n")
+        if (bundle && !bundleWasRegistered) {
+            marker.parentFile?.mkdirs()
+            writeAtomically(marker, markerText(version, true))
+        }
         if (backup.exists()) backup.deleteRecursively()
-        return true
+        return !bundle
     }
 
-    private fun ensureDependency(profile: File, name: String, version: String) {
-        val manifestFile = File(profile, "package.json")
-        val manifest = if (manifestFile.isFile) {
-            json.parseToJsonElement(manifestFile.readText()) as? JsonObject
-                ?: throw IOException("The DSH profile manifest is not a JSON object")
-        } else templateManifest()
-        val dependencies = manifest["dependencies"] as? JsonObject ?: JsonObject(emptyMap())
-        if (dependencies[name] == JsonPrimitive(version)) return
-        val next = JsonObject(
-            manifest + ("dependencies" to JsonObject(dependencies + (name to JsonPrimitive(version)))),
-        )
-        writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), next) + "\n")
+    private fun withDependency(manifest: JsonObject, name: String, version: String, enableBundle: Boolean): JsonObject {
+        val dependencies = manifest.objectValue("dependencies")
+        val next = manifest + ("dependencies" to JsonObject(dependencies + (name to JsonPrimitive(version))))
+        if (!enableBundle) return JsonObject(next)
+
+        val dsh = manifest.objectValue("dsh")
+        val profile = dsh.objectValue("profile")
+        val bundles = profile["bundles"] as? JsonArray ?: defaultBundles
+        val entry = JsonPrimitive(name)
+        if (entry in bundles) return JsonObject(next)
+        val updatedProfile = JsonObject(profile + ("bundles" to JsonArray(bundles + entry)))
+        return JsonObject(next + ("dsh" to JsonObject(dsh + ("profile" to updatedProfile))))
     }
+
+    private fun hasBundle(directory: File): Boolean = runCatching {
+        val manifest = json.parseToJsonElement(File(directory, "package.json").readText()) as JsonObject
+        val bundle = manifest.objectValue("dsh").objectValue("bundle")
+        val patch = (bundle["patch"] as? JsonPrimitive)?.content ?: return false
+        File(directory, patch).isFile
+    }.getOrDefault(false)
+
+    private fun markerText(version: String, registered: Boolean): String =
+        if (registered) "$version\n$BUNDLE_MARKER\n" else version
+
+    private fun JsonObject.objectValue(key: String): JsonObject = this[key] as? JsonObject ?: JsonObject(emptyMap())
 
     private fun writeAtomically(file: File, text: String) {
         val tmp = File(file.parentFile, ".${file.name}.tmp")
@@ -96,6 +128,11 @@ internal class HarnessPluginBootstrap(private val context: Context) {
 
     companion object {
         private const val TAG = "HarnessPluginBootstrap"
+        private const val BUNDLE_MARKER = "profile-bundle"
+        private val defaultBundles = JsonArray(listOf(
+            JsonPrimitive("@deepseek-ai/dsh-base"),
+            JsonPrimitive("@deepseek-ai/dsh-web-app"),
+        ))
         private val lock = Mutex()
         private val json = Json { prettyPrint = true }
         val names = listOf("dsh-deck-bridge", "dsh-deck-touch")
@@ -129,12 +166,7 @@ internal class HarnessPluginBootstrap(private val context: Context) {
                     mapOf(
                         "profile" to JsonObject(
                             mapOf(
-                                "bundles" to JsonArray(
-                                    listOf(
-                                        JsonPrimitive("@deepseek-ai/dsh-base"),
-                                        JsonPrimitive("@deepseek-ai/dsh-web-app"),
-                                    ),
-                                ),
+                                "bundles" to defaultBundles,
                             ),
                         ),
                     ),

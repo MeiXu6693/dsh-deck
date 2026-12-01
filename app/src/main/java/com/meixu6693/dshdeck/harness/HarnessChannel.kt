@@ -7,5 +7,13 @@ package com.meixu6693.dshdeck.harness
  */
 internal enum class HarnessChannel(val tag: String) {
     Latest("latest"),
-    Alpha("alpha"),
+    Alpha("alpha");
+
+    companion object {
+        fun fromTag(tag: String?): HarnessChannel? = entries.firstOrNull { it.tag == tag }
+
+        fun inferFromVersion(version: String): HarnessChannel =
+            if (version.substringAfter('-', "").substringBefore('.').substringBefore('-').equals("alpha", ignoreCase = true)) Alpha
+            else Latest
+    }
 }

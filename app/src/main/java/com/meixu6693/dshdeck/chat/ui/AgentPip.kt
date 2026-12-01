@@ -464,7 +464,7 @@ private fun PipWindow(
 }
 
 @Composable
-private fun PipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, tag: String) {
+internal fun PipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, tag: String) {
     Box(
         Modifier.size(26.dp)
             .floatShadow(DeckTheme.colors, CircleShape).background(DeckTheme.colors.glass, CircleShape).clip(CircleShape)
@@ -513,7 +513,7 @@ private fun operateInputModifier(input: PipInput, scope: CoroutineScope): Modifi
 
 /** Discrete controls also let a screen-reader user resize without a two-finger gesture. */
 @Composable
-private fun PipSizeButton(mark: String, label: String, tag: String, onClick: () -> Unit) {
+internal fun PipSizeButton(mark: String, label: String, tag: String, onClick: () -> Unit) {
     Box(Modifier.size(26.dp).floatShadow(DeckTheme.colors, CircleShape)
         .background(DeckTheme.colors.glass, CircleShape).clip(CircleShape)
         .clickable(role = Role.Button, onClickLabel = label, onClick = onClick).testTag(tag),

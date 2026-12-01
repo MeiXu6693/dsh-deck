@@ -8,7 +8,15 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
 import com.meixu6693.dshdeck.capsule.CapsuleTalk
-import androidx.compose.foundation.Image
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.height
+import com.meixu6693.dshdeck.chat.ui.PipButton
+import com.meixu6693.dshdeck.chat.ui.PipSizeButton
+import com.meixu6693.dshdeck.ui.components.floatShadow
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
+import com.meixu6693.dshdeck.ui.theme.DeckShapes
+import com.meixu6693.dshdeck.ui.theme.DeckType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,8 +29,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,21 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayArea
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayDrag
@@ -62,7 +62,6 @@ import com.meixu6693.dshdeck.capsule.CapsuleController
 import com.meixu6693.dshdeck.capsule.CapsuleDock
 import com.meixu6693.dshdeck.capsule.CapsuleDocking
 import com.meixu6693.dshdeck.capsule.DockArea
-import com.meixu6693.dshdeck.capsule.DockSide
 import com.meixu6693.dshdeck.capsule.OverlayMotion
 import com.meixu6693.dshdeck.core.harness.UserTakeover
 import com.meixu6693.dshdeck.settings.FeatureFlags
@@ -104,7 +103,25 @@ object PhonePreviewPopup {
     // 界面状态:Compose 直接读,改了就重组。
     private var frame by mutableStateOf<Bitmap?>(null)
     private var needsYou by mutableStateOf(false)
-    private var done by mutableStateOf(false)
+    private var displayFinished by mutableStateOf(false)
+    private var activeSessions by mutableStateOf<Set<String>?>(null)
+    private var dismissed = false
+    private val done: Boolean get() {
+        val session = (pipInput as? PreviewPhoneInput)?.sessionId
+        return displayFinished || (session != null && activeSessions?.contains(session) == false)
+    }
+
+    fun runningChanged(active: Set<String>) {
+        val session = (pipInput as? PreviewPhoneInput)?.sessionId
+        if (session in active && activeSessions?.contains(session) == false) dismissed = false
+        activeSessions = active
+    }
+
+    private fun dismissPreview() {
+        if (moving || mainInput != null) return
+        dismissed = true
+        closeWindows()
+    }
     private var expanded by mutableStateOf(false)
     private var takingOver by mutableStateOf(false)
     private var panelOpen by mutableStateOf(false)
@@ -123,6 +140,7 @@ object PhonePreviewPopup {
             endInlineControl()
         }
         if ((pipInput as? PreviewPhoneInput)?.closed == true) {
+            displayFinished = true
             pipInput = null
             endInlineControl()
         }
@@ -185,9 +203,8 @@ object PhonePreviewPopup {
     private var settleToken = 0
     private var lastArea: OverlayArea? = null
     private var warnedUnavailable = false
-    // 最近一帧和正在画它的 View:帧走这条直路,不进 Compose。
-    private var latestFrame: Bitmap? = null
-    private var frameView: FrameView? = null
+    // Share frame content across both windows, including when either window is hidden.
+    private var latestFrame by mutableStateOf<Bitmap?>(null)
 
     /** 画面来了:小窗不在就建,在就只换图。 */
     fun show(context: Context, bitmap: Bitmap, needsYou: Boolean, done: Boolean, pipInput: PipInput?) {
@@ -232,15 +249,17 @@ object PhonePreviewPopup {
 
     private fun render(context: Context, bitmap: Bitmap, needs: Boolean, finished: Boolean, input: PipInput?) {
         if (suppressed) return
+        if (mainInput?.let { !it.closed && input !== it } == true) return
         appContext = context
-        // 画面直接交给自绘 View:每帧只 invalidate,不触发 Compose 重组;只有长宽比变了才更新 state(要重算窗口大小)。
+        // Both window views observe the latest frame; only size changes affect layout.
         latestFrame = bitmap
-        frameView?.bitmap = bitmap
         val aspectChanged = frame == null || frame!!.width != bitmap.width || frame!!.height != bitmap.height
         if (aspectChanged) frame = bitmap
         needsYou = needs
-        done = finished
         releaseFinishedInput()
+        displayFinished = finished || (input as? PreviewPhoneInput)?.closed == true
+        if (dismissed && input === pipInput) return
+        dismissed = false
         pipInput = input
         val created = ensureBubble(context)
         val area = host?.area()
@@ -323,7 +342,7 @@ object PhonePreviewPopup {
     }
 
     private fun closeWindows() {
-        PreviewVoice.cancelRecording()
+        if (!PreviewVoice.fromCapsule) PreviewVoice.cancelRecording()
         endInlineControl()
         panelOpen = false
         expanded = false
@@ -333,7 +352,6 @@ object PhonePreviewPopup {
         bubble = null
         host = null
         lastArea = null
-        frameView = null
     }
 
     /** 松手:按速度投射落点决定贴哪边,再用临界阻尼弹簧滑过去(可从甩出的速度接着走)。 */
@@ -391,6 +409,9 @@ object PhonePreviewPopup {
     private fun bubbleSize(context: Context): PopupSize {
         val bitmap = frame
         val density = context.resources.displayMetrics.density
+        if (mainInput != null && (bubble?.width ?: 0) > 0 && (bubble?.height ?: 0) > 0) {
+            return PopupSize(bubble!!.width, bubble!!.height)
+        }
         return PopupSizing.small(bitmap?.width ?: 1, bitmap?.height ?: 1, density)
     }
 
@@ -488,17 +509,21 @@ object PhonePreviewPopup {
         }
     }
 
-    private fun startVoice(): Boolean {
+    private fun holdBubble(): Boolean {
         if (moving || mainInput != null) return false
+        if (done || pipInput == null) {
+            dismissPreview()
+            return true
+        }
         val session = (pipInput as? PreviewPhoneInput)?.sessionId ?: return false
         return PreviewVoice.start(session)
     }
 
     private val hold = object : OverlayHold {
-        override fun start(rawX: Float, rawY: Float) { startVoice() }
+        override fun start(rawX: Float, rawY: Float) { holdBubble() }
         override fun move(rawX: Float, rawY: Float) = Unit
-        override fun end(rawX: Float, rawY: Float) { PreviewVoice.finish() }
-        override fun cancel() { PreviewVoice.cancelRecording() }
+        override fun end(rawX: Float, rawY: Float) { if (!PreviewVoice.fromCapsule) PreviewVoice.finish() }
+        override fun cancel() { if (!PreviewVoice.fromCapsule) PreviewVoice.cancelRecording() }
     }
 
     // 界面
@@ -538,12 +563,8 @@ object PhonePreviewPopup {
     private fun FrameCanvas(modifier: Modifier) {
         androidx.compose.ui.viewinterop.AndroidView(
             modifier = modifier,
-            factory = { context ->
-                FrameView(context).also { view ->
-                    frameView = view
-                    view.bitmap = latestFrame
-                }
-            },
+            factory = ::FrameView,
+            update = { view -> view.bitmap = latestFrame },
         )
     }
 
@@ -556,37 +577,45 @@ object PhonePreviewPopup {
         // 尺寸算出来是像素,Compose 要 dp:用 LocalDensity 转,别把像素再乘一次密度。
         val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
         val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
-        val shape = RoundedCornerShape(18.dp)
-        val voiceInput = stringResource(R.string.preview_voice_input)
-        val ring = when {
-            needsYou -> Color(0xFFFF9F0A)
-            done -> Color(0x00000000)
-            else -> Color(0xFF34C759)
+        val colors = DeckTheme.colors
+        val voiceInput = stringResource(if (done) R.string.preview_hide else R.string.preview_voice_input)
+        if (mainInput != null) {
+            Row(
+                Modifier.height(40.dp).floatShadow(colors, DeckShapes.Pill)
+                    .background(colors.glass, DeckShapes.Pill).border(0.5.dp, colors.glassEdge, DeckShapes.Pill)
+                    .clip(DeckShapes.Pill).clickable(enabled = !moving, onClick = ::switchDisplay)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(DeckIcons.Check, null, Modifier.size(16.dp), tint = colors.accent)
+                Text(if (moving) "交还中…" else "完成", color = colors.ink, style = DeckType.Label)
+            }
+            return
         }
         Box(
-            Modifier
-                .size(widthDp, heightDp)
-                .alpha(if (done) 0.85f else 1f)
-                .clip(shape)
-                .background(Color(0xCC101010))
-                .then(if (ring.alpha > 0f) Modifier.border(2.dp, ring, shape) else Modifier)
-                .clickable { if (mainInput != null) switchDisplay() else if (!moving) expand() }
+            Modifier.size(widthDp, heightDp).alpha(if (done) 0.85f else 1f)
+                .background(colors.glass, DeckShapes.Card)
+                .border(if (done) 0.5.dp else 2.dp, when {
+                    done -> colors.glassEdge
+                    needsYou -> colors.warnSolid
+                    else -> colors.ok
+                }, DeckShapes.Card)
+                .clip(DeckShapes.Card).clickable { if (!moving) expand() }
                 .semantics {
                     onLongClick(label = voiceInput) {
-                        if (PreviewVoice.recording) { PreviewVoice.finish(); true } else startVoice()
+                        if (PreviewVoice.recording && !PreviewVoice.fromCapsule) { PreviewVoice.finish(); true }
+                        else holdBubble()
                     }
-                },
+                }.padding(3.dp),
         ) {
-            FrameCanvas(Modifier.fillMaxSize().padding(3.dp))
-            if (mainInput != null) {
-                Box(Modifier.fillMaxSize().background(Color(0xEF1A1A1A)), contentAlignment = Alignment.Center) {
-                    BasicText(if (moving) "交还中…" else "完成", style = TextStyle(color = Color.White, fontSize = 18.sp))
-                }
-            } else if (PreviewVoice.label != null) {
-                Box(Modifier.fillMaxSize().background(Color(0xE61A1A1A)), contentAlignment = Alignment.Center) {
-                    BasicText(PreviewVoice.label.orEmpty(), style = TextStyle(color = Color.White, fontSize = 14.sp))
-                }
-            } else DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(7.dp))
+            FrameCanvas(Modifier.fillMaxSize().clip(DeckShapes.Chip))
+            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
+            PreviewVoice.label?.takeUnless { PreviewVoice.fromCapsule }?.let { label ->
+                Text(label, Modifier.align(Alignment.BottomCenter).padding(4.dp)
+                    .background(colors.glass, DeckShapes.Pill).padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = DeckType.Hint, color = colors.ink)
+            }
         }
     }
 
@@ -611,7 +640,8 @@ object PhonePreviewPopup {
         val y = CapsuleDocking.fitY((a.top + a.bottom - size.height) / 2, a, size.height)
         val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
         val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { collapse() } }) {
+        Box(Modifier.fillMaxSize().background(DeckTheme.colors.floatShadow.copy(alpha = 0.12f))
+            .pointerInput(Unit) { detectTapGestures { collapse() } }) {
             Box(Modifier.offset { IntOffset(x, y) }.size(widthDp, heightDp)) {
                 OverlayMotion(
                     open = panelOpen,
@@ -620,7 +650,6 @@ object PhonePreviewPopup {
                 ) {
                     PreviewCard(
                         size = size,
-                        takeoverLabel = context.getString(R.string.preview_takeover),
                         scale = scale,
                         onScale = { next ->
                             scale = PopupSizing.scale(next)
@@ -633,26 +662,26 @@ object PhonePreviewPopup {
     }
 
     @Composable
-    private fun PreviewCard(size: PopupSize, takeoverLabel: String, scale: Float, onScale: (Float) -> Unit) {
+    private fun PreviewCard(size: PopupSize, scale: Float, onScale: (Float) -> Unit) {
         val width = size.width.coerceAtLeast(1).toFloat()
         val height = size.height.coerceAtLeast(1).toFloat()
-        val shape = RoundedCornerShape(18.dp)
+        val shape = DeckShapes.Sheet
+        val colors = DeckTheme.colors
         var dragStart by remember { mutableStateOf(Offset.Zero) }
         var dragAt by remember { mutableStateOf(Offset.Zero) }
         var dragFrom by remember { mutableStateOf(0L) }
         // 进入接管的第一下(点或滑)只交权,不落到 App 上。
         var swallowDrag by remember { mutableStateOf(false) }
-        val ring = if (takingOver) Color(0xFFFF9F0A) else Color(0xFF34C759)
+        val ring = if (takingOver || needsYou) colors.warnSolid else if (done) colors.glassEdge else colors.ok
         Box(
             Modifier
                 .fillMaxSize()
-                .clip(shape)
-                .background(Color(0xCC101010))
-                .border(if (takingOver) 3.dp else 2.dp, ring, shape)
-                .pointerInput(Unit) {
+                .floatShadow(colors, shape).background(colors.glass, shape)
+                .border(if (done && !takingOver) 0.5.dp else 2.dp, ring, shape).clip(shape)
+                .pointerInput(width, height) {
                     detectTapGestures { at -> tapPreview(at.x / width, at.y / height) }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(width, height) {
                     detectDragGestures(
                         onDragStart = { at ->
                             dragStart = at
@@ -673,61 +702,31 @@ object PhonePreviewPopup {
                     )
                 },
         ) {
-            FrameCanvas(Modifier.fillMaxSize().padding(3.dp))
-            Row(
-                Modifier.align(Alignment.TopStart).padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DeckFloatingMark(22.dp)
-                if (takingOver) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xE61A1A1A))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        BasicText(takeoverLabel, style = TextStyle(color = Color(0xFFFF9F0A), fontSize = 12.sp))
-                    }
+            FrameCanvas(Modifier.fillMaxSize().padding(4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(com.meixu6693.dshdeck.ui.theme.DeckRadius.Bubble)))
+            Row(Modifier.align(Alignment.TopStart).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PipButton(DeckIcons.EyeOff, stringResource(R.string.preview_hide), ::dismissPreview, "preview-hide")
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                PipButton(DeckIcons.Close, stringResource(R.string.collapse), ::collapse, "preview-collapse")
+            }
+            if (pipInput is PreviewPhoneInput) {
+                Row(Modifier.align(Alignment.BottomStart).padding(8.dp)
+                    .floatShadow(colors, DeckShapes.Pill).background(colors.glass, DeckShapes.Pill)
+                    .clip(DeckShapes.Pill).clickable(enabled = !moving, onClick = ::switchDisplay)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(DeckIcons.Hand, null, Modifier.size(14.dp), tint = colors.accent)
+                    Text(if (moving) "切换中…" else stringResource(R.string.screen_control_start),
+                        style = DeckType.Hint, color = colors.ink)
                 }
             }
-            SizeChip(
-                label = "×",
-                description = stringResource(R.string.preview_hide),
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                onClick = ::hide,
-            )
-            // 缩放:和薄荷小窗一样给 − / + / 复位,倍率会记住。
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (pipInput is PreviewPhoneInput && !done) {
-                    SizeChip(if (moving) "切换中…" else "我来操作") { switchDisplay() }
-                }
-                SizeChip("−") { onScale(scale / 1.2f) }
-                SizeChip("+") { onScale(scale * 1.2f) }
-                SizeChip("↺") { onScale(1f) }
+            androidx.compose.foundation.layout.Column(Modifier.align(Alignment.CenterEnd).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    PipSizeButton("+", stringResource(R.string.pip_size_larger), "preview-larger") { onScale(scale * 1.2f) }
+                    PipSizeButton("−", stringResource(R.string.pip_size_smaller), "preview-smaller") { onScale(scale / 1.2f) }
+                    PipSizeButton("↺", stringResource(R.string.pip_size_reset), "preview-reset") { onScale(1f) }
             }
-        }
-    }
-
-    /** 展开时右下角的缩放按钮。 */
-    @Composable
-    private fun SizeChip(
-        label: String,
-        description: String? = null,
-        modifier: Modifier = Modifier,
-        onClick: () -> Unit,
-    ) {
-        Box(
-            modifier
-                .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xE61A1A1A))
-                .clickable { onClick() }
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-        ) {
-            BasicText(label, style = TextStyle(color = Color(0xFFEDEDED), fontSize = 14.sp))
         }
     }
 }

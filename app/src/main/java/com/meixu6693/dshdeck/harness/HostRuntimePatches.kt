@@ -109,6 +109,46 @@ internal object HostRuntimePatches {
         }.onFailure { android.util.Log.w(TAG, "Web overlay voice: " + it.javaClass.simpleName) }
     }
 
+    /** Report the same run state used by the DSH session list, even when the
+     * virtual display keeps producing frames after a turn has completed. */
+    fun webPreviewSessions(runtime: File) {
+        val source = File(runtime, "node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js")
+        if (!source.isFile) return
+        runCatching {
+            val before = source.readText()
+            if ("DeckPreviewSessions" in before) return
+            val list = "const sessions=ctx.sessions;"
+            val monitor = """
+                ctx.effect(()=>{
+                    const bridge=window.DeckPreviewSessions;
+                    if(!bridge) return;
+                    let previous;
+                    const report=()=>{
+                        const state=sessions.list.getSnapshot();
+                        if(state.phase!=='ready') return;
+                        const active=state.ids.filter(id=>state.byId[id]?.running);
+                        const update=JSON.stringify({active});
+                        if(previous!==update){previous=update;bridge.postMessage(update);}
+                    };
+                    const stop=sessions.list.subscribe(report);
+                    report();
+                    return stop;
+                });
+            """.trimIndent()
+            val picker = "const fileInputRef=(0,react.useRef)(null);"
+            val composer = """
+                (0,react.useEffect)(()=>{
+                    if(occurrence!=='main'||!sessionId) return;
+                    const bridge=window.DeckPreviewSessions;
+                    bridge?.postMessage(JSON.stringify({opened:sessionId}));
+                    return ()=>bridge?.postMessage(JSON.stringify({closed:sessionId}));
+                },[sessionId,occurrence]);
+            """.trimIndent()
+            writeIfChanged(source, before.replacePatchSite(list, list + monitor)
+                .replacePatchSite(picker, composer + picker))
+        }.onFailure { android.util.Log.w(TAG, "Web preview sessions: " + it.javaClass.simpleName) }
+    }
+
     /** Address the mounted main composer and return the result of its normal file intake. */
     fun webComposerShare(runtime: File) {
         val source = File(runtime, "node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js")

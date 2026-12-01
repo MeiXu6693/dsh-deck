@@ -727,6 +727,20 @@ class WebShellActivity : ComponentActivity() {
     /** document-start 注入 deck-shell.js;WebView 不支持时退回 onPageStarted 注入。 */
     private fun installShellScript(ep: ShellEndpoint) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.removeWebMessageListener(webView, "DeckPreviewSessions")
+            WebViewCompat.addWebMessageListener(webView, "DeckPreviewSessions", setOf(ep.origin)) {
+                _, message, origin, mainFrame, _ ->
+                if (mainFrame && onLoopbackPage && ep.matches(origin) && !isDestroyed) {
+                    val update = runCatching { org.json.JSONObject(message.data.orEmpty()) }.getOrNull()
+                    update?.optJSONArray("active")?.let { ids ->
+                        PhonePreviewPopup.runningChanged(buildSet {
+                            for (i in 0 until ids.length()) add(ids.getString(i))
+                        })
+                    }
+                    if (update?.has("opened") == true) PreviewVoice.composer = update.getString("opened")
+                    if (update?.optString("closed") == PreviewVoice.composer) PreviewVoice.composer = null
+                }
+            }
             WebViewCompat.removeWebMessageListener(webView, "DeckPreviewVoiceStatus")
             WebViewCompat.removeWebMessageListener(webView, "DeckSettingsDocumentBridge")
             WebViewCompat.addWebMessageListener(webView, "DeckPreviewVoiceStatus", setOf(ep.origin)) {

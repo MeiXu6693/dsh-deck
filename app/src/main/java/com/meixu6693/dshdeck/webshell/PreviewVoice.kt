@@ -34,7 +34,10 @@ internal object PreviewVoice {
             .put("type", "deck-preview-voice").put("action", action).put("id", token)
             .put("session", session).put("chunk", chunk))
     }
+    var composer: String? = null
     private var current: Capture? = null
+    var fromCapsule by mutableStateOf(false)
+        private set
     var recording by mutableStateOf(false)
         private set
     var label by mutableStateOf<String?>(null)
@@ -42,9 +45,13 @@ internal object PreviewVoice {
 
     fun attach(host: WebShellActivity) { shell = WeakReference(host) }
 
-    fun start(session: String): Boolean {
+    fun start(session: String? = composer, capsule: Boolean = false): Boolean {
         val host = shell.get()?.takeUnless { it.isDestroyed } ?: return false
         if (current != null) return false
+        if (session == null) {
+            Toast.makeText(host, "请先在 Deck 打开一个会话", Toast.LENGTH_SHORT).show()
+            return false
+        }
         if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(host, "请先在会话麦克风入口允许录音", Toast.LENGTH_SHORT).show()
             return false
@@ -57,6 +64,7 @@ internal object PreviewVoice {
             return false
         }
         current = capture
+        fromCapsule = capsule
         recording = true
         label = "松手转写"
         main.postDelayed(noComposer, 3_000)
@@ -110,6 +118,7 @@ internal object PreviewVoice {
     private fun clear(message: String?) {
         val capture = current ?: return
         current = null
+        fromCapsule = false
         recording = false
         label = null
         main.removeCallbacks(noComposer)

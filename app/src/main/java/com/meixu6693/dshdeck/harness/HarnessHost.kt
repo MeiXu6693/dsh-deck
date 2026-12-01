@@ -138,6 +138,7 @@ internal class HarnessHost(
                 HostRuntimePatches.webSettingsDocument(runtime)
                 HostRuntimePatches.webComposerVoice(runtime)
                 HostRuntimePatches.webComposerShare(runtime)
+                HostRuntimePatches.webPreviewSessions(runtime)
                 resetLegacyWebWorkspace(home)
                 val legacyPlugins = HarnessPluginBootstrap(home).installDefaults(runtime)
                 if (legacyPlugins.isNotEmpty()) {

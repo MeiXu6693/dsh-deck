@@ -17,6 +17,7 @@ internal fun CapsuleController.render(s: Snapshot) {
     val service = s.service
     if (windowOn != null && windowOn !== service) {
         talk.abort()
+        webTalkHold.cancel()
         window = null
         cardWindow = null
         panelWindow = null
@@ -126,6 +127,7 @@ internal fun CapsuleController.hide() {
     dragging = false
     edgeHidden = false
     talk.abort()
+    webTalkHold.cancel()
     talkIdle = null
     noteJob?.cancel()
     note = null

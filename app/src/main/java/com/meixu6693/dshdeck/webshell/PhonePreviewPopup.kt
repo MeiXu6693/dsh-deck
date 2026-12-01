@@ -7,7 +7,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
-import android.view.ViewConfiguration
+import com.meixu6693.dshdeck.capsule.CapsuleTalk
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -261,7 +261,7 @@ object PhonePreviewPopup {
             DeckTheme(reduceMotion = animationsOff(content)) { Bubble() }
         } ?: return false
         bubble?.draggable(drag)
-        bubble?.holdable(hold, ViewConfiguration.getLongPressTimeout().toLong())
+        bubble?.holdable(hold, CapsuleTalk.HOLD_MS)
         bubble?.onResize { placeBubble(context) }
         return true
     }
@@ -312,6 +312,7 @@ object PhonePreviewPopup {
     }
 
     private fun closeWindows() {
+        PreviewVoice.cancelRecording()
         endInlineControl()
         panelOpen = false
         expanded = false
@@ -476,17 +477,17 @@ object PhonePreviewPopup {
         }
     }
 
-    private fun openComposerVoice(): Boolean {
-        val service = ScreenAccessibility.instance.value ?: return false
-        WebShellActivity.openComposerVoice(service)
-        return true
+    private fun startVoice(): Boolean {
+        if (moving || mainInput != null) return false
+        val session = (pipInput as? PreviewPhoneInput)?.sessionId ?: return false
+        return PreviewVoice.start(session)
     }
 
     private val hold = object : OverlayHold {
-        override fun start(rawX: Float, rawY: Float) { openComposerVoice() }
+        override fun start(rawX: Float, rawY: Float) { startVoice() }
         override fun move(rawX: Float, rawY: Float) = Unit
-        override fun end(rawX: Float, rawY: Float) = Unit
-        override fun cancel() = Unit
+        override fun end(rawX: Float, rawY: Float) { PreviewVoice.finish() }
+        override fun cancel() { PreviewVoice.cancelRecording() }
     }
 
     // 界面
@@ -559,12 +560,20 @@ object PhonePreviewPopup {
                 .background(Color(0xCC101010))
                 .then(if (ring.alpha > 0f) Modifier.border(2.dp, ring, shape) else Modifier)
                 .clickable { if (mainInput != null) switchDisplay() else if (!moving) expand() }
-                .semantics { onLongClick(label = voiceInput, action = ::openComposerVoice) },
+                .semantics {
+                    onLongClick(label = voiceInput) {
+                        if (PreviewVoice.recording) { PreviewVoice.finish(); true } else startVoice()
+                    }
+                },
         ) {
             FrameCanvas(Modifier.fillMaxSize().padding(3.dp))
             if (mainInput != null) {
                 Box(Modifier.fillMaxSize().background(Color(0xEF1A1A1A)), contentAlignment = Alignment.Center) {
                     BasicText(if (moving) "交还中…" else "完成", style = TextStyle(color = Color.White, fontSize = 18.sp))
+                }
+            } else if (PreviewVoice.label != null) {
+                Box(Modifier.fillMaxSize().background(Color(0xE61A1A1A)), contentAlignment = Alignment.Center) {
+                    BasicText(PreviewVoice.label.orEmpty(), style = TextStyle(color = Color.White, fontSize = 14.sp))
                 }
             } else DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(7.dp))
         }

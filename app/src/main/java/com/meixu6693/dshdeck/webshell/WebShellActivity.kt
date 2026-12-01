@@ -187,7 +187,6 @@ class WebShellActivity : ComponentActivity() {
     private val uploadStaging by lazy { WebUploadStaging(File(cacheDir, "webupload")) }
 
     private val noticeState = mutableStateOf<ShellNotice?>(null)
-    private var composerVoiceJob: Job? = null
 
     private var settingsExportReply: Pair<Int, androidx.webkit.JavaScriptReplyProxy>? = null
     private val settingsExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri ->
@@ -322,7 +321,6 @@ class WebShellActivity : ComponentActivity() {
         ShareIntake.addListener(listener)
         enableEdgeToEdge()
         buildShellRoot()
-        requestComposerVoice(intent)
         // 正式入口不带 endpoint:宿主由进程级的 [WebShellHostKeeper] 持有,这里只观察状态。
         // 显式带 EXTRA_ENDPOINT 的(调试、联调页面)直接开,和以前一样。
         val provided = intent.getStringExtra(EXTRA_ENDPOINT)
@@ -342,33 +340,11 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        requestComposerVoice(intent)
-    }
-
-    private fun requestComposerVoice(intent: Intent) {
-        if (!intent.getBooleanExtra(EXTRA_COMPOSER_VOICE, false)) return
-        intent.removeExtra(EXTRA_COMPOSER_VOICE)
-        composerVoiceJob?.cancel()
-        composerVoiceJob = lifecycleScope.launch {
-            val handled = withTimeoutOrNull(6_000) {
-                while (isActive) {
-                    if (hasWindowFocus() && ::webView.isInitialized && onLoopbackPage && pressComposerVoice()) {
-                        return@withTimeoutOrNull true
-                    }
-                    delay(150)
-                }
-                false
-            }
-            if (handled != true && hasWindowFocus()) toast(getString(R.string.web_composer_voice_unavailable))
-        }
-    }
-
-    private suspend fun pressComposerVoice(): Boolean = suspendCancellableCoroutine { continuation ->
-        webView.evaluateJavascript(COMPOSER_VOICE_JS) { result ->
-            if (continuation.isActive) continuation.resume(result == "true")
-        }
+    internal fun sendPreviewVoice(message: org.json.JSONObject): Boolean {
+        val origin = endpoint?.origin ?: return false
+        if (!::webView.isInitialized || rendererGone || !onLoopbackPage || isDestroyed) return false
+        webView.postWebMessage(android.webkit.WebMessage(message.toString()), Uri.parse(origin))
+        return true
     }
 
     /** 校验 endpoint 并加载页面;不合法时整页报错,不静默打开空白页。 */
@@ -743,7 +719,25 @@ class WebShellActivity : ComponentActivity() {
             }
         }
         webView.addJavascriptInterface(DeckShellBridge(), BRIDGE_NAME)
+        webView.webViewClient = ShellWebViewClient()
+        webView.webChromeClient = ShellChromeClient()
+        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            startDownload(url, userAgent, contentDisposition, mimeType)
+        })
+        installShellScript(ep)
+    }
+
+    /** document-start 注入 deck-shell.js;WebView 不支持时退回 onPageStarted 注入。 */
+    private fun installShellScript(ep: ShellEndpoint) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.removeWebMessageListener(webView, "DeckPreviewVoiceStatus")
+            WebViewCompat.removeWebMessageListener(webView, "DeckSettingsDocumentBridge")
+            WebViewCompat.addWebMessageListener(webView, "DeckPreviewVoiceStatus", setOf(ep.origin)) {
+                _, message, origin, mainFrame, _ ->
+                if (mainFrame && onLoopbackPage && ep.matches(origin)) {
+                    PreviewVoice.reply(this, message.data.orEmpty())
+                }
+            }
             WebViewCompat.addWebMessageListener(webView, "DeckSettingsDocumentBridge", setOf(ep.origin)) {
                 _, message, sourceOrigin, isMainFrame, reply ->
                 if (!isMainFrame || !onLoopbackPage || !ep.matches(sourceOrigin)) return@addWebMessageListener
@@ -771,16 +765,6 @@ class WebShellActivity : ComponentActivity() {
                 }
             }
         }
-        webView.webViewClient = ShellWebViewClient()
-        webView.webChromeClient = ShellChromeClient()
-        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            startDownload(url, userAgent, contentDisposition, mimeType)
-        })
-        installShellScript(ep)
-    }
-
-    /** document-start 注入 deck-shell.js;WebView 不支持时退回 onPageStarted 注入。 */
-    private fun installShellScript(ep: ShellEndpoint) {
         val script = runCatching {
             assets.open(SHELL_SCRIPT).bufferedReader().use { reader -> reader.readText() }
         }.getOrNull()
@@ -1552,6 +1536,7 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        PreviewVoice.attach(this)
         // 回到前台立刻补一次探活：后台期间暂停，恢复后不该还挂着旧提示。
         probeNow.trySend(Unit)
         if (WebShellHostKeeper.state.value is HostState.Ready && NotificationPermission.isBackported(this)) {
@@ -1671,29 +1656,6 @@ class WebShellActivity : ComponentActivity() {
         private const val EXTRA_CUSTOM_TABS_TOOLBAR_COLOR = "android.support.customtabs.extra.TOOLBAR_COLOR"
         private const val EXTRA_CUSTOM_TABS_SHARE_STATE = "androidx.browser.customtabs.extra.SHARE_STATE"
         private const val CUSTOM_TABS_SHARE_STATE_ON = 1
-
-        private const val EXTRA_COMPOSER_VOICE = "com.meixu6693.dshdeck.webshell.COMPOSER_VOICE"
-        private val COMPOSER_VOICE_JS = """
-            (function () {
-              if (document.hidden) return false;
-              if (document.querySelector('[data-voice-activity]')) return true;
-              for (const button of document.querySelectorAll('[data-deck-composer-voice] button:not(:disabled)')) {
-                const bounds = button.getBoundingClientRect();
-                const target = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-                if (bounds.width > 0 && bounds.height > 0 && target && button.contains(target)) {
-                  button.click();
-                  return true;
-                }
-              }
-              return false;
-            })()
-        """.trimIndent()
-
-        internal fun openComposerVoice(context: Context) {
-            context.startActivity(intent(context)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(EXTRA_COMPOSER_VOICE, true))
-        }
 
         /** 正式入口:不带 endpoint,由 WebShell 自己起 DSH Web host 再加载。 */
         @JvmStatic

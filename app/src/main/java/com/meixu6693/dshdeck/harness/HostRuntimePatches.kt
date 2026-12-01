@@ -46,19 +46,67 @@ internal object HostRuntimePatches {
         }.onFailure { android.util.Log.w(TAG, "Web settings editor: " + it.javaClass.simpleName) }
     }
 
-    /** Mark the original DSH microphone button so the floating preview can press it. */
+    /** Use the mounted voice contribution's recognizer and draft insertion even when
+     * the original Activity is behind another app. No WebView microphone is opened. */
     fun webComposerVoice(runtime: File) {
         val source = File(runtime, "node_modules/@deepseek-ai/dsh-experimental-client-ui-voice-input/lib/client.js")
         if (!source.isFile) return
         runCatching {
             val before = source.readText()
-            val attribute = "\"data-deck-composer-voice\":true,"
-            if (attribute in before) return
-            val marker = Regex("""className:[\w.$]+\.triggerAnchor,children:""").findAll(before).single()
-            val original = marker.value
-            val replacement = original.replace(",children:", ",$attribute" + "children:")
-            writeIfChanged(source, before.replaceRange(marker.range, replacement))
-        }.onFailure { android.util.Log.w(TAG, "Web composer microphone: " + it.javaClass.simpleName) }
+            if ("deck-preview-voice" in before) return
+            val anchor = "const expanded=phase!==`idle`;"
+            val overlay = """
+                const overlayCapture=(0,react.useRef)(null);
+                (0,react.useEffect)(()=>{
+                    const reply=(id,status)=>window.DeckPreviewVoiceStatus?.postMessage(JSON.stringify({id,status}));
+                    const receive=async(event)=>{
+                        if(event.source && event.source!==window) return;
+                        let m;
+                        try { m=JSON.parse(event.data); } catch { return; }
+                        if(m?.type!=='deck-preview-voice'||m.session!==sessionId) return;
+                        if(m.action==='begin'){
+                            if(!catalog||!usable||locked||current.current||overlayCapture.current){reply(m.id,'unavailable');return;}
+                            overlayCapture.current={id:m.id,span:inputActions.captureInsertion(),selection:catalog.selection,
+                                maxBytes:Math.min(catalog.maxAudioBytes,44+32000*catalog.maxDurationSeconds),
+                                chunks:[],length:0,abort:new AbortController()};
+                            reply(m.id,'ready');
+                            return;
+                        }
+                        const take=overlayCapture.current;
+                        if(!take||take.id!==m.id) return;
+                        if(m.action==='cancel'){take.abort.abort();overlayCapture.current=null;return;}
+                        if(m.action==='audio' && !take.finished){
+                            take.length+=m.chunk.length;
+                            if(take.length>4*Math.ceil(take.maxBytes/3)){
+                                overlayCapture.current=null;reply(m.id,'unavailable');return;
+                            }
+                            take.chunks.push(m.chunk);return;
+                        }
+                        if(m.action!=='finish'||take.finished) return;
+                        take.finished=true;
+                        try{
+                            const result=await transcribe({audioBase64:take.chunks.join(''),...take.selection},take.abort.signal);
+                            if(overlayCapture.current!==take) return;
+                            if(!result.ok){reply(m.id,'failed');return;}
+                            const text=result.value.text;
+                            if(!text){reply(m.id,'empty');return;}
+                            if(!inputActions.insertText(text,take.span)){
+                                setPending(text);feedback(t('conflict'));reply(m.id,'conflict');return;
+                            }
+                            reply(m.id,'done');
+                        }catch{if(!take.abort.signal.aborted)reply(m.id,'failed');}
+                        finally{if(overlayCapture.current===take)overlayCapture.current=null;}
+                    };
+                    window.addEventListener('message',receive);
+                    return ()=>window.removeEventListener('message',receive);
+                },[sessionId,inputActions,catalog,usable,locked,transcribe]);
+                (0,react.useEffect)(()=>()=>{const take=overlayCapture.current;if(take){
+                    take.abort.abort();overlayCapture.current=null;
+                    window.DeckPreviewVoiceStatus?.postMessage(JSON.stringify({id:take.id,status:'closed'}));
+                }},[sessionId]);
+            """.trimIndent()
+            writeIfChanged(source, before.replacePatchSite(anchor, overlay + anchor))
+        }.onFailure { android.util.Log.w(TAG, "Web overlay voice: " + it.javaClass.simpleName) }
     }
 
     /** Address the mounted main composer and return the result of its normal file intake. */

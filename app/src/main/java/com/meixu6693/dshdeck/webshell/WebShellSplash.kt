@@ -3,6 +3,8 @@ package com.meixu6693.dshdeck.webshell
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -162,18 +164,19 @@ private fun SplashFailure(
     modifier: Modifier = Modifier,
 ) {
     val colors = DeckTheme.colors
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text(state.title, style = DeckType.Title, color = colors.ink)
         Spacer(Modifier.height(DeckSpace.S12))
-        Text(state.detail, style = DeckType.Body, color = colors.ink2)
-        Spacer(Modifier.height(DeckSpace.S8))
-        Text(state.hint, style = DeckType.Hint, color = colors.ink3)
-        Spacer(Modifier.height(DeckSpace.S24))
         Row {
             TextButton(onClick = onRetry) { Text("重试") }
             TextButton(onClick = onRepair) { Text("修复配置") }
             TextButton(onClick = onClose) { Text("关闭") }
         }
+        Text(state.detail, style = DeckType.Body, color = colors.ink2)
+        Spacer(Modifier.height(DeckSpace.S8))
+        Text(state.hint, style = DeckType.Hint, color = colors.ink3)
+        Spacer(Modifier.height(DeckSpace.S24))
+
     }
 }
 

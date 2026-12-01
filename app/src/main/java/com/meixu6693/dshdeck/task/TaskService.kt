@@ -133,7 +133,20 @@ class TaskService : Service() {
 
     internal fun rememberWebPhoneRun(wire: String, run: TaskRun) { webPhoneRuns[wire] = run }
 
-    internal fun forgetWebPhoneRun(wire: String, run: TaskRun) { webPhoneRuns.remove(wire, run) }
+    internal fun forgetWebPhoneRun(wire: String, run: TaskRun) {
+        synchronized(notifyLock) {
+            webPhoneRuns.remove(wire, run)
+            clearWebHandoffNotice(run)
+        }
+    }
+
+    // Guarded by notifyLock. A new wait on the same run should alert again.
+    private val notifiedWebWaits = mutableMapOf<String, Int>()
+
+    private fun clearWebHandoffNotice(run: TaskRun) {
+        if (notifiedWebWaits.remove(run.key) != null)
+            getSystemService(NotificationManager::class.java).cancel(run.key, ID_ATTENTION)
+    }
 
     private fun cancelWebPhoneRun(wire: String) { webPhoneRuns[wire]?.cancel() }
 
@@ -285,6 +298,16 @@ class TaskService : Service() {
                 ?.let { r -> if (center.cancelIfQueued(r)) cancelQueued(r) else r.cancel() }
             ACTION_CANCEL -> if (run != null && center.cancelIfQueued(run)) cancelQueued(run) else run?.cancel()
             ACTION_RESUME -> run?.resume()
+            ACTION_OPEN_PHONE_HANDOFF -> {
+                val key = intent.getStringExtra(EXTRA_RUN)
+                val target = key?.let { id -> screenControlRuns().firstOrNull { it.key == id } }
+                val waitKey = waitKeyOf(intent)
+                scope.launch(Dispatchers.Main.immediate) {
+                    if (target == null || waitKey == null ||
+                        !com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openHandoff(this@TaskService, target, waitKey)
+                    ) android.widget.Toast.makeText(this@TaskService, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
             ACTION_TAKE_OVER -> run?.takeOver(waitKeyOf(intent))
             ACTION_HAND_BACK -> run?.handBack(waitKeyOf(intent))
             ACTION_FINISHED_MYSELF -> run?.finishedMyself(waitKeyOf(intent))
@@ -310,9 +333,22 @@ class TaskService : Service() {
      * 否则拿着旧状态的一方可能在新状态撤掉通知之后又把它发出来。
      */
     internal fun refreshNotifications(run: TaskRun) {
-        // web-phone run 不在 task center 里，也不占用前台任务的进度通知槽位。
-        if (run.webPhoneWire != null) return
         synchronized(notifyLock) {
+            val wire = run.webPhoneWire
+            if (wire != null) {
+                val waiting = run.shownState() as? TaskState.WaitingTakeover
+                val takeover = run.takeover
+                if (webPhoneRuns[wire] !== run || waiting == null || takeover == null ||
+                    takeover.stage.value != Takeover.Stage.Waiting) {
+                    clearWebHandoffNotice(run)
+                } else if (notifiedWebWaits[run.key] != takeover.waitKey) {
+                    clearWebHandoffNotice(run)
+                    getSystemService(NotificationManager::class.java).notify(run.key, ID_ATTENTION,
+                        phoneHandoffNotification(run, waiting, takeover.waitKey))
+                    notifiedWebWaits[run.key] = takeover.waitKey
+                }
+                return
+            }
             val shown = run.shownState() ?: return
             if (!shown.isActive() || center.isQueued(run)) return
             val nm = getSystemService(NotificationManager::class.java)
@@ -421,6 +457,7 @@ class TaskService : Service() {
         const val ACTION_CANCEL_MCP = "com.meixu6693.dshdeck.task.CANCEL_MCP"
         const val ACTION_CANCEL = "com.meixu6693.dshdeck.task.CANCEL"
         const val ACTION_RESUME = "com.meixu6693.dshdeck.task.RESUME"
+        internal const val ACTION_OPEN_PHONE_HANDOFF = "com.meixu6693.dshdeck.task.OPEN_PHONE_HANDOFF"
         const val ACTION_TAKE_OVER = "com.meixu6693.dshdeck.task.TAKE_OVER"
         const val ACTION_HAND_BACK = "com.meixu6693.dshdeck.task.HAND_BACK"
         const val ACTION_FINISHED_MYSELF = "com.meixu6693.dshdeck.task.FINISHED_MYSELF"

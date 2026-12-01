@@ -65,6 +65,8 @@ internal class WebShellHost private constructor(
         }
     }
 
+    val webPhoneHostId: String? get() = process.webHostId
+
     fun isAlive(): Boolean = process.isAlive() && !exit.isCompleted
 
     /** 挂起直到 host 退出；界面用来从「已连接」切到「断线可重试」。 */

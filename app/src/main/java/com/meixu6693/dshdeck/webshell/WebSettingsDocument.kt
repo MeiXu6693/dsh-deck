@@ -7,6 +7,10 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import org.json.JSONObject
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.error.MarkedYAMLException
+import org.yaml.snakeyaml.error.YAMLException
+import org.yaml.snakeyaml.nodes.SequenceNode
 
 /** File operations for the main-frame Bridge editor. Callers never supply a path. */
 internal object WebSettingsDocument {
@@ -34,7 +38,12 @@ internal object WebSettingsDocument {
                         response.put("ok", false).put("error", "changed")
                     } else {
                         val draft = request.getString("text")
-                        if (draft != current.orEmpty()) write(file, draft)
+                        val problem = problem(draft)
+                        if (problem != null) return response.put("ok", false).put("error", problem).toString()
+                        if (draft != current.orEmpty()) {
+                            if (current != null && problem(current) == null) write(backup(file), current)
+                            write(file, draft)
+                        }
                         response.put("ok", true)
                     }
                 }
@@ -44,16 +53,36 @@ internal object WebSettingsDocument {
     }
 
     @Synchronized
-    fun export(context: Context): ByteArray = read(profileDocument(context)).orEmpty().toByteArray()
+    fun export(context: Context): ByteArray = readBytes(profileDocument(context)) ?: byteArrayOf()
+
+    private fun backup(file: File) = File(file.parentFile, ".deck-previous-cordis.patch.yml")
+
+    @Synchronized
+    fun previous(context: Context): String? = read(backup(profileDocument(context)))
+
+    fun problem(text: String): String? {
+        if (text.toByteArray().size > MAX_SETTINGS_BYTES) return "配置超过 1 MiB"
+        return try {
+            val root = Yaml().compose(text.reader())
+            if (root == null || root is SequenceNode) null else "配置最外层应为 YAML 列表"
+        } catch (error: MarkedYAMLException) {
+            val mark = error.problemMark
+            if (mark == null) "YAML 格式错误" else "YAML 格式错误（第 ${mark.line + 1} 行，第 ${mark.column + 1} 列）"
+        } catch (_: YAMLException) {
+            "YAML 格式错误"
+        }
+    }
 
     private fun profileDocument(context: Context): File =
         File(HarnessSkillLibrary.hostHome(context).canonicalFile, "profiles/web/$FILE_NAME")
 
-    private fun read(file: File): String? {
+    private fun read(file: File): String? = readBytes(file)?.decodeToString()
+
+    private fun readBytes(file: File): ByteArray? {
         check(file.canonicalFile == file)
         if (!file.exists()) return null
         check(file.isFile && file.length() <= MAX_SETTINGS_BYTES)
-        return file.readText()
+        return file.readBytes()
     }
 
     private fun revisionOf(text: String?): String =

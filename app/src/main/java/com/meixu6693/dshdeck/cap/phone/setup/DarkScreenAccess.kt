@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.cap.phone.setup
 
+import com.meixu6693.dshdeck.settings.DarkScreenMode
 import android.app.NotificationManager
 import android.content.Context
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
@@ -31,11 +32,14 @@ data class DarkScreenAccess(
     val overlayPossible: Boolean = false,
     val notifications: Boolean = false,
 ) {
-    /** 能接管音量键:无障碍在、按键过滤开着,并且有真熄屏或黑浮层至少一种做法。 */
+    /** 能接管音量键:无障碍在、按键过滤开着,并且有真熄屏或最低亮度透明浮层至少一种做法。 */
     val available: Boolean get() = keyFilter && (canPowerOff || overlayPossible)
 
-    /** 有授权但真熄屏不可用,只能黑色浮层遮挡。 */
-    val overlayMode: Boolean get() = available && !canPowerOff
+    /** 当前设备是否支持用户选择的方案。 */
+    fun supports(mode: DarkScreenMode): Boolean = keyFilter && when (mode) {
+        DarkScreenMode.ScreenOff -> canPowerOff
+        DarkScreenMode.Overlay -> overlayPossible
+    }
 }
 
 /**
@@ -76,7 +80,7 @@ class DarkScreenProbe(
                 )
             }
                 .map { snap ->
-                    // 旧版助手没有熄屏接口:不调它,直接按「只能黑浮层」处理
+                    // 旧版助手没有熄屏接口:不调它,直接按「只能最低亮度透明浮层」处理
                     val power = if (snap.hasShell && hub.currentApi() >= 2) withContext(Dispatchers.IO) {
                         runCatching { hub.shell.value?.displayPowerApi() }.getOrNull()
                     } else null

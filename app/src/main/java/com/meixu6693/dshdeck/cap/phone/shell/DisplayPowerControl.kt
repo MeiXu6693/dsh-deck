@@ -6,7 +6,7 @@ import android.os.Process
 import android.util.Log
 import java.lang.reflect.Method
 
-/** 内置助手 API 版本:2 起提供物理屏电源接口。旧版助手没有 helperApi(),能力探测会退回黑浮层。 */
+/** 内置助手 API 版本:2 起提供物理屏电源接口。旧版助手没有 helperApi(),物理熄屏能力不可用。 */
 internal const val HELPER_API = 2
 
 /**
@@ -41,7 +41,16 @@ internal class DisplayPowerControl {
         runCatching { surfaceControl?.getField(name)?.getInt(null) }.getOrNull() ?: fallback
 
     /** 只解析 token 和方法,不改变屏幕状态。0=不支持 1=可用。 */
-    fun api(): Int = if (isPrivilegedHelper && setPowerMethod != null && displayToken() != null) 1 else 0
+    fun api(): Int {
+        val missing = when {
+            !isPrivilegedHelper -> "shell identity"
+            setPowerMethod == null -> "setDisplayPowerMode"
+            displayToken() == null -> "physical display token"
+            else -> return 1
+        }
+        Log.w(TAG, "Display power unavailable: $missing")
+        return 0
+    }
 
     fun setPower(on: Boolean): Boolean {
         if (!isPrivilegedHelper) return false
@@ -73,7 +82,7 @@ internal class DisplayPowerControl {
      * 这个类在 services.jar 里,按 Extinguish 的办法用 ClassLoaderFactory 加载并显式加载 android_servers。
      */
     private fun physicalToken(): IBinder? = runCatching {
-        val cls = displayControlClass() ?: return@runCatching null
+        val cls = displayControlClass ?: return@runCatching null
         val ids = cls.getMethod("getPhysicalDisplayIds").invoke(null) as? LongArray ?: return@runCatching null
         val id = ids.firstOrNull() ?: return@runCatching null
         cls.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType).invoke(null, id) as? IBinder
@@ -81,8 +90,10 @@ internal class DisplayPowerControl {
 
     // Physical display power without locking the device requires framework APIs.
     // Both entry points restrict this lookup to the shell or root helper process.
+    private val displayControlClass: Class<*>? by lazy { loadDisplayControlClass() }
+
     @SuppressLint("BlockedPrivateApi")
-    private fun displayControlClass(): Class<*>? = runCatching {
+    private fun loadDisplayControlClass(): Class<*>? = runCatching {
         val factory = Class.forName("com.android.internal.os.ClassLoaderFactory")
         val create = factory.getDeclaredMethod(
             "createClassLoader",
@@ -94,13 +105,11 @@ internal class DisplayPowerControl {
             ClassLoader.getSystemClassLoader(), 0, true, null,
         ) as ClassLoader
         val cls = loader.loadClass("com.android.server.display.DisplayControl")
-        runCatching {
-            val load = Runtime::class.java.getDeclaredMethod("loadLibrary0", Class::class.java, String::class.java)
-            load.isAccessible = true
-            load.invoke(Runtime.getRuntime(), cls, "android_servers")
-        }
+        val load = Runtime::class.java.getDeclaredMethod("loadLibrary0", Class::class.java, String::class.java)
+        load.isAccessible = true
+        load.invoke(Runtime.getRuntime(), cls, "android_servers")
         cls
-    }.getOrNull()
+    }.onFailure { Log.w(TAG, "Could not load DisplayControl from services.jar", it) }.getOrNull()
 
     private companion object {
         const val TAG = "DeckDisplayPower"

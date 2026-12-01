@@ -174,7 +174,7 @@ class HelperHub internal constructor(
         if (ids == null || ids.size < 2 || ids[0] != callingUid || ids[1] != callingPid) {
             return reject(callingUid, HelperHandoff.Reject.BinderElsewhere)
         }
-        // 第 3 位是助手 API 版本;旧版助手没有它,记为 0,熄屏能力探测会退回黑浮层
+        // 第 3 位是助手 API 版本;旧版助手没有它,记为 0,物理熄屏能力不可用
         helperApi = ids.getOrNull(2) ?: 0
         val next = gate.accept(nonce) ?: return reject(callingUid, HelperHandoff.Reject.BadNonce)
         try {

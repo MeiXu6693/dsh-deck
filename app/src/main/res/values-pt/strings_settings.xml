@@ -329,6 +329,6 @@
     <string name="settings_dark_screen">Desligar a tela com as teclas de volume</string>
     <string name="settings_dark_screen_sub">Enquanto uma tarefa roda, pressione Aumentar ou Diminuir volume para desligar a tela; pressione de novo para ligar. O tempo de desligamento é restaurado ao terminar a tarefa e você recebe uma notificação.</string>
     <string name="settings_dark_screen_active">Tela desligada via %1$s</string>
-    <string name="settings_dark_screen_overlay">Modo sobreposição: conceda Shizuku ou root para desligar a tela de verdade</string>
+    <string name="settings_dark_screen_overlay">Sobreposição transparente com brilho mínimo</string>
     <string name="settings_dark_screen_unavailable">Indisponível: ative a acessibilidade do Deck e permita a filtragem de teclas</string>
 </resources>

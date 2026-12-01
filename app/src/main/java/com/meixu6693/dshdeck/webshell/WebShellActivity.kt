@@ -16,8 +16,9 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.view.Gravity
 import android.view.KeyEvent
+import com.meixu6693.dshdeck.settings.DarkScreenMode
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.webkit.CookieManager
@@ -113,6 +114,7 @@ import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
@@ -313,7 +315,6 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        liveInstances += 1
         val listener = { runOnUiThread { dispatchPendingShare() } }
         shareListener = listener
         ShareIntake.addListener(listener)
@@ -336,6 +337,13 @@ class WebShellActivity : ComponentActivity() {
                 WebShellHostKeeper.ensureStarted(this)
             }
         }
+    }
+
+    internal fun sendPreviewVoice(message: org.json.JSONObject): Boolean {
+        val origin = endpoint?.origin ?: return false
+        if (!::webView.isInitialized || rendererGone || !onLoopbackPage || isDestroyed) return false
+        webView.postWebMessage(android.webkit.WebMessage(message.toString()), Uri.parse(origin))
+        return true
     }
 
     /** 校验 endpoint 并加载页面;不合法时整页报错,不静默打开空白页。 */
@@ -448,6 +456,50 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
+    private fun repairSettings() {
+        val activity = this
+        lifecycleScope.launch {
+            val snapshot = withContext(Dispatchers.IO) {
+                org.json.JSONObject(WebSettingsDocument.handle(activity,
+                    org.json.JSONObject().put("id", 0).put("action", "read")))
+            }
+            if (!snapshot.optBoolean("ok")) { toast("无法读取配置文件"); return@launch }
+            val editor = android.widget.EditText(activity).apply {
+                setSingleLine(false)
+                minLines = 5
+                maxLines = 14
+                typeface = android.graphics.Typeface.MONOSPACE
+                setText(snapshot.getString("text"))
+            }
+            val previous = withContext(Dispatchers.IO) { WebSettingsDocument.previous(activity) }
+            val dialog = android.app.AlertDialog.Builder(activity)
+                .setTitle("修复 cordis.patch.yml").setView(editor)
+                .setPositiveButton("保存并重启", null).setNegativeButton("取消", null)
+                .apply { if (previous != null) setNeutralButton("载入上次保存前的配置", null) }
+                .show()
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { editor.setText(previous) }
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+                button.isEnabled = false
+                val request = org.json.JSONObject().put("id", 0).put("action", "save")
+                    .put("revision", snapshot.getString("revision")).put("text", editor.text.toString())
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        org.json.JSONObject(WebSettingsDocument.handle(activity, request))
+                    }
+                    if (result.optBoolean("ok")) { dialog.dismiss(); retryHost() }
+                    else {
+                        editor.error = when (val reason = result.optString("error")) {
+                            "changed" -> "文件已变更，请重新打开"
+                            "" -> "保存失败"
+                            else -> reason
+                        }
+                        button.isEnabled = true
+                    }
+                }
+            }
+        }
+    }
+
     private fun retryHost() {
         probeNotice = null
         noticeState.value = null
@@ -546,6 +598,7 @@ class WebShellActivity : ComponentActivity() {
                         progress = starting?.progress ?: 0f,
                         onRetry = { retryHost() },
                         onClose = { finish() },
+                        onRepair = ::repairSettings,
                     )
                 }
             }
@@ -665,7 +718,54 @@ class WebShellActivity : ComponentActivity() {
             }
         }
         webView.addJavascriptInterface(DeckShellBridge(), BRIDGE_NAME)
+        webView.webViewClient = ShellWebViewClient()
+        webView.webChromeClient = ShellChromeClient()
+        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            startDownload(url, userAgent, contentDisposition, mimeType)
+        })
+        installShellScript(ep)
+    }
+
+    /** document-start 注入 deck-shell.js;WebView 不支持时退回 onPageStarted 注入。 */
+    private fun installShellScript(ep: ShellEndpoint) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.removeWebMessageListener(webView, "DeckPreviewSessions")
+            WebViewCompat.addWebMessageListener(webView, "DeckPreviewSessions", setOf(ep.origin)) {
+                _, message, origin, mainFrame, _ ->
+                if (mainFrame && onLoopbackPage && ep.matches(origin) && !isDestroyed) {
+                    val update = runCatching { org.json.JSONObject(message.data.orEmpty()) }.getOrNull()
+                    update?.optJSONArray("active")?.let { ids ->
+                        PhonePreviewPopup.runningChanged(buildSet {
+                            for (i in 0 until ids.length()) add(ids.getString(i))
+                        })
+                    }
+                    if (update?.has("opened") == true) PreviewVoice.composer = update.getString("opened")
+                    if (update?.optString("closed") == PreviewVoice.composer) PreviewVoice.composer = null
+                }
+            }
+            WebViewCompat.removeWebMessageListener(webView, "DeckPreviewVoiceStatus")
+            WebViewCompat.removeWebMessageListener(webView, "DeckSettingsDocumentBridge")
+            WebViewCompat.addWebMessageListener(webView, "DeckPreviewVoiceStatus", setOf(ep.origin)) {
+                _, message, origin, mainFrame, _ ->
+                if (mainFrame && onLoopbackPage && ep.matches(origin)) {
+                    PreviewVoice.reply(this, message.data.orEmpty())
+                }
+            }
+            WebViewCompat.addWebMessageListener(webView, "DeckPhoneHandoffBridge", setOf(ep.origin)) {
+                _, message, sourceOrigin, isMainFrame, _ ->
+                if (!isMainFrame || !onLoopbackPage || !ep.matches(sourceOrigin)) return@addWebMessageListener
+                val raw = message.data?.takeIf { it.length <= 512 } ?: return@addWebMessageListener
+                val request = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+                val hostId = WebShellHostKeeper.current()?.webPhoneHostId ?: return@addWebMessageListener
+                val sessionId = request.optString("sessionId")
+                val callId = request.optString("callId")
+                val handoff = com.meixu6693.dshdeck.task.WebPhoneTurns.handoff(hostId, sessionId, callId)
+                lifecycleScope.launch {
+                    if (handoff == null || !PhonePreviewPopup.openHandoff(this@WebShellActivity, handoff.run, handoff.waitKey)) {
+                        android.widget.Toast.makeText(this@WebShellActivity, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             WebViewCompat.addWebMessageListener(webView, "DeckSettingsDocumentBridge", setOf(ep.origin)) {
                 _, message, sourceOrigin, isMainFrame, reply ->
                 if (!isMainFrame || !onLoopbackPage || !ep.matches(sourceOrigin)) return@addWebMessageListener
@@ -686,21 +786,13 @@ class WebShellActivity : ComponentActivity() {
                         val response = withContext(Dispatchers.IO) {
                             WebSettingsDocument.handle(this@WebShellActivity, request)
                         }
+                        val reason = org.json.JSONObject(response).optString("error")
+                        if (reason.isNotEmpty() && reason != "changed") toast(reason)
                         reply.postMessage(response)
                     }
                 }
             }
         }
-        webView.webViewClient = ShellWebViewClient()
-        webView.webChromeClient = ShellChromeClient()
-        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            startDownload(url, userAgent, contentDisposition, mimeType)
-        })
-        installShellScript(ep)
-    }
-
-    /** document-start 注入 deck-shell.js;WebView 不支持时退回 onPageStarted 注入。 */
-    private fun installShellScript(ep: ShellEndpoint) {
         val script = runCatching {
             assets.open(SHELL_SCRIPT).bufferedReader().use { reader -> reader.readText() }
         }.getOrNull()
@@ -1082,8 +1174,36 @@ class WebShellActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun setFloatingPreference(key: String, enabled: Boolean): Boolean {
+            if (!onLoopbackPage) return false
+            val flags = FeatureFlags.get(this@WebShellActivity)
+            return when (key) {
+                "floatingVisible" -> flags.setFloatingVisible(enabled)
+                "previewVisible" -> flags.setPreviewVisible(enabled)
+                "previewOutside" -> flags.setPreviewOutside(enabled)
+                else -> false
+            }
+        }
+
+        @JavascriptInterface
         fun setPreviewAutoHide(enabled: Boolean) {
+            if (!onLoopbackPage) return
             com.meixu6693.dshdeck.settings.FeatureFlags.get(this@WebShellActivity).setPreviewAutoHide(enabled)
+        }
+
+        @JavascriptInterface
+        fun setDarkScreenMode(value: String): Boolean {
+            if (!onLoopbackPage) return false
+            val mode = DarkScreenMode.entries.firstOrNull { it.name == value } ?: return false
+            val flags = FeatureFlags.get(this@WebShellActivity)
+            if (!flags.setDarkScreenMode(mode)) return false
+            if (flags.volumeKeyDarkScreen() && mode == DarkScreenMode.ScreenOff) requestDisplayHelper()
+            return true
+        }
+
+        private fun requestDisplayHelper() = bridgeOnShell {
+            com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
+                ?.shellManager?.engine?.need()
         }
 
         @JavascriptInterface
@@ -1091,10 +1211,7 @@ class WebShellActivity : ComponentActivity() {
             if (!onLoopbackPage) return false
             val flags = FeatureFlags.get(this@WebShellActivity)
             flags.setVolumeKeyDarkScreen(enabled)
-            if (enabled) bridgeOnShell {
-                com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
-                    ?.shellManager?.engine?.need()
-            }
+            if (enabled && flags.darkScreenMode() == DarkScreenMode.ScreenOff) requestDisplayHelper()
             return flags.volumeKeyDarkScreen() == enabled
         }
 
@@ -1106,7 +1223,7 @@ class WebShellActivity : ComponentActivity() {
             canvas.drawColor(0xFF202020.toInt())
             val paint = android.graphics.Paint().apply { color = 0xFFFFFFFF.toInt(); textSize = 28f }
             canvas.drawText(if (needsYou) "NEEDS YOU" else "RUNNING", 24f, 80f, paint)
-            PhonePreviewOverlay.show(this@WebShellActivity, bmp, needsYou, false, null)
+            PhonePreviewOverlay.show(this@WebShellActivity, bmp, needsYou, false)
         }
 
         /** Cached Web clients open the same permission guide as Deck settings. */
@@ -1221,8 +1338,12 @@ class WebShellActivity : ComponentActivity() {
                 "\"permissions\":" + permissions + "," +
                 "\"permissionGroups\":" + permissionGroups + "," +
                 "\"autoArchive\":{\"enabled\":true,\"maxSessions\":20,\"maxDays\":7}," +
+                "\"floatingVisible\":" + flags.floatingVisible() + "," +
+                "\"previewVisible\":" + flags.previewVisible() + "," +
+                "\"previewOutside\":" + flags.previewOutside() + "," +
                 "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + flags.previewAutoHide() + "," +
                 "\"volumeKeyDarkScreen\":" + flags.volumeKeyDarkScreen() + "," +
+                "\"darkScreenMode\":\"" + flags.darkScreenMode().name + "\"," +
                 "\"phone\":\"" + phoneText + "\",\"shizuku\":\"" + shizukuText + "\",\"version\":\"" + version + "\"," +
                 "\"updateChannel\":" + quote(runtimeChannel.ifEmpty { "latest" }) + "," +
                 "\"runtimeChannel\":" + quote(runtimeChannel) + "," +
@@ -1465,6 +1586,16 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
+
+    override fun onDestroy() {
+        PreviewVoice.detach(this)
+        shareListener?.let(ShareIntake::removeListener)
+        shareListener = null
+        super.onDestroy()
+    }
+
     override fun onPause() {
         if (::webView.isInitialized) webView.onPause()
         super.onPause()
@@ -1472,6 +1603,7 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        PreviewVoice.attach(this)
         // 回到前台立刻补一次探活：后台期间暂停，恢复后不该还挂着旧提示。
         probeNow.trySend(Unit)
         if (WebShellHostKeeper.state.value is HostState.Ready && NotificationPermission.isBackported(this)) {
@@ -1485,25 +1617,6 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
-
-    override fun onDestroy() {
-        shareListener?.let(ShareIntake::removeListener)
-        shareListener = null
-        liveInstances = (liveInstances - 1).coerceAtLeast(0)
-        pendingMediaPermission?.deny()
-        pendingMediaPermission = null
-        hostStateJob?.cancel()
-        healthJob?.cancel()
-        // The DSH host is process-scoped: an Activity recreation must not kill it.
-        if (::webView.isInitialized) {
-            webView.stopLoading()
-            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
-            webView.destroy()
-        }
-        super.onDestroy()
-    }
 
     /** 兜底条:顶部一条可见的提示 + 重试,不会静默回到旧界面。 */
     @Composable
@@ -1534,6 +1647,9 @@ class WebShellActivity : ComponentActivity() {
                     Column(Modifier.weight(1f)) {
                         Text(notice.message, style = DeckType.Caption, color = colors.ink, maxLines = 2)
                         Text(notice.hint, style = DeckType.Hint, color = colors.ink3, maxLines = 2)
+                    }
+                    if (WebShellHostKeeper.state.value is HostState.Failed) {
+                        TextButton(onClick = ::repairSettings) { Text("修复配置") }
                     }
                     TextButton(onClick = onRetry) { Text(notice.retryLabel, style = DeckType.Label) }
                 }
@@ -1568,10 +1684,6 @@ class WebShellActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ENDPOINT = "com.meixu6693.dshdeck.webshell.EXTRA_ENDPOINT"
-
-        /** 本进程里活着的 WebShellActivity 数量；launcher 再入时用来避免重建整页。 */
-        @Volatile var liveInstances: Int = 0
-            private set
 
         private const val TAG = "DeckWebShell"
         private const val BRIDGE_NAME = "DeckShellBridge"

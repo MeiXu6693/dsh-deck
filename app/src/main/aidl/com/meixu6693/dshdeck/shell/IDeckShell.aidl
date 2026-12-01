@@ -45,7 +45,7 @@ interface IDeckShell {
     // 已还原、用户已换掉或已不需要还原返回 true;此刻读不到或写入失败返回 false,调用方保留加密留底
     boolean restoreClipText(String original, String ours) = 20;
     // 服务所在进程的 [uid, pid, 助手 API 版本];Deck 收下内置助手的 Binder 前据此确认它就在来交接的那个进程里。
-    // 旧版助手只有前两位;第 3 位缺失或 <2 时熄屏能力探测会退回黑浮层。
+    // 旧版助手只有前两位;第 3 位缺失或 <2 时物理熄屏能力不可用。
     int[] identity() = 21;
     // 撤掉 Deck 这次绑定留下的改动(还原剪贴板、解除静音、释放所有虚拟屏),进程不退出;内置助手解绑时用
     void releaseAll() = 22;

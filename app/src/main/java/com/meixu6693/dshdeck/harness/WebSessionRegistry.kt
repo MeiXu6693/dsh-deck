@@ -5,6 +5,7 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.agent.ExternalAgent
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
+import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.harnessPhoneToolSpecs
 import com.meixu6693.dshdeck.core.harness.LocalPhoneMcp
@@ -326,6 +327,7 @@ internal class WebPhoneBridge private constructor(
         host?.close()
         host = null
         endpoint.close()
+        WebPhoneTurns.releaseHost(hostId)
     }
 
     companion object {
@@ -346,9 +348,16 @@ internal class WebPhoneBridge private constructor(
             val registry = WebSessionRegistry.get()
             val hostId = WebSessionRegistry.newHostId()
             val endpoint = LocalPhoneMcp(
+                gateTakeover = true,
                 unboundTools = if (BuildConfig.HARNESS_PRODUCT) harnessPhoneToolSpecs() else emptyList(),
                 awaitBinding = { raw -> withTimeoutOrNull(BIND_WAIT_MS) { registry.obtain(raw) } },
                 resolve = registry::resolve,
+                trackHandoff = WebPhoneTurns::trackHandoff,
+                claimPhone = WebPhoneTurns::claimPhone,
+                updatePhoneTurn = { wire, token, acquire ->
+                    wire.startsWith("$hostId.") && WebPhoneTurns.updatePhoneTurn(wire, token, acquire)
+                },
+                onError = { failure -> Log.w("DeckPhoneMcp", "request failed: ${failure.javaClass.simpleName}") },
             )
             return WebPhoneBridge(hostId, registry, endpoint)
         }

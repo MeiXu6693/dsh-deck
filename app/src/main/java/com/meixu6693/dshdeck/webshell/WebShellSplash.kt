@@ -3,6 +3,8 @@ package com.meixu6693.dshdeck.webshell
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -103,6 +105,7 @@ internal fun WebShellSplash(
     progress: Float,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    onRepair: () -> Unit,
 ) {
     val colors = DeckTheme.colors
     val reduceMotion = DeckTheme.reduceMotion
@@ -115,7 +118,7 @@ internal fun WebShellSplash(
             .padding(horizontal = DeckSpace.S24, vertical = DeckSpace.S24),
     ) {
         when (state) {
-            is SplashState.Failed -> SplashFailure(state, onRetry, onClose, Modifier.align(Alignment.CenterStart))
+            is SplashState.Failed -> SplashFailure(state, onRetry, onClose, onRepair, Modifier.align(Alignment.CenterStart))
             else -> Column(Modifier.fillMaxWidth().align(Alignment.Center)) {
                 PixelWhale(
                     modifier = Modifier
@@ -157,20 +160,23 @@ private fun SplashFailure(
     state: SplashState.Failed,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    onRepair: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = DeckTheme.colors
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text(state.title, style = DeckType.Title, color = colors.ink)
         Spacer(Modifier.height(DeckSpace.S12))
+        Row {
+            TextButton(onClick = onRetry) { Text("重试") }
+            TextButton(onClick = onRepair) { Text("修复配置") }
+            TextButton(onClick = onClose) { Text("关闭") }
+        }
         Text(state.detail, style = DeckType.Body, color = colors.ink2)
         Spacer(Modifier.height(DeckSpace.S8))
         Text(state.hint, style = DeckType.Hint, color = colors.ink3)
         Spacer(Modifier.height(DeckSpace.S24))
-        Row {
-            TextButton(onClick = onRetry) { Text("重试") }
-            TextButton(onClick = onClose) { Text("关闭") }
-        }
+
     }
 }
 

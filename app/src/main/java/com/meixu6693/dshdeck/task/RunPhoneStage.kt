@@ -205,7 +205,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
         }.also { d ->
             activePhoneDisplay = d
             runState._displayId.value = d.displayId
-            runState._pipInput.value = PipInputImpl(shell, d)
+            runState._pipInput.value = PipInputImpl(shell, d, manualControl, webPhoneWire?.substringAfter('.'))
             side.launch {
                 combine(d.frames, runState._appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
                     val allowed = frame.takeIf { a.previewAllowed() }
@@ -245,7 +245,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
             phoneRuntime.waitingForApp(ConfirmationNotifier.appLabel(service, pkg)) { service.awaitPackage(claimKey(pkg, user), key, timeoutMs, free) }
         },
         clipSaved = { original, ours -> recovery.saveClip(original, ours) },
-        handedOver = { handoverRef?.handedOver == true },
+        handedOver = { handoverRef?.handedOver == true || (runState._pipInput.value as? com.meixu6693.dshdeck.cap.phone.display.PreviewPhoneInput)?.onMain == true },
         // 打字一段一段出来;限制浏览快慢的 App(设置里像人/覆盖)打得更慢
         typing = { pkg -> pace.of(pkg).typing() },
         // 启动前就静上,开头几秒也没声;启动被拒就还原

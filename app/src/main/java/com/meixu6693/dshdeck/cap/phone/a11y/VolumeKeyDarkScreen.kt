@@ -12,7 +12,7 @@ object VolumeKeyDarkScreen {
          * 返回 true 表示这次按键已被接管(不再调音量);只在开关键、有任务在跑、屏幕可用时返回 true。
          * 在无障碍服务的主线程上调用,实现方只做判断和投递,不做阻塞操作。
          */
-        fun onVolumeKey(keyCode: Int, action: Int): Boolean
+        fun onVolumeKey(event: KeyEvent): Boolean
     }
 
     fun handle(event: KeyEvent): Boolean {
@@ -20,7 +20,7 @@ object VolumeKeyDarkScreen {
         if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false
         val action = event.action
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return false
-        return port?.onVolumeKey(code, action) ?: false
+        return port?.onVolumeKey(event) ?: false
     }
 
     @Volatile

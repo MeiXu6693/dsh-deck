@@ -869,10 +869,9 @@ class ShellService(
     override fun setDisplayPower(on: Boolean): Boolean = displayPower.setPower(on)
 
     override fun setDisplayTimeoutRestore(timeoutMs: Int) {
-        runCatching {
-            val file = File(stateDir, "deck_screen_timeout_$allowedUid")
-            if (timeoutMs <= 0) file.delete() else file.writeText(timeoutMs.toString())
-        }
+        val file = File(stateDir, "deck_screen_timeout_$allowedUid")
+        if (timeoutMs > 0) file.writeText(timeoutMs.toString())
+        else check(!file.exists() || file.delete()) { "Cannot clear display recovery record" }
     }
 
     /**
@@ -880,14 +879,18 @@ class ShellService(
      * 只认自己记下的那一份;正常退出时 App 已清掉记录,这里什么都不做。
      */
     private fun restoreDisplayOnRelease() {
-        runCatching { displayPower.setPower(true) }
         runCatching {
             val file = File(stateDir, "deck_screen_timeout_$allowedUid")
-            if (!file.isFile) return@runCatching
-            val value = file.readText().trim().toIntOrNull()
-            file.delete()
-            if (value != null && value > 0) exec("settings put system screen_off_timeout $value")
-        }
+            if (!file.isFile) return
+            val awake = displayPower.setPower(true)
+            val original = file.readText().trim().toInt()
+            val (code, output) = sh("settings", "get", "system", "screen_off_timeout")
+            val current = output.trim().toIntOrNull() ?: return
+            if (code != 0 || original <= 0) return
+            val restored = current != Int.MAX_VALUE || current == original ||
+                exec("settings", "put", "system", "screen_off_timeout", original.toString()) == 0
+            if (awake && restored) setDisplayTimeoutRestore(-1)
+        }.onFailure { Log.w(TAG, "Could not restore display on release", it) }
     }
 
     override fun runSystemCommand(displayId: Int, command: String): Bundle {

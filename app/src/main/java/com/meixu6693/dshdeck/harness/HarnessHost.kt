@@ -3,8 +3,9 @@ package com.meixu6693.dshdeck.harness
 import android.content.Context
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
-import com.meixu6693.dshdeck.cap.sandbox.DirectHost
 import com.meixu6693.dshdeck.cap.sandbox.DeckMount
+import com.meixu6693.dshdeck.cap.sandbox.DirectHost
+import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
 import com.meixu6693.dshdeck.task.WebPhoneTurns
@@ -89,8 +90,16 @@ internal class HarnessHost(
                     File(config, name).outputStream().use { input.copyTo(it) }
                 }
             }
-            if (usesPluginManager) {
+            val dirs = SandboxDirs(context)
+            val bionic = DirectHost.hasBionicNode(dirs)
+            if (usesPluginManager || bionic) {
                 Toolbox.extractAssetZip(context, "harness/pnpm.zip", File(config, "pnpm"))
+            }
+            if (bionic) {
+                context.assets.open("harness/deck-alpine-tools.sh").use { input ->
+                    File(config, "deck-alpine-tools.sh").outputStream().use { input.copyTo(it) }
+                }
+                Toolbox.registerCommands(dirs, config)
             }
             val home = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
                 HarnessSkillLibrary(context).recoverForHost()
@@ -98,6 +107,11 @@ internal class HarnessHost(
                     check(isDirectory || mkdirs()) { "Harness data directory is unavailable" }
                 }
             } else null
+            if (home != null) {
+                withContext(Dispatchers.IO) {
+                    HostRuntimePatches.attachmentStorage(runtime, DirectHost.hasBionicNode(SandboxDirs(context)))
+                }
+            }
             // 直跑 host 没有 namespace:/opt/... 这类路径要在配置内容里换成本机真实路径。
             if (DirectHost.enabled(context)) {
                 val wsRoot = runCatching { sandbox.workspaceRoot(workspace) }.getOrNull()
@@ -130,6 +144,9 @@ internal class HarnessHost(
             }
             if (profile.isWebProfile && home != null) {
                 HostRuntimePatches.webSettingsDocument(runtime)
+                HostRuntimePatches.webComposerVoice(runtime)
+                HostRuntimePatches.webComposerShare(runtime)
+                HostRuntimePatches.webPreviewSessions(runtime)
                 resetLegacyWebWorkspace(home)
                 val legacyPlugins = HarnessPluginBootstrap(home).installDefaults(runtime)
                 if (legacyPlugins.isNotEmpty()) {
@@ -148,6 +165,7 @@ internal class HarnessHost(
                 // default workspace creation fails on first open. Point HOME at the shared workspace.
                 if (profile.isWebProfile) put("HOME", "/workspace")
                 put("DSH_HOME", if (home == null) "/workspace/.dsh" else "/opt/deck-dsh-home")
+                if (home != null) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) put("DECK_ANDROID_SANDBOX_SOCKET", "/opt/deck-config/sandbox.sock")
                 // Termux 版 Node 的 OpenSSL 只认 Termux 私有路径下的 CA,Android 上没有;
                 // 随 APK 带一份 Mozilla 根证书,直跑时由 DirectHost 换成真实路径。

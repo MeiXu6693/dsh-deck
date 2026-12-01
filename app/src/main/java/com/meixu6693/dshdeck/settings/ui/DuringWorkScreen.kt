@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.meixu6693.dshdeck.settings.DeviceAccessSettings
+import com.meixu6693.dshdeck.settings.DarkScreenMode
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.ui.components.DeckSwitch
 import androidx.compose.foundation.clickable
@@ -80,6 +81,7 @@ fun DuringWorkScreen(
     val accessFlow: Flow<DarkScreenAccess?> = phone?.darkScreenAccess?.state ?: flowOf<DarkScreenAccess?>()
     val darkAccess by accessFlow.collectAsState(initial = null)
     var volumeKeyDarkScreen by remember { mutableStateOf(FeatureFlags.get(context).volumeKeyDarkScreen()) }
+    var darkMode by remember { mutableStateOf(FeatureFlags.get(context).darkScreenMode()) }
     var editingLimit by remember { mutableStateOf(false) }
     var editingTriggerLimit by remember { mutableStateOf(false) }
     var customLimit by remember { mutableStateOf("") }
@@ -98,11 +100,11 @@ fun DuringWorkScreen(
             }
             ListRow(
                 DeckIcons.Sun, stringResource(R.string.settings_dark_screen),
-                note = darkScreenNote(darkAccess),
+                note = darkScreenNote(darkAccess, darkMode),
                 onClick = {
                     if (darkAccess?.available == true) {
                         val next = !volumeKeyDarkScreen
-                        if (next) phone?.shellManager?.engine?.need()
+                        if (next && darkMode == DarkScreenMode.ScreenOff) phone?.shellManager?.engine?.need()
                         FeatureFlags.get(context).setVolumeKeyDarkScreen(next)
                         volumeKeyDarkScreen = next
                     }
@@ -111,13 +113,24 @@ fun DuringWorkScreen(
                 DeckSwitch(
                     volumeKeyDarkScreen,
                     { next ->
-                        if (next) phone?.shellManager?.engine?.need()
+                        if (next && darkMode == DarkScreenMode.ScreenOff) phone?.shellManager?.engine?.need()
                         FeatureFlags.get(context).setVolumeKeyDarkScreen(next)
                         volumeKeyDarkScreen = next
                     },
                     Modifier.testTag("work-dark-screen"),
                     enabled = darkAccess?.available == true,
                 )
+            }
+            if (volumeKeyDarkScreen) {
+                DarkScreenMode.entries.forEach { mode ->
+                    RadioRow(stringResource(if (mode == DarkScreenMode.ScreenOff) R.string.dark_screen_mode_off
+                        else R.string.settings_dark_screen_overlay), selected = darkMode == mode, onClick = {
+                        if (FeatureFlags.get(context).setDarkScreenMode(mode)) {
+                            darkMode = mode
+                            if (mode == DarkScreenMode.ScreenOff) phone?.shellManager?.engine?.need()
+                        }
+                    })
+                }
             }
             val pocketAvailable = remember { com.meixu6693.dshdeck.pocket.PocketGuardManager.sensorsAvailable(context) }
             ListRow(DeckIcons.Shield, stringResource(R.string.pocket_guard_title), note = stringResource(if (pocketAvailable) R.string.pocket_guard_summary else R.string.pocket_guard_unavailable), onClick = { if (pocketAvailable || pocketGuard) onPocketGuard(!pocketGuard) }) {

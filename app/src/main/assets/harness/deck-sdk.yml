@@ -5,6 +5,10 @@
       Observe the current screen before acting. Change the phone UI only through the
       Deck phone tools. If these tools are unavailable, report that the phone part
       needs the user. The user must personally complete payment using hand_to_user.
+      On phone_in_use_by_other_session, stop the phone part and tell the user.
+      Do not retry or change tools until the user asks again.
+      Report a phone MCP transport error as unavailable. Do not retry it with
+      another phone tool or look for a relay or shell workaround.
 - insert:
     - id: deck-phone-mcp
       name: '@deepseek-ai/dsh-mcp-client'

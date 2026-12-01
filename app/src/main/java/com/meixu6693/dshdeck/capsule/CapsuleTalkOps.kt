@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.capsule
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.meixu6693.dshdeck.webshell.PreviewVoice
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.DeckApp
@@ -19,10 +20,14 @@ import com.meixu6693.dshdeck.capsule.CapsuleController.Companion.NOTE_LONG_MS
 // 胶囊:按住说话与说话结果、提示条
 /** 此刻能不能在胶囊上说话:有面板窗口、不是「你来处理」那一条、语音输入没设成不用。 */
 internal fun CapsuleController.canTalk(): Boolean = panelWindow != null && !isBar() && !edgeHidden &&
-    (context.applicationContext as DeckApp).speech.choice.value != SpeechChoice.Off
+    (webVoice || (context.applicationContext as DeckApp).speech.choice.value != SpeechChoice.Off)
 
 /** 读屏的「说话」:没在说就开始(没有手指,只能发出),在说就发出。 */
 internal fun CapsuleController.toggleTalk() {
+    if (webVoice) {
+        if (PreviewVoice.fromCapsule && PreviewVoice.recording) PreviewVoice.finish() else PreviewVoice.start(capsule = true)
+        return
+    }
     if (talk.active && !talk.byTouch && !talk.released) talk.finish(CapsuleVoice.Drop.Send)
     else beginTalk(byTouch = false)
 }

@@ -295,7 +295,7 @@ class AndroidSandbox internal constructor(
                     val proxyEnv = ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "")
                         .filterKeys { it.endsWith("_proxy", ignoreCase = true) }
                     DirectHost.environment(
-                        dirs, requireNotNull(harnessRuntime), requireNotNull(harnessConfig), harnessHome, ws, proxyEnv + environment,
+                        dirs, requireNotNull(harnessRuntime), requireNotNull(harnessConfig), harnessHome, ws, proxyEnv + environment, network,
                     )
                 } else {
                     ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = environment, harness = harnessRuntime != null)

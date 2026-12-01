@@ -1,4 +1,4 @@
-name: Build Deck Dev
+name: Deck Dev APK
 
 # Build the owner's feature branch without requiring a PR or a main-branch push.
 on:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   apk:
-    name: Test and build unsigned Deck Dev
+    name: Build and upload Deck Dev
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -32,25 +32,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-      - name: Unit tests and unsigned Dev APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PdevInstall -PunsignedDevBuild --stacktrace
+      - name: Unit tests and independent test APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PdevInstall --stacktrace
       - name: Prepare download
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist/test-apk
-          task_apk_name="Deck-Dev-unsigned-${GITHUB_SHA::7}.apk"
-          cp app/build/outputs/apk/debug/app-debug-unsigned.apk "dist/test-apk/${task_apk_name}"
+          task_apk_name="Deck-Dev-${GITHUB_SHA::7}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/test-apk/${task_apk_name}"
           (cd dist/test-apk && sha256sum *.apk > SHA256SUMS.txt)
           {
-            printf '%s\n' '## Unsigned Deck Dev APK'
-            printf '%s\n' 'This CI artifact requires signing. On the signing host, build an installable Dev APK with bash tools/harness/build-android-candidate.sh -PdevInstall.'
-            printf '%s\n' 'Package: com.meixu6693.dshdeck.dev. The signed Dev APK installs alongside Deck.'
+            printf '%s\n' '## Deck Dev test APK'
+            printf '%s\n' 'Download the Deck-Dev artifact below, unzip it, and install the APK.'
+            printf '%s\n' 'Package: com.meixu6693.dshdeck.dev. It installs alongside Deck; configure its model and phone permissions separately.'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload unsigned Dev APK
+      - name: Upload test APK
         uses: actions/upload-artifact@v7
         with:
-          name: Deck-Dev-unsigned-${{ github.sha }}
+          name: Deck-Dev-${{ github.sha }}
           path: dist/test-apk/
           if-no-files-found: error
           retention-days: 14

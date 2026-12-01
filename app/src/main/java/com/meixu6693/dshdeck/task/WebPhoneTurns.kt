@@ -7,10 +7,12 @@ import com.meixu6693.dshdeck.core.agent.ExternalTurn
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.Attendance
+import com.meixu6693.dshdeck.core.run.ManualControl
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.harness.WebPhoneAgent
 import com.meixu6693.dshdeck.harness.WebSessionRegistry
+import com.meixu6693.dshdeck.takeover.Takeover
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -39,9 +41,67 @@ internal object WebPhoneTurns {
     private class Pending {
         val turn = CompletableDeferred<ExternalTurn?>()
         @Volatile var cancel: (() -> Unit)? = null
+        @Volatile var run: TaskRun? = null
     }
 
     private val pending = ConcurrentHashMap<String, Pending>()
+    private val handoffCalls = ConcurrentHashMap<String, String>()
+    private val phoneUseLock = Any()
+    private var phoneOwner: String? = null
+    private var phoneCalls = 0
+    private var phoneTurn: String? = null
+
+    internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean = synchronized(phoneUseLock) {
+        if (acquire) {
+            val claim = claimPhone(wire) ?: return false
+            phoneTurn = token
+            claim.close()
+        } else if (phoneOwner == wire && phoneTurn == token) {
+            phoneTurn = null
+            if (phoneCalls == 0) phoneOwner = null
+        }
+        true
+    }
+
+    internal fun releaseHost(hostId: String) = synchronized(phoneUseLock) {
+        if (phoneOwner?.startsWith("$hostId.") == true) {
+            phoneTurn = null
+            if (phoneCalls == 0) phoneOwner = null
+        }
+    }
+
+    internal fun claimPhone(wire: String): AutoCloseable? = synchronized(phoneUseLock) {
+        val owner = phoneOwner
+        if (owner != null && owner != wire) return null
+        val otherManualControl = pending.any { (session, entry) ->
+            if (session == wire) return@any false
+            val state = entry.run?.manualControl?.state?.value
+            state == ManualControl.State.Requesting || state == ManualControl.State.Manual
+        }
+        if (otherManualControl) return null
+        phoneOwner = wire
+        phoneCalls++
+        AutoCloseable {
+            synchronized(phoneUseLock) {
+                if (--phoneCalls == 0 && phoneTurn == null) phoneOwner = null
+            }
+        }
+    }
+
+    internal class Handoff(val run: TaskRun, val waitKey: Int)
+
+    fun trackHandoff(wire: String, callId: String): AutoCloseable? {
+        if (handoffCalls.putIfAbsent(wire, callId) != null) return null
+        return AutoCloseable { handoffCalls.remove(wire, callId) }
+    }
+
+    fun handoff(hostId: String, sessionId: String, callId: String): Handoff? {
+        val wire = "$hostId.$sessionId"
+        if (handoffCalls[wire] != callId) return null
+        val run = pending[wire]?.run?.takeIf { it.job?.isActive == true } ?: return null
+        val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return null
+        return Handoff(run, takeover.waitKey)
+    }
 
     /** 已经放弃/关闭的 wire：迟到的 TaskRun 看到它就直接按取消收尾，不再装配。 */
     private val abandoned = ConcurrentHashMap.newKeySet<String>()
@@ -85,6 +145,7 @@ internal object WebPhoneTurns {
     internal fun attach(wire: String, run: TaskRun, turn: ExternalTurn): Boolean {
         val entry = pending[wire] ?: return false
         entry.cancel = { run.service.scope.launch { run.cancel() } }
+        entry.run = run
         return entry.turn.complete(turn)
     }
 

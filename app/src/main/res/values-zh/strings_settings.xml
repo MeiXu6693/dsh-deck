@@ -311,6 +311,11 @@
     <string name="settings_dark_screen">音量键熄屏</string>
     <string name="settings_dark_screen_sub">任务运行时按音量加/减熄屏，再按一次亮屏；任务结束会恢复熄屏超时并弹出通知。</string>
     <string name="settings_dark_screen_active">熄屏通道：%1$s</string>
-    <string name="settings_dark_screen_overlay">浮层模式：需要 Shizuku 或 root 授权才能真熄屏</string>
+    <string name="settings_dark_screen_overlay">透明浮层 · 最低亮度</string>
     <string name="settings_dark_screen_unavailable">不可用：请开启 Deck 无障碍并允许按键过滤</string>
+    <string name="dark_screen_mode">音量键方案</string>
+    <string name="dark_screen_mode_off">物理熄屏</string>
+    <string name="dark_screen_mode_help">选择物理熄屏或最低亮度透明遮罩。</string>
+    <string name="dark_screen_requires_helper">请连接支持物理熄屏的助手，或选择透明遮罩。</string>
+    <string name="dark_screen_volume_hint">按音量键退出遮罩</string>
 </resources>

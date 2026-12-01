@@ -1541,6 +1541,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        PreviewVoice.detach(this)
         shareListener?.let(ShareIntake::removeListener)
         shareListener = null
         super.onDestroy()

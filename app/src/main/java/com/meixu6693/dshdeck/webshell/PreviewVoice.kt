@@ -45,6 +45,14 @@ internal object PreviewVoice {
 
     fun attach(host: WebShellActivity) { shell = WeakReference(host) }
 
+    fun detach(host: WebShellActivity) {
+        if (current?.host === host) clear(null)
+        if (shell.get() === host) {
+            shell.clear()
+            composer = null
+        }
+    }
+
     fun start(session: String? = composer, capsule: Boolean = false): Boolean {
         val host = shell.get()?.takeUnless { it.isDestroyed } ?: return false
         if (current != null) return false
@@ -57,10 +65,14 @@ internal object PreviewVoice {
             return false
         }
         val capture = Capture(session, host)
-        if (!capture.send("begin") || !capture.mic.start()) {
+        if (!capture.send("begin")) {
+            Toast.makeText(host, "会话尚未就绪", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (!runCatching { capture.mic.start() }.getOrDefault(false)) {
             capture.send("cancel")
             capture.mic.cancel()
-            Toast.makeText(host, "无法开始录音，请检查会话和麦克风权限", Toast.LENGTH_SHORT).show()
+            Toast.makeText(host, "系统未能开启麦克风，请检查是否正被占用", Toast.LENGTH_SHORT).show()
             return false
         }
         current = capture
@@ -72,7 +84,7 @@ internal object PreviewVoice {
         return true
     }
 
-    private val noComposer = Runnable { clear("请打开副屏任务所属的会话") }
+    private val noComposer = Runnable { clear("请打开对应会话，并确认输入框里有麦克风按钮") }
     private val limit = Runnable { finish() }
     private val expired = Runnable { clear("转写超时，请再试一次") }
 

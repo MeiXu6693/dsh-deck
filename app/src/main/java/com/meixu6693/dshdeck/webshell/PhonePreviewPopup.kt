@@ -14,16 +14,19 @@ import androidx.compose.foundation.layout.height
 import com.meixu6693.dshdeck.chat.ui.PipButton
 import com.meixu6693.dshdeck.chat.ui.PipSizeButton
 import com.meixu6693.dshdeck.ui.components.floatShadow
+import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -258,7 +261,7 @@ object PhonePreviewPopup {
         needsYou = needs
         releaseFinishedInput()
         displayFinished = finished || (input as? PreviewPhoneInput)?.closed == true
-        if (dismissed && input === pipInput) return
+        if (dismissed && (input === pipInput || (input as? PreviewPhoneInput)?.closed == true)) return
         dismissed = false
         pipInput = input
         val created = ensureBubble(context)
@@ -409,8 +412,9 @@ object PhonePreviewPopup {
     private fun bubbleSize(context: Context): PopupSize {
         val bitmap = frame
         val density = context.resources.displayMetrics.density
-        if (mainInput != null && (bubble?.width ?: 0) > 0 && (bubble?.height ?: 0) > 0) {
-            return PopupSize(bubble!!.width, bubble!!.height)
+        val window = bubble
+        if (mainInput != null && window != null && window.width > 0 && window.height > 0) {
+            return PopupSize(window.width, window.height)
         }
         return PopupSizing.small(bitmap?.width ?: 1, bitmap?.height ?: 1, density)
     }
@@ -702,7 +706,7 @@ object PhonePreviewPopup {
                     )
                 },
         ) {
-            FrameCanvas(Modifier.fillMaxSize().padding(4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(com.meixu6693.dshdeck.ui.theme.DeckRadius.Bubble)))
+            FrameCanvas(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(DeckRadius.Bubble)))
             Row(Modifier.align(Alignment.TopStart).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PipButton(DeckIcons.EyeOff, stringResource(R.string.preview_hide), ::dismissPreview, "preview-hide")
@@ -721,7 +725,7 @@ object PhonePreviewPopup {
                         style = DeckType.Hint, color = colors.ink)
                 }
             }
-            androidx.compose.foundation.layout.Column(Modifier.align(Alignment.CenterEnd).padding(6.dp),
+            Column(Modifier.align(Alignment.CenterEnd).padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     PipSizeButton("+", stringResource(R.string.pip_size_larger), "preview-larger") { onScale(scale * 1.2f) }
                     PipSizeButton("−", stringResource(R.string.pip_size_smaller), "preview-smaller") { onScale(scale / 1.2f) }

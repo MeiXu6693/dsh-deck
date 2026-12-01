@@ -33,6 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +79,16 @@ internal class PipInputImpl(
         control.end {
             if (!closed && onMain) {
                 returned = when (shell.displayOfTask(handedTask)) {
-                    Display.DEFAULT_DISPLAY -> shell.moveTask(handedTask, display.displayId)
+                    Display.DEFAULT_DISPLAY -> {
+                        val before = display.frames.value
+                        val moved = shell.moveTask(handedTask, display.displayId)
+                        if (moved) {
+                            // Keep the hand-back chip visible while the virtual display redraws.
+                            // A static or closed app must not keep manual control indefinitely.
+                            withTimeoutOrNull(1_000) { display.frames.first { it != null && it !== before } }
+                        }
+                        moved
+                    }
                     -1, display.displayId -> true
                     else -> false
                 }

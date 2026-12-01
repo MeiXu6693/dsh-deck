@@ -52,13 +52,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 直接进 DSH。已经有 WebShell 活着时只收掉自己,让系统把那一页带回前台。 */
+    /** singleTask routes repeated launcher taps to the existing composer. */
     private fun enterWebShell() {
-        if (WebShellActivity.liveInstances > 0) {
-            Log.i(TAG, "WebShell entry short-circuited: existing instance is alive")
-            finish()
-            return
-        }
         Log.i(TAG, "entering WebShell")
         startActivity(WebShellActivity.intent(this))
         finish()

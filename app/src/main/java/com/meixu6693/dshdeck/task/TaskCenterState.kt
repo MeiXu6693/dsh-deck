@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.task
 
 import android.graphics.Bitmap
+import com.meixu6693.dshdeck.cap.phone.display.PipInput
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.record.RunEvent
@@ -121,14 +122,8 @@ class TaskCenterState {
     val _frames = MutableStateFlow<Bitmap?>(null)
     val frames: StateFlow<Bitmap?> = _frames.asStateFlow()
     /** 任何任务（含 DSH Web phone run）的最新手机画面，不受「显示中任务」镜像限制。 */
-    val _previewFrames = MutableStateFlow<Bitmap?>(null)
-    val previewFrames: StateFlow<Bitmap?> = _previewFrames.asStateFlow()
-    val _previewNeedsYou = MutableStateFlow(false)
-    val previewNeedsYou: StateFlow<Boolean> = _previewNeedsYou.asStateFlow()
-    val _previewDone = MutableStateFlow(false)
-    val previewDone: StateFlow<Boolean> = _previewDone.asStateFlow()
-    val _previewPipInput = MutableStateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?>(null)
-    val previewPipInput: StateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?> = _previewPipInput.asStateFlow()
+    internal data class PhonePreviewFrame(val bitmap: Bitmap?, val needsYou: Boolean, val done: Boolean, val input: PipInput?)
+    internal val preview = MutableStateFlow(PhonePreviewFrame(null, false, false, null))
     /** 显示中任务的小窗输入口:只有建了虚拟屏、开着「直接操作」开关时才有,屏释放后回到 null。 */
     val _pipInput = MutableStateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?>(null)
     val pipInput: StateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?> = _pipInput.asStateFlow()

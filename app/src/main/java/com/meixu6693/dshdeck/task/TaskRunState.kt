@@ -99,14 +99,13 @@ internal class TaskRunState(
 
     /** 不管本任务是不是「显示中」，都把最新手机画面发布给 WebShell 小窗。 */
     internal fun publishPreview(frame: Bitmap?) {
-        service.taskState._previewFrames.value = frame
-        service.taskState._previewPipInput.value = _pipInput.value
         val current = _state.value
-        service.taskState._previewNeedsYou.value = current is TaskState.WaitingInput ||
+        val needsYou = current is TaskState.WaitingInput ||
             current is TaskState.WaitingConfirmation || current is TaskState.WaitingTakeover ||
             current is TaskState.Held && current.reason.needsYou
-        service.taskState._previewDone.value = current is TaskState.Succeeded ||
+        val done = current is TaskState.Succeeded ||
             current is TaskState.Failed || current is TaskState.Cancelled
+        service.taskState.preview.value = TaskCenterState.PhonePreviewFrame(frame, needsYou, done, _pipInput.value)
     }
 
     /** 成为显示中的任务时,把自己的各项抄到服务对外的流。 */

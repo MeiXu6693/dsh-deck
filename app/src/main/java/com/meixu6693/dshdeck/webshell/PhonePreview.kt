@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.DeckApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** 任务画面出现时自动拉起悬浮窗，agent 和 DSH 都不需要知道小窗。 */
@@ -15,12 +14,9 @@ object PhonePreview {
 
     fun observe(app: DeckApp) {
         scope.launch {
-            combine(
-                app.taskState.previewFrames,
-                app.taskState.previewNeedsYou,
-                app.taskState.previewDone,
-            ) { frame, needs, done -> Triple(frame, needs, done) }.collect { (frame, needs, done) ->
+            app.taskState.preview.collect { (frame, needs, done, input) ->
                 if (frame == null) {
+                    PhonePreviewPopup.releaseFinishedInput()
                     if (com.meixu6693.dshdeck.settings.FeatureFlags.get(app).previewAutoHide()) {
                         Log.i(TAG, "hide because previewAutoHide")
                         PhonePreviewOverlay.hide()
@@ -29,7 +25,7 @@ object PhonePreview {
                 }
                 Log.i(TAG, "phone frame ${frame.width}x${frame.height} needs=$needs done=$done")
                 // 无障碍浮层不需要「显示在其他应用上层」权限;无障碍没连上时由浮层自己记一句。
-                PhonePreviewOverlay.show(app, frame, needs, done, app.taskState.previewPipInput.value)
+                PhonePreviewOverlay.show(app, frame, needs, done, input)
             }
         }
     }

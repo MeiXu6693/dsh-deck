@@ -103,7 +103,6 @@ import android.content.res.Configuration
 import android.webkit.ConsoleMessage
 import androidx.core.content.FileProvider
 import java.io.File
-import kotlin.coroutines.resume
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.share.ShareIntake
 import com.meixu6693.dshdeck.settings.ThemeMode
@@ -114,7 +113,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
@@ -315,7 +313,6 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        liveInstances += 1
         val listener = { runOnUiThread { dispatchPendingShare() } }
         shareListener = listener
         ShareIntake.addListener(listener)
@@ -1529,6 +1526,12 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        shareListener?.let(ShareIntake::removeListener)
+        shareListener = null
+        super.onDestroy()
+    }
+
     override fun onPause() {
         if (::webView.isInitialized) webView.onPause()
         super.onPause()
@@ -1617,10 +1620,6 @@ class WebShellActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ENDPOINT = "com.meixu6693.dshdeck.webshell.EXTRA_ENDPOINT"
-
-        /** 本进程里活着的 WebShellActivity 数量；launcher 再入时用来避免重建整页。 */
-        @Volatile var liveInstances: Int = 0
-            private set
 
         private const val TAG = "DeckWebShell"
         private const val BRIDGE_NAME = "DeckShellBridge"

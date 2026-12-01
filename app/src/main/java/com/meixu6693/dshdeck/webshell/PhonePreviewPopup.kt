@@ -117,6 +117,17 @@ object PhonePreviewPopup {
     private var mainInput by mutableStateOf<PreviewPhoneInput?>(null)
     private var moving by mutableStateOf(false)
 
+    fun releaseFinishedInput() {
+        if (mainInput?.closed == true) {
+            mainInput = null
+            endInlineControl()
+        }
+        if ((pipInput as? PreviewPhoneInput)?.closed == true) {
+            pipInput = null
+            endInlineControl()
+        }
+    }
+
     private fun switchDisplay() {
         if (moving) return
         val previous = mainInput
@@ -229,7 +240,7 @@ object PhonePreviewPopup {
         if (aspectChanged) frame = bitmap
         needsYou = needs
         done = finished
-        if (mainInput?.closed == true) { mainInput = null; endInlineControl() }
+        releaseFinishedInput()
         pipInput = input
         val created = ensureBubble(context)
         val area = host?.area()

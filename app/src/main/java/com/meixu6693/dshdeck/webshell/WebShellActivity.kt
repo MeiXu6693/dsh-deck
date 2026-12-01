@@ -1035,6 +1035,18 @@ class WebShellActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun setVolumeKeyDarkScreen(enabled: Boolean): Boolean {
+            if (!onLoopbackPage) return false
+            val flags = FeatureFlags.get(this@WebShellActivity)
+            flags.setVolumeKeyDarkScreen(enabled)
+            if (enabled) bridgeOnShell {
+                com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
+                    ?.shellManager?.engine?.need()
+            }
+            return flags.volumeKeyDarkScreen() == enabled
+        }
+
+        @JavascriptInterface
         fun testPhonePreview(needsYou: Boolean) {
             if (!BuildConfig.DEBUG) return
             val bmp = android.graphics.Bitmap.createBitmap(360, 640, android.graphics.Bitmap.Config.ARGB_8888)
@@ -1109,6 +1121,7 @@ class WebShellActivity : ComponentActivity() {
             }.getOrNull()
             val runtimeChannel = activeRuntime?.channel?.tag.orEmpty()
             val update = com.meixu6693.dshdeck.harness.HarnessChannelInstaller.snapshot()
+            val flags = FeatureFlags.get(this@WebShellActivity)
             val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(this@WebShellActivity)
             val permissionRows = DeckPermissions.read(this@WebShellActivity)
             // The published Bridge package still reads the flat permission flags.
@@ -1156,7 +1169,8 @@ class WebShellActivity : ComponentActivity() {
                 "\"permissions\":" + permissions + "," +
                 "\"permissionGroups\":" + permissionGroups + "," +
                 "\"autoArchive\":{\"enabled\":true,\"maxSessions\":20,\"maxDays\":7}," +
-                "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + com.meixu6693.dshdeck.settings.FeatureFlags.get(this@WebShellActivity).previewAutoHide() + "," +
+                "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + flags.previewAutoHide() + "," +
+                "\"volumeKeyDarkScreen\":" + flags.volumeKeyDarkScreen() + "," +
                 "\"phone\":\"" + phoneText + "\",\"shizuku\":\"" + shizukuText + "\",\"version\":\"" + version + "\"," +
                 "\"updateChannel\":" + quote(runtimeChannel.ifEmpty { "latest" }) + "," +
                 "\"runtimeChannel\":" + quote(runtimeChannel) + "," +

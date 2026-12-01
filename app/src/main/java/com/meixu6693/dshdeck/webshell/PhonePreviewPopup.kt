@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -450,11 +451,9 @@ object PhonePreviewPopup {
     }
 
     private fun tapPreview(fx: Float, fy: Float) {
-        if (!takingOver) {
-            beginTakeover()
-            return
-        }
+        if (moving || mainInput != null) return
         val input = pipInput ?: return
+        if (!takingOver) beginTakeover()
         scope.launch { runCatching { input.tap(fx, fy) } }
     }
 
@@ -653,7 +652,7 @@ object PhonePreviewPopup {
                     onClosed = { panelClosed() },
                 ) {
                     PreviewCard(
-                        size = size,
+                        frameAspect = bitmap.width.toFloat() / bitmap.height,
                         scale = scale,
                         onScale = { next ->
                             scale = PopupSizing.scale(next)
@@ -666,47 +665,52 @@ object PhonePreviewPopup {
     }
 
     @Composable
-    private fun PreviewCard(size: PopupSize, scale: Float, onScale: (Float) -> Unit) {
-        val width = size.width.coerceAtLeast(1).toFloat()
-        val height = size.height.coerceAtLeast(1).toFloat()
+    private fun PreviewCard(frameAspect: Float, scale: Float, onScale: (Float) -> Unit) {
         val shape = DeckShapes.Sheet
         val colors = DeckTheme.colors
         var dragStart by remember { mutableStateOf(Offset.Zero) }
         var dragAt by remember { mutableStateOf(Offset.Zero) }
         var dragFrom by remember { mutableStateOf(0L) }
-        // 进入接管的第一下(点或滑)只交权,不落到 App 上。
+        // 首次拖动仍只接管，避免把接管时正在变化的画面滑走。
         var swallowDrag by remember { mutableStateOf(false) }
         val ring = if (takingOver || needsYou) colors.warnSolid else if (done) colors.glassEdge else colors.ok
         Box(
             Modifier
                 .fillMaxSize()
                 .floatShadow(colors, shape).background(colors.glass, shape)
-                .border(if (done && !takingOver) 0.5.dp else 2.dp, ring, shape).clip(shape)
-                .pointerInput(width, height) {
-                    detectTapGestures { at -> tapPreview(at.x / width, at.y / height) }
-                }
-                .pointerInput(width, height) {
-                    detectDragGestures(
-                        onDragStart = { at ->
-                            dragStart = at
-                            dragAt = at
-                            dragFrom = System.currentTimeMillis()
-                            swallowDrag = !takingOver
-                            if (!takingOver) beginTakeover()
-                        },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            dragAt += amount
-                        },
-                        onDragEnd = {
-                            if (swallowDrag) return@detectDragGestures
-                            val duration = (System.currentTimeMillis() - dragFrom).coerceAtLeast(40)
-                            swipePreview(dragStart.x / width, dragStart.y / height, dragAt.x / width, dragAt.y / height, duration)
-                        },
-                    )
-                },
+                .border(if (done && !takingOver) 0.5.dp else 2.dp, ring, shape).clip(shape),
         ) {
-            FrameCanvas(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(DeckRadius.Bubble)))
+            Box(Modifier.fillMaxSize().padding(4.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.aspectRatio(frameAspect).clip(RoundedCornerShape(DeckRadius.Bubble))) {
+                    FrameCanvas(Modifier.matchParentSize())
+                    Box(
+                        Modifier.matchParentSize()
+                            .pointerInput(frameAspect) {
+                                detectTapGestures { at -> tapPreview(at.x / size.width, at.y / size.height) }
+                            }
+                            .pointerInput(frameAspect) {
+                                detectDragGestures(
+                                    onDragStart = { at ->
+                                        dragStart = at
+                                        dragAt = at
+                                        dragFrom = System.currentTimeMillis()
+                                        swallowDrag = !takingOver
+                                        if (!takingOver) beginTakeover()
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragAt += amount
+                                    },
+                                    onDragEnd = {
+                                        if (swallowDrag) return@detectDragGestures
+                                        val duration = (System.currentTimeMillis() - dragFrom).coerceAtLeast(40)
+                                        swipePreview(dragStart.x / size.width, dragStart.y / size.height, dragAt.x / size.width, dragAt.y / size.height, duration)
+                                    },
+                                )
+                            },
+                    )
+                }
+            }
             Row(Modifier.align(Alignment.TopStart).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PipButton(DeckIcons.EyeOff, stringResource(R.string.preview_hide), ::dismissPreview, "preview-hide")

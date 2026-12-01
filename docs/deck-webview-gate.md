@@ -33,3 +33,5 @@ node tools/harness/test-shell-sidebar.mjs
 node tools/harness/test-shell-nav.mjs
 node tools/harness/test-fs-search.mjs
 ```
+
+手势插件源码位于与 Deck 同级的 `dsh-deck-touch` 仓库。

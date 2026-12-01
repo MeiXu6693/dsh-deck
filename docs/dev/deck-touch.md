@@ -51,11 +51,11 @@
 ## 调试
 
 - 页面里 `window.DeckDeckTouch` 应返回 `{ plugin: "dsh-deck-touch", version: "0.1.0", contract: "1" }`。
-- 单测：`node tools/harness/test-shell-nav.mjs`、`node tools/harness/test-deck-bridge.mjs`、`node tools/harness/test-shell-sidebar.mjs`。
+- 插件单测在各自仓库运行 `npm test`。将两个插件仓库与 Deck 放在同一级目录时，也可在 Deck 下运行 `node tools/harness/test-shell-nav.mjs` 和 `node tools/harness/test-deck-bridge.mjs`。侧栏单测仍在 Deck 中运行。
 - 真机 logcat：`adb logcat -s DeckWebShell WebShellActivity`；出现 `page did not expose DeckShellNav` 说明 profile 没装上插件。
 
 ## 文件
 
-- 插件：`tools/harness/plugins/dsh-deck-touch/`（package.json / lib/index.js / lib/client.js）。
+- 插件源码位于与 Deck 同级的 `dsh-deck-touch` 仓库。
 - 运行环境安装时从 npm 安装 Touch。`HarnessPluginBootstrap.kt` 将已安装的插件注册到 Web profile。
 - 单测：`tools/harness/test-shell-nav.mjs`。

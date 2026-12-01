@@ -129,6 +129,7 @@ internal class HarnessHost(
                     }
             }
             if (profile.isWebProfile && home != null) {
+                HostRuntimePatches.webSettingsDocument(runtime)
                 resetLegacyWebWorkspace(home)
                 val legacyPlugins = HarnessPluginBootstrap(home).installDefaults(runtime)
                 if (legacyPlugins.isNotEmpty()) {

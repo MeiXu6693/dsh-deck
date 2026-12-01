@@ -31,6 +31,21 @@ internal object HostRuntimePatches {
         runCatching { terminalInspection(modules) }.onFailure { android.util.Log.w(TAG, "terminal inspection: " + it.message) }
     }
 
+    /** Route the existing settings-header action to the Deck editor in Android WebView. */
+    fun webSettingsDocument(runtime: File) {
+        val source = File(runtime, "node_modules/@deepseek-ai/dsh-client-ui-settings-general/lib/client.js")
+        runCatching {
+            val request = "this.ctx.remote.settings.openSettingsDocument()"
+            val replacement = "(globalThis.DeckSettingsDocument?.open?.() ? {ok:true} : $request)"
+            val nativeDialog = "(globalThis.DeckShellBridge?.openSettingsDocument?.() ? {ok:true} : $request)"
+            val before = source.readText().replace(nativeDialog, request)
+            if (replacement in before) return
+            val offset = before.indexOf(request)
+            check(offset >= 0 && offset == before.lastIndexOf(request)) { "DSH settings action changed" }
+            writeIfChanged(source, before.replaceRange(offset, offset + request.length, replacement))
+        }.onFailure { android.util.Log.w(TAG, "Web settings editor: " + it.javaClass.simpleName) }
+    }
+
     /** Problems that make this runtime unusable on bionic; empty means ready to activate. */
     fun verify(context: Context, runtime: File): List<String> {
         val modules = File(runtime, "node_modules")

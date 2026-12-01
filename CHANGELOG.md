@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.55
+
+- Load updated Deck plugins from the DSH web profile after a restart.
+- Edit or export the DSH configuration from the Bridge settings dialog.
+- Enable volume-key screen-off during DSH web phone-control tasks.
+- Open the DeepSeek sign-in page in one in-app browser tab.
+
 ## v0.1.54
 
 - Share files into DSH Deck from Android apps and choose which workspace receives them.

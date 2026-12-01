@@ -32,6 +32,7 @@ internal class HarnessPluginBootstrap(private val home: File) {
     }
 
     private fun install(profile: File, runtime: File, name: String): Boolean {
+        val source = moveRuntimeSeed(runtime, name)
         val modules = File(profile, "node_modules")
         val target = File(modules, name)
         val backup = File(modules, ".deck-previous-$name")
@@ -56,7 +57,6 @@ internal class HarnessPluginBootstrap(private val home: File) {
             (managedVersion == null || (current != null && current != managedVersion))
         ) return current != null && !hasBundle(target)
 
-        val source = moduleDir(runtime, name)
         // A runtime installed before bundles were published must not downgrade a migrated profile.
         val sourceVersion = versionOf(source, name)?.takeUnless { hasBundle(target) && !hasBundle(source) }
         val version = sourceVersion ?: current ?: return false
@@ -88,6 +88,16 @@ internal class HarnessPluginBootstrap(private val home: File) {
         }
         if (backup.exists()) backup.deleteRecursively()
         return !bundle
+    }
+
+    private fun moveRuntimeSeed(runtime: File, name: String): File {
+        val installed = moduleDir(runtime, name)
+        val seed = seedDir(runtime, name)
+        // DSH resolves bundles from the installation before checking the profile.
+        // Keep the bootstrap copy under a different name so npm profile updates can load.
+        // The same parent also preserves relative symlinks in an installed package.
+        if (installed.exists()) move(installed, seed)
+        return seed
     }
 
     private fun withDependency(manifest: JsonObject, name: String, version: String, enableBundle: Boolean): JsonObject {
@@ -140,13 +150,16 @@ internal class HarnessPluginBootstrap(private val home: File) {
         fun installedVersions(runtime: File?): Map<String, String> {
             if (runtime == null) return emptyMap()
             return names.mapNotNull { name ->
-                versionOf(moduleDir(runtime, name), name)?.let { name to it }
+                (versionOf(moduleDir(runtime, name), name) ?: versionOf(seedDir(runtime, name), name))
+                    ?.let { name to it }
             }.toMap()
         }
 
         fun hasInstalledPlugins(runtime: File?): Boolean = installedVersions(runtime).size == names.size
 
         private fun moduleDir(runtime: File, name: String): File = File(runtime, "node_modules/$name")
+
+        private fun seedDir(runtime: File, name: String): File = File(runtime, "node_modules/.deck-profile-seed-$name")
 
         private fun versionOf(directory: File, name: String): String? = runCatching {
             if (!File(directory, "lib/index.js").isFile || !File(directory, "lib/client.js").isFile) return null

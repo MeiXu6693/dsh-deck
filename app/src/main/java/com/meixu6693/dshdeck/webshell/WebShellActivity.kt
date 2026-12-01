@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.webkit.CookieManager
@@ -184,6 +185,28 @@ class WebShellActivity : ComponentActivity() {
     private val uploadStaging by lazy { WebUploadStaging(File(cacheDir, "webupload")) }
 
     private val noticeState = mutableStateOf<ShellNotice?>(null)
+
+    private var settingsExportReply: Pair<Int, androidx.webkit.JavaScriptReplyProxy>? = null
+    private val settingsExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri ->
+        val result = settingsExportReply
+        settingsExportReply = null
+        if (uri == null) {
+            result?.second?.postMessage(settingsReply(result.first, ok = false, cancelled = true))
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch {
+            val exported = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = WebSettingsDocument.export(this@WebShellActivity)
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                }.isSuccess
+            }
+            result?.second?.postMessage(settingsReply(result.first, exported))
+        }
+    }
+
+    private fun settingsReply(id: Int, ok: Boolean, cancelled: Boolean = false): String =
+        org.json.JSONObject().put("id", id).put("ok", ok).put("cancelled", cancelled).toString()
 
     private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileChooserCallback ?: return@registerForActivityResult
@@ -642,6 +665,32 @@ class WebShellActivity : ComponentActivity() {
             }
         }
         webView.addJavascriptInterface(DeckShellBridge(), BRIDGE_NAME)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(webView, "DeckSettingsDocumentBridge", setOf(ep.origin)) {
+                _, message, sourceOrigin, isMainFrame, reply ->
+                if (!isMainFrame || !onLoopbackPage || !ep.matches(sourceOrigin)) return@addWebMessageListener
+                val request = WebSettingsDocument.parse(message.data.orEmpty()) ?: return@addWebMessageListener
+                val id = request.getInt("id")
+                if (request.optString("action") == "export") {
+                    if (settingsExportReply != null) {
+                        reply.postMessage(settingsReply(id, ok = false))
+                    } else {
+                        settingsExportReply = id to reply
+                        runCatching { settingsExport.launch(WebSettingsDocument.FILE_NAME) }.onFailure {
+                            settingsExportReply = null
+                            reply.postMessage(settingsReply(id, ok = false))
+                        }
+                    }
+                } else {
+                    lifecycleScope.launch {
+                        val response = withContext(Dispatchers.IO) {
+                            WebSettingsDocument.handle(this@WebShellActivity, request)
+                        }
+                        reply.postMessage(response)
+                    }
+                }
+            }
+        }
         webView.webViewClient = ShellWebViewClient()
         webView.webChromeClient = ShellChromeClient()
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -886,6 +935,9 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun openExternally(uri: Uri) {
+        // DSH preopens about:blank during the click, then navigates to the authorization URL.
+        // This placeholder belongs to WebView and must never reach Android's activity resolver.
+        if (uri.scheme.equals("about", ignoreCase = true)) return
         if (uri.scheme == "https" && uri.host.equals("platform.deepseek.com", ignoreCase = true) &&
             uri.encodedPath == "/dsh/authorize" && uri.userInfo == null && uri.port in listOf(-1, 443)
         ) {
@@ -1432,6 +1484,9 @@ class WebShellActivity : ComponentActivity() {
             applyPageSurface()
         }
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
 
     override fun onDestroy() {
         shareListener?.let(ShareIntake::removeListener)

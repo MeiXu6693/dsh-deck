@@ -145,6 +145,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.snakeyaml)
     implementation(libs.protobuf.lite)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

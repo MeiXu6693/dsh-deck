@@ -481,6 +481,50 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
+    private fun repairSettings() {
+        val activity = this
+        lifecycleScope.launch {
+            val snapshot = withContext(Dispatchers.IO) {
+                org.json.JSONObject(WebSettingsDocument.handle(activity,
+                    org.json.JSONObject().put("id", 0).put("action", "read")))
+            }
+            if (!snapshot.optBoolean("ok")) { toast("无法读取配置文件"); return@launch }
+            val editor = android.widget.EditText(activity).apply {
+                setSingleLine(false)
+                minLines = 5
+                maxLines = 14
+                typeface = android.graphics.Typeface.MONOSPACE
+                setText(snapshot.getString("text"))
+            }
+            val previous = withContext(Dispatchers.IO) { WebSettingsDocument.previous(activity) }
+            val dialog = android.app.AlertDialog.Builder(activity)
+                .setTitle("修复 cordis.patch.yml").setView(editor)
+                .setPositiveButton("保存并重启", null).setNegativeButton("取消", null)
+                .apply { if (previous != null) setNeutralButton("载入上次保存前的配置", null) }
+                .show()
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { editor.setText(previous) }
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+                button.isEnabled = false
+                val request = org.json.JSONObject().put("id", 0).put("action", "save")
+                    .put("revision", snapshot.getString("revision")).put("text", editor.text.toString())
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        org.json.JSONObject(WebSettingsDocument.handle(activity, request))
+                    }
+                    if (result.optBoolean("ok")) { dialog.dismiss(); retryHost() }
+                    else {
+                        editor.error = when (val reason = result.optString("error")) {
+                            "changed" -> "文件已变更，请重新打开"
+                            "" -> "保存失败"
+                            else -> reason
+                        }
+                        button.isEnabled = true
+                    }
+                }
+            }
+        }
+    }
+
     private fun retryHost() {
         probeNotice = null
         noticeState.value = null
@@ -579,6 +623,7 @@ class WebShellActivity : ComponentActivity() {
                         progress = starting?.progress ?: 0f,
                         onRetry = { retryHost() },
                         onClose = { finish() },
+                        onRepair = ::repairSettings,
                     )
                 }
             }
@@ -719,6 +764,8 @@ class WebShellActivity : ComponentActivity() {
                         val response = withContext(Dispatchers.IO) {
                             WebSettingsDocument.handle(this@WebShellActivity, request)
                         }
+                        val reason = org.json.JSONObject(response).optString("error")
+                        if (reason.isNotEmpty() && reason != "changed") toast(reason)
                         reply.postMessage(response)
                     }
                 }
@@ -1548,6 +1595,9 @@ class WebShellActivity : ComponentActivity() {
                     Column(Modifier.weight(1f)) {
                         Text(notice.message, style = DeckType.Caption, color = colors.ink, maxLines = 2)
                         Text(notice.hint, style = DeckType.Hint, color = colors.ink3, maxLines = 2)
+                    }
+                    if (WebShellHostKeeper.state.value is HostState.Failed) {
+                        TextButton(onClick = ::repairSettings) { Text("修复配置") }
                     }
                     TextButton(onClick = onRetry) { Text(notice.retryLabel, style = DeckType.Label) }
                 }

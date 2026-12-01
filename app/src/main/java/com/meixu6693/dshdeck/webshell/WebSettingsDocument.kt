@@ -44,16 +44,18 @@ internal object WebSettingsDocument {
     }
 
     @Synchronized
-    fun export(context: Context): ByteArray = read(profileDocument(context)).orEmpty().toByteArray()
+    fun export(context: Context): ByteArray = readBytes(profileDocument(context)) ?: byteArrayOf()
 
     private fun profileDocument(context: Context): File =
         File(HarnessSkillLibrary.hostHome(context).canonicalFile, "profiles/web/$FILE_NAME")
 
-    private fun read(file: File): String? {
+    private fun read(file: File): String? = readBytes(file)?.decodeToString()
+
+    private fun readBytes(file: File): ByteArray? {
         check(file.canonicalFile == file)
         if (!file.exists()) return null
         check(file.isFile && file.length() <= MAX_SETTINGS_BYTES)
-        return file.readText()
+        return file.readBytes()
     }
 
     private fun revisionOf(text: String?): String =

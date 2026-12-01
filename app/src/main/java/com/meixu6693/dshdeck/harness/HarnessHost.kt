@@ -73,8 +73,10 @@ internal class HarnessHost(
                     WebPhoneTurns.producer(context),
                 )
             }
+            val usesPluginManager = profile == Profile.Sdk || profile.isWebProfile
             val assets = buildList {
                 addAll(listOf(profile.patch, "android-session-publish.cjs", "ca-certificates.pem"))
+                if (usesPluginManager) add("deck-pnpm-preload.cjs")
                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf(
                     "deck-host-control.mjs", "deck-phone-sessions.mjs",
                     "deck-android-sandbox.mjs", "deck-android-bash.mjs", "deck-android-subprocess.mjs",
@@ -86,6 +88,9 @@ internal class HarnessHost(
                 context.assets.open("harness/$name").use { input ->
                     File(config, name).outputStream().use { input.copyTo(it) }
                 }
+            }
+            if (usesPluginManager) {
+                Toolbox.extractAssetZip(context, "harness/pnpm.zip", File(config, "pnpm"))
             }
             val home = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
                 HarnessSkillLibrary(context).recoverForHost()
@@ -147,9 +152,13 @@ internal class HarnessHost(
                 // 随 APK 带一份 Mozilla 根证书,直跑时由 DirectHost 换成真实路径。
                 put("NODE_EXTRA_CA_CERTS", "/opt/deck-config/ca-certificates.pem")
                 put("SSL_CERT_FILE", "/opt/deck-config/ca-certificates.pem")
-                // 宿主可能把自己再 exec 成子进程;--require 只作用于父进程,NODE_OPTIONS 才会被继承。
-                if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
-                    put("NODE_OPTIONS", "--require /opt/deck-config/deck-exec-preload.cjs")
+                // DSH can restart itself in a child process, so it must inherit both preloads.
+                if (usesPluginManager) {
+                    put("DECK_PNPM_CLI", "/opt/deck-config/pnpm/bin/pnpm.mjs")
+                    put("NODE_OPTIONS", buildString {
+                        append("--require /opt/deck-config/deck-pnpm-preload.cjs")
+                        if (profile.isWebProfile) append(" --require /opt/deck-config/deck-exec-preload.cjs")
+                    })
                 }
                 if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) put("DECK_SESSION_CONTROLLER_SHIM", "0")
                 webPhones?.let { putAll(it.environment) }

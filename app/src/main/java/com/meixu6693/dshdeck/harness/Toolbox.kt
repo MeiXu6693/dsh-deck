@@ -35,25 +35,7 @@ internal object Toolbox {
         val native = File(context.applicationInfo.nativeLibraryDir)
         if (!installed(context)) {
             usr.mkdirs()
-            context.assets.open(ASSET).use { raw ->
-                ZipInputStream(raw.buffered()).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        val target = File(usr, entry.name)
-                        val canonical = target.canonicalFile
-                        require(canonical.path.startsWith(usr.canonicalPath + File.separator) || canonical == usr.canonicalFile) {
-                            "toolbox entry escapes the install root: " + entry.name
-                        }
-                        if (entry.isDirectory) {
-                            canonical.mkdirs()
-                        } else {
-                            canonical.parentFile?.mkdirs()
-                            canonical.outputStream().buffered().use { output -> zip.copyTo(output) }
-                        }
-                        zip.closeEntry()
-                    }
-                }
-            }
+            extractAssetZip(context, ASSET, usr)
             File(root, MARKER).writeText(File(usr, "lib/python3.14/os.py").takeIf(File::isFile)?.length()?.toString() ?: "empty")
         }
         val bin = File(root, "bin").apply { mkdirs() }
@@ -61,6 +43,29 @@ internal object Toolbox {
         link(File(native, "libnodebionic.so"), File(bin, "node"))
         for (name in listOf("python3", "python3.14", "python")) link(File(native, "libdeckpython.so"), File(bin, name))
         link(File(native, "libdeckrg.so"), File(bin, "rg"))
+    }
+
+    fun extractAssetZip(context: Context, asset: String, directory: File) {
+        val root = directory.canonicalFile
+        root.mkdirs()
+        context.assets.open(asset).use { raw ->
+            ZipInputStream(raw.buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val target = File(root, entry.name).canonicalFile
+                    require(target.path.startsWith(root.path + File.separator)) {
+                        "Asset entry escapes the install root: " + entry.name
+                    }
+                    if (entry.isDirectory) {
+                        target.mkdirs()
+                    } else {
+                        target.parentFile?.mkdirs()
+                        target.outputStream().buffered().use { output -> zip.copyTo(output) }
+                    }
+                    zip.closeEntry()
+                }
+            }
+        }
     }
 
     private fun link(target: File, link: File) {

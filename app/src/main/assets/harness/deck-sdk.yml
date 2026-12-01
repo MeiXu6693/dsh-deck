@@ -24,8 +24,8 @@
       name: /opt/deck-config/deck-host-control.mjs
     - id: plugin-market
       name: '@deepseek-ai/dsh-plugin-market'
-    - id: deck-phone-sessions
-      name: /opt/deck-config/deck-phone-sessions.mjs
+    - id: deck-settings-sessions
+      name: /opt/deck-config/deck-settings-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"
 # Bash commands are confined by the Android abwrap + libdeckrun backend. A
 # patch entry may only replace a row with the same plugin name, so disable the

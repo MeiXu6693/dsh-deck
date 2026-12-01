@@ -42,7 +42,7 @@ interface ExternalTurn {
 private val phoneVerbs = setOf(
     Verb.Observe, Verb.ListElements, Verb.Screenshot, Verb.ListApps, Verb.LaunchApp,
     Verb.Tap, Verb.TypeText, Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back,
-    Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser,
+    Verb.RequestConfirmation, Verb.HandToUser,
 )
 
 /** Candidate descriptions for a scheduled DSH turn before Android has allocated its run. */
@@ -51,7 +51,7 @@ fun harnessPhoneToolSpecs(): List<ToolSpec> =
         it.verb in phoneVerbs && (it.sandboxCallable || it.verb in userPhoneVerbs)
     }.map { it.def.spec() }
 
-private val userPhoneVerbs = setOf(Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser)
+private val userPhoneVerbs = setOf(Verb.RequestConfirmation, Verb.HandToUser)
 
 internal suspend fun AgentLoop.runExternal(
     external: ExternalAgent, raw: String, prior: List<Turn>, inbox: RunInbox?,

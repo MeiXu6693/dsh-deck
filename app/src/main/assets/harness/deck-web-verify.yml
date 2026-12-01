@@ -33,8 +33,6 @@
         failOnStartupError: true
     - id: deck-host-control
       name: /opt/deck-config/deck-host-control.mjs
-    - id: deck-phone-sessions
-      name: /opt/deck-config/deck-phone-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"
     - id: deck-android-sandbox
       name: /opt/deck-config/deck-android-sandbox.mjs

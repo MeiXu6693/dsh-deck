@@ -79,7 +79,7 @@ internal class HarnessHost(
                 addAll(listOf(profile.patch, "android-session-publish.cjs", "ca-certificates.pem"))
                 if (usesPluginManager) add("deck-pnpm-preload.cjs")
                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf(
-                    "deck-host-control.mjs", "deck-phone-sessions.mjs",
+                    "deck-host-control.mjs", "deck-settings-sessions.mjs",
                     "deck-android-sandbox.mjs", "deck-android-bash.mjs", "deck-android-subprocess.mjs",
                     "deck-exec-preload.cjs",
                     "deck-fs-search.mjs", "deck-fs-search-core.mjs",

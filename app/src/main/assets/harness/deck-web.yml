@@ -25,7 +25,6 @@
   config:
     shellPath: !!js process.env.DECK_TERMINAL_BASH || '/bin/bash'
 # The Web host serves several DSH sessions at once. Phone tools are mounted per agent by
-# deck-phone-sessions and carry the <hostId>.<sessionId> header, so each call is resolved
 # against the Android turn produced for that session the first time it uses a phone tool
 # (task-side WebPhoneTurns starts a TaskService run and registers its ExternalTurn). A
 # static deck-phone-mcp row would silently answer every session from whichever run is
@@ -33,8 +32,6 @@
 - insert:
     - id: deck-host-control
       name: /opt/deck-config/deck-host-control.mjs
-    - id: deck-phone-sessions
-      name: /opt/deck-config/deck-phone-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL"
     - id: deck-android-sandbox
       name: /opt/deck-config/deck-android-sandbox.mjs

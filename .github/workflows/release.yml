@@ -79,13 +79,14 @@ jobs:
           gradle_version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           test "$gradle_version" = "$version" || { echo "app/build.gradle.kts is $gradle_version but the tag is $tag" >&2; exit 1; }
           cert=d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec
+          bt="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p dist/release
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/release/Deck-Harness-$tag-arm64.apk"
           cp app/build/outputs/apk/release/app-universal-release.apk "dist/release/Deck-Harness-$tag.apk"
           cd dist/release
           for apk in *.apk; do
-            apksigner verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $cert"
-            aapt dump badging "$apk" | grep -q "versionCode='$code'.*versionName='$version'"
+            "$bt/apksigner" verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $cert"
+            "$bt/aapt" dump badging "$apk" | grep -q "versionCode='$code'.*versionName='$version'"
             echo "verified $apk"
           done
           sha256sum *.apk > SHA256SUMS

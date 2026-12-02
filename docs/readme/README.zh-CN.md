@@ -1,9 +1,15 @@
-<!-- translated-from: README.md @ c8e1e5be811b -->
+<!-- translated-from: README.md @ d690ff4bc749 -->
 # DSH Deck
 
-在安卓手机上运行 [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh)。DSH 在手机本地运行，你可以用 Deck 管理它的会话、文件和终端。
+把 [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh)（DSH）装进安卓手机。打开 Deck 就是 DSH 自己的界面。你可以在会话里提问，打开它刚写好的文件，也可以在同一个工作区开终端。如果你平时用手机浏览器连电脑上的 DSH，换成 Deck 后，工作区就在手机上，电脑关机也能用。
 
 [下载 APK](https://github.com/MeiXu6693/dsh-deck/releases/latest) · [使用文档](../README.md) · [English](../../README.md)
+
+## 为什么在手机上用 Deck
+
+- **单手就能来回翻。** 左滑看下一个标签，右滑回上一个，也能用手势打开侧栏。改完设置，按安卓返回键就能回到会话。
+- **按一下音量键，让它熄屏接着干。** 比如 DSH 正在另一个 App 里翻一份长列表，开启「音量键熄屏」后，按一下音量加或减就能让屏幕暗下来，再按一下就能看进度。能否真正关屏取决于设备和授权，详情见[音量键熄屏](../features.md#音量键熄屏)。
+- **DSH 出了新版，手机也能尝鲜。** Deck 和 DSH 可以分别更新。日常用选稳定版 `latest`。想试新功能，选 `alpha` 就能下载 DSH 官方最新的开发版，不用等 Deck 发新安装包。开发版可能不稳定，随时可以切回 `latest`。
 
 ## 在手机上可以做什么
 
@@ -14,7 +20,7 @@
 ## 安装与首次使用
 
 1. Android 11 或更新版本的 arm64 手机下载 **arm64-v8a** APK。发行页也提供 **universal** APK。手机本地运行 DSH 需要 arm64，手机 App 操作需要 Android 12 或更新版本。
-2. 打开 Deck，下载默认的 **Latest** DSH 运行环境。首启会从 npm 一并安装 Bridge 和 Touch 的 `latest` 版本。进入 DSH 后，在设置里连接你的模型服务。
+2. 打开 Deck，在「选择 DSH 更新通道」里点 **稳定版 · latest** 或 **开发版 · alpha**。下载完成后进入 DSH，在设置里连接你的模型服务。
 3. 新开一个会话，或从其他 App 的系统分享菜单选 **DSH Deck**。需要 DSH 在手机 App 里点击和输入时，再按设置指南启用手机操作。
 
 [手机操作设置](../setup-guide.md) · [隐私说明](../disclaimer.md) · [电脑端 CLI 与 MCP](../computer.md)

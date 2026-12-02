@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.util.Log
+import com.meixu6693.dshdeck.about.AppVersion
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -31,8 +32,45 @@ internal class HarnessPluginBootstrap(private val home: File) {
         }
     }
 
-    private fun install(profile: File, runtime: File, name: String): Boolean {
-        val source = moveRuntimeSeed(runtime, name)
+    private val webProfile get() = File(home, "profiles/web")
+
+    fun profileVersion(name: String): String? {
+        require(name in names)
+        return versionOf(File(webProfile, "node_modules/$name"), name)
+    }
+
+    suspend fun applyUpdate(runtime: File, downloaded: File, name: String, version: String) {
+        require(name in names && versionOf(downloaded, name) == version && hasBundle(downloaded))
+        val manifest = json.parseToJsonElement(File(downloaded, "package.json").readText()) as JsonObject
+        check(listOf("dependencies", "optionalDependencies", "peerDependencies").all { manifest.objectValue(it).isEmpty() }) {
+            "此插件版本增加了依赖，请使用 DSH 插件管理器更新"
+        }
+        lock.withLock {
+            val seed = moveRuntimeSeed(runtime, name)
+            val stagedSeed = Files.createTempDirectory(seed.parentFile!!.toPath(), ".deck-update-").toFile()
+            try {
+                check(downloaded.copyRecursively(stagedSeed, overwrite = true))
+                install(webProfile, runtime, name, explicitSource = downloaded)
+                check(profileVersion(name) == version) { "插件版本未切换成功" }
+                // Replace the runtime's seed only after the Web profile accepted the package.
+                val previous = Files.createTempDirectory(seed.parentFile!!.toPath(), ".deck-old-").toFile()
+                if (seed.exists()) move(seed, previous)
+                try {
+                    move(stagedSeed, seed)
+                } catch (failure: IOException) {
+                    if (File(previous, "package.json").isFile) move(previous, seed)
+                    throw failure
+                } finally {
+                    previous.deleteRecursively()
+                }
+            } finally {
+                stagedSeed.deleteRecursively()
+            }
+        }
+    }
+
+    private fun install(profile: File, runtime: File, name: String, explicitSource: File? = null): Boolean {
+        val source = explicitSource ?: moveRuntimeSeed(runtime, name)
         val modules = File(profile, "node_modules")
         val target = File(modules, name)
         val backup = File(modules, ".deck-previous-$name")
@@ -51,14 +89,19 @@ internal class HarnessPluginBootstrap(private val home: File) {
         val bundleWasRegistered = previousMarker?.lineSequence()?.drop(1)?.firstOrNull() == BUNDLE_MARKER
 
         // A plugin removed from the DSH profile should stay removed.
-        if (bundleWasRegistered && manifestFile.isFile && name !in dependencies) return false
+        if (explicitSource == null && bundleWasRegistered && manifestFile.isFile && name !in dependencies) return false
         // Preserve packages managed by the user, including their selection and dependency source.
-        if (target.exists() && !backup.exists() && !recoveredPrevious &&
+        if (explicitSource == null && target.exists() && !backup.exists() && !recoveredPrevious &&
             (managedVersion == null || (current != null && current != managedVersion))
         ) return current != null && !hasBundle(target)
 
         // A runtime installed before bundles were published must not downgrade a migrated profile.
-        val sourceVersion = versionOf(source, name)?.takeUnless { hasBundle(target) && !hasBundle(source) }
+        val sourceVersion = versionOf(source, name)?.takeUnless {
+            explicitSource == null && (
+                (hasBundle(target) && !hasBundle(source)) ||
+                    (current != null && AppVersion.isNewer(current, it))
+                )
+        }
         val version = sourceVersion ?: current ?: return false
         if (sourceVersion != null && (current != sourceVersion || (!hasBundle(target) && hasBundle(source)))) {
             val staging = File(modules, ".deck-staging-$name")
@@ -80,9 +123,10 @@ internal class HarnessPluginBootstrap(private val home: File) {
         }
 
         val bundle = hasBundle(target)
-        val next = withDependency(manifest, name, version, enableBundle = bundle && !bundleWasRegistered)
+        val enableBundle = bundle && (!bundleWasRegistered || (explicitSource != null && name !in dependencies))
+        val next = withDependency(manifest, name, version, enableBundle = enableBundle)
         if (next != manifest) writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), next) + "\n")
-        if (bundle && !bundleWasRegistered) {
+        if (bundle && (!bundleWasRegistered || explicitSource != null)) {
             marker.parentFile?.mkdirs()
             writeAtomically(marker, markerText(version, true))
         }
@@ -153,6 +197,15 @@ internal class HarnessPluginBootstrap(private val home: File) {
                 (versionOf(moduleDir(runtime, name), name) ?: versionOf(seedDir(runtime, name), name))
                     ?.let { name to it }
             }.toMap()
+        }
+
+        fun copySeeds(from: File, to: File) {
+            for (name in names) {
+                val source = listOf(seedDir(from, name), moduleDir(from, name)).firstOrNull {
+                    versionOf(it, name) != null
+                } ?: continue
+                check(source.copyRecursively(seedDir(to, name), overwrite = true)) { "无法保留 $name" }
+            }
         }
 
         fun hasInstalledPlugins(runtime: File?): Boolean = installedVersions(runtime).size == names.size

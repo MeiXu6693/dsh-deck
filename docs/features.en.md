@@ -2,7 +2,21 @@
 
 [简体中文](features.md) | English
 
-Tell DSH Deck what you want in one sentence, and it gets it done on your phone. This page has the details behind each item under "What it can do" in the [README](../README.md).
+Once Deck is installed, try these three things first. For the download and installation steps, see the [project README](../README.md).
+
+## Navigate DSH with one hand
+
+On a page with several tabs, swipe left for the next tab and right for the previous one. Swipe left again on the last tab to open the right sidebar. In Settings, the same gesture moves between categories and stops at the last one. Use Android’s Back gesture or button to return to the conversation. If you’re editing a setting, Back first closes the dialog or takes you up one level.
+
+## Volume-key screen off
+
+1. Enable Deck’s accessibility service in Android, then turn on **Volume-key screen off** (音量键熄屏) in the Deck settings section of DSH. For help granting access, see [Setting up phone control](setup-guide.en.md).
+2. With the phone unlocked, ask DSH to do something in another app. While it’s working, press either volume key once. The task continues with the screen dark. Deck turns off the display if your device and permissions allow it. Otherwise it covers the screen with a black overlay. The phone stays unlocked.
+3. Press either volume key again to see how it’s going. The screen also comes back when the task needs your confirmation or asks you to take over. When no phone task is running, the keys adjust volume as usual.
+
+## Try the latest DSH alpha
+
+During setup, choose **Developer · alpha** to download the newest version on DSH’s official alpha channel. If you already use the stable version, let your current task finish, then open the Deck settings section (Deck 设置) in DSH. Under the release channel (版本通道), choose `alpha` and confirm the download (确认下载). DSH restarts after installation. You can see the installed version in the same section, or select `latest` there to return to the stable release.
 
 ## Saved tasks
 

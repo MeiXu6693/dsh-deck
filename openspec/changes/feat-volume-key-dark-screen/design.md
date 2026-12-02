@@ -8,7 +8,7 @@
 - `shellReady`:助手是否已连;
 - `canPowerOff`:助手 API ≥ 2 且 `displayPowerApi()==1`;
 - `keyFilter`:无障碍是否真的在过滤按键;
-- `overlayPossible`:无障碍在,能画黑浮层。
+- `overlayPossible`:无障碍在,能画最低亮度透明浮层。
 
 现有 `BuiltinShellEngine` 在 Auto 通道下已经「先 Shizuku,失败再 root,最后无线调试」,不另造启动顺序;用户显式选过通道时尊重选择。
 
@@ -17,7 +17,7 @@
 - `IDeckShell` 新增 `helperApi/setDisplayPower/displayPowerApi/setDisplayTimeoutRestore`。
 - 助手(shell uid)里 `DisplayPowerControl` 先取 services.jar 的 `DisplayControl` 物理屏 token,失败退 `SurfaceControl.getInternalDisplayToken()`,再调 `SurfaceControl.setDisplayPowerMode(token, OFF/NORMAL)`。
 - 不改 PowerManager 的交互状态,所以不会锁屏,也不会触发 DSH Deck #638 的「锁屏暂停」。
-- 助手 API < 2 时探测为不可用,自动退黑浮层,不打断旧助手。
+- 助手 API < 2 时探测为不可用,用户可选择最低亮度透明遮罩,不打断旧助手。
 
 ## 超时与崩溃恢复
 
@@ -41,6 +41,6 @@
 
 ## 失败与降级
 
-- 无 shell/旧助手:全屏黑 `TYPE_ACCESSIBILITY_OVERLAY` + `FLAG_KEEP_SCREEN_ON`,不写系统设置。
+- 选择遮罩时:全屏透明 `TYPE_ACCESSIBILITY_OVERLAY`，窗口亮度设为系统允许的最低值 + `FLAG_KEEP_SCREEN_ON`,不写系统设置。
 - 无障碍未开或系统不认按键过滤:设置行置灰并说明,不接管音量键。
-- 关屏失败:先把超时还回去,再退黑浮层。
+- 关屏失败:先把超时还回去,保留用户的方案选择。

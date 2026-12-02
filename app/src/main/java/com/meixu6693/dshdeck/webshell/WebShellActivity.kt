@@ -189,6 +189,22 @@ class WebShellActivity : ComponentActivity() {
     private val noticeState = mutableStateOf<ShellNotice?>(null)
 
     private var settingsExportReply: Pair<Int, androidx.webkit.JavaScriptReplyProxy>? = null
+    private val deckApkPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.permissionReturned(application as DeckApp)
+    }
+
+    private val deckApkInstaller = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.installerReturned()
+    }
+
+    internal fun requestDeckApkPermission() {
+        deckApkPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+    }
+
+    internal fun openDeckApkInstaller(intent: Intent) {
+        deckApkInstaller.launch(intent)
+    }
+
     private val settingsExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri ->
         val result = settingsExportReply
         settingsExportReply = null
@@ -1354,7 +1370,8 @@ class WebShellActivity : ComponentActivity() {
                 "\"received\":" + update.received + "," +
                 "\"total\":" + update.total + "," +
                 "\"version\":" + quote(update.version) + "," +
-                "\"message\":" + quote(update.message) + "}}"
+                "\"message\":" + quote(update.message) + "}," +
+                "\"deckUpdates\":" + com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.snapshot() + "}"
         }
 
         @JavascriptInterface
@@ -1375,6 +1392,19 @@ class WebShellActivity : ComponentActivity() {
                 .start(this@WebShellActivity.applicationContext, channel)
             return if (started) "{\"ok\":true,\"message\":\"已开始下载\"}"
             else "{\"ok\":false,\"message\":\"已有任务在进行\"}"
+        }
+
+        @JavascriptInterface
+        fun checkDeckUpdates(tag: String): Boolean {
+            if (!onLoopbackPage) return false
+            val channel = com.meixu6693.dshdeck.harness.HarnessChannel.fromTag(tag) ?: return false
+            return com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.check(application as DeckApp, channel)
+        }
+
+        @JavascriptInterface
+        fun downloadDeckUpdate(item: String): Boolean {
+            if (!onLoopbackPage) return false
+            return com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.start(application as DeckApp, item)
         }
 
         /** 桥上的 JSON 只拼自己写的字段,顺手做一次转义,免得异常文本把整个 JSON 弄坏。 */
@@ -1597,12 +1627,14 @@ class WebShellActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.pause(this)
         if (::webView.isInitialized) webView.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.resume(this)
         PreviewVoice.attach(this)
         // 回到前台立刻补一次探活：后台期间暂停，恢复后不该还挂着旧提示。
         probeNow.trySend(Unit)

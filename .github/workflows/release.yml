@@ -1,41 +1,120 @@
-name: Build release APKs
+name: Release APK
 
+# 打 v* tag 时自动构建签名 APK 并发布 GitHub Release：只传 APK 与 SHA256SUMS，不传源码包。
+# 手动触发可以只构建并校验签名（publish=false），产物作为 workflow artifact 下载。
 on:
-  # Manual only: the release APK is signed with the maintainer's debug key,
-  # so a CI rebuild would not upgrade over a locally published build.
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release (for example v0.1.53)"
+        description: "Existing tag to build (for example v0.1.57)"
         required: true
+      publish:
+        description: "Create or update the GitHub release"
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  apk:
+  release:
+    name: Signed APKs and release
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
+          persist-credentials: false
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: android-actions/setup-android@v4
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-      - name: Build release APKs
-        run: ./gradlew :app:assembleRelease --stacktrace
-      - name: Upload unsigned APKs for signing
+
+      # 发布包必须用与已装版本相同的签名（app/build.gradle.kts 会校验证书指纹），
+      # keystore 以 base64 存在仓库 secret 里；debug key 的密码是公开默认值 android。
+      - name: Restore release signing key
+        env:
+          DECK_KEYSTORE_B64: ${{ secrets.DECK_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          test -n "$DECK_KEYSTORE_B64" || { echo "DECK_KEYSTORE_B64 secret is not configured" >&2; exit 1; }
+          key="$RUNNER_TEMP/deck-signing/debug.keystore"
+          install -d -m 700 "$(dirname "$key")"
+          printf '%s' "$DECK_KEYSTORE_B64" | base64 -d > "$key"
+          chmod 600 "$key"
+          "$JAVA_HOME/bin/keytool" -list -keystore "$key" -storepass android >/dev/null
+          echo "DECK_ANDROID_KEYSTORE=$key" >> "$GITHUB_ENV"
+
+      - name: Build signed release APKs
+        run: |
+          set -euo pipefail
+          pub=$(base64 -w0 tools/device-probes/harness-runtime-public.der)
+          ./gradlew :app:assembleRelease "-PharnessRuntimePublicKey=$pub" --stacktrace
+
+      - name: Verify, name and checksum APKs
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag || github.ref_name }}"
+          version="${tag#v}"
+          code=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          gradle_version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          test "$gradle_version" = "$version" || { echo "app/build.gradle.kts is $gradle_version but the tag is $tag" >&2; exit 1; }
+          cert=d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec
+          mkdir -p dist/release
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/release/Deck-Harness-$tag-arm64.apk"
+          cp app/build/outputs/apk/release/app-universal-release.apk "dist/release/Deck-Harness-$tag.apk"
+          cd dist/release
+          for apk in *.apk; do
+            apksigner verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $cert"
+            aapt dump badging "$apk" | grep -q "versionCode='$code'.*versionName='$version'"
+            echo "verified $apk"
+          done
+          sha256sum *.apk > SHA256SUMS
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.stage.outputs.tag }}"
+          repo="$GITHUB_REPOSITORY"
+          notes="docs/releases/$tag.md"
+          args=(--title "DSH Deck $tag")
+          [ -f "$notes" ] && args+=(--notes-file "$notes")
+          if gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
+            gh release edit "$tag" -R "$repo" "${args[@]}"
+          else
+            gh release create "$tag" -R "$repo" --verify-tag --draft "${args[@]}"
+          fi
+          gh release upload "$tag" -R "$repo" dist/release/*.apk dist/release/SHA256SUMS --clobber
+          gh release edit "$tag" -R "$repo" --draft=false --latest
+
+      - name: Upload signed APKs
         uses: actions/upload-artifact@v7
         with:
-          name: unsigned-deck-apks
-          path: app/build/outputs/apk/release/*.apk
+          name: deck-release-apks-${{ steps.stage.outputs.tag }}
+          path: dist/release/
           if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

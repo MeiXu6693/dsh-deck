@@ -5,7 +5,7 @@
 ## 发版前
 
 1. `app/build.gradle.kts` 的 `versionCode` 加 1，`versionName` 写成 tag 去掉 `v` 的部分（例如 `0.1.58`）。CI 会核对两者与 tag 一致，不一致直接失败。
-2. 写发布说明 `docs/releases/vX.Y.Z.md`，内容写用户能感知的变化，一条一句；没有这个文件时 release 说明为空。
+2. 写发布说明 `docs/releases/vX.Y.Z.md`，内容写用户能感知的变化，一条一句；没有这个文件时 release 说明为空。CI 会在说明前面自动加上「下载哪个」一节（`.github/release-download.md`），所以这里不用再写选包说明。
 3. 本地构建一次并试用：`./gradlew :app:assembleRelease`（或 `TASKS=:app:assembleRelease bash tools/harness/build-android-candidate.sh`）。
 
 ## 发版

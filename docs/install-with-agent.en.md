@@ -71,21 +71,19 @@ adb shell getprop ro.product.cpu.abi
 
 ## Step 2: Download the latest APK
 
-Ask the GitHub API for the latest release, pick the all-architecture asset named like `DSH Deck-v0.1.N.apk`, and download its `browser_download_url`:
+Ask the GitHub API for the latest release, pick the asset named like `Deck-Harness-v0.1.N.apk`, and download its `browser_download_url`:
 
 ```
 URL=$(curl -fsSL https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest \
-  | grep -o '"browser_download_url": *"[^"]*/DSH Deck-v[0-9.]*\.apk"' \
+  | grep -o '"browser_download_url": *"[^"]*/Deck-Harness-v[0-9.]*\.apk"' \
   | sed 's/.*"\(https[^"]*\)"/\1/' | head -n 1)
 echo "$URL"
 curl -fL -o DSH Deck.apk "$URL"
 ```
 
-Success: `$URL` looks like `https://github.com/MeiXu6693/dsh-deck/releases/download/v0.1.N/DSH Deck-v0.1.N.apk`, `curl` reports no error, and `DSH Deck.apk` is in the current folder.
+Success: `$URL` looks like `https://github.com/MeiXu6693/dsh-deck/releases/download/v0.1.N/Deck-Harness-v0.1.N.apk`, `curl` reports no error, and `DSH Deck.apk` is in the current folder.
 
-If jq is available, parsing the JSON with it is more robust; the idea is the same: take the entry in `assets` whose name matches `DSH Deck-v0.1.N.apk`.
-
-If step 1.4 printed `arm64-v8a`, you can take the asset ending in `-arm64.apk` instead (replace `[0-9.]*\.apk` above with `[0-9.]*-arm64\.apk`): it carries native libraries for that one architecture only, so it is smaller and works the same.
+If jq is available, parsing the JSON with it is more robust; the idea is the same: take the entry in `assets` whose name matches `Deck-Harness-v0.1.N.apk`. Each release has one package, so there is no architecture to pick.
 
 If GitHub cannot be reached: ask the user to open [Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest) in a browser, download the APK by hand and tell you where it was saved, then continue from step 3.
 

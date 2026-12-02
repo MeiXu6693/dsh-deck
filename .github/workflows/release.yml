@@ -100,9 +100,12 @@ jobs:
           set -euo pipefail
           tag="${{ steps.stage.outputs.tag }}"
           repo="$GITHUB_REPOSITORY"
-          notes="docs/releases/$tag.md"
-          args=(--title "DSH Deck $tag")
-          [ -f "$notes" ] && args+=(--notes-file "$notes")
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            cat .github/release-download.md
+            if [ -f "docs/releases/$tag.md" ]; then echo; cat "docs/releases/$tag.md"; fi
+          } > "$notes"
+          args=(--title "DSH Deck $tag" --notes-file "$notes")
           if gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
             gh release edit "$tag" -R "$repo" "${args[@]}"
           else

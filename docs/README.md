@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-这里是 DSH Deck 的全部文档。第一次用，按「上手」的顺序读就够了；其余的遇到再查。还没装 App？先到 [Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest) 下载，不确定选哪个包时看[常见问题](faq.md#该下载哪个-apk)。
+这里是 DSH Deck 的全部文档。第一次用，按「上手」的顺序读就够了；其余的遇到再查。还没装 App？先到 [Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest) 下载；每个版本只有一个包，近几年的 arm64 手机直接装。
 
 ## 上手（按顺序）
 

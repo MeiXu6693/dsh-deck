@@ -16,7 +16,7 @@ DSH Deck operates apps on a separate background screen. Phone control is availab
 Run Settings › Recovery & repair › Compatibility self-check. It takes about a minute, and you can send the result to us with one tap as a [device report](https://github.com/MeiXu6693/dsh-deck/issues/new?template=device-report.yml).
 
 **Which APK should I download?**
-Each release has two packages with identical contents: on a phone from recent years (arm64 / aarch64), download the `-arm64` one — it is smaller. If you are unsure, or installation says the package is incompatible with your device, download the universal package without the suffix. Both have the same version and signature and can replace each other. If Deck is already installed, About › Check for updates picks the right one for your phone automatically.
+Each release has a single APK for phones from recent years (arm64 / aarch64). The bundled DSH runtime requires arm64, so 32-bit or x86 devices cannot use it and no universal package is provided. If Deck is already installed, About › Check for updates downloads and installs it directly.
 
 **Where do APK updates come from?**
 Only from this repository's [GitHub Releases](https://github.com/MeiXu6693/dsh-deck/releases). Each release's notes list what changed. In the app, About › Check for updates can also download and install it directly.

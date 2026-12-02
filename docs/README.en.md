@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-All of DSH Deck's documentation lives here. If you're new, reading the "Getting started" docs in order is enough; look up the rest when you need it. Haven't installed the app yet? Download it from [Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest); if you are not sure which package to pick, see [the FAQ](faq.en.md#which-apk-should-i-download).
+All of DSH Deck's documentation lives here. If you're new, reading the "Getting started" docs in order is enough; look up the rest when you need it. Haven't installed the app yet? Download it from [Releases](https://github.com/MeiXu6693/dsh-deck/releases/latest); each release has one package for arm64 phones from recent years.
 
 ## Getting started (in order)
 

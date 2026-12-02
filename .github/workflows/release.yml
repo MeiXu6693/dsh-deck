@@ -81,8 +81,7 @@ jobs:
           cert=d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec
           bt="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p dist/release
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/release/Deck-Harness-$tag-arm64.apk"
-          cp app/build/outputs/apk/release/app-universal-release.apk "dist/release/Deck-Harness-$tag.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/release/Deck-Harness-$tag.apk"
           cd dist/release
           for apk in *.apk; do
             "$bt/apksigner" verify --print-certs "$apk" | grep -q "certificate SHA-256 digest: $cert"

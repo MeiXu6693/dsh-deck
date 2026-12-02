@@ -15,7 +15,7 @@ git push origin main
 git push origin v0.1.58      # 推送 tag 即触发自动发布
 ```
 
-流水线做的事：从 secret 还原签名密钥 → `:app:assembleRelease`（带 `-PharnessRuntimePublicKey`）→ 校验证书指纹与版本号 → 生成 `Deck-Harness-vX.Y.Z.apk`、`Deck-Harness-vX.Y.Z-arm64.apk`、`SHA256SUMS` → 建/更新 release 并标为 latest。
+流水线做的事：从 secret 还原签名密钥 → `:app:assembleRelease`（带 `-PharnessRuntimePublicKey`）→ 校验证书指纹与版本号 → 生成 `Deck-Harness-vX.Y.Z.apk`、`SHA256SUMS`（只有一个 arm64 包）→ 建/更新 release 并标为 latest。
 
 ## 签名
 

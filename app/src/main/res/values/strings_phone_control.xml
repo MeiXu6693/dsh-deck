@@ -29,4 +29,14 @@
     <string name="phone_details_hide">Hide</string>
     <string name="phone_connection_live">Connected</string>
     <string name="phone_permission_guest_scope">%1$s (%2$s), Android user %3$d · Guest screen</string>
+
+    <string name="phone_grants_group">Authorizations</string>
+    <string name="phone_grant_group_observe">Observe screen</string>
+    <string name="phone_grant_group_input">Simulate input</string>
+    <string name="phone_grant_group_launch">Launch apps</string>
+    <string name="phone_grant_group_system">System commands</string>
+    <string name="phone_grant_on">Allowed</string>
+    <string name="phone_grant_off">Off</string>
+    <string name="phone_granted_apps_none">No app authorized yet</string>
+    <string name="phone_grant_revoke">Revoke</string>
 </resources>

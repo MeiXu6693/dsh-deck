@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneCapabilityGroup
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
 import com.meixu6693.dshdeck.settings.Prerequisites
 import com.meixu6693.dshdeck.settings.SystemStatus
@@ -106,6 +107,33 @@ internal fun HarnessPhoneControlScreen(
                 RowValue(stringResource(if (details) R.string.phone_details_hide else R.string.phone_details_show))
             }
         }
+        if (enabled && supported) {
+            GroupCard {
+                var refresh by remember { mutableStateOf(0) }
+                val grants = settings.grants
+                ListRow(DeckIcons.Shield, stringResource(R.string.phone_grants_group), first = true)
+                PhoneCapabilityGroup.entries.forEach { group ->
+                    val on = remember(refresh) { grants.isGroupEnabled(group) }
+                    ListRow(DeckIcons.Shield, stringResource(grantGroupLabel(group)), onClick = {
+                        grants.setGroupEnabled(group, !on)
+                        settings.saveGrants()
+                        refresh++
+                    }) { RowValue(stringResource(if (on) R.string.phone_grant_on else R.string.phone_grant_off)) }
+                }
+                val apps = remember(refresh) { grants.grantedApps().keys.toList() }
+                if (apps.isEmpty()) {
+                    ListRow(DeckIcons.Shield, stringResource(R.string.phone_granted_apps_none))
+                } else {
+                    apps.forEach { target ->
+                        ListRow(DeckIcons.Close, target.packageName, onClick = {
+                            grants.revoke(target)
+                            settings.saveGrants()
+                            refresh++
+                        }) { RowValue(stringResource(R.string.phone_grant_revoke)) }
+                    }
+                }
+            }
+        }
         if (details && supported) {
             GroupCard {
                 val source = phone.hub.currentSource()
@@ -152,4 +180,11 @@ internal fun HarnessPhoneControlScreen(
             dismissButton = { TextButton(onClick = { revoke = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+private fun grantGroupLabel(group: PhoneCapabilityGroup): Int = when (group) {
+    PhoneCapabilityGroup.OBSERVE -> R.string.phone_grant_group_observe
+    PhoneCapabilityGroup.INPUT -> R.string.phone_grant_group_input
+    PhoneCapabilityGroup.LAUNCH_APP -> R.string.phone_grant_group_launch
+    PhoneCapabilityGroup.SYSTEM_COMMAND -> R.string.phone_grant_group_system
 }

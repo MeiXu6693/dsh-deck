@@ -29,4 +29,14 @@
     <string name="phone_details_hide">收起</string>
     <string name="phone_connection_live">已连接</string>
     <string name="phone_permission_guest_scope">%1$s（%2$s），Android 用户 %3$d · 客体屏幕</string>
+
+    <string name="phone_grants_group">授权</string>
+    <string name="phone_grant_group_observe">观察屏幕</string>
+    <string name="phone_grant_group_input">模拟操作</string>
+    <string name="phone_grant_group_launch">启动应用</string>
+    <string name="phone_grant_group_system">系统命令</string>
+    <string name="phone_grant_on">已允许</string>
+    <string name="phone_grant_off">已关闭</string>
+    <string name="phone_granted_apps_none">尚未授权任何应用</string>
+    <string name="phone_grant_revoke">撤销</string>
 </resources>

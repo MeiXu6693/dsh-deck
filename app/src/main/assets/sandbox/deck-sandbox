@@ -2,14 +2,15 @@
 # deck-sandbox — 沙箱自身的说明与工具管理。
 # Usage: deck-sandbox info | list | install <pkg...>
 set -u
-image=$(cat /etc/deck-image 2>/dev/null || echo unknown)
+alpine=$(cat /etc/alpine-release 2>/dev/null || echo unknown)
+packages=$(apk info 2>/dev/null | wc -l | tr -d ' ')
 case "${1:-info}" in
   info)
-    echo "image:      $image"
+    echo "image:      alpine $alpine ($packages packages)"
     echo "arch:       $(uname -m)"
     echo "home:       ${HOME:-/root}"
     echo "path:       $PATH"
-    echo "installed:  $(apk info 2>/dev/null | wc -l | tr -d ' ') packages"
+    echo "installed:  $packages packages"
     echo "network:    $([ -s /etc/resolv.conf ] && echo configured || echo no /etc/resolv.conf)"
     echo
     echo "装新工具:   deck-sandbox install <pkg>   (等价于 apk add --no-cache)"

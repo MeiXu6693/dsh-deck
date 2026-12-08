@@ -224,7 +224,9 @@ class LocalPhoneMcp(
                                 }
                             }
                             val active = activeBinding()
-                            if (active == null || active.turn.tools.none { it.name == name })
+                            // 不要再拿回合开始时的工具快照判定：手机工具可能在本回合开始后才挂上，
+                            // 快照里没有它们并不代表这个会话无权调用。工具名合法性已在上面的 tools 校验过。
+                            if (active == null)
                                 return@runBlocking failure("phone_unavailable_for_session")
                             val registration = if (name == "hand_to_user" && sessionId != null &&
                                 req.header("x-deck-tool-scope") == "user" && trackHandoff != null

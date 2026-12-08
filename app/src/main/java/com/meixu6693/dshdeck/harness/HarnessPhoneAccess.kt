@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import android.util.Log
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.cap.phone.grant.GrantDecision
@@ -102,10 +103,10 @@ internal class HarnessPhoneAccess(
         } else target
         if (command && deniedCommand) return failure("phone_permission_denied")
         // 有路就用：只有启动应用与系统命令必须走 shell，其余能力无障碍就够。
-        if ((launch || command) && !shellReady()) return setupRequired()
+        if ((launch || command) && !shellReady()) return setupRequired("launch_or_command_without_shell")
         if (!checkConnection()) {
             if (!valid()) return failure("phone_permission_changed")
-            return if (uncertain && !observation) pending() else setupRequired()
+            return if (uncertain && !observation) pending() else setupRequired("not_connected")
         }
         if (!valid()) return failure("phone_permission_changed")
         if (!launch && !command && app == null) return failure("no_app_open")
@@ -157,7 +158,7 @@ internal class HarnessPhoneAccess(
                 PhoneDisplay(displayGeneration(), false)
             }
             if (!valid()) return failure("phone_permission_changed")
-            if (!backend.ready) return setupRequired()
+            if (!backend.ready) return setupRequired("backend_not_ready:" + (if (observation) "observe" else if (launch) "launch" else if (command) "command" else "action"))
             if (!observation && !launch && !command &&
                 (needsObservation || backend.generation != arrival || backend.generation != observedGeneration)
             ) return failure("phone_screen_changed", "Observe the current screen before using coordinates or element references.")
@@ -205,7 +206,7 @@ internal class HarnessPhoneAccess(
             }
             return result
         }
-        return setupRequired()
+        return setupRequired("retried_disconnected")
     }
 
     private fun recordUncertain() {
@@ -214,7 +215,11 @@ internal class HarnessPhoneAccess(
         needsObservation = true
     }
 
-    private fun setupRequired() = failure("phone_setup_required", context.getString(R.string.phone_control_setup_required))
+    private fun setupRequired(reason: String): ToolExecution {
+        // 诊断用：真实原因只进日志，面向 agent 的文案保持中性（不暴露通道细节）。
+        Log.i("DeckPhone", "phone_setup_required reason=$reason session=$session")
+        return failure("phone_setup_required", context.getString(R.string.phone_control_setup_required))
+    }
 
     private suspend fun authorizeApp(
         app: PhoneApp, toolName: String?, task: String?, epoch: Long,

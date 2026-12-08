@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "com.example.notes",
+  "name": "示例笔记（完整版）",
+  "version": "1.0.0",
+  "kind": "capability",
+  "description": "故意越界的样例：申请未知权限并带非 sh 脚本，用来验证校验会拒绝。",
+  "permissions": [
+    "network"
+  ],
+  "tools": [
+    {
+      "name": "send",
+      "description": "把笔记发送出去",
+      "script": "scripts/send.py"
+    }
+  ],
+  "skills": [
+    {
+      "name": "notes",
+      "path": "skills/notes"
+    }
+  ]
+}

@@ -81,7 +81,8 @@ internal class WebUploadStaging(
     }
 
     fun safeName(raw: String): String {
-        val base = raw.substringAfterLast('/').substringAfterLast('\\').trim()
+        // 只把 / 当路径分隔符：反斜杠在显示名里是非法字符，替换成下划线而不是截断
+        val base = raw.substringAfterLast('/').trim()
         val cleaned = buildString {
             for (ch in base) {
                 append(if (ch.code < 0x20 || ch in ILLEGAL_NAME_CHARS) '_' else ch)

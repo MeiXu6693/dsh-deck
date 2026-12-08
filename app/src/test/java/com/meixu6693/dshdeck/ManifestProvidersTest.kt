@@ -199,7 +199,7 @@ class ManifestProvidersTest {
             .newDocumentBuilder().parse(File("src/main/AndroidManifest.xml"))
         val activities = doc.getElementsByTagName("activity")
         val main = (0 until activities.length).map { activities.item(it) as Element }
-            .single { it.getAttributeNS(androidNs, "name") == ".ui.MainActivity" }
+            .single { it.getAttributeNS(androidNs, "name") == ".share.ShareEntryActivity" }
         val filters = main.getElementsByTagName("intent-filter")
         for (actionName in listOf("android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE")) {
             val matching = (0 until filters.length).map { filters.item(it) as Element }.filter { filter ->

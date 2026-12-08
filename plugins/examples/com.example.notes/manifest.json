@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "com.example.notes",
+  "name": "示例笔记",
+  "version": "1.0.0",
+  "kind": "capability",
+  "author": "Deck",
+  "description": "演示插件：只带一个技能，用来验证 P1a 安装链路。",
+  "skills": [
+    {
+      "name": "notes",
+      "path": "skills/notes",
+      "display": "笔记"
+    }
+  ]
+}

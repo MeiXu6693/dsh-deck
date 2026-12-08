@@ -72,7 +72,8 @@ class ProcRunnerArgsTest {
 
     @Test fun envIsMinimal() {
         val env = ProcRunner.env(dirs, null, null, "conv1")
-        assertEquals(setOf("PROOT_LOADER", "PROOT_TMP_DIR", "HOME", "PATH", "LANG", "TMPDIR", "TZ", "DECK_CONVERSATION"), env.keys)
+        // LD_LIBRARY_PATH 指向 nativeLibraryDir：bionic 的 node/python 从那里加载随包的 .so
+        assertEquals(setOf("PROOT_LOADER", "LD_LIBRARY_PATH", "PROOT_TMP_DIR", "HOME", "PATH", "LANG", "TMPDIR", "TZ", "DECK_CONVERSATION"), env.keys)
         assertEquals("/data/app/lib/arm64/libproot_loader.so", env["PROOT_LOADER"])
         assertEquals("/data/m/cache/proot-tmp", env["PROOT_TMP_DIR"])
         assertTrue(env.keys.none { it == "LD_PRELOAD" || it.startsWith("ANDROID_") })

@@ -179,4 +179,9 @@
     <string name="desk_report_failed">Olmadı: %1$s</string>
     <string name="desk_report_cancelled">İptal edildi</string>
     <string name="desk_task_not_started">Görev hiç başlamadı. Deck\'yı açıp tekrar deneyin.</string>
+    <string name="app_name">DSH Deck</string>
+    <string name="preview_takeover">You’re in control</string>
+    <string name="preview_voice_input">Start voice input</string>
+    <string name="preview_hide">Hide phone preview</string>
+    <string name="web_composer_voice_unavailable">The composer microphone is currently unavailable.</string>
 </resources>

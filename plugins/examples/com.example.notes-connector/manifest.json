@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "com.example.notes-connector",
+  "name": "示例笔记连接器",
+  "version": "1.0.0",
+  "kind": "connector",
+  "description": "连接器要等 P4 才支持，这里用来验证目前会以 unsupported_kind 拒绝。"
+}

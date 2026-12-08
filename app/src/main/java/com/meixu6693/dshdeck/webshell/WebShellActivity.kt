@@ -642,6 +642,7 @@ class WebShellActivity : ComponentActivity() {
             }
         }
         webView.addJavascriptInterface(DeckShellBridge(), BRIDGE_NAME)
+        webView.addJavascriptInterface(PhoneHandoffBridge(), "DeckPhoneHandoffBridge")
         webView.webViewClient = ShellWebViewClient()
         webView.webChromeClient = ShellChromeClient()
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -1015,6 +1016,19 @@ class WebShellActivity : ComponentActivity() {
     }
 
     /** 桥 API:只有这六个白名单方法,没有通用原生调用。 */
+    /** Web 卡片「我来操作」：桥接插件 postMessage({sessionId, callId}) → 打开该次接管预览。 */
+    private inner class PhoneHandoffBridge {
+        @android.webkit.JavascriptInterface
+        fun postMessage(payload: String) {
+            val parsed = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return
+            val session = parsed.optString("sessionId", "").takeIf { it.isNotBlank() } ?: return
+            val callId = parsed.optString("callId", "").takeIf { it.isNotBlank() } ?: return
+            runOnUiThread {
+                com.meixu6693.dshdeck.task.WebPhoneTurns.openHandoff(this@WebShellActivity, session, callId)
+            }
+        }
+    }
+
     private inner class DeckShellBridge {
 
         /** Web 卡片「我来操作」：按会话 + 调用 ID 打开该次接管的预览。 */

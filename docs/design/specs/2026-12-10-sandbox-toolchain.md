@@ -121,3 +121,17 @@ agent 现在就有 bash——它走 DSH 的 SandboxBashExecutor，由 `deck-andr
 这样「有哪些工具/怎么装」是**沙箱自己回答**，不依赖我们写死在提示词里。
 
 后续如果确实需要「安装进度可见/需要用户批准」的结构化安装，再单独加一个 `sandbox_install` 工具；现在不加。
+
+## 镜像内容核对（直接读 tar，不经设备）
+
+```
+FOUND    usr/bin/{curl, git, node, npm, python3, rg, ssh, wget}
+         /bin/bash（regular file，Alpine 的 bash 不在 usr/bin）
+         etc/ssl/certs/ca-certificates.crt（178 KB）
+         usr/local/bin/deck（bridge 客户端）
+         etc/apk/repositories → v3.22 main + community
+TOTAL    8847 entries
+```
+
+`etc/resolv.conf` 镜像里**不存在**：联网由运行时写入、断网时写空文件，所以「不联网就不会解析」是默认状态。
+APK 内实测：`assets/runtime/rootfs.tar.xz` 62,384,940 B，`assets/sandbox/deck-sandbox` 与 `assets/harness/deck-sandbox-context.mjs` 均在包内。

@@ -45,4 +45,7 @@
     <string name="phone_control_setup_title">Needs a stronger phone connection</string>
     <string name="phone_control_setup_detail">Screen reading, tapping, typing, scrolling and back work right now. Opening apps and system commands need one stronger connection first: Settings › Phone actions.</string>
     <string name="phone_control_setup_message">Opening apps and system commands are unavailable until Settings › Phone actions completes one connection. Reading the screen, tapping, typing and scrolling still work; retry those now, or ask the user to finish setup and then retry this call.</string>
+    <string name="phone_handoff_not_waiting">The phone is not waiting for you right now.</string>
+    <string name="phone_handoff_finished">That handoff already ended. Ask again in the chat.</string>
+    <string name="phone_handoff_unavailable">Cannot open the phone screen: the run is gone or the screen is not ready.</string>
 </resources>

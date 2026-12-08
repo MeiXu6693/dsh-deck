@@ -139,21 +139,25 @@ internal object WebPhoneTurns {
      * Web 卡片点「我来操作」：按 DSH 会话 + 调用 ID 找到仍在等待的接管，
      * 把目标应用拉到主屏交给用户。返回 false 表示该调用已结束或已不等待。
      */
-    fun openHandoff(app: Context, sessionId: String, callId: String): Boolean {
+    fun openHandoff(app: Context, sessionId: String, callId: String): Boolean =
+        openHandoffReason(app, sessionId, callId) == null
+
+    /** 打开接管预览；成功返回 null，失败返回给界面看的原因（不再静默 return false）。 */
+    fun openHandoffReason(app: Context, sessionId: String, callId: String): String? {
         // 卡片可能是上一轮留下的：trackHandoff 记录可能已经随回合结束清掉。
         // 这时按会话找回当前那次运行，仍然把控制权交出去，而不是让按钮点了没反应。
         val wire = handoffCalls.entries
             .firstOrNull { it.key.substringAfter('.') == sessionId && it.value == callId }
             ?.key
             ?: pending.keys.firstOrNull { it.substringAfter('.') == sessionId }
-            ?: return false
-        val run = pending[wire]?.run?.takeIf { it.job?.isActive == true } ?: return false
-        val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return false
+            ?: return "no_run"
+        val run = pending[wire]?.run?.takeIf { it.job?.isActive == true } ?: return "run_finished"
+        val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return "not_waiting"
         val key = takeover.waitKey
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
             takeover.handOver(key)
         }
-        return true
+        return null
     }
 
     /** 已经放弃/关闭的 wire：迟到的 TaskRun 看到它就直接按取消收尾，不再装配。 */

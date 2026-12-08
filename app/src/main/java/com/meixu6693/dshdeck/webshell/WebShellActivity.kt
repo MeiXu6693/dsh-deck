@@ -1164,13 +1164,25 @@ class WebShellActivity : ComponentActivity() {
     /** Web 卡片「我来操作」：桥接插件 postMessage({sessionId, callId}) → 打开该次接管预览。 */
     private inner class PhoneHandoffBridge {
         @android.webkit.JavascriptInterface
-        fun postMessage(payload: String) {
-            val parsed = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return
-            val session = parsed.optString("sessionId", "").takeIf { it.isNotBlank() } ?: return
-            val callId = parsed.optString("callId", "").takeIf { it.isNotBlank() } ?: return
-            runOnUiThread {
-                com.meixu6693.dshdeck.task.WebPhoneTurns.openHandoff(this@WebShellActivity, session, callId)
+        fun postMessage(payload: String): String {
+            val parsed = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return "bad_payload"
+            val session = parsed.optString("sessionId", "").takeIf { it.isNotBlank() } ?: return "no_session"
+            val callId = parsed.optString("callId", "").takeIf { it.isNotBlank() } ?: return "no_call"
+            val reason = com.meixu6693.dshdeck.task.WebPhoneTurns.openHandoffReason(
+                this@WebShellActivity, session, callId,
+            )
+            if (reason != null) runOnUiThread {
+                android.widget.Toast.makeText(
+                    this@WebShellActivity,
+                    when (reason) {
+                        "not_waiting" -> R.string.phone_handoff_not_waiting
+                        "run_finished" -> R.string.phone_handoff_finished
+                        else -> R.string.phone_handoff_unavailable
+                    },
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
+            return reason ?: ""
         }
     }
 

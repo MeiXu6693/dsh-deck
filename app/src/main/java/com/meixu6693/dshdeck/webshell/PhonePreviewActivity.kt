@@ -70,10 +70,11 @@ class PhonePreviewActivity : ComponentActivity() {
         setContent {
             DeckTheme(dark = true, reduceMotion = true) {
                 val app = application as DeckApp
-                val frame by app.taskState.previewFrames.collectAsState()
-                val input by app.taskState.previewPipInput.collectAsState()
-                val needs by app.taskState.previewNeedsYou.collectAsState()
-                val done by app.taskState.previewDone.collectAsState()
+                val preview by app.taskState.phonePreview.collectAsState()
+                val frame = preview?.bitmap
+                val input = preview?.input
+                val needs = preview?.needsYou == true
+                val done = preview?.done == true
                 val mode = when {
                     needs -> PipMode.NeedsYou
                     done -> PipMode.Done
@@ -110,7 +111,7 @@ class PhonePreviewActivity : ComponentActivity() {
 
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26) return
-        val frame = (application as DeckApp).taskState.previewFrames.value
+        val frame = (application as DeckApp).taskState.phonePreview.value?.bitmap
         val width = frame?.width ?: 9
         val height = frame?.height ?: 16
         val ratio = Rational(width.coerceAtLeast(1), height.coerceAtLeast(1))

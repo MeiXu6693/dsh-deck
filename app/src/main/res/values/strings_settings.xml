@@ -333,6 +333,11 @@
     <string name="settings_dark_screen">Volume-key screen off</string>
     <string name="settings_dark_screen_sub">While a task runs, press Volume Up or Down to turn the screen off; press again to turn it back on. The screen timeout is restored when the task ends, and you get a notification.</string>
     <string name="settings_dark_screen_active">Screen off via %1$s</string>
-    <string name="settings_dark_screen_overlay">Overlay mode: grant Shizuku or root for a true screen-off</string>
+    <string name="settings_dark_screen_overlay">Transparent overlay at minimum brightness</string>
     <string name="settings_dark_screen_unavailable">Unavailable: turn on Deck accessibility and allow key filtering</string>
+    <string name="dark_screen_mode">Volume key mode</string>
+    <string name="dark_screen_mode_off">Physical screen off</string>
+    <string name="dark_screen_mode_help">Choose physical screen off or a transparent overlay at minimum brightness.</string>
+    <string name="dark_screen_requires_helper">Connect a display-capable helper or select the transparent overlay.</string>
+    <string name="dark_screen_volume_hint">Press a volume key to exit the overlay</string>
 </resources>

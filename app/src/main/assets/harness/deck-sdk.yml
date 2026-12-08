@@ -5,6 +5,10 @@
       Observe the current screen before acting. Change the phone UI only through the
       Deck phone tools. If these tools are unavailable, report that the phone part
       needs the user. The user must personally complete payment using hand_to_user.
+      On phone_in_use_by_other_session, stop the phone part and tell the user.
+      Do not retry or change tools until the user asks again.
+      Report a phone MCP transport error as unavailable. Do not retry it with
+      another phone tool or look for a relay or shell workaround.
 - insert:
     - id: deck-phone-mcp
       name: '@deepseek-ai/dsh-mcp-client'
@@ -20,8 +24,8 @@
       name: /opt/deck-config/deck-host-control.mjs
     - id: plugin-market
       name: '@deepseek-ai/dsh-plugin-market'
-    - id: deck-phone-sessions
-      name: /opt/deck-config/deck-phone-sessions.mjs
+    - id: deck-settings-sessions
+      name: /opt/deck-config/deck-settings-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"
 # Bash commands are confined by the Android abwrap + libdeckrun backend. A
 # patch entry may only replace a row with the same plugin name, so disable the

@@ -45,10 +45,9 @@ internal object HarnessChannelInstaller {
      * 开始后台替换，已安装的通道随运行时采用成功后才改变。
      * @return false 表示已有任务在跑。
      */
-    @Synchronized
-    fun start(context: Context, channel: HarnessChannel): Boolean {
+    fun start(context: Context, channel: HarnessChannel): Boolean = synchronized(DeckUpdateCoordinator) {
         val app = context.applicationContext
-        if (job?.isActive == true) return false
+        if (job?.isActive == true || DeckUpdateCoordinator.npmBusy()) return@synchronized false
         stateFlow.value = Snapshot(phase = Phase.Checking, channel = channel.tag)
         job = scope.launch {
             try {
@@ -63,7 +62,7 @@ internal object HarnessChannelInstaller {
                 )
             }
         }
-        return true
+        true
     }
 
     private suspend fun replace(context: Context, channel: HarnessChannel) {

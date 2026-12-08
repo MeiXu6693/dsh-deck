@@ -320,6 +320,6 @@
     <string name="settings_dark_screen">Ses tuşlarıyla ekranı kapatma</string>
     <string name="settings_dark_screen_sub">Görev çalışırken Sesi Artır veya Azalt tuşuna basarak ekranı kapatın; tekrar basarak açın. Görev bitince ekran zaman aşımı geri yüklenir ve bildirim alırsınız.</string>
     <string name="settings_dark_screen_active">Ekran %1$s üzerinden kapalı</string>
-    <string name="settings_dark_screen_overlay">Kaplama modu: gerçekten ekranı kapatmak için Shizuku veya root izni verin</string>
+    <string name="settings_dark_screen_overlay">En düşük parlaklıkta şeffaf katman</string>
     <string name="settings_dark_screen_unavailable">Kullanılamıyor: Deck erişilebilirliğini açın ve tuş filtrelemeye izin verin</string>
 </resources>

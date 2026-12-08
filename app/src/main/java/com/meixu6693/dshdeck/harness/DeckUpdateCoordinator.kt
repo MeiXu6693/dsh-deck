@@ -1,0 +1,324 @@
+package com.meixu6693.dshdeck.harness
+
+import android.content.Intent
+import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.DeckApp
+import com.meixu6693.dshdeck.about.AppVersion
+import com.meixu6693.dshdeck.about.CheckStatus
+import com.meixu6693.dshdeck.about.DownloadPhase
+import com.meixu6693.dshdeck.about.ReleaseInfo
+import com.meixu6693.dshdeck.webshell.WebShellActivity
+import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
+import java.lang.ref.WeakReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** One npm queue for the local runtime and Web plugins. The APK has its own download job. */
+internal object DeckUpdateCoordinator {
+    private enum class Item(val key: String, val packageName: String? = null) {
+        Bridge("bridge", "dsh-deck-bridge"),
+        Touch("touch", "dsh-deck-touch"),
+        Runtime("runtime"),
+        Apk("apk"),
+    }
+
+    private enum class Phase {
+        Idle, Checking, CheckFailed, Current, Unavailable, Available, Queued, Downloading,
+        Applying, Done, Failed, Waiting, Permission, Opening, Install,
+    }
+
+    private data class Row(
+        val current: String = "",
+        val version: String = "",
+        val phase: Phase = Phase.Idle,
+        val message: String = "",
+        val received: Long = 0,
+        val total: Long = 0,
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val npmItems = listOf(Item.Bridge, Item.Touch, Item.Runtime)
+    private val rows = Item.entries.associateWith { Row() }.toMutableMap()
+    private val queue = ArrayDeque<Item>()
+    private val failedNpm = mutableSetOf<Item>()
+    private var channel: HarnessChannel? = null
+    private var npmRunning = false
+    private var apkRelease: ReleaseInfo? = null
+    private var activity = WeakReference<WebShellActivity>(null)
+
+    @Synchronized
+    fun snapshot(): JSONObject = JSONObject()
+        .put("channel", channel?.tag.orEmpty())
+        .put("npmRunning", npmRunning)
+        .put("rows", JSONObject().apply {
+            for ((item, row) in rows) put(item.key, JSONObject()
+                .put("current", row.current)
+                .put("version", row.version)
+                .put("phase", row.phase.name.lowercase())
+                .put("message", row.message)
+                .put("received", row.received)
+                .put("total", row.total))
+        })
+
+    @Synchronized
+    fun npmBusy(): Boolean = npmRunning || npmItems.any { row(it).phase == Phase.Checking }
+
+    @Synchronized
+    fun check(app: DeckApp, selectedChannel: HarnessChannel): Boolean {
+        if (npmBusy() || row(Item.Apk).phase in setOf(Phase.Checking, Phase.Downloading, Phase.Opening, Phase.Install)) {
+            return false
+        }
+        if (HarnessChannelInstaller.snapshot().busy) return false
+        channel = selectedChannel
+        val npm = HarnessNpmInstaller(app)
+        val runtime = HarnessRuntime(app)
+        val bootstrap = HarnessPluginBootstrap(HarnessSkillLibrary.hostHome(app))
+        for (item in Item.entries) {
+            // An already downloaded APK can still be used after rechecking the npm versions.
+            if (item == Item.Apk && row(item).phase in setOf(Phase.Waiting, Phase.Permission)) continue
+            rows[item] = row(item).copy(phase = Phase.Checking, version = "", message = "")
+            scope.launch {
+                var current = ""
+                try {
+                    current = when (item) {
+                        Item.Bridge, Item.Touch -> bootstrap.profileVersion(requireNotNull(item.packageName)).orEmpty()
+                        Item.Runtime -> runtime.activeIdentity?.version.orEmpty()
+                        Item.Apk -> BuildConfig.VERSION_NAME
+                    }
+                    val latest = when (item) {
+                        Item.Bridge, Item.Touch -> npm.resolvePluginVersion(requireNotNull(item.packageName))
+                        Item.Runtime -> npm.resolveVersion(selectedChannel)
+                        Item.Apk -> {
+                            app.updates.check(manual = true)
+                            val result = app.updates.state.value
+                            check(result.status == CheckStatus.Done) { "无法读取 Deck 发布信息" }
+                            setRelease(result.update)
+                            result.update?.version ?: result.latest?.version.orEmpty()
+                        }
+                    }
+                    val phase = when (item) {
+                        Item.Runtime -> if (latest == current && runtime.activeIdentity?.channel == selectedChannel) Phase.Current else Phase.Available
+                        Item.Apk -> when {
+                            getRelease() == null -> Phase.Current
+                            getRelease()?.apkUrl == null -> Phase.Unavailable
+                            else -> Phase.Available
+                        }
+                        else -> if (current.isEmpty() || AppVersion.isNewer(latest, current)) Phase.Available else Phase.Current
+                    }
+                    save(item, Row(current, latest, phase))
+                    if (phase == Phase.Current) synchronized(this@DeckUpdateCoordinator) { failedNpm.remove(item) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    save(item, Row(current = current, phase = Phase.CheckFailed, message = errorText(failure)))
+                } finally {
+                    if (item != Item.Apk) tryOpenInstaller(app)
+                }
+            }
+        }
+        return true
+    }
+
+    @Synchronized
+    fun start(app: DeckApp, key: String): Boolean {
+        val selectedChannel = channel ?: return false
+        if (HarnessChannelInstaller.snapshot().busy) return false
+        val requested = when (key) {
+            "all" -> Item.entries
+            "plugins" -> npmItems.filter { it.packageName != null }
+            else -> listOf(Item.entries.firstOrNull { it.key == key } ?: return false)
+        }
+        if (key == "all" && rows.values.any { it.phase in setOf(Phase.Checking, Phase.CheckFailed, Phase.Idle) }) return false
+        val available = requested.filter { row(it).phase in setOf(Phase.Available, Phase.Failed) }
+        for (item in npmItems.filter { it in available }) {
+            rows[item] = row(item).copy(phase = Phase.Queued, message = "")
+            queue.addLast(item)
+        }
+        if (!npmRunning && queue.isNotEmpty()) {
+            npmRunning = true
+            scope.launch { drainNpm(app, selectedChannel) }
+        }
+        if (Item.Apk in available) {
+            val release = apkRelease ?: return false
+            rows[Item.Apk] = row(Item.Apk).copy(phase = Phase.Downloading, received = 0, total = 0, message = "")
+            scope.launch { downloadApk(app, release) }
+        }
+        if (Item.Apk in requested && row(Item.Apk).phase in setOf(Phase.Permission, Phase.Waiting)) {
+            scope.launch { tryOpenInstaller(app, userRequested = true) }
+            return true
+        }
+        return available.isNotEmpty()
+    }
+
+    private suspend fun drainNpm(app: DeckApp, selectedChannel: HarnessChannel) {
+        val npm = HarnessNpmInstaller(app)
+        val runtime = HarnessRuntime(app)
+        var restart = false
+        while (true) {
+            val item = synchronized(this) {
+                queue.removeFirstOrNull().also {
+                    // Release the queue atomically so a click cannot be stranded between workers.
+                    if (it == null && !restart) npmRunning = false
+                }
+            }
+            if (item == null) {
+                if (!restart) break
+                // Host startup reports its own errors. The installed files are already active.
+                runCatching { WebShellHostKeeper.restart(app) }
+                    .onFailure { android.util.Log.w("DeckUpdates", "Could not restart DSH", it) }
+                restart = false
+                continue
+            }
+            val version = row(item).version
+            try {
+                val active = checkNotNull(runtime.active()) { "找不到当前 DSH 运行时" }
+                val progress: (HarnessNpmInstaller.Phase, NpmInstallProgress) -> Unit = { phase, counts ->
+                    val message = when (phase) {
+                        HarnessNpmInstaller.Phase.Preparing -> "准备下载"
+                        HarnessNpmInstaller.Phase.Installing -> "已下载 ${counts.archives} 个归档，已解包 ${counts.unpacked} 个包"
+                        HarnessNpmInstaller.Phase.Done -> "正在应用"
+                    }
+                    change(item, if (phase == HarnessNpmInstaller.Phase.Done) Phase.Applying else Phase.Downloading, message)
+                }
+                if (item == Item.Runtime) {
+                    if (runtime.activeIdentity?.version == version) {
+                        val activeIdentity = checkNotNull(runtime.activeIdentity)
+                        runtime.recordChannel(activeIdentity, selectedChannel)
+                        HarnessSettings(app).updateChannel = selectedChannel
+                    } else {
+                        npm.install(selectedChannel, version, keepPluginSeeds = active, onPhase = progress)
+                        restart = true
+                    }
+                } else {
+                    npm.updatePlugin(active, requireNotNull(item.packageName), version, progress)
+                    restart = true
+                }
+                synchronized(this) { failedNpm.remove(item) }
+                save(item, row(item).copy(current = version, phase = Phase.Done, message = ""))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                synchronized(this) { failedNpm.add(item) }
+                change(item, Phase.Failed, errorText(failure))
+            }
+        }
+        tryOpenInstaller(app)
+    }
+
+    private suspend fun downloadApk(app: DeckApp, release: ReleaseInfo) {
+        try {
+            app.apkUpdater.download(release)
+            while (true) {
+                val progress = app.apkUpdater.state(release)
+                save(Item.Apk, row(Item.Apk).copy(received = progress.bytes, total = progress.total))
+                when (progress.phase) {
+                    DownloadPhase.Ready -> {
+                        change(Item.Apk, Phase.Waiting)
+                        tryOpenInstaller(app)
+                        return
+                    }
+                    DownloadPhase.Failed, DownloadPhase.Idle -> error("APK 下载失败")
+                    DownloadPhase.Paused -> change(Item.Apk, Phase.Downloading, "系统已暂停下载，等待网络")
+                    DownloadPhase.Downloading -> change(Item.Apk, Phase.Downloading)
+                }
+                delay(700)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            change(Item.Apk, Phase.Failed, errorText(failure))
+        }
+    }
+
+    fun resume(context: WebShellActivity) {
+        synchronized(this) { activity = WeakReference(context) }
+        scope.launch { tryOpenInstaller(context.application as DeckApp) }
+    }
+
+    @Synchronized
+    fun pause(context: WebShellActivity) {
+        if (activity.get() === context) activity.clear()
+    }
+
+    @Synchronized
+    fun installerReturned() {
+        if (row(Item.Apk).phase == Phase.Install) change(Item.Apk, Phase.Permission, "点按继续安装")
+    }
+
+    private suspend fun tryOpenInstaller(app: DeckApp, userRequested: Boolean = false) {
+        val candidate = withContext(Dispatchers.Main) {
+            synchronized(this@DeckUpdateCoordinator) {
+                val phase = row(Item.Apk).phase
+                if (phase != Phase.Waiting && phase != Phase.Permission) return@synchronized null
+                if (npmBusy() || HarnessChannelInstaller.snapshot().busy) {
+                    change(Item.Apk, Phase.Waiting, "APK 已下载，等待 npm 更新完成")
+                    return@synchronized null
+                }
+                if (failedNpm.isNotEmpty()) {
+                    change(Item.Apk, Phase.Waiting, "APK 已下载，请先重试失败的 npm 更新")
+                    return@synchronized null
+                }
+                val host = activity.get() ?: return@synchronized null
+                if (phase == Phase.Permission && !userRequested) return@synchronized null
+                if (!app.packageManager.canRequestPackageInstalls()) {
+                    try {
+                        change(Item.Apk, Phase.Permission, "请允许 Deck 安装应用")
+                        host.requestDeckApkPermission()
+                    } catch (failure: Exception) {
+                        change(Item.Apk, Phase.Permission, errorText(failure))
+                    }
+                    return@synchronized null
+                }
+                val release = apkRelease ?: return@synchronized null
+                change(Item.Apk, Phase.Opening)
+                release
+            }
+        } ?: return
+
+        try {
+            val intent = app.apkUpdater.installIntent(candidate)
+            withContext(Dispatchers.Main) {
+                synchronized(this@DeckUpdateCoordinator) {
+                    val host = activity.get()
+                    if (host == null || npmBusy() || HarnessChannelInstaller.snapshot().busy || failedNpm.isNotEmpty()) {
+                        change(Item.Apk, Phase.Waiting, "APK 已下载，等待 npm 更新完成并返回 Deck")
+                        return@synchronized
+                    }
+                    change(Item.Apk, Phase.Install, "请在 Android 安装器中确认")
+                    host.openDeckApkInstaller(intent)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            change(Item.Apk, Phase.Failed, errorText(failure))
+        }
+    }
+
+    fun permissionReturned(app: DeckApp) {
+        if (!app.packageManager.canRequestPackageInstalls()) return
+        synchronized(this) {
+            if (row(Item.Apk).phase == Phase.Permission) change(Item.Apk, Phase.Waiting)
+        }
+        scope.launch { tryOpenInstaller(app) }
+    }
+
+    @Synchronized private fun row(item: Item) = rows.getValue(item)
+    @Synchronized private fun save(item: Item, row: Row) { rows[item] = row }
+    @Synchronized private fun change(item: Item, phase: Phase, message: String = "") {
+        rows[item] = row(item).copy(phase = phase, message = message)
+    }
+    @Synchronized private fun setRelease(release: ReleaseInfo?) { apkRelease = release }
+    @Synchronized private fun getRelease() = apkRelease
+
+    private fun errorText(failure: Exception): String {
+        android.util.Log.w("DeckUpdates", "Update step failed", failure)
+        return failure.message?.lineSequence()?.firstOrNull()?.take(220) ?: "更新失败"
+    }
+}

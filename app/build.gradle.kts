@@ -1,3 +1,6 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -27,8 +30,8 @@ android {
         minSdk = 29
         targetSdk = 35
         if (emulatorRuntime) ndk { abiFilters += "x86_64" }
-        versionCode = 55
-        versionName = "0.1.54"
+        versionCode = 59
+        versionName = "0.1.58"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
@@ -80,10 +83,28 @@ android {
     // 评测任务集(仓库根目录 eval/tasks)打进测试包的 assets,真机评测跑器从那里读题
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("eval/tasks"))
 
+    val deckSigning = providers.environmentVariable("DECK_ANDROID_KEYSTORE").orNull?.let { path ->
+        val keystore = file(path)
+        signingConfigs.getByName("debug").apply {
+            val certificate = KeyStore.getInstance(keystore, checkNotNull(storePassword).toCharArray())
+                .getCertificate(checkNotNull(keyAlias))
+            checkNotNull(certificate) { "The Deck signing key alias is missing" }
+            val fingerprint = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+                .joinToString("") { "%02x".format(it) }
+            check(fingerprint == "d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec") {
+                "DECK_ANDROID_KEYSTORE does not match the installed DSH Deck releases (SHA-256: $fingerprint)"
+            }
+            storeFile = keystore
+        }
+    }
+
     buildTypes {
-        // 真机验收时并排安装,保留发行版和用户数据;默认构建标识不变。
+        if (deckSigning != null) getByName("release").signingConfig = deckSigning
         getByName("debug") {
-            resValue("string", "app_name", "DSH Deck")
+            val sideBySide = providers.gradleProperty("devInstall").isPresent
+            if (sideBySide) applicationIdSuffix = ".dev"
+            if (providers.gradleProperty("unsignedDevBuild").isPresent) signingConfig = null
+            resValue("string", "app_name", if (sideBySide) "DSH Deck Dev" else "DSH Deck")
         }
         // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
         // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf
@@ -124,6 +145,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.snakeyaml)
     implementation(libs.protobuf.lite)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

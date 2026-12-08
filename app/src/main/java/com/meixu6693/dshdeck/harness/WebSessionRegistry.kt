@@ -373,6 +373,7 @@ internal class WebPhoneBridge private constructor(
                 unboundTools = if (BuildConfig.HARNESS_PRODUCT) harnessPhoneToolSpecs() else emptyList(),
                 awaitBinding = { raw -> withTimeoutOrNull(BIND_WAIT_MS) { registry.obtain(raw) } },
                 resolve = registry::resolve,
+                onError = { failure -> Log.w("DeckPhoneMcp", "request failed: ${failure.javaClass.simpleName}") },
             )
             return WebPhoneBridge(hostId, registry, endpoint)
         }

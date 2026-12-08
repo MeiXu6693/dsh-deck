@@ -65,9 +65,10 @@ class TakeoverControllerTest {
         override fun watchInput(packageName: String) { watching = packageName }
         override suspend fun handoverActivity() = activity.takeIf { watching != null }
         override fun stopWatching() { watching = null }
-        override suspend fun resume(result: HandBack) {
+        override suspend fun resume(result: HandBack): Boolean {
             results += result
             log += "resume:${result.outcome}" + if (result.userFinished) "/finished" else ""
+            return true
         }
         override fun cancel() { log += "cancel" }
     }

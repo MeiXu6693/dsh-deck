@@ -1,8 +1,14 @@
 # DSH Deck
 
-Run [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) on your Android phone. Deck hosts DSH on the device and lets you work with its conversations, files and terminal from a mobile interface.
+Run [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) (DSH) on your Android phone. Deck opens DSH’s own interface. Ask a question in a conversation, open the file DSH just wrote, or use the terminal in that same workspace. If you usually connect to DSH on your computer from a mobile browser, Deck lets you do that work on the phone itself. Your computer can be switched off.
 
 [Download APK](https://github.com/MeiXu6693/dsh-deck/releases/latest) · [User guide](docs/README.en.md) · [简体中文](docs/readme/README.zh-CN.md)
+
+## Why use Deck on a phone?
+
+- **Get around with one thumb.** Swipe left for the next tab or right for the previous one. Gestures also open the sidebars. When you’re done in Settings, use Android’s Back gesture or button to return to your conversation.
+- **Let DSH work with the screen dark.** Say you’ve asked DSH to go through a long list in another app. With volume-key screen off enabled, press either volume key to darken the screen while the task continues. Press again to check progress. Whether the display can turn off completely depends on your phone and permissions. [How screen off works](docs/features.en.md#volume-key-screen-off)
+- **Try new DSH features as they arrive.** DSH updates separately from the Deck app. Choose `latest` for everyday use or `alpha` to install the newest official DSH preview without waiting for a new APK. Previews can be less reliable, and you can switch back to `latest`.
 
 ## What you can do on your phone
 
@@ -13,7 +19,7 @@ Run [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) on your A
 ## Install and get started
 
 1. Download the **arm64-v8a** APK for an arm64 phone running Android 11 or later. Releases also provide a **universal** APK. The on-device DSH runtime requires arm64. Phone app control requires Android 12 or later.
-2. Open Deck and download the default **Latest** DSH runtime. Setup installs the `latest` Bridge and Touch packages from npm alongside DSH. When DSH opens, connect your model provider in its settings.
+2. Open Deck and choose **Stable · latest** or **Developer · alpha** on the setup screen. Once the download finishes, enter DSH and connect your model provider in Settings.
 3. Start a chat, or use the Android **Share** menu in another app and select **DSH Deck**. To let DSH tap and type in phone apps, set up phone control when you need it.
 
 [Phone setup](docs/setup-guide.en.md) · [Privacy](docs/disclaimer.en.md) · [Computer CLI and MCP](docs/computer.en.md)

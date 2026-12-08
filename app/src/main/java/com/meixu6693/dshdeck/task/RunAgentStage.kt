@@ -17,6 +17,7 @@ import com.meixu6693.dshdeck.core.learn.knowledge.ChannelFacts
 import com.meixu6693.dshdeck.core.model.ChatModel
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.learn.replay.RouteMatcher
+import com.meixu6693.dshdeck.core.run.InputReceipt
 import com.meixu6693.dshdeck.core.run.RunInput
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.tool.HandBack
@@ -209,7 +210,7 @@ internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, 
             counting = null
             counter = null
         }
-        override suspend fun resume(result: HandBack) { inbox.send(RunInput.HandBack(result)) }
+        override suspend fun resume(result: HandBack) = inbox.send(RunInput.HandBack(result)) == InputReceipt.Accepted
         override fun cancel() { inbox.cancel() }
 
         override suspend fun showGuest(): Boolean? {
@@ -269,7 +270,7 @@ internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, 
     if (parallel) side.launch { service.takeoverQueue.changes.collect { service.refreshNotifications(this@assembleTakeover) } }
     side.launch {
         combine(handover.stage, handover.problem) { stage, _ -> stage }.collect {
-            runState._takeoverStage.value = it
+            runState.setTakeoverStage(it)
             service.refreshNotifications(this@assembleTakeover)
         }
     }

@@ -311,6 +311,6 @@
     <string name="settings_dark_screen">音量キーで画面オフ</string>
     <string name="settings_dark_screen_sub">タスクの実行中に音量アップ/ダウンを押すと画面が消えます。もう一度押すと点灯します。タスクが終わると画面消灯のタイムアウトを元に戻し、通知します。</string>
     <string name="settings_dark_screen_active">消灯チャネル：%1$s</string>
-    <string name="settings_dark_screen_overlay">オーバーレイモード：Shizuku または root の許可があると本当に画面を消せます</string>
+    <string name="settings_dark_screen_overlay">透明オーバーレイで画面の輝度を最低にします</string>
     <string name="settings_dark_screen_unavailable">利用できません：Deck のユーザー補助をオンにし、キー入力のフィルタを許可してください</string>
 </resources>

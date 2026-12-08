@@ -40,7 +40,7 @@ interface TakeoverPort {
     suspend fun handoverActivity(): HandoverActivity?
     fun stopWatching()
     /** 把接管的结局交还 Agent 循环。 */
-    suspend fun resume(result: HandBack)
+    suspend fun resume(result: HandBack): Boolean
     fun cancel()
 
     /**
@@ -342,8 +342,7 @@ class Takeover(
         _stage.value = Stage.None
         answered = current
         queue?.leave(this)
-        port.resume(result)
-        return true
+        return port.resume(result)
     }
 
     /** 前面的接管处理完,轮到这一个:从现在起按间隔提醒。 */

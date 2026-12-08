@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import android.content.Context
+import com.meixu6693.dshdeck.harness.Toolbox
 import java.io.File
 
 /**
@@ -112,6 +113,7 @@ object DirectHost {
         home: File?,
         workspace: File,
         extra: Map<String, String>,
+        network: Boolean,
     ): Map<String, String> = buildMap {
         // 没有 namespace:NODE_OPTIONS、DECK_* 这类环境变量里同样写着 /opt/... 的 guest 路径,
         // 直跑前一并换成 App 里的真实路径(只换值,不改名字)。
@@ -128,16 +130,6 @@ object DirectHost {
         put("TMP", tmp.canonicalPath)
         put("TEMP", tmp.canonicalPath)
         put("LANG", "C.UTF-8")
-        val toolbox = File(dirs.root, "toolbox")
-        val toolboxBin = File(toolbox, "bin")
-        val bash = File(toolboxBin, "bash")
-        val hasBash = bash.isFile && bash.canExecute()
-        put("PATH", (if (hasBash) toolboxBin.path + ":" else "") + "/system/bin:/system/xbin")
-        if (File(toolbox, "usr/lib/python3.14/os.py").isFile) put("PYTHONHOME", File(toolbox, "usr").path)
-        if (hasBash) {
-            // DSH 的交互终端从 SHELL 取默认 shell，避免回退到 Termux 的账号配置。
-            put("SHELL", bash.absolutePath)
-            put("DECK_TERMINAL_BASH", bash.canonicalPath)
-        }
+        putAll(Toolbox.environment(dirs, config, workspace, network))
     }
 }

@@ -139,6 +139,11 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
         )
     }
     if (state is TaskState.WaitingTakeover && !takeoverFirst(run)) return null
+    if (state is TaskState.WaitingTakeover && run.harnessPhoneAgent) {
+        run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.let {
+            return phoneHandoffNotification(run, state, it.waitKey)
+        }
+    }
     val (title, text) = when (state) {
         is TaskState.WaitingTakeover -> {
             val extra = when (run.takeover?.problem?.value) {
@@ -176,6 +181,27 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
         else -> Unit
     }
     return b.build()
+}
+
+internal fun TaskService.phoneHandoffNotification(run: TaskRun, state: TaskState.WaitingTakeover, waitKey: Int): Notification {
+    val intent = Intent(this, TaskService::class.java)
+        .setAction(TaskService.ACTION_OPEN_PHONE_HANDOFF)
+        .setData(android.net.Uri.Builder().scheme("deck-handoff").authority("task")
+            .appendPath(run.key).appendPath(waitKey.toString()).build())
+        .putExtra(EXTRA_RUN, run.key)
+        .putExtra(EXTRA_WAIT_KEY, waitKey)
+    val open = PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+    return Notification.Builder(this, CHANNEL_ATTENTION)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle(takeoverTitle(state.reason))
+        .setContentText(state.message)
+        .setStyle(Notification.BigTextStyle().bigText(state.message))
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setCategory(Notification.CATEGORY_REMINDER)
+        .setOnlyAlertOnce(true)
+        .setContentIntent(open)
+        .addAction(Notification.Action.Builder(null, getString(R.string.screen_control_start), open).build())
+        .build()
 }
 
 internal fun TaskService.takeoverTitle(reason: String): String {

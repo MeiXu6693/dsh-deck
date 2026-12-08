@@ -68,6 +68,30 @@ class HarnessPluginBootstrapTest {
         assertFalse(File(profile, "node_modules/$touch").exists())
     }
 
+    @Test
+    fun runtimeSeedDoesNotShadowAnUpdatedProfilePackage() = runBlocking {
+        val home = temp.newFolder("home-updated-plugin")
+        val runtime = temp.newFolder("runtime-old-plugin")
+        val profile = File(home, "profiles/web")
+        val plugin = "dsh-deck-touch"
+        writePlugin(runtime, plugin, "0.1.5", bundle = true)
+
+        val bootstrap = HarnessPluginBootstrap(home)
+        assertTrue(bootstrap.installDefaults(runtime).isEmpty())
+        assertFalse(File(runtime, "node_modules/$plugin").exists())
+        assertEquals(mapOf(plugin to "0.1.5"), HarnessPluginBootstrap.installedVersions(runtime))
+
+        val manifest = File(profile, "package.json")
+        val updated = manifest.readText().replace("0.1.5", "0.1.6")
+        manifest.writeText(updated)
+        writePlugin(profile, plugin, "0.1.6", bundle = true)
+
+        assertTrue(bootstrap.installDefaults(runtime).isEmpty())
+        assertEquals(updated, manifest.readText())
+        assertEquals(mapOf(plugin to "0.1.6"), HarnessPluginBootstrap.installedVersions(profile))
+        assertFalse(File(runtime, "node_modules/$plugin").exists())
+    }
+
     private fun String.containsRegexForBundles(vararg entries: String): Boolean {
         val expected = entries.joinToString(",\\s*") { Regex.escape("\"$it\"") }
         return Regex(""""bundles"\s*:\s*\[\s*$expected\s*]""").containsMatchIn(this)

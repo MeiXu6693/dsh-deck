@@ -136,16 +136,26 @@ class TaskRun(
         catch (_: Exception) { manualControl.end(); false }
     }
 
-    private suspend fun endScreenControl() {
-        manualTarget = null
-        manualControl.end()
+    internal suspend fun endScreenControl() {
+        manualControl.end { manualTarget = null; true }
         loop?.state?.value?.let(::publish)
     }
 
     override suspend fun continueAfterScreenControl() {
-        val waitingTakeover = takeover?.stage?.value == Takeover.Stage.Waiting
-        endScreenControl()
-        if (waitingTakeover) takeover?.handBack()
+        val key = takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.waitKey
+        finishScreenControl(key)
+    }
+
+    internal suspend fun finishScreenControl(waitKey: Int?): Boolean {
+        var accepted = false
+        manualControl.end {
+            accepted = manualControl.state.value == com.meixu6693.dshdeck.core.run.ManualControl.State.Manual &&
+                (waitKey == null || takeover?.handBack(waitKey) == true)
+            if (accepted) manualTarget = null
+            accepted
+        }
+        if (accepted) loop?.state?.value?.let(::publish)
+        return accepted
     }
 
     private suspend fun manualInput(width: Int, height: Int, act: suspend (ManualTarget) -> com.meixu6693.dshdeck.core.screen.uistate.ActionResult): Boolean {
@@ -214,6 +224,8 @@ class TaskRun(
     internal var harnessScheduleAttachment: com.meixu6693.dshdeck.harness.HarnessScheduledAttachment? = null
     /** DSH Web 会话的 phone run：这一轮只服务 [webPhoneWire] 那个会话的手机工具。 */
     internal var webPhoneWire: String? = null
+    internal var harnessPhoneAgent = false
+        private set
     internal var webPhoneWorkspace: WorkspaceKey? = null
     internal val phoneDisplayGeneration = java.util.concurrent.atomic.AtomicLong()
     internal var workflowAttemptId: String? = null
@@ -251,7 +263,7 @@ class TaskRun(
     internal val recovery = TaskRecovery.of(service)
 
     /** 本任务的界面可见状态(14 个 Mirrored 状态流 + 发布锁 + 结束标志)。 */
-    internal val runState = TaskRunState(service, conversationId, env) { service.taskState.shownRun === this }
+    internal val runState = TaskRunState(service, conversationId, env, this) { service.taskState.shownRun === this }
 
     /** 静音等恢复记录按它分开,几个任务各记各的。 */
     override val key: String = UUID.randomUUID().toString()
@@ -691,6 +703,7 @@ class TaskRun(
                 val runtime = com.meixu6693.dshdeck.harness.HarnessRuntime(service).active()
                 a.externalAgent = com.meixu6693.dshdeck.harness.HarnessAgent(service, conversationId, runtime, workspaceKey)
             }
+            harnessPhoneAgent = a.externalAgent != null && (receipt != null || webPhone != null || a.externalAgent is com.meixu6693.dshdeck.harness.HarnessAgent)
             val m = assembleModels(a.externalAgent != null) ?: return TaskState.Failed(tr(R.string.fail_no_main_model), FailKind.Environment)
             val ph = assemblePhone(a)
             if (a.externalAgent != null) {

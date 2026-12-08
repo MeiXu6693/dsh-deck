@@ -311,6 +311,6 @@
     <string name="settings_dark_screen">볼륨 키로 화면 끄기</string>
     <string name="settings_dark_screen_sub">작업이 실행되는 동안 볼륨 크게/작게를 누르면 화면이 꺼지고, 다시 누르면 켜집니다. 작업이 끝나면 화면 꺼짐 시간이 복원되고 알림이 표시됩니다.</string>
     <string name="settings_dark_screen_active">화면 끄기 경로: %1$s</string>
-    <string name="settings_dark_screen_overlay">오버레이 모드: Shizuku 또는 root 권한이 있어야 실제로 화면을 끌 수 있습니다</string>
+    <string name="settings_dark_screen_overlay">투명 오버레이로 화면 밝기를 최저로 설정합니다</string>
     <string name="settings_dark_screen_unavailable">사용할 수 없음: Deck 접근성을 켜고 키 필터링을 허용하세요</string>
 </resources>

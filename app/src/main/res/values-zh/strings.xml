@@ -163,4 +163,7 @@
     <string name="desk_report_cancelled">已取消</string>
     <string name="desk_task_not_started">任务没能开始，打开 Deck 再试一次</string>
     <string name="preview_takeover">你正在操作</string>
+    <string name="preview_voice_input">开始语音输入</string>
+    <string name="preview_hide">隐藏手机预览</string>
+    <string name="web_composer_voice_unavailable">当前页面的输入框语音按钮不可用。</string>
 </resources>

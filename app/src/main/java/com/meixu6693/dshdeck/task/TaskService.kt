@@ -126,6 +126,7 @@ class TaskService : Service() {
 
     internal fun otherRunHasDisplay(run: TaskRun) = center.running().any { it !== run && it.displayId.value >= 0 }
     internal fun hasActiveRuns() = center.running().isNotEmpty()
+    internal fun screenControlRuns(): List<TaskRun> = center.running() + webPhoneRuns.values
     internal fun hasQueuedRuns() = center.queued().isNotEmpty()
 
     // ---------- DSH Web 会话的 phone run ----------
@@ -290,6 +291,16 @@ class TaskService : Service() {
                 ?.let { r -> if (center.cancelIfQueued(r)) cancelQueued(r) else r.cancel() }
             ACTION_CANCEL -> if (run != null && center.cancelIfQueued(run)) cancelQueued(run) else run?.cancel()
             ACTION_RESUME -> run?.resume()
+            ACTION_OPEN_PHONE_HANDOFF -> {
+                val key = intent.getStringExtra(EXTRA_RUN)
+                val target = key?.let { id -> screenControlRuns().firstOrNull { it.key == id } }
+                val waitKey = waitKeyOf(intent)
+                scope.launch(Dispatchers.Main.immediate) {
+                    if (target == null || waitKey == null ||
+                        !com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openHandoff(this@TaskService, target, waitKey)
+                    ) android.widget.Toast.makeText(this@TaskService, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
             ACTION_TAKE_OVER -> run?.takeOver(waitKeyOf(intent))
             ACTION_HAND_BACK -> run?.handBack(waitKeyOf(intent))
             ACTION_FINISHED_MYSELF -> run?.finishedMyself(waitKeyOf(intent))
@@ -449,6 +460,7 @@ class TaskService : Service() {
         const val ACTION_CANCEL_MCP = "com.meixu6693.dshdeck.task.CANCEL_MCP"
         const val ACTION_CANCEL = "com.meixu6693.dshdeck.task.CANCEL"
         const val ACTION_RESUME = "com.meixu6693.dshdeck.task.RESUME"
+        internal const val ACTION_OPEN_PHONE_HANDOFF = "com.meixu6693.dshdeck.task.OPEN_PHONE_HANDOFF"
         const val ACTION_TAKE_OVER = "com.meixu6693.dshdeck.task.TAKE_OVER"
         const val ACTION_HAND_BACK = "com.meixu6693.dshdeck.task.HAND_BACK"
         const val ACTION_FINISHED_MYSELF = "com.meixu6693.dshdeck.task.FINISHED_MYSELF"

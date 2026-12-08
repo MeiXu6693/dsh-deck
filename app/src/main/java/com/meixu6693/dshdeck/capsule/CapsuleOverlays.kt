@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.capsule
 
+import com.meixu6693.dshdeck.webshell.PreviewVoice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -65,7 +66,9 @@ internal fun CapsuleController.CapsuleOverlay() {
     val shown = view ?: return
     if (card != null && cardOut && !closing) return
     val n = note
-    val v = if (n == null || shown.kind == CapsuleKind.HandedOver) shown
+    val voiceLabel = PreviewVoice.label.takeIf { PreviewVoice.fromCapsule }
+    val v = if (voiceLabel != null) shown.copy(text = voiceLabel, detail = null, count = 0, needCount = 0, pill = true)
+        else if (n == null || shown.kind == CapsuleKind.HandedOver) shown
         else shown.copy(kind = n.kind, text = n.text, detail = null, count = 0, needCount = 0, pill = true, widthEpoch = -n.id)
     if (edgeHidden) {
         DeckTheme(reduceMotion = animationsOff(context)) {
@@ -96,7 +99,7 @@ internal fun CapsuleController.CapsuleOverlay() {
                 },
                 onSwapSide = if (v.kind == CapsuleKind.HandedOver) null else ::swapSide,
                 alpha = alpha,
-                holding = talking && talk.byTouch,
+                holding = (talking && talk.byTouch) || (PreviewVoice.fromCapsule && PreviewVoice.recording),
                 onTalk = if (canTalk()) ::toggleTalk else null,
                 talkLabel = tr(if (talking && !talk.byTouch) R.string.capsule_voice_send else R.string.capsule_voice_talk),
             )

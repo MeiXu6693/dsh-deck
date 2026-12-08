@@ -8,6 +8,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.i18n.AppLanguage
+import com.meixu6693.dshdeck.settings.DarkScreenMode
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.settings.ThemeAccent
@@ -201,6 +202,10 @@ internal object HarnessSettingCatalog {
             "dark screen volume key 熄屏 音量键", SettingGroup.Phone,
             booleanPreference({ FeatureFlags.get(it).volumeKeyDarkScreen() }, { context, value -> FeatureFlags.get(context).setVolumeKeyDarkScreen(value) }),
             section = 3),
+        HarnessSetting("phone.dark_screen_mode", R.string.dark_screen_mode, R.string.dark_screen_mode_help,
+            "screen off transparent overlay 熄屏 透明遮罩", SettingGroup.Phone,
+            enumPreference(DarkScreenMode.entries, { FeatureFlags.get(it).darkScreenMode() },
+                { context, value -> FeatureFlags.get(context).setDarkScreenMode(value) }), section = 3),
         HarnessSetting("phone.mute", R.string.hsettings_mute, R.string.hsettings_mute_help,
             "mute sound 音量 静音", SettingGroup.Phone,
             booleanPreference({ FeatureFlags.get(it).muteTarget() }, { context, value -> FeatureFlags.get(context).setMuteTarget(value) }),

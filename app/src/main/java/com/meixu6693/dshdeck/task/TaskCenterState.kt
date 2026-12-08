@@ -66,6 +66,19 @@ class SteerJoin {
     }
 }
 
+internal data class PhonePreviewFrame(
+    val run: TaskRun,
+    val bitmap: Bitmap,
+    val state: TaskState,
+    val input: com.meixu6693.dshdeck.cap.phone.display.PipInput?,
+    val takeoverStage: Takeover.Stage,
+) {
+    val needsYou: Boolean get() = state is TaskState.WaitingInput || state is TaskState.WaitingConfirmation ||
+        (state is TaskState.WaitingTakeover && takeoverStage != Takeover.Stage.None) ||
+        (state is TaskState.Held && state.reason.needsYou)
+    val done: Boolean get() = state is TaskState.Succeeded || state is TaskState.Failed || state is TaskState.Cancelled
+}
+
 /** 进程内 TaskCenter 的展示状态，由 App 容器持有，Service 只是写入它的宿主。 */
 class TaskCenterState {
     val shownLock = Any()
@@ -121,14 +134,8 @@ class TaskCenterState {
     val _frames = MutableStateFlow<Bitmap?>(null)
     val frames: StateFlow<Bitmap?> = _frames.asStateFlow()
     /** 任何任务（含 DSH Web phone run）的最新手机画面，不受「显示中任务」镜像限制。 */
-    val _previewFrames = MutableStateFlow<Bitmap?>(null)
-    val previewFrames: StateFlow<Bitmap?> = _previewFrames.asStateFlow()
-    val _previewNeedsYou = MutableStateFlow(false)
-    val previewNeedsYou: StateFlow<Boolean> = _previewNeedsYou.asStateFlow()
-    val _previewDone = MutableStateFlow(false)
-    val previewDone: StateFlow<Boolean> = _previewDone.asStateFlow()
-    val _previewPipInput = MutableStateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?>(null)
-    val previewPipInput: StateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?> = _previewPipInput.asStateFlow()
+    internal val _phonePreview = MutableStateFlow<PhonePreviewFrame?>(null)
+    internal val phonePreview = _phonePreview.asStateFlow()
     /** 显示中任务的小窗输入口:只有建了虚拟屏、开着「直接操作」开关时才有,屏释放后回到 null。 */
     val _pipInput = MutableStateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?>(null)
     val pipInput: StateFlow<com.meixu6693.dshdeck.cap.phone.display.PipInput?> = _pipInput.asStateFlow()

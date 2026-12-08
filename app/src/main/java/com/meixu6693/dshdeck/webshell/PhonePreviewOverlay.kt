@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.webshell
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.meixu6693.dshdeck.cap.phone.display.PipInput
 
 /**
  * 手机预览浮层的对外入口。窗口实现已经换成无障碍浮层(见 [PhonePreviewPopup]),名字保持不变:
@@ -14,8 +13,8 @@ object PhonePreviewOverlay {
         get() = PhonePreviewPopup.suppressed
         set(value) { PhonePreviewPopup.suppressed = value }
 
-    fun show(context: Context, bitmap: Bitmap, needsYou: Boolean, done: Boolean, pipInput: PipInput?) =
-        PhonePreviewPopup.show(context, bitmap, needsYou, done, pipInput)
+    fun show(context: Context, bitmap: Bitmap, needsYou: Boolean, done: Boolean) =
+        PhonePreviewPopup.show(context, bitmap, needsYou, done)
 
     fun hide() = PhonePreviewPopup.hide()
 

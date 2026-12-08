@@ -12,17 +12,12 @@ Vetro WebView 测试 APK 在 Tower 使用 `docker exec deck-dev bash /src/tools/
 
 ## Harness 宿主恢复测试
 
-在 meixu 的 `~/workspace/DSH Deck` 构建 `com.meixu6693.dshdeck` 调试包。调试签名从 meixu 的 DSH Deck 专用签名目录读取，保留设备上开发包的数据。
+在 meixu 的项目目录用同一个构建脚本生成测试包和发布包。脚本默认读取该机已有的 `$HOME/.android/debug.keystore`，也可以用 `DECK_ANDROID_KEYSTORE` 指定位置。Gradle 会核对证书与已发布版本是否一致。相同应用 ID 的测试包和发布包可以覆盖安装并保留应用数据，覆盖时仍须满足 Android 的版本号要求。
 
 ```bash
-cd ~/workspace/DSH Deck
-export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ANDROID_HOME=/opt/android-sdk
-export GRADLE_USER_HOME="$HOME/.cache/deck/gradle"
-export DECK_DEBUG_KEYSTORE="$HOME/.local/share/deck/build-signing/debug.keystore"
-toolchain="$HOME/.cache/deck/toolchain"
-"$toolchain/gradle-8.11.1/bin/gradle" :app:assembleDebug :app:assembleDebugAndroidTest \
-  -PharnessInstall "-PharnessRuntimePublicKey=$(base64 -w0 tools/device-probes/harness-runtime-public.der)" \
-  --init-script "$toolchain/debug-signing.init.gradle" --max-workers=2
+TASKS=":app:assembleDebug :app:assembleDebugAndroidTest" \
+  bash tools/harness/build-android-candidate.sh --max-workers=2
+TASKS=:app:assembleRelease bash tools/harness/build-android-candidate.sh --max-workers=2
 ```
 
 安装两份调试 APK 并运行设备回归。仅在全新安装时将与 APK 公钥匹配的签名运行时放到包的私有缓存 `cache/harness-probe-runtime.zip`。

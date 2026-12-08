@@ -15,3 +15,12 @@ interface PipInput {
     /** 在虚拟屏上按一次返回键。 */
     suspend fun back()
 }
+
+/** 操作这次预览对应的 Android 任务；交还只移动接管时记下的任务。 */
+internal interface PreviewPhoneInput : PipInput {
+    val sessionId: String?
+    val closed: Boolean
+    val onMain: Boolean
+    suspend fun takeToMain(): Boolean
+    suspend fun returnToPreview(): Boolean
+}

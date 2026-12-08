@@ -41,7 +41,7 @@ class PhoneServices(context: Context) {
     /** 任务与启动恢复共用的那条 shell 连接。 */
     val sharedShell = SharedShell { BuiltinShellConnection(hub) { shellManager.need() } }
 
-    /** 任务期音量键熄屏:本机有哪些授权、能走哪条通道(Shizuku > root > 无线调试 > USB > 黑浮层)。 */
+    /** 任务期音量键熄屏:本机有哪些授权、能走哪条通道(Shizuku > root > 无线调试 > USB > 最低亮度透明浮层)。 */
     val darkScreenAccess: DarkScreenProbe by lazy { DarkScreenProbe(app, hub, shellManager) }
 
     /** 一次配对的全过程。 */

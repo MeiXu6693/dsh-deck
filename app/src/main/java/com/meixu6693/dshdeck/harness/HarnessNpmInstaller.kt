@@ -37,6 +37,11 @@ internal class HarnessNpmInstaller(private val context: Context) {
         }
     }
 
+    suspend fun resolvePluginVersion(name: String): String {
+        require(name in HarnessPluginBootstrap.names)
+        return resolveTaggedVersion("${MirrorRoute.NPM_OFFICIAL}/$name", "latest")
+    }
+
     private suspend fun resolveTaggedVersion(packument: String, tag: String): String = withContext(Dispatchers.IO) {
         MirrorRoute.first(MirrorRoute.candidates(packument, policy = MirrorRoute.Policy.Npm)) { url ->
             openSmall(url).use { response ->
@@ -51,18 +56,31 @@ internal class HarnessNpmInstaller(private val context: Context) {
     }
 
     suspend fun install(channel: HarnessChannel, onPhase: (Phase, NpmInstallProgress) -> Unit): String =
-        install(channel, resolveVersion(channel), onPhase)
+        install(channel, resolveVersion(channel), onPhase = onPhase)
 
-    suspend fun install(channel: HarnessChannel, version: String, onPhase: (Phase, NpmInstallProgress) -> Unit): String {
+    suspend fun install(
+        channel: HarnessChannel,
+        version: String,
+        keepPluginSeeds: File? = null,
+        onPhase: (Phase, NpmInstallProgress) -> Unit): String {
         check(VERSION.matches(version)) { "Invalid npm install version" }
         deckInstallLog(context, "install start channel=${channel.tag} version=$version")
         android.util.Log.i(TAG, "install channel=${channel.tag} version=$version")
-        val staging = File(context.cacheDir, "npm-runtime-" + channel.tag).apply { deleteRecursively(); mkdirs() }
-        val config = File(context.cacheDir, "npm-config-" + channel.tag).apply { deleteRecursively(); mkdirs() }
+        val staging = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "npm-runtime-").toFile()
+        val config = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "npm-config-").toFile()
         return try {
             onPhase(Phase.Preparing, NpmInstallProgress())
             RuntimePreparer.ensure(context, retryFailed = true)?.join()
-            val installed = withContext(Dispatchers.IO) { runNpm(staging, config, version, onPhase) }
+            val installed = withContext(Dispatchers.IO) {
+                val packages = listOf("@deepseek-ai/dsh@$version") +
+                    if (keepPluginSeeds == null) HarnessPluginBootstrap.names.map { "$it@latest" } else emptyList()
+                runNpm(staging, config, packages, onPhase)
+                if (keepPluginSeeds != null) HarnessPluginBootstrap.copySeeds(keepPluginSeeds, staging)
+                else check(HarnessPluginBootstrap.hasInstalledPlugins(staging)) { "npm did not install the required Deck Web plugins" }
+                val actual = packageVersion(File(staging, "node_modules/@deepseek-ai/dsh/package.json"))
+                check(actual == version) { "Expected DSH $version, installed $actual" }
+                actual
+            }
             File(staging, "version").writeText(installed + "\n")
             File(staging, "channel").writeText(channel.tag + "\n")
             onPhase(Phase.Done, NpmInstallProgress())
@@ -80,12 +98,36 @@ internal class HarnessNpmInstaller(private val context: Context) {
         }
     }
 
+    /** Stage one plugin with npm, then publish it into the active runtime and its Web profile. */
+    suspend fun updatePlugin(
+        runtime: File,
+        name: String,
+        version: String,
+        onPhase: (Phase, NpmInstallProgress) -> Unit,
+    ) {
+        require(name in HarnessPluginBootstrap.names && VERSION.matches(version))
+        val staging = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "npm-plugin-").toFile()
+        val config = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "npm-config-").toFile()
+        try {
+            onPhase(Phase.Preparing, NpmInstallProgress())
+            RuntimePreparer.ensure(context, retryFailed = true)?.join()
+            runNpm(staging, config, listOf("$name@$version"), onPhase)
+            onPhase(Phase.Done, NpmInstallProgress())
+            check(HarnessRuntime(context).active() == runtime) { "运行时已改变，请重新检查更新" }
+            HarnessPluginBootstrap(HarnessSkillLibrary.hostHome(context))
+                .applyUpdate(runtime, File(staging, "node_modules/$name"), name, version)
+        } finally {
+            staging.deleteRecursively()
+            config.deleteRecursively()
+        }
+    }
+
     private suspend fun runNpm(
         staging: File,
         config: File,
-        version: String,
+        packages: List<String>,
         onPhase: (Phase, NpmInstallProgress) -> Unit,
-    ): String = coroutineScope {
+    ) = coroutineScope {
         val dirs = SandboxDirs(context)
         val bionic = DirectHost.hasBionicNode(dirs)
         val sandbox = AndroidSandbox(context, SandboxState.get(context))
@@ -112,8 +154,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
                 addAll(listOf("--loglevel=http", "--color=false", "--progress=false"))
                 addAll(listOf("--prefix=/opt/deck-harness", "--cache=/opt/deck-config/npm-cache", "--registry=$registry"))
                 if (bionic) addAll(listOf("--os=linux", "--cpu=arm64", "--libc=musl"))
-                add("@deepseek-ai/dsh@$version")
-                for (name in HarnessPluginBootstrap.names) add("$name@latest")
+                addAll(packages)
             }
             val process = sandbox.openProcess(
                 workspace = WORKSPACE, argv = argv, cwd = CWD,
@@ -136,17 +177,12 @@ internal class HarnessNpmInstaller(private val context: Context) {
                 monitor.cancel()
             }
             if (result.exitCode == 0) {
-                if (bionic) {
+                if (bionic && packages.any { it.startsWith("@deepseek-ai/dsh@") }) {
                     HostRuntimePatches.apply(context, staging)
                     val problems = HostRuntimePatches.verify(context, staging)
                     check(problems.isEmpty()) { "Android runtime patches incomplete: " + problems.joinToString("; ") }
                 }
-                check(HarnessPluginBootstrap.hasInstalledPlugins(staging)) {
-                    "npm did not install the required Deck Web plugins"
-                }
-                val installedVersion = packageVersion(File(staging, "node_modules/@deepseek-ai/dsh/package.json"))
-                check(installedVersion == version) { "Expected DSH $version, installed $installedVersion" }
-                return@coroutineScope installedVersion
+                return@coroutineScope
             }
             lastFailure = "npm install exited ${result.exitCode}: ${result.tail}"
         }

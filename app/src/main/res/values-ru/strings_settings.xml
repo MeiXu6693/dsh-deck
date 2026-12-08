@@ -338,6 +338,6 @@
     <string name="settings_dark_screen">Выключение экрана клавишами громкости</string>
     <string name="settings_dark_screen_sub">Пока выполняется задача, нажмите громкость вверх или вниз, чтобы выключить экран; нажмите ещё раз, чтобы включить. По завершении задачи таймаут экрана восстанавливается, и приходит уведомление.</string>
     <string name="settings_dark_screen_active">Экран выключен через %1$s</string>
-    <string name="settings_dark_screen_overlay">Режим наложения: предоставьте Shizuku или root, чтобы действительно выключать экран</string>
+    <string name="settings_dark_screen_overlay">Прозрачный слой с минимальной яркостью</string>
     <string name="settings_dark_screen_unavailable">Недоступно: включите доступность Deck и разрешите фильтрацию клавиш</string>
 </resources>

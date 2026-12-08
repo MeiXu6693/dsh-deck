@@ -23,6 +23,7 @@ internal class TaskRunState(
     private val service: TaskService,
     private val conversationId: String,
     private val env: TaskEnvironment,
+    private val run: TaskRun,
     private val shownRef: () -> Boolean,
 ) {
     internal inner class Mirrored<T>(initial: T, private val shown: MutableStateFlow<T>) {
@@ -95,18 +96,21 @@ internal class TaskRunState(
     internal fun setState(s: TaskState) = synchronized(service.taskState.shownLock) {
         _tagged.value = conversationId to s
         _state.value = s
+        val preview = service.taskState._phonePreview.value
+        if (preview?.run === run) service.taskState._phonePreview.value = preview.copy(state = s)
+    }
+
+    internal fun setTakeoverStage(stage: Takeover.Stage) = synchronized(service.taskState.shownLock) {
+        _takeoverStage.value = stage
+        val preview = service.taskState._phonePreview.value
+        if (preview?.run === run) service.taskState._phonePreview.value = preview.copy(takeoverStage = stage)
     }
 
     /** 不管本任务是不是「显示中」，都把最新手机画面发布给 WebShell 小窗。 */
-    internal fun publishPreview(frame: Bitmap?) {
-        service.taskState._previewFrames.value = frame
-        service.taskState._previewPipInput.value = _pipInput.value
-        val current = _state.value
-        service.taskState._previewNeedsYou.value = current is TaskState.WaitingInput ||
-            current is TaskState.WaitingConfirmation || current is TaskState.WaitingTakeover ||
-            current is TaskState.Held && current.reason.needsYou
-        service.taskState._previewDone.value = current is TaskState.Succeeded ||
-            current is TaskState.Failed || current is TaskState.Cancelled
+    internal fun publishPreview(frame: Bitmap?) = synchronized(service.taskState.shownLock) {
+        val preview = service.taskState._phonePreview
+        if (frame != null) preview.value = PhonePreviewFrame(run, frame, _state.value, _pipInput.value, _takeoverStage.value)
+        else if (preview.value?.run === run) preview.value = null
     }
 
     /** 成为显示中的任务时,把自己的各项抄到服务对外的流。 */
@@ -145,7 +149,7 @@ internal class TaskRunState(
         addShared(SharedFile(s.savedAs.substringAfterLast('/'), s.bytes, s.savedAs, s.uri))
     }
 
-    fun clearTakeoverStage() { _takeoverStage.value = Takeover.Stage.None }
+    fun clearTakeoverStage() { setTakeoverStage(Takeover.Stage.None) }
 
     fun draftText(): String? = (_state.value as? TaskState.Running)?.preview?.takeIf(String::isNotBlank)
 

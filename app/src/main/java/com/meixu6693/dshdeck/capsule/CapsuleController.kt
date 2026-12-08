@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.meixu6693.dshdeck.webshell.PreviewVoice
+import com.meixu6693.dshdeck.BuildConfig
 import android.graphics.Rect
 import com.meixu6693.dshdeck.record.RunStore
 import com.meixu6693.dshdeck.cap.web.KeptPage
@@ -436,6 +438,23 @@ class CapsuleController(
     }
 
     /** 一颗那个窗口交来的长按:开始说、手指移动算落点、松开按落点收尾。 */
+    internal val webVoice get() = BuildConfig.HARNESS_PRODUCT
+
+    internal val webTalkHold = object : OverlayHold {
+        override fun start(rawX: Float, rawY: Float) {
+            resetTaps()
+            wake()
+            PreviewVoice.start(capsule = true)
+        }
+        override fun move(rawX: Float, rawY: Float) = Unit
+        override fun end(rawX: Float, rawY: Float) {
+            if (PreviewVoice.fromCapsule) PreviewVoice.finish()
+        }
+        override fun cancel() {
+            if (PreviewVoice.fromCapsule) PreviewVoice.cancelRecording()
+        }
+    }
+
     internal val talkHold = object : OverlayHold {
         override fun start(rawX: Float, rawY: Float) = beginTalk(byTouch = true)
 

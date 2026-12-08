@@ -5,6 +5,10 @@
       Observe the current screen before acting. Change the phone UI only through the
       Deck phone tools. If these tools are unavailable, report that the phone part
       needs the user.
+      On phone_in_use_by_other_session, stop the phone part and tell the user.
+      Do not retry or change tools until the user asks again.
+      Report a phone MCP transport error as unavailable. Do not retry it with
+      another phone tool or look for a relay or shell workaround.
 - id: sandbox
   name: '@deepseek-ai/dsh-sandbox-local'
   disabled: true
@@ -21,7 +25,6 @@
   config:
     shellPath: !!js process.env.DECK_TERMINAL_BASH || '/bin/bash'
 # The Web host serves several DSH sessions at once. Phone tools are mounted per agent by
-# deck-phone-sessions and carry the <hostId>.<sessionId> header, so each call is resolved
 # against the Android turn produced for that session the first time it uses a phone tool
 # (task-side WebPhoneTurns starts a TaskService run and registers its ExternalTurn). A
 # static deck-phone-mcp row would silently answer every session from whichever run is

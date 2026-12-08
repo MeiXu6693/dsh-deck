@@ -74,7 +74,10 @@ class WebStackTakeoverTest {
             override fun watchInput(packageName: String) {}
             override suspend fun handoverActivity(): HandoverActivity? = null
             override fun stopWatching() {}
-            override suspend fun resume(result: HandBack) { results += result }
+            override suspend fun resume(result: HandBack): Boolean {
+                results += result
+                return true
+            }
             override fun cancel() {}
             override suspend fun showWeb(reason: String, key: Int): Boolean? = withContext(Dispatchers.Main) {
                 stack.showForTakeover(reason, "请登录示例商城\n金额:9.90", key, actions = { a ->

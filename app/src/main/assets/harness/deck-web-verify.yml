@@ -5,6 +5,10 @@
       Observe the current screen before acting. Change the phone UI only through the
       Deck phone tools. If these tools are unavailable, report that the phone part
       needs the user.
+      On phone_in_use_by_other_session, stop the phone part and tell the user.
+      Do not retry or change tools until the user asks again.
+      Report a phone MCP transport error as unavailable. Do not retry it with
+      another phone tool or look for a relay or shell workaround.
 - id: sandbox
   name: '@deepseek-ai/dsh-sandbox-local'
   disabled: true
@@ -29,8 +33,6 @@
         failOnStartupError: true
     - id: deck-host-control
       name: /opt/deck-config/deck-host-control.mjs
-    - id: deck-phone-sessions
-      name: /opt/deck-config/deck-phone-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"
     - id: deck-android-sandbox
       name: /opt/deck-config/deck-android-sandbox.mjs

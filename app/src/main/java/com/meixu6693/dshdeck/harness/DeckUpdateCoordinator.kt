@@ -23,7 +23,6 @@ import org.json.JSONObject
 internal object DeckUpdateCoordinator {
     private enum class Item(val key: String, val packageName: String? = null) {
         Bridge("bridge", "dsh-deck-bridge"),
-        Touch("touch", "dsh-deck-touch"),
         Runtime("runtime"),
         Apk("apk"),
     }
@@ -43,7 +42,7 @@ internal object DeckUpdateCoordinator {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val npmItems = listOf(Item.Bridge, Item.Touch, Item.Runtime)
+    private val npmItems = listOf(Item.Bridge, Item.Runtime)
     private val rows = Item.entries.associateWith { Row() }.toMutableMap()
     private val queue = ArrayDeque<Item>()
     private val failedNpm = mutableSetOf<Item>()
@@ -87,12 +86,12 @@ internal object DeckUpdateCoordinator {
                 var current = ""
                 try {
                     current = when (item) {
-                        Item.Bridge, Item.Touch -> bootstrap.profileVersion(requireNotNull(item.packageName)).orEmpty()
+                        Item.Bridge -> bootstrap.profileVersion(requireNotNull(item.packageName)).orEmpty()
                         Item.Runtime -> runtime.activeIdentity?.version.orEmpty()
                         Item.Apk -> BuildConfig.VERSION_NAME
                     }
                     val latest = when (item) {
-                        Item.Bridge, Item.Touch -> npm.resolvePluginVersion(requireNotNull(item.packageName))
+                        Item.Bridge -> npm.resolvePluginVersion(requireNotNull(item.packageName))
                         Item.Runtime -> npm.resolveVersion(selectedChannel)
                         Item.Apk -> {
                             app.updates.check(manual = true)
@@ -260,14 +259,14 @@ internal object DeckUpdateCoordinator {
     @Synchronized
     fun summary(): UpdateSummary? {
         if (!active()) return null
-        val order = listOf(Item.Runtime, Item.Bridge, Item.Touch, Item.Apk)
+        val order = listOf(Item.Runtime, Item.Bridge, Item.Apk)
         val item = order.firstOrNull { row(it).phase in setOf(Phase.Downloading, Phase.Applying) }
             ?: order.firstOrNull { row(it).phase == Phase.Queued }
             ?: order.first()
         val state = row(item)
         val title = when (item) {
             Item.Runtime -> "正在更新 DSH 运行时"
-            Item.Bridge, Item.Touch -> "正在更新 Deck 插件"
+            Item.Bridge -> "正在更新 Deck 插件"
             Item.Apk -> "正在下载 Deck 安装包"
         }
         val percent = if (state.total > 0) ((state.received * 100) / state.total).toInt().coerceIn(0, 100) else -1

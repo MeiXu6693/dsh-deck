@@ -149,14 +149,8 @@ internal class HarnessHost(
                 HostRuntimePatches.webComposerShare(runtime)
                 HostRuntimePatches.webPreviewSessions(runtime)
                 resetLegacyWebWorkspace(home)
-                val legacyPlugins = HarnessPluginBootstrap(home).installDefaults(runtime)
-                if (legacyPlugins.isNotEmpty()) {
-                    File(config, profile.patch).appendText(
-                        legacyPlugins.joinToString(separator = "", prefix = "\n- insert:\n") { name ->
-                            "    - id: $name\n      name: $name\n"
-                        },
-                    )
-                }
+                // 运行环境安装时已经把组合包带进来了；这里只把它注册进 Web profile。
+                HarnessPluginBootstrap(home).installDefaults(runtime)
                 // Off-by-default plugins must remain configurable from DSH's plugin page.
                 HarnessPluginDefaults.seed(context, home, profile.id)
             }

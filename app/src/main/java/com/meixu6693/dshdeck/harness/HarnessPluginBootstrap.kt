@@ -202,7 +202,8 @@ internal class HarnessPluginBootstrap(private val home: File) {
         ))
         private val lock = Mutex()
         private val json = Json { prettyPrint = true }
-        val names = listOf("dsh-deck-bridge", "dsh-deck-touch")
+        // 最终设计：Deck 组合包就是一个 npm 包（内含 phone/touch 组件），插件列表只出现一条。
+        val names = listOf("dsh-deck-bridge")
 
         fun installedVersions(runtime: File?): Map<String, String> {
             if (runtime == null) return emptyMap()

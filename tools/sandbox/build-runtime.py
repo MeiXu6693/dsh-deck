@@ -78,12 +78,16 @@ if ARCH != "aarch64":
 #   xz         tar -J and .tar.xz archives (busybox tar shells out to xz)
 #   file       binary type detection; xdg-utils depends on it
 #   xdg-utils  xdg-open/xdg-mime (claim-only so far: no call site in the repo yet)
-WANT = ["python3", "nodejs", "npm", "py3-pillow", "py3-pypdf", "tzdata", "py3-pip", "py3-setuptools", "py3-wheel", "py3-packaging", "poppler-utils", "font-wqy-zenhei", "fontconfig", "curl", "unzip", "zip", "git", "jq", "xdg-utils", "coreutils", "findutils", "grep", "xz", "file"]
+# Shell 与日常 Linux 操作用的那一层：bash（不是 busybox ash）、git 的 ssh、ripgrep、wget。
+WANT = ["python3", "nodejs", "npm", "py3-pillow", "py3-pypdf", "tzdata", "py3-pip", "py3-setuptools", "py3-wheel", "py3-packaging", "poppler-utils", "font-wqy-zenhei", "fontconfig", "curl", "wget", "unzip", "zip", "git", "openssh-client-default", "jq", "bash", "ripgrep", "xdg-utils", "coreutils", "findutils", "grep", "xz", "file"]
 # Install scripts and triggers that a real `apk add` would run on the phone, pinned by SHA-256 of the script, and why
 # the runtime is already right without running them. Any other install script or trigger stops the build.
 SCRIPTS_NOT_RUN = {
     "icu-data-en/.post-install": ("1b60012707d8e5c6735bbe4620a08335e019618b776462da11fe2574d4a3dba4",
                                   "only prints a hint about icu-data-full"),
+    # 只往 /etc/shells 追加 /bin/bash;运行环境里没有 chsh/login,没人读这个文件
+    "bash/.post-install": ("8d3f6002c8da057110c04bb8e823d2a90e555df1cec438833cd1768ef293bbf8",
+                            "only runs add-shell '/bin/bash'"),
     # update-ca-certificates rebuilds /etc/ssl/certs/ca-certificates.crt; the minirootfs already has that file
     # from ca-certificates-bundle, built from the same Mozilla list at the same version
     "ca-certificates/.trigger": ("1bf77c8eae3220b1bd7dd86561d0899315f51d72257c1aeb4066072ed4304fe5",
@@ -498,9 +502,8 @@ def index_header(p, info, payload_size):
 
 
 def prepare_bundled_node(tree):
-    """ARM64 executes Node from jniLibs. The emulator's rootfs supplies its own Node 24."""
+    """ARM64 也保留 Alpine 的 musl node：沙箱要能脱离宿主 bind 自己跑 npm/npx。"""
     if ARCH == "aarch64":
-        del tree.entries["usr/bin/node"]
         return
     node = "node-v24.22.3-linux-x64-musl"
     archive = node + ".tar.xz"
@@ -618,9 +621,10 @@ export no_proxy="$NO_PROXY"
 """
         gen("etc/profile.d/99-proxy.sh", proxy_script.encode(), 0o755)
     gen("usr/local/bin/deck", open(CLIENT, "rb").read(), 0o755)
+    # 沙箱自己的说明与装包入口:agent 用 deck-sandbox info 就能知道这是什么环境。
+    gen("usr/local/bin/deck-sandbox",
+        open(os.path.join(ROOT, "app", "src", "main", "assets", "sandbox", "deck-sandbox"), "rb").read(), 0o755)
     prepare_bundled_node(tree)
-    if ARCH == "aarch64":
-        manifest = [entry for entry in manifest if entry["name"] != "nodejs"]
 
     buf = io.BytesIO()
     total = 0

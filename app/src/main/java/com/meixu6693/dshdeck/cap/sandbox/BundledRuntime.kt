@@ -20,12 +20,12 @@ object BundledRuntime {
 
     // arm64:手机。旧的顶格常量保留原名,现有调用与单元测试按这套读。
     const val ASSET = "runtime/rootfs.tar.xz"
-    const val VERSION = "3.22.7-94fbc3a26f49"
-    const val SHA256 = "94fbc3a26f49b0fb330a755a99244784efd12ad77f10ea9e6603d96183851dc0"
-    const val BYTES = 48301476L
+    const val VERSION = "3.22.7-83320669dd1c"
+    const val SHA256 = "83320669dd1c572c9741068d1fdc3c9a2b1a902a9987348a7e0bbb99adabb932"
+    const val BYTES = 62384924L
     /** 解出的普通文件总字节数与条目数:解包时的上限按它们定,多一点余量。 */
-    const val FILE_BYTES = 199258770L
-    const val ENTRIES = 8785
+    const val FILE_BYTES = 262190906L
+    const val ENTRIES = 8847
 
     // x86_64:模拟器调试包。默认 release 不带这套资产,见 app/build.gradle.kts。
     const val X86_64_ASSET = "runtime/rootfs-x86_64.tar.xz"

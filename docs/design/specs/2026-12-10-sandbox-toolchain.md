@@ -90,6 +90,13 @@ agent 的 bash 工具 / 终端
 | 4 | 设置页展示「沙箱工具」与 apk 网络开关 | 设置 UI |
 | 5 | 验收：bash/git/python3/node/npm/pnpm/curl/rg 各跑一条 | androidTest |
 
+## 4.1 落地结果（2026-12-08）
+
+- 镜像：`3.22.7-83320669dd1c`，压缩 62MB / 解开 262MB / 8847 条目（原 47MB，涨 15MB）。
+- 新增预装：bash、ripgrep、wget、openssh-client-default（Alpine 里 `openssh-client` 是虚包名，实际包是 `-default`）。
+- node 保留在镜像里（musl 版），npm/npx 不再依赖宿主 bind；宿主 bionic node 仍通过 `/opt/deck-harness/bin` 优先。
+- 新增 `/usr/local/bin/deck-sandbox`：`info` / `list` / `install <pkg>`。
+
 ## 5. 已定（2026-12-08）
 
 1. 预装表=第 3.2 节所列，**不含编译链**。

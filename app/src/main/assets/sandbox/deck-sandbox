@@ -1,0 +1,29 @@
+#!/bin/sh
+# deck-sandbox — 沙箱自身的说明与工具管理。
+# Usage: deck-sandbox info | list | install <pkg...>
+set -u
+image=$(cat /etc/deck-image 2>/dev/null || echo unknown)
+case "${1:-info}" in
+  info)
+    echo "image:      $image"
+    echo "arch:       $(uname -m)"
+    echo "home:       ${HOME:-/root}"
+    echo "path:       $PATH"
+    echo "installed:  $(apk info 2>/dev/null | wc -l | tr -d ' ') packages"
+    echo "network:    $([ -s /etc/resolv.conf ] && echo configured || echo no /etc/resolv.conf)"
+    echo
+    echo "装新工具:   deck-sandbox install <pkg>   (等价于 apk add --no-cache)"
+    echo "查找包:     apk search <name>"
+    ;;
+  list)
+    echo "常见可装工具: git python3 node npm bash ripgrep jq curl wget openssh-client"
+    echo "              vim tmux ffmpeg make gcc musl-dev go cargo sqlite"
+    echo "已装: $(apk info 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
+    ;;
+  install)
+    shift
+    [ "$#" -gt 0 ] || { echo "usage: deck-sandbox install <pkg...>" >&2; exit 2; }
+    exec apk add --no-cache "$@"
+    ;;
+  *) echo "usage: deck-sandbox info | list | install <pkg...>" >&2; exit 2 ;;
+esac

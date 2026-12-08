@@ -1031,6 +1031,11 @@ class WebShellActivity : ComponentActivity() {
 
     private inner class DeckShellBridge {
 
+        /** Web 卡片「强行接管」：把手机从别的会话手里抢过来。 */
+        @JavascriptInterface
+        fun requestPhoneTakeover(session: String): Boolean =
+            com.meixu6693.dshdeck.task.WebPhoneTurns.takeoverForSession(session)
+
         /** Web 卡片「我来操作」：按会话 + 调用 ID 打开该次接管的预览。 */
         @JavascriptInterface
         fun openPhoneHandoff(session: String, callId: String): Boolean =

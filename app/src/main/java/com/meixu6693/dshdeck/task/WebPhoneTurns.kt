@@ -140,6 +140,13 @@ internal object WebPhoneTurns {
         }
     }
 
+    /** Web 卡片点了「强行接管」：它只知道 DSH 会话 id，按后缀找等待中的那条。 */
+    fun takeoverForSession(sessionId: String): Boolean {
+        val wire = waiters.keys.firstOrNull { it.substringAfter('.') == sessionId } ?: return false
+        grantTakeover(wire)
+        return true
+    }
+
     /** 用户点了「强行接管」：把占用者踢下台，放行这个会话。 */
     fun grantTakeover(wire: String) {
         synchronized(phoneUseLock) {

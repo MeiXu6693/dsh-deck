@@ -81,6 +81,9 @@ class LocalPhoneMcp(
     private fun handle(req: HttpRequest): HttpResponse {
         if (!MessageDigest.isEqual(authorization.toByteArray(), req.header("authorization").orEmpty().toByteArray()))
             return HttpResponse.empty(401)
+        // 签名为可选升级：带签名必须对，未带签名仍按 token 放行（兼容旧插件）。
+        if (PhoneRequestSignature.verify(authorization, req.body, req.header(PhoneRequestSignature.HEADER)) == false)
+            return HttpResponse.empty(401)
         if (req.path != "/mcp") return HttpResponse.empty(404)
         if (req.method != "POST") return HttpResponse.empty(405)
         val msg = runCatching { Json.parseToJsonElement(req.body.decodeToString()) as? JsonObject }.getOrNull()

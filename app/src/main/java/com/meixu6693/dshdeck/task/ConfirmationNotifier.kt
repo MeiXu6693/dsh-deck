@@ -151,8 +151,11 @@ object ConfirmationNotifier {
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .apply {
-                // The detailed card must show every byte of a command before it can run.
-                if (r.phoneApproval == null) addAction(button(R.string.action_approve, approveAction, true, 20))
+                // 命令必须看全内容才能执行，只在应用内的卡片上放行；其余手机授权可以在通知上直接「同意一次」。
+                val phone = r.phoneApproval
+                if (phone == null || !phone.isCommand) {
+                    addAction(button(R.string.action_approve, approveAction, true, 20))
+                }
                 addAction(button(R.string.action_decline, declineAction, false, 21))
                 if (quiet) alertQuietly()
             }

@@ -49,81 +49,26 @@ internal object WebPhoneTurns {
 
     private val pending = ConcurrentHashMap<String, Pending>()
     private val handoffCalls = ConcurrentHashMap<String, String>()
-    private val phoneUseLock = Any()
-    private var phoneOwner: String? = null
-    private var phoneCalls = 0
-    private var phoneTurn: String? = null
-
     /** 抢占提示的通知编号（同一时刻只有一条）。 */
     private const val TAKEOVER_NOTICE = 4211
-    /** 等待者的闸门：占用者释放或用户点了「强行接管」时打开。 */
-    private val waiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     /** 发抢占提示要用；producer 装配时记下来。 */
     private var appContext: Context? = null
 
-    internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean {
-        val released = synchronized(phoneUseLock) {
-            if (acquire) {
-                val claim = claimPhone(wire) ?: return false
-                phoneTurn = token
-                claim.close()
-                false
-            } else if (phoneOwner == wire && phoneTurn == token) {
-                phoneTurn = null
-                if (phoneCalls == 0) {
-                    phoneOwner = null
-                    true
-                } else false
-            } else false
-        }
-        if (released) wakeWaiters()
-        return true
-    }
-
-    internal fun releaseHost(hostId: String) {
-        val released = synchronized(phoneUseLock) {
-            if (phoneOwner?.startsWith("$hostId.") != true) return
-            phoneTurn = null
-            if (phoneCalls == 0) {
-                phoneOwner = null
-                true
-            } else false
-        }
-        if (released) wakeWaiters()
-    }
-
-    /**
-     * 手机同一时刻只归一个会话。占用者不主动释放就不会被自动收走——
-     * 换手只有两条路：占用者释放，或用户在抢占提示上点「强行接管」。
-     */
-    internal fun claimPhone(wire: String): AutoCloseable? = synchronized(phoneUseLock) {
-        val owner = phoneOwner
-        if (owner != null && owner != wire) return null
-        val otherManualControl = pending.any { (session, entry) ->
+    /** 手机归属：同一时刻只归一个会话；换手只有「释放」和「强行接管」两条路。 */
+    private val ownership = com.meixu6693.dshdeck.core.cap.phone.grant.PhoneOwnership(blocked = { wire ->
+        pending.any { (session, entry) ->
             if (session == wire) return@any false
             val state = entry.run?.manualControl?.state?.value
             state == ManualControl.State.Requesting || state == ManualControl.State.Manual
         }
-        if (otherManualControl) return null
-        phoneOwner = wire
-        phoneCalls++
-        AutoCloseable {
-            val released = synchronized(phoneUseLock) {
-                if (phoneOwner != wire) return@synchronized false
-                if (--phoneCalls <= 0 && phoneTurn == null) {
-                    phoneCalls = 0
-                    phoneOwner = null
-                    true
-                } else false
-            }
-            if (released) wakeWaiters()
-        }
-    }
+    })
 
-    /** 有人释放了：把等着手机会话都叫醒，谁先抢到算谁的。 */
-    private fun wakeWaiters() {
-        waiters.values.forEach { it.complete(Unit) }
-    }
+    internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean =
+        ownership.turn(wire, token, acquire)
+
+    internal fun releaseHost(hostId: String) = ownership.releaseHost("$hostId.")
+
+    internal fun claimPhone(wire: String): AutoCloseable? = ownership.claim(wire)
 
     /**
      * 拿手机；被别的会话占着就一直等，没有超时。
@@ -131,43 +76,24 @@ internal object WebPhoneTurns {
      */
     suspend fun awaitPhone(wire: String): AutoCloseable? {
         val app = appContext ?: return null
-        while (true) {
-            claimPhone(wire)?.let { claim ->
-                dismissTakeover(app)
-                return claim
-            }
+        return ownership.await(wire) {
             // 每一轮等待都确保提示还在：上一轮被别的等待者抢到后，通知会被它撤掉。
-            Log.i(TAG, "phone busy: session $wire waits for takeover (owner=$phoneOwner)")
+            Log.i(TAG, "phone busy: session \$wire waits for takeover (owner=\${ownership.owner()})")
             promptTakeover(app, wire)
-            val mine = CompletableDeferred<Unit>()
-            val prior = waiters.putIfAbsent(wire, mine)
-            val gate = prior ?: mine
-            try {
-                gate.await()
-            } finally {
-                if (prior == null) waiters.remove(wire, mine)
-            }
-        }
+        }?.also { dismissTakeover(app) }
     }
 
     /** Web 卡片点了「强行接管」：它只知道 DSH 会话 id，按后缀找等待中的那条。 */
     fun takeoverForSession(sessionId: String): Boolean {
-        val wire = waiters.keys.firstOrNull { it.substringAfter('.') == sessionId } ?: return false
+        val wire = ownership.waiting().firstOrNull { it.substringAfter('.') == sessionId } ?: return false
         grantTakeover(wire)
         return true
     }
 
     /** 用户点了「强行接管」：把占用者踢下台，放行这个会话。 */
     fun grantTakeover(wire: String) {
-        Log.i(TAG, "phone takeover granted to $wire (owner was $phoneOwner)")
-        synchronized(phoneUseLock) {
-            if (phoneOwner != null && phoneOwner != wire) {
-                phoneOwner = null
-                phoneCalls = 0
-                phoneTurn = null
-            }
-        }
-        (waiters[wire] ?: return).complete(Unit)
+        Log.i(TAG, "phone takeover granted to \$wire (owner was \${ownership.owner()})")
+        ownership.grantTakeover(wire)
     }
 
     private fun promptTakeover(app: Context, wire: String) {

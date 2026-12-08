@@ -1,7 +1,10 @@
 package com.meixu6693.dshdeck.task
 
+import android.app.NotificationManager
 import android.content.Context
 import android.util.Log
+import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.ui.notify.DeckNotify
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
 import com.meixu6693.dshdeck.core.agent.FailKind
@@ -48,14 +51,15 @@ internal object WebPhoneTurns {
     private val handoffCalls = ConcurrentHashMap<String, String>()
     private val phoneUseLock = Any()
     private var phoneOwner: String? = null
-    private var phoneOwnerSince = 0L
     private var phoneCalls = 0
     private var phoneTurn: String? = null
 
-    /** 单次持有上限：到点后别的会话可以直接接手，避免一个卡死的会话把手机永久占住。 */
-    private const val MAX_HOLD_MS = 5 * 60_000L
-    /** 测试可替换的时钟。 */
-    internal var clock: () -> Long = System::currentTimeMillis
+    /** 抢占提示的通知编号（同一时刻只有一条）。 */
+    private const val TAKEOVER_NOTICE = 4211
+    /** 等待者的闸门：占用者释放或用户点了「强行接管」时打开。 */
+    private val waiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    /** 发抢占提示要用；producer 装配时记下来。 */
+    private var appContext: Context? = null
 
     internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean = synchronized(phoneUseLock) {
         if (acquire) {
@@ -76,16 +80,13 @@ internal object WebPhoneTurns {
         }
     }
 
+    /**
+     * 手机同一时刻只归一个会话。占用者不主动释放就不会被自动收走——
+     * 换手只有两条路：占用者释放，或用户在抢占提示上点「强行接管」。
+     */
     internal fun claimPhone(wire: String): AutoCloseable? = synchronized(phoneUseLock) {
-        var owner = phoneOwner
-        if (owner != null && owner != wire) {
-            if (clock() - phoneOwnerSince <= MAX_HOLD_MS) return null
-            // 超时占用：强制收回，别让卡死的会话一直占着手机。
-            phoneOwner = null
-            phoneCalls = 0
-            phoneTurn = null
-            owner = null
-        }
+        val owner = phoneOwner
+        if (owner != null && owner != wire) return null
         val otherManualControl = pending.any { (session, entry) ->
             if (session == wire) return@any false
             val state = entry.run?.manualControl?.state?.value
@@ -93,17 +94,84 @@ internal object WebPhoneTurns {
         }
         if (otherManualControl) return null
         phoneOwner = wire
-        if (owner == null) phoneOwnerSince = clock()
         phoneCalls++
         AutoCloseable {
-            synchronized(phoneUseLock) {
-                if (phoneOwner != wire) return@synchronized
+            val released = synchronized(phoneUseLock) {
+                if (phoneOwner != wire) return@synchronized false
                 if (--phoneCalls <= 0 && phoneTurn == null) {
                     phoneCalls = 0
                     phoneOwner = null
-                }
+                    true
+                } else false
+            }
+            if (released) wakeWaiters()
+        }
+    }
+
+    /** 有人释放了：把等着手机会话都叫醒，谁先抢到算谁的。 */
+    private fun wakeWaiters() {
+        waiters.values.forEach { it.complete(Unit) }
+    }
+
+    /**
+     * 拿手机；被别的会话占着就一直等，没有超时。
+     * 等的时候发一条抢占提示，用户点「强行接管」立刻换手，点别处就继续等占用者释放。
+     */
+    suspend fun awaitPhone(wire: String): AutoCloseable? {
+        val app = appContext ?: return null
+        var prompted = false
+        while (true) {
+            claimPhone(wire)?.let { claim ->
+                dismissTakeover(app)
+                return claim
+            }
+            if (!prompted) {
+                prompted = true
+                promptTakeover(app, wire)
+            }
+            val mine = CompletableDeferred<Unit>()
+            val prior = waiters.putIfAbsent(wire, mine)
+            val gate = prior ?: mine
+            try {
+                gate.await()
+            } finally {
+                if (prior == null) waiters.remove(wire, mine)
             }
         }
+    }
+
+    /** 用户点了「强行接管」：把占用者踢下台，放行这个会话。 */
+    fun grantTakeover(wire: String) {
+        synchronized(phoneUseLock) {
+            if (phoneOwner != null && phoneOwner != wire) {
+                phoneOwner = null
+                phoneCalls = 0
+                phoneTurn = null
+            }
+        }
+        (waiters[wire] ?: return).complete(Unit)
+    }
+
+    private fun promptTakeover(app: Context, wire: String) {
+        runCatching {
+            val manager = app.getSystemService(NotificationManager::class.java) ?: return
+            val action = DeckNotify.action(
+                app, TaskService::class.java, TaskService.ACTION_PHONE_TAKEOVER, R.string.phone_takeover,
+                android.net.Uri.parse("deck-phone://takeover"), wire.hashCode(),
+            ) { it.putExtra(TaskService.EXTRA_PHONE_TAKEOVER_WIRE, wire) }
+            val notice = DeckNotify.base(
+                app, TaskService.CHANNEL_ATTENTION,
+                app.getString(R.string.phone_in_use_title), app.getString(R.string.phone_in_use_body),
+            )
+                .setAutoCancel(true)
+                .addAction(action)
+                .build()
+            manager.notify(TAKEOVER_NOTICE, notice)
+        }.onFailure { Log.w(TAG, "could not prompt phone takeover", it) }
+    }
+
+    private fun dismissTakeover(app: Context) {
+        runCatching { app.getSystemService(NotificationManager::class.java)?.cancel(TAKEOVER_NOTICE) }
     }
 
     internal class Handoff(val run: TaskRun, val waitKey: Int)
@@ -144,6 +212,7 @@ internal object WebPhoneTurns {
     /** HarnessHost 启动 Web profile 时安装的生产者；每个 DSH 会话首次调用 phone 工具时产出 turn。 */
     fun producer(context: Context): WebSessionRegistry.SessionProducer {
         val app = context.applicationContext
+        appContext = app
         return WebSessionRegistry.SessionProducer { hostId, sessionId, place ->
             open(app, hostId, sessionId, place)
         }

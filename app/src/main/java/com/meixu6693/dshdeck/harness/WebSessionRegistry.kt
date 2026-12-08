@@ -355,6 +355,7 @@ internal class WebPhoneBridge private constructor(
                 webTask = tasks::get,
                 trackHandoff = WebPhoneTurns::trackHandoff,
                 claimPhone = WebPhoneTurns::claimPhone,
+                awaitPhone = WebPhoneTurns::awaitPhone,
                 updatePhoneTurn = { wire, token, acquire ->
                     val accepted = wire.startsWith("$hostId.") && SESSION_SUFFIX.matches(wire.substringAfter('.')) &&
                         WebPhoneTurns.updatePhoneTurn(wire, token, acquire)

@@ -39,4 +39,7 @@
     <string name="phone_grant_off">已关闭</string>
     <string name="phone_granted_apps_none">尚未授权任何应用</string>
     <string name="phone_grant_revoke">撤销</string>
+    <string name="phone_in_use_title">另一个会话正在使用手机</string>
+    <string name="phone_in_use_body">这个会话会一直等待它结束，或由你强行接管副屏。</string>
+    <string name="phone_takeover">强行接管</string>
 </resources>

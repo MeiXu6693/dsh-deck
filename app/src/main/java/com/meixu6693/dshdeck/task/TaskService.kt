@@ -234,6 +234,7 @@ class TaskService : Service() {
                 }
             }
             ACTION_CANCEL_WEB_PHONE -> intent.getStringExtra(EXTRA_WEB_PHONE_WIRE)?.let(::cancelWebPhoneRun)
+            ACTION_PHONE_TAKEOVER -> intent.getStringExtra(EXTRA_PHONE_TAKEOVER_WIRE)?.let(WebPhoneTurns::grantTakeover)
             ACTION_START_TRIGGER -> begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
                 provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended),
                 triggerKey = intent.getStringExtra(EXTRA_TRIGGER_KEY),
@@ -438,6 +439,8 @@ class TaskService : Service() {
         internal const val EXTRA_WEB_PHONE_WIRE = "web_phone_wire"
         internal const val EXTRA_WEB_PHONE_WORKSPACE = "web_phone_workspace"
         internal const val EXTRA_WEB_PHONE_CWD = "web_phone_cwd"
+        internal const val ACTION_PHONE_TAKEOVER = "com.meixu6693.dshdeck.task.PHONE_TAKEOVER"
+        internal const val EXTRA_PHONE_TAKEOVER_WIRE = "phone_takeover_wire"
         const val ACTION_START_TRIGGER = "com.meixu6693.dshdeck.task.START_TRIGGER"
         internal const val ACTION_START_WORKFLOW = "com.meixu6693.dshdeck.task.START_WORKFLOW"
         internal const val EXTRA_WORKFLOW_ATTEMPT = "workflow_attempt"

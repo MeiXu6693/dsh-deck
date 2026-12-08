@@ -35,6 +35,8 @@ class LocalPhoneMcp(
     private val directCall: (suspend (String, JsonObject, suspend () -> ExternalTurn?) -> ToolExecution)? = null,
     private val trackHandoff: ((String, String) -> AutoCloseable?)? = null,
     private val claimPhone: ((String) -> AutoCloseable?)? = null,
+    /** 被别的会话占着时的等待入口：挂起直到占用者释放或用户同意强行接管。 */
+    private val awaitPhone: (suspend (String) -> AutoCloseable?)? = null,
     private val updatePhoneTurn: ((String, String, Boolean) -> Boolean)? = null,
     private val onError: (Throwable) -> Unit = {},
     private val phoneGeneration: (() -> Long?)? = null,
@@ -173,9 +175,9 @@ class LocalPhoneMcp(
                         null
                     }
                 }
-                val claim = if (sessionId != null && claimPhone != null) {
-                    claimPhone.invoke(sessionId) ?: return rpc(id, "result", toolResult(phoneInUse()))
-                } else null
+                var claim = if (sessionId != null && claimPhone != null) claimPhone.invoke(sessionId) else null
+                // 被别的会话占着：不拒绝，进执行块挂起等待（占用者释放或用户点「强行接管」，无超时）。
+                val needsClaim = sessionId != null && claimPhone != null && claim == null
                 val waitsForUser = name in USER_WAIT_TOOLS
                 if (waitsForUser && !waitingSlots.tryAcquire()) {
                     claim?.close()
@@ -205,6 +207,14 @@ class LocalPhoneMcp(
                         try {
                             if (callKey != null && earlyCancels.remove(callKey) != null) lifetime.cancel()
                             ensureActive()
+                            if (needsClaim) {
+                                claim = sessionId?.let { awaitPhone?.invoke(it) }
+                                if (claim == null)
+                                    return@runBlocking failure(
+                                        "phone_in_use",
+                                        "Another session is using the phone. Wait for it to finish, or take over the secondary screen.",
+                                    )
+                            }
                             if (sessionId != null && gateTakeover && UserTakeover.awaitRelease()) {
                                 return@runBlocking failure(
                                     "phone_in_use",

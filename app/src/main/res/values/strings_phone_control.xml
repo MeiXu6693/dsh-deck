@@ -39,4 +39,7 @@
     <string name="phone_grant_off">Off</string>
     <string name="phone_granted_apps_none">No app authorized yet</string>
     <string name="phone_grant_revoke">Revoke</string>
+    <string name="phone_in_use_title">Another session is using the phone</string>
+    <string name="phone_in_use_body">This session waits until it finishes, or you take over the secondary screen.</string>
+    <string name="phone_takeover">Take over</string>
 </resources>

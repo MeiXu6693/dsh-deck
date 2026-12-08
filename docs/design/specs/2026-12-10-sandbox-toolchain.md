@@ -115,6 +115,9 @@ agent 现在就有 bash——它走 DSH 的 SandboxBashExecutor，由 `deck-andr
 | guest 内 `deck-sandbox` 命令 | `info`（镜像版本/已装工具）、`list`（常用可装工具）、`install <pkg>`（包一层 apk 并把结果写回状态） | agent 随时可查，用户终端也能用 |
 | MCP resource（非 tool） | 一份沙箱说明文档，客户端按需拉取 | 需要时 |
 
+实现：[deck-sandbox-context.mjs](file:///home/meixu/workspace/Mika/app/src/main/assets/harness/deck-sandbox-context.mjs) 通过 `systemPrompt.context` 注入（order 20），
+内容只讲事实：Alpine、/workspace、`apk add`、`deck-sandbox`、网络跟随用户设置。
+
 这样「有哪些工具/怎么装」是**沙箱自己回答**，不依赖我们写死在提示词里。
 
 后续如果确实需要「安装进度可见/需要用户批准」的结构化安装，再单独加一个 `sandbox_install` 工具；现在不加。

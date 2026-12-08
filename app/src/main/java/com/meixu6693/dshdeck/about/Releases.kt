@@ -44,6 +44,15 @@ object Releases {
      */
     private val ABI_APK_SUFFIX = mapOf("arm64-v8a" to "arm64")
 
+    /** 发布里所有可能出现的架构后缀。用来判断附件是不是「只给某个架构的」。 */
+    private val ABI_APK_SUFFIXES = listOf("arm64-v8a", "arm64", "armeabi-v7a", "armeabi", "x86_64", "x86", "riscv64")
+
+    /**
+     * 带架构后缀的专用包。之前只认 [ABI_APK_SUFFIX] 里的那一个，别的架构名（如 x86_64）
+     * 会被当成全架构包推给用户 —— 下下来装不上。 */
+    private fun abiSpecific(name: String): Boolean =
+        ABI_APK_SUFFIXES.any { name.endsWith("-$it.apk", ignoreCase = true) }
+
     /** 发布里的一个附件。检查更新走发布页兜底时,附件信息从网页里读出来,字段和 API 的一致。 */
     internal data class ReleaseAsset(val name: String, val url: String, val size: Long? = null, val digest: String? = null)
 
@@ -100,8 +109,8 @@ object Releases {
                 (!BuildConfig.HARNESS_PRODUCT || it.name.startsWith("Deck-Harness-", ignoreCase = true))
         }
         fun named(suffix: String) = apks.firstOrNull { it.name.endsWith("-$suffix.apk", ignoreCase = true) }
-        val forDevice = deviceAbis.firstNotNullOfOrNull { abi -> ABI_APK_SUFFIX[abi]?.let(::named) }
-        val universal = apks.firstOrNull { a -> ABI_APK_SUFFIX.values.none { a.name.endsWith("-$it.apk", ignoreCase = true) } }
+        val forDevice = deviceAbis.firstNotNullOfOrNull { abi -> ABI_APK_SUFFIX[abi]?.let(::named) ?: named(abi) }
+        val universal = apks.firstOrNull { a -> !abiSpecific(a.name) }
         return forDevice ?: universal
     }
 

@@ -213,7 +213,7 @@ class AndroidSandbox internal constructor(
                     syncClientScript()
                     // cwd 在工作区里不存在就建上(逐段、不跟随链接);建不了的不建,让 PRoot 自己报错
                     rel.takeIf { c -> c.isNotEmpty() }?.let { c -> runCatching { files.mkdirs(it, c) } }
-                    if (network) writeResolvConf()
+                    applyNetwork(network)
                 }
             }
             val cmd = ProcRunner.argv(dirs, ws, rel, timeoutSec, network, standIns(), argv)
@@ -280,7 +280,7 @@ class AndroidSandbox internal constructor(
                         dirs.ensureBindSources(it)
                         syncClientScript()
                         rel.takeIf { c -> c.isNotEmpty() }?.let { c -> runCatching { files.mkdirs(it, c) } }
-                        if (network) writeResolvConf()
+                        applyNetwork(network)
                     }
                 }
                 val timeout = if (sharedHarnessWorkspaces) 0 else 3600
@@ -362,7 +362,7 @@ class AndroidSandbox internal constructor(
                     dir(workspace).also {
                         dirs.ensureBindSources(it)
                         syncClientScript()
-                        if (network) writeResolvConf()
+                        applyNetwork(network)
                     }
                 }
                 val cmd = ProcRunner.argv(
@@ -571,6 +571,14 @@ class AndroidSandbox internal constructor(
     private fun standIns(): List<String> = dirs.procStandIns.list()?.sorted().orEmpty()
 
     /** 联网时把当前网络的 DNS 写进根文件系统:经关口整份换上(根文件系统里的东西命令改得了,原来是链接也只是被换掉)。 */
+    /**
+     * 联网开关关掉时不能只跳过写入：上一次联网留下的 resolv.conf 还在根文件系统里，
+     * apk/npm 仍然能解析域名。关掉时把内容清空，DNS 解析立刻失效。
+     */
+    private fun applyNetwork(network: Boolean) {
+        if (network) writeResolvConf() else files.replace(dirs.rootfs, "etc/resolv.conf", ByteArray(0))
+    }
+
     private fun writeResolvConf() {
         val servers = runCatching(dnsServers).getOrNull().orEmpty().ifEmpty { FALLBACK_DNS }
         files.replace(dirs.rootfs, "etc/resolv.conf", servers.joinToString("") { "nameserver $it\n" }.toByteArray())

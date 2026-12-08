@@ -75,6 +75,9 @@ class LocalPhoneMcp(
         }
     }
 
+    /** 幂等表：插件安全重试复用同一个 callId 时回放结果，避免动作执行两遍。 */
+    private val ledger = PhoneCallLedger()
+
     private fun handle(req: HttpRequest): HttpResponse {
         if (!MessageDigest.isEqual(authorization.toByteArray(), req.header("authorization").orEmpty().toByteArray()))
             return HttpResponse.empty(401)
@@ -153,6 +156,10 @@ class LocalPhoneMcp(
                 if (name == null || tools.none { it.name == name } ||
                     (params.containsKey("arguments") && params["arguments"] !is JsonObject))
                     return rpc(id, "error", buildJsonObject { put("code", -32602); put("message", "Invalid tool call") })
+                val callId = ((params["_meta"] as? JsonObject)?.get("callId") ?: params["callId"])
+                    ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                    ?.takeIf { PhoneCallLedger.CALL_ID.matches(it) }
+                if (callId != null) ledger.replay(callId)?.let { return rpc(id, "result", toolResult(it)) }
                 suspend fun activeBinding(): Binding? = binding ?: sessionId?.let {
                     try {
                         awaitBinding(it)
@@ -255,6 +262,7 @@ class LocalPhoneMcp(
                     }
                     claim?.close()
                 }
+                if (callId != null) ledger.remember(callId, execution)
                 val occupied = serviceName == "deck_phone" && listOf("error", "reason").any {
                     execution.content[it] == JsonPrimitive(APP_IN_USE_BY_OTHER_TASK)
                 }

@@ -6,7 +6,11 @@ import kotlinx.coroutines.CompletableDeferred
  * 手机归属：同一时刻只归一个 DSH 会话。
  * 别的会话要用就挂起等待（无超时），换手只有两条路：占用者释放，或用户点「强行接管」。
  */
-class PhoneOwnership(private val blocked: (String) -> Boolean = { false }) {
+class PhoneOwnership(
+    private val blocked: (String) -> Boolean = { false },
+    /** 占用者的回合还活着吗。已经结束/崩溃的会话不该无限占着手机。 */
+    private val alive: (String) -> Boolean = { true },
+) {
     private val lock = Any()
     private var owner: String? = null
     private var depth = 0
@@ -18,8 +22,18 @@ class PhoneOwnership(private val blocked: (String) -> Boolean = { false }) {
     /** 正在等手机的会话（接线用：Web 卡片只知道 DSH 会话 id）。 */
     fun waiting(): List<String> = synchronized(lock) { waiters.keys.toList() }
 
+    /** 占用者的 run 已经没了就把它清掉，返回清掉的是不是它。 */
+    private fun reclaim(wire: String) {
+        val current = owner ?: return
+        if (current == wire || alive(current)) return
+        owner = null
+        depth = 0
+        turn = null
+    }
+
     /** 拿手机；被别的会话占着、或当前被手动控制挡住时返回 null。 */
     fun claim(wire: String): AutoCloseable? = synchronized(lock) {
+        reclaim(wire)
         val current = owner
         if (current != null && current != wire) return null
         if (blocked(wire)) return null
@@ -42,6 +56,7 @@ class PhoneOwnership(private val blocked: (String) -> Boolean = { false }) {
     fun turn(wire: String, token: String, acquire: Boolean): Boolean {
         val released = synchronized(lock) {
             if (acquire) {
+                reclaim(wire)
                 val claim = claim(wire) ?: return false
                 turn = token
                 claim.close()

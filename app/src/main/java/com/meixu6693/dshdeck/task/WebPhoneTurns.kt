@@ -55,7 +55,9 @@ internal object WebPhoneTurns {
     private var appContext: Context? = null
 
     /** 手机归属：同一时刻只归一个会话；换手只有「释放」和「强行接管」两条路。 */
-    private val ownership = com.meixu6693.dshdeck.core.cap.phone.grant.PhoneOwnership(blocked = { wire ->
+    private val ownership = com.meixu6693.dshdeck.core.cap.phone.grant.PhoneOwnership(
+        alive = { wire -> pending[wire]?.run?.job?.isActive == true },
+        blocked = { wire ->
         pending.any { (session, entry) ->
             if (session == wire) return@any false
             val state = entry.run?.manualControl?.state?.value

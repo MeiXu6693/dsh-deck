@@ -46,6 +46,14 @@ class PhoneOwnershipTest {
     }
 
     @Test
+    fun `a dead owner is reclaimed without waiting`() = runTest {
+        val alive = mutableSetOf("a.1")
+        val phone = PhoneOwnership(alive = { it in alive })
+        phone.claim("a.1")
+        alive.clear()
+        phone.claim("b.2")!!.use { assertEquals("b.2", phone.owner()) }
+    }
+
     fun `waiting session takes over as soon as the owner releases`() = runTest {
         val phone = PhoneOwnership()
         val a = phone.claim("a")!!

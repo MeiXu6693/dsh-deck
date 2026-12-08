@@ -13,6 +13,9 @@ internal class PhoneControlSettings private constructor(context: Context) {
     /** 按「能力组 × 应用 × Android 用户」的全局授权，见设计 §4。 */
     val grants = PhoneGrantStore().also { it.restore(prefs.getString("grants", null)) }
 
+    /** 会话里等着被回答的授权请求（Web 卡片上的「允许 / 拒绝」）。 */
+    val approvals = com.meixu6693.dshdeck.core.cap.phone.grant.PhoneApprovalQueue()
+
     @Synchronized fun saveGrants() {
         prefs.edit().putString("grants", grants.snapshot()).commit()
     }

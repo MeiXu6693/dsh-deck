@@ -127,6 +127,7 @@ internal object WebPhoneTurns {
             }
             if (!prompted) {
                 prompted = true
+                Log.i(TAG, "phone busy: session $wire waits for takeover (owner=$phoneOwner)")
                 promptTakeover(app, wire)
             }
             val mine = CompletableDeferred<Unit>()
@@ -149,6 +150,7 @@ internal object WebPhoneTurns {
 
     /** 用户点了「强行接管」：把占用者踢下台，放行这个会话。 */
     fun grantTakeover(wire: String) {
+        Log.i(TAG, "phone takeover granted to $wire (owner was $phoneOwner)")
         synchronized(phoneUseLock) {
             if (phoneOwner != null && phoneOwner != wire) {
                 phoneOwner = null

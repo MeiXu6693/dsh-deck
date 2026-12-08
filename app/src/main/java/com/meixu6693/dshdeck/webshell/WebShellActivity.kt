@@ -1037,6 +1037,22 @@ class WebShellActivity : ComponentActivity() {
             com.meixu6693.dshdeck.task.WebPhoneTurns.takeoverForSession(session)
 
         /** Web 卡片「我来操作」：按会话 + 调用 ID 打开该次接管的预览。 */
+        /** 会话卡片点了「允许一次 / 本次会话都允许」：写授权，agent 重试那次调用就能过。 */
+        @JavascriptInterface
+        fun approvePhoneRequest(requestKey: Int, remember: Boolean): Boolean {
+            val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
+            val approved = settings.approvals.approve(requestKey, settings.grants, remember) != null
+            if (approved) settings.saveGrants()
+            return approved
+        }
+
+        /** 会话卡片点了「拒绝」：这一轮不再重复问同一个应用。 */
+        @JavascriptInterface
+        fun declinePhoneRequest(requestKey: Int): Boolean {
+            val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
+            return settings.approvals.decline(requestKey, settings.grants) != null
+        }
+
         @JavascriptInterface
         fun openPhoneHandoff(session: String, callId: String): Boolean =
             com.meixu6693.dshdeck.task.WebPhoneTurns.openHandoff(this@WebShellActivity, session, callId)

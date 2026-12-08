@@ -57,6 +57,8 @@ internal class HarnessPhoneAccess(
     private var localEpoch: Long? = null
     private var denied = false
     private var deniedCommand = false
+    /** 本次调用因为要用户授权而返回 phone_permission_required 时，记下是哪一条请求。 */
+    private var pendingApproval: com.meixu6693.dshdeck.core.cap.phone.grant.PhoneApprovalQueue.Pending? = null
     private var needsObservation = false
     private var observedGeneration = 0L
     private var uncertain = journal.contains(session)
@@ -129,6 +131,8 @@ internal class HarnessPhoneAccess(
         } else {
             checkNotNull(app)
             if (!authorizeApp(app, name, task, epoch, grants, sessionApproval, valid)) {
+                // Web 会话：不挂住模型，把请求交给会话卡片，等用户点「允许」后重试。
+                pendingApproval?.let { return approvalRequired(it, app) }
                 return failure(if (valid()) "phone_permission_denied" else "phone_permission_changed")
             }
         }
@@ -215,6 +219,20 @@ internal class HarnessPhoneAccess(
         needsObservation = true
     }
 
+    /** Web 会话的授权请求：交给会话卡片回答，不挂住模型。 */
+    private fun approvalRequired(
+        pending: com.meixu6693.dshdeck.core.cap.phone.grant.PhoneApprovalQueue.Pending,
+        app: PhoneApp,
+    ) = ToolExecution(buildJsonObject {
+        put("ok", false)
+        put("error", "phone_permission_required")
+        put("counts_as_failure", false)
+        put("title", context.getString(R.string.phone_permission_title))
+        put("detail", scopeDescription(app))
+        put("requestKey", pending.key)
+        put("rememberable", pending.rememberable)
+    }).also { Log.i("DeckPhone", "permission required: key=${pending.key} group=${pending.group} app=${app.packageName} session=$session") }
+
     private fun setupRequired(reason: String): ToolExecution {
         // 诊断用：真实原因只进日志，面向 agent 的文案保持中性（不暴露通道细节）。
         Log.i("DeckPhone", "phone_setup_required reason=$reason session=$session")
@@ -241,6 +259,10 @@ internal class HarnessPhoneAccess(
         if (scheduleKey != null && settings.remembered(scheduleKey, epoch)) return true
         if (sessionApproval && synchronized(grants) { app.key in grants.targets }) return true
         if (taskScope != null && once == (taskScope to app)) return true
+        if (web && group != null) {
+            pendingApproval = settings.approvals.request(group, grantTarget, session, rememberable = sessionApproval)
+            return false
+        }
         val kind = when {
             scheduleKey != null -> PhoneApproval.Schedule
             !sessionApproval -> PhoneApproval.ScheduleOnce

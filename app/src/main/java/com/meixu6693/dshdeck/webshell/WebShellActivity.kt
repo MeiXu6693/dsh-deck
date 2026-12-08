@@ -1127,7 +1127,7 @@ class WebShellActivity : ComponentActivity() {
             // The published Bridge package still reads the flat permission flags.
             val permissions = org.json.JSONObject()
             for (row in permissionRows) {
-                if (row.permission.supported) permissions.put(row.permission.key, row.enabled)
+                permissions.put(row.permission.key, row.enabled)
             }
             val permissionGroups = org.json.JSONArray(DeckPermissionGroup.entries.map { group ->
                 org.json.JSONObject()
@@ -1141,18 +1141,16 @@ class WebShellActivity : ComponentActivity() {
                             .put("enabled", row.enabled)
                     }))
             })
-            // 手机助手/Shizuku 的真实状态:插件里的「Deck 设置」直接显示,不再永远挂着「检查」。
-            val phoneText = runCatching {
-                val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
-                    ?: return@runCatching "不可用"
-                when (phone.shellControl.status.value) {
-                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.Running -> "运行中"
-                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.Connecting -> "连接中"
-                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.NotPaired -> "未配对"
-                    com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.WirelessDebuggingOff -> "无线调试关闭"
-                    is com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus.Failed -> "未连接"
-                }
-            }.getOrDefault("不可用")
+            val phoneService = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
+            val phoneEnabled = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity).enabled.value
+            val phoneReady = phoneEnabled &&
+                com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null &&
+                phoneService.hub.shell.value?.asBinder()?.isBinderAlive == true
+            val phoneText = resources.getString(when {
+                !phoneEnabled -> R.string.phone_control_disabled
+                phoneReady -> R.string.phone_control_available
+                else -> R.string.phone_control_setup_required
+            })
             val shizukuText = runCatching {
                 val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
                     ?: return@runCatching "不可用"
@@ -1171,7 +1169,8 @@ class WebShellActivity : ComponentActivity() {
                 "\"autoArchive\":{\"enabled\":true,\"maxSessions\":20,\"maxDays\":7}," +
                 "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + flags.previewAutoHide() + "," +
                 "\"volumeKeyDarkScreen\":" + flags.volumeKeyDarkScreen() + "," +
-                "\"phone\":\"" + phoneText + "\",\"shizuku\":\"" + shizukuText + "\",\"version\":\"" + version + "\"," +
+                "\"phone\":" + quote(phoneText) + ",\"shizuku\":" + quote(shizukuText) + ",\"version\":" + quote(version) + "," +
+                "\"phoneControl\":{\"enabled\":" + phoneEnabled + ",\"ready\":" + phoneReady + "}," +
                 "\"updateChannel\":" + quote(runtimeChannel.ifEmpty { "latest" }) + "," +
                 "\"runtimeChannel\":" + quote(runtimeChannel) + "," +
                 "\"runtimeVersion\":" + quote(activeRuntime?.version.orEmpty()) + "," +
@@ -1187,7 +1186,7 @@ class WebShellActivity : ComponentActivity() {
         @JavascriptInterface
         fun requestPermission(name: String): String {
             val permission = DeckPermission.fromKey(name)
-            if (!onLoopbackPage || permission?.supported != true) return "{\"ok\":false}"
+            if (!onLoopbackPage || permission == null || !permission.supported(this@WebShellActivity)) return "{\"ok\":false}"
             bridgeOnShell { deckPermissionRequests.request(permission) }
             return "{\"ok\":true}"
         }

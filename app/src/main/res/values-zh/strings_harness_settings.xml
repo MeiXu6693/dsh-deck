@@ -235,6 +235,8 @@
     <string name="setup_permission_app_info">打开应用信息</string>
     <string name="setup_permission_phone_connection">手机助手</string>
     <string name="setup_permission_phone_connection_help">通过 Shizuku 或无线调试连接，按引导完成配置。</string>
+    <string name="setup_permission_installed_apps">获取已安装应用信息</string>
+    <string name="setup_permission_installed_apps_help">允许 Deck 查看应用名称和包名，以便在手机任务中找到对应应用。</string>
     <string name="setup_permission_phone_configure">去设置</string>
     <string name="setup_permission_phone_connected">已连接</string>
     <string name="setup_permission_phone_connecting">连接中</string>

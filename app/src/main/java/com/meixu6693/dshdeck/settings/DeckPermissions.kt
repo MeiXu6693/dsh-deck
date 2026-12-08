@@ -22,6 +22,8 @@ import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
 import com.meixu6693.dshdeck.proactive.NoticeListenerService
 
+private const val GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
+
 internal enum class DeckPermissionGroup(@StringRes val title: Int) {
     Background(R.string.setup_permission_background_group),
     Phone(R.string.setup_permission_phone_group),
@@ -44,6 +46,8 @@ internal enum class DeckPermission(
         R.string.channel_setup_permission_accessibility, R.string.channel_setup_permission_accessibility_help),
     PhoneHelper("phoneHelper", DeckPermissionGroup.Phone,
         R.string.setup_permission_phone_connection, R.string.setup_permission_phone_connection_help),
+    InstalledApps("installedApps", DeckPermissionGroup.Phone,
+        R.string.setup_permission_installed_apps, R.string.setup_permission_installed_apps_help),
     Microphone("microphone", DeckPermissionGroup.Optional,
         R.string.setup_permission_microphone, R.string.setup_permission_microphone_help),
     Camera("camera", DeckPermissionGroup.Optional,
@@ -52,8 +56,13 @@ internal enum class DeckPermission(
         R.string.setup_permission_notification_access, R.string.setup_permission_notification_access_help),
     ;
 
-    val supported: Boolean get() = when (this) {
+    fun supported(context: Context): Boolean = when (this) {
         Accessibility, PhoneHelper -> Build.VERSION.SDK_INT >= Prerequisites.MIN_SDK
+        InstalledApps -> try {
+            context.packageManager.getPermissionInfo(GET_INSTALLED_APPS, 0).packageName == "com.lbe.security.miui"
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
         else -> true
     }
 
@@ -87,7 +96,7 @@ internal object DeckPermissions {
     }
 
     fun read(context: Context): List<DeckPermissionRow> = DeckPermission.entries
-        .filter { it.supported }.map { permission ->
+        .filter { it.supported(context) }.map { permission ->
             when (permission) {
                 DeckPermission.Notifications -> DeckPermissionRow(permission, notificationsAllowed(context))
                 DeckPermission.Battery -> DeckPermissionRow(
@@ -112,6 +121,7 @@ internal object DeckPermissions {
                     }
                     DeckPermissionRow(permission, connected, status)
                 }
+                DeckPermission.InstalledApps -> DeckPermissionRow(permission, granted(context, GET_INSTALLED_APPS))
                 DeckPermission.Microphone -> DeckPermissionRow(permission, granted(context, Manifest.permission.RECORD_AUDIO))
                 DeckPermission.Camera -> DeckPermissionRow(permission, granted(context, Manifest.permission.CAMERA))
                 DeckPermission.NotificationAccess -> DeckPermissionRow(
@@ -134,7 +144,7 @@ internal class DeckPermissionRequests(
     private val prefs get() = context.getSharedPreferences("setup_permissions", Context.MODE_PRIVATE)
 
     fun request(permission: DeckPermission) {
-        if (!permission.supported) return
+        if (!permission.supported(context)) return
         when (permission) {
             DeckPermission.Notifications -> requestOrOpenSettings(
                 Manifest.permission.POST_NOTIFICATIONS, listOf(notificationSettings, appDetails),
@@ -147,6 +157,7 @@ internal class DeckPermissionRequests(
             ))
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
             DeckPermission.PhoneHelper -> openPhoneSetup()
+            DeckPermission.InstalledApps -> requestOrOpenSettings(GET_INSTALLED_APPS)
             DeckPermission.Microphone -> requestOrOpenSettings(Manifest.permission.RECORD_AUDIO)
             DeckPermission.Camera -> requestOrOpenSettings(Manifest.permission.CAMERA)
             DeckPermission.NotificationAccess -> openNotificationAccess()

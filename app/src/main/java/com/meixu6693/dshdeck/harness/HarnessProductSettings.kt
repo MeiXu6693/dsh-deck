@@ -112,6 +112,7 @@ internal fun HarnessProductSettings(
     LaunchedEffect(openPhoneOps) {
         if (openPhoneOps) {
             group = SettingGroup.Phone
+            destination = NativeSetting.Phone
             onPhoneOpsOpened()
         }
     }
@@ -209,17 +210,7 @@ internal fun HarnessProductSettings(
                 SettingAction.TestConnection -> testConnection()
                 SettingAction.OpenAccessibility -> onFix(Fix.OpenAccessibility)
                 SettingAction.OpenPhoneSetup -> destination = NativeSetting.Phone
-                SettingAction.OpenShizuku -> {
-                    // 没有授权时先给一页“安装授权”，由 Deck 代装并激活；装好授权后才交给 Shizuku 自己。
-                    if (!status.shizuku.ready) {
-                        destination = NativeSetting.Shizuku
-                    } else {
-                        val shell = PhoneServices.of(context).shellManager
-                        if (!shell.shizuku.openGrantPermissionOrApp(context)) {
-                            openInBrowser(context, "https://shizuku.rikka.app/guide/setup/")
-                        }
-                    }
-                }
+                SettingAction.OpenShizuku -> destination = NativeSetting.Phone
                 SettingAction.OpenVendorPopup, SettingAction.OpenVendorBackgroundPopup -> openVendorPermission()
             }
             return
@@ -275,25 +266,7 @@ internal fun HarnessProductSettings(
         }
         destination != null -> {
             when (val page = checkNotNull(destination)) {
-                NativeSetting.Shizuku -> PageScaffold(stringResource(R.string.hsettings_shizuku), { destination = null }) {
-                    FooterNote(stringResource(R.string.phone_shizuku_unavailable_note))
-                    GroupCard {
-                        ListRow(
-                            DeckIcons.Shield,
-                            stringResource(R.string.phone_shizuku_install_authorize),
-                            stringResource(R.string.phone_shizuku_install_authorize_sub),
-                            first = true,
-                            onClick = {
-                                val message = context.getString(R.string.phone_shizuku_install_prompt)
-                                (context.applicationContext as? com.meixu6693.dshdeck.DeckApp)?.chat?.input(message)
-                                android.widget.Toast.makeText(context, R.string.phone_shizuku_install_queued, android.widget.Toast.LENGTH_SHORT).show()
-                                destination = null
-                            },
-                            modifier = Modifier.testTag("harness-shizuku-install"),
-                        ) { RowChevron() }
-                    }
-                }
-                NativeSetting.Phone -> {
+                NativeSetting.Phone, NativeSetting.Shizuku -> {
                     val shell = remember { PhoneServices.of(context).shellManager }
                     val guide = { openInBrowser(context, "https://shizuku.rikka.app/guide/setup/"); Unit }
                     PhoneOpsScreen(status, androidRelease,

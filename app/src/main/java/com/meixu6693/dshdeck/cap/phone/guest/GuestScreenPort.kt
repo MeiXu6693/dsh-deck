@@ -48,6 +48,9 @@ internal class GuestScreenPort(
     private suspend fun observe(peer: GuestPeer, operation: GuestOperation): GuestObservation? =
         request(peer, GuestCommand(operation)).screen
 
+    fun peerAvailable(): Boolean = !closed && selected() && instance != null &&
+        slot.identity() == instance && slot.peer.value?.instance == instance
+
     suspend fun connected(): Boolean = lock.withLock {
         val current = peer() ?: return false
         request(current, GuestCommand(GuestOperation.Probe)).error == null
@@ -96,6 +99,13 @@ internal class GuestScreenPort(
         if (observed == null && command.operation == GuestOperation.Open) observed = observe(current, GuestOperation.Snapshot)
         if (observed == null || (command.snapshot != null && command.snapshot != observed.id)) return ActionResult.Failed("ref_expired")
         if (observed.protected) return ActionResult.Failed("screen_protected")
+        com.meixu6693.dshdeck.harness.PhoneDispatch.current()?.let { dispatch ->
+            dispatch.checkTarget(
+                if (command.operation == GuestOperation.Open) command.text else observed.packageName,
+                null, requireForeground = command.operation != GuestOperation.Open,
+            )
+            dispatch.mark()
+        }
         val reply = request(current, command.copy(snapshot = observed.id, expectedPackage = observed.packageName))
         reference = null
         reply.error?.let { return ActionResult.Failed(it) }

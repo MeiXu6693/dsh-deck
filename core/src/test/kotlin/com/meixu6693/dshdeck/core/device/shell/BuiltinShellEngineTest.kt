@@ -5,6 +5,7 @@ import com.meixu6693.dshdeck.core.device.adb.AdbKeyUnreadableException
 import com.meixu6693.dshdeck.core.device.adb.AdbPairingException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -30,6 +31,8 @@ class BuiltinShellEngineTest {
         /** 每次起助手的结果:null = 成功并交接,其余抛对应异常;用完后一直成功。 */
         val launchResults = ArrayDeque<AdbConnectionException.Reason?>()
         var deliverOnLaunch = true
+        var previous: HelperSource? = null
+        override fun lastWorkingSource() = previous
         var keyUnreadable = false
         val calls = mutableListOf<String>()
 
@@ -804,6 +807,44 @@ class BuiltinShellEngineTest {
         assertFalse(BuiltinShellFailures.retryable(BuiltinShellFailure.ShizukuNotInstalled))
         assertFalse(BuiltinShellFailures.retryable(BuiltinShellFailure.ShizukuNotRunning))
         assertFalse(BuiltinShellFailures.retryable(BuiltinShellFailure.ShizukuPermissionNeeded))
+    }
+
+    @Test
+    fun demandReusesLastWorkingRouteAndKeepsTheConnectedHelper() = runTest {
+        platform.pairedFlag = true
+        platform.shizuku = ShizukuPlatformState(true, true, true)
+        platform.previous = HelperSource.WirelessDebugging
+        val e = engine()
+        e.recover()
+        e.recover()
+        assertEquals(listOf("launch"), platform.calls)
+        assertEquals(BuiltinShellStatus.Running, e.status.value)
+    }
+
+    @Test
+    fun simultaneousRequestsShareOneFailedRecovery() = runTest {
+        platform.pairedFlag = true
+        platform.shizuku = ShizukuPlatformState(true, true, true)
+        platform.deliverOnShizukuLaunch = false
+        platform.deliverOnLaunch = false
+        val e = engine(backoff = Backoff(maxAttempts = 1))
+        val first = async { e.recover() }
+        val second = async { e.recover() }
+        first.await()
+        second.await()
+        assertEquals(listOf("shizuku", "stop", "launch"), platform.calls)
+        assertTrue(e.status.value is BuiltinShellStatus.Failed)
+    }
+
+    @Test
+    fun demandCanExcludeTheHelperThatCouldNotUseTheDisplay() = runTest {
+        platform.pairedFlag = true
+        platform.shizuku = ShizukuPlatformState(true, true, true)
+        platform.previous = HelperSource.Shizuku
+        val e = engine()
+        e.recover(excluding = HelperSource.Shizuku)
+        assertEquals(listOf("launch"), platform.calls)
+        assertEquals("binder", helper.value)
     }
 
     @Test

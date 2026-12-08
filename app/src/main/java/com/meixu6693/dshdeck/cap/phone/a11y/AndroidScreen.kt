@@ -84,6 +84,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.Lock
@@ -535,6 +536,16 @@ class AndroidScreen(
      * 执行动作,等界面安静后比对前后指纹;再看前台有没有被切走。动作前后盯着主屏:动作让 App 开到了用户主屏上就挪回来,
      * 结果里报 opened(见 [takeSpill])。上一个动作过了一会儿才开到主屏上的,这一个动作不做,先说屏幕变了。
      */
+    internal fun harnessInput(): PhoneDispatch? {
+        val dispatch = PhoneDispatch.currentOnThread() ?: return null
+        val foreground = shell.topTaskId(displayId)
+        val user = userOf(foreground)
+        dispatch.checkTarget(topWindowPackage(), user, requireForeground = true)
+        dispatch.checkTarget(shell.packageOfTask(foreground), user, requireForeground = true)
+        dispatch.mark()
+        return dispatch
+    }
+
     internal suspend fun verified(
         relocatedTo: String? = null,
         fallback: (suspend (EventClock) -> Boolean)? = null,
@@ -545,7 +556,8 @@ class AndroidScreen(
         val beforeTree = treeHash()
         val beforeFrame = frameSignature()
         // 只有可能补点的动作才需要在动作前记住前台包名和输入法边界,其余动作不白读两次窗口
-        val backup = fallback?.takeIf { retryWhenUnchanged }
+        val guarded = PhoneDispatch.current() != null
+        val backup = fallback?.takeIf { retryWhenUnchanged && !guarded }
         val beforePkg = backup?.let { ScreenReader.topPackage(windows()) }
         val beforeIme = if (backup != null) textInput.imeBounds() else null
         val w = spill.armSpillWatch()
@@ -560,7 +572,7 @@ class AndroidScreen(
                     }
                 } else null
                 awaitChange(clock, beforeTree, beforeFrame, retry)
-            } else if (fallback != null) {
+            } else if (fallback != null && !guarded) {
                 if (fallback(clock)) awaitChange(clock, beforeTree, beforeFrame) else null
             } else {
                 null
@@ -862,7 +874,11 @@ class AndroidScreen(
     /** 优先对节点(或最近的可点祖先)发点击;不行再在其中心做手势,最后注入触摸。 */
     internal suspend fun click(node: AccessibilityNodeInfo): Boolean {
         val target = ancestorOrSelf(node) { isClickableTarget(it) }
-        if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        if (target != null) {
+            val dispatch = harnessInput()
+            if (target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            if (dispatch != null) return false
+        }
         val rect = android.graphics.Rect().also { node.getBoundsInScreen(it) }
         return touch(pacing.within(rect.left, rect.top, rect.right, rect.bottom))
     }
@@ -874,6 +890,8 @@ class AndroidScreen(
         val (x, y) = at
         delay(pacing.approach())
         val press = pacing.press()
+        val dispatch = harnessInput()
+        if (dispatch != null) return shell.injectTap(displayId, x, y)
         if (a11y.gesture(displayId, Path().apply { moveTo(x.toFloat(), y.toFloat()) }, press)) return true
         if (pacing.paced && injectStroke(listOf(GesturePacing.Point(x.toDouble(), y.toDouble(), 0), GesturePacing.Point(x.toDouble(), y.toDouble(), press)))) return true
         return shell.injectTap(displayId, x, y)
@@ -884,6 +902,12 @@ class AndroidScreen(
      * 助手注不了时退回无障碍手势沿同一条弧线走(系统按路径匀速走,只少了快慢)。不加节奏时和以前一样:无障碍手势按给定时长匀速走折线。
      */
     internal suspend fun drag(points: List<Pair<Int, Int>>, durationMs: Long, bow: Boolean): Boolean {
+        val dispatch = harnessInput()
+        if (dispatch != null) {
+            val stroke = pacing.stroke(points.map { it.first.toDouble() to it.second.toDouble() },
+                durationMs, bow, screenWidth to screenHeight)
+            return injectStroke(stroke.points)
+        }
         if (!pacing.paced) return a11y.gesture(displayId, pathOf(points), durationMs)
         delay(pacing.approach())
         val stroke = pacing.stroke(points.map { it.first.toDouble() to it.second.toDouble() }, durationMs, bow, screenWidth to screenHeight)
@@ -891,14 +915,15 @@ class AndroidScreen(
         return a11y.gesture(displayId, pathOf(stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }), stroke.durationMs)
     }
 
-    internal fun injectStroke(points: List<GesturePacing.Point>): Boolean = runCatching {
-        shell.injectStroke(
+    internal fun injectStroke(points: List<GesturePacing.Point>): Boolean {
+        harnessInput()
+        return runCatching { shell.injectStroke(
             displayId,
             IntArray(points.size) { points[it].x.roundToInt() },
             IntArray(points.size) { points[it].y.roundToInt() },
             LongArray(points.size) { points[it].t },
-        )
-    }.getOrDefault(false)
+        ) }.getOrDefault(false)
+    }
 
     internal fun pathOf(points: List<Pair<Int, Int>>) = Path().apply {
         moveTo(points.first().first.toFloat(), points.first().second.toFloat())
@@ -925,6 +950,7 @@ class AndroidScreen(
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, before.length)
             }
+            harnessInput()
             return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, range)
         }
         if (text.isEmpty()) {
@@ -937,6 +963,7 @@ class AndroidScreen(
             if (!selectAll()) return@withClipboardText AsciiTextKeys.NOT_SENT
             if (!node.refresh() || !visibleInputTarget(node)) return@withClipboardText AsciiTextKeys.NOT_SENT
             // 标准动作返回 false 时也可能已经产生效果;按不确定处理,不补发快捷键。
+            harnessInput()
             if (!node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) return@withClipboardText AsciiTextKeys.UNCONFIRMED
             // App 是异步去读剪贴板的:等字变了再还原,最多等一会儿
             val deadline = SystemClock.uptimeMillis() + PASTE_WAIT_MS
@@ -970,6 +997,7 @@ class AndroidScreen(
     internal fun setText(node: AccessibilityNodeInfo, text: String): Boolean {
         if (!node.refresh() || !visibleInputTarget(node)) return false
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        harnessInput()
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 

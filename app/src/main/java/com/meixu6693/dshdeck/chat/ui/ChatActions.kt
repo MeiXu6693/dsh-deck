@@ -25,6 +25,8 @@ interface TaskActions {
     fun skip()
     fun answer(text: String)
     /** [key] 是卡片所属的那次申报。 */
+    fun approvePhoneScope(key: Int) {}
+    fun approvePhoneScopeIn(conversationId: String, key: Int) = approvePhoneScope(key)
     fun approve(key: Int)
     fun decline(key: Int)
     /** 并行任务时让服务显示这个对话的任务(只管显示:对外的状态流跟着它)。 */

@@ -390,6 +390,7 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
 
     fun answer(text: String) = act({ actions.answer(text) }) { actions.answerIn(it, text) }
 
+    fun approvePhoneScope(key: Int) = act({ actions.approvePhoneScope(key) }) { actions.approvePhoneScopeIn(it, key) }
     fun approve(key: Int) = act({ actions.approve(key) }) { actions.approveIn(it, key) }
 
     fun decline(key: Int) = act({ actions.decline(key) }) { actions.declineIn(it, key) }

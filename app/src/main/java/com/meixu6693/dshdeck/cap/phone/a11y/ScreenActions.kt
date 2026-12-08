@@ -9,6 +9,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.BackAffordance
 import com.meixu6693.dshdeck.core.screen.uistate.DEFAULT_SWIPE_MS
 import com.meixu6693.dshdeck.core.screen.uistate.SystemCommandResult
 import kotlinx.coroutines.Dispatchers
+import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -21,6 +22,10 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun systemCommand(command: String): SystemCommandResult? = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext null
+        PhoneDispatch.current()?.let {
+            if (!it.command) it.check("phone_permission_denied")
+            it.mark()
+        }
         val result = screen.shell.runSystemCommand(screen.displayId, command)
         SystemCommandResult(result.getInt("exitCode", -1), result.getString("output").orEmpty())
     }
@@ -42,6 +47,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         val outward = ClickFallback.mayBeOutward(ScreenReader.labelOf(node), node.viewIdResourceName) ||
             ClickFallback.mayBeOutward(ScreenReader.labelOf(target), target.viewIdResourceName)
         screen.verified(relocatedTo = relocatedTo, fallback = touchFallback, retryWhenUnchanged = !outward) {
+            screen.harnessInput()
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
     }
@@ -66,6 +72,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
     // 双击只能是一次手势里的两笔:分两次下发,中间的回调延迟可能超过系统认双击的时限
     internal suspend fun doubleTapAt(at: Pair<Int, Int>): Boolean {
         delay(screen.pacing.approach())
+        screen.harnessInput()
         return screen.a11y.taps(screen.displayId, at.first.toFloat(), at.second.toFloat(), 2, screen.pacing.doublePress(), screen.pacing.doubleGap())
     }
 
@@ -104,7 +111,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
             return@withContext if (r is ActionResult.Ok && relocatedTo != null) r.copy(relocated = true, relocatedTo = relocatedTo) else r
         }
         val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        screen.verified(relocatedTo = relocatedTo) { node.performAction(action) }
+        screen.verified(relocatedTo = relocatedTo) { screen.harnessInput(); node.performAction(action) }
     }
 
     /**
@@ -112,6 +119,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
      * 弹着输入法、输入框拿着焦点、上面盖着别的窗口(弹框、浮层)、没有够大的可滚动内容时不滚。
      */
     suspend fun idleScroll(fraction: Double): Boolean = withContext(Dispatchers.IO) {
+        if (PhoneDispatch.current() != null) return@withContext false
         if (!screen.hasDisplay || screen.textInput.imeBox() != null || screen.focusedEditable() != null) return@withContext false
         if (ScreenReader.contentWindows(screen.windows()).count { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } > 1) return@withContext false
         val area = screen.read().entries.filter { it.element.scrollable }
@@ -132,6 +140,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         // 按键注入 → 点屏上返回控件。逐级降级,不把某个设备上的单点失败当整体不可用。
         // 不再退回 performGlobalAction(GLOBAL_ACTION_BACK):它作用在服务当前聚焦的屏,焦点在主屏时会把主屏退掉一层(#789)。
         screen.verified(fallback = { clock -> tapBackControl(clock) }) {
+            screen.harnessInput()
             screen.shell.injectKey(screen.displayId, KeyEvent.KEYCODE_BACK)
         }
     }
@@ -145,6 +154,6 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun pressKey(keyCode: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        screen.verified { screen.shell.injectKey(screen.displayId, keyCode) }
+        screen.verified { screen.harnessInput(); screen.shell.injectKey(screen.displayId, keyCode) }
     }
 }

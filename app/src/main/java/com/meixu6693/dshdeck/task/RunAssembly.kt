@@ -60,6 +60,8 @@ internal class RunAssembly(
     // 这次运行里经计量的模型请求(含旁路调用),收尾时记进运行记录
     val tally = RunUsageTally(tokenBudget, if (showCost) DeepSeekRunCost() else null)
     // 手机一侧(内置助手、无障碍、虚拟屏)第一次 launch_app 时才接上:只用网页、沙箱的任务不需要它们
+    var reconnectPhone: (suspend (com.meixu6693.dshdeck.harness.PhoneApp?, Boolean, Boolean, () -> Boolean) -> com.meixu6693.dshdeck.harness.PhoneDisplay)? = null
+    var phoneSideJob: kotlinx.coroutines.Job? = null
     var connection: com.meixu6693.dshdeck.cap.phone.shell.ShellBinding? = null
     var smsLogin: com.meixu6693.dshdeck.cap.phone.sms.AndroidSmsLogin? = null
     var watcher: DeviceStateWatcher? = null

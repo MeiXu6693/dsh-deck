@@ -9,6 +9,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.AppWait
 import com.meixu6693.dshdeck.core.screen.uistate.LaunchChooser
 import com.meixu6693.dshdeck.cap.phone.shell.ShellService
 import kotlinx.coroutines.Dispatchers
+import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -57,11 +58,16 @@ internal class AppOpening(private val screen: AndroidScreen) {
         val id = screen.display.get().displayId
         // 画面新鲜度从这次启动开始算:之后的截图、认字只认这之后到的帧(见 FrameFreshness)
         val startedAt = System.nanoTime()
+        val dispatch = PhoneDispatch.current()
+        dispatch?.checkTarget(packageName, user ?: AndroidScreen.myUser, requireForeground = false)
         screen.beforeOpen(packageName, user)
-        fun launch() = when {
-            user != null -> screen.shell.startAppInUser(id, packageName, user, cold)
-            cold -> screen.shell.restartApp(id, packageName)
-            else -> screen.shell.startApp(id, packageName)
+        fun launch(): Int {
+            dispatch?.mark()
+            return when {
+                user != null -> screen.shell.startAppInUser(id, packageName, user, cold)
+                cold -> screen.shell.restartApp(id, packageName)
+                else -> screen.shell.startApp(id, packageName)
+            }
         }
         var code = launch()
         val retryUntil = SystemClock.uptimeMillis() + AndroidScreen.IN_USE_RETRY_MS

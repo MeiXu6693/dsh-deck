@@ -54,6 +54,7 @@ internal class TextInput(private val screen: AndroidScreen) {
         var focusUncertain = false
         var replaced = false
         if (!field.isFocused) {
+            screen.harnessInput()
             field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             field.refresh()
             // ACTION_FOCUS 的返回值和焦点标志都可能不可靠:没确认拿到焦点时,再按普通输入框点一下。
@@ -246,6 +247,7 @@ internal class TextInput(private val screen: AndroidScreen) {
             )
         }
         if (screen.blockedFocusedEditor()) return ActionResult.Failed(AndroidScreen.EDITOR_NOT_VISIBLE)
+        screen.harnessInput()
         val sent = runCatching { screen.shell.injectAsciiText(screen.displayId, taskId, pkg, text) }.getOrDefault(AsciiTextKeys.UNCONFIRMED)
         return when (sent) {
             AsciiTextKeys.NOT_SENT -> null
@@ -366,6 +368,7 @@ internal class TextInput(private val screen: AndroidScreen) {
             val focus = ScreenReader.contentWindows(screen.windows()).firstOrNull { it.isFocused }?.root
                 ?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isVisibleToUser && it.isEnabled && !it.isPassword }
             val sent = if (focus?.actionList?.any { it.id == AccessibilityNodeInfo.ACTION_PASTE } == true) {
+                screen.harnessInput()
                 if (focus.performAction(AccessibilityNodeInfo.ACTION_PASTE)) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
             } else {
                 ctrlKey(KeyEvent.KEYCODE_V)
@@ -487,6 +490,7 @@ internal class TextInput(private val screen: AndroidScreen) {
                         }
                         context.ensureActive()
                         // performAction=false 不能证明点击没落到菜单上;按不确定收尾,不补发别的输入。
+                        screen.harnessInput()
                         if (!paste.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return@withClipboardText AsciiTextKeys.UNCONFIRMED
                         Thread.sleep(AndroidScreen.PASTE_WAIT_MS)
                         return@withClipboardText AsciiTextKeys.DISPATCHED
@@ -529,6 +533,7 @@ internal class TextInput(private val screen: AndroidScreen) {
             )
         }
         if (screen.blockedFocusedEditor()) return ActionResult.Failed(AndroidScreen.EDITOR_NOT_VISIBLE)
+        screen.harnessInput()
         if (!screen.shell.injectKey(screen.displayId, KeyEvent.KEYCODE_DEL)) return screen.ok(
             verification = Verification.UNKNOWN,
             hint = "Delete did not confirm delivery. Check the field before trying to clear it again.",
@@ -537,7 +542,10 @@ internal class TextInput(private val screen: AndroidScreen) {
     }
 
     internal fun ctrlKey(keyCode: Int): Int =
-        runCatching { screen.shell.injectCtrlKey(screen.displayId, keyCode) }.getOrDefault(AsciiTextKeys.UNCONFIRMED)
+        runCatching {
+            screen.harnessInput()
+            screen.shell.injectCtrlKey(screen.displayId, keyCode)
+        }.getOrDefault(AsciiTextKeys.UNCONFIRMED)
 
     /** 这块屏上弹着输入法(这时按返回,安卓先收起输入法)。 */
     fun keyboardUp(): Boolean = screen.hasDisplay && imeBox() != null

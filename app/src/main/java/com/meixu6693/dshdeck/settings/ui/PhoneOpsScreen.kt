@@ -62,6 +62,12 @@ fun PhoneOpsScreen(
     onRefreshShizuku: () -> Unit = {},
     onGuestExecution: () -> Unit = {},
 ) {
+    if (BuildConfig.HARNESS_PRODUCT) {
+        com.meixu6693.dshdeck.harness.HarnessPhoneControlScreen(status,
+            onAccessibility = { Prerequisites.check(status, true).problems.firstOrNull { it is Problem.Accessibility }?.let(onProblem) },
+            onPair = onRepair, onBack = onBack)
+        return
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshShizuku() }
     val check = Prerequisites.check(status, hasMainModel = true)
     var confirmUnpair by remember { mutableStateOf(false) }

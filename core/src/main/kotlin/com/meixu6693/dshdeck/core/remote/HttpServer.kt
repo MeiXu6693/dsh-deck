@@ -54,6 +54,7 @@ class MiniHttpServer(
     private val maxConnections: Int = 16,
     private val readTimeoutMs: Int = 30_000,
     private val onError: (Throwable) -> Unit = {},
+    private val keepAlive: Boolean = true,
 ) {
     private val running = AtomicBoolean(false)
     private val slots = Semaphore(maxConnections)
@@ -113,7 +114,7 @@ class MiniHttpServer(
                     return
                 }
                 val response = try { handler(request) } catch (e: Exception) { onError(e); HttpResponse.empty(500) }
-                val close = request.header("connection")?.split(',')
+                val close = !keepAlive || request.header("connection")?.split(',')
                     ?.any { it.trim().equals("close", ignoreCase = true) } == true
                 write(output, response, close, headOnly = request.method == "HEAD")
                 if (close) return

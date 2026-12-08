@@ -161,14 +161,18 @@ internal object HarnessSettingCatalog {
             "accessibility 无障碍 辅助 服务", SettingGroup.Phone, SettingBinding.Status { accessibilityState(it) },
             section = 0, action = SettingAction.OpenAccessibility),
         HarnessSetting("phone.assistant", R.string.hsettings_phone_assistant, R.string.hsettings_assistant_help,
-            "helper 手机助手 连接 无线调试 transport", SettingGroup.Phone,
-            SettingBinding.Status {
-                val transport = PhoneServices.of(it).shellManager.transport.value
-                SettingState(JsonPrimitive(transport.name), configured = true)
+            "helper 手机控制 连接", SettingGroup.Phone,
+            SettingBinding.Status { context ->
+                val phone = PhoneServices.of(context)
+                val enabled = PhoneControlSettings.get(context).enabled.value
+                val available = enabled && ScreenAccessibility.instance.value != null &&
+                    phone.hub.shell.value?.asBinder()?.isBinderAlive == true
+                SettingState(JsonPrimitive(when {
+                    !enabled -> "disabled"
+                    available -> "ready"
+                    else -> "setup_required"
+                }), configured = available)
             }, section = 0, action = SettingAction.OpenPhoneSetup),
-        HarnessSetting("phone.shizuku", R.string.hsettings_shizuku, R.string.hsettings_shizuku_help,
-            "Shizuku 授权 无线调试 配对 adb", SettingGroup.Phone, SettingBinding.Status { shizukuState(it) },
-            section = 0, action = SettingAction.OpenShizuku),
         HarnessSetting("phone.notifications", R.string.hsettings_notification_alerts, R.string.hsettings_notification_alerts_help,
             "notification 通知 提醒 权限", SettingGroup.Phone,
             SettingBinding.Native(NativeSetting.Notifications, { notificationState(it) }), section = 1),
@@ -341,16 +345,7 @@ internal object HarnessSettingCatalog {
         return SettingState(JsonPrimitive(value), configured = running)
     }
 
-    private fun shizukuState(context: Context): SettingState {
-        val state = PhoneServices.of(context).shellManager.shizuku.state.value
-        val value = when {
-            !state.installed -> "not_installed"
-            !state.running -> "not_running"
-            !state.permissionGranted -> "permission_needed"
-            else -> "ready"
-        }
-        return SettingState(JsonPrimitive(value), configured = state.ready)
-    }
+
 
     private fun notificationState(context: Context): SettingState {
         val enabled = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()

@@ -132,7 +132,9 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
     val quiet = (application as com.meixu6693.dshdeck.DeckApp).capsule.showing.value
     if (state is TaskState.WaitingConfirmation) {
         return ConfirmationNotifier.build(
-            this, CHANNEL_ATTENTION, state, TaskService::class.java, ACTION_APPROVE, ACTION_DECLINE, openApp(run.conversationId),
+            this, CHANNEL_ATTENTION, state, TaskService::class.java, ACTION_APPROVE, ACTION_DECLINE,
+            if (state.request.phoneApproval != null || run.webPhoneWire != null)
+                PhoneApprovalActivity.intent(this, run.key, state) else openApp(run.conversationId),
             codeOffset = SLOT_STRIDE * run.slot, runExtra = EXTRA_RUN to run.key, quiet = quiet,
         )
     }

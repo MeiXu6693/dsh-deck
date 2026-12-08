@@ -235,7 +235,10 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val runs = ConcurrentHashMap<String, SessionRun>()
         val published = CompletableDeferred<Connection>()
+        val phoneSettings = PhoneControlSettings.get(context)
         val endpoint = LocalPhoneMcp(
+            gateTakeover = true,
+            phoneGeneration = phoneSettings::generation,
             unboundTools = if (BuildConfig.HARNESS_PRODUCT) harnessPhoneToolSpecs() else emptyList(),
             awaitBinding = { sessionId ->
                 withTimeoutOrNull(20_000) { published.await().awaitScheduledBinding(sessionId) }
@@ -409,7 +412,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                         if (queuedReceipts.add(receipt.message)) {
                             try {
                                 TaskService.attachHarnessSchedule(context, HarnessScheduledAttachment(
-                                    conversation, sessionId, receipt.message, task.title,
+                                    conversation, sessionId, receipt.message, task.title, task.phonePermissionIdentity(),
                                 ))
                             } catch (_: Exception) {
                                 queuedReceipts.remove(receipt.message)
@@ -549,7 +552,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
 
     private class SessionRun(
         context: Context,
-        session: String,
+        private val session: String,
         turn: ExternalTurn,
         callbacks: CoroutineScope,
         private val phoneScreen: Mutex,
@@ -557,8 +560,8 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
     ) {
         private val acquirePhone = Mutex()
         private var ownsPhone = false
-        private val recovery = HarnessPhoneRecovery(context, session, turn)
-        val needsPhoneReadback: Boolean get() = recovery.needsReadback
+        private val journal = context.getSharedPreferences(HarnessPhoneAccess.JOURNAL, Context.MODE_PRIVATE)
+        val needsPhoneReadback: Boolean get() = journal.contains(session)
 
         val binding = LocalPhoneMcp.Binding(object : ExternalTurn by turn {
             override suspend fun call(name: String, arguments: JsonObject): ToolExecution = acquirePhone.withLock {
@@ -566,7 +569,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                     phoneScreen.lock(this@SessionRun)
                     ownsPhone = true
                 }
-                recovery.call(name, arguments)
+                turn.call(name, arguments)
             }
         }, callbacks)
         val events = TurnEvents(turn)

@@ -71,6 +71,7 @@ internal class HarnessHost(
                     WorkspaceKey.parse(workspace),
                     cwd.ifBlank { "/workspace" },
                     WebPhoneTurns.producer(context),
+                    PhoneControlSettings.get(context),
                 )
             }
             val usesPluginManager = profile == Profile.Sdk || profile.isWebProfile
@@ -143,6 +144,13 @@ internal class HarnessHost(
             }
             val hostEnvironment = buildMap {
                 putAll(environment)
+                if (profile.isWebProfile && home != null) {
+                    val bridge = File(home, "profiles/web/node_modules/dsh-deck-bridge")
+                    val patch = File(bridge, "cordis.patch.yml")
+                    if (patch.isFile && patch.useLines { lines -> lines.any { it.trim() == "name: dsh-deck-phone" } }) {
+                        put("DECK_BUNDLED_PHONE", "1")
+                    }
+                }
                 // Inside PRoot HOME is /root, which the app uid cannot write, so the Web host's
                 // default workspace creation fails on first open. Point HOME at the shared workspace.
                 if (profile.isWebProfile) put("HOME", "/workspace")

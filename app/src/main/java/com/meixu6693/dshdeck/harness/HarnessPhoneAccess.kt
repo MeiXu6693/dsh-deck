@@ -1,0 +1,279 @@
+package com.meixu6693.dshdeck.harness
+
+import android.content.Context
+import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.core.action.ConfirmChoice
+import com.meixu6693.dshdeck.core.agent.ExternalTurn
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
+import com.meixu6693.dshdeck.core.harness.UserTakeover
+import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
+import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
+import com.meixu6693.dshdeck.core.safety.gate.PhoneApproval
+import com.meixu6693.dshdeck.core.tool.ToolExecution
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+internal data class PhoneDisplay(val generation: Long, val ready: Boolean)
+
+/** One authorization boundary for Android phone calls made through either Harness profile. */
+internal class HarnessPhoneAccess(
+    private val context: Context,
+    private val session: String,
+    private val turn: ExternalTurn,
+    private val schedule: HarnessScheduledAttachment?,
+    private val web: Boolean,
+    private val android: Boolean,
+    private val currentUser: Int,
+    private val manualVersion: () -> Long,
+    private val automatic: () -> Boolean,
+    private val displayGeneration: () -> Long,
+    private val checkConnection: suspend () -> Boolean,
+    private val foreground: suspend () -> String?,
+    private val scopeDescription: (PhoneApp) -> String,
+    private val prepare: suspend (PhoneApp?, Boolean, Boolean, () -> Boolean) -> PhoneDisplay,
+    private val stillConnected: () -> Boolean,
+) : ExternalTurn by turn {
+    private val settings = PhoneControlSettings.get(context)
+    private val journal = context.getSharedPreferences(JOURNAL, Context.MODE_PRIVATE)
+    private val lock = Mutex()
+    private var target: PhoneApp? = null
+    private var once: Pair<String, PhoneApp>? = null
+    private var localEpoch: Long? = null
+    private var denied = false
+    private var deniedCommand = false
+    private var needsObservation = false
+    private var observedGeneration = 0L
+    private var uncertain = journal.contains(session)
+    private var readAfterUncertain = false
+
+    override suspend fun call(name: String, arguments: JsonObject): ToolExecution {
+        val epoch = settings.generation() ?: return failure("phone_plugin_disabled")
+        val admission = currentCoroutineContext()[PhoneCallAdmission]
+        val takeover = UserTakeover.generation
+        val manual = manualVersion()
+        val arrival = displayGeneration()
+        val valid = {
+            settings.generation() == epoch && admission?.valid?.invoke() != false &&
+                takeover == UserTakeover.generation && !UserTakeover.isActive() &&
+                manual == manualVersion() && automatic()
+        }
+        return lock.withLock {
+            if (!valid()) return@withLock failure("phone_permission_changed")
+            if (localEpoch != epoch) {
+                once = null
+                localEpoch = epoch
+            }
+            val grants = settings.sessions.computeIfAbsent(session) { PhoneControlSettings.Session() }
+            if (denied || synchronized(grants) { grants.denied }) return@withLock failure("phone_permission_denied")
+            when (name) {
+                "phone_list_apps", "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
+                else -> runPhone(name, arguments, admission?.task, epoch, grants, arrival, valid)
+            }
+        }
+    }
+
+    private suspend fun runPhone(
+        name: String, arguments: JsonObject, task: String?, epoch: Long, grants: PhoneControlSettings.Session,
+        arrival: Long, valid: () -> Boolean,
+    ): ToolExecution {
+        val launch = name == "phone_launch_app"
+        val command = name == "phone_system_command"
+        val observation = name in observations
+        if (!android && command) return failure("unsupported")
+        val app = if (launch) {
+            val pkg = arguments.string("package")?.takeIf { PACKAGE.matches(it) } ?: return failure("invalid_arguments")
+            val user = (arguments["user"] as? JsonPrimitive)?.intOrNull ?: currentUser
+            PhoneApp(pkg, user)
+        } else target
+        if (command && deniedCommand) return failure("phone_permission_denied")
+        if (!checkConnection()) {
+            if (!valid()) return failure("phone_permission_changed")
+            return if (uncertain && !observation) pending() else setupRequired()
+        }
+        if (!valid()) return failure("phone_permission_changed")
+        if (!launch && !command && app == null) return failure("no_app_open")
+        val sessionApproval = schedule == null && (!web || task?.startsWith("u.") == true)
+        if (command) {
+            val raw = arguments.string("command")?.takeIf { it.isNotBlank() && it.length <= 4_000 }
+                ?: return failure("invalid_arguments")
+            if (!sessionApproval || !synchronized(grants) { grants.commands }) {
+                val choice = turn.choosePhonePermission(ConfirmationRequest(
+                    IrrevAction.other, context.getString(R.string.phone_command_scope), visibleCommand(raw), null,
+                    context.packageName, if (sessionApproval) PhoneApproval.Command else PhoneApproval.CommandOnce,
+                ))
+                if (!valid()) return failure("phone_permission_changed")
+                if (choice == ConfirmChoice.Deny) {
+                    deniedCommand = true
+                    return failure("phone_permission_denied")
+                }
+                if (choice == ConfirmChoice.Remember && sessionApproval) synchronized(grants) { grants.commands = true }
+            }
+        } else {
+            checkNotNull(app)
+            if (!authorizeApp(app, task, epoch, grants, sessionApproval, valid)) {
+                return failure(if (valid()) "phone_permission_denied" else "phone_permission_changed")
+            }
+        }
+
+        if (!observation && uncertain) {
+            if (!readAfterUncertain) return pending()
+            val confirmed = turn.approve(ConfirmationRequest(
+                IrrevAction.other,
+                context.getString(R.string.harness_phone_recovery_title),
+                context.getString(R.string.harness_phone_recovery_confirm),
+                null, app?.packageName ?: context.packageName,
+            ))
+            if (!valid()) return failure("phone_permission_changed")
+            if (!confirmed) return failure("phone_recovery_needs_user")
+        }
+
+        repeat(2) {
+            val backend = try {
+                prepare(app, observation, launch || command, valid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: PhoneDispatch.Refused) {
+                return failure(e.code)
+            } catch (e: com.meixu6693.dshdeck.core.device.access.AppAccessDenied) {
+                return failure(e.code)
+            } catch (_: android.os.RemoteException) {
+                PhoneDisplay(displayGeneration(), false)
+            }
+            if (!valid()) return failure("phone_permission_changed")
+            if (!backend.ready) return setupRequired()
+            if (!observation && !launch && !command &&
+                (needsObservation || backend.generation != arrival || backend.generation != observedGeneration)
+            ) return failure("phone_screen_changed", "Observe the current screen before using coordinates or element references.")
+
+            val dispatch = PhoneDispatch(app, command, valid, stillConnected) {
+                journal.edit().putString(session, name).commit()
+            }
+            val result = try {
+                withContext(dispatch) { turn.call(name, arguments) }
+            } catch (e: CancellationException) {
+                if (dispatch.sent) recordUncertain()
+                throw e
+            } catch (e: PhoneDispatch.Refused) {
+                failure(e.code)
+            } catch (_: android.os.RemoteException) {
+                failure("phone_connection_lost")
+            }
+            val code = dispatch.refusal ?: result.content.string("error")
+            if (launch && dispatch.sent) target = app
+            if (dispatch.sent && (!stillConnected() || code in ambiguousErrors || !valid())) {
+                recordUncertain()
+                return pending()
+            }
+            if (dispatch.sent) {
+                if (!journal.edit().remove(session).commit()) {
+                    recordUncertain()
+                    return pending()
+                }
+                uncertain = false
+            }
+            if (!valid()) return failure("phone_permission_changed")
+            if (!stillConnected() && (launch || command || observation)) return@repeat
+            if (dispatch.refusal != null) return failure(code ?: "phone_permission_changed")
+            val visible = if (app != null && !command) foreground() else null
+            if (visible != null && visible != app?.packageName) return failure("phone_target_changed")
+            if (observation && result.readable() && stillConnected()) {
+                needsObservation = false
+                observedGeneration = backend.generation
+                if (uncertain) {
+                    readAfterUncertain = true
+                    return result.with(content = JsonObject(result.content + ("instruction" to JsonPrimitive(
+                        "The previous action may have executed. Check the current page for the result. If it succeeded, finish without repeating it.",
+                    ))))
+                }
+            }
+            return result
+        }
+        return setupRequired()
+    }
+
+    private fun recordUncertain() {
+        uncertain = true
+        readAfterUncertain = false
+        needsObservation = true
+    }
+
+    private fun setupRequired() = failure("phone_setup_required", context.getString(R.string.phone_control_setup_required))
+
+    private suspend fun authorizeApp(
+        app: PhoneApp, task: String?, epoch: Long, grants: PhoneControlSettings.Session, sessionApproval: Boolean, valid: () -> Boolean,
+    ): Boolean {
+        val taskScope = if (web) task else session
+        val scheduleKey = schedule?.permissionIdentity?.takeIf { android }?.let { "$it/${app.key}/secondary" }
+        if (scheduleKey != null && settings.remembered(scheduleKey, epoch)) return true
+        if (sessionApproval && synchronized(grants) { app.key in grants.targets }) return true
+        if (taskScope != null && once == (taskScope to app)) return true
+        val kind = when {
+            scheduleKey != null -> PhoneApproval.Schedule
+            !sessionApproval -> PhoneApproval.ScheduleOnce
+            else -> PhoneApproval.Operation
+        }
+        val scope = scopeDescription(app)
+        val choice = turn.choosePhonePermission(ConfirmationRequest(
+            IrrevAction.other, schedule?.title.orEmpty(), scope, null, app.packageName, kind,
+        ))
+        if (!valid()) return false
+        when (choice) {
+            ConfirmChoice.Deny -> {
+                denied = true
+                if (sessionApproval) synchronized(grants) { grants.denied = true }
+            }
+            ConfirmChoice.Once -> if (taskScope != null) once = taskScope to app
+            ConfirmChoice.Remember -> when {
+                scheduleKey != null -> {
+                    if (!settings.remember(scheduleKey, epoch)) return false
+                    if (taskScope != null) once = taskScope to app
+                }
+                sessionApproval -> synchronized(grants) { grants.targets.add(app.key) }
+                else -> return false
+            }
+        }
+        return choice.approved
+    }
+
+    private fun ToolExecution.readable(): Boolean = content["ok"] == JsonPrimitive(true) &&
+        content.string("currentApp") != null && content["readable"] != JsonPrimitive(false) &&
+        content["protected"] != JsonPrimitive(true) && content["screenChangedDuringRead"] != JsonPrimitive(true) &&
+        content["captureError"] == null
+
+    private fun pending() = failure("phone_execution_unconfirmed", context.getString(R.string.phone_execution_unconfirmed))
+
+    companion object {
+        const val JOURNAL = "harness-phone-actions"
+        private val PACKAGE = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
+        private val observations = setOf("phone_observe", "phone_list_elements", "phone_screenshot")
+        private val ambiguousErrors = setOf("operation_failed", "phone_connection_lost", "phone_action_interrupted", "action_failed", "phone_unavailable", "phone_permission_changed", "phone_target_changed")
+
+        private fun visibleCommand(command: String): String = buildString {
+            append('"')
+            for (ch in command) when {
+                ch == '"' || ch == '\\' -> { append('\\'); append(ch) }
+                ch.isISOControl() || Character.getType(ch) == Character.FORMAT.toInt() ->
+                    append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                else -> append(ch)
+            }
+            append('"')
+        }
+
+        private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+        fun failure(code: String, message: String? = null) = ToolExecution(buildJsonObject {
+            put("ok", false)
+            put("error", code)
+            put("counts_as_failure", false)
+            message?.let { put("message", it) }
+        })
+    }
+}

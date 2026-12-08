@@ -18,18 +18,22 @@ object UserTakeover {
     /** 调用最多挂起多久;到点仍在使用中就让 agent 重新观察,不把连接吊死。 */
     const val WAIT_MS = 120_000L
 
+    @Volatile var generation = 0L
+        private set
+
     private val depth = AtomicInteger(0)
     private val _active = MutableStateFlow(false)
 
     /** 此刻是否有人在接管(弹窗画接管态、测试断言用)。 */
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
-    fun begin() {
+    @Synchronized fun begin() {
+        generation++
         depth.incrementAndGet()
         _active.value = true
     }
 
-    fun end() {
+    @Synchronized fun end() {
         if (depth.updateAndGet { current -> if (current > 0) current - 1 else 0 } == 0) _active.value = false
     }
 

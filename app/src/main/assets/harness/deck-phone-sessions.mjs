@@ -20,6 +20,47 @@ export function apply(ctx) {
   if (webBinding && !HOST_ID.test(webHost ?? '')) {
     throw new Error('deck-phone-sessions: DECK_WEB_PHONE_BINDING=1 requires a valid DECK_WEB_HOST_ID')
   }
+  if (webBinding) {
+    const tasks = new Map()
+    const outgoing = new Map()
+    function publish(sessionId, task, active) {
+      const url = process.env.DECK_PHONE_MCP_URL
+      const authorization = process.env.DECK_PHONE_MCP_AUTH
+      if (!url || !authorization || !SESSION_ID.test(sessionId)) return
+      const previous = outgoing.get(sessionId) ?? Promise.resolve()
+      const pending = previous.then(async () => {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            Authorization: authorization,
+            'X-Deck-Session': `${webHost}.${sessionId}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/deck-phone-task', params: { task, active } }),
+          signal: AbortSignal.timeout(5000),
+        })
+        await response.body?.cancel()
+      }).catch(() => ctx.logger.warn('deck-phone-sessions: Android task notification failed'))
+      outgoing.set(sessionId, pending)
+      void pending.finally(() => { if (outgoing.get(sessionId) === pending) outgoing.delete(sessionId) })
+    }
+    ctx.on('session/event', (session, event) => {
+      if (event.type === 'user/message' && typeof event.data.id === 'string') {
+        const task = (event.data.source?.kind === 'user' ? 'u.' : 's.') + event.data.id
+        tasks.set(session.id, task)
+        publish(session.id, task, true)
+      } else if (event.type === 'turn/end') {
+        const task = tasks.get(session.id)
+        if (task) publish(session.id, task, false)
+        tasks.delete(session.id)
+      }
+    })
+    ctx.on('session/disposed', (session) => {
+      const task = tasks.get(session.id)
+      if (task) publish(session.id, task, false)
+      tasks.delete(session.id)
+    })
+  }
   ctx.on('agent/created', async ({ agent }) => {
     if (agent.session.header.origin === 'subagent') return
     const sessionId = agent.session.id
@@ -42,6 +83,7 @@ export function apply(ctx) {
         url,
         headers,
         startupTimeoutMs: 5_000,
+        ...(serverName === 'deck_phone' ? { toolCallTimeoutMs: 17 * 60_000 } : {}),
         failOnStartupError: false,
       })
       return agent.ctx.plugin(McpClient, { ...config, headers })

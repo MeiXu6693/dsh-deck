@@ -14,6 +14,7 @@ import com.meixu6693.dshdeck.task.alertQuietly
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
+import com.meixu6693.dshdeck.core.safety.gate.PhoneApproval
 
 /**
  * 确认卡片和通知上的文字。字段都是模型写的:只当纯文本用(不解析任何标记);
@@ -40,13 +41,35 @@ object ConfirmationCopy {
     /** root 命令不在哪个 App 里:卡片标题说是 root 命令,「在哪里」说整部手机,命令整条显示(会改动东西的才问)。 */
     private fun root(r: ConfirmationRequest) = r.app == ROOT_CONFIRM_APP
 
-    fun title(r: ConfirmationRequest) = tr(R.string.confirm_title, if (root(r)) tr(R.string.confirm_root) else actionLabel(r.action))
+    fun onceLabel(approval: PhoneApproval?) = when (approval) {
+        PhoneApproval.Operation -> R.string.phone_allow_task
+        PhoneApproval.Schedule, PhoneApproval.ScheduleOnce -> R.string.phone_ask_each_time
+        PhoneApproval.Command, PhoneApproval.CommandOnce -> R.string.phone_allow_command
+        null -> R.string.chat_allow_once
+    }
+
+    fun rememberLabel(approval: PhoneApproval?) = when (approval) {
+        PhoneApproval.Operation, PhoneApproval.Command -> R.string.phone_allow_session
+        PhoneApproval.Schedule -> R.string.phone_remember_schedule
+        else -> null
+    }
+
+    fun title(r: ConfirmationRequest) = when (r.phoneApproval) {
+        PhoneApproval.Operation -> tr(R.string.phone_permission_title)
+        PhoneApproval.Schedule, PhoneApproval.ScheduleOnce -> tr(R.string.phone_schedule_permission_title)
+        PhoneApproval.Command, PhoneApproval.CommandOnce -> tr(R.string.phone_command_permission_title)
+        null -> genericTitle(r)
+    }
+
+    private fun genericTitle(r: ConfirmationRequest) = tr(R.string.confirm_title, if (root(r)) tr(R.string.confirm_root) else actionLabel(r.action))
 
     /** 收起的一行:「在 <App 名> · 对象:<对谁> · 内容:<前 60 字> · 金额:<多少>」;空的字段不写。 */
     fun body(r: ConfirmationRequest, appName: String): String = fields(r, appName, CONTENT_MAX).joinToString(" · ")
 
     /** 展开的卡片和通知大字:一行一个字段,内容显示完整(最多 200 字)。 */
-    fun detail(r: ConfirmationRequest, appName: String): String = fields(r, appName, if (root(r)) Int.MAX_VALUE else DETAIL_MAX).joinToString("\n")
+    fun detail(r: ConfirmationRequest, appName: String): String =
+        if (r.phoneApproval?.isCommand == true) r.target + "\n" + r.content
+        else fields(r, appName, if (root(r) || r.phoneApproval != null) Int.MAX_VALUE else DETAIL_MAX).joinToString("\n")
 
     private fun fields(r: ConfirmationRequest, appName: String, contentMax: Int): List<String> {
         val content = plain(r.content).let { if (it.length > contentMax) it.take(contentMax) + "…" else it }
@@ -71,6 +94,7 @@ object ConfirmationCopy {
 object ConfirmationNotifier {
     /** 通知按钮和卡片按钮带上它,服务据此丢掉点在旧通知、旧卡片上的回答。 */
     const val EXTRA_REQUEST = "confirmation_request"
+    const val EXTRA_REMEMBER = "confirmation_remember"
 
     /** App 的显示名;读不到(没装、包不可见)时用包名。 */
     fun appLabel(context: Context, packageName: String): String = if (packageName == ROOT_CONFIRM_APP) tr(R.string.confirm_root_where) else try {
@@ -126,9 +150,12 @@ object ConfirmationNotifier {
             .setPublicVersion(public)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
-            .addAction(button(R.string.action_approve, approveAction, true, 20))
-            .addAction(button(R.string.action_decline, declineAction, false, 21))
-            .apply { if (quiet) alertQuietly() }
+            .apply {
+                // The detailed card must show every byte of a command before it can run.
+                if (r.phoneApproval == null) addAction(button(R.string.action_approve, approveAction, true, 20))
+                addAction(button(R.string.action_decline, declineAction, false, 21))
+                if (quiet) alertQuietly()
+            }
             .build()
     }
 }

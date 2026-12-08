@@ -53,8 +53,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import com.meixu6693.dshdeck.settings.ui.UsageCopy
-import com.meixu6693.dshdeck.setup.ui.WelcomeCopy
-import com.meixu6693.dshdeck.setup.ui.WelcomeScreen
 import com.meixu6693.dshdeck.ui.appString
 import com.meixu6693.dshdeck.ui.awaitOne
 import com.meixu6693.dshdeck.voice.ui.VoiceModelContent
@@ -90,13 +88,6 @@ class ModelSetupScreenTest {
 
     private fun show(ui: ModelSetupUi, onboarding: Boolean = true) =
         compose.setContent { DeckTheme { ModelSetupContent(ui, onboarding = onboarding, actions = actions, onBack = {}) } }
-
-    @Test fun welcomeStarts() {
-        compose.setContent { DeckTheme { WelcomeScreen(onStart = { calls += "start" }) } }
-        compose.onNodeWithText(WelcomeCopy.TITLE).assertIsDisplayed()
-        compose.onNodeWithTag("welcome-start").performClick()
-        assertEquals(listOf("start"), calls)
-    }
 
     @Test fun firstVisitShowsFormAndNextIsDisabled() {
         show(ModelSetupUi(form))

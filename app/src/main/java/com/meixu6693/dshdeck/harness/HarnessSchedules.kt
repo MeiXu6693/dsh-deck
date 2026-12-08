@@ -26,6 +26,13 @@ internal data class HarnessSchedule(
 ) {
     data class Receipt(val session: String, val message: String, val delivered: Instant)
 
+    fun phonePermissionIdentity(): String? {
+        val destination = target?.takeIf { it.isNotBlank() } ?: return null
+        val raw = listOf(id, destination, prompt).joinToString("\u0000")
+        return java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+
     val active: Boolean get() = status == "active"
 
     companion object {

@@ -190,8 +190,7 @@ internal class PhoneRuntime(
     /**
      * 目标 App 换了就静音(启动前多半已静上,这里补上没静成的),并盯着它有没有被用户挪到主屏。
      */
-    fun watchTarget(p: PhoneSide, states: DeviceStateWatcher) {
-        val side = sideScope() ?: return
+    fun watchTarget(p: PhoneSide, states: DeviceStateWatcher, side: CoroutineScope) {
         side.launch(Dispatchers.IO) {
             p.screen.foregroundApps().collect { t ->
                 if (handoverRef()?.handedOver != true) p.audio.opened(t.packageName, copyUser(t.userId))

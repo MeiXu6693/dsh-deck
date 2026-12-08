@@ -93,7 +93,9 @@ internal class TaskRunControl(
     fun confirm(choice: ConfirmChoice, key: Int?) {
         val running = loop()
         val waiting = state._state.value as? TaskState.WaitingConfirmation
-        if (running != null && waiting != null && key == ConfirmationNotifier.requestKey(waiting)) {
+        if (running != null && waiting != null && key == ConfirmationNotifier.requestKey(waiting) &&
+            (choice != ConfirmChoice.Remember || ConfirmationCopy.rememberLabel(waiting.request.phoneApproval) != null)
+        ) {
             scope.launch { inbox.send(RunInput.Confirm(choice)) }
         }
     }

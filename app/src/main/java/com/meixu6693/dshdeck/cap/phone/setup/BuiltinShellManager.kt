@@ -14,6 +14,10 @@ import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.shell.IDeckShell
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.meixu6693.dshdeck.core.device.adb.AdbConnectPort
 import com.meixu6693.dshdeck.core.device.adb.AdbConnection
 import com.meixu6693.dshdeck.core.device.adb.ConnectCandidates
@@ -41,7 +45,9 @@ import com.meixu6693.dshdeck.cap.phone.shell.HelperHub
 import com.meixu6693.dshdeck.cap.phone.shell.adb.AndroidAdb
 import com.meixu6693.dshdeck.cap.phone.shell.adb.NsdAdbServiceFinder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,7 +86,8 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
     val shizuku = ShizukuController(app, hub, scope) { engine.shizukuChanged() }
 
     private val _transport = MutableStateFlow(
-        ShellTransport.parse(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TRANSPORT, null)),
+        if (BuildConfig.HARNESS_PRODUCT) ShellTransport.Auto else
+            ShellTransport.parse(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TRANSPORT, null)),
     )
     val transport: StateFlow<ShellTransport> = _transport.asStateFlow()
 
@@ -94,6 +101,59 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
             { _scanningPorts.value = it },
             { lastHelperLaunchStage = it },
         )
+    }
+
+    private val readiness = Mutex()
+    private var pendingRecovery: Deferred<IDeckShell?>? = null
+
+    /** Check the live Binder and share one launch sequence across sessions, even if it fails. */
+    suspend fun readyHelper(rejected: IDeckShell? = null): IDeckShell? {
+        val current = hub.shell.value
+        if (current != null && current !== rejected && isResponsive(current)) return current
+        var recovery = readiness.withLock {
+            pendingRecovery?.takeIf { it.isActive } ?: launchRecovery(rejected)
+        }
+        var result = recovery.await()
+        if (rejected != null && result === rejected) {
+            recovery = readiness.withLock {
+                pendingRecovery?.takeIf { it.isActive } ?: launchRecovery(rejected)
+            }
+            result = recovery.await()
+        }
+        return result
+    }
+
+    private fun launchRecovery(rejected: IDeckShell?): Deferred<IDeckShell?> = scope.async(Dispatchers.IO) {
+        var excluded: HelperSource? = null
+        val current = hub.shell.value
+        if (current != null) {
+            if (current !== rejected && responds(current)) return@async current
+            excluded = hub.sourceOf(current)
+            if (hub.shell.value === current) platform.stopHelper()
+        }
+        shizuku.refresh()
+        engine.recover(excluded)
+        hub.shell.value?.takeIf(::responds)
+    }.also { pendingRecovery = it }
+
+    suspend fun isResponsive(shell: IDeckShell?): Boolean =
+        withContext(Dispatchers.IO) { shell != null && hub.shell.value === shell && responds(shell) }
+
+    private fun responds(shell: IDeckShell): Boolean {
+        if (!shell.asBinder().isBinderAlive) return false
+        val source = hub.sourceOf(shell) ?: return false
+        if (source == HelperSource.Shizuku && !shizuku.refresh().ready) return false
+        if (source == HelperSource.WirelessDebugging && !platform.paired()) return false
+        return runCatching { shell.identity().size >= 2 }.getOrDefault(false) && hub.shell.value === shell
+    }
+
+    fun recordWorking(shell: IDeckShell) {
+        hub.sourceOf(shell)?.let(platform::recordWorking)
+    }
+
+    suspend fun forgetWireless() = readiness.withLock {
+        com.meixu6693.dshdeck.harness.PhoneControlSettings.get(app).revoke()
+        engine.unpairWireless()
     }
 
     /** 最近一次找连接端口时各来源给了几个候选(诊断信息用);这次进程里还没连过为 null。 */
@@ -235,13 +295,23 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
             return true
         }
 
-        override fun transport(): ShellTransport =
+        override fun transport(): ShellTransport = if (BuildConfig.HARNESS_PRODUCT) ShellTransport.Auto else
             ShellTransport.parse(prefs.getString(KEY_TRANSPORT, null))
 
         override fun setTransport(transport: ShellTransport) {
+            if (BuildConfig.HARNESS_PRODUCT) return
             prefs.edit().putString(KEY_TRANSPORT, transport.name).apply()
             onTransportChanged(transport)
         }
+
+        override fun lastWorkingSource(): HelperSource? =
+            HelperSource.entries.firstOrNull { it.name == prefs.getString("lastWorkingSource", null) }
+
+        fun recordWorking(source: HelperSource) {
+            if (source != lastWorkingSource()) prefs.edit().putString("lastWorkingSource", source.name).apply()
+        }
+
+        override fun stopShizukuAttempt() = shizuku.stopHelper()
 
         override fun shizukuState(): ShizukuPlatformState = shizuku.state.value
 
@@ -354,6 +424,13 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
                     if (remaining != null) runCatching { remaining.destroy() }
                 }
             }
+        }
+
+        override fun forgetWireless() {
+            val wireless = hub.forgetWireless()
+            if (wireless != null) scope.launch(Dispatchers.IO) { runCatching { wireless.destroy() } }
+            AndroidAdb.forget(app)
+            prefs.edit().remove("port").apply()
         }
 
         override fun forget() {

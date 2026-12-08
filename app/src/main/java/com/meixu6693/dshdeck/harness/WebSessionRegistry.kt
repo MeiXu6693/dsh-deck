@@ -4,6 +4,7 @@ import android.util.Log
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.agent.ExternalAgent
+import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.harnessPhoneToolSpecs
@@ -326,26 +327,48 @@ internal class WebPhoneBridge private constructor(
         host?.close()
         host = null
         endpoint.close()
+        WebPhoneTurns.releaseHost(hostId)
     }
 
     companion object {
         /** 等 task 侧把 TaskRun 装配好（手机连接最多要几秒）；未登记 host 会立即返回 null。 */
+        private val SESSION_SUFFIX = Regex("[a-zA-Z0-9_-]{1,128}")
         private const val BIND_WAIT_MS = 40_000L
 
         /** 不带 turn 的 Web host：由调用方随后 [attachHost]/[bindHost] 登记。 */
-        fun open(): WebPhoneBridge = create()
+        fun open(): WebPhoneBridge = create(null)
 
         /** Web host 启动时直接登记 host/workspace 和 per-session turn 生产者。 */
         fun open(
             workspace: WorkspaceKey,
             cwd: String,
             producer: WebSessionRegistry.SessionProducer,
-        ): WebPhoneBridge = create().also { it.attachHost(workspace, cwd, producer) }
+            phoneSettings: PhoneControlSettings,
+        ): WebPhoneBridge = create(phoneSettings).also { it.attachHost(workspace, cwd, producer) }
 
-        private fun create(): WebPhoneBridge {
+        private fun create(phoneSettings: PhoneControlSettings?): WebPhoneBridge {
             val registry = WebSessionRegistry.get()
             val hostId = WebSessionRegistry.newHostId()
+            val tasks = java.util.concurrent.ConcurrentHashMap<String, String>()
             val endpoint = LocalPhoneMcp(
+                phoneGeneration = phoneSettings?.let { it::generation },
+                webTask = tasks::get,
+                trackHandoff = WebPhoneTurns::trackHandoff,
+                claimPhone = WebPhoneTurns::claimPhone,
+                updatePhoneTurn = { wire, token, acquire ->
+                    val accepted = wire.startsWith("$hostId.") && SESSION_SUFFIX.matches(wire.substringAfter('.')) &&
+                        WebPhoneTurns.updatePhoneTurn(wire, token, acquire)
+                    if (accepted) {
+                        if (acquire) tasks[wire] = token else tasks.remove(wire, token)
+                    }
+                    accepted
+                },
+                updateWebTask = { session, task, active ->
+                    if (session.startsWith("$hostId.") && SESSION_SUFFIX.matches(session.substringAfter('.'))) {
+                        if (active) tasks[session] = task else tasks.remove(session, task)
+                    }
+                },
+                gateTakeover = true,
                 unboundTools = if (BuildConfig.HARNESS_PRODUCT) harnessPhoneToolSpecs() else emptyList(),
                 awaitBinding = { raw -> withTimeoutOrNull(BIND_WAIT_MS) { registry.obtain(raw) } },
                 resolve = registry::resolve,

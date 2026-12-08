@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- MIUI/HyperOS 可单独控制获取已安装应用信息。 -->
+    <uses-permission android:name="com.android.permission.GET_INSTALLED_APPS" />
     <!-- Opt-in, task-scoped incoming SMS only; never request READ_SMS or the default SMS role. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!-- 按住说话时录音，转成文字；用户浏览器里的网页要麦克风时也用它。 -->
@@ -81,6 +83,7 @@
     <!-- list_apps 列出可启动的 App;解析系统权限框所在的包,用于判断「被切走」 -->
     <queries>
         <package android:name="io.twoyi" />
+        <package android:name="com.lbe.security.miui" />
         <intent><action android:name="android.telecom.InCallService" /></intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -149,6 +152,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".task.PhoneApprovalActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Deck" />
 
         <activity
             android:name=".setup.ui.SetupPermissionsActivity"

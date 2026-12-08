@@ -132,7 +132,11 @@ class TaskService : Service() {
 
     internal fun rememberWebPhoneRun(wire: String, run: TaskRun) { webPhoneRuns[wire] = run }
 
-    internal fun forgetWebPhoneRun(wire: String, run: TaskRun) { webPhoneRuns.remove(wire, run) }
+    internal fun forgetWebPhoneRun(wire: String, run: TaskRun) {
+        webPhoneRuns.remove(wire, run)
+        PhoneApprovalActivity.update(run.key, null)
+        getSystemService(NotificationManager::class.java).cancel(run.key, ID_ATTENTION)
+    }
 
     private fun cancelWebPhoneRun(wire: String) { webPhoneRuns[wire]?.cancel() }
 
@@ -192,7 +196,7 @@ class TaskService : Service() {
             return START_NOT_STICKY
         }
         // 通知按钮带着任务编号,只作用于那个任务(它已结束就不起作用);应用内的按钮作用于显示中的任务
-        val run = if (intent?.hasExtra(EXTRA_RUN) == true) intent.getStringExtra(EXTRA_RUN)?.let(center::byKey) else taskState.shownRun
+        val run = if (intent?.hasExtra(EXTRA_RUN) == true) intent.getStringExtra(EXTRA_RUN)?.let { key -> center.byKey(key) ?: webPhoneRuns.values.firstOrNull { it.key == key } } else taskState.shownRun
         when (intent?.action) {
             ACTION_START -> begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
                 messageId = intent.getStringExtra(EXTRA_MESSAGE_ID), brief = intent.getStringExtra(EXTRA_BRIEF))
@@ -214,7 +218,8 @@ class TaskService : Service() {
                     center.runs().none { it.harnessScheduleAttachment?.message == message }
                 ) {
                     startNew(title, conversation, provenance = RunProvenance(RunOrigin.HarnessSchedule, Attendance.Reachable),
-                        harnessSchedule = com.meixu6693.dshdeck.harness.HarnessScheduledAttachment(conversation, session, message, title))
+                        harnessSchedule = com.meixu6693.dshdeck.harness.HarnessScheduledAttachment(conversation, session, message, title,
+                            intent.getStringExtra(EXTRA_HARNESS_PHONE_IDENTITY)))
                 }
             }
             ACTION_WEB_PHONE -> {
@@ -297,7 +302,21 @@ class TaskService : Service() {
             ACTION_CLOSE_KEPT_PAGE -> keeper.close(KeptPageClose.User)
             ACTION_APPROVE, ACTION_DECLINE -> {
                 val key = if (intent.hasExtra(ConfirmationNotifier.EXTRA_REQUEST)) intent.getIntExtra(ConfirmationNotifier.EXTRA_REQUEST, 0) else null
-                run?.confirm(if (intent.action == ACTION_APPROVE) ConfirmChoice.Once else ConfirmChoice.Deny, key)
+                val choice = when {
+                    intent.action == ACTION_DECLINE -> ConfirmChoice.Deny
+                    intent.getBooleanExtra(ConfirmationNotifier.EXTRA_REMEMBER, false) -> ConfirmChoice.Remember
+                    else -> ConfirmChoice.Once
+                }
+                val waiting = run?.state?.value as? TaskState.WaitingConfirmation
+                if (run != null && waiting?.request?.phoneApproval?.isCommand == true &&
+                    choice != ConfirmChoice.Deny && !intent.getBooleanExtra(EXTRA_COMMAND_REVIEWED, false)
+                ) {
+                    if (key == ConfirmationNotifier.requestKey(waiting)) {
+                        PhoneApprovalActivity.intent(this, run.key, waiting).send()
+                    }
+                } else {
+                    run?.confirm(choice, key)
+                }
             }
         }
         if (workflowStarts.get() == 0 && webPhoneRunCount.get() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(startId)
@@ -309,10 +328,16 @@ class TaskService : Service() {
      * 否则拿着旧状态的一方可能在新状态撤掉通知之后又把它发出来。
      */
     internal fun refreshNotifications(run: TaskRun) {
-        // web-phone run 不在 task center 里，也不占用前台任务的进度通知槽位。
-        if (run.webPhoneWire != null) return
         synchronized(notifyLock) {
-            val shown = run.shownState() ?: return
+            val shown = run.shownState()
+            PhoneApprovalActivity.update(run.key, shown)
+            if (run.webPhoneWire != null) {
+                val nm = getSystemService(NotificationManager::class.java)
+                val notice = (shown as? TaskState.WaitingConfirmation)?.let { attentionNotification(run, it) }
+                if (notice != null) nm.notify(run.key, ID_ATTENTION, notice) else nm.cancel(run.key, ID_ATTENTION)
+                return
+            }
+            if (shown == null) return
             if (!shown.isActive() || center.isQueued(run)) return
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(id(ID_PROGRESS, run), progressNotification(run, shown))
@@ -406,6 +431,7 @@ class TaskService : Service() {
         private const val ACTION_ATTACH_HARNESS = "com.meixu6693.dshdeck.task.ATTACH_HARNESS"
         private const val EXTRA_HARNESS_SESSION = "harness-session"
         private const val EXTRA_HARNESS_MESSAGE = "harness-message"
+        private const val EXTRA_HARNESS_PHONE_IDENTITY = "harness_phone_identity"
         /** Web host 的 DSH 会话首次调用 phone 工具时起的 run（见 WebPhoneTurns）。 */
         internal const val ACTION_WEB_PHONE = "com.meixu6693.dshdeck.task.WEB_PHONE"
         internal const val ACTION_CANCEL_WEB_PHONE = "com.meixu6693.dshdeck.task.CANCEL_WEB_PHONE"
@@ -516,7 +542,8 @@ class TaskService : Service() {
             if (FeatureFlags.get(context).quitRequested()) return
             context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_ATTACH_HARNESS)
                 .putExtra(EXTRA_GOAL, receipt.title).putExtra(EXTRA_CONVERSATION, receipt.conversation)
-                .putExtra(EXTRA_HARNESS_SESSION, receipt.session).putExtra(EXTRA_HARNESS_MESSAGE, receipt.message))
+                .putExtra(EXTRA_HARNESS_SESSION, receipt.session).putExtra(EXTRA_HARNESS_MESSAGE, receipt.message)
+                .putExtra(EXTRA_HARNESS_PHONE_IDENTITY, receipt.permissionIdentity))
         }
 
         /** Web host 的 DSH 会话首次调用 phone 工具：起一个只服务该会话的 run（见 WebPhoneTurns）。 */
@@ -649,6 +676,25 @@ class TaskService : Service() {
         /** 同意编号为 [key] 的那次申报([ConfirmationNotifier.requestKey]);已经换成别的申报时不算数。 */
         fun approve(context: Context, key: Int, runKey: String? = null) = confirm(context, ACTION_APPROVE, key, runKey)
 
+        private const val EXTRA_COMMAND_REVIEWED = "reviewed_phone_command"
+
+        internal fun approveReviewed(context: Context, key: Int, run: String, remember: Boolean) {
+            context.startService(Intent(context, TaskService::class.java).setAction(ACTION_APPROVE)
+                .putExtra(ConfirmationNotifier.EXTRA_REQUEST, key)
+                .putExtra(ConfirmationNotifier.EXTRA_REMEMBER, remember)
+                .putExtra(EXTRA_COMMAND_REVIEWED, true)
+                .putExtra(EXTRA_RUN, run))
+        }
+
+        fun approvePhoneScope(context: Context, key: Int, runKey: String? = null) {
+            context.startService(
+                Intent(context, TaskService::class.java).setAction(ACTION_APPROVE)
+                    .putExtra(ConfirmationNotifier.EXTRA_REQUEST, key)
+                    .putExtra(ConfirmationNotifier.EXTRA_REMEMBER, true)
+                    .apply { if (runKey != null) putExtra(EXTRA_RUN, runKey) },
+            )
+        }
+
         /** 不同意:Agent 不再尝试这个操作,汇报现状后结束。 */
         fun decline(context: Context, key: Int, runKey: String? = null) = confirm(context, ACTION_DECLINE, key, runKey)
 
@@ -663,7 +709,7 @@ class TaskService : Service() {
         /** 该任务此刻的状态;任务已不在时为 Idle(动作作废)。[runKey] 为空时是显示中的任务。 */
         internal fun stateFor(context: Context, runKey: String?): TaskState {
             val state = (context.applicationContext as com.meixu6693.dshdeck.DeckApp).taskState
-            return if (runKey == null) state.state.value else state.runs.value.firstOrNull { it.key == runKey }?.state?.value ?: TaskState.Idle
+            return if (runKey == null) state.state.value else state.runs.value.firstOrNull { it.key == runKey }?.state?.value ?: PhoneApprovalActivity.waiting(runKey) ?: TaskState.Idle
         }
 
         /** [runKey] 为空时作用于显示中的任务,否则只作用于该任务。 */

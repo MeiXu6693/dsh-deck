@@ -235,6 +235,8 @@
     <string name="setup_permission_app_info">Open app info</string>
     <string name="setup_permission_phone_connection">Phone helper</string>
     <string name="setup_permission_phone_connection_help">Set up an Android connection using Shizuku or wireless debugging.</string>
+    <string name="setup_permission_installed_apps">Access installed app info</string>
+    <string name="setup_permission_installed_apps_help">Allow Deck to look up app names and package names to find apps for phone tasks.</string>
     <string name="setup_permission_phone_configure">Set up</string>
     <string name="setup_permission_phone_connected">Connected</string>
     <string name="setup_permission_phone_connecting">Connecting</string>

@@ -1,6 +1,11 @@
 package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.harness.PhoneDisplay
+import com.meixu6693.dshdeck.harness.PhoneDispatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.core.cap.phone.AppPacePlan
 import com.meixu6693.dshdeck.core.device.shell.AccessibilityRepair
@@ -38,6 +43,7 @@ import com.meixu6693.dshdeck.settings.Prerequisites
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
@@ -89,6 +95,70 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
             withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
         },
     ) { connectPhone(a, appAccess, metrics, pace, shellUp, states) }
+    if (a.externalAgent != null) a.reconnectPhone = prepare@{ target, reading, opensDisplay, valid ->
+        val manager = phoneServices.shellManager
+        val dm = service.getSystemService(DisplayManager::class.java)
+        val old = phone
+        val oldDisplay = old?.display?.current
+        val oldWorks = old != null && phoneServices.hub.shell.value === old.shell && old.shell.asBinder().isBinderAlive &&
+            (oldDisplay == null || dm.getDisplay(oldDisplay.displayId)?.isValid == true)
+        var rejected = old?.shell?.takeIf { !oldWorks && oldDisplay != null && phoneServices.hub.shell.value === it }
+        if (!oldWorks && old != null) discardHarnessPhone(a)
+        repeat(2) {
+            if (!valid()) throw PhoneDispatch.Refused("phone_permission_changed")
+            val shell = withTimeoutOrNull(HARNESS_RECOVERY_MS) { manager.readyHelper(rejected) }
+            if (shell == null) {
+                phoneServices.setupPrompt.request(conversationId, runState.runId.value)
+                return@prepare PhoneDisplay(phoneDisplayGeneration.get(), false)
+            }
+            if (!valid()) throw PhoneDispatch.Refused("phone_permission_changed")
+            val replaced = phone?.shell !== shell
+            val screen = phoneScreen.bindForHarness(replace = replaced)
+                ?: return@prepare PhoneDisplay(phoneDisplayGeneration.get(), false)
+            if (phone?.shell !== shell) {
+                discardHarnessPhone(a)
+                rejected = null
+                return@repeat
+            }
+            try {
+                screen.ensureDisplay()
+                val display = checkNotNull(phone?.display?.current)
+                val accessible = withContext(Dispatchers.IO) {
+                    dm.getDisplay(display.displayId)?.isValid == true &&
+                        shell.ownsDisplay(display.displayId)
+                }
+                check(accessible) { "Secondary display is unavailable" }
+                manager.recordWorking(shell)
+                phoneServices.setupPrompt.clear()
+                if (reading && target != null && screen.target.value == null) {
+                    val restored = withContext(PhoneDispatch(target, false, valid, { phoneServices.hub.shell.value === shell }) { true }) {
+                        if (target.user == AppCopyReader.myUser) accessGuard?.openApp(target.packageName, cold = false)
+                        else accessGuard?.openAppCopy(target.packageName, target.user, cold = false)
+                    }
+                    if (restored !is ActionResult.Ok) {
+                        throw PhoneDispatch.Refused("phone_target_unavailable")
+                    }
+                }
+                if (target != null && !opensDisplay) {
+                    val foreground = withContext(Dispatchers.IO) { screen.foregroundTaskPackage() }
+                    if (foreground != null && foreground != target.packageName) {
+                        throw PhoneDispatch.Refused("phone_target_changed")
+                    }
+                }
+                return@prepare PhoneDisplay(phoneDisplayGeneration.get(), true)
+            } catch (e: PhoneDispatch.Refused) {
+                throw e
+            } catch (_: RemoteException) {
+                rejected = shell
+                discardHarnessPhone(a)
+            } catch (_: IllegalStateException) {
+                rejected = shell
+                discardHarnessPhone(a)
+            }
+        }
+        phoneServices.setupPrompt.request(conversationId, runState.runId.value)
+        PhoneDisplay(phoneDisplayGeneration.get(), false)
+    }
     val accessedPhone = com.meixu6693.dshdeck.core.screen.uistate.AppAccessScreenPort(
         phoneScreen, appAccess,
         packages = { phone?.screen?.accessPackages().orEmpty() },
@@ -148,7 +218,12 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
     var shellBinder by a::shellBinder
     var dispatcher by a::dispatcher
     val resources = a.resources
-    val side = a.side
+    val harness = a.externalAgent != null
+    val side = if (harness) {
+        val job = SupervisorJob(a.side.coroutineContext[Job])
+        a.phoneSideJob = job
+        CoroutineScope(a.side.coroutineContext + job)
+    } else a.side
     // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
     if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
     fun unavailable(): Nothing {
@@ -164,7 +239,8 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
     }
     if (phoneServices.shellControl.transport != a.transport) unavailable()
     val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
-    val shell = withTimeoutOrNull(SHELL_WAIT_MS) {
+    val shell = if (harness) phoneServices.hub.shell.value ?: unavailable()
+    else withTimeoutOrNull(SHELL_WAIT_MS) {
         conn.shell.filterNotNull().first { phoneServices.hub.matchesTransport(it, a.transport) }
     } ?: unavailable()
     if (phoneServices.shellControl.transport != a.transport) unavailable()
@@ -173,20 +249,22 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
         ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
     recovery.beginRun(shell, key)
     // 只有用过手机的任务才跟着 shell 的死活:shell 没了,虚拟屏和上面的 App 一起没了
-    shellDeath = IBinder.DeathRecipient {
-        shellDied = true
-        val running = loop
-        if (running != null) running.cancel() else job?.cancel()
-    }.also { shell.asBinder().linkToDeath(it, 0) }
-    shellBinder = shell.asBinder()
-    side.launch {
-        combine(conn.shell, phoneServices.shellManager.transport) { current, transport ->
-            current === shell && transport == a.transport && phoneServices.hub.matchesTransport(shell, a.transport)
-        }.collect { sameConnection ->
-            shellUp.value = sameConnection
-            if (!sameConnection) {
-                val running = loop
-                if (running != null) running.cancel() else job?.cancel()
+    if (!harness) {
+        shellDeath = IBinder.DeathRecipient {
+            shellDied = true
+            val running = loop
+            if (running != null) running.cancel() else job?.cancel()
+        }.also { shell.asBinder().linkToDeath(it, 0) }
+        shellBinder = shell.asBinder()
+        side.launch {
+            combine(conn.shell, phoneServices.shellManager.transport) { current, transport ->
+                current === shell && transport == a.transport && phoneServices.hub.matchesTransport(shell, a.transport)
+            }.collect { sameConnection ->
+                shellUp.value = sameConnection
+                if (!sameConnection) {
+                    val running = loop
+                    if (running != null) running.cancel() else job?.cancel()
+                }
             }
         }
     }
@@ -203,6 +281,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
             while (service.otherRunHasDisplay(this@connectPhone)) delay(DISPLAY_RETRY_MS)
             create()
         }.also { d ->
+            if (harness) phoneDisplayGeneration.incrementAndGet()
             activePhoneDisplay = d
             runState._displayId.value = d.displayId
             runState._pipInput.value = PipInputImpl(shell, d)
@@ -257,9 +336,30 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
     )
     val side0 = PhoneSide(shell, a11y, screen, agentDisplay, muter)
     phone = side0
-    phoneRuntime.watchTarget(side0, states)
+    phoneRuntime.watchTarget(side0, states, side)
     return screen
 }
+
+private suspend fun TaskRun.discardHarnessPhone(a: RunAssembly) {
+    val previous = phone ?: return
+    a.phoneSideJob?.cancelAndJoin()
+    phoneDisplayGeneration.incrementAndGet()
+    phone = null
+    activePhoneDisplay = null
+    runState._displayId.value = -1
+    runState._pipInput.value = null
+    runState._appShown.value = false
+    runState._frames.value = null
+    runState._phoneFrames.value = null
+    runState.publishPreview(null)
+    withContext(Dispatchers.IO) {
+        previous.display.current?.release()
+        a.mute?.restoreAll()
+    }
+    a.mute = null
+}
+
+internal const val HARNESS_RECOVERY_MS = 55_000L
 
     // 挪回虚拟屏后等窗口出现,Agent 接下来读屏才读得到
     internal suspend fun TaskRun.moveTask(taskId: Int, to: Int): Boolean {

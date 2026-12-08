@@ -283,6 +283,15 @@ class HandoffNonces(
     val resets: StateFlow<Int> = _resets.asStateFlow()
 
     @Synchronized
+    fun clearSource(source: HelperSource) {
+        val slots = store.load()
+        store.save(slots.copy(
+            launch = slots.launch.takeUnless { slots.launchSource == source },
+            resume = slots.resume.takeUnless { slots.resumeSource == source },
+        ))
+    }
+
+    @Synchronized
     fun clear() {
         store.save(NonceSlots())
         _resets.value++

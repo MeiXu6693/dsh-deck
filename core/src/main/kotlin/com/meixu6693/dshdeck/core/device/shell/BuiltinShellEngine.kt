@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,7 @@ interface BuiltinShellPlatform {
     fun stopHelper()
     /** 删掉配对钥匙和交接口令;「用 root 启动」也一并关掉(解除配对就是停止手机操作,看门狗不再经 su 把助手起回来)。 */
     fun forget()
+    fun forgetWireless() = forget()
     /** 没配对时收下过助手(是电脑经 USB 起的):它停了要告诉用户怎么再起,而不是当作从没设置过。持久化。 */
     fun usbStarted(): Boolean
     fun setUsbStarted(on: Boolean)
@@ -53,6 +55,9 @@ interface BuiltinShellPlatform {
     fun transport(): ShellTransport = ShellTransport.Auto
     /** 持久化并更新启动通道选择。 */
     fun setTransport(transport: ShellTransport) {}
+    /** The most recent helper that passed the native readiness probe. */
+    fun lastWorkingSource(): HelperSource? = null
+    fun stopShizukuAttempt() = stopHelper()
     /** 此刻 Shizuku 的安装、运行和授权状态;默认不可用。 */
     fun shizukuState(): ShizukuPlatformState = ShizukuPlatformState.Unavailable
     /** 经 Shizuku 调起助手(不等交接);成功返回 null,失败返回具体原因。 */
@@ -123,6 +128,7 @@ class BuiltinShellEngine(
     private var retryJob: Job? = null
     private var discoveryJob: Job? = null
     private var pendingImmediate = false
+    private var activeRecovery: kotlinx.coroutines.Deferred<Unit>? = null
     private var started = false
 
     override val paired: Boolean get() = platform.paired()
@@ -245,6 +251,7 @@ class BuiltinShellEngine(
     override fun selectTransport(transport: ShellTransport) {
         if (platform.transport() == transport) return
         platform.setTransport(transport)
+        if (platform.transport() != transport) return
         runCatching { platform.stopHelper() }
         synchronized(this) {
             failures = 0
@@ -262,7 +269,7 @@ class BuiltinShellEngine(
 
     /** Shizuku 状态或授权变了:仅无线调试模式不动;有助手就保持运行;否则按新状态马上试或照实改状态。 */
     fun shizukuChanged() {
-        if (platform.transport() == ShellTransport.WirelessDebugging) return
+        if (platform.transport() == ShellTransport.WirelessDebugging || launchLock.isLocked) return
         synchronized(this) {
             failures = 0
             retryJob?.cancel()
@@ -280,7 +287,7 @@ class BuiltinShellEngine(
     fun wirelessDebuggingChanged() {
         // 经 su 或纯 Shizuku 起助手不看无线调试
         if (helper.value != null || !platform.paired() || rootStart || platform.transport() == ShellTransport.Shizuku) return
-        if (autoOn?.writing == true) return
+        if (autoOn?.writing == true || launchLock.isLocked) return
         if (platform.wirelessDebugging() == false) {
             if (!shizukuStart) _status.value = offStatus()
             return
@@ -295,7 +302,7 @@ class BuiltinShellEngine(
      * 卡在无线调试关着(包括上一个网络不允许)也马上再试。换了网络,上一个网络上的拒绝不再算数。
      */
     fun wifiAvailable() {
-        if (platform.transport() == ShellTransport.Shizuku) return
+        if (platform.transport() == ShellTransport.Shizuku || launchLock.isLocked) return
         autoOn?.reset()
         val s = _status.value
         val off = s == BuiltinShellStatus.WirelessDebuggingOff || s == BuiltinShellStatus.Failed(BuiltinShellFailure.WifiNotAllowed)
@@ -340,70 +347,63 @@ class BuiltinShellEngine(
         }
     }
 
-    private suspend fun launchOnce(): Unit = launchLock.withLock {
+    /** Share an on-demand recovery across sessions and leave it running if one waiter cancels. */
+    suspend fun recover(excluding: HelperSource? = null) {
+        val recovery = synchronized(this) {
+            activeRecovery?.takeIf { it.isActive } ?: scope.async {
+                launchOnce(excluding)
+            }.also { activeRecovery = it }
+        }
+        recovery.await()
+    }
+
+    private suspend fun launchOnce(excluding: HelperSource? = null): Unit = launchLock.withLock {
         synchronized(this) { pendingImmediate = false }
         if (helper.value != null) return@withLock
-        when (platform.transport()) {
-            ShellTransport.Shizuku -> {
-                val shizuku = platform.shizukuState()
-                if (!shizuku.ready) {
-                    failed(shizuku.failure())
-                    return@withLock
-                }
-                _status.value = BuiltinShellStatus.Connecting
-                val failure = attemptShizuku()
-                if (failure == null) {
-                    lastError = null
-                    _status.value = BuiltinShellStatus.Running
-                } else {
-                    failed(failure)
-                }
-                return@withLock
+        val selected = platform.transport()
+        val shizuku = platform.shizukuState()
+        val candidates = buildList {
+            if (selected != ShellTransport.WirelessDebugging && shizuku.ready) add(HelperSource.Shizuku)
+            if (rootStart) add(HelperSource.Legacy)
+            if (selected != ShellTransport.Shizuku && platform.paired()) add(HelperSource.WirelessDebugging)
+        }.filter { it != excluding }
+        // Try a reachable authorized route before one that would change Android settings.
+        val ordered = candidates.sortedBy { source ->
+            when {
+                source == HelperSource.WirelessDebugging && platform.wirelessDebugging() == false -> 2
+                source == platform.lastWorkingSource() -> 0
+                else -> 1
             }
-            ShellTransport.Auto -> {
-                if (platform.shizukuState().ready) {
-                    _status.value = BuiltinShellStatus.Connecting
-                    val failure = attemptShizuku()
-                    if (failure == null) {
-                        lastError = null
-                        _status.value = BuiltinShellStatus.Running
-                        return@withLock
-                    }
-                    if (!rootStart && !platform.paired()) {
-                        failed(failure)
-                        return@withLock
-                    }
-                }
-            }
-            ShellTransport.WirelessDebugging -> Unit
         }
-        // 先走 root:不用配对、不用 Wi-Fi;不行时配过对就接着走无线调试
-        if (rootStart) {
-            _status.value = BuiltinShellStatus.Connecting
-            val failure = attemptRoot()
-            if (failure == null) {
+        var failure: BuiltinShellFailure? = null
+        var wirelessOff: BuiltinShellStatus? = null
+        for (source in ordered) {
+            if (helper.value != null) return@withLock
+            val result = when (source) {
+                HelperSource.Shizuku -> attemptSource(::attemptShizuku)
+                HelperSource.Legacy -> attemptSource(::attemptRoot)
+                HelperSource.WirelessDebugging -> {
+                    if (platform.wirelessDebugging() == false && !turnOnWirelessDebugging()) {
+                        wirelessOff = offStatus()
+                        continue
+                    }
+                    attemptSource(::attempt)
+                }
+            }
+            if (result == null) {
                 lastError = null
                 _status.value = BuiltinShellStatus.Running
                 return@withLock
             }
-            if (!platform.paired()) {
-                failed(failure)
-                return@withLock
-            }
+            if (failure == null || BuiltinShellFailures.retryable(result)) failure = result
         }
-        if (!platform.paired()) {
-            _status.value = idleStatus()
-            return@withLock
-        }
-        if (platform.wirelessDebugging() == false && !turnOnWirelessDebugging()) return@withLock
+        if (failure != null) failed(failure)
+        else _status.value = wirelessOff ?: idleStatus()
+    }
+
+    private suspend fun attemptSource(attempt: suspend () -> BuiltinShellFailure?): BuiltinShellFailure? {
         _status.value = BuiltinShellStatus.Connecting
-        val failure = attempt()
-        if (failure == null) {
-            lastError = null
-            _status.value = BuiltinShellStatus.Running
-            return@withLock
-        }
-        failed(failure)
+        return attempt()
     }
 
     /** 报失败;看门狗自己再试有用的按 [backoff] 排下一次。 */
@@ -435,7 +435,7 @@ class BuiltinShellEngine(
             return failure
         }
         if (withTimeoutOrNull(handoffTimeoutMs) { helper.first { it != null } } != null) return null
-        runCatching { platform.stopHelper() }
+        runCatching { platform.stopShizukuAttempt() }
         lastError = "helper handoff timed out (shizuku)"
         return BuiltinShellFailure.ShizukuBindFailed
     }
@@ -556,6 +556,16 @@ class BuiltinShellEngine(
             return
         }
         launchOnce()
+    }
+
+    suspend fun unpairWireless() = launchLock.withLock {
+        withContext(io) {
+            platform.setPaired(false)
+            platform.forgetWireless()
+        }
+        if (helper.value == null) {
+            if (selfStart()) schedule(0) else _status.value = idleStatus()
+        }
     }
 
     override suspend fun unpair() {

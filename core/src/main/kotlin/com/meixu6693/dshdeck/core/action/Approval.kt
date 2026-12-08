@@ -23,7 +23,7 @@ enum class ActionRisk { Read, Change, External, Irreversible, Unknown;
 data class Risk(val level: ActionRisk, val payment: Boolean = false, val ask: ConfirmationRequest? = null)
 
 /** 用户在确认卡片上的选择:同意这一次,或不同意。 */
-enum class ConfirmChoice { Once, Deny;
+enum class ConfirmChoice { Once, Deny, Remember;
 
     val approved: Boolean get() = this != Deny
 }

@@ -11,6 +11,7 @@ internal data class HarnessScheduledAttachment(
     val session: String,
     val message: String,
     val title: String,
+    val permissionIdentity: String? = null,
 )
 
 internal class HarnessScheduledAgent(

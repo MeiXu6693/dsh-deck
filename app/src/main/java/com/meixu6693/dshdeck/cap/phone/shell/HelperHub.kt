@@ -54,6 +54,10 @@ class HelperHub internal constructor(
     /** 当前助手从哪条通道来(设置页显示「通过 Shizuku/root/无线调试」用);没有助手为 null。 */
     fun currentSource(): HelperSource? = synchronized(deviceFilesLock) { _shell.value?.let { source } }
 
+    fun sourceOf(shell: IDeckShell): HelperSource? = synchronized(deviceFilesLock) {
+        source.takeIf { _shell.value === shell }
+    }
+
     /** 当前助手的 API 版本;旧版助手或没有助手为 0。 */
     fun currentApi(): Int = helperApi
     /** 现在手里的助手接口;助手进程死了就变回 null。 */
@@ -146,6 +150,19 @@ class HelperHub internal constructor(
         synchronized(deviceFilesLock) {
             _shell.value = null
             directoryStore.clearSync()
+        }
+    }
+
+    @Synchronized
+    fun forgetWireless(): IDeckShell? {
+        nonces.clearSource(HelperSource.WirelessDebugging)
+        return synchronized(deviceFilesLock) {
+            val current = _shell.value?.takeIf { source == HelperSource.WirelessDebugging }
+            if (current != null) {
+                _shell.value = null
+                directoryStore.clearSync()
+            }
+            current
         }
     }
 

@@ -1,0 +1,32 @@
+<resources>
+    <string name="phone_control_plugin">手机控制插件</string>
+    <string name="phone_control_available">手机控制可用</string>
+    <string name="phone_control_disabled">手机控制已停用</string>
+    <string name="phone_control_setup_required">手机控制需要用户完成设置。</string>
+    <string name="phone_control_enable">启用手机控制</string>
+    <string name="phone_control_connecting">正在恢复手机连接…</string>
+    <string name="phone_connection_details">连接详情</string>
+    <string name="phone_wireless_revoke">解除无线配对</string>
+    <string name="phone_wireless_forget_question">解除 Deck 的无线 ADB 配对？</string>
+    <string name="phone_wireless_status">无线 ADB</string>
+    <string name="phone_wireless_paired">已配对</string>
+    <string name="phone_wireless_unpaired">待配对</string>
+    <string name="phone_open_shizuku_permissions">管理 Shizuku 授权</string>
+    <string name="phone_revoke_grants">撤销手机控制授权</string>
+    <string name="phone_revoke_grants_question">撤销会话授权及已记住的定时任务授权？</string>
+    <string name="phone_permission_title">允许手机控制？</string>
+    <string name="phone_schedule_permission_title">允许这个定时任务操作手机？</string>
+    <string name="phone_command_permission_title">允许执行 Android 系统命令？</string>
+    <string name="phone_permission_app_scope">%1$s（%2$s），Android 用户 %3$d · 副屏</string>
+    <string name="phone_command_scope">命令使用 Android shell 权限，可能影响整部手机。</string>
+    <string name="phone_allow_task">仅这次任务</string>
+    <string name="phone_allow_session">允许本会话</string>
+    <string name="phone_ask_each_time">每次询问</string>
+    <string name="phone_remember_schedule">记住此任务</string>
+    <string name="phone_allow_command">仅批准这条命令</string>
+    <string name="phone_execution_unconfirmed">执行结果待确认。请先观察目标应用并核实结果，再决定下一步。</string>
+    <string name="phone_details_show">展开</string>
+    <string name="phone_details_hide">收起</string>
+    <string name="phone_connection_live">已连接</string>
+    <string name="phone_permission_guest_scope">%1$s（%2$s），Android 用户 %3$d · 客体屏幕</string>
+</resources>

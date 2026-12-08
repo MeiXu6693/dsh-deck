@@ -4,6 +4,7 @@ import com.meixu6693.dshdeck.core.action.ActionExecutor
 import com.meixu6693.dshdeck.core.action.ActionOutcome
 import com.meixu6693.dshdeck.core.action.ActionRecorder
 import com.meixu6693.dshdeck.core.action.ApprovalSettings
+import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.action.Origin
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.ToolSpec
@@ -37,12 +38,14 @@ interface ExternalTurn {
 
     suspend fun call(name: String, arguments: JsonObject): ToolExecution
     suspend fun approve(request: ConfirmationRequest): Boolean
+    suspend fun choosePhonePermission(request: ConfirmationRequest): ConfirmChoice =
+        if (approve(request)) ConfirmChoice.Once else ConfirmChoice.Deny
 }
 
 private val phoneVerbs = setOf(
     Verb.Observe, Verb.ListElements, Verb.Screenshot, Verb.ListApps, Verb.LaunchApp,
-    Verb.Tap, Verb.TypeText, Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back,
-    Verb.RequestConfirmation, Verb.HandToUser,
+    Verb.Tap, Verb.TypeText, Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back, Verb.PhoneCommand,
+    Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser,
 )
 
 /** Candidate descriptions for a scheduled DSH turn before Android has allocated its run. */
@@ -96,9 +99,11 @@ internal suspend fun AgentLoop.runExternal(
             val state = _state.value as? TaskState.Running ?: return
             if (state.tool == null) _state.compareAndSet(state, state.copy(preview = text))
         }
-        override suspend fun approve(request: ConfirmationRequest): Boolean = lock.withLock {
-            if (terminal != null || inbox?.hasSteers() == true) return@withLock false
-            user.awaitConfirmation(request, running())?.approved == true
+        override suspend fun approve(request: ConfirmationRequest): Boolean = choosePhonePermission(request).approved
+
+        override suspend fun choosePhonePermission(request: ConfirmationRequest): ConfirmChoice = lock.withLock {
+            if (terminal != null || inbox?.hasSteers() == true) return@withLock ConfirmChoice.Deny
+            user.awaitConfirmation(request, running()) ?: ConfirmChoice.Deny
         }
         override suspend fun call(name: String, arguments: JsonObject): ToolExecution = lock.withLock {
             if (terminal != null || inbox?.hasSteers() == true) return@withLock error("task_paused")

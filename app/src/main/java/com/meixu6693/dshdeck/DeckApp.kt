@@ -520,6 +520,8 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                 override fun finishedMyself() = TaskService.finishedMyself(app)
                 override fun skip() = TaskService.skip(app)
                 override fun answer(text: String) = TaskService.answer(app, text)
+                override fun approvePhoneScope(key: Int) = TaskService.approvePhoneScope(app, key)
+                override fun approvePhoneScopeIn(conversationId: String, key: Int) { key(conversationId)?.let { TaskService.approvePhoneScope(app, key, it) } }
                 override fun approve(key: Int) = TaskService.approve(app, key)
                 override fun decline(key: Int) = TaskService.decline(app, key)
                 override fun show(conversationId: String) = taskState.show(conversationId)

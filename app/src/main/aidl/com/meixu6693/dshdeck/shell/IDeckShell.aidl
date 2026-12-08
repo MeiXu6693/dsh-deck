@@ -168,6 +168,9 @@ interface IDeckShell {
     // 传 -1/0 表示清除记录。
     void setDisplayTimeoutRestore(int timeoutMs) = 67;
 
+    // Read-only check that this assistant owns the requested virtual display.
+    boolean ownsDisplay(int displayId) = 68;
+
     // 沿用早先定下的销毁事务号;AIDL 要求要么全部方法编号要么都不编号
     void destroy() = 16777114;
 }

@@ -862,6 +862,8 @@ class ShellService(
 
     override fun identity(): IntArray = intArrayOf(Process.myUid(), Process.myPid(), HELPER_API)
 
+    override fun ownsDisplay(displayId: Int) = ownDisplay(displayId)
+
     override fun helperApi(): Int = HELPER_API
 
     override fun displayPowerApi(): Int = displayPower.api()

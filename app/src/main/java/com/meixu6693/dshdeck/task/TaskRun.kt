@@ -215,6 +215,7 @@ class TaskRun(
     /** DSH Web 会话的 phone run：这一轮只服务 [webPhoneWire] 那个会话的手机工具。 */
     internal var webPhoneWire: String? = null
     internal var webPhoneWorkspace: WorkspaceKey? = null
+    internal val phoneDisplayGeneration = java.util.concurrent.atomic.AtomicLong()
     internal var workflowAttemptId: String? = null
     /** 前台派活时附的补充说明;进任务上下文时是 Deck 的说明,不是用户原话。没有为 null。 */
     internal var brief: String? = null
@@ -589,6 +590,7 @@ class TaskRun(
         runState.publishPreview(null)
         runState._webOpen.value = false
         synchronized(runState.publishLock) { runState.ended = true }
+        PhoneApprovalActivity.update(key, null)
         if (awake != null && service.hasQueuedRuns()) wakeHandoff = service.wakeLock.lease().also { it.acquire() }
         awake?.close()
         awake = null
@@ -691,6 +693,48 @@ class TaskRun(
             }
             val m = assembleModels(a.externalAgent != null) ?: return TaskState.Failed(tr(R.string.fail_no_main_model), FailKind.Environment)
             val ph = assemblePhone(a)
+            if (a.externalAgent != null) {
+                val agent = checkNotNull(a.externalAgent)
+                val sdkSession = receipt?.session ?: com.meixu6693.dshdeck.harness.HarnessConversationLinks(service)
+                    .session(conversationId, workspaceKey) ?: com.meixu6693.dshdeck.harness.harnessSessionId(conversationId, workspaceKey)
+                a.externalAgent = com.meixu6693.dshdeck.core.agent.ExternalAgent { turn ->
+                    agent.run(com.meixu6693.dshdeck.harness.HarnessPhoneAccess(
+                        service, webPhone?.let { "web:${workspaceKey.wire}:${it.substringAfter('.')}" } ?: sdkSession,
+                        turn, receipt, webPhone != null, ph.guest == null,
+                        com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader.myUser,
+                        { manualControl.version },
+                        { manualControl.state.value == com.meixu6693.dshdeck.core.run.ManualControl.State.Automatic &&
+                            handoverRef?.handedOver != true },
+                        phoneDisplayGeneration::get,
+                        checkConnection = {
+                            if (ph.guest != null) ph.guest.connected()
+                            else {
+                                val ready = kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
+                                    phoneServices.shellManager.readyHelper()
+                                } != null && com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null
+                                if (!ready) phoneServices.setupPrompt.request(conversationId, runState.runId.value)
+                                ready
+                            }
+                        },
+                        foreground = {
+                            if (ph.guest != null) ph.guest.peek().packageName
+                            else withContext(Dispatchers.IO) { phone?.screen?.foregroundTaskPackage() }
+                        },
+                        scopeDescription = { app ->
+                            val appName = ConfirmationNotifier.appLabel(service, app.packageName)
+                            service.getString(if (ph.guest == null) R.string.phone_permission_app_scope
+                                else R.string.phone_permission_guest_scope, appName, app.packageName, app.user)
+                        },
+                        prepare = { app, read, writesOwnDisplay, valid ->
+                            a.reconnectPhone?.invoke(app, read, writesOwnDisplay, valid)
+                                ?: com.meixu6693.dshdeck.harness.PhoneDisplay(0, ph.guest?.connected() == true)
+                        },
+                        stillConnected = {
+                            ph.guest?.peerAvailable() ?: (phone?.let { phoneServices.hub.shell.value === it.shell && it.shell.asBinder().isBinderAlive } == true)
+                        },
+                    ))
+                }
+            }
             val taskGate = assembleGate(ph)
             val rec = assembleRecord(a)
             val mem = assembleMemory(m, ph)

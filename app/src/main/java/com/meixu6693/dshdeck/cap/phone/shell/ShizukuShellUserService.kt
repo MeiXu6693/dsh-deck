@@ -48,6 +48,8 @@ class ShizukuShellUserService : IDeckShell.Stub {
     override fun startApp(displayId: Int, packageName: String): Int =
         delegate.startApp(displayId, packageName)
 
+    override fun ownsDisplay(displayId: Int) = delegate.ownsDisplay(displayId)
+
     override fun topTaskId(displayId: Int): Int = delegate.topTaskId(displayId)
 
     override fun moveTask(taskId: Int, displayId: Int): Boolean =

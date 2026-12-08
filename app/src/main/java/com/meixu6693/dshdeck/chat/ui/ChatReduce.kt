@@ -58,7 +58,7 @@ internal object ChatReduce {
         is TaskState.WaitingTakeover -> ExchangeStatus.NeedsTakeover(s.reason, s.message, s.item, s.amount, s.address)
         is TaskState.WaitingConfirmation -> ExchangeStatus.NeedsConfirmation(
             ConfirmationCopy.title(s.request), ConfirmationCopy.detail(s.request, appLabel(s.request.app)),
-            ConfirmationNotifier.requestKey(s),
+            ConfirmationNotifier.requestKey(s), s.request.phoneApproval,
         )
         is TaskState.Held -> if (s.reason == TaskGate.LOCKED || s.reason.queued) null else ExchangeStatus.Paused(s.reason.why, s.reason.resumable)
         else -> null
@@ -96,7 +96,7 @@ internal object ChatReduce {
             draft = null,
             status = ExchangeStatus.NeedsConfirmation(
                 ConfirmationCopy.title(s.request), ConfirmationCopy.detail(s.request, appLabel(s.request.app)),
-                ConfirmationNotifier.requestKey(s),
+                ConfirmationNotifier.requestKey(s), s.request.phoneApproval,
             ),
         )
         // 回答原样显示(不再有模型写的依据段);来源由运行记录里代码记下的那份给出

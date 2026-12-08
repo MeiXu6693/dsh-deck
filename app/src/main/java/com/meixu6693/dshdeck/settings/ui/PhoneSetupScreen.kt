@@ -119,6 +119,14 @@ private val StepSetSaver = Saver<Set<SetupStep>, String>(
 fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit, onboarding: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val phone = remember { PhoneServices.of(context) }
+    var wirelessDetails by rememberSaveable { mutableStateOf(repair) }
+    if (com.meixu6693.dshdeck.BuildConfig.HARNESS_PRODUCT && !wirelessDetails) {
+        com.meixu6693.dshdeck.harness.HarnessPhoneControlScreen(
+            status, onAccessibility = { onFix(Fix.OpenAccessibility) },
+            onPair = { wirelessDetails = true }, onBack = onClose,
+        )
+        return
+    }
     var target by rememberSaveable { mutableStateOf(com.meixu6693.dshdeck.settings.PhoneTarget.current(context)) }
     val selectTarget: (com.meixu6693.dshdeck.settings.PhoneTarget) -> Unit = {
         target = it
@@ -834,7 +842,8 @@ fun PhoneSetupLine(onOpen: () -> Unit) {
     ) {
         Text(PhoneSetupCopy.DEGRADED_LINE, Modifier.weight(1f), style = DeckType.Caption, color = DeckTheme.colors.ink2)
         Text(
-            PhoneSetupCopy.DEGRADED_ACTION, Modifier.clickable(onClick = onOpen).padding(4.dp).testTag("phone-setup-open"),
+            if (com.meixu6693.dshdeck.BuildConfig.HARNESS_PRODUCT) stringResource(R.string.phone_control_enable)
+            else PhoneSetupCopy.DEGRADED_ACTION, Modifier.clickable(onClick = onOpen).padding(4.dp).testTag("phone-setup-open"),
             style = DeckType.Body.copy(fontWeight = FontWeight.SemiBold), color = DeckTheme.colors.accent,
         )
     }

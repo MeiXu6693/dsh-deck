@@ -59,9 +59,10 @@ import com.meixu6693.dshdeck.ui.MarkdownText
 internal class NeedOps(
     val cancel: () -> Unit, val resume: () -> Unit, val takeOver: () -> Unit, val handBack: () -> Unit,
     val finishedMyself: () -> Unit, val skip: () -> Unit, val approve: (Int) -> Unit, val decline: (Int) -> Unit,
+    val remember: ((Int) -> Unit)? = null,
 ) {
     companion object {
-        fun of(vm: ChatViewModel) = NeedOps(vm::cancel, vm::resume, vm::takeOver, vm::handBack, vm::finishedMyself, vm::skip, vm::approve, vm::decline)
+        fun of(vm: ChatViewModel) = NeedOps(vm::cancel, vm::resume, vm::takeOver, vm::handBack, vm::finishedMyself, vm::skip, vm::approve, vm::decline, vm::approvePhoneScope)
     }
 }
 
@@ -87,9 +88,14 @@ internal fun NeedStatusCard(status: ExchangeStatus, stage: Takeover.Stage, ops: 
             }
         }
         // 只有花钱的操作要你同意,每次只同意这一次
-        is ExchangeStatus.NeedsConfirmation -> NeedCard(status.title, status.body + "\n" + ConfirmationCopy.NOTE) {
+        is ExchangeStatus.NeedsConfirmation -> NeedCard(status.title,
+            if (status.phoneApproval == null) status.body + "\n" + ConfirmationCopy.NOTE else status.body) {
             CardButton(stringResource(R.string.chat_refuse), onClick = { ops.decline(status.key) })
-            CardButton(stringResource(R.string.chat_allow_once), primary = true, onClick = { ops.approve(status.key) })
+            CardButton(stringResource(ConfirmationCopy.onceLabel(status.phoneApproval)), primary = true, onClick = { ops.approve(status.key) })
+            val remember = ops.remember
+            ConfirmationCopy.rememberLabel(status.phoneApproval)?.let { label ->
+                if (remember != null) CardButton(stringResource(label), onClick = { remember(status.key) })
+            }
         }
         is ExchangeStatus.Paused -> NeedCard(title ?: stringResource(if (status.resumable) R.string.chat_paused else R.string.chat_waiting_for_you), status.why) {
             CardButton(stringResource(R.string.action_cancel_task), onClick = ops.cancel)

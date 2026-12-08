@@ -231,6 +231,7 @@ private fun PermissionRow(row: DeckPermissionRow, first: Boolean, action: () -> 
         DeckPermission.Overlay -> DeckIcons.Screens
         DeckPermission.Accessibility -> DeckIcons.Eye
         DeckPermission.PhoneHelper -> DeckIcons.Terminal
+        DeckPermission.InstalledApps -> DeckIcons.Apps
         DeckPermission.Microphone -> DeckIcons.Mic
         DeckPermission.Camera -> DeckIcons.Camera
     }

@@ -407,6 +407,9 @@ phone on the main screen at the same time.
   any of its buttons.
 - If back does not change the page, use the page's own back control instead
   of pressing back again.
+- Report outcomes, not raw tool output: element trees, screenshots and app
+  lists are working data. Say what changed or what you found; paste raw
+  structures only when the user asks for them.
 
 ## Root commands
 
@@ -448,7 +451,7 @@ phone_set_wheel #2f720c0e7f10
 phone_run #c3fd7552e338
 do_each #c3006aab613b
 phone_system_command #2e6c8b8d9808
-phone_list_apps #d28d98424a02
+phone_list_apps #27204425a437
 phone_launch_app #481c3f3a74a2
 phone_app_after_task #1b6ad7e372ef
 phone_share_text #a68241065b81

@@ -428,3 +428,6 @@ phone on the main screen at the same time.
   any of its buttons.
 - If back does not change the page, use the page's own back control instead
   of pressing back again.
+- Report outcomes, not raw tool output: element trees, screenshots and app
+  lists are working data. Say what changed or what you found; paste raw
+  structures only when the user asks for them.

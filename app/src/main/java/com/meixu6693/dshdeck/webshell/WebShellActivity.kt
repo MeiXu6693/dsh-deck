@@ -189,16 +189,7 @@ class WebShellActivity : ComponentActivity() {
 
     private val noticeState = mutableStateOf<ShellNotice?>(null)
 
-    /** 待授权的手机操作由会话卡片呈现（见 bridge 客户端），原生只提供状态与回填。 */
-    @android.webkit.JavascriptInterface
-    fun getPhoneApproval(): String {
-        val ask = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value ?: return ""
-        return org.json.JSONObject().apply {
-            put("title", ask.title)
-            put("detail", ask.detail)
-            put("rememberable", ask.rememberable)
-        }.toString()
-    }
+
 
     private var settingsExportReply: Pair<Int, androidx.webkit.JavaScriptReplyProxy>? = null
     private val deckApkPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -1199,6 +1190,17 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private inner class DeckShellBridge {
+
+        /** 待授权的手机操作由会话卡片呈现：客户端轮询这个状态。 */
+        @JavascriptInterface
+        fun getPhoneApproval(): String {
+            val ask = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value ?: return ""
+            return org.json.JSONObject().apply {
+                put("title", ask.title)
+                put("detail", ask.detail)
+                put("rememberable", ask.rememberable)
+            }.toString()
+        }
 
         /** Web 卡片「强行接管」：把手机从别的会话手里抢过来。 */
         @JavascriptInterface

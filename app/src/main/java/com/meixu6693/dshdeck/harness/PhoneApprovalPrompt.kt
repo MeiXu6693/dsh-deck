@@ -31,7 +31,9 @@ object PhoneApprovalPrompt {
         val ask = Ask(title, detail, rememberable)
         _current.value = ask
         return try {
-            withTimeoutOrNull(5 * 60_000L) { ask.answer.await() } ?: Decision.Deny
+            // 取 100 秒：低于宿主 MCP 调用的 120 秒上限，授权没下来时先按拒绝返回，
+            // 不让整次工具调用被上层超时打断。
+            withTimeoutOrNull(100_000L) { ask.answer.await() } ?: Decision.Deny
         } finally {
             if (_current.value === ask) _current.value = null
         }

@@ -206,7 +206,7 @@ internal object DeckUpdateCoordinator {
                         runtime.recordChannel(activeIdentity, selectedChannel)
                         HarnessSettings(app).updateChannel = selectedChannel
                     } else {
-                        npm.install(selectedChannel, version, keepPluginSeeds = active, onPhase = progress)
+                        npm.install(selectedChannel, version, onPhase = progress)
                         restart = true
                     }
                 } else {

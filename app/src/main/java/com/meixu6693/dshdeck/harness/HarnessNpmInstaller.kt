@@ -61,7 +61,6 @@ internal class HarnessNpmInstaller(private val context: Context) {
     suspend fun install(
         channel: HarnessChannel,
         version: String,
-        keepPluginSeeds: File? = null,
         onPhase: (Phase, NpmInstallProgress) -> Unit): String {
         check(VERSION.matches(version)) { "Invalid npm install version" }
         deckInstallLog(context, "install start channel=${channel.tag} version=$version")
@@ -72,11 +71,9 @@ internal class HarnessNpmInstaller(private val context: Context) {
             onPhase(Phase.Preparing, NpmInstallProgress())
             RuntimePreparer.ensure(context, retryFailed = true)?.join()
             val installed = withContext(Dispatchers.IO) {
-                val packages = listOf("@deepseek-ai/dsh@$version") +
-                    if (keepPluginSeeds == null) HarnessPluginBootstrap.names.map { "$it@latest" } else emptyList()
-                runNpm(staging, config, packages, onPhase)
-                if (keepPluginSeeds != null) HarnessPluginBootstrap.copySeeds(keepPluginSeeds, staging)
-                else check(HarnessPluginBootstrap.hasInstalledPlugins(staging)) { "npm did not install the required Deck Web plugins" }
+                // 运行环境只装 DSH 本体：Deck 插件按最终设计在首次启动时从 npm 装一次，
+                // 之后由插件更新各自负责，不再随运行环境一起下发。
+                runNpm(staging, config, listOf("@deepseek-ai/dsh@$version"), onPhase)
                 val actual = packageVersion(File(staging, "node_modules/@deepseek-ai/dsh/package.json"))
                 check(actual == version) { "Expected DSH $version, installed $actual" }
                 actual

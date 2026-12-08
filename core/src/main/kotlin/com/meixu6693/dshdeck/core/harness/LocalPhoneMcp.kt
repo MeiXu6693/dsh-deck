@@ -288,9 +288,10 @@ class LocalPhoneMcp(
     })
 
     private fun toolResult(execution: ToolExecution) = buildJsonObject {
-        put("isError", execution.content["ok"] == JsonPrimitive(false))
+        val content = PhoneErrorCodes.normalizeContent(execution.content)
+        put("isError", content["ok"] == JsonPrimitive(false))
         putJsonArray("content") {
-            add(buildJsonObject { put("type", "text"); put("text", execution.content.toString()) })
+            add(buildJsonObject { put("type", "text"); put("text", content.toString()) })
             for (image in execution.images) add(buildJsonObject {
                 put("type", "image")
                 put("data", Base64.getEncoder().encodeToString(image))

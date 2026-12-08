@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.core.harness
 
+import kotlinx.serialization.json.contentOrNull
+
 /**
  * 手机控制对外的唯一错误码表。插件只透传，不翻译、不改写。
  * 约定见 docs/design/specs/2026-12-08-phone-control-architecture.md §8。
@@ -45,4 +47,29 @@ object PhoneErrorCodes {
 
     /** 失败结果是否值得写入幂等表；执行前失败不写，否则重试会被旧失败挡住。 */
     fun cacheable(code: String?): Boolean = code == null || code !in PRE_EXECUTION
+
+    /** 工具层沿用的旧错误码 → 对外统一错误码，agent 只看到右边这一列。 */
+    fun normalize(code: String?): String? = when (code) {
+        "ref_expired", "stale_ref", "snapshot_expired" -> SCREEN_CHANGED
+        "duplicate_phone_request", "too_many_pending_user_requests" -> IN_FLIGHT
+        "phone_in_use_by_other_session", "phone_waiting_for_user" -> IN_USE
+        "phone_unavailable_for_session" -> SETUP_REQUIRED
+        "deck_mcp_internal_error" -> "deck_mcp_internal_error"
+        else -> code
+    }
+
+    /** 统一出口：改写错误码，并补上插件需要的 retryable 标记。 */
+    fun normalizeContent(content: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject {
+        val error = (content["error"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            ?: (content["reason"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            ?: return content
+        val normalized = normalize(error) ?: return content
+        if (normalized == error && content["retryable"] != null) return content
+        return kotlinx.serialization.json.JsonObject(
+            content + mapOf(
+                "error" to kotlinx.serialization.json.JsonPrimitive(normalized),
+                "retryable" to kotlinx.serialization.json.JsonPrimitive(retryable(normalized)),
+            ),
+        )
+    }
 }

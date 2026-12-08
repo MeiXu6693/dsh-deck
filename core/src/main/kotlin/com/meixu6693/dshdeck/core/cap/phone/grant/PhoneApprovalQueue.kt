@@ -26,9 +26,15 @@ class PhoneApprovalQueue(
         purge()
         // 同一个会话对同一个应用、同一个能力组的重复请求复用同一个 key：
         // agent 常会重试一次调用，若每次换新 key，会话里的卡片点「允许」就会 already gone。
+        // 同一个会话对同一个应用只保留一个待确认项：设置里已经允许的组不会走到这里，
+        // 走到这里的都是「设置里没允许」的操作，复用同一个 key，避免 agent 重试后卡片失效。
         pending.values.firstOrNull {
-            it.group == group && it.target == target && it.session == session
-        }?.let { return it.copy(at = clock()) }
+            it.target == target && it.session == session
+        }?.let { existing ->
+            val refreshed = existing.copy(group = group, at = clock(), rememberable = existing.rememberable || rememberable)
+            pending[existing.key] = refreshed
+            return refreshed
+        }
         val key = next++
         val entry = Pending(key, group, target, session, rememberable, clock())
         pending[key] = entry

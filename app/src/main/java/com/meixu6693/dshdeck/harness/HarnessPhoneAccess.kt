@@ -8,6 +8,7 @@ import com.meixu6693.dshdeck.core.cap.phone.grant.GrantDecision
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneGrantStore
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneSource
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneTarget
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneCapabilityGroup
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneToolCatalog
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
@@ -133,9 +134,38 @@ internal class HarnessPhoneAccess(
         } else {
             checkNotNull(app)
             if (!authorizeApp(app, name, task, epoch, grants, sessionApproval, valid)) {
-                // Web 会话：不挂住模型，把请求交给会话卡片，等用户点「允许」后重试。
-                pendingApproval?.let { return approvalRequired(it, app) }
-                return failure(if (valid()) "phone_permission_denied" else "phone_permission_changed")
+                // 授权由 MCP 自己处理：弹窗 + 阻塞本次调用，用户允许后继续执行，
+                // 不把 phone_permission_required 交给 agent，也不要求 agent 重试。
+                val waiting = pendingApproval ?: return failure(if (valid()) "phone_permission_denied" else "phone_permission_changed")
+                val operation = PhoneToolCatalog.groupOf(name)?.let { group ->
+                    context.getString(
+                        when (group) {
+                            PhoneCapabilityGroup.OBSERVE -> R.string.phone_grant_group_observe
+                            PhoneCapabilityGroup.INPUT -> R.string.phone_grant_group_input
+                            PhoneCapabilityGroup.LAUNCH_APP -> R.string.phone_grant_group_launch
+                            PhoneCapabilityGroup.SYSTEM_COMMAND -> R.string.phone_grant_group_system
+                        },
+                    )
+                }.orEmpty()
+                val decision = PhoneApprovalPrompt.ask(
+                    title = context.getString(R.string.phone_permission_title),
+                    detail = if (operation.isEmpty()) scopeDescription(app) else scopeDescription(app) + " · " + operation,
+                    rememberable = waiting.rememberable,
+                )
+                pendingApproval = null
+                if (!valid()) return failure("phone_permission_changed")
+                val approved = when (decision) {
+                    PhoneApprovalPrompt.Decision.Deny -> {
+                        settings.approvals.decline(waiting.key, settings.grants)
+                        denied = true
+                        false
+                    }
+                    PhoneApprovalPrompt.Decision.Always ->
+                        settings.approvals.approve(waiting.key, settings.grants, remember = true) != null
+                    PhoneApprovalPrompt.Decision.Once ->
+                        settings.approvals.approve(waiting.key, settings.grants, remember = false) != null
+                }
+                if (!approved) return failure("phone_permission_denied")
             }
         }
 

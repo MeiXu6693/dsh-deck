@@ -93,6 +93,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
@@ -187,6 +188,46 @@ class WebShellActivity : ComponentActivity() {
     private val uploadStaging by lazy { WebUploadStaging(File(cacheDir, "webupload")) }
 
     private val noticeState = mutableStateOf<ShellNotice?>(null)
+
+    private var phoneApprovalDialog: android.app.AlertDialog? = null
+
+    /** 手机授权对话框：授权由 MCP 自己发起，这里只负责把请求呈现出来并回填选择。 */
+    private fun observePhoneApproval() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.collect { ask ->
+                    if (ask == null) return@collect
+                    phoneApprovalDialog?.dismiss()
+                    val builder = android.app.AlertDialog.Builder(this@WebShellActivity)
+                        .setTitle(ask.title)
+                        .setMessage(ask.detail)
+                        .setPositiveButton(R.string.phone_approval_allow_once) { _, _ ->
+                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
+                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Once,
+                            )
+                        }
+                        .setNegativeButton(R.string.phone_approval_deny) { _, _ ->
+                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
+                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Deny,
+                            )
+                        }
+                        .setOnCancelListener {
+                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
+                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Deny,
+                            )
+                        }
+                    if (ask.rememberable) {
+                        builder.setNeutralButton(R.string.phone_approval_allow_always) { _, _ ->
+                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
+                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Always,
+                            )
+                        }
+                    }
+                    phoneApprovalDialog = builder.show()
+                }
+            }
+        }
+    }
 
     private var settingsExportReply: Pair<Int, androidx.webkit.JavaScriptReplyProxy>? = null
     private val deckApkPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -330,6 +371,7 @@ class WebShellActivity : ComponentActivity() {
     """.trimIndent()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        observePhoneApproval()
         super.onCreate(savedInstanceState)
         val listener = { runOnUiThread { dispatchPendingShare() } }
         shareListener = listener

@@ -48,4 +48,7 @@
     <string name="phone_handoff_not_waiting">The phone is not waiting for you right now.</string>
     <string name="phone_handoff_finished">That handoff already ended. Ask again in the chat.</string>
     <string name="phone_handoff_unavailable">Cannot open the phone screen: the run is gone or the screen is not ready.</string>
+    <string name="phone_approval_allow_once">Allow once</string>
+    <string name="phone_approval_allow_always">Allow for this session</string>
+    <string name="phone_approval_deny">Deny</string>
 </resources>

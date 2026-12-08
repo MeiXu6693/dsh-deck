@@ -48,4 +48,7 @@
     <string name="phone_handoff_not_waiting">手机现在没有在等你操作。</string>
     <string name="phone_handoff_finished">这次接管已经结束了，在对话里再让我交给你一次。</string>
     <string name="phone_handoff_unavailable">打不开手机画面：这次运行已经结束，或副屏还没就绪。</string>
+    <string name="phone_approval_allow_once">允许一次</string>
+    <string name="phone_approval_allow_always">本次会话都允许</string>
+    <string name="phone_approval_deny">拒绝</string>
 </resources>

@@ -6,7 +6,12 @@ package com.meixu6693.dshdeck.core.cap.phone.grant
  */
 object PhoneToolCatalog {
     private val observe = setOf("phone_observe", "phone_screenshot", "phone_list_elements", "phone_list_apps")
-    private val input = setOf("phone_tap", "phone_type", "phone_clear", "phone_scroll", "phone_swipe", "phone_back")
+    // MCP 上实际暴露的是 *_text 名字；旧名保留兼容，两个名字都必须落到同一组，
+    // 否则 groupOf 返回 null，授权直接被跳过（PhoneToolCatalogCoverageTest 钉住这一点）。
+    private val input = setOf(
+        "phone_tap", "phone_type", "phone_type_text", "phone_clear", "phone_clear_text",
+        "phone_scroll", "phone_swipe", "phone_back",
+    )
     private val launch = setOf("phone_launch_app")
     private val command = setOf("phone_system_command")
 

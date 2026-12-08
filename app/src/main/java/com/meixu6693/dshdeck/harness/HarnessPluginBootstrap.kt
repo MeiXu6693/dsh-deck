@@ -42,9 +42,7 @@ internal class HarnessPluginBootstrap(private val home: File) {
     suspend fun applyUpdate(runtime: File, downloaded: File, name: String, version: String) {
         require(name in names && versionOf(downloaded, name) == version && hasBundle(downloaded))
         val manifest = json.parseToJsonElement(File(downloaded, "package.json").readText()) as JsonObject
-        check(listOf("dependencies", "optionalDependencies", "peerDependencies").all { manifest.objectValue(it).isEmpty() }) {
-            "此插件版本增加了依赖，请使用 DSH 插件管理器更新"
-        }
+        // 依赖由 npm 解析（组合包内部组件正常声明），这里不再限制。
         lock.withLock {
             val seed = moveRuntimeSeed(runtime, name)
             val stagedSeed = Files.createTempDirectory(seed.parentFile!!.toPath(), ".deck-update-").toFile()

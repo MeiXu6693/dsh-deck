@@ -4,4 +4,8 @@
     <string name="webshell_service_running">服務運行中</string>
     <string name="webshell_service_starting">服務啟動中</string>
     <string name="webshell_service_running_detail">DSH 在本機運行，點開繼續。</string>
+    <string name="deck_update_channel_name">Deck 更新</string>
+    <string name="deck_update_channel_detail">DSH 執行環境、Deck 外掛與安裝包下載</string>
+    <string name="deck_update_running">正在更新 Deck</string>
+    <string name="deck_update_preparing">正在準備更新…</string>
 </resources>

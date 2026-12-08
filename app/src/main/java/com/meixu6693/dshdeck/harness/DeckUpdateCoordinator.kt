@@ -136,6 +136,8 @@ internal object DeckUpdateCoordinator {
         }
         if (key == "all" && rows.values.any { it.phase in setOf(Phase.Checking, Phase.CheckFailed, Phase.Idle) }) return false
         val available = requested.filter { row(it).phase in setOf(Phase.Available, Phase.Failed) }
+        // 后台更新靠前台服务保活，也让用户在通知栏看得到进度。
+        if (available.isNotEmpty()) DeckUpdateService.start(app)
         for (item in npmItems.filter { it in available }) {
             rows[item] = row(item).copy(phase = Phase.Queued, message = "")
             queue.addLast(item)
@@ -179,12 +181,24 @@ internal object DeckUpdateCoordinator {
             try {
                 val active = checkNotNull(runtime.active()) { "找不到当前 DSH 运行时" }
                 val progress: (HarnessNpmInstaller.Phase, NpmInstallProgress) -> Unit = { phase, counts ->
+                    // 有总包数就按已解包的个数走百分比；没有就退回计数文案（不确定态）。
+                    val sized = counts.expected > 0
                     val message = when (phase) {
-                        HarnessNpmInstaller.Phase.Preparing -> "准备下载"
-                        HarnessNpmInstaller.Phase.Installing -> "已下载 ${counts.archives} 个归档，已解包 ${counts.unpacked} 个包"
+                        HarnessNpmInstaller.Phase.Preparing -> "正在准备本地运行环境"
+                        HarnessNpmInstaller.Phase.Installing -> if (sized) {
+                            "已解包 ${counts.unpacked}/${counts.expected} 个包"
+                        } else {
+                            "已下载 ${counts.archives} 个归档，已解包 ${counts.unpacked} 个包"
+                        }
                         HarnessNpmInstaller.Phase.Done -> "正在应用"
                     }
-                    change(item, if (phase == HarnessNpmInstaller.Phase.Done) Phase.Applying else Phase.Downloading, message)
+                    change(
+                        item,
+                        if (phase == HarnessNpmInstaller.Phase.Done) Phase.Applying else Phase.Downloading,
+                        message,
+                        received = if (sized) counts.unpacked.toLong() else 0,
+                        total = if (sized) counts.expected.toLong() else 0,
+                    )
                 }
                 if (item == Item.Runtime) {
                     if (runtime.activeIdentity?.version == version) {
@@ -235,6 +249,37 @@ internal object DeckUpdateCoordinator {
             change(Item.Apk, Phase.Failed, errorText(failure))
         }
     }
+
+    /** 还有没有在跑的更新步骤；前台服务据此决定停不停。 */
+    @Synchronized
+    fun active(): Boolean = npmRunning || rows.values.any {
+        it.phase in setOf(Phase.Checking, Phase.Queued, Phase.Downloading, Phase.Applying)
+    }
+
+    /** 通知栏用的一句话；没在跑时返回 null。percent < 0 表示总数还未知。 */
+    @Synchronized
+    fun summary(): UpdateSummary? {
+        if (!active()) return null
+        val order = listOf(Item.Runtime, Item.Bridge, Item.Touch, Item.Apk)
+        val item = order.firstOrNull { row(it).phase in setOf(Phase.Downloading, Phase.Applying) }
+            ?: order.firstOrNull { row(it).phase == Phase.Queued }
+            ?: order.first()
+        val state = row(item)
+        val title = when (item) {
+            Item.Runtime -> "正在更新 DSH 运行时"
+            Item.Bridge, Item.Touch -> "正在更新 Deck 插件"
+            Item.Apk -> "正在下载 Deck 安装包"
+        }
+        val percent = if (state.total > 0) ((state.received * 100) / state.total).toInt().coerceIn(0, 100) else -1
+        val detail = buildList {
+            if (state.current.isNotEmpty() && state.version.isNotEmpty()) add("${state.current} → ${state.version}")
+            if (state.message.isNotEmpty()) add(state.message)
+            if (percent >= 0) add("$percent%")
+        }.joinToString(" · ").ifEmpty { "准备中" }
+        return UpdateSummary(title, detail, percent)
+    }
+
+    internal data class UpdateSummary(val title: String, val detail: String, val percent: Int)
 
     fun resume(context: WebShellActivity) {
         synchronized(this) { activity = WeakReference(context) }
@@ -311,8 +356,19 @@ internal object DeckUpdateCoordinator {
 
     @Synchronized private fun row(item: Item) = rows.getValue(item)
     @Synchronized private fun save(item: Item, row: Row) { rows[item] = row }
-    @Synchronized private fun change(item: Item, phase: Phase, message: String = "") {
-        rows[item] = row(item).copy(phase = phase, message = message)
+    @Synchronized private fun change(
+        item: Item,
+        phase: Phase,
+        message: String = "",
+        received: Long? = null,
+        total: Long? = null,
+    ) {
+        val next = row(item).copy(phase = phase, message = message)
+        rows[item] = if (received == null && total == null) {
+            next
+        } else {
+            next.copy(received = received ?: next.received, total = total ?: next.total)
+        }
     }
     @Synchronized private fun setRelease(release: ReleaseInfo?) { apkRelease = release }
     @Synchronized private fun getRelease() = apkRelease

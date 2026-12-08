@@ -78,6 +78,10 @@ object PermissionCommands {
         return "$pkg/${if (service.startsWith("$pkg.")) service.removePrefix(pkg) else service}"
     }
     fun grantWriteSecureSettings(pkg: String) = "pm grant $pkg $WRITE_SECURE_SETTINGS"
+
+    /** Shizuku 自己的运行时权限:由 shell 直接授予,之后 Deck 用 Shizuku 不再弹对话框。 */
+    const val SHIZUKU_API = "moe.shizuku.manager.permission.API_V23"
+    fun grantShizukuApi(pkg: String) = "pm grant $pkg $SHIZUKU_API"
     fun revokeWriteSecureSettings(pkg: String) = "pm revoke $pkg $WRITE_SECURE_SETTINGS"
     fun whitelistAdd(pkg: String) = "cmd deviceidle whitelist +$pkg"
     fun whitelistRemove(pkg: String) = "cmd deviceidle whitelist -$pkg"
@@ -175,6 +179,17 @@ class RecoveryPermissions(
             _autoFailed.update { if (r == PermissionResult.Done) it - c else it + c }
         }
         failure ?: PermissionResult.Done
+    }
+
+    /**
+     * 连接可用时补上 Shizuku 的运行时权限:一次授予长期有效,之后用 Shizuku 不再弹对话框。
+     * 没装 Shizuku 时 `pm grant` 会失败,按失败返回、由调用方决定要不要再试。
+     */
+    suspend fun grantShizuku(): PermissionResult = lock.withLock {
+        val shell = runner() ?: return@withLock PermissionResult.NoRunner
+        val out = shell.exec(PermissionCommands.checked(PermissionCommands.grantShizukuApi(packageName)))
+        if (PermissionCommands.exitCode(out) == 0) PermissionResult.Done
+        else PermissionResult.Failed(out.lineSequence().firstOrNull { it.isNotBlank() } ?: "pm grant failed")
     }
 
     /** 一直看着内置助手的状态:每次变成运行中(连接刚可用)就 [applyPending];明确退出期间不动系统设置。 */

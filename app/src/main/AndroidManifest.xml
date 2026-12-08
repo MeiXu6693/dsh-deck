@@ -241,6 +241,12 @@
                 android:value="Keeps the local DSH Web host alive while the user opens system settings or a file picker" />
         </service>
 
+        <!-- 更新期间的前台服务：关掉更新弹窗或切到后台时，DSH 运行时/插件的下载解包不被系统回收 -->
+        <service
+            android:name=".harness.DeckUpdateService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
 
         <activity
             android:name=".self.SelfNotificationActivity"

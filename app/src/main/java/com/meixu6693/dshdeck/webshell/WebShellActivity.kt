@@ -768,21 +768,6 @@ class WebShellActivity : ComponentActivity() {
                     PreviewVoice.reply(this, message.data.orEmpty())
                 }
             }
-            WebViewCompat.addWebMessageListener(webView, "DeckPhoneHandoffBridge", setOf(ep.origin)) {
-                _, message, sourceOrigin, isMainFrame, _ ->
-                if (!isMainFrame || !onLoopbackPage || !ep.matches(sourceOrigin)) return@addWebMessageListener
-                val raw = message.data?.takeIf { it.length <= 512 } ?: return@addWebMessageListener
-                val request = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
-                val hostId = WebShellHostKeeper.current()?.webPhoneHostId ?: return@addWebMessageListener
-                val sessionId = request.optString("sessionId")
-                val callId = request.optString("callId")
-                val handoff = com.meixu6693.dshdeck.task.WebPhoneTurns.handoff(hostId, sessionId, callId)
-                lifecycleScope.launch {
-                    if (handoff == null || !PhonePreviewPopup.openHandoff(this@WebShellActivity, handoff.run, handoff.waitKey)) {
-                        android.widget.Toast.makeText(this@WebShellActivity, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
             WebViewCompat.addWebMessageListener(webView, "DeckSettingsDocumentBridge", setOf(ep.origin)) {
                 _, message, sourceOrigin, isMainFrame, reply ->
                 if (!isMainFrame || !onLoopbackPage || !ep.matches(sourceOrigin)) return@addWebMessageListener

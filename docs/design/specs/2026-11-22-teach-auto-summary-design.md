@@ -36,7 +36,7 @@
 
 - Android 通用:桌面包用 `ACTION_MAIN + CATEGORY_HOME` 查;浏览器用 `ACTION_VIEW` 的默认处理者做提示;识别失败 fail-open(不折叠、不误删)。
 - 现有隐私口径不变:密码字段不记,敏感内容不落盘,输入原文不保存。
-- 12 个语言文件同步新增/删除;`StringResourcesTest` 必须绿。
+- 12 个语言文件同步新增/删除;各语言的条目必须一一对应。
 - 在 worktree 分支开发,不碰 main;非发版不改版本号。
 
 ## 方案

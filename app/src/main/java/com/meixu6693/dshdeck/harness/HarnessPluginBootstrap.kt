@@ -77,10 +77,19 @@ internal class HarnessPluginBootstrap(private val home: File) {
         val recoveredPrevious = !target.exists() && backup.exists()
         if (recoveredPrevious) move(backup, target)
         val manifestFile = File(profile, "package.json")
-        val manifest = if (manifestFile.isFile) {
+        var manifest = if (manifestFile.isFile) {
             json.parseToJsonElement(manifestFile.readText()) as? JsonObject
                 ?: throw IOException("The DSH profile manifest is not a JSON object")
         } else templateManifest()
+        // 随包插件的依赖必须写成 file: 形式。写裸版本号时，本地版本一旦领先于已发布版本，
+        // pnpm 解析整个 importer 就会失败，表现为「任何插件都装不上」（ERR_PNPM_NO_MATCHING_VERSION）。
+        val spec = "file:node_modules/$name"
+        val deps0 = manifest.objectValue("dependencies")
+        val existing = (deps0[name] as? JsonPrimitive)?.content
+        if (existing != null && existing != spec) {
+            manifest = JsonObject(manifest + ("dependencies" to JsonObject(deps0 + (name to JsonPrimitive(spec)))))
+            writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), manifest) + "\n")
+        }
         val dependencies = manifest.objectValue("dependencies")
         val current = versionOf(target, name)
         val marker = File(profile, ".deck-default-plugins/$name")
@@ -146,7 +155,9 @@ internal class HarnessPluginBootstrap(private val home: File) {
 
     private fun withDependency(manifest: JsonObject, name: String, version: String, enableBundle: Boolean): JsonObject {
         val dependencies = manifest.objectValue("dependencies")
-        val next = manifest + ("dependencies" to JsonObject(dependencies + (name to JsonPrimitive(version))))
+        // 永远指向 profile 里那份包，避免写出 registry 上不存在的版本号。
+        val spec = "file:node_modules/$name"
+        val next = manifest + ("dependencies" to JsonObject(dependencies + (name to JsonPrimitive(spec))))
         if (!enableBundle) return JsonObject(next)
 
         val dsh = manifest.objectValue("dsh")

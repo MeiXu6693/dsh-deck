@@ -19,6 +19,13 @@ const get = (p) => new Promise((res, rej) => http.get({ host: '127.0.0.1', port:
     await wait(400);
     const r = await call('Runtime.evaluate', { expression: "(()=>{const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'').includes('发送'));if(b){b.click();return 'sent'}return 'no-send-button'})()", returnByValue: true });
     console.log(r.result.result.value);
+  } else if (cmd === 'eval') {
+    const r = await call('Runtime.evaluate', { expression: arg || '1', returnByValue: true, awaitPromise: true });
+    console.log(JSON.stringify(r.result.result.value ?? r.result.result.description ?? null));
+  } else if (cmd === 'click') {
+    const expr = "(()=>{const t=" + JSON.stringify(arg || '') + ";const els=[...document.querySelectorAll('button,[role=button],a,div')];const el=els.find(e=>(e.textContent||'').trim()===t)||els.find(e=>(e.textContent||'').includes(t));if(!el)return 'not-found';el.click();return 'clicked:'+t;})()";
+    const r = await call('Runtime.evaluate', { expression: expr, returnByValue: true });
+    console.log(r.result.result.value);
   } else {
     const r = await call('Runtime.evaluate', { expression: 'document.body.innerText.slice(-2500)', returnByValue: true });
     console.log(r.result.result.value);

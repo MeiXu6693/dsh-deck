@@ -54,6 +54,8 @@ class HarnessPluginBootstrapTest {
         assertTrue(bootstrap.installDefaults(runtime).isEmpty())
         val migrated = manifest.readText()
         assertTrue(migrated.containsRegexForBundles("another", bridge, touch))
+        // 旧写法（裸版本号）必须迁移成 file:，否则 pnpm 会因未发布版本解析失败。
+        assertTrue(migrated, Regex("\"$bridge\"\\s*:\\s*\"file:node_modules/$bridge\"").containsMatchIn(migrated))
         assertTrue(File(profile, "node_modules/$bridge/cordis.patch.yml").isFile)
 
         manifest.writeText(migrated.replace(Regex(""",\s*"$touch"(?=\s*])"""), ""))
@@ -63,7 +65,8 @@ class HarnessPluginBootstrapTest {
         assertEquals(disabled, manifest.readText())
 
         File(profile, "node_modules/$touch").deleteRecursively()
-        manifest.writeText(disabled.replace(Regex(""",\s*"$touch"\s*:\s*"0\.1\.4""""), ""))
+        // 依赖现在写成 file: 形式，测试按新契约删掉这条依赖。
+        manifest.writeText(disabled.replace(Regex(""",\s*"$touch"\s*:\s*"file:node_modules/[^"]*""""), ""))
         assertTrue(bootstrap.installDefaults(runtime).isEmpty())
         assertFalse(File(profile, "node_modules/$touch").exists())
     }

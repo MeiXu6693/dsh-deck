@@ -121,6 +121,7 @@ object RecoveryCopy {
         RestoreOutcome.PermissionMissing -> tr(R.string.rec_permission_missing)
         RestoreOutcome.SettingUnavailable -> tr(R.string.rec_setting_unavailable)
         RestoreOutcome.NotRecovered -> tr(R.string.rec_not_recovered)
+        RestoreOutcome.PairingRequired -> tr(R.string.rec_pairing_required)
     }
 }
 

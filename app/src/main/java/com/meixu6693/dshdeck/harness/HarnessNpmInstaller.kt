@@ -149,6 +149,8 @@ internal class HarnessNpmInstaller(private val context: Context) {
             }
             deckInstallLog(context, "npm install registry=$registry")
             android.util.Log.i(TAG, "npm install registry=$registry")
+            // 先只解析依赖树拿总包数；失败就当未知，不影响后面的安装。
+            val expected = expectedPackages(sandbox, staging, config, npmCli, registry, packages, bionic)
             val argv = buildList {
                 addAll(listOf("/usr/bin/node", npmCli, "install", "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund"))
                 addAll(listOf("--loglevel=http", "--color=false", "--progress=false"))
@@ -167,7 +169,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
             val fetchLog = NpmFetchLog(registry.substringAfter("://"))
             val monitor = launch {
                 while (isActive) {
-                    onPhase(Phase.Installing, fetchLog.snapshot(countPackages(staging)))
+                    onPhase(Phase.Installing, fetchLog.snapshot(countPackages(staging), expected))
                     delay(1_000)
                 }
             }
@@ -218,6 +220,60 @@ internal class HarnessNpmInstaller(private val context: Context) {
         } finally {
             process.close()
         }
+    }
+
+    /**
+     * 先只解析依赖树（--package-lock-only），拿到这一轮要装多少个包，给进度条当分母。
+     * 失败、超时都返回 0：界面退回不确定态，绝不能因为算不出总数挡住真正的安装。
+     */
+    private suspend fun expectedPackages(
+        sandbox: AndroidSandbox,
+        staging: File,
+        config: File,
+        npmCli: String,
+        registry: String,
+        packages: List<String>,
+        bionic: Boolean,
+    ): Int {
+        return try {
+            val argv = buildList {
+                addAll(listOf("/usr/bin/node", npmCli, "install", "--package-lock-only", "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund"))
+                addAll(listOf("--loglevel=warn", "--color=false", "--progress=false"))
+                addAll(listOf("--prefix=/opt/deck-harness", "--cache=/opt/deck-config/npm-cache", "--registry=$registry"))
+                if (bionic) addAll(listOf("--os=linux", "--cpu=arm64", "--libc=musl"))
+                addAll(packages)
+            }
+            val process = sandbox.openProcess(
+                workspace = WORKSPACE, argv = argv, cwd = CWD,
+                environment = mapOf(
+                    "NODE_EXTRA_CA_CERTS" to "/opt/deck-config/ca-certificates.pem",
+                    "npm_config_update_notifier" to "false",
+                ),
+                harnessRuntime = staging, harnessConfig = config,
+            )
+            val code = try {
+                Thread { runCatching { process.stdout.bufferedReader().forEachLine { } } }.apply { isDaemon = true; start() }
+                Thread { runCatching { process.stderr.bufferedReader().forEachLine { } } }.apply { isDaemon = true; start() }
+                withTimeoutOrNull(RESOLVE_TIMEOUT_MS) { process.awaitExit() }
+            } finally {
+                process.close()
+            }
+            if (code == 0) countLockedPackages(File(staging, "package-lock.json")) else 0
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            deckInstallLog(context, "package-lock-only failed: " + failure.message)
+            0
+        }
+    }
+
+    /** package-lock 里登记了多少个包（扣掉根项目本身）。 */
+    private fun countLockedPackages(lock: File): Int {
+        if (!lock.isFile) return 0
+        return runCatching {
+            val packages = JSONObject(lock.readText()).optJSONObject("packages") ?: return@runCatching 0
+            (packages.length() - 1).coerceAtLeast(0)
+        }.getOrDefault(0)
     }
 
     private fun countPackages(staging: File): Int {
@@ -272,6 +328,8 @@ internal class HarnessNpmInstaller(private val context: Context) {
         const val WORKSPACE = "c:harness-host"
         const val CWD = "/workspace"
         const val INSTALL_TIMEOUT_MS = 20L * 60 * 1000
+        /** 只解析依赖树的超时：解析不出来就退回不确定态，不能拖住安装。 */
+        const val RESOLVE_TIMEOUT_MS = 90L * 1000
         val http by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(20, TimeUnit.SECONDS)

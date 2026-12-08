@@ -14,7 +14,7 @@
 
 - Android 通用:只看系统意图与包名,禁止写死任何启动器/浏览器/App 包名。
 - 不保存示范输入原文;密码字段与敏感命中沿用 `TeachTrace` 现有脱敏,不放开。
-- 所有新增/改动的字符串同步 12 个语言文件(base en、zh、b+zh+Hant、ja、ko、ar、fa、es、pt、ru、in、tr);`StringResourcesTest` 必须绿。
+- 所有新增/改动的字符串同步 12 个语言文件(base en、zh、b+zh+Hant、ja、ko、ar、fa、es、pt、ru、in、tr);各语言的条目必须一一对应。
 - 在 worktree 分支开发,不碰 main;非发版不改版本号。
 - 单测用 `./gradlew :app:testDebugUnitTest`(不要裸 `:app:test`,会 OOM);core 用 `./gradlew :core:test`。
 - 不新增截图/录屏;不动机器人执行与「任务后自学」管线。

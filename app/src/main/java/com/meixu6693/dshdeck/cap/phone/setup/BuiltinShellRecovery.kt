@@ -82,6 +82,18 @@ class BuiltinShellRecovery(
     private fun canWriteSecure() =
         app.checkSelfPermission(PermissionCommands.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
+    /** 这一进程里已经补过 Shizuku 授权就不再重复跑命令;已被系统记为授予时直接认定完成。 */
+    private var shizukuGranted = false
+
+    private suspend fun grantShizukuOnce() {
+        if (shizukuGranted) return
+        if (app.checkSelfPermission(PermissionCommands.SHIZUKU_API) == PackageManager.PERMISSION_GRANTED) {
+            shizukuGranted = true
+            return
+        }
+        if (permissions.grantShizuku() == PermissionResult.Done) shizukuGranted = true
+    }
+
     /** 和 [RecoveryPermissions.restartAccessibility] 同样的步骤,只是由 App 自己写系统设置:没有就加上,有却没绑定就去掉再加回。 */
     private suspend fun restartDirectly(gapMs: Long): PermissionResult = withContext(Dispatchers.IO) {
         val cr = app.contentResolver
@@ -127,6 +139,10 @@ class BuiltinShellRecovery(
         started = true
         val active = FeatureFlags.get(app).quitChanges().map { !it }
         scope.launch { permissions.applyWhenRunning(control.status, active) }
+        // Shizuku 的运行时权限由 shell 一次授予:之后用 Shizuku 不再弹对话框;已授予时什么都不做
+        scope.launch {
+            control.status.collect { if (it == BuiltinShellStatus.Running) grantShizukuOnce() }
+        }
         val service = accessibility
         // 启动时看一眼:被强行停止后系统会把服务从列表里拿掉,或者在列表里却迟迟不绑定;记下来给诊断信息
         val initial = service.value
@@ -191,18 +207,23 @@ class BuiltinShellRecovery(
 
     /** 开机后按已生效的「重启后自动恢复」重新打开无线调试并重起助手;不需要动手时返回 null。 */
     suspend fun restoreAfterBoot(): RestoreOutcome? {
-        // 没配对过(助手是电脑经 USB 起的):Deck 自己起不来助手,不去动无线调试;
-        // 用 root 启动、Shizuku 模式或 Shizuku 已就绪时,也不去动无线调试
-        if (!control.paired || control.rootStart || control.shizukuStart || control.transport == ShellTransport.Shizuku) return null
+        // 用 root 启动、Shizuku 模式或 Shizuku 已就绪时,不去动无线调试
+        if (control.rootStart || control.shizukuStart || control.transport == ShellTransport.Shizuku) return null
         val holds = app.checkSelfPermission(PermissionCommands.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
-        when (BootRestore.gate(Build.VERSION.SDK_INT, settings.consent.value, holds)) {
+        when (BootRestore.gate(Build.VERSION.SDK_INT, settings.consent.value, holds, control.paired)) {
             BootRestore.Gate.Skip -> return null
             BootRestore.Gate.PermissionMissing -> return RestoreOutcome.PermissionMissing.also(settings::recordRestore)
+            // 还没配对过:这一轮只把无线调试打开,配对留给引导页(配对码由无障碍读,不用手输)
+            BootRestore.Gate.NeedsPairing -> {
+                val opened = wirelessTurnedOn()
+                return (if (opened) RestoreOutcome.PairingRequired else RestoreOutcome.SettingUnavailable)
+                    .also(settings::recordRestore)
+            }
             BootRestore.Gate.Act -> Unit
         }
         val cr = app.contentResolver
         // 能力检测:写入被拒(抛异常/返回 false)或写了读回来不是 1,都当这台手机不支持
-        val written = DeveloperSettings.turnOnWirelessDebugging(cr) && DeveloperSettings.wirelessDebugging(cr)
+        val written = wirelessTurnedOn()
         if (!written) return RestoreOutcome.SettingUnavailable.also(settings::recordRestore)
 
         val outcome = withTimeoutOrNull(BOOT_BUDGET_MS) {
@@ -220,6 +241,12 @@ class BuiltinShellRecovery(
         }
         val result = if (outcome?.recovered == true) RestoreOutcome.Restored else RestoreOutcome.NotRecovered
         return result.also(settings::recordRestore)
+    }
+
+    /** 写系统设置把无线调试打开;被拒或写了不生效都算没做到。 */
+    private fun wirelessTurnedOn(): Boolean {
+        val cr = app.contentResolver
+        return DeveloperSettings.turnOnWirelessDebugging(cr) && DeveloperSettings.wirelessDebugging(cr)
     }
 
     private companion object {

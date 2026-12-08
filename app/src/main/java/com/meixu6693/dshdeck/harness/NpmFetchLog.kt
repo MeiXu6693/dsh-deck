@@ -5,6 +5,8 @@ internal data class NpmInstallProgress(
     val metadata: Int = 0,
     val archives: Int = 0,
     val unpacked: Int = 0,
+    /** 这一轮预计要解包多少个包；0 表示还说不准，界面用不确定态。 */
+    val expected: Int = 0,
 ) {
     val hasActivity: Boolean get() = metadata > 0 || archives > 0 || unpacked > 0
 }
@@ -23,7 +25,8 @@ internal class NpmFetchLog(private val registry: String) {
     }
 
     @Synchronized
-    fun snapshot(unpacked: Int) = NpmInstallProgress(registry, metadata.size, archives.size, unpacked)
+    fun snapshot(unpacked: Int, expected: Int = 0) =
+        NpmInstallProgress(registry, metadata.size, archives.size, unpacked, expected)
 
     private companion object {
         val SUCCESS = Regex("""^npm http (?:fetch GET (?:2\d\d|304) |cache )(https?://\S+)""")

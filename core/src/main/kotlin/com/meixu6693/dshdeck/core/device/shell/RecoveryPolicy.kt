@@ -85,11 +85,14 @@ object RecoveryPolicy {
 object BootRestore {
     const val MIN_SDK = 31
 
-    enum class Gate { Act, Skip, PermissionMissing }
+    /** [NeedsPairing]:该动手,但 Deck 还没和这台手机配对过:先把无线调试打开,再走一次配对。 */
+    enum class Gate { Act, Skip, PermissionMissing, NeedsPairing }
 
-    fun gate(sdkInt: Int, consent: RecoveryConsent, holdsPermission: Boolean): Gate = when {
+    /** [paired] 为 false 时连接用不上:这一轮只把无线调试打开,配对留给引导页(配对码由无障碍读)。 */
+    fun gate(sdkInt: Int, consent: RecoveryConsent, holdsPermission: Boolean, paired: Boolean = true): Gate = when {
         sdkInt < MIN_SDK || !consent.isApplied(RecoveryCapability.RestoreAfterReboot) -> Gate.Skip
         !holdsPermission -> Gate.PermissionMissing
+        !paired -> Gate.NeedsPairing
         else -> Gate.Act
     }
 }
@@ -103,4 +106,6 @@ enum class RestoreOutcome {
     SettingUnavailable,
     /** 开关打开了,但没能连上(比如不在信任的 Wi-Fi 上)。 */
     NotRecovered,
+    /** 无线调试已经打开,但 Deck 还没配对过:打开一次设置页的配对步骤就会自动配上。 */
+    PairingRequired,
 }

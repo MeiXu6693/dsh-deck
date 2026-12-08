@@ -570,7 +570,6 @@ class AndroidSandbox internal constructor(
 
     private fun standIns(): List<String> = dirs.procStandIns.list()?.sorted().orEmpty()
 
-    /** 联网时把当前网络的 DNS 写进根文件系统:经关口整份换上(根文件系统里的东西命令改得了,原来是链接也只是被换掉)。 */
     /**
      * 联网开关关掉时不能只跳过写入：上一次联网留下的 resolv.conf 还在根文件系统里，
      * apk/npm 仍然能解析域名。关掉时把内容清空，DNS 解析立刻失效。
@@ -579,6 +578,7 @@ class AndroidSandbox internal constructor(
         if (network) writeResolvConf() else files.replace(dirs.rootfs, "etc/resolv.conf", ByteArray(0))
     }
 
+    /** 联网时把当前网络的 DNS 写进根文件系统:经关口整份换上(根文件系统里的东西命令改得了,原来是链接也只是被换掉)。 */
     private fun writeResolvConf() {
         val servers = runCatching(dnsServers).getOrNull().orEmpty().ifEmpty { FALLBACK_DNS }
         files.replace(dirs.rootfs, "etc/resolv.conf", servers.joinToString("") { "nameserver $it\n" }.toByteArray())

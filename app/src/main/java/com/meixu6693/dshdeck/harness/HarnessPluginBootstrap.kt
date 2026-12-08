@@ -135,7 +135,7 @@ internal class HarnessPluginBootstrap(private val home: File) {
 
         val bundle = hasBundle(target)
         val enableBundle = bundle && (!bundleWasRegistered || (explicitSource != null && name !in dependencies))
-        val next = withDependency(manifest, name, version, enableBundle = enableBundle)
+        val next = withDependency(manifest, name, enableBundle = enableBundle)
         if (next != manifest) writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), next) + "\n")
         if (bundle && (!bundleWasRegistered || explicitSource != null)) {
             marker.parentFile?.mkdirs()
@@ -157,7 +157,7 @@ internal class HarnessPluginBootstrap(private val home: File) {
         return seed
     }
 
-    private fun withDependency(manifest: JsonObject, name: String, version: String, enableBundle: Boolean): JsonObject {
+    private fun withDependency(manifest: JsonObject, name: String, enableBundle: Boolean): JsonObject {
         val dependencies = manifest.objectValue("dependencies")
         // 永远指向 profile 里那份包，避免写出 registry 上不存在的版本号。
         val spec = "file:node_modules/$name"

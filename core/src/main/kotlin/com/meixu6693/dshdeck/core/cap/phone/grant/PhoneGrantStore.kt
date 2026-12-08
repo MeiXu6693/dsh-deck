@@ -41,6 +41,8 @@ class PhoneGrantStore {
     private val globalDenied = HashSet<Pair<PhoneCapabilityGroup, PhoneTarget>>()
     private val onceBySession = HashMap<String, MutableSet<Pair<PhoneCapabilityGroup, PhoneTarget>>>()
     private val rememberedTasks = HashSet<RememberedTask>()
+    /** 设置页上的四个总开关；关掉后该能力组一律拒绝。 */
+    private val disabledGroups = HashSet<PhoneCapabilityGroup>()
 
     @Synchronized
     fun decide(
@@ -50,6 +52,7 @@ class PhoneGrantStore {
         source: PhoneSource,
         taskId: String? = null,
     ): GrantDecision {
+        if (group in disabledGroups) return GrantDecision.Deny
         val key = group to target
         if (group == PhoneCapabilityGroup.SYSTEM_COMMAND) return GrantDecision.Ask
         if (key in globalDenied) return GrantDecision.Deny
@@ -62,6 +65,15 @@ class PhoneGrantStore {
         if (key in onceBySession[sessionId].orEmpty()) return GrantDecision.AllowOnce
         return GrantDecision.Ask
     }
+
+    /** 设置页总开关。 */
+    @Synchronized
+    fun setGroupEnabled(group: PhoneCapabilityGroup, enabled: Boolean) {
+        if (enabled) disabledGroups.remove(group) else disabledGroups.add(group)
+    }
+
+    @Synchronized
+    fun isGroupEnabled(group: PhoneCapabilityGroup): Boolean = group !in disabledGroups
 
     /** 用户点了「这个应用以后都允许」。 */
     @Synchronized
@@ -130,6 +142,9 @@ class PhoneGrantStore {
         putJsonArray("denied") {
             globalDenied.forEach { (group, target) -> add(entry(group, target)) }
         }
+        putJsonArray("disabledGroups") {
+            disabledGroups.forEach { add(JsonPrimitive(it.name)) }
+        }
         putJsonArray("tasks") {
             rememberedTasks.forEach { task ->
                 add(entry(task.group, task.target).let { taskEntry(it, task.taskId) })
@@ -154,6 +169,10 @@ class PhoneGrantStore {
                 val parsed = parseEntry(obj)
                 if (parsed != null) globalDenied.add(parsed)
             }
+        }
+        (root["disabledGroups"] as? JsonArray)?.forEach { element ->
+            val name = (element as? JsonPrimitive)?.contentOrNull ?: return@forEach
+            PhoneCapabilityGroup.entries.firstOrNull { it.name == name }?.let { disabledGroups.add(it) }
         }
         (root["tasks"] as? JsonArray)?.forEach { element ->
             val obj = element as? JsonObject ?: return@forEach

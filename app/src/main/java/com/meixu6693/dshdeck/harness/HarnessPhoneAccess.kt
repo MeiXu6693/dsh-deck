@@ -3,6 +3,11 @@ package com.meixu6693.dshdeck.harness
 import android.content.Context
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
+import com.meixu6693.dshdeck.core.cap.phone.grant.GrantDecision
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneGrantStore
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneSource
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneTarget
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneToolCatalog
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.harness.UserTakeover
@@ -118,7 +123,7 @@ internal class HarnessPhoneAccess(
             }
         } else {
             checkNotNull(app)
-            if (!authorizeApp(app, task, epoch, grants, sessionApproval, valid)) {
+            if (!authorizeApp(app, name, task, epoch, grants, sessionApproval, valid)) {
                 return failure(if (valid()) "phone_permission_denied" else "phone_permission_changed")
             }
         }
@@ -208,8 +213,20 @@ internal class HarnessPhoneAccess(
     private fun setupRequired() = failure("phone_setup_required", context.getString(R.string.phone_control_setup_required))
 
     private suspend fun authorizeApp(
-        app: PhoneApp, task: String?, epoch: Long, grants: PhoneControlSettings.Session, sessionApproval: Boolean, valid: () -> Boolean,
+        app: PhoneApp, toolName: String?, task: String?, epoch: Long,
+        grants: PhoneControlSettings.Session, sessionApproval: Boolean, valid: () -> Boolean,
     ): Boolean {
+        val group = toolName?.let { PhoneToolCatalog.groupOf(it) }
+        val grantTarget = PhoneTarget(app.packageName, app.user)
+        val grantSource = if (schedule != null) PhoneSource.Schedule else if (web) PhoneSource.Web else PhoneSource.Sdk
+        if (group != null) {
+            val decision = settings.grants.decide(group, grantTarget, session, grantSource, schedule?.permissionIdentity)
+            when (decision) {
+                GrantDecision.AllowAlways, GrantDecision.AllowOnce -> return valid()
+                GrantDecision.Deny -> { denied = true; return false }
+                GrantDecision.Ask -> Unit
+            }
+        }
         val taskScope = if (web) task else session
         val scheduleKey = schedule?.permissionIdentity?.takeIf { android }?.let { "$it/${app.key}/secondary" }
         if (scheduleKey != null && settings.remembered(scheduleKey, epoch)) return true
@@ -236,7 +253,13 @@ internal class HarnessPhoneAccess(
                     if (!settings.remember(scheduleKey, epoch)) return false
                     if (taskScope != null) once = taskScope to app
                 }
-                sessionApproval -> synchronized(grants) { grants.targets.add(app.key) }
+                sessionApproval -> {
+                    synchronized(grants) { grants.targets.add(app.key) }
+                    if (group != null) {
+                        settings.grants.allowAlways(group, grantTarget)
+                        settings.saveGrants()
+                    }
+                }
                 else -> return false
             }
         }

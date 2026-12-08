@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneGrantStore
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -8,6 +9,14 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Native permission state shared by the Bridge and all Android phone turns. */
 internal class PhoneControlSettings private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("deck-phone-control", Context.MODE_PRIVATE)
+
+    /** 按「能力组 × 应用 × Android 用户」的全局授权，见设计 §4。 */
+    val grants = PhoneGrantStore().also { it.restore(prefs.getString("grants", null)) }
+
+    @Synchronized fun saveGrants() {
+        prefs.edit().putString("grants", grants.snapshot()).commit()
+    }
+
     private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled = _enabled.asStateFlow()
     @Volatile private var version = 0L
@@ -34,6 +43,8 @@ internal class PhoneControlSettings private constructor(context: Context) {
     @Synchronized fun revoke() {
         version++
         sessions.clear()
+        grants.revokeAll()
+        saveGrants()
         prefs.edit().apply {
             prefs.all.keys.filter { it.startsWith("schedule:") }.forEach(::remove)
         }.commit()

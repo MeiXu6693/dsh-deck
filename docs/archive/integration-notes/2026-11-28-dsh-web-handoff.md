@@ -32,7 +32,7 @@
    - 默认模型、默认权限、工作步骤展示三项在首页直接可改；其余普通设置从聊天“设置”再点入即见；点行直接操作/进编辑器；一个设置只有一个编辑位置；手机控制与偏好共用同一个通知编辑页。
    - 低频显示细项放“更多显示选项”；手动导入/回滚只进“运行时维护”；首页和二级页不得隐藏普通设置。
    - 搜索覆盖名称/别名/分组，结果标分类，点选直达编辑器或定位行；搜索不触发执行；系统返回/顶栏返回逐级恢复页面、搜索词、滚动与展开状态。
-   - 设置行、搜索、`deck_settings` MCP 同源（稳定 ID），凭据/私有连接信息只显示状态；每次写入在发起会话确认，拒绝/取消/超时/并发冲突均不写或重新确认。
+   - 设置行、搜索、`settings_list`/`settings_set` MCP 同源（稳定 ID），凭据/私有连接信息只显示状态；每次写入在发起会话确认，拒绝/取消/超时/并发冲突均不写或重新确认。
 2. **逐项验收台账**：每个可见设置单独一行记录：ID、用户路径、可用前提、操作前状态、操作后实际状态、重开后结果、搜索与返回结果、MCP 结果、证据、结论；不得按页合并或声称未实测通过。范围含模型与账号、显示、权限、插件与索引、MCP、Skills、定时任务、网页搜索、终端、Agent 循环、子智能体、会话日志。
 3. **模型**：默认模型编辑器内选模型+推理强度（只显示当前模型实际声明的档位）；服务商目录完全来自手机实际 DSH 可配置目录与已注册路由，按 route ID 去重，只展示 Android 能认证/调用的；添加、编辑、测试成功/失败、无账号首次配置、升级后路由暂不可用；原版 DSH Deck 保持原生预设。
 4. **手机控制**：无障碍、手机助手连接、Shizuku/无线调试、通知与提醒、HyperOS“弹出窗口”与“后台弹出界面”分列、应用授权、常亮、静音；状态区分已授权/未授权/需去系统检查；返回主动刷新；无法可靠读取不猜。接管只从悬浮窗进；设置/搜索/MCP 移除重复接管入口与重复审批入口。
@@ -54,7 +54,7 @@
   - `home` 五组顺序：`[model.current, model.accounts] / [Phone] / [workspace.files, Workspace, Tools] / [preferences.steps, Preferences] / [Updates]`。
 - `app/src/main/java/com/meixu6693/dshdeck/harness/HarnessProductSettings.kt`（重写）
   - 首页五组、无组标题；二级页按 `section` 分卡；高级只用一个“更多显示选项”行展开；搜索直达编辑器/定位；`BackHandler` + 返回优先 choice→editor→destination→group→query；`scrolls` 按页保存滚动；
-  - 编辑器/动作/原生页分发；`BashDetailPage` 显示 60 s 超时、64 KB/流保留、abwrap+libdeckrun/断网/清凭据；`DiagnosticsPage`；`PluginsPage` 在无 registry 时显示只读状态。
+  - 编辑器/动作/原生页分发；`TerminalActivity` 显示 60 s 超时、64 KB/流保留、abwrap+libdeckrun/断网/清凭据；`DiagnosticsPage`；`PluginsPage` 在无 registry 时显示只读状态。
   - 新增参数 `usage: UsageLedger?`、`mcpStore: McpServerStore?`（MainActivity 已传 `app.usage`、`app.mcpServers`）。
 - `app/src/main/java/com/meixu6693/dshdeck/harness/HarnessSettingsEditors.kt`（新增）：默认模型编辑器（配置单选 + 推理强度档位 + 默认项）、默认权限编辑器（两可用+两不可用原因）、工作步骤四档、通用选择页。
 - `app/src/main/java/com/meixu6693/dshdeck/settings/ReasoningLevels.kt`（新增）：`ProviderStore.mainReasoningLevels()/mainReasoningEffort()`。

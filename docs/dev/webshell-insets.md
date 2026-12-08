@@ -21,7 +21,7 @@ DSH 页面顶部那条 40 CSS px 的页头压在透明的系统状态栏后面�
 | `targetSdk` | 35（Android 15+ 强制 edge-to-edge，opt-out 已不可用） |
 
 `WebShellActivity.observeInsets()` 原先把 insets 写成 `webView.setPadding(...)`。
-但 Chromium 的 `AwLayoutSizer` 直接按 MeasureSpec 尺寸排网页，不减 View padding，
+但 Chromium 的 AwLayoutSizer 直接按 MeasureSpec 尺寸排网页，不减 View padding，
 所以网页视口一直是整屏；DSH 页头因此落在 0–43 px 的状态栏条里，而状态栏窗口优先接收触摸。
 
 复现量法：`adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`，

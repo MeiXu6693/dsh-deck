@@ -44,7 +44,7 @@ class McpRpcTest {
         assertEquals(200, r.status)
         val result = r.json()["result"]!!.jsonObject
         assertEquals("2025-06-18", result["protocolVersion"]!!.jsonPrimitive.content)
-        assertEquals("deck", result["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("dsh-deck-mcp", result["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         assertTrue(result["capabilities"]!!.jsonObject.containsKey("tools"))
         assertNull("no sessions", r.headers["Mcp-Session-Id"])
         assertEquals(listOf<String?>("desk"), seen)
@@ -117,7 +117,7 @@ class McpRpcTest {
         val result = d.json()["result"]!!.jsonObject
         assertEquals("complete", result["resultType"]!!.jsonPrimitive.content)
         assertTrue(result["supportedVersions"]!!.jsonArray.map { it.jsonPrimitive.content }.contains(McpRpc.MODERN))
-        assertEquals("deck", result["_meta"]!!.jsonObject[McpRpc.META_SERVER]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("dsh-deck-mcp", result["_meta"]!!.jsonObject[McpRpc.META_SERVER]!!.jsonObject["name"]!!.jsonPrimitive.content)
 
         val l = post("""{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{${modernMeta()}}}""", modernHeaders("tools/list"))
         assertEquals(7, l.json()["result"]!!.jsonObject["tools"]!!.jsonArray.size)

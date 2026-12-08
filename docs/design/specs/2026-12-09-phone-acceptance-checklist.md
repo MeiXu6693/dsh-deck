@@ -52,7 +52,7 @@ phone takeover granted to <wire> (owner was <wire>)
 ## 6. 零重复提交
 
 `phone_tap` 执行中途断网（关掉 agent 侧连接）后重试同一 callId：应在幂等表里回放结果，屏幕上只发生一次点击。
-日志：无重复 `DeckPhone` 执行记录。
+日志：无重复 DeckPhone 执行记录。
 
 ## 一次抓全量日志
 

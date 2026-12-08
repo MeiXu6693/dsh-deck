@@ -27,7 +27,7 @@ Ready --stop(Quit/Retry)--> Stopped（静默，无提示）
 - 401/403/5xx 都算“监听还在”，只有连接异常/超时才计失败。
 
 ## 通知
-- 频道 `deck_webshell_host`，IMPORTANCE_LOW，无声、无角标；`setOngoing(true)`、`setShowWhen(false)`、`CATEGORY_SERVICE`。
+- 频道 deck_webshell_host，IMPORTANCE_LOW，无声、无角标；`setOngoing(true)`、`setShowWhen(false)`、`CATEGORY_SERVICE`。
 - 标题：「服务运行中」/「服务启动中」；正文：`webshell_service_running_detail`。文案在 `app/src/main/res/values*/strings_webshell.xml`。
 - 生命周期跟宿主，不跟页面：关掉 WebShell 页面而宿主仍在跑时通知保留；`DeckQuit` 会 `Keeper.stop(Quit)` 并停服务。
 - 通知权限被拒时照常 `startForeground`（系统隐藏），只记日志。
@@ -36,7 +36,7 @@ Ready --stop(Quit/Retry)--> Stopped（静默，无提示）
 | 情形 | 处置 |
 |---|---|
 | 我们自己 `close(reason)` | `Expected`：静默 |
-| 意外退出且存活 ≥ 30s | `RecoverOnce`：自动重启一次；第二次退出改成提示 |
+| 意外退出且存活 ≥ 30s | 恢复一次：自动重启一次；第二次退出改成提示 |
 | 刚启动就退（< 30s） | `Report`：如实提示，避免掩盖运行环境/启动问题 |
 
 ## PRoot 内嵌 spawn 守卫

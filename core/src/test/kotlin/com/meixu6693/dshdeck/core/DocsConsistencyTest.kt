@@ -47,7 +47,10 @@ class DocsConsistencyTest {
 
     private fun docs(): List<File> {
         val list = mutableListOf(File(root, "README.md"), File(root, "eval/README.md"), File(root, "tools/sandbox/README.md"))
-        File(root, "docs").takeIf { it.isDirectory }?.walkTopDown()?.filter { it.isFile && it.extension == "md" }?.let { list += it }
+        // docs/archive/ 是历史记录（旧分支的集成笔记），引用的是当时的类名，不代表现在的代码。
+        File(root, "docs").takeIf { it.isDirectory }?.walkTopDown()
+            ?.filter { it.isFile && it.extension == "md" && !it.relativeTo(root).invariantSeparatorsPath.startsWith("docs/archive/") }
+            ?.let { list += it }
         return list.filter { it.isFile }
     }
 
@@ -64,7 +67,14 @@ class DocsConsistencyTest {
     private val pathExtensions = setOf("kt", "kts", "java", "md", "json", "xml", "txt", "yml", "yaml", "gradle", "toml", "properties", "py", "sh", "js", "html", "pro", "aidl", "cpp", "h")
     private val tool = Regex("""[a-z][a-z0-9]*(_[a-z0-9]+)+""")
     // 状态码不是模型工具名,即使其前缀与工具相同;微信消息里的字段名也一样(不是发给模型的工具)。
-    private val nonToolNames = setOf("copy_not_found", "copy_not_opened", "task_progress", "image_item")
+    private val nonToolNames = setOf(
+        "copy_not_found", "copy_not_opened", "task_progress", "image_item",
+        // 手机工具的错误码不是工具名。
+        "phone_app_unreachable", "phone_app_not_ready", "phone_plugin_disabled", "phone_setup_required",
+        "phone_permission_denied", "phone_permission_changed", "phone_permission_required", "phone_screen_changed",
+        "phone_execution_unconfirmed", "phone_recovery_needs_user", "phone_target_changed", "phone_in_flight",
+        "phone_in_use", "phone_in_use_by_other_session", "phone_awaiting_takeover", "phone_action_interrupted",
+    )
 
     /**
      * 前台(聊天、通话)注册给模型的工具:定义在 [DeskTools],不在 Agent 的工具表里,文档提到它们时按「确实存在」放过。

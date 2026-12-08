@@ -48,8 +48,14 @@ internal object WebPhoneTurns {
     private val handoffCalls = ConcurrentHashMap<String, String>()
     private val phoneUseLock = Any()
     private var phoneOwner: String? = null
+    private var phoneOwnerSince = 0L
     private var phoneCalls = 0
     private var phoneTurn: String? = null
+
+    /** 单次持有上限：到点后别的会话可以直接接手，避免一个卡死的会话把手机永久占住。 */
+    private const val MAX_HOLD_MS = 5 * 60_000L
+    /** 测试可替换的时钟。 */
+    internal var clock: () -> Long = System::currentTimeMillis
 
     internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean = synchronized(phoneUseLock) {
         if (acquire) {
@@ -71,8 +77,15 @@ internal object WebPhoneTurns {
     }
 
     internal fun claimPhone(wire: String): AutoCloseable? = synchronized(phoneUseLock) {
-        val owner = phoneOwner
-        if (owner != null && owner != wire) return null
+        var owner = phoneOwner
+        if (owner != null && owner != wire) {
+            if (clock() - phoneOwnerSince <= MAX_HOLD_MS) return null
+            // 超时占用：强制收回，别让卡死的会话一直占着手机。
+            phoneOwner = null
+            phoneCalls = 0
+            phoneTurn = null
+            owner = null
+        }
         val otherManualControl = pending.any { (session, entry) ->
             if (session == wire) return@any false
             val state = entry.run?.manualControl?.state?.value
@@ -80,10 +93,15 @@ internal object WebPhoneTurns {
         }
         if (otherManualControl) return null
         phoneOwner = wire
+        if (owner == null) phoneOwnerSince = clock()
         phoneCalls++
         AutoCloseable {
             synchronized(phoneUseLock) {
-                if (--phoneCalls == 0 && phoneTurn == null) phoneOwner = null
+                if (phoneOwner != wire) return@synchronized
+                if (--phoneCalls <= 0 && phoneTurn == null) {
+                    phoneCalls = 0
+                    phoneOwner = null
+                }
             }
         }
     }

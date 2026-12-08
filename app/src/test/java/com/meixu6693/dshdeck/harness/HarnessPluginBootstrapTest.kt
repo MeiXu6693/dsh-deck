@@ -32,6 +32,19 @@ class HarnessPluginBootstrapTest {
     }
 
     @Test
+    fun userSpecifiedNonSemverDependenciesAreLeftAlone() = runBlocking {
+        val home = temp.newFolder("home-git-spec")
+        val runtime = temp.newFolder("runtime-git-spec")
+        val profile = File(home, "profiles/web").apply { mkdirs() }
+        val bridge = "dsh-deck-bridge"
+        val manifest = File(profile, "package.json")
+        manifest.writeText("""{"dependencies":{"$bridge":"github:someone/bridge#v1"},"dsh":{"profile":{"bundles":[]}}}""")
+        val bootstrap = HarnessPluginBootstrap(home)
+        bootstrap.installDefaults(runtime)
+        assertTrue(manifest.readText(), manifest.readText().contains("github:someone/bridge#v1"))
+    }
+
+    @Test
     fun oldProfilePackagesMigrateToBundlesAndKeepTheUsersSelection() = runBlocking {
         val home = temp.newFolder("home")
         val runtime = temp.newFolder("runtime-with-bundles")

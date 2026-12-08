@@ -86,7 +86,9 @@ internal class HarnessPluginBootstrap(private val home: File) {
         val spec = "file:node_modules/$name"
         val deps0 = manifest.objectValue("dependencies")
         val existing = (deps0[name] as? JsonPrimitive)?.content
-        if (existing != null && existing != spec) {
+        // 只迁移「裸版本号/区间」这类我们写出来的 spec；用户自己指定的 git:/file:/http: 原样保留。
+        val ours = existing != null && BARE_VERSION.containsMatchIn(existing)
+        if (ours && existing != spec) {
             manifest = JsonObject(manifest + ("dependencies" to JsonObject(deps0 + (name to JsonPrimitive(spec)))))
             writeAtomically(manifestFile, json.encodeToString(JsonObject.serializer(), manifest) + "\n")
         }
@@ -142,6 +144,8 @@ internal class HarnessPluginBootstrap(private val home: File) {
         if (backup.exists()) backup.deleteRecursively()
         return !bundle
     }
+
+    private val BARE_VERSION = Regex("""^[~^]?\d+\.\d+\.\d+""")
 
     private fun moveRuntimeSeed(runtime: File, name: String): File {
         val installed = moduleDir(runtime, name)

@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // 用户重新打开 Deck：撤掉「完全退出」标记，否则后台的 web-phone 运行会被静默跳过。
+        com.meixu6693.dshdeck.DeckQuit.resume(this)
         enter()
     }
 

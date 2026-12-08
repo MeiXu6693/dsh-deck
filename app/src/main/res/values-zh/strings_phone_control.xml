@@ -2,7 +2,7 @@
     <string name="phone_control_plugin">手机控制插件</string>
     <string name="phone_control_available">手机控制可用</string>
     <string name="phone_control_disabled">手机控制已停用</string>
-    <string name="phone_control_setup_required">手机控制需要用户完成设置。</string>
+    <string name="phone_control_setup_required">手机控制还没准备好：请在「设置 › 手机操作」里完成一次连接，然后重试这次调用。</string>
     <string name="phone_control_enable">启用手机控制</string>
     <string name="phone_control_connecting">正在恢复手机连接…</string>
     <string name="phone_connection_details">连接详情</string>

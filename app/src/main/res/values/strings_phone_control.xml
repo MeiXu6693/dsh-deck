@@ -2,7 +2,7 @@
     <string name="phone_control_plugin">Phone control plugin</string>
     <string name="phone_control_available">Phone control available</string>
     <string name="phone_control_disabled">Phone control disabled</string>
-    <string name="phone_control_setup_required">Phone control needs the user to finish setup.</string>
+    <string name="phone_control_setup_required">Phone control is not ready yet: finish a connection in Settings › Phone actions, then retry this call.</string>
     <string name="phone_control_enable">Enable phone control</string>
     <string name="phone_control_connecting">Restoring phone connection…</string>
     <string name="phone_connection_details">Connection details</string>

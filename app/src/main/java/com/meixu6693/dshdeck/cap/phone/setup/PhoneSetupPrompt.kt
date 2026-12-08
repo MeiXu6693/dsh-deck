@@ -8,6 +8,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.task.WebPhoneTurns
+import com.meixu6693.dshdeck.ui.notify.DeckNotify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,12 +32,12 @@ class PhoneSetupPrompt(context: Context) {
         if (conversationId?.startsWith(WebPhoneTurns.CONVERSATION_PREFIX) == true) {
             val open = PendingIntent.getActivity(app, 0, SetupPermissionsActivity.intent(app, phoneSetup = true),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val notice = Notification.Builder(app, TaskService.CHANNEL_ATTENTION)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(app.getString(R.string.phone_control_setup_required))
+            val notice = DeckNotify.base(
+                app, TaskService.CHANNEL_ATTENTION,
+                app.getString(R.string.phone_control_setup_required), app.getString(R.string.phone_control_enable),
+            )
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
                 .addAction(Notification.Action.Builder(null, app.getString(R.string.phone_control_enable), open).build())
                 .build()
             app.getSystemService(NotificationManager::class.java).notify(PREFS, 1, notice)

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.task.alertQuietly
+import com.meixu6693.dshdeck.ui.notify.DeckNotify
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
@@ -122,33 +123,16 @@ object ConfirmationNotifier {
         val r = state.request
         val key = requestKey(state)
         val app = appLabel(context, r.app)
-        fun button(title: Int, action: String, approve: Boolean, code: Int): Notification.Action {
-            val pi = PendingIntent.getService(
-                context, code + codeOffset,
-                Intent(context, service).setAction(action).setData(Uri.parse(intentData(key, approve))).putExtra(EXTRA_REQUEST, key)
-                    .apply { runExtra?.let { (k, v) -> putExtra(k, v) } },
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
-            )
-            return Notification.Action.Builder(null, context.getString(title), pi).apply {
-                // 锁屏上点「同意」要先解锁
-                if (approve && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAuthenticationRequired(true)
-            }.build()
-        }
+        fun button(title: Int, action: String, approve: Boolean, code: Int): Notification.Action = DeckNotify.action(
+            context, service, action, title, Uri.parse(intentData(key, approve)), code + codeOffset, approve,
+        ) { it.putExtra(EXTRA_REQUEST, key).apply { runExtra?.let { (k, v) -> putExtra(k, v) } } }
         // 锁屏上只露出要同意哪一类操作,对象和内容解锁后才看得到
-        val public = Notification.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(ConfirmationCopy.title(r))
-            .setContentText(context.getString(R.string.confirmation_locked_hint))
-            .build()
-        return Notification.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(ConfirmationCopy.title(r))
-            .setContentText(ConfirmationCopy.body(r, app))
-            .setStyle(Notification.BigTextStyle().bigText(ConfirmationCopy.detail(r, app)))
-            .setCategory(Notification.CATEGORY_REMINDER)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
+        val public = DeckNotify.publicVersion(context, channel, ConfirmationCopy.title(r))
+        return DeckNotify.bigText(
+            DeckNotify.base(context, channel, ConfirmationCopy.title(r), ConfirmationCopy.body(r, app)),
+            ConfirmationCopy.detail(r, app),
+        )
             .setPublicVersion(public)
-            .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .apply {
                 // 命令必须看全内容才能执行，只在应用内的卡片上放行；其余手机授权可以在通知上直接「同意一次」。

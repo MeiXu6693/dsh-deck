@@ -32,6 +32,8 @@
 - insert:
     - id: deck-host-control
       name: /opt/deck-config/deck-host-control.mjs
+    - id: deck-sandbox-context
+      name: /opt/deck-config/deck-sandbox-context.mjs
     - id: deck-phone-sessions
       name: /opt/deck-config/deck-phone-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_BUNDLED_PHONE === '1'"

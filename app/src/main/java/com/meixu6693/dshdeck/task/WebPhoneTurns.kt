@@ -103,6 +103,23 @@ internal object WebPhoneTurns {
         return Handoff(run, takeover.waitKey)
     }
 
+    /**
+     * Web 卡片点「我来操作」：按 DSH 会话 + 调用 ID 找到仍在等待的接管，
+     * 把目标应用拉到主屏交给用户。返回 false 表示该调用已结束或已不等待。
+     */
+    fun openHandoff(app: Context, sessionId: String, callId: String): Boolean {
+        val wire = handoffCalls.entries
+            .firstOrNull { it.key.substringAfter('.') == sessionId && it.value == callId }
+            ?.key ?: return false
+        val run = pending[wire]?.run?.takeIf { it.job?.isActive == true } ?: return false
+        val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return false
+        val key = takeover.waitKey
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
+            takeover.handOver(key)
+        }
+        return true
+    }
+
     /** 已经放弃/关闭的 wire：迟到的 TaskRun 看到它就直接按取消收尾，不再装配。 */
     private val abandoned = ConcurrentHashMap.newKeySet<String>()
 

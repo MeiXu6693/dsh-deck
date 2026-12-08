@@ -19,6 +19,13 @@ object PhonePreviewOverlay {
 
     fun hide() = PhonePreviewPopup.hide()
 
+    /**
+     * Web 卡片按「会话 + 调用 ID」打开指定接管预览：等价于用户在主屏点「我来操作」。
+     * 找不到仍在等待的调用时返回 false，由调用方提示「这次任务已经结束」。
+     */
+    fun openHandoff(context: Context, sessionId: String, callId: String): Boolean =
+        com.meixu6693.dshdeck.task.WebPhoneTurns.openHandoff(context, sessionId, callId)
+
     /** agent 观察/截屏前把浮层藏起来,做完再放回。 */
     suspend fun <T> hiddenWhile(block: suspend () -> T): T = PhonePreviewPopup.hiddenWhile(block)
 }

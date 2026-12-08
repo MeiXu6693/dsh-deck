@@ -1017,6 +1017,11 @@ class WebShellActivity : ComponentActivity() {
     /** 桥 API:只有这六个白名单方法,没有通用原生调用。 */
     private inner class DeckShellBridge {
 
+        /** Web 卡片「我来操作」：按会话 + 调用 ID 打开该次接管的预览。 */
+        @JavascriptInterface
+        fun openPhoneHandoff(session: String, callId: String): Boolean =
+            com.meixu6693.dshdeck.task.WebPhoneTurns.openHandoff(this@WebShellActivity, session, callId)
+
         @JavascriptInterface
         fun openSidebar() {
             bridgeOnShell {

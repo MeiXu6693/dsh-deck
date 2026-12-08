@@ -142,6 +142,7 @@ class LocalPhoneMcp(
                     })
                 }
             }
+            "phone/capabilities" -> return rpc(id, "result", PhoneCapabilities.payload(tools.map { it.name }))
             "tools/call" -> {
                 if (phoneGeneration != null && epoch == null) return phoneError(id, "phone_plugin_disabled")
                 val takeover = UserTakeover.generation

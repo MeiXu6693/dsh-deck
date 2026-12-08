@@ -160,9 +160,10 @@ internal class HarnessPhoneAccess(
                         denied = true
                         false
                     }
-                    PhoneApprovalPrompt.Decision.Always ->
-                        settings.approvals.approve(waiting.key, settings.grants, remember = true) != null
-                    PhoneApprovalPrompt.Decision.Once ->
+                    // 允许一次：这次调用直接放行，不写任何授权。
+                    PhoneApprovalPrompt.Decision.Once -> true
+                    // 本次会话都允许：写会话级授权，后续同会话同应用不再问。
+                    PhoneApprovalPrompt.Decision.Session ->
                         settings.approvals.approve(waiting.key, settings.grants, remember = false) != null
                 }
                 if (!approved) return failure("phone_permission_denied")

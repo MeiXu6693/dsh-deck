@@ -189,44 +189,15 @@ class WebShellActivity : ComponentActivity() {
 
     private val noticeState = mutableStateOf<ShellNotice?>(null)
 
-    private var phoneApprovalDialog: android.app.AlertDialog? = null
-
-    /** 手机授权对话框：授权由 MCP 自己发起，这里只负责把请求呈现出来并回填选择。 */
-    private fun observePhoneApproval() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.collect { ask ->
-                    if (ask == null) return@collect
-                    phoneApprovalDialog?.dismiss()
-                    val builder = android.app.AlertDialog.Builder(this@WebShellActivity)
-                        .setTitle(ask.title)
-                        .setMessage(ask.detail)
-                        .setPositiveButton(R.string.phone_approval_allow_once) { _, _ ->
-                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
-                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Once,
-                            )
-                        }
-                        .setNegativeButton(R.string.phone_approval_deny) { _, _ ->
-                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
-                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Deny,
-                            )
-                        }
-                        .setOnCancelListener {
-                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
-                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Deny,
-                            )
-                        }
-                    if (ask.rememberable) {
-                        builder.setNeutralButton(R.string.phone_approval_allow_always) { _, _ ->
-                            com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
-                                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Always,
-                            )
-                        }
-                    }
-                    phoneApprovalDialog = builder.show()
-                }
-            }
-        }
+    /** 待授权的手机操作由会话卡片呈现（见 bridge 客户端），原生只提供状态与回填。 */
+    @android.webkit.JavascriptInterface
+    fun getPhoneApproval(): String {
+        val ask = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value ?: return ""
+        return org.json.JSONObject().apply {
+            put("title", ask.title)
+            put("detail", ask.detail)
+            put("rememberable", ask.rememberable)
+        }.toString()
     }
 
     private var settingsExportReply: Pair<Int, androidx.webkit.JavaScriptReplyProxy>? = null
@@ -371,7 +342,6 @@ class WebShellActivity : ComponentActivity() {
     """.trimIndent()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        observePhoneApproval()
         super.onCreate(savedInstanceState)
         val listener = { runOnUiThread { dispatchPendingShare() } }
         shareListener = listener
@@ -1239,6 +1209,15 @@ class WebShellActivity : ComponentActivity() {
         /** 会话卡片点了「允许一次 / 本次会话都允许」：写授权，agent 重试那次调用就能过。 */
         @JavascriptInterface
         fun approvePhoneRequest(requestKey: Int, remember: Boolean): Boolean {
+            // 阻塞式授权：工具调用正等着这个答复，回填后同一次调用继续执行。
+            val waiting = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value
+            if (waiting != null) {
+                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
+                    if (remember) com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Session
+                    else com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Once,
+                )
+                return true
+            }
             val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
             val approved = settings.approvals.approve(requestKey, settings.grants, remember) != null
             if (approved) settings.saveGrants()
@@ -1248,6 +1227,12 @@ class WebShellActivity : ComponentActivity() {
         /** 会话卡片点了「拒绝」：这一轮不再重复问同一个应用。 */
         @JavascriptInterface
         fun declinePhoneRequest(requestKey: Int): Boolean {
+            if (com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value != null) {
+                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
+                    com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Deny,
+                )
+                return true
+            }
             val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
             return settings.approvals.decline(requestKey, settings.grants) != null
         }

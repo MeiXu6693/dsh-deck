@@ -13,7 +13,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 用户点「允许」后同一次调用继续执行；点「拒绝」则这次调用返回被拒绝。
  */
 object PhoneApprovalPrompt {
-    enum class Decision { Once, Always, Deny }
+    /** Once=只放行这一次调用（不写授权）；Session=本次会话都允许；Deny=拒绝。 */
+    enum class Decision { Once, Session, Deny }
 
     class Ask(
         val title: String,

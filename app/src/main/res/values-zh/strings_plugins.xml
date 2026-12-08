@@ -38,4 +38,5 @@
     <string name="plugins_rules">提示词规则</string>
     <string name="plugins_rules_view">查看</string>
     <string name="plugins_rules_restore">还原默认</string>
+    <string name="plugins_error_not_deck_plugin">这是 DSH/npm 插件包，不是 Deck 插件。请在 DSH 插件市场里安装；Deck 插件 zip 的根目录必须有 manifest.json。</string>
 </resources>

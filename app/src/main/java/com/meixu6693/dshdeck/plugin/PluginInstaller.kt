@@ -21,6 +21,8 @@ object PluginErrors {
     const val UNSAFE_PATH = "unsafe_path"
     const val TOO_LARGE = "too_large"
     const val MISSING_MANIFEST = "missing_manifest"
+    /** 装进来的是 npm/DSH 插件包（有 package.json、没有 Deck 的 manifest.json）。 */
+    const val NOT_DECK_PLUGIN = "not_deck_plugin"
     const val INVALID_MANIFEST = "invalid_manifest"
     const val IO = "io"
 }
@@ -69,7 +71,17 @@ class PluginInstaller(
                 if (entries.size > MAX_ENTRIES) throw PluginInstallException(PluginErrors.TOO_LARGE, "too many files")
                 for (e in entries) checkName(e.name)
                 val manifestEntry = entries.firstOrNull { it.name == MANIFEST }
-                    ?: throw PluginInstallException(PluginErrors.MISSING_MANIFEST, "manifest.json missing at the root")
+                    ?: run {
+                        // 另一套插件体系（DSH/npm 包）也常被当 zip 拖进来：给出可执行的指引，而不是一句"缺 manifest"。
+                        val npmPackage = entries.any { it.name == "package.json" || it.name.endsWith("/package.json") }
+                        if (npmPackage) {
+                            throw PluginInstallException(
+                                PluginErrors.NOT_DECK_PLUGIN,
+                                "this zip is an npm/DSH plugin package, not a Deck plugin",
+                            )
+                        }
+                        throw PluginInstallException(PluginErrors.MISSING_MANIFEST, "manifest.json missing at the root")
+                    }
                 val text = zf.getInputStream(manifestEntry).use { it.readLimited(MANIFEST_LIMIT) }
                 val parsed = try {
                     PluginManifest.parse(text)

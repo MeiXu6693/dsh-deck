@@ -140,9 +140,13 @@ internal object WebPhoneTurns {
      * 把目标应用拉到主屏交给用户。返回 false 表示该调用已结束或已不等待。
      */
     fun openHandoff(app: Context, sessionId: String, callId: String): Boolean {
+        // 卡片可能是上一轮留下的：trackHandoff 记录可能已经随回合结束清掉。
+        // 这时按会话找回当前那次运行，仍然把控制权交出去，而不是让按钮点了没反应。
         val wire = handoffCalls.entries
             .firstOrNull { it.key.substringAfter('.') == sessionId && it.value == callId }
-            ?.key ?: return false
+            ?.key
+            ?: pending.keys.firstOrNull { it.substringAfter('.') == sessionId }
+            ?: return false
         val run = pending[wire]?.run?.takeIf { it.job?.isActive == true } ?: return false
         val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return false
         val key = takeover.waitKey

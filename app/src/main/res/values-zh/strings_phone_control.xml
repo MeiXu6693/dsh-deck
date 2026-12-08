@@ -42,4 +42,7 @@
     <string name="phone_in_use_title">另一个会话正在使用手机</string>
     <string name="phone_in_use_body">这个会话会一直等待它结束，或由你强行接管副屏。</string>
     <string name="phone_takeover">强行接管</string>
+    <string name="phone_control_setup_title">需要更强的手机连接</string>
+    <string name="phone_control_setup_detail">观察屏幕、点击、输入、滑动、返回现在就能用；打开应用和系统命令需要先在「设置 › 手机操作」完成一次更强的连接。</string>
+    <string name="phone_control_setup_message">打开应用与系统命令在「设置 › 手机操作」完成一次连接前不可用。观察屏幕、点击、输入、滑动仍然可用，可以先做这些；或请用户完成设置后重试本次调用。</string>
 </resources>

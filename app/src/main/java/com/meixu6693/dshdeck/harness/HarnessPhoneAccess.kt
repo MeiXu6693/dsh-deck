@@ -21,6 +21,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -105,7 +106,8 @@ internal class HarnessPhoneAccess(
         } else target
         if (command && deniedCommand) return failure("phone_permission_denied")
         // 有路就用：只有启动应用与系统命令必须走 shell，其余能力无障碍就够。
-        if ((launch || command) && !shellReady()) return setupRequired("launch_or_command_without_shell")
+        // 能力矩阵先行：只有启动应用/系统命令真的缺通道，其余能力（观察/点击/输入/滑动/返回）照常放行。
+        if ((launch || command) && !shellReady()) return capabilitySetupRequired("launch_or_command_without_shell")
         if (!checkConnection()) {
             if (!valid()) return failure("phone_permission_changed")
             return if (uncertain && !observation) pending() else setupRequired("not_connected")
@@ -236,6 +238,23 @@ internal class HarnessPhoneAccess(
         put("message", "Waiting for the user to approve in this session; retry the same call after they approve.")
     }).also { Log.i("DeckPhone", "permission required: key=${pending.key} group=${pending.group} app=${app.packageName} session=$session") }
 
+    /**
+     * 只有真正缺通道的动作才走到这里。结果里带上「现在能做什么 / 缺什么」，
+     * 免得 agent 拿一句「需要完成设置」去翻仓库。
+     */
+    private fun capabilitySetupRequired(reason: String): ToolExecution {
+        Log.i("DeckPhone", "phone_setup_required reason=$reason session=$session")
+        return failure(
+            "phone_setup_required",
+            context.getString(R.string.phone_control_setup_message),
+        ) {
+            put("title", context.getString(R.string.phone_control_setup_title))
+            put("detail", context.getString(R.string.phone_control_setup_detail))
+            put("available", JsonArray(listOf("observe", "tap", "type", "scroll", "back").map { JsonPrimitive(it) }))
+            put("needs", JsonArray(listOf("launch_app", "system_command").map { JsonPrimitive(it) }))
+        }
+    }
+
     private fun setupRequired(reason: String): ToolExecution {
         // 诊断用：真实原因只进日志，面向 agent 的文案保持中性（不暴露通道细节）。
         Log.i("DeckPhone", "phone_setup_required reason=$reason session=$session")
@@ -326,11 +345,16 @@ internal class HarnessPhoneAccess(
 
         private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-        fun failure(code: String, message: String? = null) = ToolExecution(buildJsonObject {
+        fun failure(
+            code: String,
+            message: String? = null,
+            extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
+        ) = ToolExecution(buildJsonObject {
             put("ok", false)
             put("error", code)
             put("counts_as_failure", false)
             message?.let { put("message", it) }
+            extra()
         })
     }
 }

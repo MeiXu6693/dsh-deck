@@ -66,13 +66,13 @@ class UpdateProbeTest {
             MockResponse().setBody(
                 """{"tag_name":"v0.3.0","name":"Deck 0.3.0","body":"- 新东西","published_at":"2026-11-01T00:00:00Z",
                    "html_url":"https://github.com/MeiXu6693/dsh-deck/releases/tag/v0.3.0",
-                   "assets":[{"name":"Deck-v0.3.0.apk","browser_download_url":"https://github.com/MeiXu6693/dsh-deck/releases/download/v0.3.0/Deck-v0.3.0.apk","size":123,"digest":"$digest"}]}""",
+                   "assets":[{"name":"Deck-Harness-v0.3.0.apk","browser_download_url":"https://github.com/MeiXu6693/dsh-deck/releases/download/v0.3.0/Deck-Harness-v0.3.0.apk","size":123,"digest":"$digest"}]}""",
             )
         }
         val found = UpdateProbe.fetch(UpdateChecker.defaultClient(), "", api, releases, emptyList(), "Deck/test")
         assertNotNull(found)
         assertEquals("0.3.0", found!!.version)
-        assertEquals("https://github.com/MeiXu6693/dsh-deck/releases/download/v0.3.0/Deck-v0.3.0.apk", found.apkUrl)
+        assertEquals("https://github.com/MeiXu6693/dsh-deck/releases/download/v0.3.0/Deck-Harness-v0.3.0.apk", found.apkUrl)
         assertEquals(123L, found.apkSize)
         assertEquals(digest, found.apkDigest)
     }
@@ -99,7 +99,7 @@ class UpdateProbeTest {
             when {
                 path.endsWith("/api") -> MockResponse().setResponseCode(403)
                 path.endsWith("/latest") -> MockResponse().setBody(releasePage)
-                else -> MockResponse().setBody(assetsPage("Deck-v0.3.0.apk" to null).padEnd(2 * 1024 * 1024 + 1))
+                else -> MockResponse().setBody(assetsPage("Deck-Harness-v0.3.0.apk" to null).padEnd(2 * 1024 * 1024 + 1))
             }
         }
         assertNull(UpdateProbe.fetch(UpdateChecker.defaultClient(), mirror, api, releases, emptyList(), "Deck/test"))
@@ -115,8 +115,8 @@ class UpdateProbeTest {
                         .setHeader("Location", "https://github.com/MeiXu6693/dsh-deck/releases/tag/v0.3.0")
                 path.endsWith("/expanded_assets/v0.3.0") ->
                     MockResponse().setBody(assetsPage(
-                        "Deck-v0.3.0-arm64.apk" to "b".repeat(64),
-                        "Deck-v0.3.0.apk" to "a".repeat(64),
+                        "Deck-Harness-v0.3.0-arm64.apk" to "b".repeat(64),
+                        "Deck-Harness-v0.3.0.apk" to "a".repeat(64),
                     ))
                 else -> MockResponse().setResponseCode(404)
             }
@@ -125,7 +125,7 @@ class UpdateProbeTest {
         val found = UpdateProbe.fetch(UpdateChecker.defaultClient(), mirror, api, releases, listOf("arm64-v8a"), "Deck/test")
         assertNotNull(found)
         assertEquals("0.3.0", found!!.version)
-        assertEquals(releases.trimEnd('/') + "/download/v0.3.0/Deck-v0.3.0-arm64.apk", found.apkUrl)
+        assertEquals(releases.trimEnd('/') + "/download/v0.3.0/Deck-Harness-v0.3.0-arm64.apk", found.apkUrl)
         assertEquals("sha256:" + "b".repeat(64), found.apkDigest)
         assertTrue(found.pageUrl.endsWith("/tag/v0.3.0"))
     }
@@ -138,7 +138,7 @@ class UpdateProbeTest {
                 path.endsWith("/releases/latest") -> MockResponse().setBody(
                     "<html><a href=\"/MeiXu6693/dsh-deck/releases/tag/v0.4.0\">latest</a></html>",
                 )
-                path.endsWith("/expanded_assets/v0.4.0") -> MockResponse().setBody(assetsPage("Deck-v0.4.0.apk" to "c".repeat(64)))
+                path.endsWith("/expanded_assets/v0.4.0") -> MockResponse().setBody(assetsPage("Deck-Harness-v0.4.0.apk" to "c".repeat(64)))
                 else -> MockResponse().setResponseCode(404)
             }
         }
@@ -159,12 +159,12 @@ class UpdateProbeTest {
         }
         val found = UpdateProbe.fetch(UpdateChecker.defaultClient(), mirror, api, releases, emptyList(), "Deck/test")
         assertEquals("0.5.0", found?.version)
-        assertEquals(releases.trimEnd('/') + "/download/v0.5.0/Deck-v0.5.0.apk", found?.apkUrl)
+        assertEquals(releases.trimEnd('/') + "/download/v0.5.0/Deck-Harness-v0.5.0.apk", found?.apkUrl)
         assertNull(found?.apkDigest)
     }
 
     @Test fun publishedAssetsWithoutACompatibleApkOnlyOfferTheReleasePage() = runTest {
-        for (assets in listOf(assetsPage("Deck-v0.3.0-arm64.apk" to null), assetsPage())) {
+        for (assets in listOf(assetsPage("Deck-Harness-v0.3.0-arm64.apk" to null), assetsPage())) {
             server.dispatcher = dispatcher { path ->
                 when {
                     path.endsWith("/api") -> MockResponse().setResponseCode(403)
@@ -198,7 +198,7 @@ class UpdateProbeTest {
                 path.endsWith("/api") -> MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_START)
                 path.endsWith("/releases/latest") ->
                     MockResponse().setResponseCode(302).setHeader("Location", "https://github.com/MeiXu6693/dsh-deck/releases/tag/v0.6.0")
-                path.endsWith("/expanded_assets/v0.6.0") -> MockResponse().setBody(assetsPage("Deck-v0.6.0.apk" to null))
+                path.endsWith("/expanded_assets/v0.6.0") -> MockResponse().setBody(assetsPage("Deck-Harness-v0.6.0.apk" to null))
                 else -> MockResponse().setResponseCode(404)
             }
         }

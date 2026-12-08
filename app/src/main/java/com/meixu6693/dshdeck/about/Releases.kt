@@ -83,7 +83,7 @@ object Releases {
             notes = "",
             date = null,
             pageUrl = "$base/tag/$tag",
-            apkUrl = apk?.url ?: if (assets == null && !BuildConfig.HARNESS_PRODUCT) "$base/download/$tag/Deck-$tag.apk" else null,
+            apkUrl = apk?.url ?: if (assets == null) "$base/download/$tag/" + (if (BuildConfig.HARNESS_PRODUCT) "Deck-Harness-" else "Deck-") + "$tag.apk" else null,
             apkSize = apk?.size,
             apkDigest = apk?.digest,
             apkListKnown = assets != null,

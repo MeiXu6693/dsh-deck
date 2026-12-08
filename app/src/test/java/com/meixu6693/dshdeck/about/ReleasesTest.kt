@@ -16,7 +16,7 @@ class ReleasesTest {
           "body": "### 新增\r\n- 附件面板\r\n",
           "assets": [
             {"name": "deck-0.2.0-gpl-sources.tar.gz", "browser_download_url": "https://github.com/x/src.tar.gz"},
-            {"name": "deck-0.2.0.apk", "browser_download_url": "https://github.com/x/deck-0.2.0.apk", "size": 12345, "digest": "sha256:abc"}
+            {"name": "Deck-Harness-0.2.0.apk", "browser_download_url": "https://github.com/x/Deck-Harness-0.2.0.apk", "size": 12345, "digest": "sha256:abc"}
           ]
         }
     """.trimIndent()
@@ -28,7 +28,7 @@ class ReleasesTest {
         assertEquals("Deck 0.2.0", r.name)
         assertEquals("2026-11-05", r.date)
         assertEquals("https://github.com/MeiXu6693/dsh-deck/releases/tag/v0.2.0", r.pageUrl)
-        assertEquals("https://github.com/x/deck-0.2.0.apk", r.apkUrl)
+        assertEquals("https://github.com/x/Deck-Harness-0.2.0.apk", r.apkUrl)
         assertEquals(r.apkUrl, r.downloadUrl)
         assertEquals(12345L, r.apkSize)
         assertEquals("sha256:abc", r.apkDigest)
@@ -66,8 +66,8 @@ class ReleasesTest {
           "tag_name": "v0.1.40",
           "html_url": "https://github.com/MeiXu6693/dsh-deck/releases/tag/v0.1.40",
           "assets": [
-            {"name": "Deck-v0.1.40-arm64.apk", "browser_download_url": "https://github.com/x/Deck-v0.1.40-arm64.apk", "size": 50, "digest": "sha256:arm"},
-            {"name": "Deck-v0.1.40.apk", "browser_download_url": "https://github.com/x/Deck-v0.1.40.apk", "size": 80, "digest": "sha256:all"}
+            {"name": "Deck-Harness-v0.1.40-arm64.apk", "browser_download_url": "https://github.com/x/Deck-Harness-v0.1.40-arm64.apk", "size": 50, "digest": "sha256:arm"},
+            {"name": "Deck-Harness-v0.1.40.apk", "browser_download_url": "https://github.com/x/Deck-Harness-v0.1.40.apk", "size": 80, "digest": "sha256:all"}
           ]
         }
     """.trimIndent()
@@ -75,7 +75,7 @@ class ReleasesTest {
     @Test
     fun arm64DevicePicksTheArm64Apk() {
         val r = Releases.fromGitHub(split, listOf("arm64-v8a", "armeabi-v7a", "armeabi"))
-        assertEquals("https://github.com/x/Deck-v0.1.40-arm64.apk", r.apkUrl)
+        assertEquals("https://github.com/x/Deck-Harness-v0.1.40-arm64.apk", r.apkUrl)
         assertEquals(50L, r.apkSize)
         assertEquals("sha256:arm", r.apkDigest)
     }
@@ -84,7 +84,7 @@ class ReleasesTest {
     fun otherDevicesPickTheUniversalApk() {
         for (abis in listOf(listOf("x86_64", "x86"), listOf("armeabi-v7a", "armeabi"), emptyList())) {
             val r = Releases.fromGitHub(split, abis)
-            assertEquals(abis.toString(), "https://github.com/x/Deck-v0.1.40.apk", r.apkUrl)
+            assertEquals(abis.toString(), "https://github.com/x/Deck-Harness-v0.1.40.apk", r.apkUrl)
             assertEquals("sha256:all", r.apkDigest)
         }
     }
@@ -92,10 +92,10 @@ class ReleasesTest {
     @Test
     fun archApkForAnotherDeviceIsNotOffered() {
         val only = """{"tag_name":"v0.1.40","html_url":"https://github.com/MeiXu6693/dsh-deck/releases/tag/v0.1.40",
-            "assets":[{"name":"Deck-v0.1.40-arm64.apk","browser_download_url":"https://github.com/x/Deck-v0.1.40-arm64.apk"}]}"""
+            "assets":[{"name":"Deck-Harness-v0.1.40-arm64.apk","browser_download_url":"https://github.com/x/Deck-Harness-v0.1.40-arm64.apk"}]}"""
         val r = Releases.fromGitHub(only, listOf("x86_64", "x86"))
         assertNull(r.apkUrl)
         assertEquals(r.pageUrl, r.downloadUrl)
-        assertEquals("https://github.com/x/Deck-v0.1.40-arm64.apk", Releases.fromGitHub(only, listOf("arm64-v8a")).apkUrl)
+        assertEquals("https://github.com/x/Deck-Harness-v0.1.40-arm64.apk", Releases.fromGitHub(only, listOf("arm64-v8a")).apkUrl)
     }
 }

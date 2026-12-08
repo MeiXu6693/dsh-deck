@@ -41,6 +41,8 @@ internal class HarnessPhoneAccess(
     private val automatic: () -> Boolean,
     private val displayGeneration: () -> Long,
     private val checkConnection: suspend () -> Boolean,
+    /** 只要 shell 通道（Shizuku / 无线 ADB）：启动应用与系统命令离不开它。 */
+    private val shellReady: suspend () -> Boolean = { true },
     private val foreground: suspend () -> String?,
     private val scopeDescription: (PhoneApp) -> String,
     private val prepare: suspend (PhoneApp?, Boolean, Boolean, () -> Boolean) -> PhoneDisplay,
@@ -99,6 +101,8 @@ internal class HarnessPhoneAccess(
             PhoneApp(pkg, user)
         } else target
         if (command && deniedCommand) return failure("phone_permission_denied")
+        // 有路就用：只有启动应用与系统命令必须走 shell，其余能力无障碍就够。
+        if ((launch || command) && !shellReady()) return setupRequired()
         if (!checkConnection()) {
             if (!valid()) return failure("phone_permission_changed")
             return if (uncertain && !observation) pending() else setupRequired()

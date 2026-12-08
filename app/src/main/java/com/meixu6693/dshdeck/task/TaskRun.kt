@@ -709,12 +709,20 @@ class TaskRun(
                         checkConnection = {
                             if (ph.guest != null) ph.guest.connected()
                             else {
-                                val ready = kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
+                                // 有路就用：shell 或无访问任一就绪即可；能力差异由 shellReady 细分。
+                                val shell = kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
                                     phoneServices.shellManager.readyHelper()
-                                } != null && com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null
+                                } != null
+                                val ready = shell || com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null
                                 if (!ready) phoneServices.setupPrompt.request(conversationId, runState.runId.value)
                                 ready
                             }
+                        },
+                        shellReady = {
+                            if (ph.guest != null) ph.guest.connected()
+                            else kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
+                                phoneServices.shellManager.readyHelper()
+                            } != null
                         },
                         foreground = {
                             if (ph.guest != null) ph.guest.peek().packageName

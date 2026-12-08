@@ -56,6 +56,7 @@ class HarnessPluginBootstrapTest {
         assertTrue(migrated.containsRegexForBundles("another", bridge, touch))
         // 旧写法（裸版本号）必须迁移成 file:，否则 pnpm 会因未发布版本解析失败。
         assertTrue(migrated, Regex("\"$bridge\"\\s*:\\s*\"file:node_modules/$bridge\"").containsMatchIn(migrated))
+        assertTrue(migrated, Regex("\"$touch\"\\s*:\\s*\"file:node_modules/$touch\"").containsMatchIn(migrated))
         assertTrue(File(profile, "node_modules/$bridge/cordis.patch.yml").isFile)
 
         manifest.writeText(migrated.replace(Regex(""",\s*"$touch"(?=\s*])"""), ""))

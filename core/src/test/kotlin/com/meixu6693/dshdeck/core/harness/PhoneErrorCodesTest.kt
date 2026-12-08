@@ -8,6 +8,13 @@ import org.junit.Test
 
 class PhoneErrorCodesTest {
     @Test
+    fun `a pending approval is never cached and never auto retried`() {
+        assertEquals(false, PhoneErrorCodes.retryable(PhoneErrorCodes.PERMISSION_REQUIRED))
+        assertEquals(false, PhoneErrorCodes.cacheable(PhoneErrorCodes.PERMISSION_REQUIRED))
+        assertEquals(false, PhoneErrorCodes.possiblyExecuted(PhoneErrorCodes.PERMISSION_REQUIRED))
+    }
+
+    @Test
     fun `legacy expiry codes map to the public screen-changed code`() {
         assertEquals(PhoneErrorCodes.SCREEN_CHANGED, PhoneErrorCodes.normalize("ref_expired"))
         assertEquals(PhoneErrorCodes.SCREEN_CHANGED, PhoneErrorCodes.normalize("snapshot_expired"))

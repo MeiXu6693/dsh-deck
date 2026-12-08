@@ -16,6 +16,8 @@ object PhoneErrorCodes {
     const val SETUP_REQUIRED = "phone_setup_required"
     const val PERMISSION_DENIED = "phone_permission_denied"
     const val PERMISSION_CHANGED = "phone_permission_changed"
+    /** 等用户在会话里点「允许」；批准后重试同一次调用即可，所以绝不能写进幂等表。 */
+    const val PERMISSION_REQUIRED = "phone_permission_required"
     const val SCREEN_CHANGED = "phone_screen_changed"
     /** 动作可能已生效、回执丢失：绝不自动重发。 */
     const val EXECUTION_UNCONFIRMED = "phone_execution_unconfirmed"
@@ -29,7 +31,7 @@ object PhoneErrorCodes {
 
     /** 未执行就失败：同一个 callId 重试是安全的。 */
     private val PRE_EXECUTION = setOf(
-        PLUGIN_DISABLED, SETUP_REQUIRED, PERMISSION_DENIED, PERMISSION_CHANGED,
+        PLUGIN_DISABLED, SETUP_REQUIRED, PERMISSION_DENIED, PERMISSION_CHANGED, PERMISSION_REQUIRED,
         IN_USE, IN_FLIGHT, UNSUPPORTED, INVALID_ARGUMENTS,
     )
 

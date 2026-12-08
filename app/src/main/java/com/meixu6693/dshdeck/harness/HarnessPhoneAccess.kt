@@ -231,6 +231,7 @@ internal class HarnessPhoneAccess(
         put("detail", scopeDescription(app))
         put("requestKey", pending.key)
         put("rememberable", pending.rememberable)
+        put("retry_after_approval", true)
     }).also { Log.i("DeckPhone", "permission required: key=${pending.key} group=${pending.group} app=${app.packageName} session=$session") }
 
     private fun setupRequired(reason: String): ToolExecution {

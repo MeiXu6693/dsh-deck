@@ -219,6 +219,7 @@ internal class HarnessPhoneAccess(
         needsObservation = true
     }
 
+
     /** Web 会话的授权请求：交给会话卡片回答，不挂住模型。 */
     private fun approvalRequired(
         pending: com.meixu6693.dshdeck.core.cap.phone.grant.PhoneApprovalQueue.Pending,

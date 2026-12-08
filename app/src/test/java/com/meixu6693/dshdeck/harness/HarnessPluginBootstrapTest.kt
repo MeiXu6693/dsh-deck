@@ -13,9 +13,9 @@ class HarnessPluginBootstrapTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test
-    fun npmRuntimeReadsTheInstalledVersionsOfBothWebPlugins() {
+    fun npmRuntimeReadsTheInstalledDeckBundle() {
         val runtime = temp.newFolder("runtime")
-        val installed = mapOf("dsh-deck-bridge" to "1.2.3", "dsh-deck-touch" to "2.3.4")
+        val installed = mapOf("dsh-deck-bridge" to "1.2.3")
         assertFalse(HarnessPluginBootstrap.hasInstalledPlugins(runtime))
 
         for ((name, version) in installed) {
@@ -27,7 +27,7 @@ class HarnessPluginBootstrapTest {
         }
         assertEquals(installed, HarnessPluginBootstrap.installedVersions(runtime))
 
-        File(runtime, "node_modules/dsh-deck-touch/lib/client.js").delete()
+        File(runtime, "node_modules/dsh-deck-bridge/lib/client.js").delete()
         assertFalse(HarnessPluginBootstrap.hasInstalledPlugins(runtime))
     }
 
@@ -51,7 +51,6 @@ class HarnessPluginBootstrapTest {
         val profile = File(home, "profiles/web").apply { mkdirs() }
         val manifest = File(profile, "package.json")
         val bridge = "dsh-deck-bridge"
-        val touch = "dsh-deck-touch"
         manifest.writeText(
             """{"dependencies":{"$bridge":"0.2.5","another":"1.0.0"},"dsh":{"profile":{"bundles":["another"]}}}""",
         )
@@ -63,26 +62,19 @@ class HarnessPluginBootstrapTest {
         assertEquals(setOf(bridge), bootstrap.installDefaults(runtime))
 
         writePlugin(runtime, bridge, "0.2.6", bundle = true)
-        writePlugin(runtime, touch, "0.1.4", bundle = true)
         assertTrue(bootstrap.installDefaults(runtime).isEmpty())
         val migrated = manifest.readText()
-        assertTrue(migrated.containsRegexForBundles("another", bridge, touch))
+        assertTrue(migrated.containsRegexForBundles("another", bridge))
         // 旧写法（裸版本号）必须迁移成 file:，否则 pnpm 会因未发布版本解析失败。
         assertTrue(migrated, Regex("\"$bridge\"\\s*:\\s*\"file:node_modules/$bridge\"").containsMatchIn(migrated))
-        assertTrue(migrated, Regex("\"$touch\"\\s*:\\s*\"file:node_modules/$touch\"").containsMatchIn(migrated))
         assertTrue(File(profile, "node_modules/$bridge/cordis.patch.yml").isFile)
 
-        manifest.writeText(migrated.replace(Regex(""",\s*"$touch"(?=\s*])"""), ""))
+        // 从 bundles 里去掉组合包后，重复调用不应把它加回来（用户选择优先）。
+        manifest.writeText(migrated.replace(Regex(""",\s*"$bridge"(?=\s*])"""), ""))
         val disabled = manifest.readText()
-        assertTrue(disabled.containsRegexForBundles("another", bridge))
+        assertTrue(disabled.containsRegexForBundles("another"))
         assertTrue(bootstrap.installDefaults(runtime).isEmpty())
         assertEquals(disabled, manifest.readText())
-
-        File(profile, "node_modules/$touch").deleteRecursively()
-        // 依赖现在写成 file: 形式，测试按新契约删掉这条依赖。
-        manifest.writeText(disabled.replace(Regex(""",\s*"$touch"\s*:\s*"file:node_modules/[^"]*""""), ""))
-        assertTrue(bootstrap.installDefaults(runtime).isEmpty())
-        assertFalse(File(profile, "node_modules/$touch").exists())
     }
 
     @Test
@@ -90,7 +82,7 @@ class HarnessPluginBootstrapTest {
         val home = temp.newFolder("home-updated-plugin")
         val runtime = temp.newFolder("runtime-old-plugin")
         val profile = File(home, "profiles/web")
-        val plugin = "dsh-deck-touch"
+        val plugin = "dsh-deck-bridge"
         writePlugin(runtime, plugin, "0.1.5", bundle = true)
 
         val bootstrap = HarnessPluginBootstrap(home)

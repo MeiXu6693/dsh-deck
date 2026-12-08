@@ -213,14 +213,6 @@ internal class HarnessPluginBootstrap(private val home: File) {
             }.toMap()
         }
 
-        fun copySeeds(from: File, to: File) {
-            for (name in names) {
-                val source = listOf(seedDir(from, name), moduleDir(from, name)).firstOrNull {
-                    versionOf(it, name) != null
-                } ?: continue
-                check(source.copyRecursively(seedDir(to, name), overwrite = true)) { "无法保留 $name" }
-            }
-        }
 
         fun hasInstalledPlugins(runtime: File?): Boolean = installedVersions(runtime).size == names.size
 

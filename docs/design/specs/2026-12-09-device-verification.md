@@ -56,6 +56,7 @@
 
 ## 执行方式
 
+- 一键自动检查：`tools/acceptance/verify-device.sh [serial]`（A/B 组能自动判的项直接出表，交互项打印清单）
 - 构建：`./gradlew :app:assembleDebug`（**先确认没有别的 Gradle 在跑**，两个会话共用一个 checkout）
 - 安装：`adb install -r -d`
 - 交互：`tools/acceptance/deck-cdp.js {read|send|eval|click}`（先 `adb forward` 到当前 pid 的 devtools socket）

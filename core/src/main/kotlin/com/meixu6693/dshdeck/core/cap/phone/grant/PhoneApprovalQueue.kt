@@ -24,6 +24,11 @@ class PhoneApprovalQueue(
     @Synchronized
     fun request(group: PhoneCapabilityGroup, target: PhoneTarget, session: String, rememberable: Boolean): Pending {
         purge()
+        // 同一个会话对同一个应用、同一个能力组的重复请求复用同一个 key：
+        // agent 常会重试一次调用，若每次换新 key，会话里的卡片点「允许」就会 already gone。
+        pending.values.firstOrNull {
+            it.group == group && it.target == target && it.session == session
+        }?.let { return it.copy(at = clock()) }
         val key = next++
         val entry = Pending(key, group, target, session, rememberable, clock())
         pending[key] = entry

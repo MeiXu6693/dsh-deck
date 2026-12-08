@@ -61,23 +61,35 @@ internal object WebPhoneTurns {
     /** 发抢占提示要用；producer 装配时记下来。 */
     private var appContext: Context? = null
 
-    internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean = synchronized(phoneUseLock) {
-        if (acquire) {
-            val claim = claimPhone(wire) ?: return false
-            phoneTurn = token
-            claim.close()
-        } else if (phoneOwner == wire && phoneTurn == token) {
-            phoneTurn = null
-            if (phoneCalls == 0) phoneOwner = null
+    internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean {
+        val released = synchronized(phoneUseLock) {
+            if (acquire) {
+                val claim = claimPhone(wire) ?: return false
+                phoneTurn = token
+                claim.close()
+                false
+            } else if (phoneOwner == wire && phoneTurn == token) {
+                phoneTurn = null
+                if (phoneCalls == 0) {
+                    phoneOwner = null
+                    true
+                } else false
+            } else false
         }
-        true
+        if (released) wakeWaiters()
+        return true
     }
 
-    internal fun releaseHost(hostId: String) = synchronized(phoneUseLock) {
-        if (phoneOwner?.startsWith("$hostId.") == true) {
+    internal fun releaseHost(hostId: String) {
+        val released = synchronized(phoneUseLock) {
+            if (phoneOwner?.startsWith("$hostId.") != true) return
             phoneTurn = null
-            if (phoneCalls == 0) phoneOwner = null
+            if (phoneCalls == 0) {
+                phoneOwner = null
+                true
+            } else false
         }
+        if (released) wakeWaiters()
     }
 
     /**

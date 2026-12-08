@@ -131,17 +131,14 @@ internal object WebPhoneTurns {
      */
     suspend fun awaitPhone(wire: String): AutoCloseable? {
         val app = appContext ?: return null
-        var prompted = false
         while (true) {
             claimPhone(wire)?.let { claim ->
                 dismissTakeover(app)
                 return claim
             }
-            if (!prompted) {
-                prompted = true
-                Log.i(TAG, "phone busy: session $wire waits for takeover (owner=$phoneOwner)")
-                promptTakeover(app, wire)
-            }
+            // 每一轮等待都确保提示还在：上一轮被别的等待者抢到后，通知会被它撤掉。
+            Log.i(TAG, "phone busy: session $wire waits for takeover (owner=$phoneOwner)")
+            promptTakeover(app, wire)
             val mine = CompletableDeferred<Unit>()
             val prior = waiters.putIfAbsent(wire, mine)
             val gate = prior ?: mine

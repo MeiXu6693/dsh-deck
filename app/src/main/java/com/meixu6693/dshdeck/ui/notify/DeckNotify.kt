@@ -46,6 +46,16 @@ object DeckNotify {
     fun bigText(builder: Notification.Builder, detail: CharSequence): Notification.Builder =
         builder.setStyle(Notification.BigTextStyle().bigText(detail))
 
+    /** 常驻服务通知：同一图标、不可划掉、不重复提醒、归到服务分类。 */
+    fun service(context: Context, channel: String, title: CharSequence, text: CharSequence? = null): Notification.Builder =
+        Notification.Builder(context, channel)
+            .setSmallIcon(ICON)
+            .setContentTitle(title)
+            .apply { if (text != null) setContentText(text) }
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+
     /** 锁屏公开副本：只说「要同意哪一类操作」，对象和内容解锁后才看得到。 */
     fun publicVersion(context: Context, channel: String, title: CharSequence): Notification =
         Notification.Builder(context, channel)

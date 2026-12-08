@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.webshell
 
+import com.meixu6693.dshdeck.ui.notify.DeckNotify
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -109,15 +111,9 @@ class WebShellKeepAliveService : Service() {
             WebShellActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(getString(R.string.webshell_service_running_detail))
+        val builder = DeckNotify.service(this, CHANNEL, title, getString(R.string.webshell_service_running_detail))
             .setContentIntent(open)
-            .setOngoing(true)
             .setShowWhen(false)
-            .setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_SERVICE)
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }

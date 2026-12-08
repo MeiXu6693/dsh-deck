@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.mcp
 
+import com.meixu6693.dshdeck.ui.notify.DeckNotify
+
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -70,12 +72,7 @@ class McpService : Service() {
         val open = TaskService.openApp(this)
         val off = PendingIntent.getService(this, 1, Intent(this, McpService::class.java).setAction(McpModes.ACTION_TURN_OFF),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(this, TaskService.CHANNEL_PROGRESS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(tr(R.string.mcp_notif_title))
-            .setContentText(tr(body, port))
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
+        return DeckNotify.service(this, TaskService.CHANNEL_PROGRESS, tr(R.string.mcp_notif_title), tr(body, port))
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, tr(R.string.mcp_turn_off), off).build())
             .build()

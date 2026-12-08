@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
+import com.meixu6693.dshdeck.ui.notify.DeckNotify
+
 import com.meixu6693.dshdeck.i18n.tr
 import android.app.Notification
 import android.app.NotificationChannel
@@ -66,12 +68,8 @@ open class SandboxForeground : Service() {
         super.onDestroy()
     }
 
-    private fun notification(percent: Int?): Notification = Notification.Builder(this, CHANNEL)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(tr(R.string.notif_preparing))
+    private fun notification(percent: Int?): Notification = DeckNotify.service(this, CHANNEL, tr(R.string.notif_preparing))
         .apply { if (percent != null) setProgress(100, percent, false) }
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
         .build()
 
     companion object {

@@ -134,7 +134,7 @@ export DECK_REQUIRE_DSH_SHELL=true
 
 脚本会先核对已安装 APK 摘要，再核对设备 `nativeLibraryDir` 中的 `libabwrap.so` 摘要；`HarnessBashDeviceTest` 覆盖项目 skill 相对引用与随包脚本、读写策略、跨项目/符号链接隔离、合成凭据环境、断网、超时和取消清理。未在 Redmi 上运行前，不得把该组合记为发布通过。
 
-2026-11-28 的 meixu → Redmi 实测记录见 [`docs/integration-notes/2026-11-28-dsh-handoff.md`](../../docs/integration-notes/2026-11-28-dsh-handoff.md)。该轮确认 `libabwrap` 的四项隔离探针通过，但 DSH 在 PRoot 内首次启动 Bash 子进程时宿主被 PRoot 终止，严格 Bash 门禁仍未通过，`latest` 与 `alpha` 均不放行。
+2026-11-28 的 meixu → Redmi 实测记录见 [`docs/archive/integration-notes/2026-11-28-dsh-handoff.md`](../../docs/archive/integration-notes/2026-11-28-dsh-handoff.md)。该轮确认 `libabwrap` 的四项隔离探针通过，但 DSH 在 PRoot 内首次启动 Bash 子进程时宿主被 PRoot 终止，严格 Bash 门禁仍未通过，`latest` 与 `alpha` 均不放行。
 
 ### 双渠道预检
 

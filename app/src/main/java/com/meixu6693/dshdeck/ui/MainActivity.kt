@@ -24,8 +24,8 @@ import com.meixu6693.dshdeck.webshell.WebShellActivity
  * 分享和「用其他应用打开」不经过这里,走 share/ShareEntryActivity(半透明中转):
  * 用户只会看到 WebShell 那一次滑入,不会先看到 MainActivity 的窗口再叠一次动画。
  *
- * 旧的原生页面(对话、任务、通话、胶囊、旧引导等)已删除;设置页和它的子页只作为代码保留,
- * 启动入口不再提供进入方式。
+ * 旧的原生页面(对话、任务、通话、胶囊、设置、文件查看、终端等)已删除;
+ * 除首启引导外,所有界面都由 WebShell 里的 DSH 页面提供。
  */
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {

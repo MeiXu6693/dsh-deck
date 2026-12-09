@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.cap.web
 
 import android.content.Context
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import com.meixu6693.dshdeck.core.cap.web.WebUrlPolicy
@@ -12,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 网页接管:把**同一个** WebView 从后台宿主挪到主屏的 [WebTakeoverPage] 里给用户操作,用完放回。
+ * 网页接管状态机。App 内已没有原生接管页:后台标签无处展示,接管入口只会返回失败。
  * 页面状态(表单、滚动、登录流程里的一次性令牌)原样保留。进程里同一时间至多一次接管。
  *
  * 两种用法:
@@ -66,43 +65,14 @@ object WebHandover {
         onAction: (Action) -> Unit = taskActions(context.applicationContext, waitKey, null),
         currentKey: (() -> Int?)? = null,
     ): Boolean {
-        if (_session.value != null || tab.crashed || tab.destroyed || home.closed || tab.ownerTaskId != taskId) return false
-        val guarded: (Action) -> Unit = { a ->
-            val now = currentKey?.invoke()
-            // 「取消任务」不论哪一次等待都作数
-            if (a != Action.Cancel && currentKey != null && now != waitKey) android.util.Log.i("DeckWebHandover", "ignored $a for a past wait ($waitKey, now $now)")
-            else onAction(a)
-        }
-        _session.value = Session(tab, home, reason, message, waitKey, guarded)
-        context.startActivity(WebTakeoverPage.intent(context))
-        return true
+        // App 内已没有原生页面：后台标签没有可承载的界面，网页接管不可用。
+        return false
     }
 
     /** 设置页「打开登录」:在主屏打开一个看得见的标签,用户自己登录,点「完成」结束。主线程调用。 */
     fun showLogin(context: Context, host: String, onDone: (String) -> Unit = { WebSites.registry(context).markLoggedIn(it) }): Boolean {
-        if (_session.value != null) return false
-        val url = "https://${host.trim().removePrefix("https://").removePrefix("http://").trimEnd('/')}/"
-        if (WebUrlPolicy.checkNavigable(url) != null) return false
-        val tab = WebTab(context.applicationContext, "login", "settings")
-        tab.view.loadUrl(url)
-        _session.value = Session(tab, null, null, null, -1) { action ->
-            if (action != Action.Done) {
-                end()
-                return@Session
-            }
-            // 按钮在主线程上按下:用户说完成了,页面上没看出仍未登录就记下;读完再关标签
-            val fallback = (tab.view.url ?: _session.value?.url)?.let(WebUrlPolicy::host)
-            val decided = java.util.concurrent.atomic.AtomicBoolean(false)
-            fun finish(host: String?, state: LoginState) {
-                if (!decided.compareAndSet(false, true)) return
-                if (host != null && state != LoginState.SignedOut) onDone(host)
-                end()
-            }
-            LoginProbe.probe(tab) { host, state -> finish(host, state) }
-            main.postDelayed({ finish(fallback, LoginState.Unknown) }, CONFIRM_WAIT_MS)
-        }
-        context.startActivity(WebTakeoverPage.intent(context))
-        return true
+        // App 内已没有原生登录接管页；网站登录改在 DSH Web 里完成。
+        return false
     }
 
     /**

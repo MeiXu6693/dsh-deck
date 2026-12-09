@@ -154,11 +154,6 @@
         </activity>
 
         <activity
-            android:name=".task.PhoneApprovalActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Deck" />
-
-        <activity
             android:name=".setup.ui.SetupPermissionsActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"
@@ -224,14 +219,6 @@
             android:theme="@style/Theme.Deck"
             android:windowSoftInputMode="adjustResize" />
 
-        <activity
-            android:name=".webshell.PhonePreviewActivity"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:supportsPictureInPicture="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
-            android:theme="@style/Theme.Deck" />
-
         <service
             android:name=".webshell.WebShellKeepAliveService"
             android:exported="false"
@@ -247,49 +234,6 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-
-        <activity
-            android:name=".self.SelfNotificationActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
-
-        <!-- 通知里接管按钮的落点:从通知启动 Activity 才会收起通知栏,让用户直接看到挪到主屏的 App -->
-        <activity
-            android:name=".takeover.TakeoverActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
-
-        <!-- App 里的文件查看页(网页、Markdown、PDF、图片、文本);页内查找时输入法调窗口高度 -->
-        <activity
-            android:name=".ui.viewer.FileViewerActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.Deck" />
-
-        <!-- 用户自己打开的终端:只从 App 内进,不导出;转屏不重建,输入法调窗口高度 -->
-        <activity
-            android:name=".ui.terminal.TerminalActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.Deck" />
-
-        <!-- 网页接管:把后台的网页标签(同一个 WebView)拿到主屏给用户处理 -->
-        <activity
-            android:name=".web.WebTakeoverActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:taskAffinity=""
-            android:windowSoftInputMode="adjustResize" />
 
         <!-- 兼容性自检在 Deck 虚拟屏上操作的测试页。对外开放只为让内置助手(shell)按组件名把它开到 Deck 的屏上:
              调用方必须持有 INTERACT_ACROSS_USERS_FULL,shell 有,普通 App 没有;没有 intent-filter。单独一个任务,不进最近任务 -->

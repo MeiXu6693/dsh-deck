@@ -257,7 +257,7 @@ class AndroidSelfPort(
         return SelfConsent(prompt, app.getString(R.string.self_consent_allow), app.getString(R.string.self_consent_deny))
     }
 
-    /** 后台通知经内部入口打开对应页面或文件。 */
+    /** 后台通知打开 Deck；原生页面已删除，点开后统一进 DSH Web。 */
     private fun post(
         title: String,
         body: String,
@@ -271,7 +271,7 @@ class AndroidSelfPort(
         if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return false
         val nm = app.getSystemService(NotificationManager::class.java) ?: return false
         ensureChannel(nm)
-        val intent = Intent(app, SelfNotificationActivity::class.java).apply {
+        val intent = Intent(app, com.meixu6693.dshdeck.ui.MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             screen?.let { putExtra(SelfIntents.EXTRA_SCREEN, it.wire) }
             file?.let {

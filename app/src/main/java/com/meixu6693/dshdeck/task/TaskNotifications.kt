@@ -20,7 +20,6 @@ import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.DeliveryState
 import com.meixu6693.dshdeck.takeover.Takeover
-import com.meixu6693.dshdeck.takeover.TakeoverActivity
 import com.meixu6693.dshdeck.chat.ui.ScreenCopy
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
 import kotlinx.coroutines.cancel
@@ -133,8 +132,8 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
     if (state is TaskState.WaitingConfirmation) {
         return ConfirmationNotifier.build(
             this, CHANNEL_ATTENTION, state, TaskService::class.java, ACTION_APPROVE, ACTION_DECLINE,
-            if (state.request.phoneApproval != null || run.webPhoneWire != null)
-                PhoneApprovalActivity.intent(this, run.key, state) else openApp(run.conversationId),
+            // 审批详情由 DSH Web 提供，通知只负责把用户带回 App。
+            openApp(run.conversationId),
             codeOffset = SLOT_STRIDE * run.slot, runExtra = EXTRA_RUN to run.key, quiet = quiet,
         )
     }
@@ -229,10 +228,11 @@ internal fun TaskService.takeoverActions(run: TaskRun): List<Notification.Action
     )
 }
 
-/** 经由不显示界面的 Activity:从通知启动 Activity 才会收起通知栏。 */
+/** 通知动作直接交给任务服务,不再经过不显示界面的 Activity。 */
 internal fun TaskService.takeoverAction(run: TaskRun, title: String, action: String, code: Int): Notification.Action {
-    val pi = PendingIntent.getActivity(
-        this, code + SLOT_STRIDE * run.slot, Intent(this, TakeoverActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // 不再经由不显示界面的 Activity 中转：通知动作直接交给任务服务。
+    val pi = PendingIntent.getService(
+        this, code + SLOT_STRIDE * run.slot, Intent(this, TaskService::class.java).setAction(action)
             .putExtra(EXTRA_RUN, run.key)
             .apply { run.takeover?.let { putExtra(EXTRA_WAIT_KEY, it.waitKey) } },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

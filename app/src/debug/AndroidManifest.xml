@@ -10,10 +10,6 @@
                 android:value="Keeps the local DSH web host alive while the WebView frontend is in use." />
         </service>
         <activity
-            android:name=".harness.SettingsPreviewActivity"
-            android:exported="true"
-            android:theme="@style/Theme.Deck" />
-        <activity
             android:name=".harness.WebVerifyActivity"
             android:exported="true"
             android:theme="@style/Theme.Deck" />

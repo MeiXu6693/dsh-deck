@@ -32,7 +32,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import com.meixu6693.dshdeck.chat.ui.ChatDrawer
 import com.meixu6693.dshdeck.chat.ui.DrawerSections
-import com.meixu6693.dshdeck.settings.ui.SettingsContent
 import com.meixu6693.dshdeck.ui.awaitOne
 
 @RunWith(AndroidJUnit4::class)
@@ -304,22 +303,5 @@ class AboutScreenTest {
         compose.onNodeWithText("设置").assertIsDisplayed()
         compose.onNodeWithText("更新").assertDoesNotExist()
         compose.onAllNodesWithTag("update-dot", useUnmergedTree = true).assertCountEquals(0)
-    }
-
-    /** 设置首页「关于 Deck」一行:有新版写「x 可更新」带红点。 */
-    @Test
-    fun settingsAboutRowShowsUpdate() {
-        compose.setContent {
-            DeckTheme {
-                SettingsContent(
-                    status = SystemStatus(34, BuiltinShellStatus.Running, AccessibilityState.On, notificationsAllowed = true),
-                    androidRelease = "14", mainModel = "DeepSeek", onBack = {}, onProblem = {}, onOpenModels = {},
-                    versionName = "0.1.0", updateVersion = "0.2.0",
-                )
-            }
-        }
-        scrollTo("0.2.0 可更新")
-        compose.onNodeWithText("0.2.0 可更新").assertIsDisplayed()
-        compose.onNodeWithTag("update-dot", useUnmergedTree = true).assertExists()
     }
 }

@@ -602,7 +602,7 @@ class TaskRun(
         runState.publishPreview(null)
         runState._webOpen.value = false
         synchronized(runState.publishLock) { runState.ended = true }
-        PhoneApprovalActivity.update(key, null)
+        PendingApprovals.update(key, null)
         if (awake != null && service.hasQueuedRuns()) wakeHandoff = service.wakeLock.lease().also { it.acquire() }
         awake?.close()
         awake = null

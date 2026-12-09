@@ -135,7 +135,7 @@ class TaskService : Service() {
 
     internal fun forgetWebPhoneRun(wire: String, run: TaskRun) {
         webPhoneRuns.remove(wire, run)
-        PhoneApprovalActivity.update(run.key, null)
+        PendingApprovals.update(run.key, null)
         getSystemService(NotificationManager::class.java).cancel(run.key, ID_ATTENTION)
     }
 
@@ -324,7 +324,8 @@ class TaskService : Service() {
                     choice != ConfirmChoice.Deny && !intent.getBooleanExtra(EXTRA_COMMAND_REVIEWED, false)
                 ) {
                     if (key == ConfirmationNotifier.requestKey(waiting)) {
-                        PhoneApprovalActivity.intent(this, run.key, waiting).send()
+                        // 原生确认页已删除：转到 DSH Web 会话，让用户在网页里复核这条命令。
+                        openApp(this, run.conversationId).send()
                     }
                 } else {
                     run?.confirm(choice, key)
@@ -342,7 +343,7 @@ class TaskService : Service() {
     internal fun refreshNotifications(run: TaskRun) {
         synchronized(notifyLock) {
             val shown = run.shownState()
-            PhoneApprovalActivity.update(run.key, shown)
+            PendingApprovals.update(run.key, shown)
             if (run.webPhoneWire != null) {
                 val nm = getSystemService(NotificationManager::class.java)
                 val notice = (shown as? TaskState.WaitingConfirmation)?.let { attentionNotification(run, it) }
@@ -724,7 +725,7 @@ class TaskService : Service() {
         /** 该任务此刻的状态;任务已不在时为 Idle(动作作废)。[runKey] 为空时是显示中的任务。 */
         internal fun stateFor(context: Context, runKey: String?): TaskState {
             val state = (context.applicationContext as com.meixu6693.dshdeck.DeckApp).taskState
-            return if (runKey == null) state.state.value else state.runs.value.firstOrNull { it.key == runKey }?.state?.value ?: PhoneApprovalActivity.waiting(runKey) ?: TaskState.Idle
+            return if (runKey == null) state.state.value else state.runs.value.firstOrNull { it.key == runKey }?.state?.value ?: PendingApprovals.waiting(runKey) ?: TaskState.Idle
         }
 
         /** [runKey] 为空时作用于显示中的任务,否则只作用于该任务。 */

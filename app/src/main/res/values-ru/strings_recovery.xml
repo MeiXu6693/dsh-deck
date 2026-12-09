@@ -22,4 +22,5 @@
     <string name="rec_not_recovered">При последнем запуске автоматически подключиться не удалось. Убедитесь, что телефон в доверенной сети Wi-Fi и отладка по Wi-Fi включена, и Deck подключится.</string>
     <string name="rec_needs_pairing">Работает только после сопряжения по отладке по Wi-Fi. Помощник был запущен командой по USB, поэтому после перезагрузки телефона выполните команду снова.</string>
     <string name="rec_shizuku_no_wireless">Пока выбран Shizuku, беспроводная отладка не используется. Как только Shizuku запущен, Deck подключается заново через Shizuku.</string>
+    <string name="rec_pairing_required">Wireless debugging is on, but Deck has never paired with this phone. Open Phone control once and it will pair by itself (Deck reads the pairing code from the screen).</string>
 </resources>

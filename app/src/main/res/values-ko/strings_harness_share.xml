@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harness_share_add">Add to chat</string>
+    <string name="harness_share_conversation">Existing chat</string>
+    <string name="harness_share_instructions">Add instructions (optional)</string>
+    <string name="harness_share_omitted">Attachments that couldn’t be included: %1$d</string>
+    <string name="harness_share_project">New chat in project</string>
+    <string name="harness_share_title">Share to Harness</string>
+</resources>

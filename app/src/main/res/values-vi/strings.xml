@@ -179,8 +179,7 @@
     <string name="desk_report_failed">Không thành công: %1$s</string>
     <string name="desk_report_cancelled">Đã hủy</string>
     <string name="desk_task_not_started">Tác vụ chưa từng bắt đầu. Hãy mở Deck và thử lại.</string>
-    <string name="app_name">DSH Deck</string>
-    <string name="preview_takeover">You’re in control</string>
+<string name="preview_takeover">You’re in control</string>
     <string name="preview_voice_input">Start voice input</string>
     <string name="preview_hide">Hide phone preview</string>
     <string name="web_composer_voice_unavailable">The composer microphone is currently unavailable.</string>

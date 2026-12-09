@@ -38,4 +38,5 @@
     <string name="plugins_rules">プロンプト規則</string>
     <string name="plugins_rules_view">表示</string>
     <string name="plugins_rules_restore">既定に戻す</string>
+    <string name="plugins_error_not_deck_plugin">This is a DSH/npm plugin package, not a Deck plugin. Install it from the DSH plugin market; Deck plugin zips must have manifest.json at the root.</string>
 </resources>

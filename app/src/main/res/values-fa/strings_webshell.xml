@@ -4,4 +4,8 @@
     <string name="webshell_service_running">سرویس در حال اجراست</string>
     <string name="webshell_service_starting">سرویس در حال شروع است</string>
     <string name="webshell_service_running_detail">DSH روی این گوشی در حال اجراست. برای ادامه ضربه بزنید.</string>
+    <string name="deck_update_channel_detail">DSH runtime, Deck plugins, and app downloads</string>
+    <string name="deck_update_channel_name">Deck updates</string>
+    <string name="deck_update_preparing">Preparing the update…</string>
+    <string name="deck_update_running">Updating Deck</string>
 </resources>

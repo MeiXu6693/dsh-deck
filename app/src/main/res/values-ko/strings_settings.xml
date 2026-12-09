@@ -313,4 +313,9 @@
     <string name="settings_dark_screen_active">화면 끄기 경로: %1$s</string>
     <string name="settings_dark_screen_overlay">투명 오버레이로 화면 밝기를 최저로 설정합니다</string>
     <string name="settings_dark_screen_unavailable">사용할 수 없음: Deck 접근성을 켜고 키 필터링을 허용하세요</string>
+    <string name="dark_screen_mode">Volume key mode</string>
+    <string name="dark_screen_mode_help">Choose physical screen off or a transparent overlay at minimum brightness.</string>
+    <string name="dark_screen_mode_off">Physical screen off</string>
+    <string name="dark_screen_requires_helper">Connect a display-capable helper or select the transparent overlay.</string>
+    <string name="dark_screen_volume_hint">Press a volume key to exit the overlay</string>
 </resources>

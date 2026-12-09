@@ -22,4 +22,5 @@
     <string name="rec_not_recovered">Không thể tự động kết nối lại ở lần khởi động trước. Đảm bảo bạn đang dùng Wi-Fi tin cậy với Gỡ lỗi không dây đang bật, và Deck sẽ kết nối.</string>
     <string name="rec_needs_pairing">Chỉ hoạt động sau khi ghép nối Gỡ lỗi không dây. Trợ lý đã được khởi động bằng lệnh USB, nên hãy chạy lại lệnh sau khi điện thoại khởi động lại.</string>
     <string name="rec_shizuku_no_wireless">Gỡ lỗi không dây không được dùng khi Shizuku được chọn. Deck kết nối lại qua Shizuku khi Shizuku đang chạy.</string>
+    <string name="rec_pairing_required">Wireless debugging is on, but Deck has never paired with this phone. Open Phone control once and it will pair by itself (Deck reads the pairing code from the screen).</string>
 </resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harness_app_updates">Update app</string>
+    <string name="harness_runtime_apk_needed">This Harness release requires an app update.</string>
+    <string name="harness_runtime_download_start">Download and start</string>
+    <string name="harness_runtime_no_verified_release">No verified release is available for this device and app.</string>
+    <string name="harness_runtime_release_details">Harness %1$s · %2$s</string>
+    <string name="harness_runtime_updates">Update Harness</string>
+    <string name="harness_runtime_upgrade_not_verified">Compatibility for this version change is unverified. The installed Harness stays active.</string>
+</resources>

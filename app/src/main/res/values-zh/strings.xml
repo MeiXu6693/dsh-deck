@@ -166,5 +166,4 @@
     <string name="preview_voice_input">开始语音输入</string>
     <string name="preview_hide">隐藏手机预览</string>
     <string name="web_composer_voice_unavailable">当前页面的输入框语音按钮不可用。</string>
-    <string name="app_name">Deck</string>
 </resources>

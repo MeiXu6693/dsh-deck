@@ -22,4 +22,5 @@
     <string name="rec_not_recovered">No se pudo reconectar automáticamente en el último arranque. Comprueba que estás en un Wi-Fi de confianza y con la Depuración inalámbrica activada, y Deck se conectará.</string>
     <string name="rec_needs_pairing">Solo funciona después de vincular la Depuración inalámbrica. El asistente se inició con el comando USB, así que vuelve a ejecutar el comando tras reiniciar el teléfono.</string>
     <string name="rec_shizuku_no_wireless">La depuración inalámbrica no se usa mientras Shizuku está seleccionado. Deck se reconecta mediante Shizuku una vez que Shizuku está en ejecución.</string>
+    <string name="rec_pairing_required">Wireless debugging is on, but Deck has never paired with this phone. Open Phone control once and it will pair by itself (Deck reads the pairing code from the screen).</string>
 </resources>

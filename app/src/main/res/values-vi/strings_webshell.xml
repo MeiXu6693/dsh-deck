@@ -4,4 +4,8 @@
     <string name="webshell_service_running">Dịch vụ đang chạy</string>
     <string name="webshell_service_starting">Đang khởi động dịch vụ</string>
     <string name="webshell_service_running_detail">DSH đang chạy trên điện thoại này. Nhấn để tiếp tục.</string>
+    <string name="deck_update_channel_detail">DSH runtime, Deck plugins, and app downloads</string>
+    <string name="deck_update_channel_name">Deck updates</string>
+    <string name="deck_update_preparing">Preparing the update…</string>
+    <string name="deck_update_running">Updating Deck</string>
 </resources>

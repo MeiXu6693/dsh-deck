@@ -4,4 +4,8 @@
     <string name="webshell_service_running">서비스 실행 중</string>
     <string name="webshell_service_starting">서비스 시작 중</string>
     <string name="webshell_service_running_detail">DSH가 이 기기에서 실행 중입니다. 눌러서 계속하세요.</string>
+    <string name="deck_update_channel_detail">DSH runtime, Deck plugins, and app downloads</string>
+    <string name="deck_update_channel_name">Deck updates</string>
+    <string name="deck_update_preparing">Preparing the update…</string>
+    <string name="deck_update_running">Updating Deck</string>
 </resources>

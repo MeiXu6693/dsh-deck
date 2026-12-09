@@ -66,14 +66,14 @@ class LazyPhoneScreen(
     private fun unavailable() = ActionResult.Failed(PHONE_UNAVAILABLE, lastProblem)
 
     override val appAccess: AppAccessPolicy get() = port?.appAccess ?: AppAccessPolicy.ALLOW
-    override suspend fun checkAppAccess() { port?.checkAppAccess() }
+    override suspend fun checkAppAccess() { built()?.checkAppAccess() }
 
     override suspend fun openApp(packageName: String, cold: Boolean): ActionResult = built()?.openApp(packageName, cold) ?: unavailable()
     override suspend fun openAppCopy(packageName: String, userId: Int, cold: Boolean): ActionResult =
         built()?.openAppCopy(packageName, userId, cold) ?: unavailable()
     // 被别的任务占着才会等,那时手机早已接上;没接上就没什么可等
     override suspend fun awaitAppFree(packageName: String, userId: Int?, timeoutMs: Long): AppWait =
-        port?.awaitAppFree(packageName, userId, timeoutMs) ?: AppWait.Unsupported
+        built()?.awaitAppFree(packageName, userId, timeoutMs) ?: AppWait.Unsupported
     override suspend fun openLink(action: String?, uri: String?, packageName: String?): ActionResult =
         built()?.openLink(action, uri, packageName) ?: unavailable()
     override suspend fun shareText(packageName: String, text: String): ActionResult = built()?.shareText(packageName, text) ?: unavailable()
@@ -85,31 +85,31 @@ class LazyPhoneScreen(
             ?: built()?.bulkCalendarInsert(events)
             ?: SystemActionResult(unavailable())
     override suspend fun setWheel(ref: String, snapshotId: String, value: String): WheelOutcome =
-        port?.setWheel(ref, snapshotId, value) ?: WheelOutcome(false, null, null, 0, "none", error = "no_app_open")
+        built()?.setWheel(ref, snapshotId, value) ?: WheelOutcome(false, null, null, 0, "none", error = "no_app_open")
 
     // ---------- 没接上之前:还没有打开的 App ----------
 
-    override suspend fun snapshot(): ScreenSnapshot = port?.snapshot() ?: empty()
-    override suspend fun peek(): ScreenSnapshot = port?.peek() ?: empty()
-    override suspend fun screenshotPng(): ByteArray? = port?.screenshotPng()
-    override suspend fun readVisibleText(): List<VisibleTextLine>? = port?.readVisibleText()
-    override suspend fun tapRef(ref: String, snapshotId: String) = port?.tapRef(ref, snapshotId) ?: NO_APP_OPEN
-    override suspend fun tapXY(x: Int, y: Int) = port?.tapXY(x, y) ?: NO_APP_OPEN
-    override suspend fun doubleTapRef(ref: String, snapshotId: String) = port?.doubleTapRef(ref, snapshotId) ?: NO_APP_OPEN
-    override suspend fun doubleTapXY(x: Int, y: Int) = port?.doubleTapXY(x, y) ?: NO_APP_OPEN
-    override suspend fun typeText(ref: String?, snapshotId: String?, text: String) = port?.typeText(ref, snapshotId, text) ?: NO_APP_OPEN
-    override suspend fun clearText(ref: String?, snapshotId: String?) = port?.clearText(ref, snapshotId) ?: NO_APP_OPEN
-    override suspend fun typeAt(x: Int, y: Int, text: String) = port?.typeAt(x, y, text) ?: NO_APP_OPEN
-    override suspend fun clearAt(x: Int, y: Int) = port?.clearAt(x, y) ?: NO_APP_OPEN
-    override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean) = port?.scroll(ref, snapshotId, down) ?: NO_APP_OPEN
-    override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long) = port?.swipe(x1, y1, x2, y2, durationMs) ?: NO_APP_OPEN
-    override suspend fun idleScroll(fraction: Double): Boolean = port?.idleScroll(fraction) ?: false
-    override suspend fun gesture(paths: List<List<Pair<Int, Int>>>, durationMs: Long) = port?.gesture(paths, durationMs) ?: NO_APP_OPEN
-    override suspend fun back() = port?.back() ?: NO_APP_OPEN
-    override suspend fun pressKey(keyCode: Int) = port?.pressKey(keyCode) ?: NO_APP_OPEN
-    override suspend fun waitStable(timeoutMs: Long) = port?.waitStable(timeoutMs) ?: true
-    override suspend fun awaitChange(timeoutMs: Long): Boolean = port?.awaitChange(timeoutMs) ?: super.awaitChange(timeoutMs)
-    override suspend fun waitFor(condition: String, value: String?, timeoutMs: Long) = port?.waitFor(condition, value, timeoutMs) ?: false
+    override suspend fun snapshot(): ScreenSnapshot = built()?.snapshot() ?: empty()
+    override suspend fun peek(): ScreenSnapshot = built()?.peek() ?: empty()
+    override suspend fun screenshotPng(): ByteArray? = built()?.screenshotPng()
+    override suspend fun readVisibleText(): List<VisibleTextLine>? = built()?.readVisibleText()
+    override suspend fun tapRef(ref: String, snapshotId: String) = built()?.tapRef(ref, snapshotId) ?: NO_APP_OPEN
+    override suspend fun tapXY(x: Int, y: Int) = built()?.tapXY(x, y) ?: NO_APP_OPEN
+    override suspend fun doubleTapRef(ref: String, snapshotId: String) = built()?.doubleTapRef(ref, snapshotId) ?: NO_APP_OPEN
+    override suspend fun doubleTapXY(x: Int, y: Int) = built()?.doubleTapXY(x, y) ?: NO_APP_OPEN
+    override suspend fun typeText(ref: String?, snapshotId: String?, text: String) = built()?.typeText(ref, snapshotId, text) ?: NO_APP_OPEN
+    override suspend fun clearText(ref: String?, snapshotId: String?) = built()?.clearText(ref, snapshotId) ?: NO_APP_OPEN
+    override suspend fun typeAt(x: Int, y: Int, text: String) = built()?.typeAt(x, y, text) ?: NO_APP_OPEN
+    override suspend fun clearAt(x: Int, y: Int) = built()?.clearAt(x, y) ?: NO_APP_OPEN
+    override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean) = built()?.scroll(ref, snapshotId, down) ?: NO_APP_OPEN
+    override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long) = built()?.swipe(x1, y1, x2, y2, durationMs) ?: NO_APP_OPEN
+    override suspend fun idleScroll(fraction: Double): Boolean = built()?.idleScroll(fraction) ?: false
+    override suspend fun gesture(paths: List<List<Pair<Int, Int>>>, durationMs: Long) = built()?.gesture(paths, durationMs) ?: NO_APP_OPEN
+    override suspend fun back() = built()?.back() ?: NO_APP_OPEN
+    override suspend fun pressKey(keyCode: Int) = built()?.pressKey(keyCode) ?: NO_APP_OPEN
+    override suspend fun waitStable(timeoutMs: Long) = built()?.waitStable(timeoutMs) ?: true
+    override suspend fun awaitChange(timeoutMs: Long): Boolean = built()?.awaitChange(timeoutMs) ?: super.awaitChange(timeoutMs)
+    override suspend fun waitFor(condition: String, value: String?, timeoutMs: Long) = built()?.waitFor(condition, value, timeoutMs) ?: false
     override suspend fun nextEvent(kind: String, packageName: String?, timeoutMs: Long): ScreenEvent? {
         val screen = built() ?: return null
         if (kind != "notification") (screen as? AndroidScreen)?.ensureDisplay()
@@ -129,9 +129,9 @@ class LazyPhoneScreen(
     // 要问内置助手:没接上之前不为它去接(接不上会请用户设置),打开过 App 之后才有
     override suspend fun otherProfiles(): Map<String, List<String>> = port?.otherProfiles() ?: emptyMap()
     override suspend fun appCopies(): List<AppCopy> = port?.appCopies() ?: appCopies.invoke()
-    override suspend fun checkScreen(): ScreenCheck? = port?.checkScreen()
-    override suspend fun isProtected() = port?.isProtected() ?: false
-    override suspend fun frameGrid() = port?.frameGrid()
+    override suspend fun checkScreen(): ScreenCheck? = built()?.checkScreen()
+    override suspend fun isProtected() = built()?.isProtected() ?: false
+    override suspend fun frameGrid() = built()?.frameGrid()
 
     private fun empty() = ScreenSnapshot(snapshotId(), null, emptyList(), width, height, hasWindow = false)
 

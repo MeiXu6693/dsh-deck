@@ -723,7 +723,12 @@ class WebShellActivity : ComponentActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
         }
-        if (BuildConfig.DEBUG) {
+        // 隐藏开关：外部文件目录下有 enable-webview-devtools 时，正式包也开 WebView 调试，
+        // 便于用 adb forward + CDP 直接驱动页面做端到端验收；界面上不暴露任何入口。
+        val hiddenDevtools = runCatching {
+            java.io.File(getExternalFilesDir(null), "enable-webview-devtools").exists()
+        }.getOrDefault(false)
+        if (BuildConfig.DEBUG || hiddenDevtools) {
             WebView.setWebContentsDebuggingEnabled(true)
             // 只有 AOSP ATD 模拟器的 WebView 硬件合成会黑屏。以前对所有 debug 包都强制软件层,
             // 真机上等于把 3200×2136 的整页渲染压回 CPU,滑动手感会差一个数量级。

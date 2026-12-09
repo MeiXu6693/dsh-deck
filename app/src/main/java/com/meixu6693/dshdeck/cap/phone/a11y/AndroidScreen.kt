@@ -20,6 +20,7 @@ import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.meixu6693.dshdeck.core.cap.phone.ClickPolicy
 import com.meixu6693.dshdeck.core.cap.phone.GesturePacing
 import com.meixu6693.dshdeck.core.cap.phone.TypingPacing
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
@@ -891,10 +892,25 @@ class AndroidScreen(
         delay(pacing.approach())
         val press = pacing.press()
         val dispatch = harnessInput()
-        if (dispatch != null) return shell.injectTap(displayId, x, y)
-        if (a11y.gesture(displayId, Path().apply { moveTo(x.toFloat(), y.toFloat()) }, press)) return true
-        if (pacing.paced && injectStroke(listOf(GesturePacing.Point(x.toDouble(), y.toDouble(), 0), GesturePacing.Point(x.toDouble(), y.toDouble(), press)))) return true
-        return shell.injectTap(displayId, x, y)
+        val gesture = suspend { a11y.gesture(displayId, Path().apply { moveTo(x.toFloat(), y.toFloat()) }, press) }
+        val stroke = suspend {
+            injectStroke(listOf(GesturePacing.Point(x.toDouble(), y.toDouble(), 0), GesturePacing.Point(x.toDouble(), y.toDouble(), press)))
+        }
+        return when (ClickPolicy.injection) {
+            ClickPolicy.Injection.Gesture -> { ClickPolicy.record("gesture"); gesture() }
+            ClickPolicy.Injection.PacedStroke -> { ClickPolicy.record("paced-stroke"); stroke() }
+            ClickPolicy.Injection.Helper -> {
+                if (dispatch != null) { ClickPolicy.record("shizuku"); shell.injectTap(displayId, x, y) }
+                else { ClickPolicy.record("gesture"); gesture() }
+            }
+            ClickPolicy.Injection.Auto -> {
+                if (dispatch != null) { ClickPolicy.record("shizuku"); return shell.injectTap(displayId, x, y) }
+                if (gesture()) { ClickPolicy.record("gesture"); return true }
+                if (pacing.paced && stroke()) { ClickPolicy.record("paced-stroke"); return true }
+                ClickPolicy.record("shell-fallback")
+                shell.injectTap(displayId, x, y)
+            }
+        }
     }
 
     /**

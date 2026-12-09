@@ -676,6 +676,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
 
     override fun onCreate() {
         super.onCreate()
+        runCatching { com.meixu6693.dshdeck.settings.ClickPolicyStore.init(this) }
         com.meixu6693.dshdeck.settings.ClickPolicyStore.init(this)
         // One-time legacy voice migration before any migrated consumer is initialized; a failure retains legacy behavior.
         runCatching { migrateLegacyVoice() }

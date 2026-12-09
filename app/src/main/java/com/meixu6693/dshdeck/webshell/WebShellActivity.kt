@@ -1195,6 +1195,7 @@ class WebShellActivity : ComponentActivity() {
                 apps.put(org.json.JSONObject().put("prefix", app.prefix).put("label", app.label))
             }
             root.put("riskApps", apps)
+            root.put("injection", risk.injection.name.lowercase())
             val overrides = org.json.JSONObject()
             com.meixu6693.dshdeck.settings.ClickPolicyStore.all().forEach { (pkg, strategy) -> overrides.put(pkg, strategy) }
             root.put("overrides", overrides)
@@ -1208,6 +1209,15 @@ class WebShellActivity : ComponentActivity() {
                 .firstOrNull { it.name.equals(strategy, ignoreCase = true) } ?: return false
             com.meixu6693.dshdeck.settings.ClickPolicyStore.setStrategy(packageName, value)
             return true
+        }
+
+        /** 注入通道切换：auto / helper / gesture / pacedStroke（测试用，随时可切）。 */
+        @JavascriptInterface
+        fun setClickInjection(mode: String): Boolean {
+            val target = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.Injection.entries
+                .firstOrNull { it.name.equals(mode, true) } ?: return false
+            com.meixu6693.dshdeck.settings.ClickPolicyStore.setInjection(target)
+            return com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.injection == target
         }
 
         @JavascriptInterface

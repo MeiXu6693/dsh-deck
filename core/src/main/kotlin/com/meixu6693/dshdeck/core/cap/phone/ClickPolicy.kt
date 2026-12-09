@@ -9,6 +9,15 @@ package com.meixu6693.dshdeck.core.cap.phone
 object ClickPolicy {
     enum class Strategy { Semantic, PacedTouch, Handoff }
 
+    /**
+     * 触摸注入通道，测试时用 [setInjection] 随时切换：
+     *  - Auto：内置助手(UInputManager.injectInputEvent, shell 身份) → 无障碍手势 → 分点注入
+     *  - Helper：只走 Shizuku/助手注入 IInputManager（不回落）
+     *  - Gesture：只走无障碍 dispatchGesture
+     *  - PacedStroke：只走助手分点注入（带真人节奏）
+     */
+    enum class Injection { Auto, Helper, Gesture, PacedStroke }
+
     data class RiskApp(val prefix: String, val label: String)
 
     /** 受保护类别：社交主 App、支付/银行/券商、政务实名。前缀匹配。 */
@@ -54,6 +63,11 @@ object ClickPolicy {
     /** 命中返回关键词，用于日志/卡片提示。 */
     fun looksLikeRisk(texts: Iterable<String>): String? =
         riskKeywords.firstOrNull { keyword -> texts.any { it.contains(keyword) } }
+
+    @Volatile var injection: Injection = Injection.Auto
+        private set
+
+    fun setInjection(mode: Injection) { injection = mode }
 
     // ---- 审计：每次点击走了哪条路，最近一次风控命中 ----
     @Volatile var lastVia: String? = null

@@ -120,16 +120,41 @@ internal class HarnessPhoneAccess(
             val raw = arguments.string("command")?.takeIf { it.isNotBlank() && it.length <= 4_000 }
                 ?: return failure("invalid_arguments")
             if (!sessionApproval || !synchronized(grants) { grants.commands }) {
-                val choice = turn.choosePhonePermission(ConfirmationRequest(
-                    IrrevAction.other, context.getString(R.string.phone_command_scope), visibleCommand(raw), null,
-                    context.packageName, if (sessionApproval) PhoneApproval.Command else PhoneApproval.CommandOnce,
-                ))
-                if (!valid()) return failure("phone_permission_changed")
-                if (choice == ConfirmChoice.Deny) {
-                    deniedCommand = true
-                    return failure("phone_permission_denied")
+                if (web) {
+                    // 与其它手机操作统一：系统命令也走会话卡片，由 MCP 阻塞等待。
+                    val waiting = settings.approvals.request(
+                        PhoneCapabilityGroup.SYSTEM_COMMAND,
+                        PhoneTarget(context.packageName, currentUser),
+                        session, rememberable = sessionApproval,
+                    )
+                    val decision = PhoneApprovalPrompt.ask(
+                        title = context.getString(R.string.phone_permission_title),
+                        detail = context.getString(R.string.phone_command_scope) + "：" + visibleCommand(raw),
+                        rememberable = sessionApproval,
+                    )
+                    pendingApproval = null
+                    if (!valid()) return failure("phone_permission_changed")
+                    when (decision) {
+                        PhoneApprovalPrompt.Decision.Deny -> {
+                            settings.approvals.decline(waiting.key, settings.grants, persist = false)
+                            deniedCommand = true
+                            return failure("phone_permission_denied")
+                        }
+                        PhoneApprovalPrompt.Decision.Once -> Unit
+                        PhoneApprovalPrompt.Decision.Session -> synchronized(grants) { grants.commands = true }
+                    }
+                } else {
+                    val choice = turn.choosePhonePermission(ConfirmationRequest(
+                        IrrevAction.other, context.getString(R.string.phone_command_scope), visibleCommand(raw), null,
+                        context.packageName, if (sessionApproval) PhoneApproval.Command else PhoneApproval.CommandOnce,
+                    ))
+                    if (!valid()) return failure("phone_permission_changed")
+                    if (choice == ConfirmChoice.Deny) {
+                        deniedCommand = true
+                        return failure("phone_permission_denied")
+                    }
+                    if (choice == ConfirmChoice.Remember && sessionApproval) synchronized(grants) { grants.commands = true }
                 }
-                if (choice == ConfirmChoice.Remember && sessionApproval) synchronized(grants) { grants.commands = true }
             }
         } else {
             checkNotNull(app)
@@ -155,9 +180,9 @@ internal class HarnessPhoneAccess(
                 pendingApproval = null
                 if (!valid()) return failure("phone_permission_changed")
                 val approved = when (decision) {
+                    // 拒绝只作用于这一次调用：不写持久授权，下次操作会重新询问。
                     PhoneApprovalPrompt.Decision.Deny -> {
-                        settings.approvals.decline(waiting.key, settings.grants)
-                        denied = true
+                        settings.approvals.decline(waiting.key, settings.grants, persist = false)
                         false
                     }
                     // 允许一次：这次调用直接放行，不写任何授权。
@@ -172,12 +197,21 @@ internal class HarnessPhoneAccess(
 
         if (!observation && uncertain) {
             if (!readAfterUncertain) return pending()
-            val confirmed = turn.approve(ConfirmationRequest(
-                IrrevAction.other,
-                context.getString(R.string.harness_phone_recovery_title),
-                context.getString(R.string.harness_phone_recovery_confirm),
-                null, app?.packageName ?: context.packageName,
-            ))
+            // 恢复确认同样走会话卡片（Web），SDK 会话才用原生确认。
+            val confirmed = if (web) {
+                PhoneApprovalPrompt.ask(
+                    title = context.getString(R.string.harness_phone_recovery_title),
+                    detail = context.getString(R.string.harness_phone_recovery_confirm),
+                    rememberable = false,
+                ) != PhoneApprovalPrompt.Decision.Deny
+            } else {
+                turn.approve(ConfirmationRequest(
+                    IrrevAction.other,
+                    context.getString(R.string.harness_phone_recovery_title),
+                    context.getString(R.string.harness_phone_recovery_confirm),
+                    null, app?.packageName ?: context.packageName,
+                ))
+            }
             if (!valid()) return failure("phone_permission_changed")
             if (!confirmed) return failure("phone_recovery_needs_user")
         }
@@ -312,8 +346,11 @@ internal class HarnessPhoneAccess(
         if (scheduleKey != null && settings.remembered(scheduleKey, epoch)) return true
         if (sessionApproval && synchronized(grants) { app.key in grants.targets }) return true
         if (taskScope != null && once == (taskScope to app)) return true
-        if (web && group != null) {
-            pendingApproval = settings.approvals.request(group, grantTarget, session, rememberable = sessionApproval)
+        if (web) {
+            // Web 会话一律走会话卡片：没有能力组时按「观察」组登记，避免退回原生确认。
+            pendingApproval = settings.approvals.request(
+                group ?: PhoneCapabilityGroup.OBSERVE, grantTarget, session, rememberable = sessionApproval,
+            )
             return false
         }
         val kind = when {

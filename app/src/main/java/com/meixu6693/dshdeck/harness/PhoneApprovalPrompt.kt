@@ -20,6 +20,8 @@ object PhoneApprovalPrompt {
         val title: String,
         val detail: String,
         val rememberable: Boolean,
+        /** 发起这次请求的 DSH 会话；卡片只在这个会话里显示。 */
+        val session: String,
         val answer: CompletableDeferred<Decision> = CompletableDeferred(),
     )
 
@@ -27,8 +29,8 @@ object PhoneApprovalPrompt {
     val current: StateFlow<Ask?> = _current.asStateFlow()
 
     /** 弹窗并等待用户选择；5 分钟没有回应按拒绝处理，避免工具调用永远挂着。 */
-    suspend fun ask(title: String, detail: String, rememberable: Boolean): Decision {
-        val ask = Ask(title, detail, rememberable)
+    suspend fun ask(title: String, detail: String, rememberable: Boolean, session: String): Decision {
+        val ask = Ask(title, detail, rememberable, session)
         _current.value = ask
         return try {
             // 授权没有固定时限：MCP 调用的超时已经放宽到 17 分钟，

@@ -144,6 +144,7 @@ internal class HarnessPhoneAccess(
                         title = context.getString(R.string.phone_permission_title),
                         detail = context.getString(R.string.phone_command_scope) + "：" + visibleCommand(raw),
                         rememberable = sessionApproval,
+                        session = session,
                     )
                     pendingApproval = null
                     if (!valid()) return failure("phone_permission_changed")
@@ -192,6 +193,7 @@ internal class HarnessPhoneAccess(
                     title = context.getString(R.string.phone_permission_title),
                     detail = if (operation.isEmpty()) scopeDescription(app) else scopeDescription(app) + " · " + operation,
                     rememberable = waiting.rememberable,
+                    session = session,
                 )
                 pendingApproval = null
                 if (!valid()) return failure("phone_permission_changed")
@@ -223,6 +225,7 @@ internal class HarnessPhoneAccess(
                     title = context.getString(R.string.harness_phone_recovery_title),
                     detail = context.getString(R.string.harness_phone_recovery_confirm),
                     rememberable = false,
+                    session = session,
                 ) != PhoneApprovalPrompt.Decision.Deny
             } else {
                 turn.approve(ConfirmationRequest(

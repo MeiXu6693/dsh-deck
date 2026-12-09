@@ -1199,6 +1199,7 @@ class WebShellActivity : ComponentActivity() {
                 put("title", ask.title)
                 put("detail", ask.detail)
                 put("rememberable", ask.rememberable)
+                put("session", ask.session)
             }.toString()
         }
 

@@ -21,7 +21,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -70,40 +72,50 @@ internal object WebPhoneTurns {
     /** 手机归属：同一时刻只归一个会话；换手只有「释放」和「强行接管」两条路。 */
     private val ownership = com.meixu6693.dshdeck.core.cap.phone.grant.PhoneOwnership(
         alive = { wire -> pending[wire]?.run?.job?.isActive == true || sdkAlive(wire) },
-        blocked = { wire ->
-        pending.any { (session, entry) ->
-            if (session == wire) return@any false
-            val state = entry.run?.manualControl?.state?.value
-            state == ManualControl.State.Requesting || state == ManualControl.State.Manual
-        }
-    })
+    )
 
-    /** 单一真相源：租约 + 手动相 + 接管相都汇报到这里。 */
-    private val control get() = ownership.control
+    /** 单一真相源：租约 + runGate + handoff 都汇报到这里（docs/design/specs/2026-12-09-phone-control.md）。 */
+    internal val control get() = ownership.control
 
     /** TaskRun 的状态流接到控制机上；run 结束由 collect 自动取消。 */
     internal fun watchRun(wire: String, run: TaskRun) {
         run.service.scope.launch {
             run.manualControl?.state?.collect { state ->
-                control.setManual(wire, when (state) {
-                    ManualControl.State.Requesting -> PhoneControl.Manual.Requesting
-                    ManualControl.State.Manual -> PhoneControl.Manual.Manual
-                    else -> PhoneControl.Manual.Automatic
+                control.setRunGate(when (state) {
+                    ManualControl.State.Requesting -> PhoneControl.RunGate.Requesting
+                    ManualControl.State.Manual -> PhoneControl.RunGate.Manual
+                    else -> PhoneControl.RunGate.Automatic
                 })
             }
         }
         run.takeover?.let { takeover ->
             run.service.scope.launch {
-                takeover.stage.collect { stage ->
-                    val phase = when (stage) {
-                        Takeover.Stage.Waiting -> PhoneControl.Takeover.Waiting
-                        Takeover.Stage.HandedOver -> PhoneControl.Takeover.HandedOver
-                        else -> PhoneControl.Takeover.None
-                    }
-                    val key = if (stage == Takeover.Stage.None) null else takeover.waitKey.toString()
-                    control.setTakeover(wire, phase, key)
+                combine(takeover.stage, takeover.problem) { stage, problem -> stage to problem }
+                    .collect { (stage, problem) -> reportHandoff(wire, takeover, stage, problem) }
+            }
+        }
+        run.job?.invokeOnCompletion {
+            control.clearHandoffFor(wire.substringAfter('.'))
+            control.setRunGate(PhoneControl.RunGate.Automatic)
+        }
+    }
+
+    /** Takeover 的舞台映射到 handoff 生命周期：等待 → 已交还 → 失败（保持已交还，可重试）。 */
+    private fun reportHandoff(wire: String, takeover: Takeover, stage: Takeover.Stage, problem: Takeover.Problem?) {
+        val session = wire.substringAfter('.')
+        val key = takeover.waitKey.toString()
+        when (stage) {
+            Takeover.Stage.Waiting -> control.openHandoff(key, session, callId = "")
+            Takeover.Stage.HandedOver -> {
+                control.confirmHandoff(key)
+                when (problem) {
+                    Takeover.Problem.MoveToMainFailed -> control.failHandoff(key, PhoneControl.HandoffProblem.MoveToMainFailed)
+                    Takeover.Problem.MoveBackFailed -> control.failHandoff(key, PhoneControl.HandoffProblem.MoveBackFailed)
+                    Takeover.Problem.WebBusy -> control.failHandoff(key, PhoneControl.HandoffProblem.WebBusy)
+                    null -> Unit
                 }
             }
+            else -> control.clearHandoffFor(session)
         }
     }
 
@@ -128,19 +140,28 @@ internal object WebPhoneTurns {
         val snap = control.snapshot()
         return buildJsonObject {
             put("ok", true)
-            snap.owner?.let { put("owner", it.substringAfter('.')); put("ownerWire", it) }
+            snap.lease.owner?.let { put("owner", it.substringAfter('.')); put("ownerWire", it) }
+            put("paused", snap.paused)
             putJsonArray("waiting") {
                 snap.waiting.forEach { wire ->
                     add(buildJsonObject { put("wire", wire); put("session", wire.substringAfter('.')) })
                 }
             }
-            put("manual", snap.manual.name.lowercase())
+            put("runGate", snap.runGate.name.lowercase())
             put("automatic", snap.automatic)
-            put("takeover", snap.takeover.name.lowercase())
-            snap.takeoverInfo?.let { info ->
-                put("takeoverSession", info.session.substringAfter('.'))
-                put("takeoverSince", info.since)
+            snap.handoff?.let { handoff ->
+                putJsonObject("handoff") {
+                    put("key", handoff.key)
+                    put("session", handoff.session.substringAfter('.'))
+                    put("callId", handoff.callId)
+                    put("phase", handoff.phase.name.lowercase())
+                    put("since", handoff.since)
+                    handoff.problem?.let { put("problem", it.name.replace(Regex("([A-Z])"), "-$1").lowercase().removePrefix("-")) }
+                }
             }
+            // 兼容旧插件字段：manual/takeover 由新字段派生。
+            put("manual", snap.runGate.name.lowercase())
+            put("takeover", snap.handoff?.phase?.name?.lowercase() ?: "none")
         }
     }
 

@@ -1143,12 +1143,12 @@ class WebShellActivity : ComponentActivity() {
         /** 副屏租约：谁的会话正占着手机、谁在等。客户端按 props.sessionId 过滤后渲染等待卡片。 */
         @JavascriptInterface
         fun getPhoneLease(): String =
-            com.meixu6693.dshdeck.task.WebPhoneTurns.leaseSnapshot().toString()
+            com.meixu6693.dshdeck.takeover.PhoneControlCommands.snapshotJson()
 
         /** Web 卡片「强行接管」：把手机从别的会话手里抢过来。 */
         @JavascriptInterface
         fun requestPhoneTakeover(session: String): Boolean =
-            com.meixu6693.dshdeck.task.WebPhoneTurns.takeoverForSession(session)
+            com.meixu6693.dshdeck.takeover.PhoneControlCommands.preempt(session)
 
         /** Web 卡片「我来操作」：按会话 + 调用 ID 打开该次接管的预览。 */
         /** 会话卡片点了「允许一次 / 本次会话都允许」：写授权，agent 重试那次调用就能过。 */
@@ -1184,7 +1184,7 @@ class WebShellActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun openPhoneHandoff(session: String, callId: String): Boolean =
-            com.meixu6693.dshdeck.task.WebPhoneTurns.openHandoff(this@WebShellActivity, session, callId)
+            com.meixu6693.dshdeck.takeover.PhoneControlCommands.openHandoff(this@WebShellActivity, session, callId)
 
         @JavascriptInterface
         fun openSidebar() {

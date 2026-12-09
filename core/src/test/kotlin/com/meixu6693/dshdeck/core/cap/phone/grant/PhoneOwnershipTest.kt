@@ -37,11 +37,10 @@ class PhoneOwnershipTest {
 
     @Test
     fun `manual control blocks other sessions`() {
-        val blocked = java.util.concurrent.atomic.AtomicBoolean(false)
-        val phone = PhoneOwnership(blocked = { _ -> blocked.get() })
-        blocked.set(true)
+        val phone = PhoneOwnership()
+        phone.control.setRunGate(PhoneControl.RunGate.Manual)
         assertNull(phone.claim("a"))
-        blocked.set(false)
+        phone.control.setRunGate(PhoneControl.RunGate.Automatic)
         assertNotNull(phone.claim("a"))
     }
 

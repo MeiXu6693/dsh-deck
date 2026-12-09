@@ -64,7 +64,6 @@ class WebPageActivity : ComponentActivity() {
 
     private var webView: WebView? = null
     private var shellPort = 0
-    private var counted = false
 
     /** 回调已经发出去:再导航就是登录流程的下一步,直接关页。 */
     private var callbackSeen = false
@@ -83,8 +82,6 @@ class WebPageActivity : ComponentActivity() {
             return
         }
         shellPort = port
-        counted = true
-        liveInstances += 1
         val title = mutableStateOf(hostOf(url))
         val progress = mutableIntStateOf(0)
         val loading = mutableStateOf(true)
@@ -132,7 +129,6 @@ class WebPageActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (counted) liveInstances -= 1
         webView?.let { view ->
             runCatching { view.stopLoading() }
             runCatching { view.webViewClient = WebViewClient() }
@@ -169,7 +165,7 @@ class WebPageActivity : ComponentActivity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
         view.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
                 runOnUiThread {
                     progress.intValue = newProgress
                     loading.value = newProgress < 100
@@ -231,10 +227,6 @@ class WebPageActivity : ComponentActivity() {
         private const val EXTRA_URL = "com.meixu6693.dshdeck.webshell.EXTRA_WEB_URL"
         private const val EXTRA_PORT = "com.meixu6693.dshdeck.webshell.EXTRA_WEB_PORT"
 
-        /** 本进程里活着的网页页数量。 */
-        @Volatile
-        var liveInstances: Int = 0
-            private set
 
         fun intent(context: Context, url: String, shellPort: Int): Intent =
             Intent(context, WebPageActivity::class.java)

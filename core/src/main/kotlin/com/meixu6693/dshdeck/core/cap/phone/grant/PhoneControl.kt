@@ -3,39 +3,45 @@ package com.meixu6693.dshdeck.core.cap.phone.grant
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * 「谁在控制手机」的单一真相源。
+ * 手机控制权的唯一真相源。
  *
- * 三层原来各有一份状态（设备租约 PhoneOwnership、手动控制 ManualControl、接管 Takeover），
- * 这里收敛成一台机器：
- *  - [lease] 设备归谁（owner / turn token / 排队）
- *  - [manual] 本次运行的自动/手动相（Automatic / Requesting / Manual）
- *  - [takeover] App 是否已交到用户手上（None / Waiting / HandedOver）
+ * 词表（与 docs/design/specs/2026-12-09-phone-control.md 一致）：
+ *  lease    设备执行权：owner / depth / turn / paused
+ *  waiting  排队会话（先来先得，永不超时）
+ *  runGate  本次运行能不能自动操作：Automatic / Requesting / Manual
+ *  handoff  有没有一个等用户处理的具体请求：null / waiting / handedOver(problem?)
  *
- * 上层（通知、副屏、插件）只读 [snapshot]，不再各自推断。本类不碰 Android API。
+ * 租约与接管逻辑互斥、身份保留：handoff 处于 handedOver 时 lease.paused=true，
+ * 任何人都拿不到执行权（含 owner 自己），交还成功后原 owner 直接恢复。
+ * 本类不碰 Android API；动作（挪 App、浮窗）由上层命令门面执行。
  */
 class PhoneControl(
-    /** 占用者还活着吗；已经结束的会话不该一直占着手机。 */
     private val alive: (String) -> Boolean = { true },
-    /** 当前是否被手动控制挡住（ManualControl.Requesting/Manual）。 */
-    private val blocked: (String) -> Boolean = { false },
 ) {
-    enum class Manual { Automatic, Requesting, Manual }
-    enum class Takeover { None, Waiting, HandedOver }
+    enum class RunGate { Automatic, Requesting, Manual }
+    enum class HandoffPhase { Waiting, HandedOver }
+    enum class HandoffProblem { MoveToMainFailed, MoveBackFailed, WebBusy }
 
-    data class TakeoverInfo(val key: String, val session: String, val since: Long)
+    data class Lease(val owner: String?, val depth: Int, val turn: String?, val paused: Boolean)
+
+    data class Handoff(
+        val key: String,
+        val session: String,
+        val callId: String,
+        val phase: HandoffPhase,
+        val since: Long,
+        val problem: HandoffProblem?,
+    )
 
     data class Snapshot(
-        val owner: String?,
-        val depth: Int,
-        val turn: String?,
+        val lease: Lease,
         val waiting: List<String>,
-        val manual: Manual,
-        val manualSession: String?,
-        val takeover: Takeover,
-        val takeoverInfo: TakeoverInfo?,
+        val runGate: RunGate,
+        val handoff: Handoff?,
     ) {
-        /** 手机现在能不能被自动操作。 */
-        val automatic: Boolean get() = manual == Manual.Automatic && takeover != Takeover.HandedOver
+        val automatic: Boolean
+            get() = runGate == RunGate.Automatic && handoff?.phase != HandoffPhase.HandedOver
+        val paused: Boolean get() = lease.paused
     }
 
     private val lock = Any()
@@ -43,10 +49,8 @@ class PhoneControl(
     private var depth = 0
     private var turn: String? = null
     private val waiters = LinkedHashMap<String, CompletableDeferred<Unit>>()
-    private var manual = Manual.Automatic
-    private var manualSession: String? = null
-    private var takeover = Takeover.None
-    private var takeoverInfo: TakeoverInfo? = null
+    private var runGate = RunGate.Automatic
+    private var handoff: Handoff? = null
     private val listeners = LinkedHashSet<(Snapshot) -> Unit>()
 
     fun onChange(listener: (Snapshot) -> Unit) {
@@ -57,18 +61,23 @@ class PhoneControl(
         synchronized(lock) { listeners.remove(listener) }
     }
 
+    fun snapshot(): Snapshot = synchronized(lock) {
+        Snapshot(
+            lease = Lease(owner, depth, turn, handoff?.phase == HandoffPhase.HandedOver),
+            waiting = waiters.keys.toList(),
+            runGate = runGate,
+            handoff = handoff,
+        )
+    }
+
+    fun owner(): String? = synchronized(lock) { owner }
+    fun waiting(): List<String> = synchronized(lock) { waiters.keys.toList() }
+
     private fun publish() {
         val targets = synchronized(lock) { listeners.toList() }
         val snap = snapshot()
         targets.forEach { runCatching { it(snap) } }
     }
-
-    fun snapshot(): Snapshot = synchronized(lock) {
-        Snapshot(owner, depth, turn, waiters.keys.toList(), manual, manualSession, takeover, takeoverInfo)
-    }
-
-    fun owner(): String? = synchronized(lock) { owner }
-    fun waiting(): List<String> = synchronized(lock) { waiters.keys.toList() }
 
     private fun reclaim(wire: String) {
         val current = owner ?: return
@@ -78,60 +87,62 @@ class PhoneControl(
         turn = null
     }
 
-    /** 拿手机；被占用/被手动控制挡住返回 null。 */
-    fun claim(wire: String): AutoCloseable? = synchronized(lock) {
-        reclaim(wire)
-        val current = owner
-        if (current != null && current != wire) return null
-        if (blocked(wire)) return null
-        owner = wire
-        depth++
-        val released = AutoCloseable {
+    private fun canClaim(wire: String): Boolean {
+        if (runGate != RunGate.Automatic) return false
+        if (handoff?.phase == HandoffPhase.HandedOver) return false
+        val current = owner ?: return true
+        return current == wire
+    }
+
+    fun claim(wire: String): AutoCloseable? {
+        val acquired = synchronized(lock) {
+            reclaim(wire)
+            if (!canClaim(wire)) return null
+            owner = wire
+            depth++
+            true
+        }
+        publish()
+        return AutoCloseable {
             val freed = synchronized(lock) {
                 if (owner != wire) false
                 else if (--depth <= 0 && turn == null) { depth = 0; owner = null; true } else false
             }
             if (freed) wake()
+            publish()
         }
-        released
-    }.also { publish() }
+    }
 
-    /** 回合令牌：持有期间即使没有正在执行的调用也继续占着手机。 */
     fun turn(wire: String, token: String, acquire: Boolean): Boolean {
-        val freed = synchronized(lock) {
+        val changed = synchronized(lock) {
             if (acquire) {
                 reclaim(wire)
-                val current = owner
-                if (current != null && current != wire) return false
-                if (blocked(wire)) return false
+                if (!canClaim(wire)) return false
                 owner = wire
                 turn = token
-                false
+                true
             } else if (owner == wire && turn == token) {
                 turn = null
-                if (depth <= 0) { owner = null; true } else false
+                if (depth <= 0) { owner = null; true } else true
             } else false
         }
-        if (freed) wake()
         publish()
-        return true
+        return changed
     }
 
     fun releaseHost(prefix: String) {
-        val freed = synchronized(lock) {
+        synchronized(lock) {
             if (owner?.startsWith(prefix) != true) return
             turn = null
-            if (depth <= 0) { owner = null; true } else false
+            if (depth <= 0) owner = null
         }
-        if (freed) wake()
+        wake()
         publish()
     }
 
-    /** 等手机：拿不到就一直等，每次等待前调用 [prompt] 亮出「强行接管」。 */
     suspend fun await(wire: String, prompt: () -> Unit): AutoCloseable? {
         while (true) {
-            val held = claim(wire)
-            if (held != null) return held
+            claim(wire)?.let { return it }
             prompt()
             val mine = CompletableDeferred<Unit>()
             val gate = synchronized(lock) { waiters.putIfAbsent(wire, mine) ?: mine }
@@ -145,15 +156,12 @@ class PhoneControl(
         }
     }
 
-    /** 放行某个等待者（不换占用者）。 */
     fun grantTakeover(wire: String) {
         synchronized(lock) { if (owner != null && owner != wire) { owner = null; depth = 0; turn = null } }
-        val gate = synchronized(lock) { waiters[wire] } ?: return publish()
-        gate.complete(Unit)
+        wake()
         publish()
     }
 
-    /** 强行接管：直接把 [by] 抬成占用者；原占用者下一次 claim 会转等待。 */
     fun preempt(by: String): Boolean {
         val gate = synchronized(lock) {
             if (owner == by) return false
@@ -162,44 +170,74 @@ class PhoneControl(
             turn = null
             waiters.remove(by)
         }
-        wake()
+        // 只放行被抬上来的这个会话，其他等待者继续等（避免空转）。
         gate?.complete(Unit)
         publish()
         return true
     }
 
-    /** 会话结束：不等 depth 归零，立刻释放并唤醒队首。 */
     fun settle(wire: String): Boolean {
         val freed = synchronized(lock) {
             if (owner != wire) return false
             owner = null
             depth = 0
             turn = null
+            waiters.remove(wire)
             true
         }
-        if (freed) wake()
+        wake()
         publish()
         return freed
     }
 
-    /** 手动控制相：Automatic / Requesting / Manual。 */
-    fun setManual(session: String?, phase: Manual) {
+    /** 运行闸门相变化。 */
+    fun setRunGate(phase: RunGate) {
+        synchronized(lock) { if (runGate == phase) return else runGate = phase }
+        publish()
+    }
+
+    /** 打开一次接管等待：null → waiting。 */
+    fun openHandoff(key: String, session: String, callId: String, now: Long = System.currentTimeMillis()) {
         synchronized(lock) {
-            if (manual == phase && manualSession == session) return
-            manual = phase
-            manualSession = session
+            handoff = Handoff(key, session, callId, HandoffPhase.Waiting, now, null)
         }
         publish()
     }
 
-    /** 接管相：None / Waiting(key) / HandedOver(key)。 */
-    fun setTakeover(session: String?, phase: Takeover, key: String? = null, now: Long = System.currentTimeMillis()) {
+    /** 界面已交到用户手上：waiting → handedOver（lease 进入 paused）。 */
+    fun confirmHandoff(key: String) {
         synchronized(lock) {
-            val nextInfo = if (phase == Takeover.None || key == null) null else TakeoverInfo(key, session.orEmpty(), now)
-            if (takeover == phase && takeoverInfo == nextInfo) return
-            takeover = phase
-            takeoverInfo = nextInfo
+            val current = handoff ?: return
+            if (current.key != key || current.phase != HandoffPhase.Waiting) return
+            handoff = current.copy(phase = HandoffPhase.HandedOver, problem = null)
         }
+        publish()
+    }
+
+    /** 交还失败：保持 handedOver，只记录原因，按钮仍可点（重试）。 */
+    fun failHandoff(key: String, problem: HandoffProblem) {
+        synchronized(lock) {
+            val current = handoff ?: return
+            if (current.key != key || current.phase != HandoffPhase.HandedOver) return
+            handoff = current.copy(problem = problem)
+        }
+        publish()
+    }
+
+    /** 只清掉属于这个会话的接管（run 结束兜底）。 */
+    fun clearHandoffFor(session: String) {
+        synchronized(lock) {
+            if (handoff?.session != session) return
+            handoff = null
+        }
+        wake()
+        publish()
+    }
+
+    /** 用户交还/跳过后清空；paused 随之解除，原 owner 恢复。 */
+    fun clearHandoff() {
+        synchronized(lock) { if (handoff == null) return else handoff = null }
+        wake()
         publish()
     }
 

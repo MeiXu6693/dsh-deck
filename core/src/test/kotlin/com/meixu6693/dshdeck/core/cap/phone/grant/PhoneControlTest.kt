@@ -1,5 +1,8 @@
 package com.meixu6693.dshdeck.core.cap.phone.grant
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -7,84 +10,132 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 单一控制状态机：租约、手动相、接管相在同一个 snapshot 里。 */
+/** 手机控制权状态机：租约 / runGate / handoff 三个维度与派生值。 */
 class PhoneControlTest {
-    private val a = "host.session-a"
-    private val b = "host.session-b"
+    private val a = "host.a"
+    private val b = "host.b"
+    private val key = "42"
+
+    private fun PhoneControl.openWaiting() = openHandoff(key, "a", "call-1")
 
     @Test
-    fun claimGivesExclusiveOwnership() {
+    fun claimIsExclusive() {
         val control = PhoneControl()
         val held = control.claim(a)
         assertNotNull(held)
         assertNull(control.claim(b))
         held!!.close()
-        assertNull(control.owner())
+        assertNotNull(control.claim(b))
     }
 
     @Test
-    fun sameOwnerCanNestClaims() {
+    fun nonAutomaticRunGateBlocksClaim() {
         val control = PhoneControl()
-        val first = control.claim(a)!!
-        val second = control.claim(a)!!
-        first.close()
-        assertEquals(a, control.owner())
-        second.close()
-        assertNull(control.owner())
-    }
-
-    @Test
-    fun blockedOwnerCannotClaim() {
-        val control = PhoneControl(blocked = { it == a })
+        control.setRunGate(PhoneControl.RunGate.Manual)
         assertNull(control.claim(a))
-        assertNull(control.owner())
+        control.setRunGate(PhoneControl.RunGate.Automatic)
+        assertNotNull(control.claim(a))
     }
 
     @Test
-    fun preemptMovesOwnershipAndClearsWaiting() {
+    fun turnKeepsLeaseWithoutActiveCall() {
         val control = PhoneControl()
-        control.claim(a)
-        assertTrue(control.preempt(b))
-        assertEquals(b, control.owner())
-        assertTrue(control.waiting().isEmpty())
+        assertTrue(control.turn(a, "t1", acquire = true))
+        assertNull(control.claim(b))
+        assertTrue(control.turn(a, "t1", acquire = false))
+        assertNotNull(control.claim(b))
     }
 
     @Test
-    fun settleReleasesEvenWithDepth() {
+    fun handoffPausesLeaseForEveryone() {
         val control = PhoneControl()
-        control.turn(a, "t1", true)
-        assertTrue(control.settle(a))
-        assertNull(control.owner())
+        val held = control.claim(a)!!
+        control.openWaiting()
+        control.confirmHandoff(key)
+        assertTrue(control.snapshot().paused)
+        assertNull(control.claim(b))
+        // 自己也要拿不到：身份保留但不给执行权
+        held.close()
+        assertNull(control.claim(a))
+        control.clearHandoff()
+        assertFalse(control.snapshot().paused)
+        assertNotNull(control.claim(a))
     }
 
     @Test
-    fun manualPhaseMakesSnapshotNonAutomatic() {
+    fun failHandoffKeepsHandedOverAndAllowsRetry() {
         val control = PhoneControl()
-        assertTrue(control.snapshot().automatic)
-        control.setManual(a, PhoneControl.Manual.Manual)
-        assertFalse(control.snapshot().automatic)
-        control.setManual(a, PhoneControl.Manual.Automatic)
-        assertTrue(control.snapshot().automatic)
-    }
-
-    @Test
-    fun handedOverAlsoBlocksAutomatic() {
-        val control = PhoneControl()
-        control.setTakeover(a, PhoneControl.Takeover.HandedOver, "42")
+        control.openWaiting()
+        control.confirmHandoff(key)
+        control.failHandoff(key, PhoneControl.HandoffProblem.MoveBackFailed)
         val snap = control.snapshot()
-        assertEquals(PhoneControl.Takeover.HandedOver, snap.takeover)
-        assertEquals("42", snap.takeoverInfo?.key)
-        assertFalse(snap.automatic)
+        assertEquals(PhoneControl.HandoffPhase.HandedOver, snap.handoff?.phase)
+        assertEquals(PhoneControl.HandoffProblem.MoveBackFailed, snap.handoff?.problem)
+        // 重试＝再确认一次交还，状态照样清空
+        control.clearHandoff()
+        assertNull(control.snapshot().handoff)
     }
 
     @Test
-    fun listenerSeesEveryChange() {
+    fun confirmIgnoresStaleKey() {
+        val control = PhoneControl()
+        control.openWaiting()
+        control.confirmHandoff("other")
+        assertEquals(PhoneControl.HandoffPhase.Waiting, control.snapshot().handoff?.phase)
+    }
+
+    @Test
+    fun clearHandoffForOnlyItsSession() {
+        val control = PhoneControl()
+        control.openWaiting()
+        control.clearHandoffFor("b")
+        assertNotNull(control.snapshot().handoff)
+        control.clearHandoffFor("a")
+        assertNull(control.snapshot().handoff)
+    }
+
+    @Test
+    fun preemptSwapsOwnerAndWakesWaiter() = runBlocking {
+        val control = PhoneControl()
+        control.claim(a)!!
+        var prompted = false
+        val waiter = async { control.await(b) { prompted = true } }
+        withTimeout(1_000) { kotlinx.coroutines.yield() }
+        assertTrue(control.preempt(b))
+        assertNotNull(withTimeout(1_000) { waiter.await() })
+        assertEquals(b, control.owner())
+    }
+
+    @Test
+    fun settleReleasesAndWakesQueue() = runBlocking {
+        val control = PhoneControl()
+        control.claim(a)!!
+        val waiter = async { control.await(b) {} }
+        withTimeout(1_000) { kotlinx.coroutines.yield() }
+        assertTrue(control.settle(a))
+        assertNotNull(withTimeout(1_000) { waiter.await() })
+    }
+
+    @Test
+    fun snapshotIsConsistentAndDerived() {
         val control = PhoneControl()
         val seen = mutableListOf<PhoneControl.Snapshot>()
         control.onChange { seen.add(it) }
-        control.claim(a)?.close()
-        control.setManual(a, PhoneControl.Manual.Manual)
-        assertTrue(seen.size >= 3)
-        assertEquals(PhoneControl.Manual.Manual, seen.last().manual)
+        control.claim(a)!!.close()
+        control.openWaiting()
+        control.confirmHandoff(key)
+        assertTrue(seen.last().paused)
+        assertFalse(seen.last().automatic)
+        control.clearHandoff()
+        assertTrue(seen.last().automatic)
+    }
+
+    @Test
+    fun automaticRequiresAutomaticGate() {
+        val control = PhoneControl()
+        control.setRunGate(PhoneControl.RunGate.Requesting)
+        assertFalse(control.snapshot().automatic)
+        control.setRunGate(PhoneControl.RunGate.Automatic)
+        assertTrue(control.snapshot().automatic)
     }
 }

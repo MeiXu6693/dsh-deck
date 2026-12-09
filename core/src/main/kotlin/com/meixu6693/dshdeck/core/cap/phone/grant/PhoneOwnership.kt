@@ -8,11 +8,10 @@ data class LeaseState(val owner: String?, val depth: Int, val waiting: List<Stri
  * 新代码请直接用 [PhoneControl] 和它的 snapshot()。
  */
 class PhoneOwnership(
-    private val blocked: (String) -> Boolean = { false },
     /** 占用者的回合还活着吗。已经结束/崩溃的会话不该无限占着手机。 */
     private val alive: (String) -> Boolean = { true },
 ) {
-    val control = PhoneControl(alive = alive, blocked = blocked)
+    val control = PhoneControl(alive = alive)
 
     fun owner(): String? = control.owner()
 
@@ -32,5 +31,5 @@ class PhoneOwnership(
 
     fun settle(wire: String): Boolean = control.settle(wire)
 
-    fun state(): LeaseState = control.snapshot().let { LeaseState(it.owner, it.depth, it.waiting) }
+    fun state(): LeaseState = control.snapshot().let { LeaseState(it.lease.owner, it.lease.depth, it.waiting) }
 }

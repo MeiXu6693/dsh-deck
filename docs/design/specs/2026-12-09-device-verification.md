@@ -7,7 +7,7 @@
 | 步 | 命令/检查 | 期望 |
 |---|---|---|
 | A1 | 装新 APK 并启动一次，打开任意会话 | 会话可正常使用 |
-| A2 | `run-as ... cat profiles/web/package.json` | `dsh-deck-bridge` / `dsh-deck-touch` 均为 `file:node_modules/...` |
+| A2 | `run-as ... cat profiles/web/package.json` | 只有 `dsh-deck-bridge` 一条 `file:node_modules/dsh-deck-bridge`（单组合包） |
 | A3 | 插件页装一个市场插件 | 成功，不再出现 `ERR_PNPM_NO_MATCHING_VERSION` |
 | A4 | `profiles/web/.plugin-manager/logs/*/pnpm.log` | 无 `NO_MATCHING_VERSION` |
 

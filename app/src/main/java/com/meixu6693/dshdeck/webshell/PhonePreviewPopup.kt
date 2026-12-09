@@ -257,17 +257,18 @@ object PhonePreviewPopup {
     }
 
     /**
-     * 通知与会话卡片共用的「我来操作」:副屏能接就展开同一个接管面板(带「完成」);
-     * 接不了(预览关了、没画面、另一件事正占着)就先收掉小窗,再按老路把 App 挪到主屏。
+     * 通知与会话卡片共用的「我来操作」：用户点了接管就该拿到**全屏**，所以先把 App 挪到主屏
+     * （Takeover.handOver）；只有挪不动（网页接管、没有可挪任务）时才退回展开副屏小窗。
      * 返回 false 表示两条都走不通。
      */
     internal suspend fun openOrHandToMain(context: Context, run: TaskRun, waitKey: Int): Boolean {
-        if (openHandoff(context, run, waitKey)) return true
-        // 别的事正在预览里接管时不动它的浮层,也不替它挪 App。
-        if (manualRun != null) return false
-        // 只收这次运行自己的小窗;预览里是别的事就不碰。
+        // 别的事正在接管时不动它的浮层，也不替它挪 App。
+        if (manualRun != null && manualRun !== run) return false
+        // 接管前先把自己的预览小窗收掉，别让它压在 App 上。
         if (previewRun === run) hide()
-        return run.takeover?.handOver(waitKey) == true
+        if (run.takeover?.handOver(waitKey) == true) return true
+        // 挪不动：退回副屏面板，至少让用户能在面板里操作。
+        return openHandoff(context, run, waitKey)
     }
 
     internal fun clearEndedControl() {

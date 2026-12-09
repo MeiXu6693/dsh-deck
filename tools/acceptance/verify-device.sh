@@ -3,13 +3,74 @@
 # 用法: tools/acceptance/verify-device.sh [serial]
 set -u
 
-SERIAL=${1:-$(adb devices | awk 'NR==2{print $1}')}
 PKG=com.meixu6693.dshdeck
-ADB="adb -s $SERIAL"
 pass=0; fail=0; skip=0
 ok()   { printf '  \033[32mOK\033[0m   %s\n' "$1"; pass=$((pass+1)); }
 bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=$((fail+1)); }
 note() { printf '  \033[33mSKIP\033[0m %s\n' "$1"; skip=$((skip+1)); }
+
+# 单包化判据：纯文本函数，设备的 run-as 输出和本地快照都能喂，方便自测。
+deck_names() { printf '%s' "$1" | grep -oE '"dsh-deck-[a-z0-9-]+"' | tr -d '"' | sort -u; }
+
+check_manifest() {
+  local text bundles deck
+  text=$1
+  if printf '%s' "$text" | grep -qE '"dsh-deck-(touch|phone)"'; then
+    bad "F1 package.json 仍有 touch/phone 条目: $(deck_names "$text" | grep -E 'touch|phone' | tr '\n' ' ')"
+  else
+    ok 'F1 package.json 里 deck 相关只剩 dsh-deck-bridge（无 touch/phone 依赖或 bundles）'
+  fi
+  bundles=$(printf '%s' "$text" | tr -d '\n' | sed -n 's/.*"bundles"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p')
+  if [ -z "$bundles" ]; then
+    bad 'F2 package.json 里没有 dsh.profile.bundles'
+    return 1
+  fi
+  deck=$(printf '%s' "$bundles" | grep -oE '"dsh-deck-[a-z0-9-]+"' | tr -d '"' | sort -u)
+  if [ "$deck" = 'dsh-deck-bridge' ]; then
+    ok 'F2 bundles 里 deck 条目只有 dsh-deck-bridge'
+  else
+    bad "F2 bundles 里 deck 条目是: $(printf '%s' "$deck" | tr '\n' ' ')"
+  fi
+}
+
+check_patch() {
+  local text blocks ids expected
+  text=$1
+  blocks=$(printf '%s\n' "$text" | grep -cE '^[[:space:]]*-[[:space:]]*insert:')
+  ids=$(printf '%s\n' "$text" | awk '
+    /^[[:space:]]*-?[[:space:]]*id:[[:space:]]*/ {
+      line = $0
+      sub(/^[[:space:]]*-?[[:space:]]*id:[[:space:]]*/, "", line)
+      gsub(/[^A-Za-z0-9._-]/, "", line)
+      print line
+    }' | sort | tr '\n' ' ')
+  expected='dsh-deck-bridge dsh-deck-phone dsh-deck-touch '
+  if [ "$blocks" = 1 ] && [ "$ids" = "$expected" ]; then
+    ok 'F3 bridge cordis.patch.yml：一个 insert 块，恰好 bridge/touch/phone 三条 id'
+  else
+    bad "F3 patch insert 块=$blocks，id=[${ids}]（期望 1 块 + bridge/touch/phone 三条）"
+  fi
+}
+
+check_module_list() {  # $1=标签 $2=ls -1 输出
+  local label list name
+  label=$1
+  list=$2
+  for name in dsh-deck-phone dsh-deck-touch; do
+    if printf '%s\n' "$list" | grep -qx "$name"; then
+      bad "$label 顶层仍有 $name"
+    else
+      ok "$label 顶层无 $name"
+    fi
+  done
+}
+
+# 只加载判据函数做自测：DECK_ACCEPTANCE_LIB=1 source 本脚本
+[ -n "${DECK_ACCEPTANCE_LIB:-}" ] && return 0 2>/dev/null || true
+
+SERIAL=${1:-$(adb devices | awk 'NR==2{print $1}')}
+ADB="adb -s $SERIAL"
+
 
 echo "device: $SERIAL"
 $ADB get-state >/dev/null 2>&1 || { echo "设备不可用"; exit 1; }
@@ -24,8 +85,7 @@ if [ -z "$DEPS" ]; then note 'A2 profile 还没生成（先打开一次会话）
 else
   echo "$DEPS" | grep -q '"dsh-deck-bridge": *"file:node_modules/dsh-deck-bridge"' \
     && ok 'A2 bridge 依赖是 file:' || bad 'A2 bridge 依赖不是 file:'
-  echo "$DEPS" | grep -q '"dsh-deck-touch": *"file:node_modules/dsh-deck-touch"' \
-    && ok 'A2 touch 依赖是 file:' || bad 'A2 touch 依赖不是 file:'
+  # 顶层 touch/phone 依赖已随单包化删除，是否残留由 F1 判定。
 fi
 PNPM=$($ADB shell run-as $PKG sh -c "grep -rl NO_MATCHING_VERSION /data/data/$PKG/no_backup/dsh-host/profiles/web/.plugin-manager/logs 2>/dev/null" | tr -d '\r')
 [ -z "$PNPM" ] && ok 'A4 pnpm 日志没有 NO_MATCHING_VERSION' || bad "A4 日志里仍有: $PNPM"
@@ -41,6 +101,39 @@ else
   done
 fi
 
+echo '== F. 组合包单包化'
+PROFILE=/data/data/$PKG/no_backup/dsh-host/profiles/web
+PATCH=$PROFILE/node_modules/dsh-deck-bridge/cordis.patch.yml
+if [ -z "$DEPS" ]; then
+  note 'F1/F2 profile 还没生成（先打开一次会话）'
+else
+  check_manifest "$DEPS"
+fi
+PATCHTEXT=$($ADB shell run-as $PKG cat $PATCH 2>/dev/null | tr -d '\r')
+if [ -z "$PATCHTEXT" ]; then
+  bad 'F3 缺 node_modules/dsh-deck-bridge/cordis.patch.yml'
+else
+  check_patch "$PATCHTEXT"
+fi
+NM=$($ADB shell run-as $PKG ls $PROFILE/node_modules 2>/dev/null | tr -d '\r')
+if [ -z "$NM" ]; then
+  note 'F4 profile/node_modules 还没生成'
+else
+  check_module_list 'F4 profile' "$NM"
+  printf '%s\n' "$NM" | grep -qx 'dsh-deck-bridge' \
+    && ok 'F4 profile 顶层有组合包 dsh-deck-bridge' || bad 'F4 profile 顶层缺组合包 dsh-deck-bridge'
+fi
+HASH=$($ADB shell run-as $PKG cat /data/data/$PKG/no_backup/harness/active 2>/dev/null | tr -d '\r')
+if [ -z "$HASH" ]; then
+  note 'F5 运行时还没装（no_backup/harness/active 为空）'
+else
+  RNM=$($ADB shell run-as $PKG ls /data/data/$PKG/no_backup/harness/$HASH/node_modules 2>/dev/null | tr -d '\r')
+  if [ -z "$RNM" ]; then
+    note "F5 读不到运行时 node_modules（$HASH）"
+  else
+    check_module_list 'F5 运行时' "$RNM"
+  fi
+fi
 echo '== E. 交互（需要人点，打印清单）'
 cat <<'TXT'
   E1 授权卡片点「允许一次」→ 卡片更新，工具继续执行

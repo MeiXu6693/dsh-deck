@@ -256,5 +256,4 @@
     <string name="setup_permission_camera_help">Take photos or scan codes when you choose to.</string>
     <string name="setup_permission_notification_access">Notification access</string>
     <string name="setup_permission_notification_access_help">Allow notification automations to read notifications from other apps.</string>
-    <string name="deck_feedback_custom_tab_unavailable">Feedback sign-in requires a browser that supports Custom Tabs.</string>
 </resources>

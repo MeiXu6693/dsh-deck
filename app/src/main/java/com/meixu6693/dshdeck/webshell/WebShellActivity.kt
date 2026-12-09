@@ -2,17 +2,14 @@ package com.meixu6693.dshdeck.webshell
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -21,12 +18,10 @@ import com.meixu6693.dshdeck.settings.DarkScreenMode
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams
-import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
-import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -131,7 +126,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - 任意横向滑动 → window.DeckShellNav.swipe(方向);tab/页面返回/侧栏优先级由 dsh-deck-touch 决定。
  * - 返回键:先关快捷面板,再交给 DeckShellNav.back(),最后才回后台。
  * - 状态栏 / 底部条透明,页面按系统栏和输入法 inset 让出安全区。
- * - 文件选择、下载、外链(Custom Tabs)是最小实现。
+ * - 文件选择是本机最小实现;网页(http(s))在 App 内网页页打开,只有 intent:// 等非网页链接交给系统。
  *
  * 正式入口由 MainActivity 拉起:不带 endpoint 时由 [WebShellHost] 启动 DSH Web host,拿到带 token 的
  * 回环地址后加载;启动失败停在整页报错上。debug 构建里 WebShellDebugActivity 仍可带本地测试页或 adb 传的
@@ -741,7 +736,7 @@ class WebShellActivity : ComponentActivity() {
         webView.webViewClient = ShellWebViewClient()
         webView.webChromeClient = ShellChromeClient()
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            startDownload(url, userAgent, contentDisposition, mimeType)
+            WebDownloads.start(this, url, userAgent, contentDisposition, mimeType)
         })
         installShellScript(ep)
     }
@@ -1035,48 +1030,24 @@ class WebShellActivity : ComponentActivity() {
         // DSH preopens about:blank during the click, then navigates to the authorization URL.
         // This placeholder belongs to WebView and must never reach Android's activity resolver.
         if (uri.scheme.equals("about", ignoreCase = true)) return
-        if (uri.scheme == "https" && uri.host.equals("platform.deepseek.com", ignoreCase = true) &&
-            uri.encodedPath == "/dsh/authorize" && uri.userInfo == null && uri.port in listOf(-1, 443)
-        ) {
-            openFeedbackSignIn(uri)
-            return
-        }
         when (uri.scheme) {
             "intent" -> {
                 openIntentUri(uri.toString())
                 return
             }
-            "http", "https" -> if (startSafely(customTabIntent(uri))) return
+            "http", "https" -> {
+                openWebPage(uri)
+                return
+            }
         }
         if (startSafely(Intent(Intent.ACTION_VIEW, uri))) return
         toast("没有可以打开这个链接的应用")
     }
 
-    private fun customTabIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW, uri).apply {
-        addCategory(Intent.CATEGORY_BROWSABLE)
-        putExtras(Bundle().apply {
-            putBinder(EXTRA_CUSTOM_TABS_SESSION, null)
-            putInt(EXTRA_CUSTOM_TABS_TOOLBAR_COLOR, ContextCompat.getColor(this@WebShellActivity, R.color.deck_bg))
-            putInt(EXTRA_CUSTOM_TABS_SHARE_STATE, CUSTOM_TABS_SHARE_STATE_ON)
-        })
-    }
-
-    private fun openFeedbackSignIn(uri: Uri) {
-        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/"))
-            .addCategory(Intent.CATEGORY_BROWSABLE)
-        val flags = PackageManager.MATCH_DEFAULT_ONLY
-        val packages = linkedSetOf<String>()
-        packageManager.resolveActivity(probe, flags)?.activityInfo?.packageName?.let { packages.add(it) }
-        for (activity in packageManager.queryIntentActivities(probe, flags)) {
-            activity.activityInfo?.packageName?.let { packages.add(it) }
-        }
-
-        for (provider in packages) {
-            val service = Intent(ACTION_CUSTOM_TABS_CONNECTION).setPackage(provider)
-            if (packageManager.resolveService(service, 0) == null) continue
-            if (startSafely(customTabIntent(uri).setPackage(provider))) return
-        }
-        toast(getString(R.string.deck_feedback_custom_tab_unavailable))
+    /** 网页一律在 App 内打开:不再交给系统浏览器,也就不会弹「选择浏览器」。 */
+    private fun openWebPage(uri: Uri) {
+        val port = endpoint?.port ?: return
+        startActivity(WebPageActivity.intent(this, uri.toString(), port))
     }
 
     private fun openIntentUri(raw: String) {
@@ -1091,40 +1062,6 @@ class WebShellActivity : ComponentActivity() {
         false
     } catch (failure: SecurityException) {
         false
-    }
-
-    private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            toast("网页生成的下载链接暂不支持")
-            return
-        }
-        val uri = runCatching { Uri.parse(url) }.getOrNull()
-        if (uri == null) {
-            toast("这个链接不能下载")
-            return
-        }
-        val fileName = runCatching { URLUtil.guessFileName(url, contentDisposition, mimeType) }
-            .getOrDefault("download.bin")
-        val request = DownloadManager.Request(uri)
-            .setTitle(fileName)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-            .setAllowedOverMetered(true)
-        mimeType?.takeIf { it.isNotBlank() }?.let { request.setMimeType(it) }
-        userAgent?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("User-Agent", it) }
-        CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }
-            ?.let { request.addRequestHeader("Cookie", it) }
-        val manager = getSystemService(DownloadManager::class.java)
-        if (manager == null) {
-            toast("下载服务不可用")
-            return
-        }
-        runCatching { manager.enqueue(request) }
-            .onSuccess { toast("已开始下载：" + fileName) }
-            .onFailure { failure ->
-                Log.w(TAG, "download failed", failure)
-                toast("下载失败")
-            }
     }
 
     private fun toast(message: String) {
@@ -1948,11 +1885,6 @@ class WebShellActivity : ComponentActivity() {
         private const val PROBE_TIMEOUT_MS = 2_000
         /** 页面迟迟画不出来时，启动页最多盖这么久。 */
         private const val SPLASH_WATCHDOG_MS = 25_000L
-        private const val ACTION_CUSTOM_TABS_CONNECTION = "android.support.customtabs.action.CustomTabsService"
-        private const val EXTRA_CUSTOM_TABS_SESSION = "android.support.customtabs.extra.SESSION"
-        private const val EXTRA_CUSTOM_TABS_TOOLBAR_COLOR = "android.support.customtabs.extra.TOOLBAR_COLOR"
-        private const val EXTRA_CUSTOM_TABS_SHARE_STATE = "androidx.browser.customtabs.extra.SHARE_STATE"
-        private const val CUSTOM_TABS_SHARE_STATE_ON = 1
 
         /** 正式入口:不带 endpoint,由 WebShell 自己起 DSH Web host 再加载。 */
         @JvmStatic

@@ -13,6 +13,7 @@ import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.ManualControl
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.run.RunProvenance
+import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneControl
 import com.meixu6693.dshdeck.harness.WebPhoneAgent
 import com.meixu6693.dshdeck.harness.WebSessionRegistry
 import com.meixu6693.dshdeck.takeover.Takeover
@@ -77,6 +78,35 @@ internal object WebPhoneTurns {
         }
     })
 
+    /** 单一真相源：租约 + 手动相 + 接管相都汇报到这里。 */
+    private val control get() = ownership.control
+
+    /** TaskRun 的状态流接到控制机上；run 结束由 collect 自动取消。 */
+    internal fun watchRun(wire: String, run: TaskRun) {
+        run.service.scope.launch {
+            run.manualControl?.state?.collect { state ->
+                control.setManual(wire, when (state) {
+                    ManualControl.State.Requesting -> PhoneControl.Manual.Requesting
+                    ManualControl.State.Manual -> PhoneControl.Manual.Manual
+                    else -> PhoneControl.Manual.Automatic
+                })
+            }
+        }
+        run.takeover?.let { takeover ->
+            run.service.scope.launch {
+                takeover.stage.collect { stage ->
+                    val phase = when (stage) {
+                        Takeover.Stage.Waiting -> PhoneControl.Takeover.Waiting
+                        Takeover.Stage.HandedOver -> PhoneControl.Takeover.HandedOver
+                        else -> PhoneControl.Takeover.None
+                    }
+                    val key = if (stage == Takeover.Stage.None) null else takeover.waitKey.toString()
+                    control.setTakeover(wire, phase, key)
+                }
+            }
+        }
+    }
+
     internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean =
         ownership.turn(wire, token, acquire)
 
@@ -95,14 +125,21 @@ internal object WebPhoneTurns {
 
     /** deck/leaseState 的线上格式：owner/waiting 里的 session 用 DSH 会话 id（去掉 host 前缀）。 */
     internal fun leaseSnapshot(): JsonObject {
-        val state = ownership.state()
+        val snap = control.snapshot()
         return buildJsonObject {
             put("ok", true)
-            state.owner?.let { put("owner", it.substringAfter('.')); put("ownerWire", it) }
+            snap.owner?.let { put("owner", it.substringAfter('.')); put("ownerWire", it) }
             putJsonArray("waiting") {
-                state.waiting.forEach { wire ->
+                snap.waiting.forEach { wire ->
                     add(buildJsonObject { put("wire", wire); put("session", wire.substringAfter('.')) })
                 }
+            }
+            put("manual", snap.manual.name.lowercase())
+            put("automatic", snap.automatic)
+            put("takeover", snap.takeover.name.lowercase())
+            snap.takeoverInfo?.let { info ->
+                put("takeoverSession", info.session.substringAfter('.'))
+                put("takeoverSince", info.since)
             }
         }
     }
@@ -256,6 +293,7 @@ internal object WebPhoneTurns {
         val entry = pending[wire] ?: return false
         entry.cancel = { run.service.scope.launch { run.cancel() } }
         entry.run = run
+        watchRun(wire, run)
         return entry.turn.complete(turn)
     }
 

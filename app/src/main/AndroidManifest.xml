@@ -119,9 +119,6 @@
             <action android:name="android.accounts.AccountAuthenticator" />
         </intent>
         <package android:name="moe.shizuku.privileged.api" />
-        <intent>
-            <action android:name="android.support.customtabs.action.CustomTabsService" />
-        </intent>
     </queries>
 
     <application
@@ -215,6 +212,16 @@
             android:name=".webshell.WebShellActivity"
             android:exported="false"
             android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.Deck"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- App 内网页页:DSH 页面里的 http(s) 链接(包括账号登录的授权页)都在这里打开。
+             不导出;只显示网页,不装任何原生桥。 -->
+        <activity
+            android:name=".webshell.WebPageActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:theme="@style/Theme.Deck"
             android:windowSoftInputMode="adjustResize" />

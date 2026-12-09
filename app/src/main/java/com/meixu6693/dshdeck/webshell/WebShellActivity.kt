@@ -1365,6 +1365,17 @@ class WebShellActivity : ComponentActivity() {
             )
         }
 
+        /** 能力组三态：allow / ask / deny。 */
+        @JavascriptInterface
+        fun setPhoneGroupMode(group: String, mode: String): Boolean {
+            if (!onLoopbackPage) return false
+            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.setGroupMode(
+                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
+                group,
+                mode,
+            )
+        }
+
         /** 一次撤销所有应用授权（能力组开关与总开关保留）。 */
         @JavascriptInterface
         fun revokeAllPhoneGrants(): Boolean {

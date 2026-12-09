@@ -178,8 +178,8 @@ internal object WebPhoneTurns {
     }
 
     /**
-     * Web 卡片点「我来操作」：按 DSH 会话 + 调用 ID 找到仍在等待的接管，
-     * 把目标应用拉到主屏交给用户。返回 false 表示该调用已结束或已不等待。
+     * Web 卡片点「我来操作」：按 DSH 会话 + 调用 ID 找到仍在等待的接管，走和通知相同的入口
+     * （副屏面板优先，接不了才把 App 挪到主屏）。返回 false 表示该调用已结束或已不等待。
      */
     fun openHandoff(app: Context, sessionId: String, callId: String): Boolean =
         openHandoffReason(app, sessionId, callId) == null
@@ -197,7 +197,11 @@ internal object WebPhoneTurns {
         val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return "not_waiting"
         val key = takeover.waitKey
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
-            takeover.handOver(key)
+            // 和通知、副屏里的「我来操作」同一条路:能展开副屏面板就展开(带「完成」),
+            // 展开不了才退回把 App 挪到主屏;退回前先把小窗收掉,不让它挂在屏幕上。
+            if (!com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openOrHandToMain(app, run, key)) {
+                android.widget.Toast.makeText(app, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
         return null
     }

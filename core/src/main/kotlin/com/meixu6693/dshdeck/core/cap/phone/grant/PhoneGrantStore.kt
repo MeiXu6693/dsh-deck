@@ -43,6 +43,10 @@ class PhoneGrantStore {
     private val rememberedTasks = HashSet<RememberedTask>()
     /** 设置页上的四个总开关；关掉后该能力组一律拒绝。 */
     private val disabledGroups = HashSet<PhoneCapabilityGroup>()
+    /** 能力组三态：允许=任何应用直接用，拒绝=一律拒绝，询问=按应用授权决定。 */
+    private val groupModes = HashMap<PhoneCapabilityGroup, GrantDecision>()
+    /** 应用在详情里显式选了「每次询问」：即使能力组是允许，也要问。 */
+    private val forcedAsk = HashSet<Pair<PhoneCapabilityGroup, PhoneTarget>>()
 
     @Synchronized
     fun decide(
@@ -54,6 +58,12 @@ class PhoneGrantStore {
     ): GrantDecision {
         if (group in disabledGroups) return GrantDecision.Deny
         val key = group to target
+        if (key in forcedAsk) return GrantDecision.Ask
+        when (groupMode(group)) {
+            GrantDecision.Deny -> return GrantDecision.Deny
+            GrantDecision.AllowAlways -> return GrantDecision.AllowAlways
+            else -> Unit
+        }
         if (group == PhoneCapabilityGroup.SYSTEM_COMMAND) return GrantDecision.Ask
         if (key in globalDenied) return GrantDecision.Deny
         if (source == PhoneSource.Schedule) {
@@ -66,10 +76,34 @@ class PhoneGrantStore {
         return GrantDecision.Ask
     }
 
-    /** 设置页总开关。 */
+    /** 设置页总开关（旧接口：等价于允许/拒绝）。 */
     @Synchronized
     fun setGroupEnabled(group: PhoneCapabilityGroup, enabled: Boolean) {
         if (enabled) disabledGroups.remove(group) else disabledGroups.add(group)
+    }
+
+    /** 设置页能力组三态。 */
+    @Synchronized
+    fun setGroupMode(group: PhoneCapabilityGroup, mode: GrantDecision) {
+        if (mode == GrantDecision.Ask) {
+            groupModes.remove(group)
+            disabledGroups.remove(group)
+        } else {
+            groupModes[group] = mode
+            if (mode == GrantDecision.Deny) disabledGroups.add(group) else disabledGroups.remove(group)
+        }
+    }
+
+    @Synchronized
+    fun groupMode(group: PhoneCapabilityGroup): GrantDecision =
+        if (group in disabledGroups) GrantDecision.Deny else groupModes[group] ?: GrantDecision.Ask
+
+    /** 应用详情选「每次询问」：强制询问，清掉允许/拒绝。 */
+    @Synchronized
+    fun forceAsk(group: PhoneCapabilityGroup, target: PhoneTarget) {
+        globalAllowed.remove(group to target)
+        globalDenied.remove(group to target)
+        forcedAsk.add(group to target)
     }
 
     @Synchronized
@@ -80,6 +114,7 @@ class PhoneGrantStore {
     fun allowAlways(group: PhoneCapabilityGroup, target: PhoneTarget) {
         if (group == PhoneCapabilityGroup.SYSTEM_COMMAND) return
         globalDenied.remove(group to target)
+        forcedAsk.remove(group to target)
         globalAllowed.add(group to target)
     }
 
@@ -93,6 +128,7 @@ class PhoneGrantStore {
     @Synchronized
     fun deny(group: PhoneCapabilityGroup, target: PhoneTarget) {
         globalAllowed.remove(group to target)
+        forcedAsk.remove(group to target)
         globalDenied.add(group to target)
     }
 
@@ -106,6 +142,7 @@ class PhoneGrantStore {
     fun revokeAll() {
         globalAllowed.clear()
         globalDenied.clear()
+        forcedAsk.clear()
         onceBySession.clear()
         rememberedTasks.clear()
     }
@@ -123,6 +160,7 @@ class PhoneGrantStore {
     fun revoke(target: PhoneTarget) {
         globalAllowed.removeAll { it.second == target }
         globalDenied.removeAll { it.second == target }
+        forcedAsk.removeAll { it.second == target }
         onceBySession.values.forEach { it.removeAll { pair -> pair.second == target } }
     }
 
@@ -130,6 +168,7 @@ class PhoneGrantStore {
     fun revoke(group: PhoneCapabilityGroup) {
         globalAllowed.removeAll { it.first == group }
         globalDenied.removeAll { it.first == group }
+        forcedAsk.removeAll { it.first == group }
         onceBySession.values.forEach { it.removeAll { pair -> pair.first == group } }
     }
 
@@ -149,6 +188,17 @@ class PhoneGrantStore {
         }
         putJsonArray("denied") {
             globalDenied.forEach { (group, target) -> add(entry(group, target)) }
+        }
+        putJsonArray("forcedAsk") {
+            forcedAsk.forEach { (group, target) -> add(entry(group, target)) }
+        }
+        putJsonArray("groupModes") {
+            groupModes.forEach { (group, mode) ->
+                add(buildJsonObject {
+                    put("group", group.name)
+                    put("mode", mode.name)
+                })
+            }
         }
         putJsonArray("disabledGroups") {
             disabledGroups.forEach { add(JsonPrimitive(it.name)) }
@@ -170,6 +220,20 @@ class PhoneGrantStore {
             (element as? JsonObject)?.let { obj ->
                 val parsed = parseEntry(obj)
                 if (parsed != null) globalAllowed.add(parsed)
+            }
+        }
+        (root["forcedAsk"] as? JsonArray)?.forEach { element ->
+            (element as? JsonObject)?.let { obj ->
+                val parsed = parseEntry(obj)
+                if (parsed != null) forcedAsk.add(parsed)
+            }
+        }
+        (root["groupModes"] as? JsonArray)?.forEach { element ->
+            val obj = element as? JsonObject ?: return@forEach
+            val group = (obj["group"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
+            val mode = (obj["mode"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
+            PhoneCapabilityGroup.entries.firstOrNull { it.name == group }?.let { entry ->
+                GrantDecision.entries.firstOrNull { it.name == mode }?.let { parsed -> setGroupMode(entry, parsed) }
             }
         }
         (root["denied"] as? JsonArray)?.forEach { element ->

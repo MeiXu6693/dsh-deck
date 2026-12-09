@@ -247,12 +247,27 @@ object PhonePreviewPopup {
 
     internal suspend fun openHandoff(context: Context, run: TaskRun, waitKey: Int): Boolean {
         if (run.job?.isActive != true || !isWaiting(run, waitKey)) return false
+        if (manualRun === run && manualWaitKey == waitKey && takingOver) return true
         val bitmap = run.phoneFrames.value ?: return false
         if (!previewVisible || suppressed || manualRun?.let { it !== run } == true) return false
         dismissed = false
         render(context.applicationContext, bitmap, needs = true, finished = false, run = run)
         expand()
         return startControl(run, waitKey)
+    }
+
+    /**
+     * 通知与会话卡片共用的「我来操作」:副屏能接就展开同一个接管面板(带「完成」);
+     * 接不了(预览关了、没画面、另一件事正占着)就先收掉小窗,再按老路把 App 挪到主屏。
+     * 返回 false 表示两条都走不通。
+     */
+    internal suspend fun openOrHandToMain(context: Context, run: TaskRun, waitKey: Int): Boolean {
+        if (openHandoff(context, run, waitKey)) return true
+        // 别的事正在预览里接管时不动它的浮层,也不替它挪 App。
+        if (manualRun != null) return false
+        // 只收这次运行自己的小窗;预览里是别的事就不碰。
+        if (previewRun === run) hide()
+        return run.takeover?.handOver(waitKey) == true
     }
 
     internal fun clearEndedControl() {

@@ -297,7 +297,7 @@ class TaskService : Service() {
                 val waitKey = waitKeyOf(intent)
                 scope.launch(Dispatchers.Main.immediate) {
                     if (target == null || waitKey == null ||
-                        !com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openHandoff(this@TaskService, target, waitKey)
+                        !com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openOrHandToMain(this@TaskService, target, waitKey)
                     ) android.widget.Toast.makeText(this@TaskService, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
                 }
             }

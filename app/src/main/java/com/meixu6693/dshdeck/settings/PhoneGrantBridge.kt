@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.settings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import com.meixu6693.dshdeck.core.cap.phone.grant.GrantDecision
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneCapabilityGroup
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneTarget
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
@@ -43,6 +44,7 @@ internal object PhoneGrantBridge {
         }
         collect("allowed", "allow")
         collect("denied", "deny")
+        collect("forcedAsk", "ask")
         return buildJsonObject {
             put("enabled", settings.enabled.value)
             putJsonArray("groups") {
@@ -50,7 +52,8 @@ internal object PhoneGrantBridge {
                     add(buildJsonObject {
                         put("key", group.name)
                         put("title", title)
-                        put("on", store.isGroupEnabled(group))
+                        put("on", store.groupMode(group) != GrantDecision.Deny)
+                        put("mode", modeKey(store.groupMode(group)))
                     })
                 }
             }
@@ -65,7 +68,7 @@ internal object PhoneGrantBridge {
                                 add(buildJsonObject {
                                     put("key", group.name)
                                     put("title", title)
-                                    put("decision", groups[group.name] ?: "ask")
+                                    put("decision", groups[group.name] ?: "default")
                                 })
                             }
                         }
@@ -82,10 +85,11 @@ internal object PhoneGrantBridge {
         when (decision) {
             "allow" -> store.allowAlways(group, target)
             "deny" -> store.deny(group, target)
-            "ask" -> store.clear(group, target)
+            "ask" -> store.forceAsk(group, target)
+            "default" -> store.clear(group, target)
             else -> return false
         }
-        if (decision == "ask") settings.forgetGrantChanges(target) else settings.noteGrantChange(target, group)
+        if (decision == "default") settings.forgetGrantChanges(target) else settings.noteGrantChange(target, group)
         settings.saveGrants()
         return true
     }
@@ -174,7 +178,28 @@ internal object PhoneGrantBridge {
         }
         collect("allowed", "allow")
         collect("denied", "deny")
+        collect("forcedAsk", "ask")
         return out
+    }
+
+    /** 能力组三态：allow / ask / deny。 */
+    fun setGroupMode(settings: PhoneControlSettings, groupKey: String, mode: String): Boolean {
+        val group = PhoneCapabilityGroup.entries.firstOrNull { it.name == groupKey } ?: return false
+        val decision = when (mode) {
+            "allow" -> GrantDecision.AllowAlways
+            "deny" -> GrantDecision.Deny
+            "ask" -> GrantDecision.Ask
+            else -> return false
+        }
+        settings.grants.setGroupMode(group, decision)
+        settings.saveGrants()
+        return true
+    }
+
+    private fun modeKey(decision: GrantDecision): String = when (decision) {
+        GrantDecision.AllowAlways -> "allow"
+        GrantDecision.Deny -> "deny"
+        else -> "ask"
     }
 
     fun setGroupEnabled(settings: PhoneControlSettings, groupKey: String, enabled: Boolean): Boolean {

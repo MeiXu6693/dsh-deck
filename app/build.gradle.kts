@@ -30,8 +30,8 @@ android {
         minSdk = 29
         targetSdk = 35
         if (emulatorRuntime) ndk { abiFilters += "x86_64" }
-        versionCode = 68
-        versionName = "0.1.67"
+        versionCode = 69
+        versionName = "0.1.68"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
@@ -59,7 +59,8 @@ android {
             isEnable = !emulatorRuntime && variantTasks.any { Regex("(?i)(perf|release)").containsMatchIn(it) }
             reset()
             include("arm64-v8a")
-            isUniversalApk = true
+            // 只出 arm64 一个包：目标设备全是 arm64，universal 只会让发布体积翻倍。
+            isUniversalApk = false
         }
     }
     // 自带的运行环境(assets/runtime/rootfs.tar.xz,tools/sandbox/build-runtime.py 生成)已是 xz,不再压一遍

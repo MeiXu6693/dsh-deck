@@ -31,6 +31,13 @@ internal class PhoneControlSettings private constructor(context: Context) {
         var denied = false
     }
 
+    /** 「本次会话都允许」：按会话 id 放行所有手机操作，进程内有效。 */
+    private val allowedSessions = mutableSetOf<String>()
+
+    @Synchronized fun allowSession(session: String) { allowedSessions += session }
+
+    @Synchronized fun sessionAllowed(session: String): Boolean = session in allowedSessions
+
     @Synchronized fun generation(): Long? = version.takeIf { _enabled.value }
 
     @Synchronized fun setEnabled(enabled: Boolean) {

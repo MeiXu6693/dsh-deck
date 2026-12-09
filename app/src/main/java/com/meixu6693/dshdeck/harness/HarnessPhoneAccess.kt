@@ -141,7 +141,10 @@ internal class HarnessPhoneAccess(
                             return failure("phone_permission_denied")
                         }
                         PhoneApprovalPrompt.Decision.Once -> Unit
-                        PhoneApprovalPrompt.Decision.Session -> synchronized(grants) { grants.commands = true }
+                        PhoneApprovalPrompt.Decision.Session -> {
+                            synchronized(grants) { grants.commands = true }
+                            settings.allowSession(session)
+                        }
                     }
                 } else {
                     val choice = turn.choosePhonePermission(ConfirmationRequest(
@@ -191,6 +194,7 @@ internal class HarnessPhoneAccess(
                     PhoneApprovalPrompt.Decision.Session -> {
                         settings.approvals.approve(waiting.key, settings.grants, remember = false)
                         synchronized(grants) { grants.targets += app.key }
+                        settings.allowSession(session)
                         true
                     }
                 }
@@ -333,6 +337,8 @@ internal class HarnessPhoneAccess(
         app: PhoneApp, toolName: String?, task: String?, epoch: Long,
         grants: PhoneControlSettings.Session, sessionApproval: Boolean, valid: () -> Boolean,
     ): Boolean {
+        // 用户选过「本次会话都允许」：这个会话的所有手机操作直接放行。
+        if (settings.sessionAllowed(session)) return true
         val group = toolName?.let { PhoneToolCatalog.groupOf(it) }
         val grantTarget = PhoneTarget(app.packageName, app.user)
         val grantSource = if (schedule != null) PhoneSource.Schedule else if (web) PhoneSource.Web else PhoneSource.Sdk

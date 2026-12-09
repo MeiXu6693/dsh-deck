@@ -1443,9 +1443,9 @@ class WebShellActivity : ComponentActivity() {
                             "var m=document.querySelector('[aria-label=\"账号菜单\"]');" +
                             "if(m){m.click();clearInterval(open);" +
                                 "var pick=setInterval(function(){" +
-                                    "var b=[].slice.call(document.querySelectorAll('[role=menuitem],button,a,[role=button],div')).filter(function(x){" +
-                                        "return (x.textContent||'').trim()==='设置'&&x.children.length<=1})[0];" +
-                                    "if(b){b.click();clearInterval(pick)}},120);" +
+                                    "var b=[].slice.call(document.querySelectorAll('*')).filter(function(x){" +
+                                        "return (x.textContent||'').trim()==='设置'&&x.children.length===0})[0];" +
+                                    "if(b){(b.closest('[role=menuitem],button,a,[role=button]')||b).click();clearInterval(pick)}},120);" +
                                 "setTimeout(function(){clearInterval(pick)},1600)}" +
                             "else if(tries>20){clearInterval(open)}" +
                         "},120);" +

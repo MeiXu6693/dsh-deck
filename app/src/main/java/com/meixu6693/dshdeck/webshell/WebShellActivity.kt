@@ -1355,6 +1355,73 @@ class WebShellActivity : ComponentActivity() {
             }
         }
 
+        /** 手机控制授权快照：总开关、能力组开关、按应用分组的允许/拒绝。 */
+        @JavascriptInterface
+        fun phoneGrants(): String {
+            if (!onLoopbackPage) return "{}"
+            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.snapshot(
+                this@WebShellActivity,
+                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
+            )
+        }
+
+        /** 一次撤销所有应用授权（能力组开关与总开关保留）。 */
+        @JavascriptInterface
+        fun revokeAllPhoneGrants(): Boolean {
+            if (!onLoopbackPage) return false
+            val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
+            settings.grants.revokeAll()
+            settings.saveGrants()
+            return true
+        }
+
+        /** 应用授权列表：全部已安装应用，改过授权的置顶；没有读取权限时返回 needsPermission。 */
+        @JavascriptInterface
+        fun phoneApps(query: String, offset: Int, limit: Int): String {
+            if (!onLoopbackPage) return "{\"needsPermission\":false,\"total\":0,\"apps\":[]}"
+            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.apps(
+                this@WebShellActivity,
+                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
+                query,
+                offset,
+                limit,
+            )
+        }
+
+        @JavascriptInterface
+        fun setPhoneGrant(packageName: String, user: Int, group: String, decision: String): Boolean {
+            if (!onLoopbackPage) return false
+            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.setGrant(
+                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
+                packageName, user, group, decision,
+            )
+        }
+
+        @JavascriptInterface
+        fun revokePhoneGrants(packageName: String, user: Int): Boolean {
+            if (!onLoopbackPage) return false
+            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.revoke(
+                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
+                packageName, user,
+            )
+        }
+
+        @JavascriptInterface
+        fun setPhoneGroupEnabled(group: String, enabled: Boolean): Boolean {
+            if (!onLoopbackPage) return false
+            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.setGroupEnabled(
+                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
+                group, enabled,
+            )
+        }
+
+        @JavascriptInterface
+        fun setPhoneControlEnabled(enabled: Boolean): Boolean {
+            if (!onLoopbackPage) return false
+            com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity).setEnabled(enabled)
+            return true
+        }
+
         /** 设置页的「去开启」：只跳系统页（运行时权限走系统弹窗），不打开任何 App 页面。 */
         @JavascriptInterface
         fun openPermissionTarget(kind: String): Boolean {
@@ -1370,10 +1437,18 @@ class WebShellActivity : ComponentActivity() {
                 webView.evaluateJavascript(
                     "(function(){try{" +
                         "var t=document.querySelector('[aria-label=\"打开侧边栏\"]');if(t)t.click();" +
-                        "setTimeout(function(){var m=document.querySelector('[aria-label=\"账号菜单\"]');if(m)m.click();" +
-                            "setTimeout(function(){" +
-                                "var b=[].slice.call(document.querySelectorAll('button,a,[role=button],div')).filter(function(x){" +
-                                    "return (x.textContent||'').trim()==='设置'&&x.children.length<=2})[0];if(b)b.click()},400)},400);" +
+                        "var tries=0;" +
+                        "var open=setInterval(function(){" +
+                            "tries++;" +
+                            "var m=document.querySelector('[aria-label=\"账号菜单\"]');" +
+                            "if(m){m.click();clearInterval(open);" +
+                                "var pick=setInterval(function(){" +
+                                    "var b=[].slice.call(document.querySelectorAll('[role=menuitem],button,a,[role=button],div')).filter(function(x){" +
+                                        "return (x.textContent||'').trim()==='设置'&&x.children.length<=1})[0];" +
+                                    "if(b){b.click();clearInterval(pick)}},120);" +
+                                "setTimeout(function(){clearInterval(pick)},1600)}" +
+                            "else if(tries>20){clearInterval(open)}" +
+                        "},120);" +
                         "return true}catch(e){return false}})()",
                     null,
                 )

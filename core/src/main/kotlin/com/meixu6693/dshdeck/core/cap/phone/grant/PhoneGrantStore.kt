@@ -110,6 +110,14 @@ class PhoneGrantStore {
         rememberedTasks.clear()
     }
 
+    /** 设置页把某一组恢复成「每次询问」：只清这一对授权。 */
+    @Synchronized
+    fun clear(group: PhoneCapabilityGroup, target: PhoneTarget) {
+        globalAllowed.remove(group to target)
+        globalDenied.remove(group to target)
+        onceBySession.values.forEach { it.remove(group to target) }
+    }
+
     /** 撤权只影响该应用，其它应用不受影响。 */
     @Synchronized
     fun revoke(target: PhoneTarget) {

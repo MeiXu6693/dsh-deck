@@ -239,6 +239,7 @@ internal class HarnessPhoneAccess(
             if (!confirmed) return failure("phone_recovery_needs_user")
         }
 
+        var remounted = false
         repeat(2) {
             val backend = try {
                 prepare(app, observation, launch || command, valid)
@@ -272,6 +273,13 @@ internal class HarnessPhoneAccess(
                 failure("phone_connection_lost")
             }
             val code = dispatch.refusal ?: result.content.string("error")
+            // 屏没建起来（进程重启/助手换过）时，重装一次手机端口再试一次，而不是把 no_app_open 丢给模型。
+            if (code == "no_app_open" && backend.ready && !remounted) {
+                remounted = true
+                Log.i("DeckPhone", "no_app_open, remounting phone display session=$session")
+                if (dispatch.sent) journal.edit().remove(session).commit()
+                return@repeat
+            }
             if (code == "no_app_open") {
                 diagNoScreen(name, backend.ready, backend.generation)
                 return setupRequired("phone_screen_missing")

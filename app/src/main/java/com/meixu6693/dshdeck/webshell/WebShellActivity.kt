@@ -1182,6 +1182,34 @@ class WebShellActivity : ComponentActivity() {
             return settings.approvals.decline(requestKey, settings.grants) != null
         }
 
+        /** 点击策略：内置风险清单 + 用户覆盖 + 最近一次点击路径/风控命中。 */
+        @JavascriptInterface
+        fun getClickPolicy(): String {
+            val risk = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy
+            val root = org.json.JSONObject()
+            root.put("ok", true)
+            root.put("lastVia", risk.lastVia ?: org.json.JSONObject.NULL)
+            root.put("risk", risk.lastRisk ?: org.json.JSONObject.NULL)
+            val apps = org.json.JSONArray()
+            risk.riskApps.forEach { app ->
+                apps.put(org.json.JSONObject().put("prefix", app.prefix).put("label", app.label))
+            }
+            root.put("riskApps", apps)
+            val overrides = org.json.JSONObject()
+            com.meixu6693.dshdeck.settings.ClickPolicyStore.all().forEach { (pkg, strategy) -> overrides.put(pkg, strategy) }
+            root.put("overrides", overrides)
+            return root.toString()
+        }
+
+        /** 设置某个应用的点击策略：semantic / pacedTouch / handoff。 */
+        @JavascriptInterface
+        fun setClickStrategy(packageName: String, strategy: String): Boolean {
+            val value = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.Strategy.entries
+                .firstOrNull { it.name.equals(strategy, ignoreCase = true) } ?: return false
+            com.meixu6693.dshdeck.settings.ClickPolicyStore.setStrategy(packageName, value)
+            return true
+        }
+
         @JavascriptInterface
         fun openPhoneHandoff(session: String, callId: String): Boolean =
             com.meixu6693.dshdeck.takeover.PhoneControlCommands.openHandoff(this@WebShellActivity, session, callId)

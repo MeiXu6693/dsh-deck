@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.meixu6693.dshdeck.core.cap.phone.ClickPolicy
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.BackAffordance
 import com.meixu6693.dshdeck.core.screen.uistate.DEFAULT_SWIPE_MS
@@ -30,15 +31,41 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         SystemCommandResult(result.getInt("exitCode", -1), result.getString("output").orEmpty())
     }
 
+    // ---------- 风控策略 ----------
+
+    /** 受保护应用不自动点：直接让上层转成「需要你接管」。 */
+    private fun gate(): ActionResult? {
+        val pkg = screen.target.value?.packageName
+        val strategy = ClickPolicy.strategyFor(pkg) { com.meixu6693.dshdeck.settings.ClickPolicyStore.strategyOf(it) }
+        if (strategy != ClickPolicy.Strategy.Handoff) {
+            ClickPolicy.clearRisk()
+            return null
+        }
+        val label = ClickPolicy.labelOf(pkg) ?: pkg ?: "该应用"
+        ClickPolicy.markRisk("risk_app:$pkg")
+        return ActionResult.Failed("risk_requires_handoff", "$label 属于受保护应用，需要你接管后手动操作")
+    }
+
+    /** 动作后看一眼页面：出现验证/风控文案就停手。 */
+    private suspend fun audit(result: ActionResult): ActionResult {
+        if (result !is ActionResult.Ok) return result
+        val texts = runCatching { screen.read().texts }.getOrDefault(emptyList())
+        val keyword = ClickPolicy.looksLikeRisk(texts) ?: return result
+        ClickPolicy.markRisk(keyword)
+        return ActionResult.Failed("risk_detected", "疑似风控（$keyword），已停止自动操作，请接管")
+    }
+
     // ---------- 动作 ----------
 
     suspend fun tapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        gate()?.let { return@withContext it }
         val (node, relocatedTo) = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val target = screen.ancestorOrSelf(node) { screen.isClickableTarget(it) }
         val rect = Rect().also(node::getBoundsInScreen)
         val touchFallback: suspend (AndroidScreen.EventClock) -> Boolean = { clock ->
             clock.mark()
+            ClickPolicy.record("touch")
             screen.touch(screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom))
         }
         if (target == null) return@withContext screen.verified(relocatedTo = relocatedTo) {
@@ -46,15 +73,20 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         }
         val outward = ClickFallback.mayBeOutward(ScreenReader.labelOf(node), node.viewIdResourceName) ||
             ClickFallback.mayBeOutward(ScreenReader.labelOf(target), target.viewIdResourceName)
-        screen.verified(relocatedTo = relocatedTo, fallback = touchFallback, retryWhenUnchanged = !outward) {
+        audit(screen.verified(relocatedTo = relocatedTo, fallback = touchFallback, retryWhenUnchanged = !outward) {
             screen.harnessInput()
+            ClickPolicy.record("node")
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        }
+        })
     }
 
     suspend fun tapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        screen.verified(fallback = { clock -> screen.clickNodeAt(x, y, clock) }) { screen.tapAt(x, y) }
+        gate()?.let { return@withContext it }
+        audit(screen.verified(fallback = { clock -> screen.clickNodeAt(x, y, clock) }) {
+            ClickPolicy.record("touch")
+            screen.tapAt(x, y)
+        })
     }
 
     suspend fun doubleTapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {

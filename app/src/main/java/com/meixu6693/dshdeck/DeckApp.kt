@@ -680,6 +680,19 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         com.meixu6693.dshdeck.settings.ClickPolicyStore.init(this)
         // One-time legacy voice migration before any migrated consumer is initialized; a failure retains legacy behavior.
         runCatching { migrateLegacyVoice() }
+        // 覆盖安装后旧的 shell 助手还挂在 Shizuku 上（跑的是上一版 APK），会接管不到手机屏：
+        // 版本号变了就先把它摘掉，让下一次装助手时用当前这版重起。
+        runCatching {
+            val prefs = getSharedPreferences("deck-upgrade", MODE_PRIVATE)
+            val last = prefs.getInt("versionCode", 0)
+            @Suppress("DEPRECATION")
+            val now = packageManager.getPackageInfo(packageName, 0).versionCode
+            if (last != 0 && last != now) {
+                com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this)?.hub?.detachShizuku()
+                android.util.Log.i("DeckUpgrade", "helper released after upgrade $last -> $now")
+            }
+            prefs.edit().putInt("versionCode", now).apply()
+        }
         // 上次进程在复制或绑定分享草稿途中退出时留下的临时文件;目录至多保留一份有效草稿。
         runCatching { sharedDrafts.cleanup() }
         scope.launch(Dispatchers.IO) {

@@ -274,11 +274,16 @@ internal class HarnessPhoneAccess(
             }
             val code = dispatch.refusal ?: result.content.string("error")
             // 屏没建起来（进程重启/助手换过）时，重装一次手机端口再试一次，而不是把 no_app_open 丢给模型。
-            if (code == "no_app_open" && backend.ready && !remounted) {
-                remounted = true
-                Log.i("DeckPhone", "no_app_open, remounting phone display session=$session")
+            if (code == "no_app_open" && backend.ready) {
                 if (dispatch.sent) journal.edit().remove(session).commit()
-                return@repeat
+                if (!remounted) {
+                    remounted = true
+                    Log.i("DeckPhone", "no_app_open, remounting phone display session=$session")
+                    return@repeat
+                }
+                // 重装过一次还是没屏：给模型一个「需要你处理」的明确结论，别再循环。
+                Log.i("DeckPhone", "no_app_open after remount, setup required session=$session")
+                return setupRequired("retried_no_app_open")
             }
             if (code == "no_app_open") {
                 diagNoScreen(name, backend.ready, backend.generation)

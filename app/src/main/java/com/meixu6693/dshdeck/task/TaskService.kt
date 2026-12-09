@@ -561,17 +561,17 @@ class TaskService : Service() {
                 .putExtra(EXTRA_HARNESS_PHONE_IDENTITY, receipt.permissionIdentity))
         }
 
-        /** Web host 的 DSH 会话首次调用 phone 工具：起一个只服务该会话的 run（见 WebPhoneTurns）。 */
-        internal fun startWebPhone(context: Context, wire: String, workspace: String, cwd: String) {
-            if (FeatureFlags.get(context).quitRequested()) return
-            runCatching {
+        /** Web host 的 DSH 会话首次调用 phone 工具：起一个只服务该会话的 run（见 WebPhoneTurns）。false = 起不来。 */
+        internal fun startWebPhone(context: Context, wire: String, workspace: String, cwd: String): Boolean {
+            if (FeatureFlags.get(context).quitRequested()) return false
+            return runCatching {
                 context.startForegroundService(
                     Intent(context, TaskService::class.java).setAction(ACTION_WEB_PHONE)
                         .putExtra(EXTRA_WEB_PHONE_WIRE, wire)
                         .putExtra(EXTRA_WEB_PHONE_WORKSPACE, workspace)
                         .putExtra(EXTRA_WEB_PHONE_CWD, cwd),
                 )
-            }.onFailure { Log.w(TAG, "could not start web phone run for $wire", it) }
+            }.onFailure { Log.w(TAG, "could not start web phone run for $wire", it) }.isSuccess
         }
 
         /** host 关闭/生产超时：让对应的 web-phone run 按取消收尾。 */

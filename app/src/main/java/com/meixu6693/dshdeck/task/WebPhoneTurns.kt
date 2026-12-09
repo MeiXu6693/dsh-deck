@@ -186,13 +186,19 @@ internal object WebPhoneTurns {
                 prior
             } else {
                 abandoned.remove(wire)
-                TaskService.startWebPhone(app, wire, place.workspace.wire, place.cwd)
+                if (!TaskService.startWebPhone(app, wire, place.workspace.wire, place.cwd)) {
+                    // 服务起不来（App 已退出、被系统拒绝）：立即按绑定失败收尾，
+                    // 不让首个调用白等满 TURN_WAIT_MS。
+                    pending.remove(wire, fresh)
+                    abandoned += wire
+                    return null
+                }
                 fresh
             }
         }
         val turn = withTimeoutOrNull(TURN_WAIT_MS) { entry.turn.await() }
         if (turn == null) {
-            abandon(app, wire)
+            abandon(app, wire, entry)
             Log.w(TAG, "no Android turn for web session $wire")
             return null
         }
@@ -210,14 +216,18 @@ internal object WebPhoneTurns {
     /** 生产者还没接上 turn 前 host 就关了/超时了：TaskRun 不再装配。 */
     internal fun consumeAbandoned(wire: String): Boolean = abandoned.remove(wire)
 
-    /** TaskRun 收尾：这个会话不再有可用 turn，下一次首调重新起一个。 */
+    /**
+     * TaskRun 收尾：这个会话不再有可用 turn，下一次首调重新起一个。
+     * 还没接上 turn 就结束（装配失败/被取消）时立刻唤醒正等的首调，
+     * 让它按 phone_unavailable_for_session 快速失败，而不是等到 TURN_WAIT_MS。
+     */
     internal fun finished(wire: String) {
-        pending.remove(wire)
+        pending.remove(wire)?.turn?.complete(null)
         abandoned += wire
     }
 
-    private fun abandon(app: Context, wire: String) {
-        val entry = pending.remove(wire) ?: return
+    private fun abandon(app: Context, wire: String, entry: Pending) {
+        if (!pending.remove(wire, entry)) return
         entry.cancel?.invoke()
         abandoned += wire
         TaskService.cancelWebPhone(app, wire)

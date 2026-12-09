@@ -22,6 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -65,6 +66,8 @@ internal class HarnessPhoneAccess(
     private var observedGeneration = 0L
     private var uncertain = journal.contains(session)
     private var readAfterUncertain = false
+    /** 冷启动后的首次探活已经成功接上手机后，恢复等待回到原来的长度。 */
+    private var readyBudgetSpent = false
 
     override suspend fun call(name: String, arguments: JsonObject): ToolExecution {
         val epoch = settings.generation() ?: return failure("phone_plugin_disabled")
@@ -108,10 +111,20 @@ internal class HarnessPhoneAccess(
         if (command && deniedCommand) return failure("phone_permission_denied")
         // 有路就用：只有启动应用与系统命令必须走 shell，其余能力无障碍就够。
         // 能力矩阵先行：只有启动应用/系统命令真的缺通道，其余能力（观察/点击/输入/滑动/返回）照常放行。
-        if ((launch || command) && !shellReady()) return capabilitySetupRequired("launch_or_command_without_shell")
-        if (!checkConnection()) {
-            if (!valid()) return failure("phone_permission_changed")
-            return if (uncertain && !observation) pending() else setupRequired("not_connected")
+        if (launch || command) {
+            when (probeReady(shellReady)) {
+                false -> return capabilitySetupRequired("launch_or_command_without_shell")
+                null -> return notReady()
+                true -> Unit
+            }
+        }
+        when (probeReady(checkConnection)) {
+            null -> return notReady()
+            false -> {
+                if (!valid()) return failure("phone_permission_changed")
+                return if (uncertain && !observation) pending() else setupRequired("not_connected")
+            }
+            true -> Unit
         }
         if (!valid()) return failure("phone_permission_changed")
         if (!launch && !command && app == null) return failure("no_app_open")
@@ -237,6 +250,7 @@ internal class HarnessPhoneAccess(
             }
             if (!valid()) return failure("phone_permission_changed")
             if (!backend.ready) return setupRequired("backend_not_ready:" + (if (observation) "observe" else if (launch) "launch" else if (command) "command" else "action"))
+            readyBudgetSpent = true
             if (!observation && !launch && !command &&
                 (needsObservation || backend.generation != arrival || backend.generation != observedGeneration)
             ) return failure("phone_screen_changed", "Observe the current screen before using coordinates or element references.")
@@ -333,6 +347,20 @@ internal class HarnessPhoneAccess(
         return failure("phone_setup_required", context.getString(R.string.phone_control_setup_required))
     }
 
+    /**
+     * 冷启动后第一次调用最多等 [FIRST_READY_MS] 把手机端口接上：超时（null）立即失败，
+     * 恢复协程留在 BuiltinShellManager 的作用域里继续跑，下一次调用直接接上。
+     * 已经接上过一次就回到原来的等待长度。
+     */
+    private suspend fun probeReady(probe: suspend () -> Boolean): Boolean? =
+        if (readyBudgetSpent) probe() else withTimeoutOrNull(FIRST_READY_MS) { probe() }
+
+    /** 冷启动时手机端口还没接上：立即回可重试的明确错误，不让调用静默等到宿主超时。 */
+    private fun notReady() = failure(
+        "phone_unavailable_for_session",
+        "The phone is still connecting after a cold start. Retry this call; the connection continues in the background.",
+    )
+
     private suspend fun authorizeApp(
         app: PhoneApp, toolName: String?, task: String?, epoch: Long,
         grants: PhoneControlSettings.Session, sessionApproval: Boolean, valid: () -> Boolean,
@@ -407,6 +435,8 @@ internal class HarnessPhoneAccess(
         const val JOURNAL = "harness-phone-actions"
         private val PACKAGE = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
         private val observations = setOf("phone_observe", "phone_list_elements", "phone_screenshot")
+        /** 冷启动后的首次调用最多等这么久接手机；超时按 phone_unavailable_for_session 快速返回。 */
+        private const val FIRST_READY_MS = 12_000L
         private val ambiguousErrors = setOf("operation_failed", "phone_connection_lost", "phone_action_interrupted", "action_failed", "phone_unavailable", "phone_permission_changed", "phone_target_changed")
 
         private fun visibleCommand(command: String): String = buildString {

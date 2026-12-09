@@ -175,6 +175,22 @@ class LocalPhoneMcp(
                         null
                     }
                 }
+                // 就地绑定：带会话的调用一进来就把该会话的 Android turn 建好（复用
+                // WebPhoneTurns/TaskService 的生产者）；建不出来立即回
+                // phone_unavailable_for_session，不让宿主等到自己的传输层超时。
+                // directCall（设置端点）不预绑定：它只在授权回调里借用 turn。
+                val prebound = if (directCall == null && sessionId != null) {
+                    try {
+                        runBlocking { activeBinding() }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (problem: Exception) {
+                        onError(problem)
+                        null
+                    }
+                } else null
+                if (directCall == null && sessionId != null && prebound == null)
+                    return rpc(id, "result", toolResult(failure("phone_unavailable_for_session")))
                 var claim = if (sessionId != null && claimPhone != null) claimPhone.invoke(sessionId) else null
                 // 被别的会话占着：不拒绝，进执行块挂起等待（占用者释放或用户点「强行接管」，无超时）。
                 val needsClaim = sessionId != null && claimPhone != null && claim == null
@@ -233,7 +249,7 @@ class LocalPhoneMcp(
                                     }
                                 }
                             }
-                            val active = activeBinding()
+                            val active = prebound ?: activeBinding()
                             // 不要再拿回合开始时的工具快照判定：手机工具可能在本回合开始后才挂上，
                             // 快照里没有它们并不代表这个会话无权调用。工具名合法性已在上面的 tools 校验过。
                             if (active == null)

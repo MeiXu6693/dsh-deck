@@ -58,6 +58,8 @@ class PhoneGrantStore {
     ): GrantDecision {
         if (group in disabledGroups) return GrantDecision.Deny
         val key = group to target
+        // 优先级：应用显式拒绝 > 应用显式每次询问 > 能力组默认 > 应用显式允许。
+        if (key in globalDenied) return GrantDecision.Deny
         if (key in forcedAsk) return GrantDecision.Ask
         when (groupMode(group)) {
             GrantDecision.Deny -> return GrantDecision.Deny

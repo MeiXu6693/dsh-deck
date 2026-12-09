@@ -11,7 +11,7 @@ fi
 
 cd "$(dirname "$0")/../.."
 echo "device: $SERIAL"
-$ADB_CMD adb -s "$SERIAL" shell getprop ro.product.model 2>/dev/null | sed 's/^/model: /'
+adb -s "$SERIAL" shell getprop ro.product.model 2>/dev/null | sed 's/^/model: /'
 
 fail=0
 echo

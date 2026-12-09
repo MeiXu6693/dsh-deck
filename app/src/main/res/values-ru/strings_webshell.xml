@@ -4,8 +4,4 @@
     <string name="webshell_service_running">Служба работает</string>
     <string name="webshell_service_starting">Служба запускается</string>
     <string name="webshell_service_running_detail">DSH работает на этом телефоне. Нажмите, чтобы продолжить.</string>
-    <string name="deck_update_channel_detail">DSH runtime, Deck plugins, and app downloads</string>
-    <string name="deck_update_channel_name">Deck updates</string>
-    <string name="deck_update_preparing">Preparing the update…</string>
-    <string name="deck_update_running">Updating Deck</string>
 </resources>

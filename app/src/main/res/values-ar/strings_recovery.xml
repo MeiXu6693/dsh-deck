@@ -22,5 +22,4 @@
     <string name="rec_not_recovered">تعذرت إعادة الاتصال تلقائيًا عند بدء التشغيل الأخير. تأكد من اتصالك بشبكة Wi-Fi موثوقة ومن تشغيل تصحيح الأخطاء لاسلكيًا، وستتصل Deck.</string>
     <string name="rec_needs_pairing">لا يعمل إلا بعد إقران تصحيح الأخطاء لاسلكيًا. بدأ المساعد باستخدام أمر USB، لذا أعد تشغيل الأمر بعد إعادة تشغيل الهاتف.</string>
     <string name="rec_shizuku_no_wireless">لا يُستخدم التصحيح اللاسلكي أثناء اختيار Shizuku. يعيد Deck الاتصال عبر Shizuku بمجرد أن يعمل Shizuku.</string>
-    <string name="rec_pairing_required">Wireless debugging is on, but Deck has never paired with this phone. Open Phone control once and it will pair by itself (Deck reads the pairing code from the screen).</string>
 </resources>

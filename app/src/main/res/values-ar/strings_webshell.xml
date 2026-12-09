@@ -4,8 +4,4 @@
     <string name="webshell_service_running">الخدمة قيد التشغيل</string>
     <string name="webshell_service_starting">الخدمة قيد البدء</string>
     <string name="webshell_service_running_detail">DSH يعمل على هذا الهاتف. اضغط للمتابعة.</string>
-    <string name="deck_update_channel_detail">DSH runtime, Deck plugins, and app downloads</string>
-    <string name="deck_update_channel_name">Deck updates</string>
-    <string name="deck_update_preparing">Preparing the update…</string>
-    <string name="deck_update_running">Updating Deck</string>
 </resources>

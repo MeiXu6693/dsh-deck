@@ -162,7 +162,8 @@
     <string name="desk_report_failed">沒辦成：%1$s</string>
     <string name="desk_report_cancelled">已取消</string>
     <string name="desk_task_not_started">任務沒能開始，打開 Deck 再試一次</string>
-<string name="preview_takeover">接管預覽</string>
+    <string name="app_name">Deck</string>
+    <string name="preview_takeover">接管預覽</string>
     <string name="preview_voice_input">按住說話</string>
     <string name="preview_hide">隱藏預覽</string>
     <string name="web_composer_voice_unavailable">目前環境不支援語音輸入</string>

@@ -358,9 +358,4 @@
     <string name="settings_dark_screen_active">إطفاء الشاشة عبر %1$s</string>
     <string name="settings_dark_screen_overlay">طبقة شفافة بأدنى سطوع</string>
     <string name="settings_dark_screen_unavailable">غير متاح: شغّل إمكانية الوصول في Deck واسمح بتصفية المفاتيح</string>
-    <string name="dark_screen_mode">Volume key mode</string>
-    <string name="dark_screen_mode_help">Choose physical screen off or a transparent overlay at minimum brightness.</string>
-    <string name="dark_screen_mode_off">Physical screen off</string>
-    <string name="dark_screen_requires_helper">Connect a display-capable helper or select the transparent overlay.</string>
-    <string name="dark_screen_volume_hint">Press a volume key to exit the overlay</string>
 </resources>

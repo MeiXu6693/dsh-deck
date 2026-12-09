@@ -331,9 +331,4 @@
     <string name="settings_dark_screen_active">Apagado mediante %1$s</string>
     <string name="settings_dark_screen_overlay">Capa transparente con brillo mínimo</string>
     <string name="settings_dark_screen_unavailable">No disponible: activa la accesibilidad de Deck y permite el filtrado de teclas</string>
-    <string name="dark_screen_mode">Volume key mode</string>
-    <string name="dark_screen_mode_help">Choose physical screen off or a transparent overlay at minimum brightness.</string>
-    <string name="dark_screen_mode_off">Physical screen off</string>
-    <string name="dark_screen_requires_helper">Connect a display-capable helper or select the transparent overlay.</string>
-    <string name="dark_screen_volume_hint">Press a volume key to exit the overlay</string>
 </resources>

@@ -22,5 +22,4 @@
     <string name="rec_not_recovered">Son başlangıçta otomatik yeniden bağlanamadı. Kablosuz hata ayıklama açıkken güvenilir Wi-Fi\'da olduğunuzdan emin olun, Deck bağlanır.</string>
     <string name="rec_needs_pairing">Yalnızca Kablosuz hata ayıklamayı eşleştirdikten sonra çalışır. Yardımcı USB komutuyla başlatıldı, bu yüzden telefon yeniden başladığında komutu tekrar çalıştırın.</string>
     <string name="rec_shizuku_no_wireless">Shizuku seçiliyken kablosuz hata ayıklama kullanılmaz. Shizuku çalıştığında Deck, Shizuku üzerinden yeniden bağlanır.</string>
-    <string name="rec_pairing_required">Wireless debugging is on, but Deck has never paired with this phone. Open Phone control once and it will pair by itself (Deck reads the pairing code from the screen).</string>
 </resources>

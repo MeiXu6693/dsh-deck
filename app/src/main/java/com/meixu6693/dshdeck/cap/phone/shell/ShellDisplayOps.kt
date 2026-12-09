@@ -14,6 +14,12 @@ import com.meixu6693.dshdeck.cap.phone.shell.ShellService.Companion.IME_POLICY
 
 // 助手服务:虚拟屏创建、亮屏保活、方向同步与窗口模式
 internal fun ShellService.createVirtualDisplay(surface: Surface, width: Int, height: Int, dpi: Int, trusted: Boolean): Int {
+    // 单副屏:同一时刻只允许一块 deck-agent 虚拟屏。已有屏时返回 -1,
+    // 上层走既有路径(排队等别的任务放屏),而不是再建第二块。
+    if (synchronized(displays) { displays.isNotEmpty() }) {
+        Log.i(TAG, "createDisplay refused: deck-agent display already exists")
+        return -1
+    }
     val flags = displayFlags(Build.VERSION.SDK_INT, trusted)
     val vd = displayManager.createVirtualDisplay("deck-agent", width, height, dpi, surface, flags)
     val id = vd.display.displayId

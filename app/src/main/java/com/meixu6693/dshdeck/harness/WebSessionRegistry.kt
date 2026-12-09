@@ -356,6 +356,8 @@ internal class WebPhoneBridge private constructor(
                 trackHandoff = WebPhoneTurns::trackHandoff,
                 claimPhone = WebPhoneTurns::claimPhone,
                 awaitPhone = WebPhoneTurns::awaitPhone,
+                leaseState = { WebPhoneTurns.leaseSnapshot() },
+                preemptSession = { session -> WebPhoneTurns.preemptWaiting(session) },
                 updatePhoneTurn = { wire, token, acquire ->
                     val accepted = wire.startsWith("$hostId.") && SESSION_SUFFIX.matches(wire.substringAfter('.')) &&
                         WebPhoneTurns.updatePhoneTurn(wire, token, acquire)

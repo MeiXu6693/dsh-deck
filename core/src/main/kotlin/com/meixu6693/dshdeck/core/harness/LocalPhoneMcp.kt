@@ -37,6 +37,10 @@ class LocalPhoneMcp(
     private val claimPhone: ((String) -> AutoCloseable?)? = null,
     /** 被别的会话占着时的等待入口：挂起直到占用者释放或用户同意强行接管。 */
     private val awaitPhone: (suspend (String) -> AutoCloseable?)? = null,
+    /** 租约快照（谁占着、谁在等），给插件渲染会话内请求框。 */
+    private val leaseState: (() -> JsonObject)? = null,
+    /** 用户点了「强行接管」：参数是等待中的 DSH 会话 id。 */
+    private val preemptSession: ((String) -> Boolean)? = null,
     private val updatePhoneTurn: ((String, String, Boolean) -> Boolean)? = null,
     private val onError: (Throwable) -> Unit = {},
     private val phoneGeneration: (() -> Long?)? = null,
@@ -132,6 +136,15 @@ class LocalPhoneMcp(
                     return phoneError(id, "phone_plugin_disabled")
                 if (updatePhoneTurn.invoke(sessionId, token, method == "deck/claimTurn"))
                     JsonObject(emptyMap()) else toolResult(phoneInUse())
+            }
+            "deck/leaseState" ->
+                leaseState?.invoke() ?: buildJsonObject { put("ok", false); put("error", "lease_unavailable") }
+            "deck/preempt" -> {
+                val target = (params["session"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (preemptSession == null || target.isNullOrBlank() || target.length > 128)
+                    return rpc(id, "error", buildJsonObject { put("code", -32602); put("message", "Invalid preempt target") })
+                if (preemptSession.invoke(target)) JsonObject(emptyMap())
+                else toolResult(failure("not_waiting", "That session is not waiting for the phone."))
             }
             "tools/list" -> buildJsonObject {
                 val offered = when (req.header("x-deck-tool-scope")) {

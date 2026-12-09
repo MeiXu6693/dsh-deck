@@ -2,6 +2,9 @@ package com.meixu6693.dshdeck.core.cap.phone.grant
 
 import kotlinx.coroutines.CompletableDeferred
 
+/** 租约快照：谁占着手机、谁在等。只用于展示与日志，不参与换手判定。 */
+data class LeaseState(val owner: String?, val depth: Int, val waiting: List<String>)
+
 /**
  * 手机归属：同一时刻只归一个 DSH 会话。
  * 别的会话要用就挂起等待（无超时），换手只有两条路：占用者释放，或用户点「强行接管」。
@@ -111,6 +114,42 @@ class PhoneOwnership(
         }
         val gate = synchronized(lock) { waiters[wire] } ?: return
         gate.complete(Unit)
+    }
+
+    /** 租约快照：谁占着、谁在等。只读，不参与换手判定。 */
+    fun state(): LeaseState = synchronized(lock) {
+        LeaseState(owner = owner, depth = depth, waiting = waiters.keys.toList())
+    }
+
+    /**
+     * 用户点了「强行接管」：把 [by] 直接抬成占用者，原占用者不再持有手机。
+     * 原占用者不会被踢出正在执行的调用；它的**下一次** claim 会拿到 null，
+     * 从而进入和普通等待者完全一样的 [await] 阻塞。
+     */
+    fun preempt(by: String): Boolean {
+        val gate = synchronized(lock) {
+            if (owner == by) return false
+            owner = by
+            depth = 0
+            turn = null
+            waiters.remove(by)
+        }
+        wake()
+        gate?.complete(Unit)
+        return true
+    }
+
+    /** 会话真的结束了：不等 depth 归零，立刻放掉手机并唤醒队首。 */
+    fun settle(wire: String): Boolean {
+        val released = synchronized(lock) {
+            if (owner != wire) return false
+            owner = null
+            depth = 0
+            turn = null
+            true
+        }
+        if (released) wake()
+        return released
     }
 
     private fun wake() {

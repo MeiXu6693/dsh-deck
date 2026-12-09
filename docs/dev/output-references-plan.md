@@ -4,9 +4,9 @@
 
 **Goal:** 让模型在 `/workspace` 里产出的文件（图表/报表/音频/截图）能在聊天里像「用户附件」一样被引用、被渲染、被点开。
 
-**Architecture:** 三小块——① 从模型回复的 Markdown 里抽出 `/workspace/...` 引用（纯逻辑，JVM 可测）；② 把引用解析成「类型 + 宿主文件」；③ 聊天页复用 `AttachmentMessage` 的照片格子/文件卡片渲染、点开走 `FileViewerScreen`。另加一条提示词引导模型这么用。
+**Architecture:** 三小块——① 从模型回复的 Markdown 里抽出 `/workspace/...` 引用（纯逻辑，JVM 可测）；② 把引用解析成「类型 + 宿主文件」；③ 聊天页复用 `AttachmentMessage` 的照片格子/文件卡片渲染、点开走 FileViewerScreen（已删除）。另加一条提示词引导模型这么用。
 
-**Tech Stack:** Kotlin + Jetpack Compose；commonmark（已依赖）做 Markdown 解析；`SandboxPort.hostPath` 做路径解析；`ViewerKinds`/`AttachmentMessage`/`FileViewerScreen` 复用。
+**Tech Stack:** Kotlin + Jetpack Compose；commonmark（已依赖）做 Markdown 解析；`SandboxPort.hostPath` 做路径解析；`ViewerKinds`/`AttachmentMessage`/FileViewerScreen（已删除） 复用。
 
 **Spec:** `docs/dev/output-references.md`
 
@@ -119,7 +119,7 @@ Expected: FAIL（类型/函数未定义）
 ### Task 3: 聊天页渲染产出引用
 
 **Files:**
-- Modify: 助手消息的渲染入口（`ChatScreen.kt` 或 `MarkdownText.kt` 附近的 Message 渲染），以及 `AttachmentMessage.kt` 的渲染原语
+- Modify: 助手消息的渲染入口（已删除的会话页 ChatScreen 或 `MarkdownText.kt` 附近的 Message 渲染），以及 `AttachmentMessage.kt` 的渲染原语
 - Test: 手动验证 + Task 1/2 的 JVM 测试兜底（Compose UI 不建 instrumentation）
 
 **Interfaces:**
@@ -127,7 +127,7 @@ Expected: FAIL（类型/函数未定义）
 
 - [ ] **Step 1: 在助手消息渲染处接上引用**
 
-模型回复里若有 `/workspace` 引用，在其 Markdown 文本下方按 `AttachmentMessage` 的照片格子（图片）+ 文件卡片（非图片）渲染；点开走 `FileViewerScreen`（复用现有打开逻辑，含 workspace 寻址）。
+模型回复里若有 `/workspace` 引用，在其 Markdown 文本下方按 `AttachmentMessage` 的照片格子（图片）+ 文件卡片（非图片）渲染；点开走 FileViewerScreen（已删除）（复用现有打开逻辑，含 workspace 寻址）。
 
 - [ ] **Step 2: 手动/UI 验证**：让模型写 `![图](/workspace/a.png)` 与 `[表](/workspace/b.csv)`，确认聊天里分别渲染成照片缩略图与文件卡片、点开能预览。
 

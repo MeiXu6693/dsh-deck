@@ -1203,6 +1203,11 @@ class WebShellActivity : ComponentActivity() {
             }.toString()
         }
 
+        /** 副屏租约：谁的会话正占着手机、谁在等。客户端按 props.sessionId 过滤后渲染等待卡片。 */
+        @JavascriptInterface
+        fun getPhoneLease(): String =
+            com.meixu6693.dshdeck.task.WebPhoneTurns.leaseSnapshot().toString()
+
         /** Web 卡片「强行接管」：把手机从别的会话手里抢过来。 */
         @JavascriptInterface
         fun requestPhoneTakeover(session: String): Boolean =
@@ -1361,13 +1366,18 @@ class WebShellActivity : ComponentActivity() {
         @JavascriptInterface
         fun openDeckSettings(): Boolean {
             if (!onLoopbackPage) return false
-            webView.evaluateJavascript(
-                "(function(){try{var m=document.querySelector('[aria-label=\"账号菜单\"]');" +
-                    "if(!m)return false;m.click();setTimeout(function(){" +
-                    "var b=[].slice.call(document.querySelectorAll('button,a,[role=button]')).filter(function(x){" +
-                    "return (x.textContent||'').trim()==='设置'})[0];if(b)b.click()},250);return true}catch(e){return false}})()",
-                null,
-            )
+            runOnUiThread {
+                webView.evaluateJavascript(
+                    "(function(){try{" +
+                        "var t=document.querySelector('[aria-label=\"打开侧边栏\"]');if(t)t.click();" +
+                        "setTimeout(function(){var m=document.querySelector('[aria-label=\"账号菜单\"]');if(m)m.click();" +
+                            "setTimeout(function(){" +
+                                "var b=[].slice.call(document.querySelectorAll('button,a,[role=button],div')).filter(function(x){" +
+                                    "return (x.textContent||'').trim()==='设置'&&x.children.length<=2})[0];if(b)b.click()},400)},400);" +
+                        "return true}catch(e){return false}})()",
+                    null,
+                )
+            }
             return true
         }
 

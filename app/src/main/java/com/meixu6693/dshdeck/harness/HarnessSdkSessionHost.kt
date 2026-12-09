@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.task.WebPhoneTurns
+
 import android.content.Context
 import android.util.Log
 import com.meixu6693.dshdeck.BuildConfig
@@ -234,10 +236,15 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
     private suspend fun launch(sandbox: AndroidSandbox, configuration: Configuration, workspace: String): Connection {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val runs = ConcurrentHashMap<String, SessionRun>()
+        WebPhoneTurns.watchSdkAlive { wire -> runs.containsKey(wire) }
         val published = CompletableDeferred<Connection>()
         val phoneSettings = PhoneControlSettings.get(context)
         val endpoint = LocalPhoneMcp(
             gateTakeover = true,
+            claimPhone = { wire -> WebPhoneTurns.claimPhone(wire) },
+            awaitPhone = { wire -> WebPhoneTurns.awaitPhone(wire) },
+            leaseState = { WebPhoneTurns.leaseSnapshot() },
+            preemptSession = { session -> WebPhoneTurns.preemptWaiting(session) },
             phoneGeneration = phoneSettings::generation,
             unboundTools = if (BuildConfig.HARNESS_PRODUCT) harnessPhoneToolSpecs() else emptyList(),
             awaitBinding = { sessionId ->
@@ -462,6 +469,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                     lifetime.cancelAndJoin()
                     run.releasePhone()
                     runs.remove(sessionId, run)
+                    WebPhoneTurns.settle(sessionId)
                     queuedReceipts.remove(attachment.message)
                     scheduled.released.complete(Unit)
                 }
@@ -521,6 +529,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                     lifetime.cancelAndJoin()
                     run.releasePhone()
                     runs.remove(sessionId, run)
+                    WebPhoneTurns.settle(sessionId)
                 }
             }
         }

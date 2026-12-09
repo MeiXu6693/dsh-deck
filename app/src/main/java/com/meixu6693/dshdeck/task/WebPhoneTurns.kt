@@ -16,6 +16,11 @@ import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.harness.WebPhoneAgent
 import com.meixu6693.dshdeck.harness.WebSessionRegistry
 import com.meixu6693.dshdeck.takeover.Takeover
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -54,9 +59,16 @@ internal object WebPhoneTurns {
     /** 发抢占提示要用；producer 装配时记下来。 */
     private var appContext: Context? = null
 
+    /** SDK harness 会话的存活判定由 harness 侧登记；Web 会话仍按 run 是否活着算。 */
+    @Volatile private var sdkAlive: (String) -> Boolean = { false }
+
+    internal fun watchSdkAlive(check: (String) -> Boolean) {
+        sdkAlive = check
+    }
+
     /** 手机归属：同一时刻只归一个会话；换手只有「释放」和「强行接管」两条路。 */
     private val ownership = com.meixu6693.dshdeck.core.cap.phone.grant.PhoneOwnership(
-        alive = { wire -> pending[wire]?.run?.job?.isActive == true },
+        alive = { wire -> pending[wire]?.run?.job?.isActive == true || sdkAlive(wire) },
         blocked = { wire ->
         pending.any { (session, entry) ->
             if (session == wire) return@any false
@@ -72,12 +84,42 @@ internal object WebPhoneTurns {
 
     internal fun claimPhone(wire: String): AutoCloseable? = ownership.claim(wire)
 
+    /** 会话结束了：立刻放掉手机并唤醒下一个等待者，不用等它再发一次请求。 */
+    internal fun settle(wire: String): Boolean = ownership.settle(wire)
+
+    /** 用户在会话里点了「强行接管」：占用者下一次手机操作转成等待。 */
+    internal fun preempt(wire: String): Boolean = ownership.preempt(wire)
+
+    /** 租约快照，给插件渲染请求框和排查日志用。 */
+    internal fun leaseState() = ownership.state()
+
+    /** deck/leaseState 的线上格式：owner/waiting 里的 session 用 DSH 会话 id（去掉 host 前缀）。 */
+    internal fun leaseSnapshot(): JsonObject {
+        val state = ownership.state()
+        return buildJsonObject {
+            put("ok", true)
+            state.owner?.let { put("owner", it.substringAfter('.')); put("ownerWire", it) }
+            putJsonArray("waiting") {
+                state.waiting.forEach { wire ->
+                    add(buildJsonObject { put("wire", wire); put("session", wire.substringAfter('.')) })
+                }
+            }
+        }
+    }
+
+    /** 会话内请求框点了「强行接管」：按 DSH 会话 id 找等待中的那条 wire。 */
+    internal fun preemptWaiting(session: String): Boolean {
+        val wire = ownership.waiting().firstOrNull { it == session || it.substringAfter('.') == session } ?: return false
+        return ownership.preempt(wire)
+    }
+
     /**
      * 拿手机；被别的会话占着就一直等，没有超时。
      * 等的时候发一条抢占提示，用户点「强行接管」立刻换手，点别处就继续等占用者释放。
      */
     suspend fun awaitPhone(wire: String): AutoCloseable? {
-        val app = appContext ?: return null
+        // SDK harness 一路没有通知上下文，也要照常挂起；会话内的请求框由插件渲染。
+        val app = appContext ?: return ownership.await(wire) {}
         return ownership.await(wire) {
             // 每一轮等待都确保提示还在：上一轮被别的等待者抢到后，通知会被它撤掉。
             Log.i(TAG, "phone busy: session \$wire waits for takeover (owner=\${ownership.owner()})")
@@ -223,11 +265,14 @@ internal object WebPhoneTurns {
      */
     internal fun finished(wire: String) {
         pending.remove(wire)?.turn?.complete(null)
+        // 会话结束：立刻放掉手机，唤醒下一个等待者（不用等它再发一次请求）。
+        ownership.settle(wire)
         abandoned += wire
     }
 
     private fun abandon(app: Context, wire: String, entry: Pending) {
         if (!pending.remove(wire, entry)) return
+        ownership.settle(wire)
         entry.cancel?.invoke()
         abandoned += wire
         TaskService.cancelWebPhone(app, wire)
@@ -235,6 +280,7 @@ internal object WebPhoneTurns {
 
     private fun release(app: Context, wire: String) {
         val entry = pending.remove(wire) ?: return
+        ownership.settle(wire)
         entry.cancel?.invoke()
         abandoned += wire
         TaskService.cancelWebPhone(app, wire)

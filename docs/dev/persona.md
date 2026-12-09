@@ -79,7 +79,7 @@ capabilities/groups.md、channels.md、phone.md、web.md、sandbox.md …（按�
 ## UI
 
 - 入口：设置 › 偏好 › 人格（紧跟「语言与外观」），行尾显示现在在用的：默认 / 存了多套时在用那一套的名称 / 基础风格的叫法 / 已调整。主界面没有人格入口。
-- 人格页（`PersonaScreen`）打开就是在用的那一套。页面上改的是草稿，点底部的「保存」才写下去并回上一页；有没保存的改动就返回或去「管理人格」，先问一句「放弃修改？」。最上面是称呼的输入行；基础风格是四个带说明的单选行；三个三档选项在一张卡片里各占一行，行尾是现在的取值，点开单选对话框；有选项不是默认时卡片末尾多一行「恢复默认选项」（只动选项）；指令是页面上的多行输入框。
+- 人格页（PersonaScreen（已删除））打开就是在用的那一套。页面上改的是草稿，点底部的「保存」才写下去并回上一页；有没保存的改动就返回或去「管理人格」，先问一句「放弃修改？」。最上面是称呼的输入行；基础风格是四个带说明的单选行；三个三档选项在一张卡片里各占一行，行尾是现在的取值，点开单选对话框；有选项不是默认时卡片末尾多一行「恢复默认选项」（只动选项）；指令是页面上的多行输入框。
 - 还没有在用的时页面显示全默认，第一次保存才建一套（名称「我的风格」）并设为在用（`PersonaStore.editActive`）；保存的内容和原来一样时不写盘、不涨修订号。
 - 页底「管理人格」：存下来的各套，点一行弹操作面板（用这一套、改名、复制一份、删除），在用的带「在用」；「新建人格」建一套全默认的并直接选用；最多 20 套；在用的那一套拼出了提示词时可以展开「预览完整提示词」。删掉在用的那一套就回到默认。
 - 改动从下一个任务起对所有对话生效（含定时、渠道和电脑交来的任务），正在跑的任务不受影响。
@@ -102,8 +102,8 @@ capabilities/groups.md、channels.md、phone.md、web.md、sandbox.md …（按�
 - `app/.../settings/PersonaStore.kt`
 - `app/.../chat/ConversationStore.kt`（`persona` / `setPersona`：上游 v1 的对话绑定，已不再使用）
 - `app/.../task/TaskRun.kt`（开局拼装、条件检查排除、子任务共用）
-- `app/.../ui/PersonaScreen.kt`
-- `app/.../ui/SettingsScreen.kt`、`MainActivity.kt`、`Navigation.kt`
+- 已删除的 PersonaScreen
+- 已删除的 SettingsScreen、`MainActivity.kt`、`Navigation.kt`
 - `app/src/main/res/values*/strings_persona.xml`
 
 ## 暂不做

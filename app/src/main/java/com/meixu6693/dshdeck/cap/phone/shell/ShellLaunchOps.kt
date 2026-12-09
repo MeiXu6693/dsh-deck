@@ -34,6 +34,8 @@ import com.meixu6693.dshdeck.cap.phone.shell.ShellService.Companion.sameCopy
  */
 internal fun ShellService.start(displayId: Int, packageName: String, userId: Int): Int = synchronized(launchLock) {
     if (!ownDisplay(displayId)) return START_ERROR
+    // 一块屏只开一个应用:先把这块屏上别的包的任务关掉,再启动。
+    clearOtherAppsOn(displayId, packageName)
     try {
         if (inUseOnMainScreen(packageName, userId)) return START_IN_USE_ON_MAIN
         if (onOtherOwnDisplay(listOf(packageName), displayId, userId)) return START_IN_USE_BY_OTHER
@@ -107,6 +109,23 @@ internal fun ShellService.launchIntent(packageName: String, userId: Int): Intent
     }
     val (pkg, cls) = found?.firstOrNull { it.first == packageName } ?: return null
     return Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(ComponentName(pkg, cls))
+}
+
+/** 一块屏只开一个应用:启动 [packageName] 前,把这块屏上别的包的任务关掉(和最近任务里划掉一样)。 */
+internal fun ShellService.clearOtherAppsOn(displayId: Int, packageName: String) {
+    if (!ownDisplay(displayId)) return
+    runCatching {
+        val displayField = TASK_INFO.getField("displayId")
+        val idField = TASK_INFO.getField("taskId")
+        for (task in allTasks()) {
+            if (displayField.getInt(task) != displayId) continue
+            if (isCopy(task, packageName, null)) continue
+            val id = idField.getInt(task)
+            val pkg = packagesOf(task).firstOrNull() ?: "?"
+            val removed = removeTask(id)
+            Log.i(TAG, "display \$displayId: closed \$pkg task \$id before starting \$packageName (ok=\$removed)")
+        }
+    }.onFailure { Log.w(TAG, "cannot clear other apps on display \$displayId", it) }
 }
 
 /** 这些包里有在 Deck 另一块屏(不是 [displayId])上的任务:那是别的任务正在用的 App。[userId] 不为空时只看那份用户里的。 */

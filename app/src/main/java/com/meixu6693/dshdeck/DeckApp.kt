@@ -687,7 +687,8 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             val last = prefs.getInt("versionCode", 0)
             @Suppress("DEPRECATION")
             val now = packageManager.getPackageInfo(packageName, 0).versionCode
-            if (last != 0 && last != now) {
+            // last=0 也走：从没记过版本号的旧安装（第一次带这段逻辑升级）同样要放掉旧助手。
+            if (last != now) {
                 com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this)?.hub?.detachShizuku()
                 android.util.Log.i("DeckUpgrade", "helper released after upgrade $last -> $now")
             }

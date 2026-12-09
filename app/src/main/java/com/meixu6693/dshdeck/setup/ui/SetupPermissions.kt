@@ -123,7 +123,8 @@ internal fun SetupPermissionsScreen(
     }
     val runtimeRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
     val requests = remember(context, runtimeRequest) {
-        DeckPermissionRequests(context, { runtimeRequest.launch(it) }, { showPhoneSetup = true })
+        // 首启引导页只做系统权限；手机助手相关引导已在 Web 设置页。
+        DeckPermissionRequests(context, { runtimeRequest.launch(it) })
     }
     val rows = remember(context, status, refreshCount) { DeckPermissions.read(context) }
 

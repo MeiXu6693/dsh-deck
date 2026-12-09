@@ -291,7 +291,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private val deckPermissionRequests by lazy {
-        DeckPermissionRequests(this, { deckPermissionLauncher.launch(it) }, { openPermissionGuide(phoneSetup = true) })
+        DeckPermissionRequests(this, { deckPermissionLauncher.launch(it) })
     }
 
     private fun publishPermissionChange() {
@@ -1328,6 +1328,47 @@ class WebShellActivity : ComponentActivity() {
             // 必须显式指到外层:不写 this@WebShellActivity 会解析成这个桥方法自身,
             // 点一次「Deck 系统设置」就无限递归 → StackOverflowError 把进程干掉。
             bridgeOnShell { this@WebShellActivity.openSystemSettings() }
+        }
+
+        /**
+         * 手机权限状态：Web 设置页的行直接用它渲染，不再进入 App 的权限页。
+         */
+        @JavascriptInterface
+        fun phoneStatus(): String {
+            if (!onLoopbackPage) return "{\"rows\":[]}"
+            val rows = com.meixu6693.dshdeck.settings.DeckPermissions.read(this@WebShellActivity)
+            return buildString {
+                append("{\"rows\":[")
+                rows.forEachIndexed { index, row ->
+                    if (index > 0) append(',')
+                    append("{\"key\":\"").append(row.permission.key)
+                        .append("\",\"title\":\"").append(quote(getString(row.permission.title)))
+                        .append("\",\"status\":\"").append(quote(getString(row.status)))
+                        .append("\",\"on\":").append(row.enabled).append('}')
+                }
+                append("]}")
+            }
+        }
+
+        /** 设置页的「去开启」：只跳系统页（运行时权限走系统弹窗），不打开任何 App 页面。 */
+        @JavascriptInterface
+        fun openPermissionTarget(kind: String): Boolean {
+            val permission = com.meixu6693.dshdeck.settings.DeckPermission.fromKey(kind) ?: return false
+            return deckPermissionRequests.openTarget(permission)
+        }
+
+        /** 在 Web 内打开 DSH 设置页（账号菜单 → 设置），不做原生兜底。 */
+        @JavascriptInterface
+        fun openDeckSettings(): Boolean {
+            if (!onLoopbackPage) return false
+            webView.evaluateJavascript(
+                "(function(){try{var m=document.querySelector('[aria-label=\"账号菜单\"]');" +
+                    "if(!m)return false;m.click();setTimeout(function(){" +
+                    "var b=[].slice.call(document.querySelectorAll('button,a,[role=button]')).filter(function(x){" +
+                    "return (x.textContent||'').trim()==='设置'})[0];if(b)b.click()},250);return true}catch(e){return false}})()",
+                null,
+            )
+            return true
         }
 
         @JavascriptInterface

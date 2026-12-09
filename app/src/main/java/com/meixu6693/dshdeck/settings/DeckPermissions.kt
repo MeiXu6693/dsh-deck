@@ -135,7 +135,6 @@ internal object DeckPermissions {
 internal class DeckPermissionRequests(
     private val context: Context,
     private val requestRuntime: (String) -> Unit,
-    private val openPhoneSetup: () -> Unit,
 ) {
     private val packageUri get() = Uri.fromParts("package", context.packageName, null)
     private val appDetails get() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
@@ -156,12 +155,36 @@ internal class DeckPermissionRequests(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), appDetails,
             ))
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
-            DeckPermission.PhoneHelper -> openPhoneSetup()
+            // 手机助手没有单一系统页：Web 设置页把它拆成无障碍/Shizuku 两行，就地处理。
+            DeckPermission.PhoneHelper -> Unit
             DeckPermission.InstalledApps -> requestOrOpenSettings(GET_INSTALLED_APPS)
             DeckPermission.Microphone -> requestOrOpenSettings(Manifest.permission.RECORD_AUDIO)
             DeckPermission.Camera -> requestOrOpenSettings(Manifest.permission.CAMERA)
             DeckPermission.NotificationAccess -> openNotificationAccess()
         }
+    }
+
+    /**
+     * Web 设置页的「去开启」：只发起系统 Intent（或运行时权限请求），
+     * 不再打开 App 的权限引导页。手机助手没有对应系统页，返回 false 由页面就地展开。
+     */
+    fun openTarget(permission: DeckPermission): Boolean {
+        if (!permission.supported(context)) return false
+        when (permission) {
+            DeckPermission.Notifications -> openSettings(listOf(notificationSettings, appDetails))
+            DeckPermission.Battery -> openSettings(listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appDetails))
+            DeckPermission.Overlay -> openSettings(listOf(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri),
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), appDetails,
+            ))
+            DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
+            DeckPermission.InstalledApps -> requestRuntime(GET_INSTALLED_APPS)
+            DeckPermission.Microphone -> requestRuntime(Manifest.permission.RECORD_AUDIO)
+            DeckPermission.Camera -> requestRuntime(Manifest.permission.CAMERA)
+            DeckPermission.NotificationAccess -> openNotificationAccess()
+            DeckPermission.PhoneHelper -> return false
+        }
+        return true
     }
 
     fun openAppDetails() = openSettings(listOf(appDetails))

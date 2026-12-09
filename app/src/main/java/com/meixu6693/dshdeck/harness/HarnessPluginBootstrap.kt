@@ -12,8 +12,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 
 /** Registers the npm-installed Deck plugins in the persistent Web profile. */
 internal class HarnessPluginBootstrap(private val home: File) {
@@ -34,6 +38,46 @@ internal class HarnessPluginBootstrap(private val home: File) {
 
     private val webProfile get() = File(home, "profiles/web")
 
+    /**
+     * 旧 profile 是「bridge + touch 两个顶层包」，最终设计只有一个组合包。
+     * 清掉顶层旧依赖与目录，返回是否真的发生过迁移（调用方据此重装组合包）。
+     */
+    suspend fun dropLegacyBundles(): Boolean = lock.withLock {
+        val profile = webProfile
+        val manifestFile = File(profile, "package.json")
+        if (!manifestFile.isFile) return@withLock false
+        val root = json.parseToJsonElement(manifestFile.readText()) as? JsonObject ?: return@withLock false
+        val legacy = setOf("dsh-deck-touch", "dsh-deck-phone")
+        var changed = false
+        val deps: MutableMap<String, JsonElement> =
+            (root["dependencies"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+        for (name in legacy) if (deps.remove(name) != null) changed = true
+        val dsh: MutableMap<String, JsonElement> = (root["dsh"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+        val prof: MutableMap<String, JsonElement> =
+            (dsh["profile"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+        val bundles: MutableList<JsonElement> = (prof["bundles"] as? JsonArray)?.toMutableList() ?: mutableListOf()
+        val before = bundles.size
+        bundles.removeAll { element -> (element as? JsonPrimitive)?.contentOrNull in legacy }
+        if (bundles.size != before) changed = true
+        for (name in legacy) {
+            val dir = File(profile, "node_modules/$name")
+            if (dir.exists() && dir.deleteRecursively()) changed = true
+        }
+        if (!changed) return@withLock false
+        val next = buildJsonObject {
+            root.forEach { (key, value) -> if (key != "dependencies" && key != "dsh") put(key, value) }
+            put("dependencies", JsonObject(deps))
+            put("dsh", buildJsonObject {
+                dsh.forEach { (key, value) -> if (key != "profile") put(key, value) }
+                put("profile", buildJsonObject {
+                    prof.forEach { (key, value) -> if (key != "bundles") put(key, value) }
+                    put("bundles", buildJsonArray { bundles.forEach { add(it) } })
+                })
+            })
+        }
+        manifestFile.writeText(next.toString())
+        true
+    }
     fun profileVersion(name: String): String? {
         require(name in names)
         return versionOf(File(webProfile, "node_modules/$name"), name)

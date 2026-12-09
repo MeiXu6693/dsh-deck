@@ -149,8 +149,21 @@ internal class HarnessHost(
                 HostRuntimePatches.webComposerShare(runtime)
                 HostRuntimePatches.webPreviewSessions(runtime)
                 resetLegacyWebWorkspace(home)
-                // 运行环境安装时已经把组合包带进来了；这里只把它注册进 Web profile。
-                HarnessPluginBootstrap(home).installDefaults(runtime)
+                // 运行环境安装时已经把组合包带进来了；这里把它注册进 Web profile。
+                // 旧 profile 的顶层 touch/phone 需要迁移：删掉旧依赖与目录，再重装一次组合包，
+                // 这样组合包内部的 phone/touch 才会随 npm 一起落到 node_modules 里。
+                val bootstrap = HarnessPluginBootstrap(home)
+                val migrated = bootstrap.dropLegacyBundles()
+                if (migrated) File(home, "profiles/web/node_modules/dsh-deck-bridge").deleteRecursively()
+                if (migrated || bootstrap.profileVersion("dsh-deck-bridge") == null) {
+                    val installer = HarnessNpmInstaller(context)
+                    val version = runCatching { installer.resolvePluginVersion("dsh-deck-bridge") }.getOrNull()
+                    if (version != null) {
+                        runCatching { installer.updatePlugin(runtime, "dsh-deck-bridge", version) { _, _ -> } }
+                            .onFailure { android.util.Log.w("HarnessHost", "Deck bundle install failed", it) }
+                    }
+                }
+                bootstrap.installDefaults(runtime)
                 // Off-by-default plugins must remain configurable from DSH's plugin page.
                 HarnessPluginDefaults.seed(context, home, profile.id)
             }

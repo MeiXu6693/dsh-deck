@@ -37,6 +37,7 @@ class PhoneControl(
         val lease: Lease,
         val waiting: List<String>,
         val runGate: RunGate,
+        val runGates: Map<String, RunGate>,
         val handoff: Handoff?,
     ) {
         val automatic: Boolean
@@ -49,7 +50,8 @@ class PhoneControl(
     private var depth = 0
     private var turn: String? = null
     private val waiters = LinkedHashMap<String, CompletableDeferred<Unit>>()
-    private var runGate = RunGate.Automatic
+    /** 每个 run 自己的闸门：只挡**别人**，不挡自己（原有语义）。 */
+    private val runGates = LinkedHashMap<String, RunGate>()
     private var handoff: Handoff? = null
     private val listeners = LinkedHashSet<(Snapshot) -> Unit>()
 
@@ -65,7 +67,8 @@ class PhoneControl(
         Snapshot(
             lease = Lease(owner, depth, turn, handoff?.phase == HandoffPhase.HandedOver),
             waiting = waiters.keys.toList(),
-            runGate = runGate,
+            runGate = runGates[owner] ?: RunGate.Automatic,
+            runGates = runGates.toMap(),
             handoff = handoff,
         )
     }
@@ -88,8 +91,9 @@ class PhoneControl(
     }
 
     private fun canClaim(wire: String): Boolean {
-        if (runGate != RunGate.Automatic) return false
+        // 接管期间所有人都别动；否则只被**别的** run 的手动控制挡住。
         if (handoff?.phase == HandoffPhase.HandedOver) return false
+        if (runGates.any { (owner, gate) -> owner != wire && gate != RunGate.Automatic }) return false
         val current = owner ?: return true
         return current == wire
     }
@@ -190,9 +194,16 @@ class PhoneControl(
         return freed
     }
 
-    /** 运行闸门相变化。 */
-    fun setRunGate(phase: RunGate) {
-        synchronized(lock) { if (runGate == phase) return else runGate = phase }
+    /** 运行闸门相变化（按 run）。 */
+    fun setRunGate(wire: String, phase: RunGate) {
+        synchronized(lock) {
+            if (phase == RunGate.Automatic) runGates.remove(wire) else runGates[wire] = phase
+        }
+        publish()
+    }
+
+    fun clearRunGate(wire: String) {
+        synchronized(lock) { runGates.remove(wire) }
         publish()
     }
 

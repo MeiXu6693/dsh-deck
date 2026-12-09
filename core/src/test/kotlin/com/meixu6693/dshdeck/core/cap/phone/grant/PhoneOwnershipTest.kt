@@ -38,9 +38,9 @@ class PhoneOwnershipTest {
     @Test
     fun `manual control blocks other sessions`() {
         val phone = PhoneOwnership()
-        phone.control.setRunGate(PhoneControl.RunGate.Manual)
+        phone.control.setRunGate("b", PhoneControl.RunGate.Manual)
         assertNull(phone.claim("a"))
-        phone.control.setRunGate(PhoneControl.RunGate.Automatic)
+        phone.control.setRunGate("b", PhoneControl.RunGate.Automatic)
         assertNotNull(phone.claim("a"))
     }
 

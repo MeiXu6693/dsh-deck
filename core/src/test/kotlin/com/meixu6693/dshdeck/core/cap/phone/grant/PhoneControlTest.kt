@@ -31,9 +31,11 @@ class PhoneControlTest {
     @Test
     fun nonAutomaticRunGateBlocksClaim() {
         val control = PhoneControl()
-        control.setRunGate(PhoneControl.RunGate.Manual)
+        // 只挡别人：b 手动控制时 a 排队，b 自己照样能拿
+        control.setRunGate(b, PhoneControl.RunGate.Manual)
         assertNull(control.claim(a))
-        control.setRunGate(PhoneControl.RunGate.Automatic)
+        control.claim(b)!!.close()
+        control.setRunGate(b, PhoneControl.RunGate.Automatic)
         assertNotNull(control.claim(a))
     }
 
@@ -133,9 +135,11 @@ class PhoneControlTest {
     @Test
     fun automaticRequiresAutomaticGate() {
         val control = PhoneControl()
-        control.setRunGate(PhoneControl.RunGate.Requesting)
-        assertFalse(control.snapshot().automatic)
-        control.setRunGate(PhoneControl.RunGate.Automatic)
+        control.setRunGate(a, PhoneControl.RunGate.Requesting)
+        assertNotNull(control.claim(a))            // 自己的闸门不挡自己
+        assertFalse(control.snapshot().automatic)  // 但快照如实报告
+        assertNull(control.claim(b))               // 挡住别人
+        control.setRunGate(a, PhoneControl.RunGate.Automatic)
         assertTrue(control.snapshot().automatic)
     }
 }

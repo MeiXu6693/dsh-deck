@@ -81,7 +81,7 @@ internal object WebPhoneTurns {
     internal fun watchRun(wire: String, run: TaskRun) {
         run.service.scope.launch {
             run.manualControl?.state?.collect { state ->
-                control.setRunGate(when (state) {
+                control.setRunGate(wire, when (state) {
                     ManualControl.State.Requesting -> PhoneControl.RunGate.Requesting
                     ManualControl.State.Manual -> PhoneControl.RunGate.Manual
                     else -> PhoneControl.RunGate.Automatic
@@ -96,7 +96,7 @@ internal object WebPhoneTurns {
         }
         run.job?.invokeOnCompletion {
             control.clearHandoffFor(wire.substringAfter('.'))
-            control.setRunGate(PhoneControl.RunGate.Automatic)
+            control.clearRunGate(wire)
         }
     }
 

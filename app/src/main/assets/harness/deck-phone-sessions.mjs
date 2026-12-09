@@ -86,7 +86,9 @@ export function apply(ctx) {
         ...(serverName === 'deck_phone' ? { toolCallTimeoutMs: 17 * 60_000 } : {}),
         failOnStartupError: false,
       })
-      return agent.ctx.plugin(McpClient, { ...config, headers })
+      // 直接把校验后的配置交给 MCP 客户端：{ ...config } 展开会丢掉 toolCallTimeoutMs 之类的字段，
+      // 结果退化成默认 120 秒超时，授权等待还没结束调用就被打断了。
+      return agent.ctx.plugin(McpClient, config)
     }))
   })
 }

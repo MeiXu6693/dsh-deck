@@ -187,9 +187,12 @@ internal class HarnessPhoneAccess(
                     }
                     // 允许一次：这次调用直接放行，不写任何授权。
                     PhoneApprovalPrompt.Decision.Once -> true
-                    // 本次会话都允许：写会话级授权，后续同会话同应用不再问。
-                    PhoneApprovalPrompt.Decision.Session ->
-                        settings.approvals.approve(waiting.key, settings.grants, remember = false) != null
+                    // 本次会话都允许：整个应用在本会话内放行（不只是当前能力组）。
+                    PhoneApprovalPrompt.Decision.Session -> {
+                        settings.approvals.approve(waiting.key, settings.grants, remember = false)
+                        synchronized(grants) { grants.targets += app.key }
+                        true
+                    }
                 }
                 if (!approved) return failure("phone_permission_denied")
             }

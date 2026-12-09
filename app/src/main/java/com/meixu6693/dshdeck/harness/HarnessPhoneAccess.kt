@@ -204,10 +204,10 @@ internal class HarnessPhoneAccess(
                     // 允许一次：这次调用直接放行，不写任何授权。
                     PhoneApprovalPrompt.Decision.Once -> true
                     // 本次会话都允许：整个应用在本会话内放行（不只是当前能力组）。
+                    // 原生卡片第三个按钮叫「始终允许」：真的写成持久授权，不让文案说谎。
                     PhoneApprovalPrompt.Decision.Session -> {
-                        settings.approvals.approve(waiting.key, settings.grants, remember = false)
-                        synchronized(grants) { grants.targets += app.key }
-                        settings.allowSession(session)
+                        val saved = settings.approvals.approve(waiting.key, settings.grants, remember = true) != null
+                        if (saved) settings.saveGrants()
                         true
                     }
                 }

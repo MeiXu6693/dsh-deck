@@ -67,10 +67,10 @@ if t=$(wait_card); then
   say_ok '第二次授权卡片出现'
   [ "$(click_label 拒绝)" = "clicked" ] && say_ok '点击拒绝' || say_fail '点击拒绝'
   sleep 20
-  page=$(node $CDP read 2>/dev/null | tail -14)
-  case "$page" in
+  body=$(cdp eval '(()=>document.body.innerText)()')
+  case "$body" in
     *phone_permission_denied*) say_ok 'agent 收到拒绝';;
-    *) say_fail "未见 phone_permission_denied: $(echo "$page" | tail -2 | tr '\n' ' ')";;
+    *) say_fail '未见 phone_permission_denied';;
   esac
 else
   say_fail 'C2 授权卡片未出现'

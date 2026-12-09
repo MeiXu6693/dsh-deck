@@ -27,7 +27,7 @@ Web 会话不再有任何原生确认路径：启动应用、系统命令、恢�
 
 - MCP 调用超时 17 分钟（`deck-phone-sessions.mjs` 把校验后的 config 直接交给客户端；`{ ...config }` 展开会丢字段，退化成 120 秒）
 - 授权等待 15 分钟，超时按拒绝返回
-- 冷启动首次调用的探活预算 12 秒，超时返回 `phone_unavailable_for_session` 并提示重试
+- 冷启动首次调用的探活预算 12 秒，超时返回 phone_unavailable_for_session 错误码并提示重试
 
 ## 卡片
 

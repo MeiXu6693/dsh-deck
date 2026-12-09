@@ -272,6 +272,10 @@ internal class HarnessPhoneAccess(
                 failure("phone_connection_lost")
             }
             val code = dispatch.refusal ?: result.content.string("error")
+            if (code == "no_app_open") {
+                diagNoScreen(name, backend.ready, backend.generation)
+                return setupRequired("phone_screen_missing")
+            }
             if (launch && dispatch.sent) target = app
             if (dispatch.sent && (!stillConnected() || code in ambiguousErrors || !valid())) {
                 recordUncertain()
@@ -433,6 +437,22 @@ internal class HarnessPhoneAccess(
         content["captureError"] == null
 
     private fun pending() = failure("phone_execution_unconfirmed", context.getString(R.string.phone_execution_unconfirmed))
+
+    /** 手机屏缺失时的现场：写到 App 外部目录，adb 可直接读（不依赖 logcat 缓冲）。 */
+    private fun diagNoScreen(tool: String, backendReady: Boolean, generation: Long) {
+        runCatching {
+            val dir = context.getExternalFilesDir(null) ?: return
+            val file = java.io.File(dir, "phone-diag.log")
+            if (file.length() > 256 * 1024) file.delete()
+            val shell = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub.shell.value
+            file.appendText(
+                buildString {
+                    appendLine("${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())} tool=$tool ready=$backendReady gen=$generation")
+                    appendLine("  session=$session shell=${shell != null} binderAlive=${shell?.asBinder()?.isBinderAlive}")
+                }
+            )
+        }
+    }
 
     companion object {
         const val JOURNAL = "harness-phone-actions"

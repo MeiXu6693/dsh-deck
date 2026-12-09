@@ -149,7 +149,7 @@ internal class HarnessPhoneAccess(
                     if (!valid()) return failure("phone_permission_changed")
                     when (decision) {
                         PhoneApprovalPrompt.Decision.Deny -> {
-                            settings.approvals.decline(waiting.key, settings.grants, persist = false)
+                            settings.approvals.declineOnce(waiting.key)
                             deniedCommand = true
                             return failure("phone_permission_denied")
                         }
@@ -198,7 +198,7 @@ internal class HarnessPhoneAccess(
                 val approved = when (decision) {
                     // 拒绝只作用于这一次调用：不写持久授权，下次操作会重新询问。
                     PhoneApprovalPrompt.Decision.Deny -> {
-                        settings.approvals.decline(waiting.key, settings.grants, persist = false)
+                        settings.approvals.declineOnce(waiting.key)
                         false
                     }
                     // 允许一次：这次调用直接放行，不写任何授权。

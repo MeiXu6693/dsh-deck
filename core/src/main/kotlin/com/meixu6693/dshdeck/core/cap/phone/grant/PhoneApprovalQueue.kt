@@ -53,12 +53,18 @@ class PhoneApprovalQueue(
 
     /** 用户点了「拒绝」：这一轮不再重复问同一个应用。 */
     @Synchronized
-    /** 拒绝这次请求。[persist] 为 true 时把「拒绝」写进授权（设置里永久拒绝），否则只作用于这一次。 */
-    fun decline(key: Int, grants: PhoneGrantStore, persist: Boolean = true): Pending? {
+    /** 拒绝并把「拒绝」写进授权（设置里永久拒绝这个应用/能力组）。 */
+    fun decline(key: Int, grants: PhoneGrantStore): Pending? {
         purge()
         val entry = pending.remove(key) ?: return null
-        if (persist) grants.deny(entry.group, entry.target)
+        grants.deny(entry.group, entry.target)
         return entry
+    }
+
+    /** 只拒绝这一次调用，不写任何持久授权；下次操作会重新询问。 */
+    fun declineOnce(key: Int): Pending? {
+        purge()
+        return pending.remove(key)
     }
 
     @Synchronized

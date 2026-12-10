@@ -130,7 +130,7 @@ internal class HarnessPhoneAccess(
         // 观察不需要先有目标 App：没打开 App 时观察应该告诉模型「屏幕是空的，去 launch」，
         // 而不是同样回 no_app_open，把「先观察再动手」变成死循环。
         if (!launch && !command && !observation && app == null) {
-            return failure("no_app_open", "目标 App 没有在前台：先用 phone_launch_app 打开它，再操作。")
+            return failure("no_app_open", "手机屏没有前台 App：先用 phone_launch_app(packageName=...) 打开目标 App，再观察或操作。")
         }
         val sessionApproval = schedule == null && (!web || task?.startsWith("u.") == true)
         if (command) {
@@ -373,9 +373,15 @@ internal class HarnessPhoneAccess(
     }
 
     private fun setupRequired(reason: String): ToolExecution {
-        // 诊断用：真实原因只进日志，面向 agent 的文案保持中性（不暴露通道细节）。
         Log.i("DeckPhone", "phone_setup_required reason=$reason session=$session")
-        return failure("phone_setup_required", context.getString(R.string.phone_control_setup_required))
+        // 面向模型的文案直接说清「现在缺什么、该先做什么」，别让它再自己猜原因。
+        val message = when {
+            reason.startsWith("backend_not_ready") || reason == "retried_no_app_open" ->
+                "手机屏还没有打开的应用（虚拟屏未就绪）。先调用 phone_launch_app(packageName=...) 打开目标 App，再观察或点击。"
+            reason == "not_connected" -> "手机助手还没接上：先完成手机控制连接（设置 › 手机控制），再重试。"
+            else -> context.getString(R.string.phone_control_setup_required)
+        }
+        return failure("phone_setup_required", message)
     }
 
     /**

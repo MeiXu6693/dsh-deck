@@ -6,10 +6,11 @@ import org.junit.Test
 
 class ClickPolicyTest {
     @Test
-    fun riskAppsRequireHandoff() {
-        assertEquals(ClickPolicy.Strategy.Handoff, ClickPolicy.strategyFor("com.tencent.mm"))
-        assertEquals(ClickPolicy.Strategy.Handoff, ClickPolicy.strategyFor("com.icbc.mobile"))
-        assertEquals("微信", ClickPolicy.labelOf("com.tencent.mm"))
+    fun noAppIsAnException() {
+        // 只按权限控制决定能不能操作：任何包名都不再按「受保护应用」拦截。
+        assertEquals(ClickPolicy.Strategy.PacedTouch, ClickPolicy.strategyFor("com.tencent.mm"))
+        assertEquals(ClickPolicy.Strategy.PacedTouch, ClickPolicy.strategyFor("com.eg.android.AlipayGphone"))
+        assertEquals(ClickPolicy.Strategy.PacedTouch, ClickPolicy.strategyFor("com.icbc.mobile"))
     }
 
     @Test

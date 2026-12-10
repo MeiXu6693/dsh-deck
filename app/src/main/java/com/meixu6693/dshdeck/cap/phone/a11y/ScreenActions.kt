@@ -33,33 +33,20 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     // ---------- 风控策略 ----------
 
-    /** 受保护应用不自动点：直接让上层转成「需要你接管」。 */
-    private fun gate(): ActionResult? {
-        val pkg = screen.target.value?.packageName
-        val strategy = ClickPolicy.strategyFor(pkg) { com.meixu6693.dshdeck.settings.ClickPolicyStore.strategyOf(it) }
-        if (strategy != ClickPolicy.Strategy.Handoff) {
-            ClickPolicy.clearRisk()
-            return null
-        }
-        val label = ClickPolicy.labelOf(pkg) ?: pkg ?: "该应用"
-        ClickPolicy.markRisk("risk_app:$pkg")
-        return ActionResult.Failed("risk_requires_handoff", "$label 属于受保护应用，需要你接管后手动操作")
-    }
 
-    /** 动作后看一眼页面：出现验证/风控文案就停手。 */
+    /** 动作后看一眼页面上的风控文案：只记录，不拦截（是否操作只由权限控制决定）。 */
     private suspend fun audit(result: ActionResult): ActionResult {
-        if (result !is ActionResult.Ok) return result
-        val texts = runCatching { screen.read().texts }.getOrDefault(emptyList())
-        val keyword = ClickPolicy.looksLikeRisk(texts) ?: return result
-        ClickPolicy.markRisk(keyword)
-        return ActionResult.Failed("risk_detected", "疑似风控（$keyword），已停止自动操作，请接管")
+        if (result is ActionResult.Ok) {
+            val texts = runCatching { screen.read().texts }.getOrDefault(emptyList())
+            ClickPolicy.looksLikeRisk(texts)?.let(ClickPolicy::markRisk)
+        }
+        return result
     }
 
     // ---------- 动作 ----------
 
     suspend fun tapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        gate()?.let { return@withContext it }
         val (node, relocatedTo) = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val target = screen.ancestorOrSelf(node) { screen.isClickableTarget(it) }
         val rect = Rect().also(node::getBoundsInScreen)
@@ -82,7 +69,6 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun tapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        gate()?.let { return@withContext it }
         audit(screen.verified(fallback = { clock -> screen.clickNodeAt(x, y, clock) }) {
             ClickPolicy.record("touch")
             screen.tapAt(x, y)

@@ -101,8 +101,13 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
     internal fun foregroundTaskPackage(): String? {
         if (!screen.hasDisplay) return null
         val task = runCatching { screen.shell.topTaskId(screen.displayId) }.getOrDefault(-1)
-        if (task < 0) return null
-        return runCatching { screen.shell.packageOfTask(task) }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (task >= 0) {
+            val pkg = runCatching { screen.shell.packageOfTask(task) }.getOrNull()?.takeIf { it.isNotBlank() }
+            if (pkg != null) return pkg
+        }
+        // 任务栈正在重建（App 刚被拉起）时 topTaskId 可能查不到或包名为空：
+        // 退回看无障碍读到的最上层窗口，避免把「正在启动」误判成「没启动」。
+        return runCatching { ScreenReader.topPackage(screen.windows()) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     /**

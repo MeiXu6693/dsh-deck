@@ -19,6 +19,8 @@ class PhoneApprovalQueue(
     )
 
     private val pending = LinkedHashMap<Int, Pending>()
+    /** 刚答复过的 key：重复点击或卡片晚到时不再报「已失效」，直接按成功处理。 */
+    private val answered = LinkedHashMap<Int, Long>()
     private var next = 1
 
     @Synchronized
@@ -48,6 +50,7 @@ class PhoneApprovalQueue(
         val entry = pending.remove(key) ?: return null
         if (remember && entry.rememberable) grants.allowAlways(entry.group, entry.target)
         else grants.allowOnce(entry.group, entry.target, entry.session)
+        remember(key)
         return entry
     }
 
@@ -58,13 +61,23 @@ class PhoneApprovalQueue(
         purge()
         val entry = pending.remove(key) ?: return null
         grants.deny(entry.group, entry.target)
+        remember(key)
         return entry
     }
 
     /** 只拒绝这一次调用，不写任何持久授权；下次操作会重新询问。 */
     fun declineOnce(key: Int): Pending? {
         purge()
-        return pending.remove(key)
+        return pending.remove(key)?.also { remember(key) }
+    }
+
+    /** 这个 key 刚刚被答复过（允许或拒绝）：重复点击不再当成失败。 */
+    @Synchronized
+    fun wasAnswered(key: Int): Boolean = answered.containsKey(key)
+
+    private fun remember(key: Int) {
+        answered[key] = clock()
+        while (answered.size > 32) answered.remove(answered.keys.first())
     }
 
     @Synchronized

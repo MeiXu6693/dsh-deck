@@ -18,31 +18,7 @@ object ClickPolicy {
      */
     enum class Injection { Auto, Helper, Gesture, PacedStroke }
 
-    data class RiskApp(val prefix: String, val label: String)
-
-    /** 受保护类别：社交主 App、支付/银行/券商、政务实名。前缀匹配。 */
-    val riskApps: List<RiskApp> = listOf(
-        RiskApp("com.tencent.mm", "微信"),
-        RiskApp("com.tencent.mobileqq", "QQ"),
-        RiskApp("com.sina.weibo", "微博"),
-        RiskApp("com.eg.android.AlipayGphone", "支付宝"),
-        RiskApp("com.unionpay", "云闪付"),
-        RiskApp("com.icbc", "工商银行"),
-        RiskApp("com.ccb", "建设银行"),
-        RiskApp("com.chinamworld", "中国银行"),
-        RiskApp("com.bankcomm", "交通银行"),
-        RiskApp("cmb.pb", "招商银行"),
-        RiskApp("com.cmbchina", "招商银行"),
-        RiskApp("com.android.bankabc", "农业银行"),
-        RiskApp("com.ecitic", "中信银行"),
-        RiskApp("com.hexin.plat.android", "同花顺"),
-        RiskApp("com.eastmoney", "东方财富"),
-        RiskApp("com.MobileTicket", "铁路12306"),
-        RiskApp("com.tmri", "交管12123"),
-        RiskApp("com.alibaba.android.rimet", "钉钉"),
-        RiskApp("com.taobao", "淘宝"),
-        RiskApp("com.jingdong", "京东"),
-    )
+    // 没有任何应用是例外：是否可操作只看权限控制，不按包名拦截。
 
     /** 疑似风控页：命中即停止自动操作并交还。 */
     val riskKeywords: List<String> = listOf(
@@ -50,15 +26,15 @@ object ClickPolicy {
         "检测到模拟", "网络环境异常", "账号存在风险", "操作过于频繁", "验证身份",
     )
 
-    /** 包名 → 策略。用户覆盖优先，其次内置风险清单，其余按语义优先的拟人触摸。 */
+    /** 包名 → 策略：用户覆盖优先，否则按语义优先的拟人触摸，没有应用例外。 */
     fun strategyFor(packageName: String?, override: (String) -> Strategy? = { null }): Strategy {
         if (packageName.isNullOrBlank()) return Strategy.PacedTouch
         override(packageName)?.let { return it }
-        return if (riskApps.any { packageName.startsWith(it.prefix) }) Strategy.Handoff else Strategy.PacedTouch
+        // 用户既然在 Deck 里开了手机控制，受保护类 App 也按拟人节奏自动操作；
+        // 真正的风控页（验证码/环境异常等）仍由 looksLikeRisk 在动作后拦下并交还。
+        return Strategy.PacedTouch
     }
 
-    fun labelOf(packageName: String?): String? =
-        riskApps.firstOrNull { packageName?.startsWith(it.prefix) == true }?.label
 
     /** 命中返回关键词，用于日志/卡片提示。 */
     fun looksLikeRisk(texts: Iterable<String>): String? =

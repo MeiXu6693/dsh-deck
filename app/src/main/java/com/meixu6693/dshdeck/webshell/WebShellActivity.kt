@@ -1171,7 +1171,8 @@ class WebShellActivity : ComponentActivity() {
             val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
             val approved = settings.approvals.approve(requestKey, settings.grants, remember) != null
             if (approved) settings.saveGrants()
-            return approved
+            // 卡片晚到或用户重复点击时，队列里已经没有这一项：刚答复过就按成功处理，别弹错误。
+            return approved || settings.approvals.wasAnswered(requestKey)
         }
 
         /** 会话卡片点了「拒绝」：这一轮不再重复问同一个应用。 */
@@ -1195,11 +1196,7 @@ class WebShellActivity : ComponentActivity() {
             root.put("ok", true)
             root.put("lastVia", risk.lastVia ?: org.json.JSONObject.NULL)
             root.put("risk", risk.lastRisk ?: org.json.JSONObject.NULL)
-            val apps = org.json.JSONArray()
-            risk.riskApps.forEach { app ->
-                apps.put(org.json.JSONObject().put("prefix", app.prefix).put("label", app.label))
-            }
-            root.put("riskApps", apps)
+            root.put("riskApps", org.json.JSONArray())
             root.put("injection", risk.injection.name.lowercase())
             val overrides = org.json.JSONObject()
             com.meixu6693.dshdeck.settings.ClickPolicyStore.all().forEach { (pkg, strategy) -> overrides.put(pkg, strategy) }

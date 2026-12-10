@@ -245,6 +245,8 @@ internal class HarnessPhoneAccess(
         }
 
         var remounted = false
+        // 启动是幂等的：前台没切过去时自动再试一次，第二次仍不行才报可重试的失败。
+        var launchRetried = false
         repeat(2) {
             val backend = try {
                 prepare(app, observation, launch || command, valid)
@@ -294,27 +296,44 @@ internal class HarnessPhoneAccess(
                 diagNoScreen(name, backend.ready, backend.generation)
                 return setupRequired("phone_screen_missing")
             }
-            if (launch && dispatch.sent) target = app
-            if (launch && dispatch.sent && stillConnected() && valid()) {
-                // 启动后前台切换有几百毫秒延迟：等目标 App 真正到前台再判定，避免误报「结果未知」。
+            if (launch && dispatch.sent) {
+                // 启动中（LAUNCHING）：等前台真正切过去，最多 5 秒。
                 val wanted = app?.packageName
-                if (wanted != null) {
-                    var waited = 0
+                var opened = false
+                var waited = 0
+                if (wanted != null && stillConnected() && valid()) {
                     while (waited < 5_000 && valid()) {
                         if (foreground() == wanted) {
-                            journal.edit().remove(session).commit()
-                            uncertain = false
-                            return ToolExecution(buildJsonObject {
-                                put("ok", true)
-                                put("currentApp", wanted)
-                                put("launched", true)
-                                put("message", "已打开 $wanted")
-                            })
+                            opened = true
+                            break
                         }
                         kotlinx.coroutines.delay(200)
                         waited += 200
                     }
                 }
+                if (opened && wanted != null) {
+                    target = app
+                    journal.edit().remove(session).commit()
+                    uncertain = false
+                    return ToolExecution(buildJsonObject {
+                        put("ok", true)
+                        put("currentApp", wanted)
+                        put("launched", true)
+                        put("message", "已打开 $wanted")
+                    })
+                }
+                // 没切过去：启动幂等，清掉这次空等，自动重试一次；仍失败给可重试的明确结论。
+                journal.edit().remove(session).commit()
+                uncertain = false
+                diagLaunch(wanted, waited, stillConnected())
+                if (!launchRetried) {
+                    launchRetried = true
+                    return@repeat
+                }
+                return failure(
+                    "phone_target_unavailable",
+                    "已尝试打开 $wanted，但副屏前台没有切换过去（等了 ${waited}ms）。请确认该 App 支持在副屏启动，或换一个 App 再试。",
+                )
             }
             if (dispatch.sent && (!stillConnected() || code in ambiguousErrors || !valid())) {
                 recordUncertain()
@@ -501,6 +520,22 @@ internal class HarnessPhoneAccess(
                     appendLine("${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())} tool=$tool ready=$backendReady gen=$generation")
                     appendLine("  session=$session shell=${shell != null} binderAlive=${shell?.asBinder()?.isBinderAlive}")
                 }
+            )
+        }
+    }
+
+    /** 启动等待没等到前台切换时留一份可以回放的现场。 */
+    private suspend fun diagLaunch(pkg: String?, waited: Int, connected: Boolean) {
+        runCatching {
+            val dir = context.getExternalFilesDir(null) ?: return@runCatching
+            val file = java.io.File(dir, "phone-diag.log")
+            if (file.length() > 256 * 1024) file.delete()
+            val now = runCatching { foreground() }.getOrNull()
+            val shell = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub.shell.value
+            file.appendText(
+                "${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())} " +
+                    "launch pkg=$pkg waited=${waited}ms connected=$connected foreground=$now " +
+                    "session=$session shell=${shell != null} binderAlive=${shell?.asBinder()?.isBinderAlive}\n",
             )
         }
     }

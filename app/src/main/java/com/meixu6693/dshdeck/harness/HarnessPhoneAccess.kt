@@ -127,7 +127,11 @@ internal class HarnessPhoneAccess(
             true -> Unit
         }
         if (!valid()) return failure("phone_permission_changed")
-        if (!launch && !command && app == null) return failure("no_app_open")
+        // 观察不需要先有目标 App：没打开 App 时观察应该告诉模型「屏幕是空的，去 launch」，
+        // 而不是同样回 no_app_open，把「先观察再动手」变成死循环。
+        if (!launch && !command && !observation && app == null) {
+            return failure("no_app_open", "目标 App 没有在前台：先用 phone_launch_app 打开它，再操作。")
+        }
         val sessionApproval = schedule == null && (!web || task?.startsWith("u.") == true)
         if (command) {
             val raw = arguments.string("command")?.takeIf { it.isNotBlank() && it.length <= 4_000 }
@@ -306,6 +310,12 @@ internal class HarnessPhoneAccess(
             if (dispatch.refusal != null) return failure(code ?: "phone_permission_changed")
             val visible = if (app != null && !command) foreground() else null
             if (visible != null && visible != app?.packageName) return failure("phone_target_changed")
+            if (observation && !result.readable() && app == null) {
+                // 空屏观察：给模型一条明确的下一步，而不是让它继续观察同一块空屏。
+                return result.with(content = JsonObject(result.content + ("instruction" to JsonPrimitive(
+                    "当前手机屏没有打开的 App。请调用 phone_launch_app(packageName=...) 打开目标 App 后再操作。",
+                ))))
+            }
             if (observation && result.readable() && stillConnected()) {
                 needsObservation = false
                 observedGeneration = backend.generation

@@ -1,7 +1,7 @@
 # 手机操作状态机规范
 
 > 适用：Deck Android 端 HarnessPhoneAccess 处理的所有手机工具调用。
-> 证据基线：0.1.81（提交 739d974df）。本文只描述状态机，不改代码。
+> 证据基线：0.1.87（提交 7cbe19cc3）。本文只描述状态机，不改代码。
 > 实现状态说明：现状 = 代码已实现；目标 = 已决定但代码未实现；待核对 = 需读代码确认。
 > 本版（v6）已并入五项决策，见 §15。
 
@@ -112,6 +112,12 @@ G1/G2/G3/G4 短路时不清。run 结束随 run 清理。
 | TARGET | 前台漂移 | foreground 不等于目标 | — | INVALID + phone_target_changed | 现状 |
 | TARGET | App 崩溃/回桌面 | — | 无主动检测 | INVALID（下次调用发现） | 未实现 |
 | INVALID | 下次 launch/observe | — | 重设或清空 | TARGET 或 NONE | 现状 |
+
+补充（0.1.87 起）：
+
+- 没有「受保护应用」：是否可操作只由权限控制决定，不按包名拦截任何 App。
+- launch 判定为 LAUNCHING：发出后最多等 5 秒前台切换；没等到就自动再 launch 一次（启动幂等），仍没切换才返回 phone_target_unavailable（可重试），不再返回 execution_unconfirmed。
+- 前台判据：topTaskId → packageOfTask；任务栈重建期间查不到时，回退到无障碍窗口的最上层包名。
 
 ### 3.5 O 观察
 
@@ -266,6 +272,8 @@ no_app_open 且 backend 未 ready -> 写诊断日志 -> G.SETUP(phone_screen_mis
 | 目标恢复失败 | phone_target_unavailable | A -> NONE | CLEAN | 否 |
 | prepare 权限失效 | phone_permission_changed | 无 | CLEAN | 否 |
 
+补充：launch 不发 pending；launch 的 pending 只剩「断连 / 取消」两种情况。审批卡片重复点击或卡片晚到时，按「已答复」幂等处理（不报错）。
+
 决策：Refused 抛出时应清 journal，令 U -> CLEAN，避免下一次误判为 UNCERTAIN（目标，待实现）。
 
 ### 8.4 恢复矩阵
@@ -333,6 +341,8 @@ no_app_open 且 backend 未 ready -> 写诊断日志 -> G.SETUP(phone_screen_mis
 | C2 | Refused 抛出时清 journal，U 直接回 CLEAN | 用户决策 §15-D2 |
 | C3 | R 回 IDLE 时清 A、O | 用户决策 §15-D4 |
 | C4 | 第二块屏等待保持无超时（不改代码） | 用户决策 §15-D3 |
+| C5 | 删除「受保护应用」拦截：不按包名拒绝任何 App，只看权限控制 | 用户决策 §15-D6 |
+| C6 | 审批重复点击幂等：队列记录已答复 key，晚到/重复点击不再报错 | 用户决策 §15-D7 |
 
 ## 13. 验收清单
 
@@ -379,6 +389,8 @@ no_app_open 且 backend 未 ready -> 写诊断日志 -> G.SETUP(phone_screen_mis
 | D3 | 第二块屏等待保持无超时 | §3.3、§7；§12-C4 |
 | D4 | R 回 IDLE 时清 A、O | §6；§12-C3 |
 | D5 | 本文写入仓库并跑文档一致性测试 | 本文件 |
+| D6 | 没有任何 App 是例外：移除受保护应用与风控拦截，按权限控制执行 | §3.4 补充、§12-C5 |
+| D7 | 审批卡片重复/晚到点击按成功处理 | §8.3 补充、§12-C6 |
 
 ## 16. 变更记录
 

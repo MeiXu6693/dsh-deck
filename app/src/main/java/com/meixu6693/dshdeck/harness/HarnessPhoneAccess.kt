@@ -178,8 +178,9 @@ internal class HarnessPhoneAccess(
                 }
             }
         } else {
-            checkNotNull(app)
-            if (!authorizeApp(app, name, task, epoch, grants, sessionApproval, valid)) {
+            // 空屏观察（没有前台 App）不需要应用级授权：交给下层返回空屏 + 「先 open」指引。
+            val opened = app
+            if (opened != null && !authorizeApp(opened, name, task, epoch, grants, sessionApproval, valid)) {
                 // 授权由 MCP 自己处理：弹窗 + 阻塞本次调用，用户允许后继续执行，
                 // 不把 phone_permission_required 交给 agent，也不要求 agent 重试。
                 val waiting = pendingApproval ?: return failure(if (valid()) "phone_permission_denied" else "phone_permission_changed")
@@ -195,7 +196,7 @@ internal class HarnessPhoneAccess(
                 }.orEmpty()
                 val decision = PhoneApprovalPrompt.ask(
                     title = context.getString(R.string.phone_permission_title),
-                    detail = if (operation.isEmpty()) scopeDescription(app) else scopeDescription(app) + " · " + operation,
+                    detail = if (operation.isEmpty()) scopeDescription(opened) else scopeDescription(opened) + " · " + operation,
                     rememberable = waiting.rememberable,
                     session = session,
                 )

@@ -295,6 +295,27 @@ internal class HarnessPhoneAccess(
                 return setupRequired("phone_screen_missing")
             }
             if (launch && dispatch.sent) target = app
+            if (launch && dispatch.sent && stillConnected() && valid()) {
+                // 启动后前台切换有几百毫秒延迟：等目标 App 真正到前台再判定，避免误报「结果未知」。
+                val wanted = app?.packageName
+                if (wanted != null) {
+                    var waited = 0
+                    while (waited < 5_000 && valid()) {
+                        if (foreground() == wanted) {
+                            journal.edit().remove(session).commit()
+                            uncertain = false
+                            return ToolExecution(buildJsonObject {
+                                put("ok", true)
+                                put("currentApp", wanted)
+                                put("launched", true)
+                                put("message", "已打开 $wanted")
+                            })
+                        }
+                        kotlinx.coroutines.delay(200)
+                        waited += 200
+                    }
+                }
+            }
             if (dispatch.sent && (!stillConnected() || code in ambiguousErrors || !valid())) {
                 recordUncertain()
                 return pending()

@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.core.cap.phone.grant
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhoneGrantStoreTest {
@@ -47,6 +48,23 @@ class PhoneGrantStoreTest {
         assertEquals(
             GrantDecision.Ask,
             store.decide(PhoneCapabilityGroup.SYSTEM_COMMAND, target, "s1", PhoneSource.Web),
+        )
+    }
+
+    @Test
+    fun `system command app decision is saved for the settings page`() {
+        store.allowAlways(PhoneCapabilityGroup.SYSTEM_COMMAND, target)
+        assertTrue(store.grantedApps()[target].orEmpty().contains(PhoneCapabilityGroup.SYSTEM_COMMAND))
+    }
+
+    @Test
+    fun `clear removes forced ask and restores the group mode`() {
+        store.setGroupMode(PhoneCapabilityGroup.INPUT, GrantDecision.AllowAlways)
+        store.forceAsk(PhoneCapabilityGroup.INPUT, target)
+        store.clear(PhoneCapabilityGroup.INPUT, target)
+        assertEquals(
+            GrantDecision.AllowAlways,
+            store.decide(PhoneCapabilityGroup.INPUT, target, "s1", PhoneSource.Web),
         )
     }
 

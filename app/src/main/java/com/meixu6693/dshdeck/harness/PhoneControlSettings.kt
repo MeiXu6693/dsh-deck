@@ -36,6 +36,11 @@ internal class PhoneControlSettings private constructor(context: Context) {
     }
 
     @Synchronized
+    fun forgetGrantChange(target: PhoneTarget, group: PhoneCapabilityGroup) {
+        if (grantChanges.remove(changeKey(target, group)) != null) persistGrantChanges()
+    }
+
+    @Synchronized
     fun lastGrantChange(target: PhoneTarget): Long {
         val prefix = "${'$'}{target.packageName}#${'$'}{target.user}#"
         return grantChanges.filterKeys { it.startsWith(prefix) }.values.maxOrNull() ?: 0L

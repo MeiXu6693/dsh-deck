@@ -22,6 +22,16 @@ import kotlinx.serialization.json.putJsonArray
  * 只碰 PhoneGrantStore 的公开方法，不参与调用链决策。
  */
 internal object PhoneGrantBridge {
+    /** 应用列表的一行：allowed/denied 保留给旧 bridge，changed 是四个能力组里的非默认项数。 */
+    private data class AppRow(
+        val packageName: String,
+        val label: String,
+        val allowed: Int,
+        val denied: Int,
+        val changed: Int,
+        val changedAt: Long,
+    )
+
     private val groupTitles = linkedMapOf(
         PhoneCapabilityGroup.OBSERVE to "观察屏幕",
         PhoneCapabilityGroup.INPUT to "操作界面",
@@ -89,7 +99,7 @@ internal object PhoneGrantBridge {
             "default" -> store.clear(group, target)
             else -> return false
         }
-        if (decision == "default") settings.forgetGrantChanges(target) else settings.noteGrantChange(target, group)
+        if (decision == "default") settings.forgetGrantChange(target, group) else settings.noteGrantChange(target, group)
         settings.saveGrants()
         return true
     }
@@ -103,8 +113,9 @@ internal object PhoneGrantBridge {
     }
 
     /**
-     * 「应用授权」列表：全部已安装应用，改过授权的（允许或拒绝）置顶按时间倒序。
-     * 没有「已安装应用信息」权限时返回 needsPermission，由页面引导去系统授权。
+     * 「应用授权」列表：全部已安装应用，改过授权的（任意非默认项，含每次询问）置顶按时间倒序。
+     * changed 是四个能力组里非默认决策的数量；没有「已安装应用信息」权限时返回 needsPermission，
+     * 由页面引导去系统授权。
      */
     fun apps(context: Context, settings: PhoneControlSettings, query: String, offset: Int, limit: Int): String {
         val permission = "com.android.permission.GET_INSTALLED_APPS"
@@ -131,20 +142,22 @@ internal object PhoneGrantBridge {
             val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
             val target = PhoneTarget(pkg, 0)
             val map = decisions[target].orEmpty()
-            val allowed = map.count { it.value == "allow" }
-            val denied = map.count { it.value == "deny" }
-            val changed = if (allowed + denied == 0) 0L else settings.lastGrantChange(target)
-            listOf(pkg, label, allowed, denied, changed)
+            AppRow(
+                packageName = pkg,
+                label = label,
+                allowed = map.count { it.value == "allow" },
+                denied = map.count { it.value == "deny" },
+                changed = map.size,
+                changedAt = if (map.isEmpty()) 0L else settings.lastGrantChange(target),
+            )
         }.filter { item ->
-            val pkg = item[0] as String
-            val changed = (item[2] as Int) + (item[3] as Int) > 0
-            val visible = changed || (pm.getLaunchIntentForPackage(pkg) != null)
-            visible && pkg != context.packageName &&
-                (needle.isEmpty() || (item[1] as String).lowercase().contains(needle) || pkg.contains(needle))
+            val visible = item.changed > 0 || (pm.getLaunchIntentForPackage(item.packageName) != null)
+            visible && item.packageName != context.packageName &&
+                (needle.isEmpty() || item.label.lowercase().contains(needle) || item.packageName.contains(needle))
         }.sortedWith(
-            compareByDescending<List<Any>> { (it[4] as Long) > 0 }
-                .thenByDescending { it[4] as Long }
-                .thenBy { (it[1] as String).lowercase() },
+            compareByDescending<AppRow> { it.changedAt > 0 }
+                .thenByDescending { it.changedAt }
+                .thenBy { it.label.lowercase() },
         )
         val page = items.drop(offset.coerceAtLeast(0)).take(limit.coerceIn(1, 200))
         return buildJsonObject {
@@ -153,11 +166,12 @@ internal object PhoneGrantBridge {
             putJsonArray("apps") {
                 page.forEach { item ->
                     add(buildJsonObject {
-                        put("package", item[0] as String)
-                        put("label", item[1] as String)
-                        put("allowed", item[2] as Int)
-                        put("denied", item[3] as Int)
-                        put("changedAt", item[4] as Long)
+                        put("package", item.packageName)
+                        put("label", item.label)
+                        put("allowed", item.allowed)
+                        put("denied", item.denied)
+                        put("changed", item.changed)
+                        put("changedAt", item.changedAt)
                     })
                 }
             }

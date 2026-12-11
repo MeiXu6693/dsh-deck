@@ -27,7 +27,7 @@ enum class GrantDecision { AllowAlways, AllowOnce, Deny, Ask }
  * 规则见设计 §4：
  * - 普通操作按「能力组 × 目标应用」全局记忆，允许过就不再问；
  * - 「仅这次」只作用于发起它的会话，不写全局、不持久化；
- * - 系统命令永远逐条确认，不落全局；
+ * - 系统命令的逐条确认由调用路径负责；设置页仍保存应用级选择用于展示；
  * - 定时任务单独问，只有用户在卡片上勾了「记住此任务」才放行。
  */
 class PhoneGrantStore {
@@ -111,10 +111,9 @@ class PhoneGrantStore {
     @Synchronized
     fun isGroupEnabled(group: PhoneCapabilityGroup): Boolean = group !in disabledGroups
 
-    /** 用户点了「这个应用以后都允许」。 */
+    /** 用户点了「这个应用以后都允许」；四个能力组都写入，系统命令的逐条确认仍由调用路径负责。 */
     @Synchronized
     fun allowAlways(group: PhoneCapabilityGroup, target: PhoneTarget) {
-        if (group == PhoneCapabilityGroup.SYSTEM_COMMAND) return
         globalDenied.remove(group to target)
         forcedAsk.remove(group to target)
         globalAllowed.add(group to target)
@@ -154,6 +153,7 @@ class PhoneGrantStore {
     fun clear(group: PhoneCapabilityGroup, target: PhoneTarget) {
         globalAllowed.remove(group to target)
         globalDenied.remove(group to target)
+        forcedAsk.remove(group to target)
         onceBySession.values.forEach { it.remove(group to target) }
     }
 

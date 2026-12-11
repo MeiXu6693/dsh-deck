@@ -190,7 +190,7 @@ The Apache Software Foundation (https://www.apache.org/).
 ## Alpine Linux
 
 - Project: https://alpinelinux.org/
-- Version: 3.22.7(aarch64 最小根文件系统),外加 Python 3.12、Node 22、Pillow、pypdf 及其依赖
+- Version: 3.22.7(aarch64 最小根文件系统),外加 Python 3.12、Node 22、Pillow、pypdf、GitHub CLI(gh)、GitLab CLI(glab) 及其依赖
 - License: 各软件包各自的许可证(GPL、LGPL、MIT、BSD、MPL 等);逐个软件包的名称、版本与许可证见
   `app/src/main/assets/runtime/packages.json`,App 的「开源许可」页也逐个列出
 - Usage: **随 APK 发布**,文件 `app/src/main/assets/runtime/rootfs.tar.xz`,由 `tools/sandbox/build-runtime.py`

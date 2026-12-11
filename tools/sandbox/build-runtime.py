@@ -79,7 +79,9 @@ if ARCH != "aarch64":
 #   file       binary type detection; xdg-utils depends on it
 #   xdg-utils  xdg-open/xdg-mime (claim-only so far: no call site in the repo yet)
 # Shell 与日常 Linux 操作用的那一层：bash（不是 busybox ash）、git 的 ssh、ripgrep、wget。
-WANT = ["python3", "nodejs", "npm", "py3-pillow", "py3-pypdf", "tzdata", "py3-pip", "py3-setuptools", "py3-wheel", "py3-packaging", "poppler-utils", "font-wqy-zenhei", "fontconfig", "curl", "wget", "unzip", "zip", "git", "openssh-client-default", "jq", "bash", "ripgrep", "xdg-utils", "coreutils", "findutils", "grep", "xz", "file"]
+# 代码评审页(GitHub/GitLab)在宿主上直接 spawn `gh` / `glab`；把两个 CLI 装进镜像，
+# Toolbox 会把 guest /usr/bin 里可执行的条目软链进 PATH 的 alpine-bin。
+WANT = ["python3", "nodejs", "npm", "py3-pillow", "py3-pypdf", "tzdata", "py3-pip", "py3-setuptools", "py3-wheel", "py3-packaging", "poppler-utils", "font-wqy-zenhei", "fontconfig", "curl", "wget", "unzip", "zip", "git", "openssh-client-default", "jq", "bash", "ripgrep", "xdg-utils", "coreutils", "findutils", "grep", "xz", "file", "github-cli", "glab"]
 # Install scripts and triggers that a real `apk add` would run on the phone, pinned by SHA-256 of the script, and why
 # the runtime is already right without running them. Any other install script or trigger stops the build.
 SCRIPTS_NOT_RUN = {

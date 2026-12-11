@@ -1,5 +1,5 @@
 {
- "version": "3.22.7-5c723b4badcc",
+ "version": "3.22.7-ee484e40b313",
  "alpine": "3.22.7",
  "packages": [
   {
@@ -255,6 +255,24 @@
    "commit": "d896b70b77339c50bea678a19895df6331872d82"
   },
   {
+   "name": "github-cli",
+   "version": "2.72.0-r6",
+   "license": "MIT",
+   "origin": "github-cli",
+   "url": "https://cli.github.com",
+   "repo": "community",
+   "commit": "1bc8dfc63cf800c7eb2516197fd0b13ff862a073"
+  },
+  {
+   "name": "glab",
+   "version": "1.58.0-r5",
+   "license": "MIT",
+   "origin": "glab",
+   "url": "https://gitlab.com/gitlab-org/cli",
+   "repo": "community",
+   "commit": "1bc8dfc63cf800c7eb2516197fd0b13ff862a073"
+  },
+  {
    "name": "grep",
    "version": "3.12-r0",
    "license": "GPL-3.0-or-later",
@@ -373,12 +391,12 @@
   },
   {
    "name": "libffi",
-   "version": "3.8.2-r0",
+   "version": "3.8.3-r0",
    "license": "MIT",
    "origin": "libffi",
    "url": "https://sourceware.org/libffi/",
    "repo": "main",
-   "commit": "f73c6229447708df01a75a6af4b7f7433d3e528a"
+   "commit": "8f614ad274e9bd2ea687a1b93ff2d5b3c9677111"
   },
   {
    "name": "libfontenc",
@@ -760,30 +778,30 @@
   },
   {
    "name": "openssh-client-common",
-   "version": "10.0_p1-r11",
+   "version": "10.0_p1-r12",
    "license": "SSH-OpenSSH",
    "origin": "openssh",
    "url": "https://www.openssh.com/portable.html",
    "repo": "main",
-   "commit": "b34a72e54b17f64d5b00e50eeb428b2963d2ea7a"
+   "commit": "fae345088f9eca10229138c50a214440b0813dab"
   },
   {
    "name": "openssh-client-default",
-   "version": "10.0_p1-r11",
+   "version": "10.0_p1-r12",
    "license": "SSH-OpenSSH",
    "origin": "openssh",
    "url": "https://www.openssh.com/portable.html",
    "repo": "main",
-   "commit": "b34a72e54b17f64d5b00e50eeb428b2963d2ea7a"
+   "commit": "fae345088f9eca10229138c50a214440b0813dab"
   },
   {
    "name": "openssh-keygen",
-   "version": "10.0_p1-r11",
+   "version": "10.0_p1-r12",
    "license": "SSH-OpenSSH",
    "origin": "openssh",
    "url": "https://www.openssh.com/portable.html",
    "repo": "main",
-   "commit": "b34a72e54b17f64d5b00e50eeb428b2963d2ea7a"
+   "commit": "fae345088f9eca10229138c50a214440b0813dab"
   },
   {
    "name": "pcre2",

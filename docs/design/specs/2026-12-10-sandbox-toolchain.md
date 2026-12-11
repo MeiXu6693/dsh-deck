@@ -47,6 +47,7 @@ agent 的 bash 工具 / 终端
 |---|---|
 | shell | `bash`、`coreutils`、`findutils`、`tar`、`xz`、`less` |
 | 版本控制 | `git`、`openssh-client` |
+| 代码评审 | `github-cli`(`gh`)、`glab` |
 | 语言 | `python3`、`py3-pip`、`nodejs`、`npm` |
 | 搜索 | `ripgrep`、`grep`、`sed`、`awk` |
 | 网络 | `curl`、`wget`、`ca-certificates` |
@@ -96,6 +97,16 @@ agent 的 bash 工具 / 终端
 - 新增预装：bash、ripgrep、wget、openssh-client-default（Alpine 里 `openssh-client` 是虚包名，实际包是 `-default`）。
 - node 保留在镜像里（musl 版），npm/npx 不再依赖宿主 bind；宿主 bionic node 仍通过 `/opt/deck-harness/bin` 优先。
 - 新增 `/usr/local/bin/deck-sandbox`：`info` / `list` / `install <pkg>`。
+
+## 4.2 落地结果（2026-12-11）
+
+- 镜像：`3.22.7-ee484e40b313`，压缩 75,104,440 B / 解开 333,474,456 B / 8849 条目（原 62,384,940 B、8847 条目，涨 12.7 MB）。
+- 新增预装：`github-cli`（GitHub CLI `gh` 2.72.0-r6）、`glab`（GitLab CLI 1.58.0-r5），都在 community 仓库，依赖只有 `git` 与 musl。
+- 为什么：代码评审页由 `dsh-experimental-forge-github` / `dsh-forge-gitlab` 在**宿主**上 spawn `gh` / `glab`；
+  `Toolbox.registerCommands` 会把 guest `/usr/bin` 里可执行的条目软链进 `alpine-bin` 并追加到宿主的 `PATH`，
+  所以装进镜像就能被 forge 找到，不用改插件、也不用改 Kotlin。此前两者都不存在，页面只报 `spawn gh EACCES`。
+- 认证仍归两个 CLI 自己管（`gh auth login` / `glab auth login`）：forge 插件会把名字含 KEY/TOKEN 的环境变量剔掉。
+- 随 `--resolve` 一并带上的点升级：`libffi` 3.8.3-r0、`openssh-client-*` 10.0_p1-r12。
 
 ## 5. 已定（2026-12-08）
 

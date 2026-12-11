@@ -56,13 +56,18 @@ internal object DeckUpdateCoordinator {
         .put("channel", channel?.tag.orEmpty())
         .put("npmRunning", npmRunning)
         .put("rows", JSONObject().apply {
-            for ((item, row) in rows) put(item.key, JSONObject()
-                .put("current", row.current)
-                .put("version", row.version)
-                .put("phase", row.phase.name.lowercase())
-                .put("message", row.message)
-                .put("received", row.received)
-                .put("total", row.total))
+            for ((item, row) in rows) {
+                val entry = JSONObject()
+                    .put("current", row.current)
+                    .put("version", row.version)
+                    .put("phase", row.phase.name.lowercase())
+                    .put("message", row.message)
+                    .put("received", row.received)
+                    .put("total", row.total)
+                put(item.key, entry)
+                // Web 设置页把插件收成一行（plugins）；bridge 键保留给旧客户端。
+                if (item == Item.Bridge) put("plugins", entry)
+            }
         })
 
     @Synchronized

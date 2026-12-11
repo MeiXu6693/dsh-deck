@@ -99,6 +99,8 @@ class ShizukuShellUserService : IDeckShell.Stub {
 
     override fun helperApi(): Int = delegate.helperApi()
 
+    override fun screencapPng(displayId: Int): ByteArray? = delegate.screencapPng(displayId)
+
     override fun displayPowerApi(): Int = delegate.displayPowerApi()
 
     override fun setDisplayPower(on: Boolean): Boolean = delegate.setDisplayPower(on)

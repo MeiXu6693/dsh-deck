@@ -13,10 +13,9 @@ import kotlin.concurrent.thread
  *
  * 不带 extra 启动时,自己起一个只绑 127.0.0.1 的最小 HTTP 服务,发一个测试页,
  * 然后用 [WebShellActivity.intent] 打开正式的 WebShellActivity。测试页里有:
- * - 页面自己实现的侧栏(host hook),验证左边缘手势真的调用了 window.DeckShell.openSidebar();
- * - 「移除 host」按钮,验证接不住时顶部出现兜底条;
- * - 调原生桥开快捷面板 / 系统设置的按钮;
- * - 文件选择、下载、外链、输入法。
+ * - 横滑交给页面里的 dsh-deck-touch(本页没有该插件,应提示「内部导航插件未加载」并回退页面历史);
+ * - 调原生桥打开系统设置的按钮;
+ * - 文件选择、下载、外链、输入法、滚动与输入法下的手势禁用。
  *
  * 也可以 adb 传真实 endpoint:
  *   am start -n <包名>/.webshell.WebShellDebugActivity \
@@ -125,23 +124,16 @@ private object DebugShellServer {
   input[type=text] { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(0,0,0,.16); }
   .scroll { margin: 12px 16px 24px; padding: 14px; background: #fff; border-radius: 14px; line-height: 2; }
   #status { font-size: 12px; color: #5f6068; margin-top: 10px; word-break: break-all; }
-  aside { position: fixed; top: 0; bottom: 0; left: 0; width: min(78vw, 320px); background: #111; color: #fff; transform: translateX(-102%); transition: transform 220ms cubic-bezier(0, 0, 0.2, 1); padding: 24px; box-sizing: border-box; }
-  aside.open { transform: none; }
-  aside h2 { font-size: 16px; margin: 0 0 12px; }
-  aside p { font-size: 13px; color: rgba(255,255,255,.72); line-height: 1.7; }
 </style>
 </head>
 <body>
 <header>
-  <h1>DeckShell 测试页</h1>
-  <p class="hint">左边缘 24dp 内右滑打开网页侧栏(本页实现 host hook);右边缘 24dp 内左滑打开原生快捷面板;点「移除 host」后再左滑,顶部应出现兜底条。</p>
+  <h1>WebShell 测试页</h1>
+  <p class="hint">横滑会交给页面里的 dsh-deck-touch;本页没有该插件,应在顶部提示「内部导航插件未加载」并回退到页面历史。</p>
 </header>
 <section class="card">
   <div class="row">
-    <button id="jobs" class="primary">原生面板 · 运行中</button>
-    <button id="settings">Deck 系统设置</button>
-    <button id="close-sidebar">关侧栏</button>
-    <button id="drop-host">移除 host（测兜底）</button>
+    <button id="settings" class="primary">Deck 系统设置</button>
   </div>
   <div id="status">检测中…</div>
 </section>
@@ -164,43 +156,20 @@ private object DebugShellServer {
   <p>第 7 行：全屏视频时同样关掉边缘手势，避免和播放器手势打架。</p>
   <p>第 8 行：返回键应当先关面板，再让网页后退，最后才退出 WebShell。</p>
 </section>
-<aside id="sidebar">
-  <h2>网页侧栏</h2>
-  <p>这个侧栏由页面自己的 host hook 打开，说明左边缘手势确实调用了 window.DeckShell.openSidebar()。</p>
-  <button id="sidebar-close">关闭</button>
-</aside>
 <script>
-  window.deckShellHost = {
-    openSidebar: function () { document.getElementById("sidebar").classList.add("open"); },
-    closeSidebar: function () { document.getElementById("sidebar").classList.remove("open"); }
-  };
-
   function report(text) {
     document.getElementById("status").textContent = text;
   }
 
-  function on(id, handler) {
-    var element = document.getElementById(id);
-    if (element) element.addEventListener("click", handler);
-  }
-
-  on("jobs", function () { if (window.DeckShell) window.DeckShell.openJobs(); });
-  on("settings", function () { if (window.DeckShell) window.DeckShell.openSystemSettings(); });
-  on("close-sidebar", function () { if (window.DeckShell) window.DeckShell.closeSidebar(); });
-  on("sidebar-close", function () { if (window.DeckShell) window.DeckShell.closeSidebar(); });
-  on("drop-host", function () {
-    window.deckShellHost = null;
-    report("host hook 已移除：左滑应出现顶部兜底条");
-  });
-
-  window.addEventListener("deck-shell:action", function (event) {
-    report("网页收到原生面板动作：" + (event.detail && event.detail.action));
+  document.getElementById("settings").addEventListener("click", function () {
+    if (window.DeckShellBridge && typeof window.DeckShellBridge.openSystemSettings === "function") {
+      window.DeckShellBridge.openSystemSettings();
+    }
   });
 
   window.addEventListener("load", function () {
-    var shell = window.DeckShell ? window.DeckShell.version : "missing";
     var bridge = (typeof window.DeckShellBridge === "object") ? "yes" : "no";
-    report("DeckShell=" + shell + " · native bridge=" + bridge + " · origin=" + location.origin);
+    report("native bridge=" + bridge + " · origin=" + location.origin);
   });
 </script>
 </body>

@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.webshell
 
+import com.meixu6693.dshdeck.harness.DeckLog
+
 import android.content.Context
 import android.util.Log
 import com.meixu6693.dshdeck.BuildConfig
@@ -245,6 +247,7 @@ internal class WebShellHost private constructor(
                         val line = reader.readLine() ?: break
                         onLine(line)
                         Log.i(TAG, redact(line))
+                        DeckLog.runtime("dsh-web " + redact(line))
                         if (endpoint.isCompleted) continue
                         ENDPOINT.find(line)?.let { hit -> endpoint.complete(hit.groupValues[1]) }
                     }
@@ -266,6 +269,7 @@ internal class WebShellHost private constructor(
                     BufferedReader(InputStreamReader(stream)).forEachLine { line ->
                         onLine(line)
                         Log.i(TAG, redact(line))
+                        DeckLog.runtime("dsh-web " + redact(line))
                     }
                 }
             }

@@ -67,6 +67,8 @@ class LocalPhoneMcp(
     private val server = MiniHttpServer(
         InetSocketAddress("127.0.0.1", 0), ::handle,
         maxConnections = 12, onError = onError, keepAlive = false,
+        opensSse = ::streamsToolsCall,
+        onSseDisconnect = ::cancelDisconnected,
     )
     val url: String get() = "http://127.0.0.1:${server.port}/mcp"
 
@@ -316,6 +318,22 @@ class LocalPhoneMcp(
             else -> return rpc(id, "error", buildJsonObject { put("code", -32601); put("message", "Unknown method") })
         }
         return rpc(id, "result", result)
+    }
+
+    /** 只有手机端点、且客户端声明接受 text/event-stream 的 tools/call 才走 SSE 保活。 */
+    private fun streamsToolsCall(request: HttpRequest): Boolean {
+        if (directCall != null || serviceName != "deck_phone") return false
+        if (request.header("accept")?.contains("text/event-stream") != true) return false
+        val body = runCatching { Json.parseToJsonElement(request.body.decodeToString()) as? JsonObject }.getOrNull() ?: return false
+        return body["method"] == JsonPrimitive("tools/call")
+    }
+
+    /** 心跳写失败说明对面已经断开:取消还在等授权的调用,避免没人收结果时继续执行。 */
+    private fun cancelDisconnected(request: HttpRequest) {
+        val session = request.header("x-deck-session") ?: return
+        val body = runCatching { Json.parseToJsonElement(request.body.decodeToString()) as? JsonObject }.getOrNull() ?: return
+        val id = body["id"] ?: return
+        pending.remove(session to id)?.cancel()
     }
 
     private fun failure(code: String, message: String? = null) = ToolExecution(buildJsonObject {

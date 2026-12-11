@@ -157,6 +157,10 @@ interface IDeckShell {
     // 当前内置助手的 API 版本:旧版助手没有这个方法,收下 Binder 前据此拒绝(见 HelperHub)。2 起有下面的物理屏电源接口。
     int helperApi() = 64;
 
+    // 以 shell 身份截取指定显示的一帧 PNG(displayId < 0 表示默认屏);不依赖无障碍或 MediaProjection。
+    // 失败返回 null。
+    byte[] screencapPng(int displayId) = 69;
+
     // 物理显示屏电源:true=亮,false=灭(真熄屏)。直接改 SurfaceControl 的显示电源,不经过 PowerManager,
     // 所以不改变 isInteractive、不锁屏,任务照常在自己的虚拟屏上跑。系统不支持或失败返回 false。
     boolean setDisplayPower(boolean on) = 65;

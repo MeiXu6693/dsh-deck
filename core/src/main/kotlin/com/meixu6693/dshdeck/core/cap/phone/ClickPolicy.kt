@@ -11,7 +11,8 @@ object ClickPolicy {
 
     /**
      * 触摸注入通道，测试时用 [setInjection] 随时切换：
-     *  - Auto：内置助手(UInputManager.injectInputEvent, shell 身份) → 无障碍手势 → 分点注入
+     *  - Auto：无障碍手势 → 内置助手(UInputManager.injectInputEvent, shell 身份) → 分点注入
+    *    （和 Mika 一致：手势优先，云闪付这类 App 只把 shell 注入认成「软件模拟点击」）
      *  - Helper：只走 Shizuku/助手注入 IInputManager（不回落）
      *  - Gesture：只走无障碍 dispatchGesture
      *  - PacedStroke：只走助手分点注入（带真人节奏）

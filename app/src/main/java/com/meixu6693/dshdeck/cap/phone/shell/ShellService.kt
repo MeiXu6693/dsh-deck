@@ -866,6 +866,24 @@ class ShellService(
 
     override fun helperApi(): Int = HELPER_API
 
+    /** 以 shell 身份截取一帧 PNG:主屏与 Deck 虚拟屏都能用,不经过无障碍/MediaProjection。 */
+    override fun screencapPng(displayId: Int): ByteArray? {
+        val command = if (displayId > 0) arrayOf("screencap", "-p", "-d", displayId.toString())
+        else arrayOf("screencap", "-p")
+        repeat(3) { attempt ->
+            val bytes = runCatching {
+                val process = ProcessBuilder(*command).redirectErrorStream(false).start()
+                val data = process.inputStream.use { it.readBytes() }
+                val code = process.waitFor()
+                Log.i(TAG, "screencap display $displayId attempt $attempt code=$code bytes=${data.size}")
+                if (code == 0 && data.isNotEmpty()) data else null
+            }.onFailure { Log.w(TAG, "screencap failed on display $displayId attempt $attempt", it) }.getOrNull()
+            if (bytes != null) return bytes
+            Thread.sleep(300)
+        }
+        return null
+    }
+
     override fun displayPowerApi(): Int = displayPower.api()
 
     override fun setDisplayPower(on: Boolean): Boolean = displayPower.setPower(on)

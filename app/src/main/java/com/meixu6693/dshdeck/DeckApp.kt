@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck
 
+import com.meixu6693.dshdeck.harness.DeckLog
+
 import android.app.Application
 import android.net.Uri
 import android.util.Log
@@ -675,6 +677,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     }
 
     override fun onCreate() {
+        DeckLog.init(this)
         super.onCreate()
         runCatching { com.meixu6693.dshdeck.settings.ClickPolicyStore.init(this) }
         com.meixu6693.dshdeck.settings.ClickPolicyStore.init(this)

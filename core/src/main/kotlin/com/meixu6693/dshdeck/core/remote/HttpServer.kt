@@ -42,6 +42,21 @@ class HttpResponse(val status: Int, val body: ByteArray = ByteArray(0), val head
 /** 请求本身不合 HTTP 规矩(太大、格式不对):直接回 [status] 并断开。 */
 class HttpProtocolException(val status: Int, message: String) : IOException(message)
 
+/** SSE 分块写出器:任何一次写失败都抛 IOException,调用方据此判断对面是否还在。 */
+class SseSink(private val out: OutputStream) {
+    @Synchronized fun comment(text: String) = chunk(": $text\n\n".toByteArray(Charsets.UTF_8))
+    @Synchronized fun data(json: String) = chunk("event: message\ndata: $json\n\n".toByteArray(Charsets.UTF_8))
+    @Synchronized fun finish() {
+        runCatching { out.write("0\r\n\r\n".toByteArray(Charsets.ISO_8859_1)); out.flush() }
+    }
+    private fun chunk(bytes: ByteArray) {
+        out.write("${bytes.size.toString(16)}\r\n".toByteArray(Charsets.ISO_8859_1))
+        out.write(bytes)
+        out.write("\r\n".toByteArray(Charsets.ISO_8859_1))
+        out.flush()
+    }
+}
+
 /**
  * 只为电脑连接用的极简 HTTP/1.1 服务:一个端口、每个连接一个线程、连接数有上限,请求头和正文都有大小上限。
  * 只认 Content-Length 和 chunked 两种正文;不做 TLS(只在局域网和私有网络里用,靠访问令牌把关)。
@@ -55,6 +70,10 @@ class MiniHttpServer(
     private val readTimeoutMs: Int = 30_000,
     private val onError: (Throwable) -> Unit = {},
     private val keepAlive: Boolean = true,
+    /** 选中的请求先回 SSE 头再执行:长任务(等授权)不会被客户端的 headers/body 超时掐断。 */
+    private val opensSse: (HttpRequest) -> Boolean = { false },
+    /** 心跳写失败(对面已断开)时回调,用来取消还在原生侧等待的调用。 */
+    private val onSseDisconnect: (HttpRequest) -> Unit = {},
 ) {
     private val running = AtomicBoolean(false)
     private val slots = Semaphore(maxConnections)
@@ -113,9 +132,13 @@ class MiniHttpServer(
                     write(output, HttpResponse.empty(e.status), close = true)
                     return
                 }
-                val response = try { handler(request) } catch (e: Exception) { onError(e); HttpResponse.empty(500) }
                 val close = !keepAlive || request.header("connection")?.split(',')
                     ?.any { it.trim().equals("close", ignoreCase = true) } == true
+                if (request.method != "HEAD" && runCatching { opensSse(request) }.getOrDefault(false)) {
+                    streamSse(output, request, close)
+                    return
+                }
+                val response = try { handler(request) } catch (e: Exception) { onError(e); HttpResponse.empty(500) }
                 write(output, response, close, headOnly = request.method == "HEAD")
                 if (close) return
             }
@@ -124,6 +147,32 @@ class MiniHttpServer(
         } catch (e: IOException) {
             onError(e)
         }
+    }
+
+    /**
+     * 长任务(等用户授权)用 SSE 顶着:先把响应头写出去,再每 10 秒发一个注释帧,
+     * 这样客户端(undici)的 headersTimeout/bodyTimeout 都不会把请求掐断。
+     * 心跳写失败说明对面已经走了:调用 onSseDisconnect 取消原生等待,别在没人听的时候继续执行。
+     */
+    private fun streamSse(output: OutputStream, request: HttpRequest, close: Boolean) {
+        writeSseHead(output, close)
+        val sink = SseSink(output)
+        val done = AtomicBoolean(false)
+        val dead = AtomicBoolean(false)
+        val heartbeat = Thread({
+            while (!done.get()) {
+                try { Thread.sleep(SSE_HEARTBEAT_MS) } catch (_: InterruptedException) { break }
+                if (done.get()) break
+                try { sink.comment("ping") } catch (_: IOException) { dead.set(true); break }
+            }
+            if (dead.get()) runCatching { onSseDisconnect(request) }
+        }, "remote-sse-heartbeat").apply { isDaemon = true }
+        heartbeat.start()
+        val response = try { handler(request) } catch (e: Exception) { onError(e); HttpResponse.empty(500) }
+        done.set(true)
+        heartbeat.interrupt()
+        if (!dead.get()) runCatching { sink.data(response.body.toString(Charsets.UTF_8)) }
+        sink.finish()
     }
 
     companion object {
@@ -224,6 +273,21 @@ class MiniHttpServer(
                 out.write(readExactly(input, size))
                 readLine(input)
             }
+        }
+
+        /** SSE 心跳间隔:必须明显小于 undici 默认的 300 秒 headers/body 超时。 */
+        const val SSE_HEARTBEAT_MS = 10_000L
+
+        /** 先写 SSE 响应头:客户端立刻拿到 headers,后续靠注释帧保活。 */
+        fun writeSseHead(output: OutputStream, close: Boolean) {
+            val head = StringBuilder("HTTP/1.1 200 OK\r\n")
+            head.append("Content-Type: text/event-stream; charset=utf-8\r\n")
+            head.append("Cache-Control: no-store\r\n")
+            head.append("Transfer-Encoding: chunked\r\n")
+            if (close) head.append("Connection: close\r\n")
+            head.append("\r\n")
+            output.write(head.toString().toByteArray(Charsets.ISO_8859_1))
+            output.flush()
         }
 
         private val REASONS = mapOf(

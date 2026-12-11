@@ -121,8 +121,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * WebShell 的主界面:整屏 WebView 承载本机 DSH 页面。
  *
- * - 只接受 http://127.0.0.1:<port> 的 endpoint;页面里的原生桥只有 [DeckShellBridge] 那六个
- *   白名单方法,没有通用原生调用;桥只在回环页面里生效。
+ * - 只接受 http://127.0.0.1:<port> 的 endpoint;页面里的原生桥只有 [DeckShellBridge] 的白名单方法,
+ *   没有通用原生调用;桥只在回环页面里生效。
  * - 任意横向滑动 → window.DeckShellNav.swipe(方向);tab/页面返回/侧栏优先级由 dsh-deck-touch 决定。
  * - 返回键:先关快捷面板,再交给 DeckShellNav.back(),最后才回后台。
  * - 状态栏 / 底部条透明,页面按系统栏和输入法 inset 让出安全区。
@@ -806,14 +806,12 @@ class WebShellActivity : ComponentActivity() {
             needsPageStartInjection = true
             return
         }
-        // 端口随脚本带进去:页面只在同一个回环端口上调用桥。
-        val prepared = "window.__DECK_SHELL_PORT__=" + ep.port + ";" + System.lineSeparator() + script
-        documentStartScript = prepared
+        documentStartScript = script
         val supported = runCatching {
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         }.getOrDefault(false)
         val installed = supported && runCatching {
-            WebViewCompat.addDocumentStartJavaScript(webView, prepared, setOf(ep.origin))
+            WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(ep.origin))
         }.isSuccess
         needsPageStartInjection = !installed
         if (!installed) Log.w(TAG, "DOCUMENT_START_SCRIPT unavailable; injecting on page start")
@@ -923,9 +921,16 @@ class WebShellActivity : ComponentActivity() {
             runOnUiThread {
                 when (decodeNavResult(result)) {
                     "handled" -> clearNavigationNotice()
+                    "none" -> {
+                        clearNavigationNotice()
+                        pageBackFallback()
+                    }
+                    "missing" -> {
+                        showNavigationNotice()
+                        pageBackFallback()
+                    }
                     else -> {
-                        if (decodeNavResult(result) != "none") showNavigationNotice()
-                        else clearNavigationNotice()
+                        showNavigationError()
                         pageBackFallback()
                     }
                 }
@@ -942,7 +947,8 @@ class WebShellActivity : ComponentActivity() {
             runOnUiThread {
                 when (decodeNavResult(result)) {
                     "handled", "none" -> clearNavigationNotice()
-                    else -> showNavigationNotice()
+                    "missing" -> showNavigationNotice()
+                    else -> showNavigationError()
                 }
             }
         }
@@ -952,13 +958,23 @@ class WebShellActivity : ComponentActivity() {
         raw?.trim()?.removeSurrounding("\"")?.takeIf { it.isNotEmpty() } ?: "error"
 
     private fun clearNavigationNotice() {
-        if (noticeState.value?.message == "内部导航插件未加载") noticeState.value = null
+        val message = noticeState.value?.message
+        if (message == "内部导航插件未加载" || message == "导航插件出错") noticeState.value = null
     }
 
     private fun showNavigationNotice() {
         noticeState.value = ShellNotice(
             "内部导航插件未加载",
             "dsh-deck-touch 没有启动；重新加载或检查 DSH profile",
+            "重新加载",
+            retryAction = { webView.reload() },
+        )
+    }
+
+    private fun showNavigationError() {
+        noticeState.value = ShellNotice(
+            "导航插件出错",
+            "在页面控制台查看 window.__deckTouch.errors，或重新加载",
             "重新加载",
             retryAction = { webView.reload() },
         )
@@ -1005,12 +1021,6 @@ class WebShellActivity : ComponentActivity() {
     private fun updateGestureEnabled() {
         if (!::gestureHost.isInitialized) return
         gestureHost.setGesturesEnabled(!imeVisible && !fullscreenVideo && !rendererGone)
-    }
-
-    private fun showSidebarNotice(message: String, hint: String) {
-        // A sidebar that DSH itself has not rendered is not a user-facing error;
-        // never cover the page with a top banner for it.
-        Log.w(TAG, "sidebar gesture unhandled: " + message + " (" + hint + ")")
     }
 
     private fun showLoadNotice(message: String) {
@@ -1225,18 +1235,6 @@ class WebShellActivity : ComponentActivity() {
         @JavascriptInterface
         fun openPhoneHandoff(session: String, callId: String): Boolean =
             com.meixu6693.dshdeck.takeover.PhoneControlCommands.openHandoff(this@WebShellActivity, session, callId)
-
-        @JavascriptInterface
-        fun openSidebar() {
-            bridgeOnShell {
-                showSidebarNotice("网页没有接住侧栏", "可以点「面板」用快捷面板，或重试")
-            }
-        }
-
-        @JavascriptInterface
-        fun closeSidebar() {
-            bridgeOnShell { noticeState.value = null }
-        }
 
         @JavascriptInterface
         fun setFloatingPreference(key: String, enabled: Boolean): Boolean {
@@ -1655,6 +1653,10 @@ class WebShellActivity : ComponentActivity() {
             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
             if (!ep.matches(uri)) return
             onLoopbackPage = true
+            // 宿主每次重启都会换端口;旧端口留在 WebView 历史里时,返回键会把它当成外链
+            // (端口不匹配)交给浏览器打开,结果是 ERR_CONNECTION_REFUSED 错误页。
+            // 当前 endpoint 的主文档一提交就清空历史,返回键只在当前页面内走。
+            view.clearHistory()
             // 首帧画出来就能采到页面底色,不必等整页加载完;条带颜色的切换越早越不显眼。
             applyPageSurface()
             // 主文档真的画出来了：撤掉启动页，用户看到的直接是页面。

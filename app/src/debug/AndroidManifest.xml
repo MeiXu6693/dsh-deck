@@ -27,5 +27,9 @@
             android:name=".webshell.WebShellDebugActivity"
             android:exported="true"
             android:theme="@style/Theme.Deck" />
+        <activity
+            android:name=".debug.PhoneProbeActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 </manifest>

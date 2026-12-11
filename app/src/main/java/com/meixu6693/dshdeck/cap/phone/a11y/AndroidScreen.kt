@@ -904,8 +904,10 @@ class AndroidScreen(
                 else { ClickPolicy.record("gesture"); gesture() }
             }
             ClickPolicy.Injection.Auto -> {
-                if (dispatch != null) { ClickPolicy.record("shizuku"); return shell.injectTap(displayId, x, y) }
+                // 先走无障碍手势:和 Mika 一样,云闪付只把 shell 注入认成「软件模拟点击」;
+                // 无障碍不可用或手势失败时才退回助手注入。
                 if (gesture()) { ClickPolicy.record("gesture"); return true }
+                if (dispatch != null) { ClickPolicy.record("shizuku"); return shell.injectTap(displayId, x, y) }
                 if (pacing.paced && stroke()) { ClickPolicy.record("paced-stroke"); return true }
                 ClickPolicy.record("shell-fallback")
                 shell.injectTap(displayId, x, y)

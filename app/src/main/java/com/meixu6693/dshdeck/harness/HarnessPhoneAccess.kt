@@ -70,6 +70,17 @@ internal class HarnessPhoneAccess(
     private var readyBudgetSpent = false
 
     override suspend fun call(name: String, arguments: JsonObject): ToolExecution {
+        val started = System.currentTimeMillis()
+        val result = callLocked(name, arguments)
+        val code = (result.content["error"] as? JsonPrimitive)?.content ?: "ok"
+        DeckLog.phone(
+            "call " + name + " session=" + session + " web=" + web +
+                " elapsed=" + (System.currentTimeMillis() - started) + "ms result=" + code,
+        )
+        return result
+    }
+
+    private suspend fun callLocked(name: String, arguments: JsonObject): ToolExecution {
         val epoch = settings.generation() ?: return failure("phone_plugin_disabled")
         val admission = currentCoroutineContext()[PhoneCallAdmission]
         val takeover = UserTakeover.generation
@@ -136,7 +147,15 @@ internal class HarnessPhoneAccess(
         if (command) {
             val raw = arguments.string("command")?.takeIf { it.isNotBlank() && it.length <= 4_000 }
                 ?: return failure("invalid_arguments")
-            if (!sessionApproval || !synchronized(grants) { grants.commands }) {
+            // 本会话已整体放行、或这条会话已经批准过系统命令:不再逐条问。
+            // 之前的 !sessionApproval || ... 在 sessionApproval=false 时恒为真,
+            // 让卡片上的「始终允许」对系统命令形同虚设。
+            val commandAllowed = settings.sessionAllowed(session) || synchronized(grants) { grants.commands }
+            if (!commandAllowed) {
+                DeckLog.phone(
+                    "command approval session=" + session + " rememberable=" + sessionApproval +
+                        " web=" + web + " schedule=" + (schedule != null) + " command=" + visibleCommand(raw),
+                )
                 if (web) {
                     // 与其它手机操作统一：系统命令也走会话卡片，由 MCP 阻塞等待。
                     val waiting = settings.approvals.request(
@@ -449,6 +468,7 @@ internal class HarnessPhoneAccess(
         val grantSource = if (schedule != null) PhoneSource.Schedule else if (web) PhoneSource.Web else PhoneSource.Sdk
         if (group != null) {
             val decision = settings.grants.decide(group, grantTarget, session, grantSource, schedule?.permissionIdentity)
+            DeckLog.phone("grant " + decision + " group=" + group + " app=" + app.packageName + " session=" + session)
             when (decision) {
                 GrantDecision.AllowAlways, GrantDecision.AllowOnce -> return valid()
                 GrantDecision.Deny -> { denied = true; return false }
@@ -462,6 +482,10 @@ internal class HarnessPhoneAccess(
         if (taskScope != null && once == (taskScope to app)) return true
         if (web) {
             // Web 会话一律走会话卡片：没有能力组时按「观察」组登记，避免退回原生确认。
+            DeckLog.phone(
+                "approval queue tool=" + toolName + " app=" + app.packageName +
+                    " group=" + group + " rememberable=" + sessionApproval + " session=" + session,
+            )
             pendingApproval = settings.approvals.request(
                 group ?: PhoneCapabilityGroup.OBSERVE, grantTarget, session, rememberable = sessionApproval,
             )

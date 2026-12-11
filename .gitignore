@@ -42,3 +42,8 @@ plugins/dist/
 # 本地参考源码:只在本机对照阅读,不入库
 dsh-go/
 Mika/
+
+# 三个插件仓库各自独立，Mika 只在本机组合使用，不跟踪它们的内容
+dsh-deck-bridge/
+dsh-deck-phone/
+dsh-deck-touch/

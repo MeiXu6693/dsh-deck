@@ -106,6 +106,7 @@ object DirectHost {
         workspace: File,
         extra: Map<String, String>,
         network: Boolean,
+        dns: List<String> = emptyList(),
     ): Map<String, String> = buildMap {
         putAll(extra)
         for (key in listOf("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "DECK_PNPM_CLI")) {
@@ -126,6 +127,6 @@ object DirectHost {
         put("TMP", tmp.canonicalPath)
         put("TEMP", tmp.canonicalPath)
         put("LANG", "C.UTF-8")
-        putAll(Toolbox.environment(dirs, config))
+        putAll(Toolbox.environment(dirs, config, workspace, network, dns))
     }
 }

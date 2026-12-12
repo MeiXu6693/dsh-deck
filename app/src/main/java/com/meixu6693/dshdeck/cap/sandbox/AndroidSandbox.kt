@@ -296,6 +296,7 @@ class AndroidSandbox internal constructor(
                         .filterKeys { it.endsWith("_proxy", ignoreCase = true) }
                     DirectHost.environment(
                         dirs, requireNotNull(harnessRuntime), requireNotNull(harnessConfig), harnessHome, ws, proxyEnv + environment, network,
+                        dns = runCatching { harnessDns() }.getOrElse { emptyList() },
                     )
                 } else {
                     ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = environment, harness = harnessRuntime != null)

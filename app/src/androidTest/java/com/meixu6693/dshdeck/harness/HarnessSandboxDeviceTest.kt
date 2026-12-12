@@ -6,6 +6,7 @@ import android.net.LocalSocketAddress
 import android.provider.MediaStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
+import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SandboxSmokeTest
 import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
@@ -29,13 +30,14 @@ class HarnessSandboxDeviceTest {
     private val key = UUID.randomUUID().toString()
     private val socket = File(context.cacheDir, "sb-${session.takeLast(10)}.sock")
     private lateinit var root: File
+    private lateinit var dirs: SandboxDirs
     private lateinit var cwd: File
     private var server: HarnessBashSandbox? = null
     @Volatile private var network = false
 
     @Before fun start() {
         check(context.packageName.endsWith(".dev"))
-        val dirs = SandboxSmokeTest.prepareTestSandbox()
+        dirs = SandboxSmokeTest.prepareTestSandbox()
         val app = AndroidSandbox(dirs, { SandboxStatus.Ready(network) }, { AndroidSandbox.dns(context) })
         dirs.work.mkdirs()
         root = Files.createTempDirectory(dirs.work.toPath(), "dsh-deck-").toFile().canonicalFile
@@ -47,7 +49,7 @@ class HarnessSandboxDeviceTest {
     @After fun end() {
         server?.close()
         if (::root.isInitialized) RootfsExtractor.deleteTree(root)
-        RootfsExtractor.deleteTree(File(context.noBackupFilesDir, "terminal-gh/$session"))
+        if (::dirs.isInitialized) RootfsExtractor.deleteTree(dirs.gh)
     }
 
     private data class Result(val code: Int, val text: String)

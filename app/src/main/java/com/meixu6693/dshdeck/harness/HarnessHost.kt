@@ -51,7 +51,11 @@ internal class HarnessHost(
             val direct = DirectHost.enabled(context)
             val configPath = if (direct) config.canonicalPath else "/opt/deck-config"
             val assets = buildList {
-                addAll(listOf(profile.patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs"))
+                addAll(listOf(
+                    profile.patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs",
+                    // Host-spawned CLI tools (forge's gh/glab) run through the launcher and this shim.
+                    "deck-alpine-tools.sh",
+                ))
                 if (profile.isWebProfile) addAll(listOf("deck-sandbox-context.mjs", "deck-phone-sessions.mjs"))
                 if (usesPluginManager) add("deck-pnpm-preload.cjs")
                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf(

@@ -30,6 +30,11 @@ class SandboxDirs internal constructor(
     val rootfs: File get() = File(root, "rootfs")
     val work: File get() = File(root, "work")
     val skills: File get() = File(root, "skills")
+    /**
+     * 所有 gh/glab 调用共享的一份凭据目录。终端、agent 的 bash 和宿主上 spawn 的
+     * forge 插件都把它挂在 `/deck/gh` 并设 `GH_CONFIG_DIR`，所以只登录一次。
+     */
+    val gh: File get() = File(root, "gh")
     val procStandIns: File get() = File(root, "proc")
     /** 各工作区共享、沙箱可写的 MCP 包缓存(装好的 npm/pypi 包,非用户数据)。 */
     val mcpCache: File get() = File(root, "mcp-cache")

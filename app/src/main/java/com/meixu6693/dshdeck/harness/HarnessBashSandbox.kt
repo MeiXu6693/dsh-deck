@@ -398,19 +398,18 @@ internal class HarnessBashSandbox(
     private fun builder(prepared: Prepared, state: File, network: Boolean, sizeFile: File? = null): ProcessBuilder {
         val readOnly = prepared.mode == "read-only"
         val packages = (prepared.grant as? SandboxGrant.Install)?.packages.orEmpty()
-        val session = prepared.sessionId
         val terminal = prepared.terminal?.copy(sizeFile = sizeFile, reportPid = true)
-        val auth = session?.let { File(context.noBackupFilesDir, "terminal-gh/$it") }
+        // One credential directory for every gh/glab caller: the terminal logs in,
+        // this bash and the host-spawned forge plugins read the same files.
+        val auth = dirs.gh.apply { mkdirs() }
         val binds = buildList {
             val resolv = File(state, "resolv.conf")
             resolv.writeText(if (network) sandbox.harnessDns().joinToString("") { "nameserver $it\n" } else "")
             add(AlpineRunner.Bind(resolv, "/etc/resolv.conf"))
             if (packages.isEmpty()) {
                 add(AlpineRunner.Bind(prepared.paths.root, prepared.paths.mount, !readOnly))
-                if (auth != null) {
-                    if (terminal != null && !readOnly) auth.mkdirs()
-                    if (auth.isDirectory) add(AlpineRunner.Bind(auth, "/deck/gh", terminal != null && !readOnly))
-                }
+                // Only the interactive terminal may write credentials.
+                add(AlpineRunner.Bind(auth, "/deck/gh", terminal != null && !readOnly))
             }
             when (val grant = prepared.grant) {
                 is SandboxGrant.Directory -> if (grant.root != prepared.paths.root) {
@@ -448,7 +447,10 @@ internal class HarnessBashSandbox(
                     }
                 }
                 if (packages.isEmpty()) {
-                    if (auth?.isDirectory == true) put("GH_CONFIG_DIR", "/deck/gh")
+                    put("GH_CONFIG_DIR", "/deck/gh")
+                    // gh auth setup-git writes the credential helper here as well, so a
+                    // login also enables plain `git push` from the same secret.
+                    put("GIT_CONFIG_GLOBAL", "/deck/gh/gitconfig")
                     putAll(prepared.env)
                     if (terminal != null) {
                         put("TERM", prepared.term)

@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.ProcRunner
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import org.json.JSONObject
 import java.io.File
@@ -24,6 +25,8 @@ internal object Toolbox {
     private val commandName = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
     private const val ASSET = "toolbox/python3.14.zip"
     private const val MARKER = ".deck-toolbox-1"
+    /** Guest binaries the DSH host spawns itself (forge runs these from the host PATH). */
+    private val hostTools = listOf("gh", "glab")
 
     fun root(context: Context): File = File(context.filesDir, "sandbox/toolbox")
 
@@ -67,6 +70,14 @@ internal object Toolbox {
                 link(launcher, File(bin, name))
             }
         }
+        // Android cannot execve an Alpine ELF in app data, so the host-spawned
+        // gh/glab aliases go through the launcher: deck-alpine-tools.sh re-enters
+        // the same abwrap view the agent's bash uses. Only these two commands join
+        // the host PATH; agent shells and terminals keep their own Alpine view.
+        val alpineBin = File(config, "alpine-bin").apply { mkdirs() }
+        for (name in hostTools) {
+            if (File(dirs.rootfs, "usr/bin/$name").isFile) link(launcher, File(alpineBin, name))
+        }
     }
 
     fun extractAssetZip(context: Context, asset: String, directory: File) {
@@ -101,13 +112,31 @@ internal object Toolbox {
     }
 
     /** The trusted Node host only. Bash and terminals have their own Alpine environment. */
-    fun environment(dirs: SandboxDirs, config: File): Map<String, String> = buildMap {
+    fun environment(
+        dirs: SandboxDirs,
+        config: File,
+        workspace: File? = null,
+        network: Boolean = false,
+        dns: List<String> = emptyList(),
+    ): Map<String, String> = buildMap {
         val root = File(dirs.root, "toolbox")
         val nativeBin = File(root, "bin")
         val cliBin = File(config, "bin")
         val path = listOf(nativeBin, cliBin).filter(File::isDirectory).map(File::getCanonicalPath)
+        val alpineBin = File(config, "alpine-bin")
         val search = path + listOf("/system/bin", "/system/xbin")
-        put("PATH", search.joinToString(":"))
+        if (workspace != null && alpineBin.isDirectory) {
+            put("PATH", (search + alpineBin.canonicalPath).joinToString(":"))
+            put("DECK_ALPINE_WORKSPACE", workspace.canonicalPath)
+            put("DECK_ALPINE_ROOTFS", dirs.rootfs.canonicalPath)
+            put("DECK_ALPINE_NATIVE", dirs.nativeDir.canonicalPath)
+            put("DECK_ALPINE_NETWORK", if (network) "on" else "off")
+            put("DECK_ALPINE_DNS", dns.joinToString(" "))
+            put("DECK_ALPINE_TZ", ProcRunner.timezone())
+            put("DECK_ALPINE_STATE", File(config, "alpine-state").apply { mkdirs() }.canonicalPath)
+            // The same credential directory the terminal and agent bash mount.
+            put("DECK_ALPINE_GH_DIR", dirs.gh.apply { mkdirs() }.canonicalPath)
+        } else put("PATH", search.joinToString(":"))
         if (File(root, "usr/lib/python3.14/os.py").isFile) put("PYTHONHOME", File(root, "usr").canonicalPath)
         val bash = File(nativeBin, "bash")
         if (bash.canExecute()) {

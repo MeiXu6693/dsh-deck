@@ -108,6 +108,16 @@ agent 的 bash 工具 / 终端
 - 认证仍归两个 CLI 自己管（`gh auth login` / `glab auth login`）：forge 插件会把名字含 KEY/TOKEN 的环境变量剔掉。
 - 随 `--resolve` 一并带上的点升级：`libffi` 3.8.3-r0、`openssh-client-*` 10.0_p1-r12。
 
+## 4.3 落地结果（2026-12-12，0.1.90）
+
+- 0.1.89 删掉 `alpine-bin` 整目录后，forge 在宿主 PATH 上找不到 `gh`/`glab`，代码评审页只能显示旧错误。
+- 修正方向：宿主 PATH 只追加 `alpine-bin` 里的**两个入口**（`gh`、`glab`），由 `deck-alpine-tools.sh`
+  经 `libdeckrun` + `libabwrap` + `/deck/ld-musl` 进入与 agent bash 相同的 Alpine 视图（不再用 PRoot）。
+- shim 按调用方的 cwd 动态绑定（不在工作区时回落到工作区），DNS/时区/网络开关由 `DECK_ALPINE_*` 注入；
+  凭据不经环境变量传递：所有 `gh`/`glab` 调用共享 `files/sandbox/gh`，挂到 `/deck/gh` 并设
+  `GH_CONFIG_DIR`（终端可写，agent bash 与宿主工具只读），`GIT_CONFIG_GLOBAL` 也落在同一目录。
+  agent 的 bash 与终端不走这条入口，但看到的是同一份凭据。
+
 ## 5. 已定（2026-12-08）
 
 1. 预装表=第 3.2 节所列，**不含编译链**。

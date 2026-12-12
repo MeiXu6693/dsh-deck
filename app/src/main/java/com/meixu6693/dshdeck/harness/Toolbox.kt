@@ -25,8 +25,6 @@ internal object Toolbox {
     private val commandName = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
     private const val ASSET = "toolbox/python3.14.zip"
     private const val MARKER = ".deck-toolbox-1"
-    /** Guest binaries the DSH host spawns itself: forge runs gh/glab, the Git panel runs git. */
-    private val hostTools = listOf("gh", "glab", "git")
 
     fun root(context: Context): File = File(context.filesDir, "sandbox/toolbox")
 
@@ -70,14 +68,24 @@ internal object Toolbox {
                 link(launcher, File(bin, name))
             }
         }
-        // Android cannot execve an Alpine ELF in app data, so the host-spawned
-        // gh/glab aliases go through the launcher: deck-alpine-tools.sh re-enters
-        // the same abwrap view the agent's bash uses. Only these two commands join
-        // the host PATH; agent shells and terminals keep their own Alpine view.
+        // The DSH host spawns tools itself (forge: gh/glab, the Git panel: git) and
+        // the agent's shells run inside the guest. Instead of hand-listing tools,
+        // expose every runnable entry of the guest PATH on the host PATH: whichever
+        // name the host asks for resolves in the same Alpine view through the shim,
+        // and no new host-side tool needs a code change to become reachable.
         val alpineBin = File(config, "alpine-bin").apply { mkdirs() }
-        for (name in hostTools) {
-            if (File(dirs.rootfs, "usr/bin/$name").isFile) link(launcher, File(alpineBin, name))
+        for (guestDir in ProcRunner.PATH.split(':')) {
+            val directory = File(dirs.rootfs, guestDir.removePrefix("/"))
+            for (entry in directory.listFiles().orEmpty()) {
+                if (!commandName.matches(entry.name)) continue
+                // Android may deny execve on app-data files; the launcher lives in
+                // nativeLibraryDir, so only the shim resolves the guest binary.
+                val mode = Os.lstat(entry.path).st_mode
+                val runnable = OsConstants.S_ISREG(mode) && (mode and 73 /* 0111 */) != 0
+                if (runnable || OsConstants.S_ISLNK(mode)) link(launcher, File(alpineBin, entry.name))
+            }
         }
+        link(launcher, File(alpineBin, "alpine"))
     }
 
     fun extractAssetZip(context: Context, asset: String, directory: File) {
@@ -134,6 +142,9 @@ internal object Toolbox {
             put("DECK_ALPINE_DNS", dns.joinToString(" "))
             put("DECK_ALPINE_TZ", ProcRunner.timezone())
             put("DECK_ALPINE_STATE", File(config, "alpine-state").apply { mkdirs() }.canonicalPath)
+            // Any directory under the work root may be the caller's cwd (the host
+            // serves several sessions); the shim binds it instead of guessing.
+            put("DECK_ALPINE_ROOT", dirs.work.canonicalPath)
             // The same credential directory the terminal and agent bash mount.
             put("DECK_ALPINE_GH_DIR", dirs.gh.apply { mkdirs() }.canonicalPath)
         } else put("PATH", search.joinToString(":"))

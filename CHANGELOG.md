@@ -5,7 +5,7 @@
 - 修代码评审页的 `env: 'gh': Permission denied`：宿主上的 `deck-alpine-tools.sh` 现在给 libabwrap 设置 `DECK_MUSL_MODE`，
   这样 guest 里的 `env` 去 exec `gh` 时会改写成经 `/deck/ld-musl` 启动，而不是被 Landlock 的 EXECUTE 限制拦住；
   guest 里仍然 unset 这个变量，工具看不到它。
-- 修环境面板的 `subprocess-local: command "git" was not found on PATH`：宿主 PATH 也挂上 `git`（同样经 `deck-alpine-tools.sh` 进 Alpine 视图），DSH 的 subprocess 服务能读到工作区的 Git 信息。
+- 宿主侧工具入口改成通用方案：不再逐个登记工具，guest PATH 里的可执行项全部经 `deck-alpine-tools.sh` 暴露给宿主（`git`、`gh`、`glab`……），装进镜像就能用，不再出现 `command "git" was not found on PATH` 这类逐项缺失；调用方在任一工作区时按它的目录绑定。
 
 ## v0.1.91 — 2026-12-12
 

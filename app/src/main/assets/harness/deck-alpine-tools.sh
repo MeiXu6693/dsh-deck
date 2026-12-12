@@ -33,11 +33,14 @@ for server in $dns; do
     echo "nameserver $server" >> "$resolv"
 done
 
-# A host process may start anywhere. Only a bound directory may become the
-# guest's cwd, so anything outside the workspace falls back to the workspace.
+# A host process may start anywhere: the DSH host serves several sessions, so
+# the caller's directory can be any workspace under the work root. Bind that one
+# and chdir there; anything else falls back to the configured workspace.
+root=${DECK_ALPINE_ROOT:-$workspace}
 cwd=$(pwd -P 2>/dev/null || printf '%s' "$workspace")
 case "$cwd" in
     "$workspace"|"$workspace"/*) ;;
+    "$root"/*) ;;
     *) cwd=$workspace ;;
 esac
 
@@ -52,6 +55,7 @@ set -- -- "$@"
 set -- --chdir "$cwd" "$@"
 set -- --ro-bind "$resolv" /etc/resolv.conf "$@"
 set -- --bind "$workspace" "$workspace" "$@"
+if [ "$cwd" != "$workspace" ]; then set -- --bind "$cwd" "$cwd" "$@"; fi
 # Read-only: the host-spawned tools only read the credentials the terminal wrote.
 set -- --ro-bind "$gh" /deck/gh "$@"
 for name in bin sbin lib usr etc var; do

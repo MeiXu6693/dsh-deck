@@ -108,12 +108,18 @@ agent 的 bash 工具 / 终端
 - 认证仍归两个 CLI 自己管（`gh auth login` / `glab auth login`）：forge 插件会把名字含 KEY/TOKEN 的环境变量剔掉。
 - 随 `--resolve` 一并带上的点升级：`libffi` 3.8.3-r0、`openssh-client-*` 10.0_p1-r12。
 
-## 4.3 落地结果（2026-12-12，0.1.90）
+## 4.3 落地结果（2026-12-12，0.1.90 / 0.1.92）
 
-- 0.1.89 删掉 `alpine-bin` 整目录后，forge 在宿主 PATH 上找不到 `gh`/`glab`，代码评审页只能显示旧错误。
-- 修正方向：宿主 PATH 只追加 `alpine-bin` 里的**两个入口**（`gh`、`glab`），由 `deck-alpine-tools.sh`
-  经 `libdeckrun` + `libabwrap` + `/deck/ld-musl` 进入与 agent bash 相同的 Alpine 视图（不再用 PRoot）。
-- shim 按调用方的 cwd 动态绑定（不在工作区时回落到工作区），DNS/时区/网络开关由 `DECK_ALPINE_*` 注入；
+- 0.1.89 删掉 `alpine-bin` 整目录后，宿主上 spawn 的 guest 工具全都找不到（forge 的 `gh`/`glab`、
+  环境面板的 `git`），表现为 `spawn gh EACCES`、「无可用安装包」以外的各种 ENOENT。
+- 最终做法（0.1.92 起）：不再手写工具清单。`Toolbox.registerCommands` 把 **guest PATH 里所有可执行项**
+  软链进 `alpine-bin`，宿主 PATH 只追加这一个目录（原生 toolbox/bin、config/bin、/system/bin 仍在前）；
+  任何只在 guest 里存在的命令，宿主按名字就能调到。条目由镜像内容决定，装新工具不用改 Kotlin。
+- 入口由 `deck-alpine-tools.sh` 经 `libdeckrun` + `libabwrap` + `/deck/ld-musl` 进入与 agent bash 相同的
+  Alpine 视图（不用 PRoot）；它运行前给 libabwrap 设 `DECK_MUSL_MODE`（guest 里 unset），否则 guest 再 exec
+  自己的工具会被 Landlock 拦成 EACCES。
+- shim 按调用方的 cwd 动态绑定：cwd 在任一工作区（`DECK_ALPINE_ROOT` 下）就 bind 该目录并 chdir，否则回落到
+  配置的工作区；DNS/时区/网络开关由 `DECK_ALPINE_*` 注入；
   凭据不经环境变量传递：所有 `gh`/`glab` 调用共享 `files/sandbox/gh`，挂到 `/deck/gh` 并设
   `GH_CONFIG_DIR`（终端可写，agent bash 与宿主工具只读），`GIT_CONFIG_GLOBAL` 也落在同一目录。
   agent 的 bash 与终端不走这条入口，但看到的是同一份凭据。

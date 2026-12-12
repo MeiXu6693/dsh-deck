@@ -10,15 +10,15 @@ whenToUse: 要发 DSH Deck 新版本、要确认某个 v* 标签是否已发布/
 - 发布工作流：[`.github/workflows/release.yml`](../../../.github/workflows/release.yml)
 - 触发方式（workflow 声明）：`push` 到 `v*` 标签，或 `workflow_dispatch` 并给一个已有标签
 - 流程说明文档：[`docs/dev/release.md`](../../../docs/dev/release.md)
-- 两个脚本：`scripts/release.sh`（发版）、`scripts/verify-release.sh`（发布后校验）
+- 两个脚本：`.dsh/skills/deck-release/scripts/release.sh`（发版）、`.../scripts/verify-release.sh`（发布后校验）
 
 ## 一键发版
 
 ```bash
 # 1. 在 CHANGELOG.md 写 `## v<版本> — <日期>` 段（可以不提交，发版提交会一起带上）
 # 2. 版本号不用手改，脚本会改 app/build.gradle.kts
-scripts/release.sh 0.1.92 --dry-run   # 只预检：分支、同步、标签、版本号、CHANGELOG
-scripts/release.sh 0.1.92             # 改版本号 -> 提交 -> 打标签 -> 推送 -> 等发布 -> 校验
+bash .dsh/skills/deck-release/scripts/release.sh 0.1.92 --dry-run   # 只预检：分支、同步、标签、版本号、CHANGELOG
+bash .dsh/skills/deck-release/scripts/release.sh 0.1.92             # 改版本号 -> 提交 -> 打标签 -> 推送 -> 等发布 -> 校验
 ```
 
 脚本做的事（每步都是 workflow 或仓库里已有的规则，没有额外推测）：
@@ -29,7 +29,7 @@ scripts/release.sh 0.1.92             # 改版本号 -> 提交 -> 打标签 -> �
 3. `git commit -m "build(release): v<版本>"`，打 annotated tag；
 4. 推送 `main` 和标签：有 `gh auth token` 时用它做一次 Basic 认证的 push（token 只在进程内，不打印、不落盘），
    没有就退回普通 `git push`；
-5. 轮询这次提交的 `release.yml` run，成功则调用 `scripts/verify-release.sh`，失败则打印失败步骤的 run 链接。
+5. 轮询这次提交的 `release.yml` run，成功则调用同一目录下的 `verify-release.sh`，失败则打印失败步骤的 run 链接。
 
 ## workflow 的硬性规则（与 `release.yml` 一致）
 
@@ -49,8 +49,8 @@ scripts/release.sh 0.1.92             # 改版本号 -> 提交 -> 打标签 -> �
 ## 发布后校验
 
 ```bash
-scripts/verify-release.sh 0.1.91            # 资产命名、大小、SHA256SUMS 与附件 digest 是否一致
-scripts/verify-release.sh 0.1.91 --download # 另外下载 APK 复核 sha256（约 185 MiB）
+bash .dsh/skills/deck-release/scripts/verify-release.sh 0.1.91            # 资产命名、大小、SHA256SUMS 与附件 digest 是否一致
+bash .dsh/skills/deck-release/scripts/verify-release.sh 0.1.91 --download # 另外下载 APK 复核 sha256（约 185 MiB）
 ```
 
 ## 失败定位

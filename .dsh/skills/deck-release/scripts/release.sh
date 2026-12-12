@@ -19,6 +19,7 @@ die() { echo "release: $*" >&2; exit 1; }
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git checkout"
 cd "$repo_root"
+script_dir=$(cd "$(dirname "$0")" && pwd)
 
 version=""
 dry=0
@@ -146,4 +147,4 @@ done
 [ -n "$run_url" ] || die "no release workflow run appeared for $sha within ${wait_min}m"
 [ "$status" = completed ] || die "release workflow did not finish within ${wait_min}m (watch: $run_url)"
 
-exec "$repo_root/scripts/verify-release.sh" "$version"
+exec "$script_dir/verify-release.sh" "$version"

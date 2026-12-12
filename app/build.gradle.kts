@@ -30,8 +30,8 @@ android {
         minSdk = 29
         targetSdk = 35
         if (emulatorRuntime) ndk { abiFilters += "x86_64" }
-        versionCode = 88
-        versionName = "0.1.88"
+        versionCode = 89
+        versionName = "0.1.89"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
@@ -44,7 +44,12 @@ android {
 
     // 沙箱程序只有 arm64 版本(jniLibs/arm64-v8a);APK 不限 ABI,别的设备照常安装、显示「此设备不支持沙箱」。
     // 沙箱程序要从 nativeLibraryDir 直接执行,安装时必须解到磁盘
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            excludes += setOf("**/arm64-v8a/libproot.so", "**/arm64-v8a/libproot_loader.so")
+        }
+    }
 
     // 发布用的包(perf、release)按架构再出一份:除了全架构包,另出只带 arm64-v8a 原生库的小包。
     // 两个包代码、资源、版本号、签名都一样,只差 lib/ 下的其他架构;各自是完整 APK,不是一起安装的拆分包。

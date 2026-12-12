@@ -1,4 +1,5 @@
-import * as McpClient from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-mcp-client/lib/index.js'
+import { dshModule } from './deck-runtime.mjs'
+const McpClient = await dshModule('dsh-mcp-client')
 
 export const name = 'deck-settings-sessions'
 export const inject = ['agents']

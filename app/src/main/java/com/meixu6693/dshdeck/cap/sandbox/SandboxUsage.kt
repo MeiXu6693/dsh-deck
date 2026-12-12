@@ -2,7 +2,9 @@ package com.meixu6693.dshdeck.cap.sandbox
 
 import com.meixu6693.dshdeck.chat.ConversationSummary
 import com.meixu6693.dshdeck.chat.Project
+import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /**
  * 一个工作区(对话或项目)占了多少:[dirName] 是它在 `work/` 下的目录名;[conversationId]、[projectId]、[title]
@@ -38,6 +40,26 @@ class SandboxUsageReader(
     private val projects: () -> List<Project> = { emptyList() },
     private val resolveWorkspace: ((String) -> WorkspaceKey)? = null,
 ) {
+    // A generated-looking name alone is not proof of ownership. The Web host formerly kept
+    // its Documents tree in a hash directory. Never offer that tree or a user repository.
+    private val legacyHost = dirs.workspace(WorkspaceKey.Conversation("c:harness-host")).name
+
+    // No records for an orphan or a user-created folder? Leave it untouched. Work/ is
+    // shared with DSH, which can register independent projects with arbitrary names.
+    private fun registered(): Set<String> {
+        val ids = projects().mapTo(mutableSetOf()) { it.id }
+        return buildSet {
+            ids.forEach { add(dirs.workspace(WorkspaceKey.Project(it)).name) }
+            conversations().filter { it.projectId !in ids }.forEach {
+                add(dirs.workspace(WorkspaceKey.Conversation(it.id)).name)
+            }
+        }
+    }
+
+    private fun eligible(name: String, known: Set<String>): Boolean =
+        name in known && name != legacyHost && dirs.isWorkspaceDirectory(name) &&
+            Files.notExists(File(dirs.work, "$name/.git").toPath(), LinkOption.NOFOLLOW_LINKS)
+
     /** 读一遍磁盘;工作区可能有很多文件,要在后台线程调。 */
     fun read(): SandboxUsage {
         val projList = projects()
@@ -48,7 +70,8 @@ class SandboxUsageReader(
             .filter { it.projectId == null || it.projectId !in projIds }
             .associateBy { dirs.workspace(WorkspaceKey.Conversation(it.id)).name }
         val busy = busyDirs(convList, projIds)
-        val workspaces = dirs.work.listFiles().orEmpty().filter { !Files.isSymbolicLink(it.toPath()) && it.isDirectory }.map { dir ->
+        val known = convByDir.keys + projByDir.keys
+        val workspaces = dirs.work.listFiles().orEmpty().filter { eligible(it.name, known) }.map { dir ->
             val p = projByDir[dir.name]
             if (p != null) {
                 WorkspaceUsage(dir.name, conversationId = null, p.name, AndroidSandbox.treeBytes(dir.toPath()), dir.name in busy, projectId = p.id)
@@ -63,17 +86,19 @@ class SandboxUsageReader(
     /** 清掉 `work/` 下名为 [dirName] 的工作区;有任务在跑时不清,返回 false。 */
     suspend fun clear(dirName: String): Boolean = dirs.exclusiveWrite {
         // 等树许可和切到 IO 都可能挂起:拿到以后再查,不使用等待前的忙碌快照。
-        if (dirName in busyDirs()) return@exclusiveWrite false
+        if (!eligible(dirName, registered()) || dirName in busyDirs()) return@exclusiveWrite false
         dirs.deleteWorkDir(dirName)
         true
     }
 
     /** 清掉所有没在用的工作区;返回因为有任务在跑而留下的个数。 */
     suspend fun clearAll(): Int = dirs.exclusiveWrite {
-        val names = dirs.work.listFiles().orEmpty().map { it.name }
+        val known = registered()
         var busy = 0
-        for (name in names) {
+        for (dir in dirs.work.listFiles().orEmpty()) {
+            val name = dir.name
             // 前面的工作区可能删很久:每个工作区删除前都重新查。
+            if (!eligible(name, known)) continue
             if (name in busyDirs()) busy++
             else runCatching { dirs.deleteWorkDir(name) }
         }

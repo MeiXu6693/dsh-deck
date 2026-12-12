@@ -12,8 +12,10 @@ import kotlin.math.abs
 /** 一次进程运行的原始结果;[timedOut] 只表示 Kotlin 侧的兜底时限到了。 */
 internal class ProcOutcome(val exitCode: Int, val output: ByteArray, val droppedBytes: Long, val timedOut: Boolean, val durationMs: Long)
 
-/** 拼启动器 + PRoot 的命令行与环境变量。 */
+/** 拼沙箱启动器的命令行与环境变量。 */
 object ProcRunner {
+    private fun emulator(dirs: SandboxDirs) = dirs.nativeDir.name in setOf("x86", "x86_64")
+
     const val OUTPUT_LIMIT = 1 shl 20
     const val READ_CHUNK = 64 * 1024
     const val PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -23,8 +25,9 @@ object ProcRunner {
     private val ENV_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
     /** 基础 allowlist 里由 Deck 自己填的键,解析出的环境不得覆盖。 */
     private val RESERVED_ENV = setOf(
+        "DECK_MUSL_MODE", "DECK_REQUIRE_LANDLOCK", "DECK_LOCAL_BRIDGE", "LD_PRELOAD", "LD_LIBRARY_PATH",
         "PROOT_LOADER", "PROOT_TMP_DIR", "HOME", "PATH", "LANG", "TMPDIR", "TZ",
-        "DECK_BRIDGE", "DECK_TOKEN", "DECK_CONVERSATION", "TERM", "HISTFILE",
+        "DECK_BRIDGE", "DECK_TOKEN", "DECK_CONVERSATION", "TERM", "HISTFILE", "SHELL", "SSL_CERT_FILE",
         "http_proxy", "https_proxy", "all_proxy", "no_proxy",
         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
     )
@@ -43,6 +46,22 @@ object ProcRunner {
         harnessConfig: File? = null,
         harnessHome: File? = null,
     ): List<String> = buildList {
+        if (!emulator(dirs)) {
+            val mount = SandboxPaths.WORKSPACE
+            val binds = buildList {
+                add(AlpineRunner.Bind(workspace, mount, true))
+                add(AlpineRunner.Bind(dirs.skills, SandboxPaths.SKILLS))
+                add(AlpineRunner.Bind(dirs.mcpCache, SandboxPaths.MCP_CACHE, true))
+                harnessRuntime?.let { add(AlpineRunner.Bind(it, "/opt/deck-harness")) }
+                harnessConfig?.let { add(AlpineRunner.Bind(it, "/opt/deck-config")) }
+                harnessHome?.let { add(AlpineRunner.Bind(it, "/opt/deck-dsh-home", true)) }
+            }
+            val terminal = if (pty) AlpineRunner.Terminal(ptyCols, ptyRows, ptySizePath) else null
+            addAll(AlpineRunner.argv(dirs, dirs.tmp, if (cwd.isEmpty()) mount else "$mount/$cwd",
+                command, binds, network, timeoutSec, terminal = terminal))
+            return@buildList
+        }
+        // The x86_64 emulator image has its own native launcher and no arm64 musl.
         add(dirs.lib("libdeckrun.so").path)
         if (timeoutSec > 0) addAll(listOf("--timeout", timeoutSec.toString()))
         addAll(listOf("--net", if (network) "on" else "off"))
@@ -50,7 +69,7 @@ object ProcRunner {
         if (pty && ptySizePath != null) addAll(listOf("--pty-size", ptySizePath.path))
         add("--")
         add(dirs.lib("libproot.so").path)
-        addAll(listOf("--kill-on-exit", "--link2symlink", "-0", "-r", dirs.rootfs.path))
+        addAll(listOf("--kill-on-exit", "-r", dirs.rootfs.path))
         addAll(devices)
         addAll(listOf("-b", "/proc", "-b", "/sys"))
         for (s in standIns) addAll(listOf("-b", "${File(dirs.procStandIns, s).path}:/proc/$s"))
@@ -78,11 +97,14 @@ object ProcRunner {
         extra: Map<String, String> = emptyMap(),
         harness: Boolean = false,
     ): Map<String, String> = buildMap {
-        put("PROOT_LOADER", dirs.lib("libproot_loader.so").path)
-        // Termux proot 构建依赖 libtalloc / libandroid-shmem,它们随 APK 在 nativeLibraryDir。
-        put("LD_LIBRARY_PATH", dirs.nativeDir.path)
-        put("PROOT_TMP_DIR", dirs.tmp.path)
-        put("HOME", "/root")
+        if (emulator(dirs)) {
+            put("PROOT_LOADER", dirs.lib("libproot_loader.so").path)
+            put("LD_LIBRARY_PATH", dirs.nativeDir.path)
+            put("PROOT_TMP_DIR", dirs.tmp.path)
+            put("HOME", "/root")
+        } else {
+            putAll(AlpineRunner.environment(dirs, bridgeName != null || harness))
+        }
         put("PATH", if (harness) "/opt/deck-harness/bin:$PATH" else PATH)
         put("LANG", "C.UTF-8")
         put("TMPDIR", "/tmp")

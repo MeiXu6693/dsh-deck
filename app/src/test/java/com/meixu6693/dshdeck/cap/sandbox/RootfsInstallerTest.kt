@@ -214,12 +214,15 @@ class RootfsInstallerTest {
     }
 
     @Test
-    fun clearWorkspacesKeepsRootfs() = runBlocking {
-        File(dirs.rootfs, "bin").mkdirs()
-        File(dirs.work, "conv1/a.txt").apply { parentFile?.mkdirs(); writeText("a") }
-        installer().clearWorkspaces()
-        assertFalse(dirs.work.exists())
-        assertTrue(File(dirs.rootfs, "bin").exists())
+    fun readyRuntimeReclaimsStagingAndPreservesUserWork() = runBlocking {
+        val current = installer()
+        current.install { _, _ -> }
+        val staging = listOf("rootfs.old", "rootfs.new").map { File(dirs.root, it).apply { mkdirs() } }
+        val keep = File(dirs.work, "dsh-deck/a.txt").apply { parentFile?.mkdirs(); writeText("a") }
+        current.install { _, _ -> }
+        assertTrue(staging.none { it.exists() })
+        assertTrue(dirs.rootfs.isDirectory)
+        assertEquals("a", keep.readText())
     }
 
     private suspend fun expectFailure(block: suspend () -> Unit) {

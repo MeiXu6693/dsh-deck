@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Prove that the shipped libabwrap.so is reproducible from a clean checkout.
 # Two independent build directories must both produce
-# 74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18.
+# dd33af83f99e434241dc4d92830e6641ab6316904a99441d4e9efb72beceb9a0.
 #
 #   ANDROID_NDK_HOME=/path/to/ndk tools/device-probes/abwrap/verify-reproducible.sh
 #
@@ -13,7 +13,7 @@ set -euo pipefail
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$source_dir/../../.." && pwd)
-expected=74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18
+expected=dd33af83f99e434241dc4d92830e6641ab6316904a99441d4e9efb72beceb9a0
 work=$(mktemp -d "${TMPDIR:-/tmp}/deck-abwrap-repro.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 

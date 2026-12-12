@@ -4,6 +4,7 @@ import com.meixu6693.dshdeck.core.workspace.FdStat
 import com.meixu6693.dshdeck.core.workspace.FdSys
 import com.meixu6693.dshdeck.core.workspace.NioFdSys
 import com.meixu6693.dshdeck.core.workspace.OpenFd
+import com.meixu6693.dshdeck.chat.ConversationSummary
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import java.io.File
@@ -34,7 +35,7 @@ class SandboxUsageConcurrencyTest {
         }
     })
     private val dirs = SandboxDirs(File(tmp, "sandbox"), File(tmp, "cache"), File(tmp, "lib"), gate, SandboxTree())
-    private val reader = SandboxUsageReader(dirs, { emptyList() }, { active })
+    private val reader = SandboxUsageReader(dirs, { listOf("a", "b").map { ConversationSummary(it, it, 0) } }, { active })
 
     private fun workspace(id: String) = dirs.workspace(WorkspaceKey.Conversation(id)).apply { mkdirs() }
 

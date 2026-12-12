@@ -18,7 +18,6 @@ import com.meixu6693.dshdeck.settings.DarkScreenMode
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams
-import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -740,9 +739,7 @@ class WebShellActivity : ComponentActivity() {
         webView.addJavascriptInterface(PhoneHandoffBridge(), "DeckPhoneHandoffBridge")
         webView.webViewClient = ShellWebViewClient()
         webView.webChromeClient = ShellChromeClient()
-        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            WebDownloads.start(this, url, userAgent, contentDisposition, mimeType)
-        })
+        WebDownloads.install(this, webView, setOf(ep.origin))
         installShellScript(ep)
     }
 

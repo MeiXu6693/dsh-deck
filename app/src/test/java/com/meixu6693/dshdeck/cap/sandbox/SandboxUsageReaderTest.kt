@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -38,12 +37,12 @@ class SandboxUsageReaderTest {
         File(dirs.rootfs, "bin").apply { mkdirs(); File(this, "sh").writeBytes(ByteArray(70)) }
         active += "a"
         val u = reader.read()
-        assertEquals(listOf(1_000L, 300L, 10L), u.workspaces.map { it.bytes })
-        assertEquals(listOf("整理表格", "查快递", null), u.workspaces.map { it.title })
-        assertEquals(listOf(false, true, false), u.workspaces.map { it.busy })
-        assertNull("对话删掉了的认不出来", u.workspaces.last().conversationId)
+        assertEquals(listOf(1_000L, 300L), u.workspaces.map { it.bytes })
+        assertEquals(listOf("整理表格", "查快递"), u.workspaces.map { it.title })
+        assertEquals(listOf(false, true), u.workspaces.map { it.busy })
+        assertTrue(File(dirs.work, "c-gone/x").isFile)
         assertEquals(70L, u.runtime)
-        assertEquals(70L + 1_310L, u.total)
+        assertEquals(70L + 1_300L, u.total)
     }
 
     @Test fun clearingDeletesOnlyTheWorkspaceNotWhatLinksPointTo() = runBlocking {
@@ -101,5 +100,27 @@ class SandboxUsageReaderTest {
         assertTrue(readerWithProjects.clear(projDir.name))
         assertFalse(projDir.exists())
         assertTrue(soloDir.exists())
+    }
+
+    @Test fun unownedTreesFilesAndLinksAreNeverOfferedOrCleared() = runBlocking {
+        val managed = workspace("a", 42)
+        val protected = listOf("probe-not-a-workspace", "dsh-deck", "p-", "h-abc", "c-bad.name", "c-myrepo",
+            "c-unrelated", "p-unknown", "h-" + "a".repeat(32), "c-b",
+            dirs.workspace(WorkspaceKey.Conversation("c:harness-host")).name)
+        for (name in protected) File(dirs.work, name).apply { mkdirs(); resolve("keep").writeText(name) }
+        File(dirs.work, "c-myrepo/.git").mkdir()
+        File(dirs.work, "c-b/.git").writeText("gitdir: ../repo")
+        File(dirs.work, "p-file").writeText("file")
+        Files.createSymbolicLink(File(dirs.work, "c-link").toPath(), outside.toPath())
+        assertEquals(listOf(managed.name), reader.read().workspaces.map { it.dirName })
+        for (name in protected + listOf("c-link", "p-file", "../outside", "c-a/../dsh-deck")) {
+            assertFalse(name, reader.clear(name))
+        }
+        assertEquals(0, reader.clearAll())
+        assertFalse(managed.exists())
+        for (name in protected) assertEquals(name, File(dirs.work, "$name/keep").readText())
+        assertEquals("file", File(dirs.work, "p-file").readText())
+        assertTrue(Files.isSymbolicLink(File(dirs.work, "c-link").toPath()))
+        assertTrue(big.isFile)
     }
 }

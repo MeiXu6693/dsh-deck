@@ -66,6 +66,11 @@ class RootfsInstaller(
             val runtime = bundle ?: throw unsupported()
             val upToDate = state.installedVersion == runtime.version
             if (state.completedStep() == InstallStep.Done && state.status.value is SandboxStatus.Ready && upToDate) {
+                // Only discard interrupted staging copies after the active rootfs is known good.
+                if (Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    runCatching { deleteReachable(old) }
+                    runCatching { deleteReachable(fresh) }
+                }
                 onProgress(InstallStep.Done, 100)
                 return@withContext
             }
@@ -107,9 +112,6 @@ class RootfsInstaller(
             state.cleared()
         }
     }
-
-    /** 删除所有对话的工作区。 */
-    suspend fun clearWorkspaces() = dirs.exclusiveWrite { deleteReachable(dirs.work) }
 
     private suspend fun run(s: InstallStep) {
         when (s) {

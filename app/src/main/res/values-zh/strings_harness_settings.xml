@@ -53,7 +53,7 @@
     <string name="hsettings_approval">审批策略</string>
     <string name="hsettings_approval_help">DSH 按会话权限请求审批。</string>
     <string name="hsettings_bash">Bash 后端</string>
-    <string name="hsettings_bash_help">查看 Android 受限 Bash 后端是否可用。</string>
+    <string name="hsettings_bash_help">在会话中输入 /deck-sandbox，可查看工作区路径、实际隔离能力和联网状态。</string>
     <string name="hsettings_language">语言</string>
     <string name="hsettings_language_help">选择 Deck 界面语言。</string>
     <string name="hsettings_appearance">外观</string>
@@ -166,7 +166,7 @@
     <string name="hsettings_bash_timeout">命令超时</string>
     <string name="hsettings_bash_output">输出保留</string>
     <string name="hsettings_bash_isolation">隔离</string>
-    <string name="hsettings_bash_isolation_value">abwrap + libdeckrun，断网，清除凭据</string>
+    <string name="hsettings_bash_isolation_value">部分隔离，使用 abwrap 与 seccomp。内核支持时启用 Landlock。跨工作区写入需逐次审批。</string>
     <string name="hsettings_import_runtime">导入运行时</string>
     <string name="hsettings_rollback_runtime">回滚运行时</string>
     <string name="hsettings_steps_summary">%1$d 步 · 点开查看</string>

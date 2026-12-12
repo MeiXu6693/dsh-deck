@@ -1,92 +1,96 @@
-import { SandboxProvider, SandboxUnavailableError } from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-sandbox/lib/index.js'
-import LocalSandboxProvider from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-sandbox-local/lib/index.js'
-import { existsSync, statSync } from 'node:fs'
+import { configDir, dshModule } from './deck-runtime.mjs'
+import { interactive, isBashCommand, isInteractive, openSandboxChannel } from './deck-android-subprocess.mjs'
+import { consumeBashGrant, withApproval } from './deck-android-policy.mjs'
 
-// The host's stderr is teed to no_backup/dsh-host/host-stderr.log, so these lines
-// are the on-device proof of whether the loader resolved this row at all.
-process.stderr.write('[deck] plugin deck-android-sandbox evaluated\n')
+const { SandboxProvider, SandboxUnavailableError } = await dshModule('dsh-sandbox')
+const { default: LocalSandboxProvider } = await dshModule('dsh-sandbox-local')
 
 export const name = 'deck-android-sandbox'
-
+export const connector = configDir + '/deck-android-subprocess.mjs'
 const socketPath = process.env.DECK_ANDROID_SANDBOX_SOCKET ?? ''
-const connector = '/opt/deck-config/deck-android-subprocess.mjs'
-const requestLimit = 512 * 1024
 
-// DSH's bash executor hands us `bash -c <command>`. The Android side runs the
-// command through /system/bin/sh outside PRoot, so arbitrary argv is refused
-// rather than translated: the tool has no way to name another executable.
-function validate(argv) {
-  if (!Array.isArray(argv) || argv.length !== 3 || argv[0] !== 'bash' || argv[1] !== '-c') {
-    throw new Error('Deck Android Bash only confines the native bash -c command')
-  }
-  const command = argv[2]
-  if (typeof command !== 'string' || command.length === 0 || command.includes('\u0000')) {
-    throw new Error('Deck Android Bash received an invalid command')
-  }
-  if (Buffer.byteLength(JSON.stringify({ argv })) > requestLimit) {
-    throw new Error('Deck Android Bash command is too large')
-  }
+export function shellArgv(argv) {
+  if (isBashCommand(argv) || isInteractive(argv)) return [...argv]
+  // dsh-terminal-bash and the sidebar's shell profile use different arguments.
+  if (Array.isArray(argv) && argv.length === 2 && argv[1] === '-i' &&
+      ['/bin/bash', 'bash', process.env.SHELL].includes(argv[0]) && typeof argv[0] === 'string') return [...interactive]
+  throw new Error('Deck sandbox [argv] expected bash -c or an interactive Bash terminal')
 }
 
-class DeckAndroidSandboxProvider extends SandboxProvider {
+export class DeckAndroidSandboxProvider extends SandboxProvider {
   confine(argv, policy, signal) {
-    process.stderr.write('[deck] sandbox confine selected, mode=' + String(policy.mode) + '\n')
-    if (socketPath.length === 0) {
-      throw new SandboxUnavailableError(policy.mode, 'the Deck Android Bash backend socket is not configured')
-    }
-    if (policy.mode !== 'read-only' && policy.mode !== 'workspace-write' && policy.mode !== 'danger-full-access') {
-      throw new SandboxUnavailableError(policy.mode, 'Deck Android Bash refuses an unknown mode')
-    }
-    validate(argv)
     signal?.throwIfAborted()
-
-    // The session id is the only trusted selector. Android resolves its
-    // persisted cwd from DSH and validates the executor's cwd against that
-    // directory before starting abwrap. `deck` carries the same request to the
-    // in-process executor: DSH's host runs inside PRoot on the phone and PRoot
-    // terminates the tracee when it installs a nested spawn, so the confined
-    // bash must not create a connector process. `argv` stays populated for the
-    // spawn-shaped sandbox seam contract and for the standalone connector.
-    const request = {
-      v: 1,
-      sessionId: policy.sessionId ?? null,
-      root: typeof policy.workspaceRoot === 'string' ? policy.workspaceRoot : null,
-      mode: policy.mode,
-      argv: [...argv],
+    const mode = policy.mode
+    if (!socketPath) throw new SandboxUnavailableError(mode, 'Deck Android sandbox socket is missing')
+    if (!['read-only', 'workspace-write', 'danger-full-access'].includes(mode)) {
+      throw new SandboxUnavailableError(mode, 'unknown Android sandbox mode')
     }
-
-    // Decide whether PRoot shows this process the socket at all: stat goes through
-    // the guest path translation, connect may not. Both outcomes are diagnostics.
-    let view = 'unknown'
-    try {
-      view = existsSync(socketPath) ? (statSync(socketPath).isSocket() ? 'socket' : 'not-a-socket') : 'missing'
-    } catch (error) {
-      view = 'stat-error:' + String(error?.code ?? error)
+    const command = shellArgv(argv)
+    const request = { v: 1, sessionId: policy.sessionId, root: policy.workspaceRoot, mode, argv: command }
+    if (mode === 'danger-full-access') {
+      if (!isBashCommand(command)) throw new SandboxUnavailableError(mode, 'terminal sessions cannot retain one-shot permissions')
+      request.approvedTarget = consumeBashGrant(policy, command[2])
     }
-    process.stderr.write('[deck] sandbox confine mode=' + String(policy.mode) + ' path=' + socketPath + ' view=' + view + '\n')
-
+    if (Buffer.byteLength(JSON.stringify(request)) > 512 * 1024) throw new Error('Deck sandbox command is too large')
     return {
-      argv: [process.execPath, connector, Buffer.from(JSON.stringify(request), 'utf8').toString('base64url')],
-      enforcement: 'full',
-      // abwrap turns a denied mutation into EROFS; the shell surfaces the
-      // kernel's text. Keep this to the dialect abwrap actually produces.
-      denialSignatures: ['read-only file system'],
+      argv: [process.execPath, connector, Buffer.from(JSON.stringify(request)).toString('base64url')],
+      enforcement: 'partial',
+      denialSignatures: ['read-only file system', 'operation not permitted', 'permission denied'],
       runnerFailureRules: [{ fatalSignatures: ['deckrun: ', 'abwrap: '] }],
       deck: { socketPath, request },
     }
   }
 }
 
+async function describeSandbox(ctx, { agent, signal }) {
+  const policy = ctx.sandboxPolicy.resolve({ session: agent.session })
+  const root = policy.workspaceRoot
+  const output = []
+  const channel = openSandboxChannel({
+    path: socketPath,
+    request: { v: 1, op: 'status', sessionId: policy.sessionId, mode: policy.mode, root, cwd: root },
+    onOutput(type, data) { if (type === 'O') output.push(data) },
+  })
+  const cancel = () => channel.cancel()
+  const timer = setTimeout(cancel, 45_000)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const result = await channel.settled
+    signal.throwIfAborted()
+    if (result.code !== 0) throw new Error(result.failure ?? 'Android 沙箱未响应，请重新打开本地宿主。')
+    const status = JSON.parse(Buffer.concat(output).toString('utf8'))
+    return {
+      kind: status.ready ? 'success' : 'error',
+      text: [
+        `会话目录  ${JSON.stringify(root)}`,
+        `沙箱根目录  ${JSON.stringify(status.root)}`,
+        `工作区权限  ${policy.mode}  ·  联网${status.network ? '已开启' : '已关闭'}`,
+        `隔离能力  ${status.detail}`,
+        '跨目录写入需要逐次审批。下载目录通过 MediaStore 新建文件。共享存储可能不支持符号链接和 chmod。',
+      ].join('\n'),
+    }
+  } catch (error) {
+    return { kind: 'error', text: `会话目录 ${JSON.stringify(root)}\n${error.message}` }
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
+    channel.cancel()
+  }
+}
+
 export function apply(ctx) {
-  // The Android host always sets the socket. Any other configuration fails
-  // closed through `confine` instead of silently selecting the stock local
-  // backend, which would run commands outside abwrap. Host-side development
-  // must opt in explicitly.
-  if (socketPath.length === 0 && process.env.DECK_ANDROID_SANDBOX_ALLOW_LOCAL === '1') {
+  if (!socketPath && process.env.DECK_ANDROID_SANDBOX_ALLOW_LOCAL === '1') {
     ctx.plugin(LocalSandboxProvider)
-    process.stderr.write('[deck] sandbox provider registered: local (explicit opt-in)\n')
     return
   }
   ctx.plugin(DeckAndroidSandboxProvider)
-  process.stderr.write('[deck] sandbox provider registered: android socket=' + (socketPath.length === 0 ? '<empty>' : socketPath) + '\n')
+  ctx.inject(['commands', 'sandboxPolicy'], scoped => {
+    scoped.commands.register({
+      definitionId: 'dsh-deck/sandbox',
+      name: 'deck-sandbox',
+      description: '查看当前会话的工作区、沙箱权限和网络状态',
+      handler: invocation => describeSandbox(scoped, invocation),
+    })
+  })
+  ctx.on('tools/execute', (exec, next) => withApproval(ctx, exec, next))
 }

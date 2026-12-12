@@ -47,7 +47,7 @@ internal suspend fun resolveScheduledConversation(
     val workspace = task.involvedSessions.asSequence().filter { it != receipt.session }
         .mapNotNull { findHarnessConversation(app, it) }
         .map(app.workspaceResolver::resolve)
-        .firstOrNull { cwd == "/workspace/${dirs.workspace(it).name}" }
+        .firstOrNull { cwd == "/workspace/${dirs.workspace(it).name}" || cwd == dirs.workspace(it).canonicalPath }
         ?: return null
     return synchronized(app.conversations) {
         val id = HarnessConversationLinks(app).link(receipt.session, workspace) ?: return@synchronized null

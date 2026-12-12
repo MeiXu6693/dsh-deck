@@ -302,7 +302,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         published.complete(host)
         try {
             val info = rpc.request("initialize", buildJsonObject {
-                put("cwd", "/workspace")
+                put("cwd", if (com.meixu6693.dshdeck.cap.sandbox.DirectHost.enabled(context)) sandbox.harnessWorkRoot().canonicalPath else "/workspace")
                 // Auto keeps the DSH profile's own provider/model; an explicit
                 // preference sends its route and the app-selected model.
                 if (configuration.providerPreference != HarnessProvider.Auto) {

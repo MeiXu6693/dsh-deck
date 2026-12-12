@@ -24,15 +24,49 @@
           Authorization: !!js "process.env.DECK_PHONE_MCP_AUTH"
         failOnStartupError: true
     - id: deck-host-control
-      name: /opt/deck-config/deck-host-control.mjs
+      name: __DECK_CONFIG__/deck-host-control.mjs
     - id: plugin-market
       name: '@deepseek-ai/dsh-plugin-market'
     - id: deck-settings-sessions
-      name: /opt/deck-config/deck-settings-sessions.mjs
+      name: __DECK_CONFIG__/deck-settings-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"
 # Bash commands are confined by the Android abwrap + libdeckrun backend. A
 # patch entry may only replace a row with the same plugin name, so disable the
 # stock local provider/executor first and insert the Android pair afterwards.
+- id: subprocess
+  name: '@deepseek-ai/dsh-subprocess-local'
+  disabled: true
+- id: sandbox-policy
+  name: '@deepseek-ai/dsh-sandbox-policy'
+  disabled: true
+- id: fs-sandbox
+  name: '@deepseek-ai/dsh-fs-sandbox'
+  disabled: true
+- insert:
+    - id: deck-terminal-tools
+      name: cordis:group
+      group: true
+      isolate:
+        terminals: true
+      config:
+        - id: deck-terminal-registry
+          name: '@deepseek-ai/dsh-terminal'
+        - id: deck-terminal-shell
+          name: '@deepseek-ai/dsh-terminal-bash'
+          config:
+            shellPath: /bin/bash
+            shellArgs: ['--noprofile', '--norc', '-i']
+        - id: deck-tool-terminal
+          name: '@deepseek-ai/dsh-tool-terminal'
+    - id: deck-android-subprocess
+      name: __DECK_CONFIG__/deck-terminal.mjs
+    - id: deck-android-policy
+      name: __DECK_CONFIG__/deck-android-policy.mjs
+      config:
+        mode: workspace-write
+        workspaceRoot: !!js process.cwd()
+    - id: deck-android-fs
+      name: __DECK_CONFIG__/deck-android-fs.mjs
 - id: sandbox
   name: '@deepseek-ai/dsh-sandbox-local'
   disabled: true
@@ -46,9 +80,9 @@
     promoteOnTimeout: false
 - insert:
     - id: deck-android-sandbox
-      name: /opt/deck-config/deck-android-sandbox.mjs
+      name: __DECK_CONFIG__/deck-android-sandbox.mjs
     - id: deck-android-bash
-      name: /opt/deck-config/deck-android-bash.mjs
+      name: __DECK_CONFIG__/deck-android-bash.mjs
       disabled: !!js process.platform === 'win32'
       config:
         timeoutMs: 60000

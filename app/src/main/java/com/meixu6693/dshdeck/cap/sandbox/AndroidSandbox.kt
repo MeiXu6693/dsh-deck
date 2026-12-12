@@ -153,12 +153,12 @@ class AndroidSandbox internal constructor(
      * deckrun sets PR_SET_PDEATHSIG; the kernel ties that signal to the thread that
      * forked it, so a recycled coroutine/executor thread would SIGTERM the host.
      */
-    private suspend fun startKeeper(cmd: List<String>, env: Map<String, String>): Pair<Process, Thread> =
+    private suspend fun startKeeper(cmd: List<String>, env: Map<String, String>, cwd: File?): Pair<Process, Thread> =
         suspendCancellableCoroutine { continuation ->
             lateinit var keeperThread: Thread
             keeperThread = Thread({
                 try {
-                    val p = ProcessBuilder(cmd).redirectErrorStream(false).apply {
+                    val p = ProcessBuilder(cmd).directory(cwd).redirectErrorStream(false).apply {
                         environment().clear()
                         environment().putAll(env)
                     }.start()
@@ -286,7 +286,7 @@ class AndroidSandbox internal constructor(
                 val timeout = if (sharedHarnessWorkspaces) 0 else 3600
                 // 有 direct-host 标记时宿主是普通 App 进程:musl loader 直加载 node,路径换成本机真实路径。
                 val cmd = if (direct) {
-                    DirectHost.command(dirs, requireNotNull(harnessRuntime), requireNotNull(harnessConfig), harnessHome, ws, argv)
+                    DirectHost.command(dirs, requireNotNull(harnessRuntime), requireNotNull(harnessConfig), argv)
                 } else {
                     ProcRunner.argv(dirs, ws, rel, timeout, network, standIns(), argv, harnessRuntime = harnessRuntime,
                         harnessConfig = harnessConfig, harnessHome = harnessHome)
@@ -300,7 +300,7 @@ class AndroidSandbox internal constructor(
                 } else {
                     ProcRunner.env(dirs, null, null, workspace, if (network) proxy() else "", extra = environment, harness = harnessRuntime != null)
                 }
-                val startedPair = if (harnessRuntime != null) startKeeper(cmd, env) else {
+                val startedPair = if (harnessRuntime != null) startKeeper(cmd, env, if (direct) ws.resolve(rel) else null) else {
                     withContext(launcherThread + NonCancellable) {
                         ProcessBuilder(cmd).redirectErrorStream(false).apply {
                             environment().clear()
@@ -404,6 +404,9 @@ class AndroidSandbox internal constructor(
      * session cwd through HarnessHostControl before using it.
      */
     internal fun harnessWorkRoot(): File = dirs.work
+    internal fun harnessDirs(): SandboxDirs = dirs
+    internal fun harnessProxy(): String = proxy()
+    internal fun harnessDns(): List<String> = runCatching(dnsServers).getOrNull().orEmpty().ifEmpty { FALLBACK_DNS }
 
     /** The physical directory mounted at `/workspace` by a non-shared host. */
     internal fun workspaceRoot(workspace: String): File = dir(workspace)

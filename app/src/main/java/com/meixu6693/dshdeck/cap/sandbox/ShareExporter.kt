@@ -32,14 +32,23 @@ class ShareExporter(private val context: Context) {
         if (!ShareRules.plainName(requestedName)) throw SandboxError("invalid_arguments", "name: must be a plain file name", recoverable = true)
         val name = ShareRules.fitName(requestedName)
         if (file.size > ShareRules.MAX_BYTES) throw FileTooLarge(file.size)
-        copyOut(file.input(), name)
+        val source = file.input()
+        copyOut(name, "Download/Deck") { source.read(it) }
     }
 
-    private suspend fun copyOut(input: InputStream, name: String): SharedFile {
+    /** MediaStore creates a new item. It never opens an existing public path for writing. */
+    internal suspend fun download(input: InputStream, name: String): SharedFile = download(name) { input.read(it) }
+
+    internal suspend fun download(name: String, read: suspend (ByteArray) -> Int): SharedFile = withContext(Dispatchers.IO) {
+        require(ShareRules.plainName(name) && name == ShareRules.fitName(name)) { "Invalid download name" }
+        copyOut(name, android.os.Environment.DIRECTORY_DOWNLOADS, read)
+    }
+
+    private suspend fun copyOut(name: String, relative: String, read: suspend (ByteArray) -> Int): SharedFile {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOWNLOADS}/Deck/")
+            put(MediaStore.Downloads.RELATIVE_PATH, "$relative/")
             mimeOf(name)?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
@@ -48,11 +57,11 @@ class ShareExporter(private val context: Context) {
         var size = 0L
         try {
             resolver.openOutputStream(uri)!!.use { out ->
-                val buf = ByteArray(64 * 1024)
+                val buf = ByteArray(192 * 1024)
                 while (true) {
                     // 会话关了(任务取消、命令结束)就不再写下去
                     currentCoroutineContext().ensureActive()
-                    val n = input.read(buf)
+                    val n = read(buf)
                     if (n < 0) break
                     size += n
                     // 检查之后文件又变大了:同样按上限算
@@ -62,13 +71,15 @@ class ShareExporter(private val context: Context) {
                 }
             }
             currentCoroutineContext().ensureActive()
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            check(resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) == 1) {
+                "MediaStore could not publish the download"
+            }
         } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }
         val actual = displayName(uri) ?: name
-        return SharedFile(actual, size, "Download/Deck/$actual", uri.toString(), digest.digest().joinToString("") { "%02x".format(it) })
+        return SharedFile(actual, size, "$relative/$actual", uri.toString(), digest.digest().joinToString("") { "%02x".format(it) })
     }
 
     /**

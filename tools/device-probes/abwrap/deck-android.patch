@@ -1,0 +1,56 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -204,0 +205,2 @@
++#include "deck-guard.inc"
++
+@@ -205,0 +208,7 @@
++    if (argc == 2 && !strcmp(argv[1], "--deck-landlock-abi")) {
++        printf("%d\n", deck_landlock_abi());
++        return 0;
++    }
++    bool deck = getenv("DECK_MUSL_MODE") != NULL;
++    bool require_landlock = getenv("DECK_REQUIRE_LANDLOCK") != NULL;
++    bool bridge = getenv("DECK_LOCAL_BRIDGE") != NULL;
+@@ -290,0 +300,4 @@
++        if (deck && deck_guard(&policy, require_landlock, bridge)) {
++            fputs("abwrap: could not install Deck kernel restrictions\n", stderr);
++            _exit(125);
++        }
+--- a/src/tracer.c
++++ b/src/tracer.c
+@@ -553,0 +554,2 @@
++#include "deck-exec.inc"
++
+@@ -579,0 +582,5 @@
++
++    if (getenv("DECK_MUSL_MODE")) {
++        if (nr == SYS_execve) return deck_exec(pid, r, policy, &st->regs_dirty);
++        if (nr == SYS_execveat) return -ENOSYS;
++    }
+@@ -966,0 +974,12 @@
++        /* Android has already denied the call. Report unsupported to musl
++         * instead of terminating BusyBox or libuv. Never retry the syscall. */
++        if (sig == SIGSYS && getenv("DECK_MUSL_MODE")) {
++            siginfo_t info;
++            abw_regs_t r;
++            if (ptrace(PTRACE_GETSIGINFO, pid, 0, &info) == 0 && info.si_code == 1) {
++                if (regs_get(pid, &r) != 0) return 125;
++                regs_set_ret(&r, -ENOSYS);
++                if (regs_set(pid, &r) || resume_pid(pid, cfg->backend, 0)) return 125;
++                continue;
++            }
++        }
+--- a/src/policy.c
++++ b/src/policy.c
+@@ -120 +120,10 @@
+-    copy_path(p->session_root, r);
++    /* Android may expose one app directory as /data/user/0/... and /data/data/...
++     * in the same process. Reverse lookup of cwd and directory FDs uses the
++     * kernel spelling. Canonicalize synthetic roots just like bind sources. */
++    char canonical[PATH_MAX];
++    if (!realpath(r, canonical)) {
++        int err = errno;
++        rmdir(r);
++        return -err;
++    }
++    copy_path(p->session_root, canonical);

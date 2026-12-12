@@ -4,6 +4,7 @@ import android.content.Context
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.cap.sandbox.DirectHost
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.agent.ExternalAgent
@@ -48,7 +49,7 @@ internal class HarnessAgent(
         } ?: turn
         val result = HarnessSdkSessionHost.get(context).run(
             access.sandbox, access.configuration,
-            workspace.wire, "/workspace/${project.name}", session, submitted,
+            workspace.wire, if (DirectHost.enabled(dirs)) project.canonicalPath else "/workspace/${project.name}", session, submitted,
         )
         // 这一轮把 DSH 跑起来了：之前没同步成功的归档 / 置顶顺手补一遍（不挡任务结束）。
         (context.applicationContext as? DeckApp)?.let { app ->

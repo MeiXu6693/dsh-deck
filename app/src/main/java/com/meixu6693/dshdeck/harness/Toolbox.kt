@@ -1,9 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
-import android.system.Os
-import android.system.OsConstants
-import com.meixu6693.dshdeck.cap.sandbox.ProcRunner
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import org.json.JSONObject
 import java.io.File
@@ -70,18 +67,6 @@ internal object Toolbox {
                 link(launcher, File(bin, name))
             }
         }
-        val alpineBin = File(config, "alpine-bin").apply { mkdirs() }
-        for (guestDir in ProcRunner.PATH.split(':')) {
-            val directory = File(dirs.rootfs, guestDir.removePrefix("/"))
-            for (entry in directory.listFiles().orEmpty()) {
-                if (!commandName.matches(entry.name)) continue
-                // Android may deny execve on app-data files. Alpine uses the archive's mode bits.
-                val mode = Os.lstat(entry.path).st_mode
-                val runnable = OsConstants.S_ISREG(mode) && (mode and 73 /* 0111 */) != 0
-                if (runnable || OsConstants.S_ISLNK(mode)) link(launcher, File(alpineBin, entry.name))
-            }
-        }
-        link(launcher, File(alpineBin, "alpine"))
     }
 
     fun extractAssetZip(context: Context, asset: String, directory: File) {
@@ -115,27 +100,18 @@ internal object Toolbox {
         Files.createSymbolicLink(link.toPath(), target.toPath())
     }
 
-    /** Shared by the host, its interactive terminal, and the session command runner. */
-    fun environment(dirs: SandboxDirs, config: File, workspace: File, network: Boolean): Map<String, String> = buildMap {
+    /** The trusted Node host only. Bash and terminals have their own Alpine environment. */
+    fun environment(dirs: SandboxDirs, config: File): Map<String, String> = buildMap {
         val root = File(dirs.root, "toolbox")
         val nativeBin = File(root, "bin")
         val cliBin = File(config, "bin")
         val path = listOf(nativeBin, cliBin).filter(File::isDirectory).map(File::getCanonicalPath)
         val search = path + listOf("/system/bin", "/system/xbin")
-        val alpineBin = File(config, "alpine-bin")
-        if (alpineBin.isDirectory) {
-            put("DECK_ALPINE_WORKSPACE", workspace.canonicalPath)
-            put("DECK_ALPINE_ROOTFS", dirs.rootfs.canonicalPath)
-            put("DECK_ALPINE_NATIVE", dirs.nativeDir.canonicalPath)
-            put("DECK_ALPINE_NETWORK", if (network) "on" else "off")
-            put("DECK_ALPINE_PATH", ProcRunner.PATH)
-            put("PATH", (search + alpineBin.canonicalPath).joinToString(":"))
-        } else put("PATH", search.joinToString(":"))
+        put("PATH", search.joinToString(":"))
         if (File(root, "usr/lib/python3.14/os.py").isFile) put("PYTHONHOME", File(root, "usr").canonicalPath)
         val bash = File(nativeBin, "bash")
         if (bash.canExecute()) {
             put("SHELL", bash.absolutePath)
-            put("DECK_TERMINAL_BASH", bash.canonicalPath)
             put("npm_config_script_shell", bash.absolutePath)
         }
         val certificates = File(config, "ca-certificates.pem")

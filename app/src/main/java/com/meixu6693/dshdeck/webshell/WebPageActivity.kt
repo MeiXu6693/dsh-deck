@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -217,9 +216,7 @@ class WebPageActivity : ComponentActivity() {
                 if (WebPageLinks.isSignInCallback(request.url.toString(), shellPort)) finish()
             }
         }
-        view.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            WebDownloads.start(this, url, userAgent, contentDisposition, mimeType)
-        })
+        WebDownloads.install(this, view, setOf("*"))
         return view
     }
 

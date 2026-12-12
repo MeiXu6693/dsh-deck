@@ -14,15 +14,12 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/**
- * 沙箱原生程序真机冒烟:启动器自检、PRoot 下跑 busybox 与 shell 管道。
- * 决定「nativeLibraryDir 里的 PRoot + 载入器」方案在真机上能否成立。根文件系统用随 APK 自带的那份。
- */
+/** 用应用自身的启动器、文件系统和环境运行 Alpine 冒烟测试。 */
 @RunWith(AndroidJUnit4::class)
 class SandboxSmokeTest {
 
     @Test
-    fun busyboxEchoUnderProot() {
+    fun busyboxEchoUnderAlpine() {
         val r = execInRootfs("/bin/busybox", "echo", "ok")
         assertEquals(r.output, 0, r.exitCode)
         assertEquals("ok", r.output.trim())
@@ -38,23 +35,14 @@ class SandboxSmokeTest {
     private data class Result(val exitCode: Int, val output: String)
 
     private fun execInRootfs(vararg command: String): Result = exec(
-        listOf(
-            lib("libdeckrun.so"), "--",
-            lib("libproot.so"), "--kill-on-exit", "--link2symlink", "-0",
-            "-r", rootfs.absolutePath,
-        ) + ProotDevices.bindArgs() + listOf("-b", "/proc", "-b", "/sys", "-w", "/") + command,
+        alpineCommand(*command),
     )
 
     private fun exec(cmd: List<String>): Result {
         val pb = ProcessBuilder(cmd).redirectErrorStream(true)
         pb.environment().apply {
             clear()
-            put("PROOT_LOADER", lib("libproot_loader.so"))
-            put("PROOT_TMP_DIR", prootTmp.absolutePath)
-            put("HOME", "/root")
-            put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-            put("LANG", "C.UTF-8")
-            put("TMPDIR", "/tmp")
+            putAll(ProcRunner.env(testDirs, null, null, "smoke"))
         }
         val p = pb.start()
         // 另起线程读输出,否则命令卡住时 readText 会一直阻塞,超时判断就失效了
@@ -73,17 +61,22 @@ class SandboxSmokeTest {
         private const val TAG = "SandboxSmokeTest"
         private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
         internal val nativeLibDir get() = context.applicationInfo.nativeLibraryDir
-        internal val rootfs get() = File(context.filesDir, "sandbox-smoke")
-        internal val prootTmp get() = File(context.cacheDir, "proot-tmp")
+        internal fun alpineCommand(vararg command: String): List<String> {
+            val dirs = testDirs
+            val ws = dirs.workspace(WorkspaceKey.Conversation("smoke"))
+            dirs.ensureBindSources(ws)
+            return ProcRunner.argv(dirs, ws, "", 0, network = false, standIns = emptyList(), command = command.toList())
+        }
 
         internal fun lib(name: String) = File(nativeLibDir, name).absolutePath
 
         /** 自己解根文件系统的设备测试用这套目录,跟真正装好的沙箱(files/sandbox)分开:测试不删也不改它。 */
         internal val testDirs get() = SandboxDirs(File(context.filesDir, "sandbox-test"), File(context.cacheDir, "proot-tmp-test"), File(nativeLibDir), AndroidFdSys.gate, SandboxOwner.of(context).sandboxTree)
 
-        /** 准备 [testDirs]:解好根文件系统,建好要绑定的目录(技能目录缺了 PRoot 会往输出里写警告)。 */
+        /** 准备 [testDirs]:解好根文件系统,建好要绑定的目录。 */
         internal fun prepareTestSandbox(): SandboxDirs = testDirs.also {
             it.skills.mkdirs()
+            it.mcpCache.mkdirs()
             it.tmp.mkdirs()
             ensureRootfs(it.rootfs)
             // PRoot starts the host with -w /workspace; the guest directory must exist
@@ -96,8 +89,7 @@ class SandboxSmokeTest {
         fun prepareRootfs() {
             Log.i(TAG, "nativeLibraryDir=$nativeLibDir")
             File(nativeLibDir).listFiles()?.forEach { Log.i(TAG, "  ${it.name} ${it.length()} bytes") }
-            prootTmp.mkdirs()
-            ensureRootfs(rootfs)
+            prepareTestSandbox()
         }
 
         /** 把随 APK 自带的运行环境解到 [dest](不联网);同一版本已解好的不重做。[dest] 不能是装好的沙箱。 */

@@ -53,7 +53,7 @@
     <string name="hsettings_approval">Approval policy</string>
     <string name="hsettings_approval_help">DSH asks for approval according to the session permissions.</string>
     <string name="hsettings_bash">Bash backend</string>
-    <string name="hsettings_bash_help">Check whether the restricted Android Bash backend can run.</string>
+    <string name="hsettings_bash_help">Use /deck-sandbox in the current session to check its workspace, restrictions and network access.</string>
     <string name="hsettings_language">Language</string>
     <string name="hsettings_language_help">Choose the language of the Deck interface.</string>
     <string name="hsettings_appearance">Appearance</string>
@@ -166,7 +166,7 @@
     <string name="hsettings_bash_timeout">Command timeout</string>
     <string name="hsettings_bash_output">Output retained</string>
     <string name="hsettings_bash_isolation">Isolation</string>
-    <string name="hsettings_bash_isolation_value">abwrap + libdeckrun, network off, credentials cleared</string>
+    <string name="hsettings_bash_isolation_value">Partial isolation with abwrap and seccomp. Landlock requires kernel support. Access outside the workspace needs one-time approval.</string>
     <string name="hsettings_import_runtime">Import runtime</string>
     <string name="hsettings_rollback_runtime">Roll back runtime</string>
     <string name="hsettings_steps_summary">%1$d steps · tap to expand</string>

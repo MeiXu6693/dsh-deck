@@ -27,13 +27,13 @@ class DeckrunDeviceTest {
 
     @Test
     fun exitCodePassesThrough() {
-        val r = run(launcher("--timeout", "30") + proot("/bin/sh", "-c", "exit 7"))
+        val r = run(launcher("--timeout", "30") + alpine("/bin/sh", "-c", "exit 7"))
         assertEquals(r.output, 7, r.exitCode)
     }
 
     @Test
     fun timeoutReturns124() {
-        val r = run(launcher("--timeout", "2") + proot("/bin/sleep", "30"))
+        val r = run(launcher("--timeout", "2") + alpine("/bin/sleep", "30"))
         assertEquals(r.output, 124, r.exitCode)
         assertTrue("took ${r.elapsedMs} ms", r.elapsedMs < 5_000)
     }
@@ -42,7 +42,7 @@ class DeckrunDeviceTest {
     fun detachedChildrenAreKilled() {
         val marker = "1001"
         val script = "setsid sleep $marker & (sleep $marker &) ; sleep $marker"
-        val r = run(launcher("--timeout", "2") + proot("/bin/sh", "-c", script))
+        val r = run(launcher("--timeout", "2") + alpine("/bin/sh", "-c", script))
         assertEquals(r.output, 124, r.exitCode)
         assertEquals("leftover sleep processes", emptyList<Int>(), awaitGone(marker, 1_000))
     }
@@ -50,7 +50,7 @@ class DeckrunDeviceTest {
     @Test
     fun parentDeathKillsWholeTree() {
         val marker = "1002"
-        val inner = (launcher("--timeout", "600") + proot("/bin/sleep", marker)).joinToString(" ") { shQuote(it) }
+        val inner = (launcher("--timeout", "600") + alpine("/bin/sleep", marker)).joinToString(" ") { shQuote(it) }
         // 「假父进程」:先报自己的 PID,再在后台起启动器并等它
         val p = start(listOf("/system/bin/sh", "-c", "echo \$\$; $inner & wait"))
         try {
@@ -71,7 +71,7 @@ class DeckrunDeviceTest {
     fun kill9DeckrunLeavesNoSleep() {
         val marker = "1003"
         val script = "setsid sleep $marker & sleep $marker"
-        val p = start(launcher("--timeout", "600") + proot("/bin/sh", "-c", script))
+        val p = start(launcher("--timeout", "600") + alpine("/bin/sh", "-c", script))
         try {
             val deadline = System.currentTimeMillis() + 15_000
             while (findProcesses(marker).size < 2) {
@@ -92,23 +92,18 @@ class DeckrunDeviceTest {
 
     @Test
     fun netOffBlocksTcp() {
-        val r = run(launcher("--timeout", "20", "--net", "off") + proot("/bin/busybox", "nc", "-w", "2", "1.1.1.1", "80"))
+        val r = run(launcher("--timeout", "20", "--net", "off") + alpine("/bin/busybox", "nc", "-w", "2", "1.1.1.1", "80"))
         assertNotEquals(r.output, 0, r.exitCode)
         assertTrue(r.output, r.output.contains("Permission denied"))
     }
 
     @Test
-    fun netOffAllowsUnixSocket() {
-        // busybox 的 nc 不支持 AF_UNIX;改用 syslogd(在 /dev/log 上 bind)与 logger(connect)互通。
-        // /dev/log 绑到缓存目录里的一个文件,syslogd 会把它换成套接字。
-        val devLog = File(SandboxSmokeTest.prootTmp.parentFile, "deckrun-test-devlog").apply { delete(); writeText("") }
-        val script = "syslogd -n -O /tmp/deckrun-unix.log & sleep 1; logger -t deckprobe hello-unix; sleep 1; " +
-            "kill \$!; cat /tmp/deckrun-unix.log; rm -f /tmp/deckrun-unix.log"
-        val r = run(
-            launcher("--timeout", "20", "--net", "off") +
-                proot("/bin/sh", "-c", script, extraBinds = listOf("${devLog.absolutePath}:/dev/log")),
-        )
-        assertTrue(r.output, r.output.contains("hello-unix"))
+    fun netOffAllowsLocalBridgeOnlyWhenEnabled() {
+        val script = "import socket; a,b=socket.socketpair(); a.send(b'hello-unix'); print(b.recv(16).decode())"
+        val command = launcher("--timeout", "20", "--net", "off") + alpine("/usr/bin/python3", "-c", script)
+        val bridge = run(command, bridge = true)
+        assertEquals(bridge.output, 0, bridge.exitCode)
+        assertTrue(bridge.output, bridge.output.contains("hello-unix"))
     }
 
     @Test
@@ -118,13 +113,13 @@ class DeckrunDeviceTest {
         assumeTrue("no probe host answers HTTP on this network", host != null)
         // busybox nc 读到标准输入结束就退出,不等回应:发完请求后让输入再开 3 秒,慢一点的服务器也来得及回
         val script = "(printf 'HEAD / HTTP/1.0\\r\\n\\r\\n'; sleep 3) | nc -w 3 $host 80"
-        val r = run(launcher("--timeout", "20", "--net", "on") + proot("/bin/sh", "-c", script))
+        val r = run(launcher("--timeout", "20", "--net", "on") + alpine("/bin/sh", "-c", script))
         assertTrue(r.output, r.output.contains("HTTP/"))
     }
 
     @Test
     fun oomScoreRaised() {
-        val r = run(launcher("--timeout", "20") + proot("/bin/cat", "/proc/self/oom_score_adj"))
+        val r = run(launcher("--timeout", "20") + alpine("/bin/cat", "/proc/self/oom_score_adj"))
         assertEquals(r.output, 0, r.exitCode)
         assertEquals("1000", r.output.trim())
     }
@@ -138,7 +133,7 @@ class DeckrunDeviceTest {
 
     @Test
     fun prootWithoutLoaderIsRefused() {
-        val r = run(launcher("--timeout", "20") + proot("/bin/true"), withLoader = false)
+        val r = run(launcher("--timeout", "20") + SandboxSmokeTest.lib("libproot.so"))
         assertEquals(r.output, 125, r.exitCode)
         assertTrue(r.output, r.output.trim().lines().last().startsWith("deckrun: PROOT_LOADER missing"))
     }
@@ -148,29 +143,21 @@ class DeckrunDeviceTest {
     private fun launcher(vararg options: String): List<String> =
         listOf(SandboxSmokeTest.lib("libdeckrun.so")) + options + "--"
 
-    private fun proot(vararg command: String, extraBinds: List<String> = emptyList()): List<String> =
-        listOf(
-            SandboxSmokeTest.lib("libproot.so"), "--kill-on-exit", "--link2symlink", "-0",
-            "-r", SandboxSmokeTest.rootfs.absolutePath,
-        ) + ProotDevices.bindArgs() + listOf("-b", "/proc", "-b", "/sys") + extraBinds.flatMap { listOf("-b", it) } + listOf("-w", "/") + command
+    private fun alpine(vararg command: String): List<String> =
+        SandboxSmokeTest.alpineCommand(*command).dropWhile { it != "--" }.drop(1)
 
-    private fun start(cmd: List<String>, withLoader: Boolean = true): Process {
+    private fun start(cmd: List<String>, bridge: Boolean = false): Process {
         val pb = ProcessBuilder(cmd).redirectErrorStream(true)
         pb.environment().apply {
             clear()
-            if (withLoader) put("PROOT_LOADER", SandboxSmokeTest.lib("libproot_loader.so"))
-            put("PROOT_TMP_DIR", SandboxSmokeTest.prootTmp.absolutePath)
-            put("HOME", "/root")
-            put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-            put("LANG", "C.UTF-8")
-            put("TMPDIR", "/tmp")
+            putAll(ProcRunner.env(SandboxSmokeTest.testDirs, null, null, "smoke", harness = bridge))
         }
         return pb.start()
     }
 
-    private fun run(cmd: List<String>, withLoader: Boolean = true): Result {
+    private fun run(cmd: List<String>, bridge: Boolean = false): Result {
         val begin = System.nanoTime()
-        val p = start(cmd, withLoader)
+        val p = start(cmd, bridge)
         var out = ""
         val reader = thread { out = p.inputStream.bufferedReader().readText() }
         if (!p.waitFor(60, TimeUnit.SECONDS)) {

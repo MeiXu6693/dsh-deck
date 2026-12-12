@@ -3,14 +3,12 @@ package com.meixu6693.dshdeck.harness
 import android.content.Context
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
-import com.meixu6693.dshdeck.cap.sandbox.DeckMount
 import com.meixu6693.dshdeck.cap.sandbox.DirectHost
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import java.io.File
-import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -20,32 +18,6 @@ internal class HarnessHost(
     private val sandbox: AndroidSandbox,
     private val runtime: File,
 ) {
-    /**
-     * One-time migration for the first Web shell: a pre-Web session stored /root as
-     * its workspace. That made every bash/search call traverse the runtime rootfs and
-     * fail the /workspace boundary. Sessions are not compatible; keep provider/profile.
-     */
-    private fun resetLegacyWebWorkspace(home: File?) {
-        if (home == null) return
-        val marker = File(home, ".deck-web-workspace-v2")
-        if (marker.exists()) return
-        val workspace = File(home, "storages/workspace.json")
-        val legacy = runCatching { workspace.takeIf(File::isFile)?.readText() }.getOrNull()
-            ?.let { it.contains("\"/root\"") || it.contains(":\"/root\"") || it.contains("\"/root/") } == true
-        if (legacy) {
-            val stamp = System.currentTimeMillis()
-            val backup = File(home, ".deck-web-legacy-$stamp").apply { mkdirs() }
-            val moved = listOf(
-                workspace to File(backup, "workspace.json"),
-                File(home, "sessions") to File(backup, "sessions"),
-                File(home, "storages/session_projcache") to File(backup, "session_projcache"),
-            ).map { (from, to) -> !from.exists() || from.renameTo(to) }
-            if (moved.all { it }) marker.writeText("migrated-to-/workspace; legacy=" + backup.name)
-        } else {
-            marker.writeText("fresh-workspace")
-        }
-    }
-
     suspend fun open(
         workspace: String,
         cwd: String,
@@ -53,7 +25,7 @@ internal class HarnessHost(
         profile: Profile = Profile.Acp,
         sharedWorkspaces: Boolean = false,
     ): Process {
-        val config = Files.createTempDirectory(context.cacheDir.toPath(), "deck-harness-").toFile()
+        val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
         if (DirectHost.enabled(context)) {
             // 直跑前把 Android 版 addon、rg 平台包、GNU bash/CPython 都就位;失败只记录,不挡住 host。
             withContext(Dispatchers.IO) {
@@ -76,19 +48,28 @@ internal class HarnessHost(
                 )
             }
             val usesPluginManager = profile == Profile.Sdk || profile.isWebProfile
+            val direct = DirectHost.enabled(context)
+            val configPath = if (direct) config.canonicalPath else "/opt/deck-config"
             val assets = buildList {
-                addAll(listOf(profile.patch, "android-session-publish.cjs", "ca-certificates.pem"))
+                addAll(listOf(profile.patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs"))
+                if (profile.isWebProfile) addAll(listOf("deck-sandbox-context.mjs", "deck-phone-sessions.mjs"))
                 if (usesPluginManager) add("deck-pnpm-preload.cjs")
                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf(
                     "deck-host-control.mjs", "deck-settings-sessions.mjs",
                     "deck-android-sandbox.mjs", "deck-android-bash.mjs", "deck-android-subprocess.mjs",
-                    "deck-exec-preload.cjs",
+                    "deck-android-policy.mjs", "deck-android-fs.mjs", "deck-terminal.mjs",
                     "deck-fs-search.mjs", "deck-fs-search-core.mjs",
                 ))
             }
             for (name in assets) {
                 context.assets.open("harness/$name").use { input ->
-                    File(config, name).outputStream().use { input.copyTo(it) }
+                    val out = File(config, name)
+                    if (name == profile.patch) {
+                        // Only bundled YAML has this explicit deployment placeholder.
+                        out.writeText(input.bufferedReader().readText().replace("__DECK_CONFIG__", configPath))
+                    } else {
+                        out.outputStream().use { input.copyTo(it) }
+                    }
                 }
             }
             val dirs = SandboxDirs(context)
@@ -96,12 +77,7 @@ internal class HarnessHost(
             if (usesPluginManager || bionic) {
                 Toolbox.extractAssetZip(context, "harness/pnpm.zip", File(config, "pnpm"))
             }
-            if (bionic) {
-                context.assets.open("harness/deck-alpine-tools.sh").use { input ->
-                    File(config, "deck-alpine-tools.sh").outputStream().use { input.copyTo(it) }
-                }
-                Toolbox.registerCommands(dirs, config)
-            }
+            if (bionic) Toolbox.registerCommands(dirs, config)
             val home = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
                 HarnessSkillLibrary(context).recoverForHost()
                 HarnessSkillLibrary.hostHome(context).apply {
@@ -113,42 +89,11 @@ internal class HarnessHost(
                     HostRuntimePatches.attachmentStorage(runtime, DirectHost.hasBionicNode(SandboxDirs(context)))
                 }
             }
-            // 直跑 host 没有 namespace:/opt/... 这类路径要在配置内容里换成本机真实路径。
-            if (DirectHost.enabled(context)) {
-                val wsRoot = runCatching { sandbox.workspaceRoot(workspace) }.getOrNull()
-                for (name in assets) {
-                    val file = File(config, name)
-                    if (file.isFile && file.length() < 4L * 1024 * 1024) {
-                        runCatching {
-                            file.writeText(DirectHost.rewrite(file.readText(), runtime, config, home, wsRoot))
-                        }
-                    }
-                }
-            }
-            // DSH home 里的用户层配置同样带着 /opt/... 路径,直跑时要一起改写。
-            if (DirectHost.enabled(context) && home != null) {
-                val wsRoot = runCatching { sandbox.workspaceRoot(workspace) }.getOrNull()
-                home.walkTopDown()
-                    // 直跑没有 /workspace 挂载点:配置(yml)和保存下来的会话/工作区状态(json)里
-                    // 写着的 guest 路径都要换成真实路径,否则恢复会话时会去 mkdir /workspace。
-                    .filter {
-                        it.isFile && it.length() in 1..(1024L * 1024) &&
-                            (it.name.endsWith(".yml") || (it.name.endsWith(".json") && it.path.contains("/storages/")))
-                    }
-                    .forEach { file ->
-                        runCatching {
-                            val text = file.readText()
-                            val next = DirectHost.rewrite(text, runtime, config, home, wsRoot)
-                            if (next != text) file.writeText(next)
-                        }
-                    }
-            }
             if (profile.isWebProfile && home != null) {
                 HostRuntimePatches.webSettingsDocument(runtime)
                 HostRuntimePatches.webComposerVoice(runtime)
                 HostRuntimePatches.webComposerShare(runtime)
                 HostRuntimePatches.webPreviewSessions(runtime)
-                resetLegacyWebWorkspace(home)
                 // 运行环境安装时已经把组合包带进来了；这里把它注册进 Web profile。
                 // 旧 profile 的顶层 touch/phone 需要迁移：删掉旧依赖与目录，再重装一次组合包，
                 // 这样组合包内部的 phone/touch 才会随 npm 一起落到 node_modules 里。
@@ -167,8 +112,11 @@ internal class HarnessHost(
                 // Off-by-default plugins must remain configurable from DSH's plugin page.
                 HarnessPluginDefaults.seed(context, home, profile.id)
             }
+            val sandboxKey = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID()
             val hostEnvironment = buildMap {
                 putAll(environment)
+                put("DECK_ANDROID_SANDBOX_KEY", sandboxKey)
+                put("DECK_SHARED_WORKSPACES", if (sharedWorkspaces) "1" else "0")
                 if (profile.isWebProfile && home != null) {
                     val bridge = File(home, "profiles/web/node_modules/dsh-deck-bridge")
                     val patch = File(bridge, "cordis.patch.yml")
@@ -186,12 +134,11 @@ internal class HarnessHost(
                 // 随 APK 带一份 Mozilla 根证书,直跑时由 DirectHost 换成真实路径。
                 put("NODE_EXTRA_CA_CERTS", "/opt/deck-config/ca-certificates.pem")
                 put("SSL_CERT_FILE", "/opt/deck-config/ca-certificates.pem")
-                // DSH can restart itself in a child process, so it must inherit both preloads.
+                // DSH restarts must inherit the package-manager preload.
                 if (usesPluginManager) {
                     put("DECK_PNPM_CLI", "/opt/deck-config/pnpm/bin/pnpm.mjs")
                     put("NODE_OPTIONS", buildString {
-                        append("--require /opt/deck-config/deck-pnpm-preload.cjs")
-                        if (profile.isWebProfile) append(" --require /opt/deck-config/deck-exec-preload.cjs")
+                        append("--require $configPath/deck-pnpm-preload.cjs")
                     })
                 }
                 if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) put("DECK_SESSION_CONTROLLER_SHIM", "0")
@@ -218,22 +165,16 @@ internal class HarnessHost(
             val process = sandbox.openProcess(workspace, argv, cwd, hostEnvironment, runtime, config, home, sharedHarnessWorkspaces = sharedWorkspaces)
             val control = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) HarnessHostControl(File(config, "control.sock")) else null
             val bash = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
-                val workspaceRoot = if (profile.isWebProfile || !sharedWorkspaces) sandbox.workspaceRoot(workspace) else null
+                val workspaceRoot = if (sharedWorkspaces) null else sandbox.workspaceRoot(workspace)
                 HarnessBashSandbox(
-                    context, sandbox, checkNotNull(control), File(config, "sandbox.sock"),
-                    workspaceRoot,
-                    mounts = buildList {
-                        add(DeckMount("/opt/deck-harness", runtime))
-                        add(DeckMount("/opt/deck-config", config))
-                        home?.let { add(DeckMount("/opt/deck-dsh-home", it)) }
-                        workspaceRoot?.let { add(DeckMount("/workspace", it)) }
-                    },
+                    context, sandbox, checkNotNull(control)::sessionCwd, File(config, "sandbox.sock"),
+                    workspaceRoot, sandboxKey,
                 ).also { it.start() }
             } else null
             return Process(process, config, control, bash, webPhones)
         } catch (failure: Throwable) {
             webPhones?.close()
-            config.deleteRecursively()
+            com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             throw failure
         }
     }
@@ -258,7 +199,7 @@ internal class HarnessHost(
                 process.close()
             } finally {
                 webPhones?.close()
-                config.deleteRecursively()
+                com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             }
         }
     }
@@ -267,7 +208,7 @@ internal class HarnessHost(
         Acp("acp", "deck-acp.yml"),
         Sdk("sdk", "deck-sdk.yml"),
         Web("web", "deck-web.yml"),
-        WebMin("web", "deck-web-min.yml"),
+        WebMin("web", "deck-web.yml"),
         WebVerify("web", "deck-web-verify.yml"),
     }
 }

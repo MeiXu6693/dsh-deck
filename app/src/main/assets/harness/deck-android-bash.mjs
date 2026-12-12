@@ -1,30 +1,15 @@
-import { SandboxUnavailableError, classifyRunnerFailure, matchesSignature } from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-sandbox/lib/index.js'
-import { SandboxBashExecutor } from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-bash-sandbox/lib/index.js'
-import { deadline, timeoutOf } from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-timeout/lib/index.js'
-import { openSandboxChannel } from './deck-android-subprocess.mjs'
+import { dshModule } from './deck-runtime.mjs'
+const { SandboxUnavailableError, classifyRunnerFailure, matchesSignature } = await dshModule('dsh-sandbox')
+const { SandboxBashExecutor } = await dshModule('dsh-bash-sandbox')
+const { deadline, timeoutOf } = await dshModule('dsh-timeout')
+import { confinedEnvironment, openSandboxChannel } from './deck-android-subprocess.mjs'
 
 process.stderr.write('[deck] plugin deck-android-bash evaluated\n')
 
 export const name = 'deck-android-bash'
 
 const requestLimit = 512 * 1024
-const maxEnvEntries = 32
-const maxEnvValue = 4096
-const envKey = /^DSH_[A-Z0-9_]{1,80}$/
-
-/**
- * DSH's native bash executor normally spawns raw argv when a call is
- * danger-full-access. Deck's phone tool never gets an unconfined bash channel:
- * the approved escalation is still surfaced, but the wider mode fails closed
- * here instead of bypassing the Android sandbox provider.
- *
- * On device the DSH host itself runs inside PRoot. PRoot's tracee dies as soon
- * as the host installs a nested spawn/exec path, so `execute` may not hand the
- * confined argv to `ctx.subprocess`: it connects to the Android sandbox socket
- * in-process and bridges stdin/stdout/stderr and the exit status itself. The
- * command still runs outside PRoot under libabwrap + libdeckrun, because
- * Android launches it on the app's own kernel context.
- */
+// Use the same Android channel even for a one-shot approval. Never spawn an unconfined shell.
 class DeckAndroidBashExecutor extends SandboxBashExecutor {
   // DSH 0.2.x routes foreground bash through `execute`; 0.1.x used `run` and
   // `start`. Keep all three so the refusal holds on either Android runtime.
@@ -110,38 +95,11 @@ function buildRequest(base, spec) {
   if (typeof cwd !== 'string' || cwd.length === 0 || cwd.length > 4096 || /[\u0000-\u001f]/.test(cwd)) {
     throw new Error('Deck Android Bash received an invalid working directory')
   }
-  if (!cwd.startsWith('/workspace')) {
-    throw new Error('Deck Android Bash working directory is outside the workspace')
-  }
-  const request = { ...base, cwd, env: confinedEnvironment(spec) }
+  const request = { ...base, cwd, env: confinedEnvironment(spec.dshEnv, spec.env) }
   if (Buffer.byteLength(JSON.stringify(request)) > requestLimit) {
     throw new Error('Deck Android Bash request is too large')
   }
   return request
-}
-
-/**
- * Keep only the trusted per-execution `DSH_*` facts the executor was handed.
- * Ambient DSH_* values and every credential-shaped variable never pass.
- */
-function confinedEnvironment(spec) {
-  const env = {}
-  let count = 0
-  const add = (entries) => {
-    if (entries === undefined || entries === null || typeof entries !== 'object') return
-    for (const [key, value] of Object.entries(entries)) {
-      if (!envKey.test(key) || typeof value !== 'string') continue
-      if (value.includes('\u0000') || Buffer.byteLength(value) > maxEnvValue) continue
-      if (!Object.prototype.hasOwnProperty.call(env, key)) {
-        if (count >= maxEnvEntries) continue
-        count += 1
-      }
-      env[key] = value
-    }
-  }
-  add(spec.dshEnv)
-  add(spec.env)
-  return env
 }
 
 /**
@@ -289,7 +247,7 @@ function startSandboxRun({ spec, mode, confined, request, signal, classify, disa
           sandbox: {
             mode,
             denied: proc.sandbox.denied,
-            enforcement: confined.enforcement ?? 'full',
+            enforcement: confined.enforcement ?? 'partial',
           },
         }
       })
@@ -326,7 +284,7 @@ function startSandboxRun({ spec, mode, confined, request, signal, classify, disa
     proc.sandbox = {
       mode,
       denied: !rejected && !timedOut && !aborted && matchesSignature(exitCode, stderrText, confined.denialSignatures ?? []),
-      enforcement: confined.enforcement ?? 'full',
+      enforcement: confined.enforcement ?? 'partial',
     }
     disarm()
     resolveDone()
@@ -342,7 +300,6 @@ function startSandboxRun({ spec, mode, confined, request, signal, classify, disa
   const channel = openSandboxChannel({
     path: confined.deck.socketPath,
     request,
-    trace: (line) => process.stderr.write('[deck] ' + line + '\n'),
     onOutput: (type, payload) => {
       if (type === 'O') stdout.push(payload)
       else stderr.push(payload)
@@ -352,7 +309,6 @@ function startSandboxRun({ spec, mode, confined, request, signal, classify, disa
   channel.settled.then((outcome) => {
     if (settled) return
     if (outcome.failure !== undefined) {
-      process.stderr.write('[deck] sandbox channel failed: ' + outcome.failure + '\n')
       stderr.push(Buffer.from(`abwrap: ${outcome.failure}\n`))
       settle({ failed: true })
     } else if (outcome.aborted === true) {

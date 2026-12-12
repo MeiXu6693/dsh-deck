@@ -3,25 +3,10 @@ set -euo pipefail
 
 # Build the `libabwrap.so` that ships in app/src/main/jniLibs/arm64-v8a.
 #
-# The shipped binary is byte-identical to an abwrap build with these exact
-# properties:
-#
-#   upstream  https://github.com/dukmu/abwrap-android.git
-#   revision  2134e0b1ac571db0bb54b7c6a695686c35d43092
-#   NDK       r27d, Pkg.Revision 27.3.13750724
-#   flags     Release + ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
-#   sha256    74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18
-#
-# NDK Release builds keep DWARF, so the absolute source and build directories
-# leak into `.debug_info`/`.debug_line`/`.debug_str`. Two prefix maps pin those
-# strings to the canonical paths the verified artifact was built with, which
-# makes the digest independent of where this script runs:
-#
-#   arbitrary dir, no maps        -> c93cc26a999697a2a7d07f7738a6dcb7f74ab368d6cd215c0927e8e8e8199850
-#   arbitrary dir, source map only-> 71f5bd04f9c6d031651050a4a6ec4f632b1804938726229dbbb57fdd3e719500
-#   canonical dir                 -> 74bb0232... (verified)
-#   arbitrary dir, both maps      -> 74bb0232... (verified)
-#
+# Pinned abwrap 3.0.4 with the Deck-specific launcher and Landlock rules.
+# Source changes are applied only to the exported snapshot, never to a checkout.
+# NDK r27d release, 16 KiB compatible. Remove debug paths before hashing.
+
 # Usage:
 #   ANDROID_NDK_HOME=/path/to/ndk DECK_ABWRAP_PROBE_DIR=/tmp/abwrap-build \
 #     tools/device-probes/abwrap/build-arm64.sh [--install]
@@ -32,7 +17,7 @@ set -euo pipefail
 : "${ANDROID_NDK_HOME:?Point ANDROID_NDK_HOME to Android NDK r27d}"
 : "${DECK_ABWRAP_PROBE_DIR:?Provide the scratch directory for the Android probe build}"
 
-expected_sha256=${DECK_ABWRAP_EXPECTED_SHA256:-74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18}
+expected_sha256=${DECK_ABWRAP_EXPECTED_SHA256:-dd33af83f99e434241dc4d92830e6641ab6316904a99441d4e9efb72beceb9a0}
 install_library=false
 for argument in "$@"; do
     case "$argument" in
@@ -58,12 +43,16 @@ if ! grep -Fxq "Pkg.Revision = $expected_ndk" "$ANDROID_NDK_HOME/source.properti
     exit 1
 fi
 
-checkout="$output_dir/upstream"
-if [ ! -d "$checkout/.git" ]; then git init -q "$checkout"; fi
-if ! git -C "$checkout" cat-file -e "$revision^{commit}" 2>/dev/null; then
-    git -C "$checkout" fetch --depth=1 https://github.com/dukmu/abwrap-android.git "$revision"
+mirror=${DECK_ABWRAP_REPOSITORY:-$output_dir/source.git}
+if [ ! -d "$mirror" ]; then git init -q --bare "$mirror"; fi
+if ! git -C "$mirror" cat-file -e "$revision^{commit}" 2>/dev/null; then
+    git -C "$mirror" fetch --depth=1 https://github.com/dukmu/abwrap-android.git "$revision"
 fi
-git -C "$checkout" checkout --detach "$revision"
+checkout="$output_dir/deck-source"
+mkdir -p "$checkout"
+git -C "$mirror" archive "$revision" | tar xf - -C "$checkout"
+patch --no-backup-if-mismatch --fuzz=0 -d "$checkout" -p1 < "$source_dir/deck-android.patch"
+cp "$source_dir"/deck-*.inc "$checkout/src/"
 
 cmake -S "$checkout" -B "$output_dir/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
@@ -72,6 +61,7 @@ cmake -S "$checkout" -B "$output_dir/build" -G Ninja \
     -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DBUILD_TESTING=OFF \
     "-DCMAKE_C_FLAGS=-ffile-prefix-map=$checkout=$canonical_checkout -fdebug-prefix-map=$output_dir/build=$canonical_build"
 cmake --build "$output_dir/build" --target abwrap --parallel 2
+"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug "$output_dir/build/abwrap"
 install -D -m 755 "$output_dir/build/abwrap" "$output_dir/jni/arm64-v8a/libabwrap_probe.so"
 cp -R "$source_dir/java" "$output_dir/"
 

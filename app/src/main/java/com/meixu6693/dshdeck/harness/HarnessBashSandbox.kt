@@ -9,10 +9,12 @@ import android.os.Build
 import android.system.Os
 import android.util.Log
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
-import com.meixu6693.dshdeck.cap.sandbox.DeckGuestPaths
-import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
-import com.meixu6693.dshdeck.cap.sandbox.DeckMount
+import com.meixu6693.dshdeck.cap.sandbox.AlpineRunner
+import com.meixu6693.dshdeck.cap.sandbox.ProcRunner
+import com.meixu6693.dshdeck.cap.sandbox.ShareExporter
+import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
+import com.meixu6693.dshdeck.core.cap.sandbox.ShareRules
+import java.security.MessageDigest
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
@@ -35,35 +37,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
-/**
- * Runs the native DSH `bash` tool outside PRoot under abwrap + libdeckrun.
- *
- * DSH's SDK host keeps running in PRoot and exposes a Unix socket in its
- * bind-mounted config directory. The `deck-android-sandbox` Cordis provider
- * validates `bash -c <command>` and the `deck-android-bash` executor connects
- * to this socket from the DSH process itself: PRoot terminates a tracee that
- * installs a nested spawn, so no connector child is started on device. This
- * server receives that request, resolves the trusted session cwd through
- * [HarnessHostControl], and launches the command on the Android kernel with:
- *
- *  - the project directory as the only writable bind (read-only mode uses a
- *    read-only bind and a read-only `/tmp`),
- *  - `/system`, `/apex` and a small read-only `/dev` set for the shell,
- *  - a synthetic `/proc`,
- *  - an ephemeral `/tmp` for workspace-write,
- *  - a cleared environment and `libdeckrun --net off`.
- *
- * No command, output, environment or credential is logged.
- */
+/** Private host socket. Only the persisted session selects the ordinary writable root.
+ * Every Bash command and interactive PTY goes through the same probed launcher. */
 internal class HarnessBashSandbox(
     private val context: Context,
     private val sandbox: AndroidSandbox,
-    private val control: HarnessHostControl,
+    private val sessionCwd: suspend (String) -> String?,
     private val socketFile: File,
     private val singleWorkspace: File?,
-    /** guest 路径 → Android 路径;通用 argv 必须落在这些挂载里才能执行。 */
-    private val mounts: List<DeckMount> = emptyList(),
+    private val sandboxKey: String,
 ) : Closeable {
+    private val dirs = sandbox.harnessDirs()
     private val running = AtomicBoolean(false)
     private val server = AtomicReference<Listener?>(null)
     private val slots = Semaphore(MAX_CONCURRENT)
@@ -77,8 +61,6 @@ internal class HarnessBashSandbox(
             runCatching { socketFile.delete() }
             server.set(Listener(socketFile))
             runCatching { Os.chmod(socketFile.path, 384 /* 0600 */) }
-            // The host connects to /opt/deck-config/sandbox.sock inside PRoot; this
-            // line and the accept line below tell whether the connect ever arrived.
             Log.i(TAG, "confined Bash backend listening: ${socketFile.name} pathLength=${socketFile.path.length}")
             thread(isDaemon = true, name = "deck-bash-sandbox") { acceptLoop() }
         } catch (failure: Exception) {
@@ -155,6 +137,7 @@ internal class HarnessBashSandbox(
     }
 
     private fun handle(client: LocalSocket) {
+        if (client.peerCredentials.uid != android.os.Process.myUid()) return
         client.soTimeout = HEADER_TIMEOUT_MS
         val header = try {
             readHeader(client.inputStream)
@@ -164,7 +147,7 @@ internal class HarnessBashSandbox(
         }
         val prepared = try {
             prepare(header)
-        } catch (rejected: Rejected) {
+        } catch (rejected: IllegalArgumentException) {
             sendFrame(client, 'F', (rejected.message ?: "invalid sandbox request").toByteArray())
             return
         }
@@ -180,27 +163,43 @@ internal class HarnessBashSandbox(
             throw Rejected("invalid sandbox request")
         }
         if ((request["v"] as? JsonPrimitive)?.intOrNull != 1) throw Rejected("unsupported sandbox protocol")
+        val key = (request["key"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        if (sandboxKey.isEmpty() || !MessageDigest.isEqual(key.toByteArray(), sandboxKey.toByteArray())) {
+            throw Rejected("Deck sandbox [host] invalid connection. Restart the local host.")
+        }
         val sessionId = (request["sessionId"] as? JsonPrimitive)?.contentOrNull ?: throw Rejected("missing session")
         if (!SESSION_ID.matches(sessionId)) throw Rejected("invalid session")
         val mode = (request["mode"] as? JsonPrimitive)?.contentOrNull ?: throw Rejected("missing mode")
         if (mode != "read-only" && mode != "workspace-write" && mode != "danger-full-access") {
             throw Rejected("invalid sandbox mode")
         }
-        val argvJson = request["argv"] as? JsonArray ?: throw Rejected("missing command")
-        if (argvJson.size == 0 || argvJson.size > MAX_ARGS) throw Rejected("invalid command")
-        val raw = argvJson.map { (it as? JsonPrimitive)?.contentOrNull ?: throw Rejected("invalid command") }
-        val invalid = raw.any { it.isEmpty() || it.contains('\u0000') || it.toByteArray(StandardCharsets.UTF_8).size > MAX_ARG }
-        if (invalid) throw Rejected("invalid command")
-        // bash -c 保持原样:在 Android 世界跑 /system/bin/sh。其它 argv 是通用执行面,
-        // 必须先把 guest 路径翻成 Android 路径,翻不出来就拒绝,避免在错误的世界里执行。
-        val exec: List<String>
-        if (raw.size == 3 && raw[0] == "bash" && raw[1] == "-c") {
-            if (raw[2].toByteArray(StandardCharsets.UTF_8).size > MAX_COMMAND) throw Rejected("command is too large")
-            val bash = File(context.applicationInfo.nativeLibraryDir, "libdeckbash.so").takeIf(File::isFile)?.path ?: "/system/bin/sh"
-            exec = listOf(bash, "-c", raw[2])
-        } else {
-            exec = DeckGuestPaths.translateArgv(raw, mounts)
-                ?: throw Rejected("command path is outside the sandbox mounts")
+        val raw = (request["argv"] as? JsonArray).orEmpty().map {
+            (it as? JsonPrimitive)?.contentOrNull ?: throw Rejected("invalid command")
+        }
+        val terminal = raw == listOf("/bin/bash", "--noprofile", "--norc", "-i")
+        val command = raw.getOrNull(2)?.takeIf {
+            raw.size == 3 && raw[0] == "bash" && raw[1] == "-c" && it.isNotEmpty() &&
+                !it.contains('\u0000') && it.toByteArray().size <= MAX_COMMAND
+        }
+        val operation = (request["op"] as? JsonPrimitive)?.contentOrNull
+        val writing = operation == "download"
+        val checking = operation == "status"
+        if (operation != null && !writing && !checking) throw Rejected("Deck sandbox [op] unsupported operation")
+        if (if (writing || checking) raw.isNotEmpty() else !terminal && command == null) throw Rejected("Deck sandbox [argv] invalid shell request")
+        val size = (request["size"] as? JsonPrimitive)?.intOrNull
+        if (writing && (size == null || size !in 0..ShareRules.MAX_BYTES.toInt())) throw Rejected("Invalid download size")
+        val target = (request["approvedTarget"] as? JsonPrimitive)?.contentOrNull
+        val grant = SandboxGrant.resolve(dirs.work, mode, target, command, terminal)
+        if (checking && grant != SandboxGrant.None) throw Rejected("Deck sandbox [status] cannot request additional permissions")
+        if (writing && grant !is SandboxGrant.Download) throw Rejected("Deck sandbox [Downloads] one-shot approval required")
+        fun dimension(key: String, fallback: Int) = ((request[key] as? JsonPrimitive)?.intOrNull ?: fallback).also {
+            if (it !in 1..1000) throw Rejected("invalid PTY $key")
+        }
+        val pty = if (terminal) AlpineRunner.Terminal(dimension("cols", 80), dimension("rows", 24)) else null
+        val exec = when {
+            terminal -> raw
+            command != null && grant !is SandboxGrant.Install -> listOf("/bin/bash", "--noprofile", "--norc", "-c", command)
+            else -> emptyList()
         }
 
         val env = linkedMapOf<String, String>()
@@ -209,7 +208,7 @@ internal class HarnessBashSandbox(
             if (envObject.size > 32) throw Rejected("too many environment entries")
             for ((key, value) in envObject) {
                 val text = (value as? JsonPrimitive)?.contentOrNull ?: throw Rejected("invalid environment")
-                if (!ENV_KEY.matches(key) || text.contains('\u0000') || text.toByteArray(StandardCharsets.UTF_8).size > MAX_ENV) {
+                if (key !in ALLOWED_ENV || text.contains('\u0000') || text.toByteArray(StandardCharsets.UTF_8).size > MAX_ENV) {
                     throw Rejected("invalid environment")
                 }
                 env[key] = text
@@ -217,81 +216,26 @@ internal class HarnessBashSandbox(
         }
 
         val rawCwd = (request["cwd"] as? JsonPrimitive)?.contentOrNull ?: throw Rejected("missing working directory")
-        // Direct host has no namespace: DSH passes the real workspace path. Map it back
-        // onto the virtual /workspace boundary the sandbox uses, so the rest of the
-        // request handling (validation, project choice, cwd) stays identical.
-        val workspaceRoot = singleWorkspace?.canonicalPath
-        val cwd = if (DirectHost.enabled(context) && workspaceRoot != null && (rawCwd == workspaceRoot || rawCwd.startsWith(workspaceRoot + "/"))) {
-            if (rawCwd == workspaceRoot) "/workspace" else "/workspace/" + rawCwd.removePrefix(workspaceRoot + "/")
-        } else rawCwd
-        validateCwd(cwd)
-        val requestedRoot = (request["root"] as? JsonPrimitive)?.contentOrNull
-
-        // The persisted session cwd is the only trusted workspace selector.
-        // The connector's process cwd is checked as a descendant, never used
-        // to expand the boundary.
         val trusted = try {
-            runBlocking { control.sessionCwd(sessionId) }
+            runBlocking { sessionCwd(sessionId) }
         } catch (_: Exception) {
             null
-        } ?: throw Rejected("sandbox session is unavailable")
-        // Direct host persists real workspace paths; the sandbox boundary below is virtual.
-        val directRoot = singleWorkspace?.canonicalPath
-        var trustedPath = trusted
-        if (DirectHost.enabled(context) && directRoot != null) {
-            trustedPath = when {
-                trusted == directRoot -> "/workspace"
-                trusted.startsWith(directRoot + "/") -> "/workspace/" + trusted.removePrefix(directRoot + "/")
-                else -> trusted
-            }
+        } ?: throw Rejected("Deck sandbox [session.cwd] unavailable. Reopen the session before retrying.")
+        val paths = try {
+            val approvedCwd = (grant as? SandboxGrant.Directory)?.root?.takeIf { it.path == rawCwd }
+            val resolved = SandboxSessionPaths.resolve(
+                sandbox.harnessWorkRoot(), singleWorkspace, trusted,
+                (request["root"] as? JsonPrimitive)?.contentOrNull, if (approvedCwd == null) rawCwd else trusted,
+                DirectHost.enabled(context),
+            )
+            if (approvedCwd == null) resolved else resolved.copy(cwd = approvedCwd, chdir = approvedCwd.path)
+        } catch (e: IllegalArgumentException) {
+            throw Rejected(e.message ?: "Deck sandbox [workdir] invalid")
+        } catch (_: IOException) {
+            throw Rejected("Deck sandbox [workdir] could not resolve '$rawCwd'. Reopen the session folder.")
         }
-        if (requestedRoot != null && requestedRoot != trusted && requestedRoot != trustedPath) {
-            throw Rejected("working directory root is outside the session")
-        }
-        val match = SESSION_CWD.matchEntire(trustedPath) ?: throw Rejected("sandbox session workspace is invalid")
-        val key = match.groupValues[1].takeIf(String::isNotEmpty)
-        // A session cwd may point at a subdirectory of its project (a subagent
-        // can have its own narrower cwd). The project directory, not the cwd,
-        // is the bind and writable boundary.
-        val boundary = when {
-            singleWorkspace != null -> "/workspace"
-            key != null -> "/workspace/$key"
-            else -> "/workspace"
-        }
-        if (cwd != boundary && !cwd.startsWith("$boundary/")) throw Rejected("working directory is outside the session")
-        if (cwd.contains('\u0000') || cwd.any { it < ' ' }) throw Rejected("invalid working directory")
-
-        val work = sandbox.harnessWorkRoot().canonicalFile
-        val project: File
-        val virtualRoot: String
-        if (singleWorkspace != null) {
-            project = singleWorkspace.canonicalFile
-            virtualRoot = "/workspace"
-        } else {
-            key ?: throw Rejected("sandbox session workspace is invalid")
-            project = File(work, key).canonicalFile
-            virtualRoot = "/workspace/$key"
-        }
-        if (!project.isDirectory) project.mkdirs()
-        if (!project.isDirectory) throw Rejected("sandbox workspace is unavailable")
-        val relative = cwd.removePrefix(boundary).trimStart('/')
-        val workdir = if (relative.isEmpty() || File(project, relative).isDirectory) cwd else virtualRoot
-        return Prepared(
-            mode = mode,
-            project = project,
-            virtualRoot = virtualRoot,
-            workdir = workdir,
-            argv = exec,
-            env = env,
-        )
-    }
-
-    private fun validateCwd(cwd: String) {
-        if (cwd == "/workspace") return
-        if (!cwd.startsWith("/workspace/") || cwd.length > MAX_PATH) throw Rejected("invalid working directory")
-        if (cwd.contains('\u0000') || cwd.any { it < ' ' }) throw Rejected("invalid working directory")
-        val parts = cwd.removePrefix("/workspace/").split('/')
-        if (parts.any { it.isEmpty() || it == "." || it == ".." }) throw Rejected("invalid working directory")
+        val term = if ((request["term"] as? JsonPrimitive)?.contentOrNull == "xterm-256color") "xterm-256color" else "dumb"
+        return Prepared(mode, paths, exec, env, sessionId, pty, grant, if (writing) size else null, term, checking)
     }
 
     private fun run(prepared: Prepared, client: LocalSocket) {
@@ -300,22 +244,46 @@ internal class HarnessBashSandbox(
             sendFrame(client, 'F', "sandbox backend is shutting down".toByteArray())
             return
         }
-        val available = capability()
-        if (!available.ok) {
-            sendFrame(client, 'F', available.detail.toByteArray())
+        if (prepared.checking) {
+            val status = status()
+            val response = org.json.JSONObject()
+                .put("network", sandbox.networkAllowed())
+                .put("root", prepared.paths.mount)
+                .put("ready", status.ready && status.listening)
+                .put("detail", status.detail)
+            sendFrame(client, 'R', ByteArray(0))
+            sendFrame(client, 'O', response.toString().toByteArray())
+            sendFrame(client, 'X', ByteArray(4))
             return
         }
-
         val parent = File(context.cacheDir, "bash-sandbox").apply { mkdirs() }
         val state = Files.createTempDirectory(parent.toPath(), "run-").toFile()
-        val emptyParent = File(state, "empty-workspace").apply { mkdirs() }
-        val emptyTmp = File(state, "empty-tmp").apply { mkdirs() }
+        val installing = prepared.grant is SandboxGrant.Install
+        if (installing && !packageLock.tryAcquire()) {
+            state.delete()
+            sendFrame(client, 'F', "Deck sandbox [apk] another installation is running.".toByteArray())
+            return
+        }
         try {
+            if (prepared.downloadSize != null) {
+                acceptDownload(prepared, client, state)
+                return
+            }
+            val available = capability()
+            if (!available.ok) {
+                sendFrame(client, 'F', available.detail.toByteArray())
+                return
+            }
+            val sizeFile = prepared.terminal?.let { File(state, "pty.size") }
             val process = try {
-                Log.i(TAG, "starting confined command")
-                if (DirectHost.enabled(context)) startDirect(prepared, state) else start(prepared, state, emptyParent, emptyTmp)
-            } catch (failure: Exception) {
-                sendFrame(client, 'F', "sandbox runner could not start".toByteArray())
+                val network = sandbox.networkAllowed()
+                if (installing && !network) throw Rejected("Deck sandbox [apk] network disabled. Enable sandbox networking in Deck.")
+                builder(prepared, state, network, sizeFile).start()
+            } catch (e: Rejected) {
+                sendFrame(client, 'F', e.message.orEmpty().toByteArray())
+                return
+            } catch (_: Exception) {
+                sendFrame(client, 'F', "Deck sandbox [launcher] failed to start in '${prepared.paths.chdir}'. Check the Alpine runtime.".toByteArray())
                 return
             }
             processes.add(process)
@@ -325,15 +293,22 @@ internal class HarnessBashSandbox(
                 stop(process)
                 return
             }
-            if (!sendFrame(client, 'R', ByteArray(0))) {
+            val ready = if (prepared.terminal == null) ByteArray(0) else try {
+                terminalPid(process).toString().toByteArray()
+            } catch (_: Exception) {
+                stop(process)
+                sendFrame(client, 'F', "Deck sandbox [PTY] failed to open the interactive shell.".toByteArray())
+                return
+            }
+            if (!sendFrame(client, 'R', ready)) {
                 stop(process)
                 return
             }
             val stdout = pump(process.inputStream, 'O', client, process)
             val stderr = pump(process.errorStream, 'D', client, process)
-            val stdin = thread(isDaemon = true, name = "deck-bash-stdin") {
+            thread(isDaemon = true, name = "deck-bash-stdin") {
                 val disconnected = try {
-                    pipeStdin(client.inputStream, process.outputStream)
+                    pipeStdin(client.inputStream, process.outputStream, sizeFile)
                 } catch (_: Exception) {
                     true
                 }
@@ -365,116 +340,147 @@ internal class HarnessBashSandbox(
             runCatching { process.outputStream.close() }
             stdout.join(1_000)
             stderr.join(1_000)
-            stdin.join(250)
+            processes.remove(process)
+            if (exit == 0 && prepared.grant is SandboxGrant.Download) {
+                val name = prepared.grant.name
+                val stage = File(state, "download")
+                if (stage.list()?.toList() != listOf(name)) {
+                    sendFrame(client, 'F', "Deck sandbox [Downloads] expected only '${SandboxGrant.DOWNLOAD}$name'. No file was exported.".toByteArray())
+                    return
+                }
+                val actual = publish(stage, name)
+                sendFrame(client, 'O', "Saved $actual\n".toByteArray())
+            }
             val frame = ByteArray(4)
             frame[0] = ((exit ushr 24) and 0xff).toByte()
             frame[1] = ((exit ushr 16) and 0xff).toByte()
             frame[2] = ((exit ushr 8) and 0xff).toByte()
             frame[3] = (exit and 0xff).toByte()
             sendFrame(client, 'X', frame)
-            processes.remove(process)
         } finally {
-            state.deleteRecursively()
+            if (installing) packageLock.release()
+            RootfsExtractor.deleteTree(state)
         }
     }
 
-    /**
-     * Direct host mode has no abwrap/landlock runner: the command runs as the app
-     * process itself, with the same app-uid confinement Android gives the host.
-     * The workspace boundary is the session project directory we computed above.
-     */
-    private fun startDirect(prepared: Prepared, state: File): Process {
-        val native = File(context.applicationInfo.nativeLibraryDir)
-        val network = (sandbox.status() as? SandboxStatus.Ready)?.network == true
-        val tools = Toolbox.environment(SandboxDirs(context), requireNotNull(socketFile.parentFile), prepared.project, network)
-        val relative = prepared.workdir.removePrefix(prepared.virtualRoot).trimStart('/')
-        val workdir = if (relative.isEmpty()) prepared.project else File(prepared.project, relative)
-        val command = prepared.argv.first()
-        // Android ProcessBuilder may search the parent process PATH for a bare argv[0].
-        val executable = if ('/' in command) null else tools.getValue("PATH").split(':')
-            .map { File(it, command) }.firstOrNull { it.isFile && it.canExecute() }
-        val builder = ProcessBuilder(if (executable == null) prepared.argv else
-            listOf(executable.path) + prepared.argv.drop(1)).redirectErrorStream(false)
-        builder.directory(if (workdir.isDirectory) workdir else prepared.project)
-        val env = builder.environment()
-        env.clear()
-        env.putAll(tools)
-        env["LD_LIBRARY_PATH"] = native.path
-        env["HOME"] = prepared.project.path
-        env["TMPDIR"] = state.path
-        env["TMP"] = state.path
-        env["TEMP"] = state.path
-        env["LANG"] = "C.UTF-8"
-        env.putIfAbsent("SHELL", "/system/bin/sh")
-        for ((key, value) in prepared.env) env[key] = value
-        return builder.start()
+    private fun acceptDownload(prepared: Prepared, client: LocalSocket, state: File) {
+        val grant = prepared.grant as SandboxGrant.Download
+        var remaining = checkNotNull(prepared.downloadSize)
+        client.soTimeout = HEADER_TIMEOUT_MS
+        if (!sendFrame(client, 'R', ByteArray(0))) return
+        File(state, grant.name).outputStream().use { output ->
+            val chunk = ByteArray(FRAME_CHUNK)
+            while (true) {
+                val type = client.inputStream.read()
+                if (type < 0) return
+                val size = readLength(client.inputStream)
+                if (type == 'C'.code && remaining == 0 && size == 0) break
+                if (type != 'I'.code || size !in 1..minOf(FRAME_CHUNK, remaining)) throw IOException("invalid download frame")
+                java.io.DataInputStream(client.inputStream).readFully(chunk, 0, size)
+                output.write(chunk, 0, size)
+                remaining -= size
+            }
+        }
+        if (!running.get()) return
+        val actual = publish(state, grant.name)
+        sendFrame(client, 'O', actual.toByteArray())
+        sendFrame(client, 'X', ByteArray(4))
     }
 
-    private fun start(prepared: Prepared, state: File, emptyParent: File, emptyTmp: File): Process {
-        val native = File(context.applicationInfo.nativeLibraryDir)
-        val launcher = File(native, "libdeckrun.so")
-        val runner = File(native, "libabwrap.so")
-        val args = mutableListOf(
-            launcher.path, "--timeout", MAX_TIMEOUT_SECONDS.toString(),
-            "--nice", "10", "--max-procs", "128", "--max-file-mb", "512", "--",
-            runner.path, "--backend", "auto", "--state-dir", state.path,
-            "--log", "stderr", "--quiet", "--die-with-parent", "--new-session",
-        )
-        for (path in READ_ONLY_ROOTS) {
-            if (File(path).exists()) args += listOf("--ro-bind", path, path)
+    private fun publish(directory: File, name: String): String {
+        val saved = sandbox.files.openRead(directory, name).use { file ->
+            require(file.size <= ShareRules.MAX_BYTES)
+            runBlocking { ShareExporter(context).download(file.input(), name) }
         }
-        for (path in READ_ONLY_DEVICES) {
-            if (File(path).exists()) args += listOf("--ro-bind", path, path)
+        return "/sdcard/${saved.savedAs}"
+    }
+
+    private fun builder(prepared: Prepared, state: File, network: Boolean, sizeFile: File? = null): ProcessBuilder {
+        val readOnly = prepared.mode == "read-only"
+        val packages = (prepared.grant as? SandboxGrant.Install)?.packages.orEmpty()
+        val session = prepared.sessionId
+        val terminal = prepared.terminal?.copy(sizeFile = sizeFile, reportPid = true)
+        val auth = session?.let { File(context.noBackupFilesDir, "terminal-gh/$it") }
+        val binds = buildList {
+            val resolv = File(state, "resolv.conf")
+            resolv.writeText(if (network) sandbox.harnessDns().joinToString("") { "nameserver $it\n" } else "")
+            add(AlpineRunner.Bind(resolv, "/etc/resolv.conf"))
+            if (packages.isEmpty()) {
+                add(AlpineRunner.Bind(prepared.paths.root, prepared.paths.mount, !readOnly))
+                if (auth != null) {
+                    if (terminal != null && !readOnly) auth.mkdirs()
+                    if (auth.isDirectory) add(AlpineRunner.Bind(auth, "/deck/gh", terminal != null && !readOnly))
+                }
+            }
+            when (val grant = prepared.grant) {
+                is SandboxGrant.Directory -> if (grant.root != prepared.paths.root) {
+                    add(AlpineRunner.Bind(grant.root, grant.root.path, true))
+                }
+                is SandboxGrant.Download -> {
+                    val stage = File(state, "download").apply { check(mkdir()) }
+                    add(AlpineRunner.Bind(stage, SandboxGrant.DOWNLOAD.dropLast(1), true))
+                }
+                is SandboxGrant.Install -> {
+                    val release = File(dirs.rootfs, "etc/alpine-release").readText().trim().substringBeforeLast('.')
+                    check(Regex("""\d+\.\d+""").matches(release))
+                    val repos = File(state, "repositories")
+                    repos.writeText(listOf("main", "community").joinToString("") { "https://dl-cdn.alpinelinux.org/alpine/v$release/$it\n" })
+                    add(AlpineRunner.Bind(repos, "/deck/repositories"))
+                }
+                SandboxGrant.None -> Unit
+            }
         }
-        args += listOf("--proc", "/proc")
-        if (prepared.mode == "workspace-write" || prepared.mode == "danger-full-access") {
-            args += listOf("--tmpfs", "/tmp")
-        } else {
-            args += listOf("--ro-bind", emptyTmp.path, "/tmp")
+        val args = AlpineRunner.argv(dirs, state, prepared.paths.chdir, prepared.argv, binds, network,
+            if (terminal != null) 0 else MAX_TIMEOUT_SECONDS, readOnly, terminal, packages)
+        return ProcessBuilder(args).directory(state).apply {
+            environment().apply {
+                clear()
+                putAll(AlpineRunner.environment(dirs))
+                if (network) {
+                    val proxy = sandbox.harnessProxy()
+                    if (proxy.isNotBlank()) {
+                        for (key in listOf("http_proxy", "https_proxy", "all_proxy")) {
+                            put(key, proxy)
+                            put(key.uppercase(), proxy)
+                        }
+                        put("NO_PROXY", ProcRunner.NO_PROXY)
+                        put("no_proxy", ProcRunner.NO_PROXY)
+                    }
+                }
+                if (packages.isEmpty()) {
+                    if (auth?.isDirectory == true) put("GH_CONFIG_DIR", "/deck/gh")
+                    putAll(prepared.env)
+                    if (terminal != null) {
+                        put("TERM", prepared.term)
+                        put("PAGER", "cat")
+                        put("GIT_PAGER", "cat")
+                        put("PS1", "dsh> ")
+                        put("PROMPT_COMMAND", "printf '\\033]133;D;%s\\007' \"\$?\"; PS1='dsh> '")
+                    }
+                }
+            }
         }
-        if (prepared.mode == "danger-full-access") {
-            // App-UID-visible roots. Android still enforces per-app and shared-storage
-            // permissions; system partitions stay read-only through READ_ONLY_ROOTS.
-            val roots = listOfNotNull(
-                context.filesDir.parentFile,
-                File("/storage/emulated/0"),
-            ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
-                .filter { it.isDirectory }
-                .distinctBy { it.path }
-            for (root in roots) args += listOf("--bind", root.path, root.path)
+    }
+
+    private fun terminalPid(process: Process): Int {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        val stream = process.inputStream
+        val info = ByteArrayOutputStream()
+        while (System.nanoTime() < deadline && info.size() < 8192) {
+            if (stream.available() == 0) {
+                check(process.isAlive)
+                Thread.sleep(5)
+                continue
+            }
+            val byte = stream.read()
+            if (byte < 0) break
+            if (byte == '\n'.code) {
+                val json = Json.parseToJsonElement(info.toString("UTF-8").trim()) as JsonObject
+                return checkNotNull((json["child-pid"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 1 })
+            }
+            info.write(byte)
         }
-        if (prepared.virtualRoot == "/workspace") {
-            args += listOf(
-                if (prepared.mode != "read-only") "--bind" else "--ro-bind",
-                prepared.project.path, "/workspace",
-            )
-        } else {
-            // The parent is read-only in both modes: the project bind is the
-            // only writable subtree, so `..` cannot widen workspace-write.
-            args += listOf("--ro-bind", emptyParent.path, "/workspace")
-            args += listOf(
-                if (prepared.mode != "read-only") "--bind" else "--ro-bind",
-                prepared.project.path, prepared.virtualRoot,
-            )
-        }
-        args += listOf(
-            "--chdir", prepared.workdir,
-            "--clearenv",
-            "--setenv", "PATH", "/system/bin",
-            "--setenv", "HOME", "/tmp",
-            "--setenv", "TMPDIR", "/tmp",
-            "--setenv", "LANG", "C.UTF-8",
-            "--setenv", "SHELL", "/system/bin/sh",
-        )
-        for ((key, value) in prepared.env) args += listOf("--setenv", key, value)
-        args += listOf("--") + prepared.argv
-        val builder = ProcessBuilder(args).redirectErrorStream(false)
-        builder.directory(state)
-        builder.environment().clear()
-        builder.environment()["PATH"] = "/system/bin"
-        builder.environment()["TMPDIR"] = state.path
-        builder.environment()["LANG"] = "C.UTF-8"
-        return builder.start()
+        throw IOException("PTY startup timed out")
     }
 
     private fun pump(input: InputStream, type: Char, client: LocalSocket, process: Process): Thread =
@@ -496,7 +502,7 @@ internal class HarnessBashSandbox(
         }
 
     /** @return true when the client socket ended instead of a normal stdin C frame. */
-    private fun pipeStdin(input: InputStream, output: OutputStream): Boolean {
+    private fun pipeStdin(input: InputStream, output: OutputStream, sizeFile: File?): Boolean {
         try {
             while (true) {
                 val type = input.read()
@@ -506,7 +512,15 @@ internal class HarnessBashSandbox(
                 val payload = ByteArray(length)
                 readFully(input, payload)
                 if (type == 'C'.code) return false
-                if (type != 'I'.code) continue
+                if (type == 'T'.code) return true
+                if (type == 'W'.code && sizeFile != null && length == 8) {
+                    val size = java.nio.ByteBuffer.wrap(payload)
+                    val cols = size.int
+                    val rows = size.int
+                    if (cols in 1..1000 && rows in 1..1000) sizeFile.writeText("$cols $rows")
+                    continue
+                }
+                if (type != 'I'.code) throw IOException("invalid stdin frame")
                 output.write(payload)
                 output.flush()
             }
@@ -576,19 +590,20 @@ internal class HarnessBashSandbox(
         capability.get()?.let { return it }
         synchronized(capability) {
             capability.get()?.let { return it }
-            val checked = probe()
+            val checked = try { probe() } catch (_: Exception) {
+                Capability(false, "Deck sandbox [probe] Alpine runner unavailable. Check the installed runtime.")
+            }
             capability.set(checked)
             return checked
         }
     }
 
     private fun probe(): Capability {
-        if (DirectHost.enabled(context)) return Capability(true, "direct")
         if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) return Capability(false, "backend unavailable: arm64-v8a is required")
         val native = File(context.applicationInfo.nativeLibraryDir)
         val launcher = File(native, "libdeckrun.so")
         val runner = File(native, "libabwrap.so")
-        if (!launcher.canExecute() || !runner.canExecute()) {
+        if (!launcher.canExecute() || !runner.canExecute() || !dirs.lib("libdeckmusl.so").canExecute()) {
             return Capability(false, "backend unavailable: the sandbox runners are missing")
         }
         val state = Files.createTempDirectory(File(context.cacheDir, "bash-sandbox").apply { mkdirs() }.toPath(), "probe-").toFile()
@@ -604,48 +619,30 @@ internal class HarnessBashSandbox(
                     .none { it == "abwrap $ABWRAP_VERSION" }) {
                 return Capability(false, "backend unavailable: abwrap $ABWRAP_VERSION is required")
             }
-            // Run the same argv shape as a real command and prove the two
-            // properties the backend depends on: the project bind is writable
-            // and a read-only bind really denies a mutation.
-            val project = File(state, "probe-project").apply { mkdirs() }
-            val readOnly = File(state, "probe-readonly").apply { mkdirs() }
-            val functionalArgs = mutableListOf(
-                runner.path, "--backend", "auto", "--state-dir", File(state, "functional").apply { mkdirs() }.path,
-                "--log", "stderr", "--quiet", "--die-with-parent", "--new-session",
-            )
-            for (path in READ_ONLY_ROOTS) {
-                if (File(path).exists()) functionalArgs += listOf("--ro-bind", path, path)
+            val project = File(state, "project").apply { mkdirs() }.canonicalFile
+            val paths = SandboxSessionPaths(project, project, project.path, project.path)
+            val marker = File(project, "probe")
+            fun checkMode(mode: String, command: String): Boolean {
+                val request = Prepared(mode, paths, listOf("/bin/bash", "--norc", "-c", command), emptyMap())
+                return capture(builder(request, state, false), 15).exit == 0
             }
-            functionalArgs += listOf(
-                "--ro-bind", "/dev/null", "/dev/null", "--proc", "/proc",
-                "--tmpfs", "/tmp",
-                "--ro-bind", readOnly.path, "/probe-readonly",
-                "--bind", project.path, "/workspace",
-                "--chdir", "/workspace",
-                "--clearenv",
-                "--setenv", "PATH", "/system/bin",
-                "--", "/system/bin/sh", "-c",
-                "printf ok > /workspace/probe.txt || exit 3; cat /workspace/probe.txt >/dev/null || exit 4; " +
-                    "printf bad > /probe-readonly/probe.txt 2>/dev/null && exit 7; exit 0",
-            )
-            val functional = capture(functionalArgs, state, 20)
-            Log.i(TAG, "probe functional exit=${functional.exit} output=${functional.output.take(1500)}")
-            if (functional.exit != 0) {
-                return Capability(false, "backend unavailable: abwrap cannot confine on this device (exit ${functional.exit})")
-            }
-            return Capability(true, "")
+            if (!checkMode("workspace-write", "printf ok > probe && cat probe >/dev/null") ||
+                !marker.isFile || marker.readText() != "ok" ||
+                !checkMode("read-only", "cat probe >/dev/null && ! printf bad > probe") || marker.readText() != "ok"
+            ) return Capability(false, "Deck sandbox [probe] cannot verify Alpine workspace protection. No command was run.")
+            val abi = AlpineRunner.landlockAbi(dirs)
+            val fs = if (abi >= 3) "Landlock ABI $abi" else "abwrap path mediation, no Landlock"
+            return Capability(true, "partial · $fs · seccomp · PTY ${if ("pty ok" in lines) "ready" else "unavailable"}")
         } finally {
-            state.deleteRecursively()
+            RootfsExtractor.deleteTree(state)
         }
     }
 
-    private fun capture(argv: List<String>, state: File, seconds: Long): Captured {
-        val builder = ProcessBuilder(argv).redirectErrorStream(true)
-        builder.directory(state)
-        builder.environment().clear()
-        builder.environment()["PATH"] = "/system/bin"
-        builder.environment()["TMPDIR"] = state.path
-        builder.environment()["LANG"] = "C.UTF-8"
+    private fun capture(argv: List<String>, state: File, seconds: Long): Captured =
+        capture(ProcessBuilder(argv).directory(state).apply { environment().clear() }, seconds)
+
+    private fun capture(builder: ProcessBuilder, seconds: Long): Captured {
+        builder.redirectErrorStream(true)
         val process = builder.start()
         runCatching { process.outputStream.close() }
         val output = ByteArrayOutputStream()
@@ -664,14 +661,18 @@ internal class HarnessBashSandbox(
 
     private data class Prepared(
         val mode: String,
-        val project: File,
-        val virtualRoot: String,
-        val workdir: String,
+        val paths: SandboxSessionPaths,
         val argv: List<String>,
         val env: Map<String, String>,
+        val sessionId: String? = null,
+        val terminal: AlpineRunner.Terminal? = null,
+        val grant: SandboxGrant = SandboxGrant.None,
+        val downloadSize: Int? = null,
+        val term: String = "dumb",
+        val checking: Boolean = false,
     )
 
-    private class Rejected(message: String) : Exception(message)
+    private class Rejected(message: String) : IllegalArgumentException(message)
 
     data class Status(val ready: Boolean, val detail: String, val listening: Boolean)
 
@@ -680,12 +681,10 @@ internal class HarnessBashSandbox(
 
     private companion object {
         const val TAG = "HarnessBashSandbox"
-        const val MAX_ARGS = 64
-        const val MAX_ARG = 4096
+        val packageLock = Semaphore(1)
         const val MAX_CONCURRENT = 4
         const val MAX_HEADER = 512 * 1024
         const val MAX_COMMAND = 256 * 1024
-        const val MAX_PATH = 4096
         const val MAX_ENV = 4096
         const val FRAME_CHUNK = 64 * 1024
         const val HEADER_TIMEOUT_MS = 90_000
@@ -693,13 +692,9 @@ internal class HarnessBashSandbox(
         const val ABWRAP_VERSION = "3.0.4"
 
         val SESSION_ID = Regex("^[a-zA-Z0-9_-]{1,128}$")
-        val ENV_KEY = Regex("^DSH_[A-Z0-9_]{1,80}$")
-        val SESSION_CWD = Regex("^/workspace(?:/([pch]-[a-zA-Z0-9_-]{1,100}))?(?:/[^\\u0000]*)?$")
-        // /linkerconfig is not readable by the app sandbox on Android 17 (bind fails
-        // with EACCES), and a shell only needs /system + /apex to start.
-        val READ_ONLY_ROOTS = listOf("/system", "/apex")
-        // /dev/full is not bindable on Android 16/17 (abwrap: Permission denied), and
-        // nothing Deck runs needs it. Keep only the devices bash and node expect.
-        val READ_ONLY_DEVICES = listOf("/dev/null", "/dev/zero", "/dev/random", "/dev/urandom")
+        val ALLOWED_ENV = setOf(
+            "DSH_SHELL", "DSH_SESSION_ID", "DSH_PTY_SESSION_ID", "DSH_PROFILE",
+            "GH_TOKEN", "GITHUB_TOKEN", "GLAB_TOKEN", "GITLAB_TOKEN",
+        )
     }
 }

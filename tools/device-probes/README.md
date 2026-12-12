@@ -32,7 +32,7 @@ adb -s "$DECK_ADB_SERIAL" install -r -t "$tests"
 adb -s "$DECK_ADB_SERIAL" shell cmd appops set "$pkg" SCHEDULE_EXACT_ALARM allow
 DECK_HARNESS_APK_SHA256=$(sha256sum "$main" | cut -d' ' -f1) \
 DECK_HARNESS_TEST_APK_SHA256=$(sha256sum "$tests" | cut -d' ' -f1) \
-DECK_HARNESS_ABWRAP_SHA256=74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18 \
+DECK_HARNESS_ABWRAP_SHA256=dd33af83f99e434241dc4d92830e6641ab6316904a99441d4e9efb72beceb9a0 \
 bash tools/device-probes/run-harness-device-tests.sh /usr/bin/adb
 ```
 
@@ -112,7 +112,7 @@ Redmi 上的 `abwrap` 探针使用 `untrusted_app_34` 域。`auto` 和 `seccomp`
 
 DSH 仍运行在 PRoot。`deck-sdk.yml` 禁用自带的 `sandbox`/`bash-sandbox`，插入 `deck-android-sandbox.mjs`/`deck-android-bash.mjs`，并把 `tool-bash` 的 `promoteOnTimeout` 设为 `false`（超时杀进程，不转后台）。由它把原生 `bash -c` 包装成 `deck-android-subprocess.mjs` 连接器；连接器经私有 Unix 套接字把请求交给 Android。`HarnessBashSandbox` 用 `HarnessHostControl.sessionCwd` 从持久会话取可信 cwd，再次校验会话与工作区后，在 PRoot 外用 `libdeckrun.so --net off` + `libabwrap.so` 启动 `/system/bin/sh -c`。只绑定当前项目（只读或可写）、`/system`、`/apex`、少量只读 `/dev` 节点、合成 `/proc` 和临时 `/tmp`；环境清空后只给 `PATH`、`HOME`、`TMPDIR`、`LANG`、`SHELL` 和受信的 `DSH_*` 事实。危险全权限 Bash 在 `deck-android-bash.mjs` 中失败关闭。
 
-探针构建脚本 `tools/device-probes/abwrap/build-arm64.sh` 固定 `abwrap` 提交 `2134e0b...` 与 3.0.4 版本。把它产出的 `libabwrap_probe.so` 安装为应用库，产物 `app/src/main/jniLibs/arm64-v8a/libabwrap.so` 的 SHA-256 为 `74bb02324918525baa0cfa537025370761f7b6736b29228a46b4c45c227bec18`：
+探针构建脚本 `tools/device-probes/abwrap/build-arm64.sh` 固定 `abwrap` 提交 `2134e0b...` 与 3.0.4 版本。把它产出的 `libabwrap_probe.so` 安装为应用库，产物 `app/src/main/jniLibs/arm64-v8a/libabwrap.so` 的 SHA-256 为 `dd33af83f99e434241dc4d92830e6641ab6316904a99441d4e9efb72beceb9a0`：
 
 ```bash
 ANDROID_NDK_HOME=/opt/android-sdk/ndk/android-ndk-r27d \

@@ -3,27 +3,34 @@ import { connect } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Standalone connector runs pass a request as argv[2]; keep its stderr clean.
-if (process.argv[2] === undefined) process.stderr.write('[deck] plugin deck-android-subprocess evaluated\n')
-
-// The Android sandbox socket speaks one JSON header line followed by binary
-// frames: I/C from this side, and R/O/D/X/F from Android. The same channel is
-// used two ways:
-//
-//  * In-process by `deck-android-bash.mjs`. DSH's host runs inside PRoot on the
-//    phone, and PRoot kills the tracee as soon as it installs a nested
-//    spawn/exec path, so the confined bash may not create any child process.
-//    The executor therefore connects to Android itself and bridges stdin,
-//    stdout, stderr and the exit status without spawning anything.
-//  * As the standalone connector `/opt/deck-config/deck-android-subprocess.mjs`
-//    for callers that can safely spawn it (host-side probes and the 0.1.x
-//    execution shape). It is the only path that uses `process.argv[2]`.
+// Android speaks a JSON header followed by framed input, resize and output.
 const socketPath = process.env.DECK_ANDROID_SANDBOX_SOCKET ?? ''
 const requestLimit = 512 * 1024
 const frameLimit = 1024 * 1024
 const INPUT_CHUNK = 64 * 1024
 
-function decodeRequest(text, cwd, env) {
+export const interactive = Object.freeze(['/bin/bash', '--noprofile', '--norc', '-i'])
+export const isInteractive = argv => Array.isArray(argv) && argv.length === interactive.length &&
+  interactive.every((arg, index) => arg === argv[index])
+export const isBashCommand = argv => Array.isArray(argv) && argv.length === 3 && argv[0] === 'bash' &&
+  argv[1] === '-c' && typeof argv[2] === 'string' && argv[2].length > 0 && !argv[2].includes('\0')
+
+const facts = new Set(['DSH_SESSION_ID', 'DSH_PTY_SESSION_ID', 'DSH_SHELL', 'DSH_PROFILE'])
+const credentials = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GLAB_TOKEN', 'GITLAB_TOKEN'])
+
+// Credentials must be explicitly supplied for this execution. Never copy the host environment.
+export function confinedEnvironment(context, explicit) {
+  const env = {}
+  for (const source of [context, explicit]) {
+    for (const [key, value] of Object.entries(source ?? {})) {
+      if (!facts.has(key) && !(source === explicit && credentials.has(key))) continue
+      if (typeof value === 'string' && !value.includes('\0') && Buffer.byteLength(value) <= 4096) env[key] = value
+    }
+  }
+  return env
+}
+
+export function decodeRequest(text, cwd, env) {
   if (typeof text !== 'string' || text.length === 0) throw new Error('missing request')
   const raw = Buffer.from(text, 'base64url')
   if (raw.length > requestLimit) throw new Error('request is too large')
@@ -31,23 +38,13 @@ function decodeRequest(text, cwd, env) {
   if (request === null || typeof request !== 'object' || request.v !== 1) throw new Error('unsupported request')
   if (typeof request.sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(request.sessionId)) throw new Error('invalid session')
   if (request.mode !== 'read-only' && request.mode !== 'workspace-write') throw new Error('invalid mode')
-  if (!Array.isArray(request.argv) || request.argv.length !== 3 || request.argv[0] !== 'bash' || request.argv[1] !== '-c') {
-    throw new Error('invalid command')
-  }
-  if (typeof request.argv[2] !== 'string' || request.argv[2].length === 0) throw new Error('invalid command')
+  const pty = isInteractive(request.argv)
+  if (!pty && !isBashCommand(request.argv)) throw new Error('invalid command')
   if (typeof cwd !== 'string' || cwd.length === 0 || cwd.length > 4096 || /[\u0000-\u001f]/.test(cwd)) {
     throw new Error('invalid working directory')
   }
-  if (!cwd.startsWith('/workspace')) throw new Error('working directory is outside the workspace')
   request.cwd = cwd
-  // DSH's trusted per-execution facts are the only environment entries the
-  // confined command receives. Credential-shaped or ambient names never pass.
-  const filtered = {}
-  for (const [key, value] of Object.entries(env)) {
-    if (!/^DSH_[A-Z0-9_]{1,80}$/.test(key) || typeof value !== 'string' || value.length > 4096 || value.includes('\u0000')) continue
-    filtered[key] = value
-  }
-  request.env = filtered
+  request.env = confinedEnvironment(env)
   return request
 }
 
@@ -111,7 +108,9 @@ export class DeckSandboxChannel {
     const socket = this.socket
     if (this.finished || socket === null || socket.destroyed) return
     this.sentHeader = true
-    socket.write(JSON.stringify(request) + '\n')
+    const header = JSON.stringify({ ...request, key: process.env.DECK_ANDROID_SANDBOX_KEY })
+    if (Buffer.byteLength(header) > requestLimit) throw new Error('sandbox request is too large')
+    socket.write(header + '\n')
   }
 
   send(type, payload = Buffer.alloc(0)) {
@@ -123,6 +122,16 @@ export class DeckSandboxChannel {
     payload.copy(frame, 5)
     if (!socket.write(frame)) socket.once('drain', () => {})
     return true
+  }
+
+  resize(cols, rows) {
+    if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols > 1000 || rows > 1000) {
+      throw new Error('invalid terminal dimensions')
+    }
+    const payload = Buffer.alloc(8)
+    payload.writeUInt32BE(cols)
+    payload.writeUInt32BE(rows, 4)
+    this.send('W', payload)
   }
 
   sendInput(data) {
@@ -175,7 +184,7 @@ export class DeckSandboxChannel {
       case 'R':
         if (this.ready) return this.finish({ failure: 'duplicate sandbox ready frame', code: 125 })
         this.ready = true
-        this.onReady?.()
+        this.onReady?.(payload)
         for (const chunk of this.queue.splice(0)) this.sendInput(chunk)
         if (this.stdinEnded) this.send('C')
         return
@@ -217,9 +226,7 @@ export function openSandboxChannel(options) {
   return new DeckSandboxChannel(options)
 }
 
-// Standalone connector mode. The in-process executor never spawns this file,
-// so this path exists for host-side probes and for an executor that can
-// safely spawn `process.execPath` on a non-PRoot platform.
+// Standalone connector for older spawn-based callers.
 function fail(message) {
   process.stderr.write(`abwrap: ${message}\n`)
   process.exit(125)
@@ -234,6 +241,12 @@ function main() {
   }
   if (socketPath.length === 0) fail('the Android Bash backend socket is not configured')
 
+  if (isInteractive(request.argv)) {
+    request.cols = process.stdout.columns || 80
+    request.rows = process.stdout.rows || 24
+    if (process.stdin.isTTY) process.stdin.setRawMode(true)
+    process.on('SIGWINCH', () => channel.resize(process.stdout.columns || 80, process.stdout.rows || 24))
+  }
   let exitCode = null
   let pending = 0
   const channel = new DeckSandboxChannel({

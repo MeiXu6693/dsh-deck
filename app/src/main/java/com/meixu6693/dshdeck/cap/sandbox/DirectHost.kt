@@ -4,13 +4,7 @@ import android.content.Context
 import com.meixu6693.dshdeck.harness.Toolbox
 import java.io.File
 
-/**
- * 不经过 PRoot、也不经过 abwrap 的宿主启动器。
- *
- * 之前用 abwrap 的 mount namespace 把 /opt 映射出来,但 namespace 里 musl 解析不了 DNS,
- * 而且 seccomp 会让 node SIGSYS。这里改成:直接把 /opt/... 这类路径换成 App 里的真实路径,
- * host 就是普通 App 进程 —— 网络正常、没有 ptrace,嵌套 spawn 自然也不会杀 tracee。
- */
+/** Trusted Node host. All agent shells use AlpineRunner through the sandbox socket. */
 object DirectHost {
     /** ARM64 uses the APK's Termux Node. The marker remains available for local musl probes. */
     fun enabled(context: Context): Boolean = enabled(SandboxDirs(context))
@@ -36,20 +30,20 @@ object DirectHost {
         return dir
     }
 
-    /** 把 guest 约定路径换成本机真实路径。 */
-    fun rewrite(value: String, runtime: File?, config: File?, home: File?, workspace: File?): String {
-        var out = value
-        // /data/user/0 与 /data/data 是同一个目录,但进程 getcwd() 解析成后者。
-        // 已保存的状态里可能写着前一种形式,先统一成 canonical,避免 workspace 归属比较失败。
-        for (file in listOfNotNull(runtime, config, home, workspace)) {
-            val canonical = file.canonicalPath
-            if (file.path != canonical) out = out.replace(file.path, canonical)
+    /** Translate only launcher path arguments, never shell text, tokens or persisted data. */
+    internal fun argument(value: String, runtime: File, config: File): String {
+        val option = when {
+            value.startsWith("--prefix=") -> "--prefix="
+            value.startsWith("--cache=") -> "--cache="
+            else -> ""
         }
-        runtime?.let { out = out.replace("/opt/deck-harness", it.canonicalPath) }
-        config?.let { out = out.replace("/opt/deck-config", it.canonicalPath) }
-        home?.let { out = out.replace("/opt/deck-dsh-home", it.canonicalPath) }
-        workspace?.let { out = out.replace("/workspace", it.canonicalPath) }
-        return out
+        val path = value.removePrefix(option)
+        for ((base, target) in listOf("/opt/deck-harness" to runtime, "/opt/deck-config" to config)) {
+            if (path == base || path.startsWith("$base/")) {
+                return option + target.canonicalPath + path.removePrefix(base)
+            }
+        }
+        return value
     }
 
     /** 启动命令:musl loader 直接加载 node,arg0 之后按真实路径改写。 */
@@ -57,8 +51,6 @@ object DirectHost {
         dirs: SandboxDirs,
         runtime: File,
         config: File,
-        home: File?,
-        workspace: File,
         argv: List<String>,
     ): List<String> = buildList {
         val bionic = File(dirs.nativeDir, "libnodebionic.so")
@@ -68,7 +60,7 @@ object DirectHost {
             if (File(dirs.root, "direct-probe").isFile) {
                 add("-e"); add("console.error('bionic-ok')")
             } else {
-                argv.drop(1).forEach { add(rewrite(it, runtime, config, home, workspace)) }
+                argv.drop(1).forEach { add(argument(it, runtime, config)) }
             }
         } else {
             add(File(dirs.nativeDir, "libdeckmusl.so").path)
@@ -76,10 +68,10 @@ object DirectHost {
             if (File(dirs.root, "direct-probe").isFile) {
                 add("-e"); add("console.error('probe-ok')")
             } else {
-                argv.drop(1).forEach { add(rewrite(it, runtime, config, home, workspace)) }
+                argv.drop(1).forEach { add(argument(it, runtime, config)) }
             }
         }
-    }.also { android.util.Log.i("DeckDirect", "host cmd=" + it.joinToString(" ")) }
+    }
 
     /** 把宿主 stderr 同时写进 [log] 和返回的流。 */
     fun teeStderr(process: Process, log: File): java.io.InputStream {
@@ -115,9 +107,13 @@ object DirectHost {
         extra: Map<String, String>,
         network: Boolean,
     ): Map<String, String> = buildMap {
-        // 没有 namespace:NODE_OPTIONS、DECK_* 这类环境变量里同样写着 /opt/... 的 guest 路径,
-        // 直跑前一并换成 App 里的真实路径(只换值,不改名字)。
-        for ((key, value) in extra) put(key, rewrite(value, runtime, config, home, workspace))
+        putAll(extra)
+        for (key in listOf("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "DECK_PNPM_CLI")) {
+            extra[key]?.let { put(key, argument(it, runtime, config)) }
+        }
+        put("DECK_HARNESS_RUNTIME", runtime.canonicalPath)
+        put("DECK_WORK_ROOT", workspace.canonicalPath)
+        home?.let { put("DECK_ATTACHMENT_HOME", it.canonicalPath) }
         put("HOME", workspace.canonicalPath)
         put("DSH_HOME", home?.canonicalPath ?: File(workspace, ".dsh").canonicalPath)
         put("DECK_ANDROID_SANDBOX_SOCKET", File(config, "sandbox.sock").canonicalPath)
@@ -130,6 +126,6 @@ object DirectHost {
         put("TMP", tmp.canonicalPath)
         put("TEMP", tmp.canonicalPath)
         put("LANG", "C.UTF-8")
-        putAll(Toolbox.environment(dirs, config, workspace, network))
+        putAll(Toolbox.environment(dirs, config))
     }
 }

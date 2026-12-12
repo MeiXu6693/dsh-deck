@@ -10,6 +10,40 @@
       Do not retry or change tools until the user asks again.
       Report a phone MCP transport error as unavailable. Do not retry it with
       another phone tool or look for a relay or shell workaround.
+- id: subprocess
+  name: '@deepseek-ai/dsh-subprocess-local'
+  disabled: true
+- id: sandbox-policy
+  name: '@deepseek-ai/dsh-sandbox-policy'
+  disabled: true
+- id: fs-sandbox
+  name: '@deepseek-ai/dsh-fs-sandbox'
+  disabled: true
+- insert:
+    - id: deck-terminal-tools
+      name: cordis:group
+      group: true
+      isolate:
+        terminals: true
+      config:
+        - id: deck-terminal-registry
+          name: '@deepseek-ai/dsh-terminal'
+        - id: deck-terminal-shell
+          name: '@deepseek-ai/dsh-terminal-bash'
+          config:
+            shellPath: /bin/bash
+            shellArgs: ['--noprofile', '--norc', '-i']
+        - id: deck-tool-terminal
+          name: '@deepseek-ai/dsh-tool-terminal'
+    - id: deck-android-subprocess
+      name: __DECK_CONFIG__/deck-terminal.mjs
+    - id: deck-android-policy
+      name: __DECK_CONFIG__/deck-android-policy.mjs
+      config:
+        mode: workspace-write
+        workspaceRoot: !!js process.cwd()
+    - id: deck-android-fs
+      name: __DECK_CONFIG__/deck-android-fs.mjs
 - id: sandbox
   name: '@deepseek-ai/dsh-sandbox-local'
   disabled: true
@@ -21,10 +55,6 @@
   config:
     enableRunInBackground: true
     promoteOnTimeout: false
-# 交互终端:直跑时用随包的 GNU bash(toolbox/bin/bash);没有该环境变量时退回 /bin/bash。
-- id: terminal-bash
-  config:
-    shellPath: !!js process.env.DECK_TERMINAL_BASH || '/bin/bash'
 # The Web host serves several DSH sessions at once. Phone tools are mounted per agent by
 # against the Android turn produced for that session the first time it uses a phone tool
 # (task-side WebPhoneTurns starts a TaskService run and registers its ExternalTurn). A
@@ -32,22 +62,22 @@
 # current; an unregistered session gets phone_unavailable_for_session instead of a fallback.
 - insert:
     - id: deck-host-control
-      name: /opt/deck-config/deck-host-control.mjs
+      name: __DECK_CONFIG__/deck-host-control.mjs
     - id: deck-sandbox-context
-      name: /opt/deck-config/deck-sandbox-context.mjs
+      name: __DECK_CONFIG__/deck-sandbox-context.mjs
     - id: deck-phone-sessions
-      name: /opt/deck-config/deck-phone-sessions.mjs
+      name: __DECK_CONFIG__/deck-phone-sessions.mjs
       disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_BUNDLED_PHONE === '1'"
     - id: deck-android-sandbox
-      name: /opt/deck-config/deck-android-sandbox.mjs
+      name: __DECK_CONFIG__/deck-android-sandbox.mjs
     - id: deck-android-bash
-      name: /opt/deck-config/deck-android-bash.mjs
+      name: __DECK_CONFIG__/deck-android-bash.mjs
       config:
         timeoutMs: 60000
         maxOutputBytes: 65536
 - id: workspace-controller
   config:
-    documentsDirectory: /workspace
+    documentsDirectory: !!js "process.env.DECK_WORK_ROOT || '/workspace'"
 - id: hmr
   disabled: true
 # Complete standard preset override: includes tool-fs-search (upstream).
@@ -75,8 +105,7 @@
         disabled: !!js process.platform !== 'win32'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-      # 搜索回归上游:rg 由 @vscode/ripgrep 打包(preload 改道 sandbox socket 直跑),
-      # 平台包由 AndroidRipgrepPlatform 指向 nativeLibraryDir 里随 APK 安装的 rg。
+      # The Web host uses the packaged Android ripgrep for DSH file search.
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:

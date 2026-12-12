@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const { syncBuiltinESMExports } = require('node:module');
 
 const link = fs.link;
+const dshHome = process.env.DSH_HOME || '/opt/deck-dsh-home';
 const sessionLog = /^\/(?:workspace\/\.dsh|opt\/deck-dsh-home)\/sessions\/[^/]+\/[^/]+\/session(?:\.v[0-9]+)?\.jsonl(?:\.zstd)?$/;
 
 // DSH holds the session's write lease and fsyncs the staged file before this
@@ -10,7 +11,8 @@ const sessionLog = /^\/(?:workspace\/\.dsh|opt\/deck-dsh-home)\/sessions\/[^/]+\
 // DSH already accepts an absent temp file during cleanup.
 fs.link = async (source, target) => {
     if (typeof source !== 'string' || typeof target !== 'string' ||
-        !sessionLog.test(target) || !source.startsWith(target) ||
+        !(sessionLog.test(target) || (target.startsWith(dshHome + '/') &&
+          sessionLog.test('/opt/deck-dsh-home' + target.slice(dshHome.length)))) || !source.startsWith(target) ||
         !/^\.[0-9a-f]{12}\.tmp$/.test(source.slice(target.length))) {
         return link(source, target);
     }
@@ -37,7 +39,7 @@ syncBuiltinESMExports();
 // 记录写到 DECK_SPAWN_LOG（默认 /opt/deck-dsh-home/logs/nested-spawn.log），一分钟
 // 最多 20 行；目录不可写时退回 stderr。
 const spawnMode = (process.env.DECK_NESTED_SPAWN || 'observe').toLowerCase();
-const spawnLogPath = process.env.DECK_SPAWN_LOG || '/opt/deck-dsh-home/logs/nested-spawn.log';
+const spawnLogPath = process.env.DECK_SPAWN_LOG || dshHome + '/logs/nested-spawn.log';
 let spawnLogWindow = 0;
 let spawnLogLines = 0;
 

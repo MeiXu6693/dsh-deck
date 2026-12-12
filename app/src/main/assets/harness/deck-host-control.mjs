@@ -1,22 +1,23 @@
+import { configDir, runtimeDir, dshModule } from './deck-runtime.mjs'
 import { chmod, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { basename, dirname, join } from 'node:path'
-import { BlockAssembler, createUserMessage } from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-llm/lib/index.js'
-import { setSandboxMode } from '/opt/deck-harness/node_modules/@deepseek-ai/dsh-sandbox-policy/lib/index.js'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+const { BlockAssembler, createUserMessage } = await dshModule('dsh-llm')
+const { setSandboxMode } = await dshModule('dsh-sandbox-policy')
 
 export const name = 'deck-host-control'
 export const inject = ['agents', 'sessions', 'schedule', 'sessionPersistence', 'sessionQuery', 'llm']
 
 const requestLimit = 64 * 1024
 const responseLimit = 8 * 1024 * 1024
-const socketPath = '/opt/deck-config/control.sock'
+const socketPath = join(configDir, 'control.sock')
 /** The server instance currently owning [socketPath] in this process. */
 let activeServer = null
 // Resolves the runtime's own dependencies rather than the overlay directory's,
 // which holds only the copied configuration assets.
-const runtimeRequire = createRequire('/opt/deck-harness/package.json')
+const runtimeRequire = createRequire(join(runtimeDir, 'package.json'))
 const YAML = runtimeRequire('yaml')
 
 /** A refusal with a stable machine code for the Android caller. */
@@ -85,10 +86,11 @@ const HTTPS = /^https?:\/\/\S+$/u
 async function ensureSession(ctx, request) {
   const id = identifier(request)
   const { cwd } = request
-  if (typeof cwd !== 'string' || dirname(cwd) !== process.cwd() || !/^[a-zA-Z0-9_-]{1,104}$/.test(basename(cwd))) {
-    throw new Error('Invalid project directory')
+  const root = await realpath(process.env.DECK_WORK_ROOT || process.cwd())
+  const rel = typeof cwd === 'string' ? relative(root, cwd) : ''
+  if (!rel || rel === '..' || rel.startsWith('../') || isAbsolute(rel) || await realpath(cwd) !== cwd || !(await stat(cwd)).isDirectory()) {
+    throw new Error(`Deck session [workspace] invalid directory '${cwd}'. Choose a real project folder under '${root}'.`)
   }
-  if (await realpath(cwd) !== cwd || !(await stat(cwd)).isDirectory()) throw new Error('Invalid project directory')
   const check = entry => {
     if (entry.header.cwd !== cwd || entry.header.origin === 'subagent') throw new Error('Session belongs to a different project')
     return { id, cwd }
@@ -136,7 +138,7 @@ async function scheduleOutcome(ctx, request) {
 // timer policy, and control over which missed occurrences to deliver.
 function projectNextAlarm(ctx) {
   if (process.env.DECK_ALARM_PROJECTION !== '1') return
-  const alarm = '/opt/deck-dsh-home/deck-next-alarm.json'
+  const alarm = join(process.env.DSH_HOME || '/opt/deck-dsh-home', 'deck-next-alarm.json')
   let update = Promise.resolve()
   const publish = () => {
     update = update.catch(() => {}).then(async () => {
@@ -305,7 +307,7 @@ async function settingsWritePath(ctx, request) {
 const MODE_CAPABILITY = new Map([
   ['read-only', { available: true }],
   ['workspace-write', { available: true }],
-  ['danger-full-access', { available: true }],
+  ['danger-full-access', { available: false, reason: 'one_shot_approval_required' }],
 ])
 
 function sandboxPolicy(ctx) {
@@ -1252,7 +1254,10 @@ async function execute(ctx, request, signal) {
       return session?.header.origin === 'subagent' ? null : session?.header.cwd ?? null
     }
     case 'session/cwd': {
-      const session = await ctx.sessionPersistence.stat(identifier(request))
+      const id = identifier(request)
+      const live = ctx.sessions.get(id)
+      if (live) return ctx.get('workingDirectory')?.get(live) ?? live.header.cwd ?? null
+      const session = await ctx.sessionPersistence.stat(id)
       return session?.header.cwd ?? null
     }
     case 'session/catalog': {

@@ -89,18 +89,30 @@ android {
     // 评测任务集(仓库根目录 eval/tasks)打进测试包的 assets,真机评测跑器从那里读题
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("eval/tasks"))
 
+    // 发布签名：CI 用仓库里的密钥（base64 解码到 $RUNNER_TEMP），本地可以指到自己的 keystore。
+    // 口令/别名默认沿用 debug 的（android / androiddebugkey），换专用发布密钥时用环境变量覆盖。
+    // 证书指纹默认锁死已发布版本；要换签名身份必须显式给 DECK_ANDROID_CERT_SHA256，
+    // 否则会签出覆盖不上的包。
+    val deckCertSha256 = providers.environmentVariable("DECK_ANDROID_CERT_SHA256")
+        .orElse("d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec")
     val deckSigning = providers.environmentVariable("DECK_ANDROID_KEYSTORE").orNull?.let { path ->
         val keystore = file(path)
         signingConfigs.getByName("debug").apply {
-            val certificate = KeyStore.getInstance(keystore, checkNotNull(storePassword).toCharArray())
-                .getCertificate(checkNotNull(keyAlias))
+            val store = providers.environmentVariable("DECK_ANDROID_STORE_PASSWORD")
+                .orElse(storePassword ?: "android").get()
+            val alias = providers.environmentVariable("DECK_ANDROID_KEY_ALIAS")
+                .orElse(keyAlias ?: "androiddebugkey").get()
+            val certificate = KeyStore.getInstance(keystore, store.toCharArray()).getCertificate(alias)
             checkNotNull(certificate) { "The Deck signing key alias is missing" }
             val fingerprint = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
                 .joinToString("") { "%02x".format(it) }
-            check(fingerprint == "d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec") {
+            check(fingerprint == deckCertSha256.get()) {
                 "DECK_ANDROID_KEYSTORE does not match the installed DSH Deck releases (SHA-256: $fingerprint)"
             }
             storeFile = keystore
+            storePassword = store
+            keyAlias = alias
+            keyPassword = providers.environmentVariable("DECK_ANDROID_KEY_PASSWORD").orElse(store).get()
         }
     }
 

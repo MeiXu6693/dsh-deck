@@ -1,8 +1,19 @@
 name: Build release APKs
 
+# 全自动发布：推 v* 标签（或手动 dispatch 一个已有标签）→ 等这次提交的 CI 绿
+# → 用仓库里的签名密钥出签名的 release APK → 校验签名/版本/包名 → 建 GitHub Release
+# 并上传 APK 与 SHA256SUMS。
+#
+# 安全约定：
+#  - 密钥只放在 `release` environment 的 secret 里，其它 workflow 读不到；
+#  - 标签必须落在 main 上，且那个提交的 CI 必须是 success，否则不发布；
+#  - 标签版本必须等于 app/build.gradle.kts 的 versionName，避免发错包；
+#  - 密钥只写进 $RUNNER_TEMP（0600），构建完在 always 步骤里删掉；
+#  - 发布用 GITHUB_TOKEN 的 contents: write，其余权限只读；
+#  - 产物附带 GitHub 的 build provenance 证明。
 on:
-  # Manual only: the release APK is signed with the maintainer's debug key,
-  # so a CI rebuild would not upgrade over a locally published build.
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -12,15 +23,75 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   apk:
+    name: signed release APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: write # create the release and upload assets
+      actions: read # read the CI run of the tagged commit
+      id-token: write # build provenance attestation
+      attestations: write
     steps:
+      - name: Resolve the tag
+        id: tag
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::unsupported release tag '$tag'"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ steps.tag.outputs.tag }}
           fetch-depth: 0
+
+      - name: Require the tag on main with a green CI
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::the tag is not an ancestor of main"
+            exit 1
+          fi
+          sha=$(git rev-parse HEAD)
+          for i in $(seq 1 90); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=1" \
+              --jq 'if (.workflow_runs | length) == 0 then "missing" else (.workflow_runs[0] | .status + "/" + (.conclusion // "")) end' \
+              2>/dev/null || echo "missing")
+            case "$state" in
+              completed/success) echo "CI is green for $sha"; exit 0 ;;
+              completed/*) echo "::error::CI concluded $state for $sha"; exit 1 ;;
+              *) echo "waiting for CI of $sha: $state ($i/90)" ;;
+            esac
+            sleep 20
+          done
+          echo "::error::CI for $sha did not finish in 30 minutes"
+          exit 1
+
+      - name: Check the tag matches the build version
+        shell: bash
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          version=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          if [ "$version" != "$VERSION" ]; then
+            echo "::error::tag $VERSION does not match versionName $version"
+            exit 1
+          fi
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -31,11 +102,106 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-      - name: Build release APKs
+
+      - name: Import the signing key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.DECK_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::the release environment has no DECK_KEYSTORE_B64 secret"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/deck.keystore"
+          chmod 600 "$RUNNER_TEMP/deck.keystore"
+
+      - name: Build the signed release APKs
+        shell: bash
+        env:
+          DECK_ANDROID_KEYSTORE: ${{ runner.temp }}/deck.keystore
+          DECK_ANDROID_STORE_PASSWORD: ${{ secrets.DECK_KEYSTORE_PASSWORD }}
+          DECK_ANDROID_KEY_ALIAS: ${{ secrets.DECK_KEY_ALIAS }}
+          DECK_ANDROID_KEY_PASSWORD: ${{ secrets.DECK_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
-      - name: Upload unsigned APKs for signing
-        uses: actions/upload-artifact@v7
+
+      - name: Verify the signature, package and version
+        shell: bash
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          EXPECTED_CERT_SHA256: ${{ vars.DECK_CERT_SHA256 }}
+        run: |
+          set -eu
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          expected="${EXPECTED_CERT_SHA256:-d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec}"
+          certs=$("$build_tools/apksigner" verify --print-certs "$apk")
+          signer=$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+          if [ "$signer" != "$expected" ]; then
+            echo "::error::signed with $signer, expected $expected"
+            exit 1
+          fi
+          badging=$("$build_tools/aapt2" dump badging "$apk")
+          name=$(printf '%s\n' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          if [ "$name" != "$VERSION" ]; then
+            echo "::error::APK versionName $name does not match tag $VERSION"
+            exit 1
+          fi
+          if ! printf '%s\n' "$badging" | grep -q "package: name='com.meixu6693.dshdeck'"; then
+            echo "::error::unexpected package name"
+            exit 1
+          fi
+
+      - name: Collect the assets
+        shell: bash
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -eu
+          mkdir -p dist
+          # The app's updater prefers an ABI-specific asset, then the universal
+          # one. Only arm64 is built for release, so publish it under the stable
+          # universal name as well.
+          for apk in app/build/outputs/apk/release/*.apk; do
+            cp "$apk" "dist/Deck-$VERSION.apk"
+          done
+          (cd dist && sha256sum ./*.apk > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@v2
         with:
-          name: unsigned-deck-apks
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          subject-path: dist/*.apk
+
+      - name: Prepare the release notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          awk -v heading="## v$VERSION" '
+            index($0, heading) == 1 { on = 1; next }
+            on && /^## v/ { exit }
+            on { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "DSH Deck v$VERSION" > "$RUNNER_TEMP/notes.md"
+          fi
+
+      - name: Publish the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eu
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS --clobber
+            gh release edit "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" dist/*.apk dist/SHA256SUMS \
+              --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+
+      - name: Remove the signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/deck.keystore"

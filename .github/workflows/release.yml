@@ -170,27 +170,27 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.tag.outputs.version }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -eu
           mkdir -p dist
-          # The app's updater prefers an ABI-specific asset, then the universal
-          # one, and falls back to Deck-<version>.apk when the asset list is
-          # unreadable. A single-APK build therefore gets the stable name.
+          # The app is the Harness product: its updater only accepts assets that
+          # start with "Deck-Harness-" and prefers the "-arm64.apk" suffix
+          # (ABI_APK_SUFFIX maps arm64-v8a to "arm64"). Any other name shows up
+          # as "无可用安装包" in the update dialog.
           shopt -s nullglob
           apks=(app/build/outputs/apk/release/*.apk)
-          if [ ${#apks[@]} -eq 1 ]; then
-            cp "${apks[0]}" "dist/Deck-$VERSION.apk"
-          else
-            for apk in "${apks[@]}"; do
-              base=$(basename "$apk")
-              abi=$(printf '%s\n' "$base" | sed -nE 's/^app-([a-z0-9_]+)-release\.apk$/\1/p')
-              if [ -n "$abi" ]; then
-                cp "$apk" "dist/Deck-$VERSION-$abi.apk"
-              else
-                cp "$apk" "dist/Deck-$VERSION.apk"
-              fi
-            done
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::the release build produced no APK"
+            exit 1
           fi
+          for apk in "${apks[@]}"; do
+            base=$(basename "$apk")
+            abi=$(printf '%s\n' "$base" | sed -nE 's/^app-([a-z0-9_]+)-release\.apk$/\1/p')
+            [ -n "$abi" ] || abi=arm64
+            case "$abi" in arm64-v8a) abi=arm64 ;; esac
+            cp "$apk" "dist/Deck-Harness-$TAG-$abi.apk"
+          done
           (cd dist && sha256sum ./*.apk > SHA256SUMS)
           cat dist/SHA256SUMS
 
@@ -220,6 +220,15 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -eu
+          # Drop APKs from earlier runs that no longer match the naming the
+          # in-app updater expects, so a re-run cannot leave a stale asset.
+          expected=""
+          for f in dist/*.apk; do expected="$expected $(basename "$f")"; done
+          for name in $(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); do
+            case "$name" in
+              *.apk) case " $expected " in *" $name "*) ;; *) gh release delete-asset "$TAG" "$name" --yes ;; esac ;;
+            esac
+          done
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk dist/SHA256SUMS --clobber
             gh release edit "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"

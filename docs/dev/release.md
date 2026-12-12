@@ -12,7 +12,8 @@
 3. **签名**：把 `release` environment 里的 `DECK_KEYSTORE_B64` 解码到 `$RUNNER_TEMP/deck.keystore`（0600），
    通过 `DECK_ANDROID_KEYSTORE` 交给 Gradle；`app/build.gradle.kts` 会核对证书指纹，签完 `apksigner` 再核一遍。
 4. **校验**：`apksigner` 的证书 SHA-256、`aapt2` 的 `versionName`、包名 `com.meixu6693.dshdeck`。
-5. **发布**：APK 统一命名 `Deck-<版本>.apk`（应用内更新按这个名字兜底），附 `SHA256SUMS`；
+5. **发布**：APK 命名成 `Deck-Harness-<tag>-arm64.apk`（应用内更新只认 `Deck-Harness-` 前缀，
+   并且 `ABI_APK_SUFFIX` 把 `arm64-v8a` 映射成 `-arm64.apk`；名字不对就会显示「无可用安装包」），附 `SHA256SUMS`；
    同时用 `actions/attest-build-provenance` 生成构建来源证明；`gh release create`（已存在时 `--clobber` 覆盖上传）。
 6. **收尾**：`if: always()` 删除临时密钥。
 

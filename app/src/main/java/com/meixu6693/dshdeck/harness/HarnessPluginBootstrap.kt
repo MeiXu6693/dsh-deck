@@ -11,13 +11,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 
 /** Registers the npm-installed Deck plugins in the persistent Web profile. */
 internal class HarnessPluginBootstrap(private val home: File) {
@@ -39,45 +34,24 @@ internal class HarnessPluginBootstrap(private val home: File) {
     private val webProfile get() = File(home, "profiles/web")
 
     /**
-     * 旧 profile 是「bridge + touch 两个顶层包」，最终设计只有一个组合包。
-     * 清掉顶层旧依赖与目录，返回是否真的发生过迁移（调用方据此重装组合包）。
+     * 曾经有一版把 touch/phone 从 profile 顶层删掉、塞进 bridge 的发布包里。拆分回独立插件后
+     * 它们要重新登记一次；先清掉那一版留下的「用户已移除」标记，否则 install() 会按用户选择跳过。
+     * 这个重置只做一次，之后用户在插件页里的启停照旧生效。
      */
-    suspend fun dropLegacyBundles(): Boolean = lock.withLock {
+    suspend fun resetSplitMarkers(): Boolean = lock.withLock {
         val profile = webProfile
-        val manifestFile = File(profile, "package.json")
-        if (!manifestFile.isFile) return@withLock false
-        val root = json.parseToJsonElement(manifestFile.readText()) as? JsonObject ?: return@withLock false
-        val legacy = setOf("dsh-deck-touch", "dsh-deck-phone")
+        val markers = File(profile, ".deck-default-plugins")
+        val flag = File(markers, SPLIT_MARKER)
+        if (!markers.isDirectory || flag.isFile) return@withLock false
         var changed = false
-        val deps: MutableMap<String, JsonElement> =
-            (root["dependencies"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
-        for (name in legacy) if (deps.remove(name) != null) changed = true
-        val dsh: MutableMap<String, JsonElement> = (root["dsh"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
-        val prof: MutableMap<String, JsonElement> =
-            (dsh["profile"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
-        val bundles: MutableList<JsonElement> = (prof["bundles"] as? JsonArray)?.toMutableList() ?: mutableListOf()
-        val before = bundles.size
-        bundles.removeAll { element -> (element as? JsonPrimitive)?.contentOrNull in legacy }
-        if (bundles.size != before) changed = true
-        for (name in legacy) {
-            val dir = File(profile, "node_modules/$name")
-            if (dir.exists() && dir.deleteRecursively()) changed = true
+        for (name in names) {
+            val marker = File(markers, name)
+            if (marker.isFile && marker.delete()) changed = true
         }
-        if (!changed) return@withLock false
-        val next = buildJsonObject {
-            root.forEach { (key, value) -> if (key != "dependencies" && key != "dsh") put(key, value) }
-            put("dependencies", JsonObject(deps))
-            put("dsh", buildJsonObject {
-                dsh.forEach { (key, value) -> if (key != "profile") put(key, value) }
-                put("profile", buildJsonObject {
-                    prof.forEach { (key, value) -> if (key != "bundles") put(key, value) }
-                    put("bundles", buildJsonArray { bundles.forEach { add(it) } })
-                })
-            })
-        }
-        manifestFile.writeText(next.toString())
-        true
+        flag.writeText("1\n")
+        changed
     }
+
     fun profileVersion(name: String): String? {
         require(name in names)
         return versionOf(File(webProfile, "node_modules/$name"), name)
@@ -85,8 +59,7 @@ internal class HarnessPluginBootstrap(private val home: File) {
 
     suspend fun applyUpdate(runtime: File, downloaded: File, name: String, version: String) {
         require(name in names && versionOf(downloaded, name) == version && hasBundle(downloaded))
-        val manifest = json.parseToJsonElement(File(downloaded, "package.json").readText()) as JsonObject
-        // 依赖由 npm 解析（组合包内部组件正常声明），这里不再限制。
+        // 三个插件各自是独立包，下载包里不应再带子插件，这里也不替它解析依赖。
         lock.withLock {
             val seed = moveRuntimeSeed(runtime, name)
             val stagedSeed = Files.createTempDirectory(seed.parentFile!!.toPath(), ".deck-update-").toFile()
@@ -240,14 +213,18 @@ internal class HarnessPluginBootstrap(private val home: File) {
     companion object {
         private const val TAG = "HarnessPluginBootstrap"
         private const val BUNDLE_MARKER = "profile-bundle"
+        private const val SPLIT_MARKER = ".standalone-plugins"
         private val defaultBundles = JsonArray(listOf(
             JsonPrimitive("@deepseek-ai/dsh-base"),
             JsonPrimitive("@deepseek-ai/dsh-web-app"),
         ))
         private val lock = Mutex()
         private val json = Json { prettyPrint = true }
-        // 最终设计：Deck 组合包就是一个 npm 包（内含 phone/touch 组件），插件列表只出现一条。
-        val names = listOf("dsh-deck-bridge")
+        /**
+         * Deck 自己安装并维护的三个独立插件：设置页、触控导航、手机控制。
+         * 它们是三个独立 npm 包，各自带 cordis.patch.yml，互不内嵌。
+         */
+        val names = listOf("dsh-deck-bridge", "dsh-deck-touch", "dsh-deck-phone")
 
         fun installedVersions(runtime: File?): Map<String, String> {
             if (runtime == null) return emptyMap()
@@ -265,7 +242,8 @@ internal class HarnessPluginBootstrap(private val home: File) {
         private fun seedDir(runtime: File, name: String): File = File(runtime, "node_modules/.deck-profile-seed-$name")
 
         private fun versionOf(directory: File, name: String): String? = runCatching {
-            if (!File(directory, "lib/index.js").isFile || !File(directory, "lib/client.js").isFile) return null
+            // phone 只有服务端入口；client.js 只对设置/触控插件存在，不能当作必备文件。
+            if (!File(directory, "lib/index.js").isFile) return null
             val manifest = json.parseToJsonElement(File(directory, "package.json").readText()) as? JsonObject
                 ?: return null
             if (manifest["name"] != JsonPrimitive(name)) return null

@@ -98,21 +98,20 @@ internal class HarnessHost(
                 HostRuntimePatches.webComposerVoice(runtime)
                 HostRuntimePatches.webComposerShare(runtime)
                 HostRuntimePatches.webPreviewSessions(runtime)
-                // 运行环境安装时已经把组合包带进来了；这里把它注册进 Web profile。
-                // 旧 profile 的顶层 touch/phone 需要迁移：删掉旧依赖与目录，再重装一次组合包，
-                // 这样组合包内部的 phone/touch 才会随 npm 一起落到 node_modules 里。
+                // 运行环境安装时已经把三个 Deck 插件带进来了；这里把它们分别注册进 Web profile。
+                // 单组合包那一版删掉过顶层 touch/phone，拆分后先清掉旧标记，再补装缺的那几个。
                 val bootstrap = HarnessPluginBootstrap(home)
-                val migrated = bootstrap.dropLegacyBundles()
-                if (migrated) File(home, "profiles/web/node_modules/dsh-deck-bridge").deleteRecursively()
-                if (migrated || bootstrap.profileVersion("dsh-deck-bridge") == null) {
+                bootstrap.resetSplitMarkers()
+                bootstrap.installDefaults(runtime)
+                val missing = HarnessPluginBootstrap.names.filter { bootstrap.profileVersion(it) == null }
+                if (missing.isNotEmpty()) {
                     val installer = HarnessNpmInstaller(context)
-                    val version = runCatching { installer.resolvePluginVersion("dsh-deck-bridge") }.getOrNull()
-                    if (version != null) {
-                        runCatching { installer.updatePlugin(runtime, "dsh-deck-bridge", version) { _, _ -> } }
-                            .onFailure { android.util.Log.w("HarnessHost", "Deck bundle install failed", it) }
+                    for (name in missing) {
+                        val version = runCatching { installer.resolvePluginVersion(name) }.getOrNull() ?: continue
+                        runCatching { installer.updatePlugin(runtime, name, version) { _, _ -> } }
+                            .onFailure { android.util.Log.w("HarnessHost", "Deck plugin install failed: $name", it) }
                     }
                 }
-                bootstrap.installDefaults(runtime)
                 // Off-by-default plugins must remain configurable from DSH's plugin page.
                 HarnessPluginDefaults.seed(context, home, profile.id)
             }
@@ -122,11 +121,10 @@ internal class HarnessHost(
                 put("DECK_ANDROID_SANDBOX_KEY", sandboxKey)
                 put("DECK_SHARED_WORKSPACES", if (sharedWorkspaces) "1" else "0")
                 if (profile.isWebProfile && home != null) {
-                    val bridge = File(home, "profiles/web/node_modules/dsh-deck-bridge")
-                    val patch = File(bridge, "cordis.patch.yml")
-                    if (patch.isFile && patch.useLines { lines -> lines.any { it.trim() == "name: dsh-deck-phone" } }) {
-                        put("DECK_BUNDLED_PHONE", "1")
-                    }
+                    // phone 插件是独立包：装了就走插件自带的 per-agent 工具，deck-web.yml 里
+                    // 旧的静态 deck-phone-sessions 行随之关闭，避免两套 phone 工具同时出现。
+                    val phone = File(home, "profiles/web/node_modules/dsh-deck-phone/package.json")
+                    if (phone.isFile) put("DECK_PHONE_PLUGIN", "1")
                 }
                 // Inside PRoot HOME is /root, which the app uid cannot write, so the Web host's
                 // default workspace creation fails on first open. Point HOME at the shared workspace.

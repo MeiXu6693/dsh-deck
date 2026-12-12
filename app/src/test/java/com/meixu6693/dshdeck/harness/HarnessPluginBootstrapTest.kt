@@ -13,22 +13,41 @@ class HarnessPluginBootstrapTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test
-    fun npmRuntimeReadsTheInstalledDeckBundle() {
+    fun npmRuntimeReadsTheThreeIndependentDeckPlugins() {
         val runtime = temp.newFolder("runtime")
-        val installed = mapOf("dsh-deck-bridge" to "1.2.3")
+        val installed = linkedMapOf(
+            "dsh-deck-bridge" to "1.2.3",
+            "dsh-deck-touch" to "0.2.5",
+            "dsh-deck-phone" to "0.1.2",
+        )
         assertFalse(HarnessPluginBootstrap.hasInstalledPlugins(runtime))
 
         for ((name, version) in installed) {
-            val directory = File(runtime, "node_modules/$name")
-            File(directory, "lib").mkdirs()
-            File(directory, "lib/index.js").writeText("export {}")
-            File(directory, "lib/client.js").writeText("export {}")
-            File(directory, "package.json").writeText("""{"name":"$name","version":"$version"}""")
+            writePlugin(runtime, name, version, bundle = false, client = name != "dsh-deck-phone")
         }
         assertEquals(installed, HarnessPluginBootstrap.installedVersions(runtime))
 
-        File(runtime, "node_modules/dsh-deck-bridge/lib/client.js").delete()
+        // phone 只有服务端入口，没有 client.js；缺一个入口才应判定安装不完整。
+        File(runtime, "node_modules/dsh-deck-phone/lib/index.js").delete()
         assertFalse(HarnessPluginBootstrap.hasInstalledPlugins(runtime))
+    }
+
+    @Test
+    fun singleBundleMarkersAreResetOnlyOnce() = runBlocking {
+        val home = temp.newFolder("home-split")
+        val profile = File(home, "profiles/web").apply { mkdirs() }
+        val markers = File(profile, ".deck-default-plugins").apply { mkdirs() }
+        for (name in HarnessPluginBootstrap.names) File(markers, name).writeText("0.3.25\nprofile-bundle\n")
+
+        val bootstrap = HarnessPluginBootstrap(home)
+        assertTrue(bootstrap.resetSplitMarkers())
+        for (name in HarnessPluginBootstrap.names) {
+            assertFalse("$name marker", File(markers, name).exists())
+        }
+        // 第二次调用不再改动，用户之后在插件页里的启停由新增的标记继续生效。
+        File(markers, "dsh-deck-phone").writeText("0.1.2\nprofile-bundle\n")
+        assertFalse(bootstrap.resetSplitMarkers())
+        assertTrue(File(markers, "dsh-deck-phone").isFile)
     }
 
     @Test
@@ -106,11 +125,11 @@ class HarnessPluginBootstrapTest {
         return Regex(""""bundles"\s*:\s*\[\s*$expected\s*]""").containsMatchIn(this)
     }
 
-    private fun writePlugin(root: File, name: String, version: String, bundle: Boolean) {
+    private fun writePlugin(root: File, name: String, version: String, bundle: Boolean, client: Boolean = true) {
         val directory = File(root, "node_modules/$name")
         File(directory, "lib").mkdirs()
         File(directory, "lib/index.js").writeText("export {}")
-        File(directory, "lib/client.js").writeText("export {}")
+        if (client) File(directory, "lib/client.js").writeText("export {}")
         val declaration = if (bundle) {
             File(directory, "cordis.patch.yml").writeText("- insert: []\n")
             ""","dsh":{"bundle":{"patch":"./cordis.patch.yml"}}"""

@@ -1,5 +1,13 @@
 # Changelog
 
+## 未发布 — 插件拆回三个独立包
+
+- `dsh-deck-bridge` 0.4.0 不再内嵌 touch/phone：`package.json` 去掉 `dependencies`/`bundleDependencies`，patch 只插入自己。Deck 首启与更新改成分别安装 `dsh-deck-bridge`、`dsh-deck-touch`、`dsh-deck-phone`，三个包在 Web profile 里各自登记、各自升级。
+- 去掉单组合包迁移（`dropLegacyBundles`）与「只认 bridge 一个包」的版本判定；改成一次性清掉旧标记后补装缺的插件。插件版本判定不再要求 `lib/client.js`，phone 只有服务端入口。
+- 更新检查按三个插件分别查 npm 版本，Web 设置页把 bridge/touch/phone 汇总成一条「Deck 插件」，旧客户端仍认 `plugins` / `bridge` 行。
+- 修 `dsh-deck-phone` 在 DSH 0.3.x 上启用不了：`dsh-deck-phone` 0.2.0 把 `@deepseek-ai/dsh-mcp-client` 的 peer 范围放宽到 `>=0.2.2-rc.5 <0.4.0`。此前 0.3.x 不在范围内，DSH 兼容性预检会在启动时把 phone 行强制 disable，会话里因此没有 phone 工具。
+- phone 的静态兜底开关从 `DECK_BUNDLED_PHONE` 改成 `DECK_PHONE_PLUGIN`：profile 里装了 phone 包就只走插件自带的 per-agent 工具，没装才回落到 `deck-phone-sessions`。
+
 ## v0.1.92 — 2026-12-12
 
 - 修代码评审页的 `env: 'gh': Permission denied`：宿主上的 `deck-alpine-tools.sh` 现在给 libabwrap 设置 `DECK_MUSL_MODE`，

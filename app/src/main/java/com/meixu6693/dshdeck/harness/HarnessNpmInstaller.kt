@@ -71,15 +71,15 @@ internal class HarnessNpmInstaller(private val context: Context) {
             onPhase(Phase.Preparing, NpmInstallProgress())
             RuntimePreparer.ensure(context, retryFailed = true)?.join()
             val installed = withContext(Dispatchers.IO) {
-                // 首启一次装完：DSH 本体 + Deck 组合包（一个 npm 包内含全部组件）。
-                // 之后再更新时，运行环境与插件各自独立升级。
+                // 首启一次装完：DSH 本体 + Deck 的三个独立插件包（设置、触控、手机控制）。
+                // 之后再更新时，运行环境与每个插件各自独立升级。
                 runNpm(
                     staging, config,
-                    listOf("@deepseek-ai/dsh@$version", "dsh-deck-bridge@latest"),
+                    listOf("@deepseek-ai/dsh@$version") + HarnessPluginBootstrap.names.map { "$it@latest" },
                     onPhase,
                 )
                 check(HarnessPluginBootstrap.hasInstalledPlugins(staging)) {
-                    "npm did not install the Deck plugin bundle"
+                    "npm did not install the Deck plugins"
                 }
                 val actual = packageVersion(File(staging, "node_modules/@deepseek-ai/dsh/package.json"))
                 check(actual == version) { "Expected DSH $version, installed $actual" }

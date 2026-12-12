@@ -67,7 +67,7 @@
       name: __DECK_CONFIG__/deck-sandbox-context.mjs
     - id: deck-phone-sessions
       name: __DECK_CONFIG__/deck-phone-sessions.mjs
-      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_BUNDLED_PHONE === '1'"
+      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_PHONE_PLUGIN === '1'"
     - id: deck-android-sandbox
       name: __DECK_CONFIG__/deck-android-sandbox.mjs
     - id: deck-android-bash

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.91 — 2026-12-12
+
+- 修沙箱任务额度：`RLIMIT_NPROC` 按整个 App 身份计数，之前只给「当前已有 + 128」，`gh` 这类 Go 程序一次开几十个线程就会在 `pthread_create` 上 `EAGAIN` 直接 abort（`gh auth login`、`gh auth token`、`git push`、git 的 threaded lstat 都会因此崩）。
+- 现在每个沙箱命令按「已有 + 512」且不少于 1024 个任务设置上限（仍然有上限，不是无限），宿主侧 gh/glab shim 与 `AlpineRunner` 同步。
+
 ## v0.1.90 — 2026-12-12
 
 - 代码评审页（`dsh-experimental-forge-github` / `dsh-forge-gitlab`）重新能在宿主上找到 `gh` / `glab`：只把这两个命令挂进宿主 PATH，经 `deck-alpine-tools.sh` 进同一个 Alpine 沙箱视图，不再恢复整目录 `alpine-bin`。

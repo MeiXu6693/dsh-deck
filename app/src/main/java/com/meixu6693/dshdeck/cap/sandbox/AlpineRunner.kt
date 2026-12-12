@@ -69,7 +69,9 @@ internal object AlpineRunner {
         require(!readOnly || binds.none { it.writable })
         add(dirs.lib("libdeckrun.so").path)
         if (timeout > 0) addAll(listOf("--timeout", timeout.toString()))
-        addAll(listOf("--net", if (network) "on" else "off", "--nice", "10", "--max-procs", "128", "--max-file-mb", "512"))
+        // 512 tasks of headroom: a Go program (gh) needs tens of threads, and
+        // RLIMIT_NPROC counts every thread of the app uid, not just this tree.
+        addAll(listOf("--net", if (network) "on" else "off", "--nice", "10", "--max-procs", "512", "--max-file-mb", "512"))
         if (terminal != null) {
             require(terminal.cols in 1..1000 && terminal.rows in 1..1000)
             addAll(listOf("--pty", "--pty-cols", terminal.cols.toString(), "--pty-rows", terminal.rows.toString()))

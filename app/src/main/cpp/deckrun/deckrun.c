@@ -5,7 +5,7 @@
  *
  * 用法:
  *   libdeckrun.so [--timeout <秒,1-3600>] [--net on|off] [--nice <0-19,默认10>]
- *                 [--max-procs <默认256>] [--max-file-mb <默认2048>]
+ *                 [--max-procs <默认512>] [--max-file-mb <默认2048>]
  *                 [--pty [--pty-cols <1-1000,默认80>] [--pty-rows <1-1000,默认24>]
  *                  [--pty-size <文件>]] -- <程序> [参数…]
  *   libdeckrun.so --self-test    输出 "deckrun ok"、"seccomp ok" / "seccomp unavailable: <原因>"、
@@ -56,6 +56,8 @@
 
 #define EXIT_TIMEOUT 124
 #define EXIT_LAUNCHER_ERROR 125
+/* 一个命令至少能开这么多任务(线程也计入):沙箱的 /proc 数不到 uid 里其它进程的线程。 */
+#define DECK_TASK_FLOOR 1024
 
 /*
  * 本机架构的系统调用号(过滤器只认这一种架构)。
@@ -131,7 +133,7 @@ static int parse_options(int argc, char **argv, struct options *opts)
 	memset(opts, 0, sizeof(*opts));
 	opts->net_off = 1;
 	opts->nice = 10;
-	opts->max_procs = 256;
+	opts->max_procs = 512;
 	opts->max_file_mb = 2048;
 	opts->pty_cols = 80;
 	opts->pty_rows = 24;
@@ -889,6 +891,7 @@ static int prepare(const struct options *opts)
 	pid_t parent = getppid();
 	char reason[160];
 	long used;
+	rlim_t ceiling;
 
 	/* 父进程在读到 PPID 之前就没了:已被过继给 init,父死信号再也不会来 */
 	if (parent == 1)
@@ -914,11 +917,17 @@ static int prepare(const struct options *opts)
 	/*
 	 * RLIMIT_NPROC 由内核按身份(uid)整体计数:Deck 的线程、同时在跑的其它沙箱命令都占同一个额度,
 	 * 所以上限 = 设置时本身份已有的任务数 + max-procs,而不是单给这条命令 max-procs 个。
+	 * 沙箱自己的 /proc 只看得到这棵子树,数出来的 used 会比整个 uid 少;Go 程序(gh)一次就要
+	 * 十几到几十个线程,gh/git 曾因此在 pthread_create 上 EAGAIN 崩掉。所以再留一个下限,
+	 * 保证「一个命令能开线程」不会被 uid 里别处的线程挤掉(上限仍然存在,不是无限)。
 	 */
 	used = count_user_tasks();
 	if (used < 0)
 		return fail("cannot count processes", strerror(errno));
-	if (set_limit(RLIMIT_NPROC, (rlim_t)(used + opts->max_procs), "RLIMIT_NPROC") != 0)
+	ceiling = (rlim_t)used + (rlim_t)opts->max_procs;
+	if (ceiling < DECK_TASK_FLOOR)
+		ceiling = DECK_TASK_FLOOR;
+	if (set_limit(RLIMIT_NPROC, ceiling, "RLIMIT_NPROC") != 0)
 		return -1;
 
 	if (opts->net_off && install_net_filter(reason, sizeof(reason)) != 0)

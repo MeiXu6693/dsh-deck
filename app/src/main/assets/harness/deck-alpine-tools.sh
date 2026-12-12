@@ -77,7 +77,7 @@ set -- "$native/libabwrap.so" "$@"
 # deckrun options, again prepended in reverse.
 set -- -- "$@"
 set -- --max-file-mb 512 "$@"
-set -- --max-procs 128 "$@"
+set -- --max-procs 512 "$@"
 set -- --nice 10 "$@"
 set -- --net "$network" "$@"
 status=0

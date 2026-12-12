@@ -72,6 +72,10 @@ for key in DECK_MUSL_MODE DECK_REQUIRE_LANDLOCK DECK_LOCAL_BRIDGE LD_LIBRARY_PAT
     PROOT_LOADER PROOT_TMP_DIR NODE_OPTIONS NODE_EXTRA_CA_CERTS PYTHONHOME PYTHONPATH; do
     set -- --unsetenv "$key" "$@"
 done
+# libabwrap enables the musl exec handling (guest->guest execve) only when this
+# is set in *its* environment; the guest gets it unset below. Without it, exec'ing
+# gh from env fails with EACCES under Landlock.
+export DECK_MUSL_MODE=1
 set -- "$native/libabwrap.so" "$@"
 
 # deckrun options, again prepended in reverse.

@@ -132,24 +132,39 @@ jobs:
         run: |
           set -eu
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
           expected="${EXPECTED_CERT_SHA256:-d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec}"
-          certs=$("$build_tools/apksigner" verify --print-certs "$apk")
-          signer=$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
-          if [ "$signer" != "$expected" ]; then
-            echo "::error::signed with $signer, expected $expected"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::the release build produced no APK"
             exit 1
           fi
-          badging=$("$build_tools/aapt2" dump badging "$apk")
-          name=$(printf '%s\n' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
-          if [ "$name" != "$VERSION" ]; then
-            echo "::error::APK versionName $name does not match tag $VERSION"
-            exit 1
-          fi
-          if ! printf '%s\n' "$badging" | grep -q "package: name='com.meixu6693.dshdeck'"; then
-            echo "::error::unexpected package name"
-            exit 1
-          fi
+          for apk in "${apks[@]}"; do
+            echo "== $apk ($(stat -c%s "$apk") bytes)"
+            certs=$("$build_tools/apksigner" verify --print-certs "$apk" 2>&1) || {
+              printf '%s\n' "$certs"
+              echo "::error::apksigner could not verify $apk"
+              exit 1
+            }
+            printf '%s\n' "$certs" | grep -i "SHA-256 digest" || true
+            signer=$(printf '%s\n' "$certs" |
+              grep -oiEm1 'sha-256 digest: *[0-9a-f]{64}' |
+              sed -E 's/^[^:]*: *//' | tr 'A-F' 'a-f')
+            if [ "$signer" != "$expected" ]; then
+              echo "::error::$apk is signed with '${signer:-<none>}', expected $expected"
+              exit 1
+            fi
+            badging=$("$build_tools/aapt2" dump badging "$apk")
+            name=$(printf '%s\n' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+            if [ "$name" != "$VERSION" ]; then
+              echo "::error::$apk has versionName '$name', expected $VERSION"
+              exit 1
+            fi
+            if ! printf '%s\n' "$badging" | grep -q "package: name='com.meixu6693.dshdeck'"; then
+              echo "::error::$apk does not use the release package name"
+              exit 1
+            fi
+          done
 
       - name: Collect the assets
         shell: bash
@@ -159,11 +174,23 @@ jobs:
           set -eu
           mkdir -p dist
           # The app's updater prefers an ABI-specific asset, then the universal
-          # one. Only arm64 is built for release, so publish it under the stable
-          # universal name as well.
-          for apk in app/build/outputs/apk/release/*.apk; do
-            cp "$apk" "dist/Deck-$VERSION.apk"
-          done
+          # one, and falls back to Deck-<version>.apk when the asset list is
+          # unreadable. A single-APK build therefore gets the stable name.
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [ ${#apks[@]} -eq 1 ]; then
+            cp "${apks[0]}" "dist/Deck-$VERSION.apk"
+          else
+            for apk in "${apks[@]}"; do
+              base=$(basename "$apk")
+              abi=$(printf '%s\n' "$base" | sed -nE 's/^app-([a-z0-9_]+)-release\.apk$/\1/p')
+              if [ -n "$abi" ]; then
+                cp "$apk" "dist/Deck-$VERSION-$abi.apk"
+              else
+                cp "$apk" "dist/Deck-$VERSION.apk"
+              fi
+            done
+          fi
           (cd dist && sha256sum ./*.apk > SHA256SUMS)
           cat dist/SHA256SUMS
 

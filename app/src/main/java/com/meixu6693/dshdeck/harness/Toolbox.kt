@@ -25,8 +25,8 @@ internal object Toolbox {
     private val commandName = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
     private const val ASSET = "toolbox/python3.14.zip"
     private const val MARKER = ".deck-toolbox-1"
-    /** Guest binaries the DSH host spawns itself (forge runs these from the host PATH). */
-    private val hostTools = listOf("gh", "glab")
+    /** Guest binaries the DSH host spawns itself: forge runs gh/glab, the Git panel runs git. */
+    private val hostTools = listOf("gh", "glab", "git")
 
     fun root(context: Context): File = File(context.filesDir, "sandbox/toolbox")
 

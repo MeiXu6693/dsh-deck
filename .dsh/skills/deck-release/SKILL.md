@@ -15,7 +15,8 @@ whenToUse: 要发 DSH Deck 新版本、要确认某个 v* 标签是否已发布/
 ## 一键发版
 
 ```bash
-# 先改好 app/build.gradle.kts 的 versionName/versionCode 和 CHANGELOG.md 的 `## v<版本> — <日期>` 段
+# 1. 在 CHANGELOG.md 写 `## v<版本> — <日期>` 段（可以不提交，发版提交会一起带上）
+# 2. 版本号不用手改，脚本会改 app/build.gradle.kts
 scripts/release.sh 0.1.92 --dry-run   # 只预检：分支、同步、标签、版本号、CHANGELOG
 scripts/release.sh 0.1.92             # 改版本号 -> 提交 -> 打标签 -> 推送 -> 等发布 -> 校验
 ```
@@ -24,7 +25,7 @@ scripts/release.sh 0.1.92             # 改版本号 -> 提交 -> 打标签 -> �
 
 1. 预检：在 `main`、工作区干净（只看已跟踪文件）、与 `origin/main` 一致、`v<版本>` 标签不存在、
    `CHANGELOG.md` 有 `## v<版本>` 段、新版本大于当前 `versionName`；
-2. 把 `app/build.gradle.kts` 的 `versionCode` 加一、`versionName` 改成新版本；
+2. 把 `app/build.gradle.kts` 的 `versionCode` 加一、`versionName` 改成新版本（`CHANGELOG.md` 若还没提交，随这次提交一起带上）；
 3. `git commit -m "build(release): v<版本>"`，打 annotated tag；
 4. 推送 `main` 和标签：有 `gh auth token` 时用它做一次 Basic 认证的 push（token 只在进程内，不打印、不落盘），
    没有就退回普通 `git push`；

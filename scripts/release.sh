@@ -49,11 +49,15 @@ slug=$(git config --get remote.origin.url | sed -E 's#(git@|https://)github\.com
 [[ "$slug" =~ ^[^/]+/[^/]+$ ]] || die "cannot derive owner/repo from origin: $(git config --get remote.origin.url)"
 
 git fetch --tags origin >/dev/null
-[ -z "$(git status --porcelain --untracked-files=no)" ] || {
-  echo "tracked files have changes; commit or stash them first:" >&2
-  git status --short --untracked-files=no >&2
-  exit 1
-}
+dirty=$(git status --porcelain --untracked-files=no || true)
+if [ -n "$dirty" ]; then
+  # CHANGELOG.md 允许先改好未提交，发版提交会把它一起带上；其它文件必须先提交。
+  if printf '%s\n' "$dirty" | grep -qvE '^.. CHANGELOG\.md$'; then
+    echo "only CHANGELOG.md may stay uncommitted before a release:" >&2
+    printf '%s\n' "$dirty" >&2
+    exit 1
+  fi
+fi
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "local main is not origin/main (pull first)"
 
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then die "tag $tag exists locally"; fi
@@ -93,9 +97,11 @@ rm -f "$gradle.bak"
 
 grep -q "versionName = \"$version\"" "$gradle" || die "failed to write versionName"
 grep -q "versionCode = $new_code" "$gradle" || die "failed to write versionCode"
-git diff --quiet -- . ':!app/build.gradle.kts' || die "unexpected changes outside $gradle"
-
 git add "$gradle"
+git add "$changelog"
+unexpected=$(git diff --cached --name-only | grep -vE "^(app/build\.gradle\.kts|CHANGELOG\.md)$" || true)
+[ -z "$unexpected" ] || die "unexpected staged files: $unexpected"
+
 git commit -q -m "build(release): $tag"
 git tag -a "$tag" -m "$tag"
 

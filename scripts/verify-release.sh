@@ -34,31 +34,19 @@ slug=$(git config --get remote.origin.url | sed -E 's#(git@|https://)github\.com
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-json=$tmp/release.json
-gh api "repos/$slug/releases/tags/$tag" >"$json" 2>/dev/null || die "release $tag not found on $slug"
+api="repos/$slug/releases/tags/$tag"
+state=$(gh api "$api" --jq 'if .draft then "draft" elif .prerelease then "prerelease" else "ok" end' 2>/dev/null) || state=""
+[ -n "$state" ] || die "release $tag not found on $slug"
+[ "$state" = ok ] || die "$tag is a $state release"
 
-read -r draft prerelease < <(python3 - "$json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-print(str(d.get("draft")).lower(), str(d.get("prerelease")).lower())
-PY
-)
-[ "$draft" = false ] || die "$tag is a draft release"
-[ "$prerelease" = false ] || die "$tag is a prerelease"
-
-python3 - "$json" >"$tmp/assets.tsv" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-for a in d.get("assets", []):
-    print("\t".join([a.get("name", ""), str(a.get("size", 0)), a.get("digest") or "", a.get("browser_download_url") or ""]))
-PY
+gh api "$api" --jq '.assets[] | [.name, (.size | tostring), (.digest // ""), .browser_download_url] | @tsv' >"$tmp/assets.tsv"
 
 apk=$(awk -F'\t' '$1 ~ /^Deck-Harness-.*-arm64\.apk$/ { print $1; exit }' "$tmp/assets.tsv")
-[ -n "$apk" ] || {
+if [ -z "$apk" ]; then
   echo "verify: $tag has no asset the in-app updater accepts; assets:" >&2
   cut -f1 "$tmp/assets.tsv" >&2
   die "expected an asset named Deck-Harness-*-arm64.apk"
-}
+fi
 apk_size=$(awk -F'\t' -v n="$apk" '$1 == n { print $2 }' "$tmp/assets.tsv")
 apk_digest=$(awk -F'\t' -v n="$apk" '$1 == n { print $3 }' "$tmp/assets.tsv")
 sums_url=$(awk -F'\t' '$1 == "SHA256SUMS" { print $4 }' "$tmp/assets.tsv")

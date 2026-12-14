@@ -19,12 +19,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** One npm queue for the local runtime and Web plugins. The APK has its own download job. */
+/**
+ * One npm queue for the local runtime. The APK has its own download job.
+ *
+ * Deck plugins are installed and updated by DSH's plugin page; the app only seeds the
+ * Deck bundle on first start and never tracks individual plugin versions.
+ */
 internal object DeckUpdateCoordinator {
-    private enum class Item(val key: String, val packageName: String? = null) {
-        Bridge("bridge", "dsh-deck-bridge"),
-        Touch("touch", "dsh-deck-touch"),
-        Phone("phone", "dsh-deck-phone"),
+    private enum class Item(val key: String) {
         Runtime("runtime"),
         Apk("apk"),
     }
@@ -44,7 +46,7 @@ internal object DeckUpdateCoordinator {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val npmItems = listOf(Item.Bridge, Item.Touch, Item.Phone, Item.Runtime)
+    private val npmItems = listOf(Item.Runtime)
     private val rows = Item.entries.associateWith { Row() }.toMutableMap()
     private val queue = ArrayDeque<Item>()
     private val failedNpm = mutableSetOf<Item>()
@@ -66,7 +68,6 @@ internal object DeckUpdateCoordinator {
                     .put("message", row.message)
                     .put("received", row.received)
                     .put("total", row.total)
-                // Web 设置页把 bridge/touch/phone 三行合成一条「Deck 插件」；旧客户端也认这三行。
                 put(item.key, entry)
             }
         })
@@ -83,7 +84,6 @@ internal object DeckUpdateCoordinator {
         channel = selectedChannel
         val npm = HarnessNpmInstaller(app)
         val runtime = HarnessRuntime(app)
-        val bootstrap = HarnessPluginBootstrap(HarnessSkillLibrary.hostHome(app))
         for (item in Item.entries) {
             // An already downloaded APK can still be used after rechecking the npm versions.
             if (item == Item.Apk && row(item).phase in setOf(Phase.Waiting, Phase.Permission)) continue
@@ -92,14 +92,10 @@ internal object DeckUpdateCoordinator {
                 var current = ""
                 try {
                     current = when (item) {
-                        Item.Bridge, Item.Touch, Item.Phone ->
-                            bootstrap.profileVersion(requireNotNull(item.packageName)).orEmpty()
                         Item.Runtime -> runtime.activeIdentity?.version.orEmpty()
                         Item.Apk -> BuildConfig.VERSION_NAME
                     }
                     val latest = when (item) {
-                        Item.Bridge, Item.Touch, Item.Phone ->
-                            npm.resolvePluginVersion(requireNotNull(item.packageName))
                         Item.Runtime -> npm.resolveVersion(selectedChannel)
                         Item.Apk -> {
                             app.updates.check(manual = true)
@@ -138,7 +134,6 @@ internal object DeckUpdateCoordinator {
         if (HarnessChannelInstaller.snapshot().busy) return false
         val requested = when (key) {
             "all" -> Item.entries
-            "plugins" -> npmItems.filter { it.packageName != null }
             else -> listOf(Item.entries.firstOrNull { it.key == key } ?: return false)
         }
         if (key == "all" && rows.values.any { it.phase in setOf(Phase.Checking, Phase.CheckFailed, Phase.Idle) }) return false
@@ -186,7 +181,6 @@ internal object DeckUpdateCoordinator {
             }
             val version = row(item).version
             try {
-                val active = checkNotNull(runtime.active()) { "找不到当前 DSH 运行时" }
                 val progress: (HarnessNpmInstaller.Phase, NpmInstallProgress) -> Unit = { phase, counts ->
                     // 有总包数就按已解包的个数走百分比；没有就退回计数文案（不确定态）。
                     val sized = counts.expected > 0
@@ -216,9 +210,6 @@ internal object DeckUpdateCoordinator {
                         npm.install(selectedChannel, version, onPhase = progress)
                         restart = true
                     }
-                } else {
-                    npm.updatePlugin(active, requireNotNull(item.packageName), version, progress)
-                    restart = true
                 }
                 synchronized(this) { failedNpm.remove(item) }
                 save(item, row(item).copy(current = version, phase = Phase.Done, message = ""))
@@ -267,14 +258,13 @@ internal object DeckUpdateCoordinator {
     @Synchronized
     fun summary(): UpdateSummary? {
         if (!active()) return null
-        val order = listOf(Item.Runtime, Item.Bridge, Item.Touch, Item.Phone, Item.Apk)
+        val order = listOf(Item.Runtime, Item.Apk)
         val item = order.firstOrNull { row(it).phase in setOf(Phase.Downloading, Phase.Applying) }
             ?: order.firstOrNull { row(it).phase == Phase.Queued }
             ?: order.first()
         val state = row(item)
         val title = when (item) {
             Item.Runtime -> "正在更新 DSH 运行时"
-            Item.Bridge, Item.Touch, Item.Phone -> "正在更新 Deck 插件"
             Item.Apk -> "正在下载 Deck 安装包"
         }
         val percent = if (state.total > 0) ((state.received * 100) / state.total).toInt().coerceIn(0, 100) else -1

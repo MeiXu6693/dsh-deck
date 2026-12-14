@@ -55,19 +55,14 @@
   config:
     enableRunInBackground: true
     promoteOnTimeout: false
-# The Web host serves several DSH sessions at once. Phone tools are mounted per agent by
-# against the Android turn produced for that session the first time it uses a phone tool
-# (task-side WebPhoneTurns starts a TaskService run and registers its ExternalTurn). A
-# static deck-phone-mcp row would silently answer every session from whichever run is
-# current; an unregistered session gets phone_unavailable_for_session instead of a fallback.
+# Phone tools are provided to the agent by the dsh-deck-phone plugin, which binds each
+# DSH session to its Android turn (task-side WebPhoneTurns) through the App's local MCP
+# endpoint. The App only exposes that endpoint; it does not ship a phone tool shim itself.
 - insert:
     - id: deck-host-control
       name: __DECK_CONFIG__/deck-host-control.mjs
     - id: deck-sandbox-context
       name: __DECK_CONFIG__/deck-sandbox-context.mjs
-    - id: deck-phone-sessions
-      name: __DECK_CONFIG__/deck-phone-sessions.mjs
-      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_PHONE_PLUGIN === '1'"
     - id: deck-android-sandbox
       name: __DECK_CONFIG__/deck-android-sandbox.mjs
     - id: deck-android-bash

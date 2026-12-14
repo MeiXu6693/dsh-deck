@@ -70,7 +70,7 @@ internal object HarnessChannelInstaller {
         val installer = HarnessNpmInstaller(context)
         val version = installer.resolveVersion(channel)
         val active = runtime.activeIdentity
-        if (active?.version == version && installer.webPluginsAreCurrent(runtime.active())) {
+        if (active?.version == version) {
             runtime.recordChannel(active, channel)
             HarnessSettings(context).updateChannel = channel
             stateFlow.value = Snapshot(

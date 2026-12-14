@@ -34,25 +34,6 @@ internal class HarnessPluginBootstrap(private val home: File) {
 
     private val webProfile get() = File(home, "profiles/web")
 
-    /**
-     * 曾经有一版把 touch/phone 从 profile 顶层删掉、塞进 bridge 的发布包里。拆分回独立插件后
-     * 它们要重新登记一次；先清掉那一版留下的「用户已移除」标记，否则 install() 会按用户选择跳过。
-     * 这个重置只做一次，之后用户在插件页里的启停照旧生效。
-     */
-    suspend fun resetSplitMarkers(): Boolean = lock.withLock {
-        val profile = webProfile
-        val markers = File(profile, ".deck-default-plugins")
-        val flag = File(markers, SPLIT_MARKER)
-        if (!markers.isDirectory || flag.isFile) return@withLock false
-        var changed = false
-        for (name in names) {
-            val marker = File(markers, name)
-            if (marker.isFile && marker.delete()) changed = true
-        }
-        flag.writeText("1\n")
-        changed
-    }
-
     fun profileVersion(name: String): String? {
         require(name in names)
         return versionOf(File(webProfile, "node_modules/$name"), name)
@@ -214,7 +195,6 @@ internal class HarnessPluginBootstrap(private val home: File) {
     companion object {
         private const val TAG = "HarnessPluginBootstrap"
         private const val BUNDLE_MARKER = "profile-bundle"
-        private const val SPLIT_MARKER = ".standalone-plugins"
         private val defaultBundles = JsonArray(listOf(
             JsonPrimitive("@deepseek-ai/dsh-base"),
             JsonPrimitive("@deepseek-ai/dsh-web-app"),
@@ -222,10 +202,12 @@ internal class HarnessPluginBootstrap(private val home: File) {
         private val lock = Mutex()
         private val json = Json { prettyPrint = true }
         /**
-         * Deck 自己安装并维护的三个独立插件：设置页、触控导航、手机控制。
-         * 它们是三个独立 npm 包，各自带 cordis.patch.yml，互不内嵌。
+         * Deck 首启只安装一个组合包（dsh-deck-bridge），由它把设置、触控、手机控制三个
+         * 独立插件组装进 DSH 插件列表。APP 不关心组合包里有哪些组件。
          */
-        val names = listOf("dsh-deck-bridge", "dsh-deck-touch", "dsh-deck-phone")
+        const val bundleName = "dsh-deck-bridge"
+
+        val names = listOf(bundleName)
 
         fun installedVersions(runtime: File?): Map<String, String> {
             if (runtime == null) return emptyMap()

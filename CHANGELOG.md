@@ -1,12 +1,11 @@
 # Changelog
 
-## 未发布 — 插件拆回三个独立包
+## 未发布 — 插件交给 DSH 插件页，APP 只留组合包种子
 
-- `dsh-deck-bridge` 0.4.0 不再内嵌 touch/phone：`package.json` 去掉 `dependencies`/`bundleDependencies`，patch 只插入自己。Deck 首启与更新改成分别安装 `dsh-deck-bridge`、`dsh-deck-touch`、`dsh-deck-phone`，三个包在 Web profile 里各自登记、各自升级。
-- 去掉单组合包迁移（`dropLegacyBundles`）与「只认 bridge 一个包」的版本判定；改成一次性清掉旧标记后补装缺的插件。插件版本判定不再要求 `lib/client.js`，phone 只有服务端入口。
-- 更新检查按三个插件分别查 npm 版本，Web 设置页把 bridge/touch/phone 汇总成一条「Deck 插件」，旧客户端仍认 `plugins` / `bridge` 行。
-- 修 `dsh-deck-phone` 在 DSH 0.3.x 上启用不了：`dsh-deck-phone` 0.2.0 把 `@deepseek-ai/dsh-mcp-client` 的 peer 范围放宽到 `>=0.2.2-rc.5 <0.4.0`。此前 0.3.x 不在范围内，DSH 兼容性预检会在启动时把 phone 行强制 disable，会话里因此没有 phone 工具。
-- phone 的静态兜底开关从 `DECK_BUNDLED_PHONE` 改成 `DECK_PHONE_PLUGIN`：profile 里装了 phone 包就只走插件自带的 per-agent 工具，没装才回落到 `deck-phone-sessions`。
+- Deck 只认一个组合包 `dsh-deck-bridge`：首启把它装进 runtime 并登记到 Web profile，之后插件的安装、更新、启停都由 DSH 插件页完成，APP 不再追踪 bridge/touch/phone 的版本，也不再在更新弹窗里列插件。
+- 组合包内部按 DSH 官方 bundle 机制组装：`dependencies` + `bundleDependencies` + `cordis.patch.yml` 插入三行，插件列表只出现一个「DSH Deck」，详情里可以逐行启停。三个插件仍是独立仓库、独立版本。
+- 删掉 APP 内置的 `deck-phone-sessions.mjs` 静态手机工具：phone 能力只由 `dsh-deck-phone` 插件提供给 agent，APP 只暴露本机 MCP 端点与 `DECK_PHONE_*` 环境变量。
+- 壳子不再按 `dsh-deck-touch` 判断导航：`window.DeckShellNav` 存在就交给页面处理，不存在就静默忽略，移除「内部导航插件未加载」「导航插件出错」两条提示。
 
 ## v0.1.92 — 2026-12-12
 

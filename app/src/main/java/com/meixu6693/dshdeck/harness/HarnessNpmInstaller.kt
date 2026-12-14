@@ -23,19 +23,11 @@ import okhttp3.Request
 import java.net.Proxy
 import org.json.JSONObject
 
-/** Installs DSH and the current Deck Web plugins. Node and npm ship with Deck. */
+/** Installs DSH plus the Deck bundle shipped with the runtime. Node and npm ship with Deck. */
 internal class HarnessNpmInstaller(private val context: Context) {
     enum class Phase { Preparing, Installing, Done }
 
     suspend fun resolveVersion(channel: HarnessChannel): String = resolveTaggedVersion(PACKUMENT, channel.tag)
-
-    suspend fun webPluginsAreCurrent(runtime: File?): Boolean {
-        val installed = HarnessPluginBootstrap.installedVersions(runtime)
-        if (installed.size != HarnessPluginBootstrap.names.size) return false
-        return installed.all { (name, version) ->
-            version == resolveTaggedVersion("${MirrorRoute.NPM_OFFICIAL}/$name", "latest")
-        }
-    }
 
     suspend fun resolvePluginVersion(name: String): String {
         require(name in HarnessPluginBootstrap.names)
@@ -71,8 +63,8 @@ internal class HarnessNpmInstaller(private val context: Context) {
             onPhase(Phase.Preparing, NpmInstallProgress())
             RuntimePreparer.ensure(context, retryFailed = true)?.join()
             val installed = withContext(Dispatchers.IO) {
-                // 首启一次装完：DSH 本体 + Deck 的三个独立插件包（设置、触控、手机控制）。
-                // 之后再更新时，运行环境与每个插件各自独立升级。
+                // 首启一次装完：DSH 本体 + Deck 组合包。组合包里的插件由 DSH 插件页管理，
+                // APP 只保证运行环境里带一份可用的组合包。
                 runNpm(
                     staging, config,
                     listOf("@deepseek-ai/dsh@$version") + HarnessPluginBootstrap.names.map { "$it@latest" },

@@ -56,7 +56,7 @@ internal class HarnessHost(
                     // Host-spawned CLI tools (forge's gh/glab) run through the launcher and this shim.
                     "deck-alpine-tools.sh",
                 ))
-                if (profile.isWebProfile) addAll(listOf("deck-sandbox-context.mjs", "deck-phone-sessions.mjs"))
+                if (profile.isWebProfile) add("deck-sandbox-context.mjs")
                 if (usesPluginManager) add("deck-pnpm-preload.cjs")
                 if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) addAll(listOf(
                     "deck-host-control.mjs", "deck-settings-sessions.mjs",
@@ -98,20 +98,19 @@ internal class HarnessHost(
                 HostRuntimePatches.webComposerVoice(runtime)
                 HostRuntimePatches.webComposerShare(runtime)
                 HostRuntimePatches.webPreviewSessions(runtime)
-                // 运行环境安装时已经把三个 Deck 插件带进来了；这里把它们分别注册进 Web profile。
-                // 单组合包那一版删掉过顶层 touch/phone，拆分后先清掉旧标记，再补装缺的那几个。
+                // 首次启动把运行环境里带的 Deck 组合包登记进 Web profile；之后插件的安装、
+                // 更新、启停都交给 DSH 插件页，APP 不再追踪各插件版本。
+                val bundle = HarnessPluginBootstrap.bundleName
                 val bootstrap = HarnessPluginBootstrap(home)
-                bootstrap.resetSplitMarkers()
-                bootstrap.installDefaults(runtime)
-                val missing = HarnessPluginBootstrap.names.filter { bootstrap.profileVersion(it) == null }
-                if (missing.isNotEmpty()) {
+                if (bootstrap.profileVersion(bundle) == null) {
                     val installer = HarnessNpmInstaller(context)
-                    for (name in missing) {
-                        val version = runCatching { installer.resolvePluginVersion(name) }.getOrNull() ?: continue
-                        runCatching { installer.updatePlugin(runtime, name, version) { _, _ -> } }
-                            .onFailure { android.util.Log.w("HarnessHost", "Deck plugin install failed: $name", it) }
+                    val version = runCatching { installer.resolvePluginVersion(bundle) }.getOrNull()
+                    if (version != null) {
+                        runCatching { installer.updatePlugin(runtime, bundle, version) { _, _ -> } }
+                            .onFailure { android.util.Log.w("HarnessHost", "Deck bundle install failed", it) }
                     }
                 }
+                bootstrap.installDefaults(runtime)
                 // Off-by-default plugins must remain configurable from DSH's plugin page.
                 HarnessPluginDefaults.seed(context, home, profile.id)
             }
@@ -120,12 +119,6 @@ internal class HarnessHost(
                 putAll(environment)
                 put("DECK_ANDROID_SANDBOX_KEY", sandboxKey)
                 put("DECK_SHARED_WORKSPACES", if (sharedWorkspaces) "1" else "0")
-                if (profile.isWebProfile && home != null) {
-                    // phone 插件是独立包：装了就走插件自带的 per-agent 工具，deck-web.yml 里
-                    // 旧的静态 deck-phone-sessions 行随之关闭，避免两套 phone 工具同时出现。
-                    val phone = File(home, "profiles/web/node_modules/dsh-deck-phone/package.json")
-                    if (phone.isFile) put("DECK_PHONE_PLUGIN", "1")
-                }
                 // Inside PRoot HOME is /root, which the app uid cannot write, so the Web host's
                 // default workspace creation fails on first open. Point HOME at the shared workspace.
                 if (profile.isWebProfile) put("HOME", "/workspace")

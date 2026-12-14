@@ -46,7 +46,7 @@ internal class ChannelSetup(context: Context) {
             kotlinx.coroutines.withTimeoutOrNull(50_000) {
                 val picked = channel
                 val version = installer.resolveVersion(picked)
-                if (active?.version == version && installer.webPluginsAreCurrent(runtime.active())) {
+                if (active?.version == version) {
                     runtime.recordChannel(active, picked)
                     HarnessSettings(app).updateChannel = picked
                     Plan.Ready

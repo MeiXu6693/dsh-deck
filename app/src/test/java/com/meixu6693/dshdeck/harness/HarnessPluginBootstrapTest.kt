@@ -13,41 +13,18 @@ class HarnessPluginBootstrapTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test
-    fun npmRuntimeReadsTheThreeIndependentDeckPlugins() {
+    fun npmRuntimeReadsTheDeckBundle() {
         val runtime = temp.newFolder("runtime")
-        val installed = linkedMapOf(
-            "dsh-deck-bridge" to "1.2.3",
-            "dsh-deck-touch" to "0.2.5",
-            "dsh-deck-phone" to "0.1.2",
-        )
+        val installed = linkedMapOf(HarnessPluginBootstrap.bundleName to "1.2.3")
         assertFalse(HarnessPluginBootstrap.hasInstalledPlugins(runtime))
 
         for ((name, version) in installed) {
-            writePlugin(runtime, name, version, bundle = false, client = name != "dsh-deck-phone")
+            writePlugin(runtime, name, version, bundle = false)
         }
         assertEquals(installed, HarnessPluginBootstrap.installedVersions(runtime))
 
-        // phone 只有服务端入口，没有 client.js；缺一个入口才应判定安装不完整。
-        File(runtime, "node_modules/dsh-deck-phone/lib/index.js").delete()
+        File(runtime, "node_modules/${HarnessPluginBootstrap.bundleName}/lib/index.js").delete()
         assertFalse(HarnessPluginBootstrap.hasInstalledPlugins(runtime))
-    }
-
-    @Test
-    fun singleBundleMarkersAreResetOnlyOnce() = runBlocking {
-        val home = temp.newFolder("home-split")
-        val profile = File(home, "profiles/web").apply { mkdirs() }
-        val markers = File(profile, ".deck-default-plugins").apply { mkdirs() }
-        for (name in HarnessPluginBootstrap.names) File(markers, name).writeText("0.3.25\nprofile-bundle\n")
-
-        val bootstrap = HarnessPluginBootstrap(home)
-        assertTrue(bootstrap.resetSplitMarkers())
-        for (name in HarnessPluginBootstrap.names) {
-            assertFalse("$name marker", File(markers, name).exists())
-        }
-        // 第二次调用不再改动，用户之后在插件页里的启停由新增的标记继续生效。
-        File(markers, "dsh-deck-phone").writeText("0.1.2\nprofile-bundle\n")
-        assertFalse(bootstrap.resetSplitMarkers())
-        assertTrue(File(markers, "dsh-deck-phone").isFile)
     }
 
     @Test

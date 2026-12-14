@@ -122,7 +122,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * - 只接受 http://127.0.0.1:<port> 的 endpoint;页面里的原生桥只有 [DeckShellBridge] 的白名单方法,
  *   没有通用原生调用;桥只在回环页面里生效。
- * - 任意横向滑动 → window.DeckShellNav.swipe(方向);tab/页面返回/侧栏优先级由 dsh-deck-touch 决定。
+ * - 任意横向滑动 → window.DeckShellNav.swipe(方向);tab/页面返回/侧栏优先级由页面里注册的导航实现决定。
+ *   页面没有注册 DeckShellNav 时手势静默忽略，壳子不关心是哪个插件提供的。
  * - 返回键:先关快捷面板,再交给 DeckShellNav.back(),最后才回后台。
  * - 状态栏 / 底部条透明,页面按系统栏和输入法 inset 让出安全区。
  * - 文件选择是本机最小实现;网页(http(s))在 App 内网页页打开,只有 intent:// 等非网页链接交给系统。
@@ -312,16 +313,6 @@ class WebShellActivity : ComponentActivity() {
             return window.DeckShellNav.back();
           } catch (error) {
             return "error";
-          }
-        })()
-    """.trimIndent()
-
-    private val shellReadyJs = """
-        (function () {
-          try {
-            return (window.DeckShellNav && typeof window.DeckShellNav.swipe === "function") ? "1" : "0";
-          } catch (error) {
-            return "0";
           }
         })()
     """.trimIndent()
@@ -917,35 +908,23 @@ class WebShellActivity : ComponentActivity() {
         webView.evaluateJavascript(navBackJs) { result ->
             runOnUiThread {
                 when (decodeNavResult(result)) {
-                    "handled" -> clearNavigationNotice()
-                    "none" -> {
-                        clearNavigationNotice()
-                        pageBackFallback()
-                    }
-                    "missing" -> {
-                        showNavigationNotice()
-                        pageBackFallback()
-                    }
-                    else -> {
-                        showNavigationError()
-                        pageBackFallback()
-                    }
+                    "handled" -> Unit
+                    // 页面没注册导航实现时，返回键仍按壳子兜底处理，不提示插件缺失。
+                    "none", "missing", "error" -> pageBackFallback()
+                    else -> pageBackFallback()
                 }
             }
         }
     }
 
     private fun requestNavigation(direction: String) {
-        if (rendererGone || !::webView.isInitialized) {
-            showNavigationNotice()
-            return
-        }
+        if (rendererGone || !::webView.isInitialized) return
         webView.evaluateJavascript(navSwipeJs.format(direction)) { result ->
             runOnUiThread {
                 when (decodeNavResult(result)) {
-                    "handled", "none" -> clearNavigationNotice()
-                    "missing" -> showNavigationNotice()
-                    else -> showNavigationError()
+                    // 手势由页面里的导航实现接管；没有实现或实现出错就静默忽略。
+                    "handled", "none", "missing" -> Unit
+                    else -> Log.w(TAG, "DeckShellNav.swipe failed")
                 }
             }
         }
@@ -953,47 +932,6 @@ class WebShellActivity : ComponentActivity() {
 
     private fun decodeNavResult(raw: String?): String =
         raw?.trim()?.removeSurrounding("\"")?.takeIf { it.isNotEmpty() } ?: "error"
-
-    private fun clearNavigationNotice() {
-        val message = noticeState.value?.message
-        if (message == "内部导航插件未加载" || message == "导航插件出错") noticeState.value = null
-    }
-
-    private fun showNavigationNotice() {
-        noticeState.value = ShellNotice(
-            "内部导航插件未加载",
-            "dsh-deck-touch 没有启动；重新加载或检查 DSH profile",
-            "重新加载",
-            retryAction = { webView.reload() },
-        )
-    }
-
-    private fun showNavigationError() {
-        noticeState.value = ShellNotice(
-            "导航插件出错",
-            "在页面控制台查看 window.__deckTouch.errors，或重新加载",
-            "重新加载",
-            retryAction = { webView.reload() },
-        )
-    }
-
-    private fun verifyNavigationPlugin(view: WebView, attempt: Int) {
-        if (rendererGone) return
-        view.evaluateJavascript(shellReadyJs) { value ->
-            runOnUiThread {
-                if (rendererGone) return@runOnUiThread
-                if (value.orEmpty().contains("1")) {
-                    if (noticeState.value?.message == "内部导航插件未加载") noticeState.value = null
-                    return@runOnUiThread
-                }
-                if (attempt < 6) {
-                    view.postDelayed({ verifyNavigationPlugin(view, attempt + 1) }, 700)
-                } else {
-                    Log.w(TAG, "page did not expose DeckShellNav")
-                }
-            }
-        }
-    }
 
     private fun pageBackFallback() {
         // Main page back returns to the launcher; it must not kill the host process.
@@ -1670,7 +1608,6 @@ class WebShellActivity : ComponentActivity() {
             applyPageSurface()
             // onPageCommitVisible 是首选；个别 WebView 不回调时这里兜底。
             hideSplash()
-            verifyNavigationPlugin(view, 0)
             dispatchPendingShare()
         }
 

@@ -181,11 +181,21 @@ internal class HarnessBashSandbox(
             raw.size == 3 && raw[0] == "bash" && raw[1] == "-c" && it.isNotEmpty() &&
                 !it.contains('\u0000') && it.toByteArray().size <= MAX_COMMAND
         }
+        // Any other program the host runs through this provider (the Git panel
+        // spawns git, tooling spawns gh, …) runs with its own argv.
+        val program = raw.takeIf {
+            it.isNotEmpty() && it.size <= MAX_ARGS && it.all { arg ->
+                arg.isNotEmpty() && !arg.contains('\u0000') &&
+                    arg.toByteArray(StandardCharsets.UTF_8).size <= MAX_ARG
+            }
+        }
         val operation = (request["op"] as? JsonPrimitive)?.contentOrNull
         val writing = operation == "download"
         val checking = operation == "status"
         if (operation != null && !writing && !checking) throw Rejected("Deck sandbox [op] unsupported operation")
-        if (if (writing || checking) raw.isNotEmpty() else !terminal && command == null) throw Rejected("Deck sandbox [argv] invalid shell request")
+        if (if (writing || checking) raw.isNotEmpty() else !terminal && command == null && program == null) {
+            throw Rejected("Deck sandbox [argv] invalid shell request")
+        }
         val size = (request["size"] as? JsonPrimitive)?.intOrNull
         if (writing && (size == null || size !in 0..ShareRules.MAX_BYTES.toInt())) throw Rejected("Invalid download size")
         val target = (request["approvedTarget"] as? JsonPrimitive)?.contentOrNull
@@ -199,6 +209,7 @@ internal class HarnessBashSandbox(
         val exec = when {
             terminal -> raw
             command != null && grant !is SandboxGrant.Install -> listOf("/bin/bash", "--noprofile", "--norc", "-c", command)
+            program != null && grant !is SandboxGrant.Install -> program
             else -> emptyList()
         }
 
@@ -687,6 +698,9 @@ internal class HarnessBashSandbox(
         const val MAX_CONCURRENT = 4
         const val MAX_HEADER = 512 * 1024
         const val MAX_COMMAND = 256 * 1024
+        /** 非 bash 程序的 argv 上限:单个参数与总个数。 */
+        const val MAX_ARG = 32 * 1024
+        const val MAX_ARGS = 512
         const val MAX_ENV = 4096
         const val FRAME_CHUNK = 64 * 1024
         const val HEADER_TIMEOUT_MS = 90_000

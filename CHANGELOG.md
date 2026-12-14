@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布 — 启用 HMR
+
+- Web profile 打开 DSH 的 HMR（`- id: hmr` 由 `disabled: true` 改为 `false`）：插件页里的启用/停用/更新、profile patch 改动会热生效，不用重启整个 DSH 宿主；插件安装后也不再需要手动重启才能看到变化。
+- 沿用上游 `dsh-base` 的 `root: []`：只监听 profile 配置与 patch 文件，不扫描模块源码，文件监听开销很小；插件文件变更仍由 profile 重组在插件管理操作时替换。
+
 ## v0.1.93 — 2026-12-14
 
 - 修环境面板的 `无法读取 Git 信息：Deck sandbox [argv] expected bash -c or an interactive Bash terminal`：沙箱执行面不再只放行 `bash -c`，宿主通过 sandbox provider 启动的任意程序（`git`、`gh`……）都用原来的 argv 在同一个 Alpine 视图里执行，工作区绑定与权限模式不变；`danger-full-access` 的一次性审批仍然只对 `bash -c` 生效。

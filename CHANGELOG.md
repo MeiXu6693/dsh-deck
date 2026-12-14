@@ -1,9 +1,9 @@
 # Changelog
 
-## 未发布 — 启用 HMR
+## 未发布 — 回到 DSH 默认的 HMR
 
-- Web profile 打开 DSH 的 HMR（`- id: hmr` 由 `disabled: true` 改为 `false`）：插件页里的启用/停用/更新、profile patch 改动会热生效，不用重启整个 DSH 宿主；插件安装后也不再需要手动重启才能看到变化。
-- 沿用上游 `dsh-base` 的 `root: []`：只监听 profile 配置与 patch 文件，不扫描模块源码，文件监听开销很小；插件文件变更仍由 profile 重组在插件管理操作时替换。
+- 删掉 `deck-web.yml` 里 `- id: hmr / disabled: true` 这条 Deck 私有覆盖，直接用 DSH 默认：`dsh-base` 在带 `profileContext` 的 Web profile 里开启 HMR（`root: []`，只监听 profile 配置与 patch）。
+- 效果：插件页里的启用/停用/更新、profile patch 改动会热重组生效，不用重启整个 DSH 宿主；文件监听开销沿用上游默认，不扫描模块源码。
 
 ## v0.1.93 — 2026-12-14
 

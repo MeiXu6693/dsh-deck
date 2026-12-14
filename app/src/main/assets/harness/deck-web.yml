@@ -73,11 +73,6 @@
 - id: workspace-controller
   config:
     documentsDirectory: !!js "process.env.DECK_WORK_ROOT || '/workspace'"
-# DSH 上游在带 profileContext 的 Web profile 里默认开 HMR（root: []，只监听 profile
-# 配置和 patch）。保持开启：插件页的启用/停用/更新、profile patch 改动都会热生效，
-# 不用重启整个 DSH 宿主。
-- id: hmr
-  disabled: false
 # Complete standard preset override: includes tool-fs-search (upstream).
 - id: preset-standard
   name: '@deepseek-ai/dsh-agent-preset'

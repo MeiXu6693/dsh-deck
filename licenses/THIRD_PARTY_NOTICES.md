@@ -2,7 +2,7 @@
 
 ## 通话功能（calls/）实现
 
-- Source: https://github.com/DzsGatsby/FlashPhone（DSH Deck 的 Apache-2.0 fork）
+- Source: https://github.com/DzsGatsby/FlashPhone（保留原有 Apache-2.0 许可的上游组件）
 - License: Apache-2.0
 - Usage: 通话功能（拨号、接听、挂断、AI 接听、人工接管、PCM 音频桥、实时语音客户端）按上游
   Apache-2.0 许可并入,涉及:
@@ -309,7 +309,7 @@ SOFTWARE.
 
 - The Android bridge plugins previously installed from npm are not part of this single-APK offline build.
 - DSH runs inside the Appine guest from the fixed rootfs asset; profile patches in assets/harness only configure
-  official DSH prompts/plugins and the Deck host-control plugin (Apache-2.0, source in this repository).
+  official DSH prompts/plugins and the Deck host-control plugin (source in this repository).
 - Plugin installation/update remains available through DSH's own plugin page when the user enables networking.
 
 ## Appine runtime

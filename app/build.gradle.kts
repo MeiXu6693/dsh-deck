@@ -69,12 +69,12 @@ android {
             isUniversalApk = false
         }
     }
-    // 自带的运行环境(assets/runtime/rootfs.tar.xz,tools/sandbox/build-runtime.py 生成)已是 xz,不再压一遍
+    // Appine 镜像已经压缩，保留资产字节和扩展名。
     // The Android asset merger removes .gz suffixes and decompresses their bytes.
     androidResources { noCompress += setOf("xz", "tgz") }
 
-    // 发行包带 ARM64 Termux Node。用 -Px86Runtime 构建独立的 x86_64 模拟器包，
-    // 模拟器 rootfs 内带 x86_64 Node，同一 APK 只带一份 Node。
+    // 正式包只提供 arm64 Appine 和 Node 26。
+    // 旧版模拟器资源不属于该运行时的受支持输入。
     if (emulatorRuntime) {
         val x86Runtime = layout.projectDirectory.dir("src/x86Runtime")
         sourceSets.getByName("main") {

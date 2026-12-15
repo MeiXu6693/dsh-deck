@@ -315,7 +315,7 @@ SOFTWARE.
 ## Appine runtime
 
 - Artifact: `app/src/main/jniLibs/arm64-v8a/libappine.so` (fixed upstream input, SHA-256 `8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319`) and the imported store
-  asset `app/src/main/assets/appine/rootfs.tgz` (SHA-256 `cd3cee9cafbdddbb75aa67f6e80c6fe6a5977e74ab04d90c0c8ee4375166c71a`).
+  asset `app/src/main/assets/appine/rootfs.tgz` (SHA-256 `b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a`).
 - Copyright (C) 2026 Matthew Lee. Appine is licensed under AGPL-3.0-or-later.
   [Source and build instructions](https://github.com/mthli/appine/tree/f1157d728691d33fe69e5ad66b33068ca571aa1a).
   The APK includes the license and the Fuchsia BSD notice under assets/licenses.
@@ -338,7 +338,7 @@ The APK contains the Deck integration and no copy of the DSH npm distribution.
 
 npm installs Koffi 3.1.3 (MIT) alongside DSH. The installer checks the musl arm64 module before activation.
 
-## Package managers
+## pnpm
 
 After the user chooses a DSH channel, Deck downloads the npm 11.21.3 CLI and verifies
 its SHA-512 checksum. The CLI installs pnpm 11.29.0 (MIT) with DSH. Each downloaded

@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ d690ff4bc749 -->
+<!-- translated-from: README.md @ 7a569f31192f -->
 # DSH Deck
 
 把 [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh)（DSH）装进安卓手机。打开 Deck 就是 DSH 自己的界面。你可以在会话里提问，打开它刚写好的文件，也可以在同一个工作区开终端。如果你平时用手机浏览器连电脑上的 DSH，换成 Deck 后，工作区就在手机上，电脑关机也能用。

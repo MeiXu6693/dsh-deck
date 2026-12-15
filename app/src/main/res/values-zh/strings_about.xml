@@ -33,9 +33,9 @@
     <string name="about_guide">使用说明与参与方式</string>
     <string name="about_guide_sub">上手指南；不会写代码也能补充 App 知识</string>
     <string name="about_data_note">你发给 Deck 的话、屏幕内容和截图，只发给你自己设置的模型服务商。Deck 没有自己的服务器，不收集你的数据；检查更新时会访问 GitHub 或你启用的镜像。</string>
-    <string name="about_license_link">Apache-2.0 开源许可</string>
+    <string name="about_license_link">AGPLv3 开源许可</string>
     <string name="about_author">由 王赞 开发 · © 2026</string>
-    <string name="about_license_title">Apache-2.0 许可证</string>
+    <string name="about_license_title">AGPLv3 许可证</string>
     <string name="about_update_download">从 GitHub 下载</string>
     <string name="about_update_download_in_app">下载更新</string>
     <string name="about_update_downloading">正在下载…</string>

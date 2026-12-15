@@ -1,166 +1,35 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import com.meixu6693.dshdeck.core.net.LocalHosts
-import com.meixu6693.dshdeck.core.workspace.SandboxPaths
-import java.io.File
+import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
 import java.io.InputStream
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.math.abs
 
-/** 一次进程运行的原始结果;[timedOut] 只表示 Kotlin 侧的兜底时限到了。 */
+/** Raw result of one captured process; [timedOut] is the host fallback limit only. */
 internal class ProcOutcome(val exitCode: Int, val output: ByteArray, val droppedBytes: Long, val timedOut: Boolean, val durationMs: Long)
 
-/** 拼沙箱启动器的命令行与环境变量。 */
+/** Shared constants and pure helpers used by the Appine execution adapter. */
 object ProcRunner {
-    private fun emulator(dirs: SandboxDirs) = dirs.nativeDir.name in setOf("x86", "x86_64")
-
     const val OUTPUT_LIMIT = 1 shl 20
     const val READ_CHUNK = 64 * 1024
     const val PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-    /** 走代理时本机、局域网地址照旧直连(和 Deck 自己的连接同一套,见 [LocalHosts])。 */
+    /** Host, LAN and loopback addresses stay direct when a proxy is configured. */
     const val NO_PROXY = LocalHosts.NO_PROXY
-    /** 显式追加的环境变量名格式(和 preset 的 env 目标一致)。 */
-    private val ENV_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
-    /** 基础 allowlist 里由 Deck 自己填的键,解析出的环境不得覆盖。 */
-    private val RESERVED_ENV = setOf(
-        "DECK_MUSL_MODE", "DECK_REQUIRE_LANDLOCK", "DECK_LOCAL_BRIDGE", "LD_PRELOAD", "LD_LIBRARY_PATH",
-        "PROOT_LOADER", "PROOT_TMP_DIR", "HOME", "PATH", "LANG", "TMPDIR", "TZ",
-        "DECK_BRIDGE", "DECK_TOKEN", "DECK_CONVERSATION", "TERM", "HISTFILE", "SHELL", "SSL_CERT_FILE",
-        "http_proxy", "https_proxy", "all_proxy", "no_proxy",
-        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
-    )
 
     /**
-     * [cwd]:`/workspace` 下的相对路径,空串为 `/workspace`;[standIns]:`files/sandbox/proc/` 里的替身文件名,
-     * 各自绑到 /proc/<名字>。/dev 只绑 [ProotDevices] 列出的设备(不绑整个 /dev,见那里的说明)。
-     * [timeoutSec] 为 0 时不限时;[pty] 为 true 时给命令一块伪终端(用户终端用);
-     * [ptySizePath] 是运行中可改窗口大小的小文件(内容“列 行”,deckrun 每 200ms 读一次)。
+     * 手机时区写成沙箱里的 TZ。地区名原样给出,由运行环境自带的 tzdata 解析;固定偏移换成 Etc/GMT 或 POSIX 形式。
      */
-    fun argv(
-        dirs: SandboxDirs, workspace: File, cwd: String, timeoutSec: Int, network: Boolean, standIns: List<String>, command: List<String>,
-        devices: List<String> = ProotDevices.bindArgs(),
-        pty: Boolean = false, ptyCols: Int = 80, ptyRows: Int = 24, ptySizePath: File? = null,
-        harnessRuntime: File? = null,
-        harnessConfig: File? = null,
-        harnessHome: File? = null,
-    ): List<String> = buildList {
-        if (!emulator(dirs)) {
-            val mount = SandboxPaths.WORKSPACE
-            val binds = buildList {
-                add(AlpineRunner.Bind(workspace, mount, true))
-                add(AlpineRunner.Bind(dirs.skills, SandboxPaths.SKILLS))
-                add(AlpineRunner.Bind(dirs.mcpCache, SandboxPaths.MCP_CACHE, true))
-                harnessRuntime?.let { add(AlpineRunner.Bind(it, "/opt/deck-harness")) }
-                harnessConfig?.let { add(AlpineRunner.Bind(it, "/opt/deck-config")) }
-                harnessHome?.let { add(AlpineRunner.Bind(it, "/opt/deck-dsh-home", true)) }
-            }
-            val terminal = if (pty) AlpineRunner.Terminal(ptyCols, ptyRows, ptySizePath) else null
-            addAll(AlpineRunner.argv(dirs, dirs.tmp, if (cwd.isEmpty()) mount else "$mount/$cwd",
-                command, binds, network, timeoutSec, terminal = terminal))
-            return@buildList
-        }
-        // The x86_64 emulator image has its own native launcher and no arm64 musl.
-        add(dirs.lib("libdeckrun.so").path)
-        if (timeoutSec > 0) addAll(listOf("--timeout", timeoutSec.toString()))
-        addAll(listOf("--net", if (network) "on" else "off"))
-        if (pty) addAll(listOf("--pty", "--pty-cols", ptyCols.toString(), "--pty-rows", ptyRows.toString()))
-        if (pty && ptySizePath != null) addAll(listOf("--pty-size", ptySizePath.path))
-        add("--")
-        add(dirs.lib("libproot.so").path)
-        addAll(listOf("--kill-on-exit", "-r", dirs.rootfs.path))
-        addAll(devices)
-        addAll(listOf("-b", "/proc", "-b", "/sys"))
-        for (s in standIns) addAll(listOf("-b", "${File(dirs.procStandIns, s).path}:/proc/$s"))
-        addAll(
-            listOf(
-                "-b", "${workspace.path}:${SandboxPaths.WORKSPACE}",
-                "-b", "${dirs.skills.path}:${SandboxPaths.SKILLS}",
-                "-b", "${dirs.mcpCache.path}:${SandboxPaths.MCP_CACHE}",
-                "-w", if (cwd.isEmpty()) SandboxPaths.WORKSPACE else "${SandboxPaths.WORKSPACE}/$cwd",
-            ),
-        )
-        harnessRuntime?.let { addAll(listOf("-b", "${it.path}:/opt/deck-harness")) }
-        harnessConfig?.let { addAll(listOf("-b", "${it.path}:/opt/deck-config")) }
-        harnessHome?.let { addAll(listOf("-b", "${it.path}:/opt/deck-dsh-home")) }
-        addAll(command)
-    }
+    internal fun timezone(zone: () -> ZoneId = ZoneId::systemDefault): String = AppineEnvironment.timezone(zone)
 
-    /** 环境先清空,只给这些;桥没开时不给 DECK_BRIDGE / DECK_TOKEN。[pty] 时给终端用的 TERM 和空历史文件。 */
-    fun env(
-        dirs: SandboxDirs, bridgeName: String?, token: String?, conversationId: String,
-        /** 容器的网络代理;空串表示不用(见 NetProxyStore)。不允许联网时调用方给空串。 */
-        proxy: String = "",
-        pty: Boolean = false,
-        /** 解析出的显式环境(stdio 秘密经这里进进程);只追加、不覆盖基础项,键/值经校验。 */
-        extra: Map<String, String> = emptyMap(),
-        harness: Boolean = false,
-    ): Map<String, String> = buildMap {
-        if (emulator(dirs)) {
-            put("PROOT_LOADER", dirs.lib("libproot_loader.so").path)
-            put("LD_LIBRARY_PATH", dirs.nativeDir.path)
-            put("PROOT_TMP_DIR", dirs.tmp.path)
-            put("HOME", "/root")
-        } else {
-            putAll(AlpineRunner.environment(dirs, bridgeName != null || harness))
-        }
-        put("PATH", if (harness) "/opt/deck-harness/bin:$PATH" else PATH)
-        put("LANG", "C.UTF-8")
-        put("TMPDIR", "/tmp")
-        // 每次启动都读取手机当前时区;Alpine 的 libc 不会读取 Android 的系统时区。
-        put("TZ", timezone())
-        bridgeName?.let { put("DECK_BRIDGE", it) }
-        token?.let { put("DECK_TOKEN", it) }
-        put("DECK_CONVERSATION", conversationId)
-        if (pty) {
-            put("TERM", "xterm-256color")
-            // shell 的历史由 App 在内存里管;别把输入过的命令(可能有密钥)写进 rootfs。
-            put("HISTFILE", "/dev/null")
-        }
-        // 代理只给容器里的命令用:常见工具认这几个变量(有的只认大写);本机地址不走代理
-        if (proxy.isNotBlank()) {
-            for (name in listOf("http_proxy", "https_proxy", "all_proxy")) {
-                put(name, proxy)
-                put(name.uppercase(), proxy)
-            }
-            put("no_proxy", NO_PROXY)
-            put("NO_PROXY", NO_PROXY)
-        }
-        // 解析出的显式环境只追加在 allowlist 之上,不覆盖任何基础项;秘密值不进 argv,也不写日志。
-        extra.forEach { (name, value) ->
-            // HOME is reserved for the sandbox baseline, but a harness host may deliberately
-            // repoint it (the Web host resolves its default workspace from HOME).
-            require(ENV_NAME.matches(name) && (name !in RESERVED_ENV || name == "HOME")) { "Invalid environment variable name" }
-            require(!value.contains('\u0000')) { "Environment values cannot contain NUL" }
-            put(name, value)
-        }
-    }
-
-    /**
-     * 手机时区写成沙箱里的 TZ。地区名(如 Asia/Shanghai)原样给出,由运行环境自带的 tzdata 解析,保留历史偏移与夏令时;
-     * 固定偏移(GMT+08:00 之类)不能原样给:POSIX 的 TZ 里符号与它相反。整点的换成 Etc/GMT-8 这类 tzdata 名称,
-     * 其余写成 POSIX 形式 `<+0545>-05:45`;读不到时区时用 UTC。
-     */
-    internal fun timezone(zone: () -> ZoneId = ZoneId::systemDefault): String {
-        val z = runCatching(zone).getOrNull() ?: return "UTC"
-        val fixed = z as? ZoneOffset ?: z.id.takeIf { it.startsWith("GMT") || it.startsWith("UT") }?.let { z.normalized() as? ZoneOffset }
-        val s = fixed?.totalSeconds ?: return z.id
-        if (s == 0) return "UTC"
-        if (s % 3600 == 0 && s / 3600 in -12..14) return "Etc/GMT" + (if (s > 0) "-" else "+") + abs(s / 3600)
-        val a = abs(s)
-        val hm = String.format(Locale.ROOT, "%02d%02d", a / 3600, a / 60 % 60)
-        val posix = String.format(Locale.ROOT, "%02d:%02d", a / 3600, a / 60 % 60) +
-            (if (a % 60 != 0) String.format(Locale.ROOT, ":%02d", a % 60) else "")
-        return if (s > 0) "<+$hm>-$posix" else "<-$hm>$posix"
-    }
-
-    /** 读到流结束,结果见 [OutputCollector]。 */
+    /** Read to stream end; result is (kept, dropped). */
     internal fun collect(input: InputStream, limit: Int = OUTPUT_LIMIT): Pair<ByteArray, Long> =
         OutputCollector(limit).apply { drain(input) }.snapshot()
 }
 
-/** 读到流结束;最多留 [limit] 字节,多的读掉丢弃并计数(不读完命令会卡在写输出上)。读的途中也能取快照。 */
+/** Keeps at most [limit] bytes and counts the rest while still draining the stream. */
 internal class OutputCollector(private val limit: Int = ProcRunner.OUTPUT_LIMIT) {
     private val kept = java.io.ByteArrayOutputStream(minOf(limit, ProcRunner.READ_CHUNK))
     private var dropped = 0L

@@ -68,7 +68,7 @@ class BundledScriptsManifestTest {
             assertTrue("$dir/${e.file} is marked runnable but missing", f.isFile)
             assertNotNull("$dir/${e.file}: no interpreter for this type", ScriptManifest.interpreterFor(e.file))
             val head = f.readLines().take(3).joinToString("\n")
-            assertTrue("$dir/${e.file} needs an Apache-2.0 header", "SPDX-License-Identifier: Apache-2.0" in head)
+            assertTrue("$dir/${e.file} needs an AGPL-3.0-only header", "SPDX-License-Identifier: AGPL-3.0-only" in head)
             assertTrue("$dir/${e.file} needs --help", "Usage:" in f.readText())
         }
         // 不可运行的给出原因;要账号授权的统一说法

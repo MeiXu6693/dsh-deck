@@ -32,7 +32,8 @@ import kotlinx.serialization.json.put
  * `{"error":{"code","message","hint"}}` and surface as [HarnessControlException], so the settings UI can
  * show a machine-readable reason instead of guessing.
  */
-internal class HarnessHostControl(private val path: File) {
+internal class HarnessHostControl(private val socketName: String) {
+    constructor(path: File) : this(path.name)
     suspend fun schedules(): List<JsonObject> = request("schedule/catalog").jsonArray.map { it.jsonObject }
 
     suspend fun setScheduleActive(id: String, active: Boolean, expectedUpdatedAt: String?): JsonObject =
@@ -383,7 +384,7 @@ internal class HarnessHostControl(private val path: File) {
             fields()
         }.toString()
         return LocalSocket().use { socket ->
-            socket.connect(LocalSocketAddress(path.path, LocalSocketAddress.Namespace.FILESYSTEM))
+            socket.connect(LocalSocketAddress(socketName, LocalSocketAddress.Namespace.ABSTRACT))
             socket.soTimeout = 60_000
             socket.outputStream.write((body + "\n").encodeToByteArray())
             val response = ByteArrayOutputStream()

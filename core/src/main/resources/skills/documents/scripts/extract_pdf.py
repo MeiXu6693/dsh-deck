@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 Deck authors
 """Get the text out of a text-based PDF (not scanned images: those need OCR, which this does not do).
 

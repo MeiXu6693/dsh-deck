@@ -12,7 +12,9 @@ export const inject = ['agents', 'sessions', 'schedule', 'sessionPersistence', '
 
 const requestLimit = 64 * 1024
 const responseLimit = 8 * 1024 * 1024
-const socketPath = join(configDir, 'control.sock')
+const configuredControl = process.env.DECK_HOST_CONTROL_SOCKET ?? ''
+const abstractControl = configuredControl.startsWith('@')
+const socketPath = abstractControl ? '\0' + configuredControl.slice(1) : join(configDir, 'control.sock')
 /** The server instance currently owning [socketPath] in this process. */
 let activeServer = null
 // Resolves the runtime's own dependencies rather than the overlay directory's,
@@ -1382,12 +1384,12 @@ export async function apply(ctx) {
     if (server.listening) await new Promise(resolve => server.close(resolve))
     if (bound && activeServer === server) {
       activeServer = null
-      await rm(socketPath, { force: true })
+      if (!abstractControl) await rm(socketPath, { force: true })
     }
   })
   // A host killed without running its disposers leaves the socket file
   // behind; rebinding a fresh process would otherwise fail with EADDRINUSE.
-  if (activeServer === server) await rm(socketPath, { force: true }).catch(() => {})
+  if (activeServer === server && !abstractControl) await rm(socketPath, { force: true }).catch(() => {})
   await new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(socketPath, () => {
@@ -1397,6 +1399,6 @@ export async function apply(ctx) {
       resolve()
     })
   })
-  await chmod(socketPath, 0o600)
+  if (!abstractControl) await chmod(socketPath, 0o600)
   projectNextAlarm(ctx)
 }

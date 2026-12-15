@@ -33,9 +33,9 @@
     <string name="about_guide">Guia e como contribuir</string>
     <string name="about_guide_sub">Primeiros passos; adicione conhecimento sobre apps mesmo sem programar</string>
     <string name="about_data_note">O que você envia ao Deck — mensagens, conteúdo da tela e capturas de tela — vai apenas para o provedor de modelo que você configurou. O Deck não tem servidores próprios e não coleta nenhum dado seu; a verificação de atualizações acessa o GitHub ou os espelhos que você ativou.</string>
-    <string name="about_license_link">Licença Apache-2.0</string>
+    <string name="about_license_link">Licença AGPLv3</string>
     <string name="about_author">Feito por Wang Zan · © 2026</string>
-    <string name="about_license_title">Licença Apache-2.0</string>
+    <string name="about_license_title">Licença AGPLv3</string>
     <string name="about_update_download">Baixar do GitHub</string>
     <string name="about_update_download_in_app">Baixar atualização</string>
     <string name="about_update_downloading">Baixando…</string>

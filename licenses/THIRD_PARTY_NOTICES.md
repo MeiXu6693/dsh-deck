@@ -37,8 +37,8 @@
 - Project: https://commons.apache.org/
 - Artifact: `org.apache.commons:commons-compress:1.28.0`
 - License: Apache-2.0
-- Usage: 以库的形式依赖,用于流式解包沙箱根文件系统的 tar.gz
-  (`core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/RootfsExtractor.kt`)。
+- Usage: 以库的形式依赖,用于辅助处理旧归档与删除目录树
+  (`core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/RootfsExtractor.kt`);Appine 运行环境改由上游 importRootfs 导入。
 - NOTICE:
 
 ```
@@ -168,48 +168,20 @@ The Apache Software Foundation (https://www.apache.org/).
     `tracing`:1.0.0;`versionedparcelable`:1.1.1;`webkit:webkit`:1.12.1(内置浏览器)
 - Usage: 界面与系统组件库,打进 APK。
 
-## PRoot
-
-- PRoot 5.1.107.102, GPL-2.0. [Termux recipe](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages/proot) and [source archive](https://github.com/termux/proot/archive/v5.1.107.102.zip). Source SHA-256 `30d12a6e2cc4147123756ff58edea262d3083bbc238c12d0ab9b39e3d1c40852`.
-- `libproot.so` is the Termux AArch64 executable with its `libtalloc.so.2` dependency renamed to `libtalloc.so` by `tools/harness/elf-replace-needed.py`. `libproot_loader.so` is the matching loader. Deck runs PRoot as a child process.
-
-## talloc
-
-- talloc 2.5.0. [Termux recipe](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages/libtalloc) and [source archive](https://www.samba.org/ftp/talloc/talloc-2.5.0.tar.gz). Source SHA-256 `912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007`. The upstream library uses LGPL-3.0-or-later and the Termux package metadata lists GPL-3.0.
-
-## libandroid-shmem
-
-- libandroid-shmem 0.7, BSD-3-Clause. [Termux recipe](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages/libandroid-shmem) and [source archive](https://github.com/termux/libandroid-shmem/archive/refs/tags/v0.7.tar.gz). Source SHA-256 `1e5ff8459bc0a8c229dd8a94b27d119987e09ef3414331c2b5ebfff20b98e867`.
-
-## Android Bionic runtime and toolbox
-
-- Node.js, ripgrep, GNU Bash, CPython, their Android-linked libraries, and the CA bundle come from Termux. Package versions, original package SHA-256 values, repackage paths and link-name rewrites are recorded in `tools/harness/bionic-runtime.json` and `tools/harness/bionic-toolbox.json`.
-- Build recipes and source patches are in the [Termux package tree](https://github.com/termux/termux-packages/tree/649b76292414e19c85c530b48f23974d95ba58e1/packages). The release source archive must include the matching recipes and upstream source for the bundled copyleft components, including Bash, GDBM, GNU libiconv, GNU Readline, XZ and the util-linux libraries.
-- The accompanying native add-ons use the Node-PTY, Node Addon API and DeepSeek Harness source versions pinned in `tools/harness/build-bionic-nodepty.sh` and `tools/harness/build-bionic-narb.sh`. The source for the file-locking add-on is `tools/harness/android-flock-addon.c`.
-
 ## Alpine Linux
 
 - Project: https://alpinelinux.org/
-- Version: 3.22.7(aarch64 最小根文件系统),外加 Python 3.12、Node 22、Pillow、pypdf、GitHub CLI(gh)、GitLab CLI(glab) 及其依赖
+- Version: 3.22.7 (aarch64 minimal rootfs shipped as the fixed Appine input assets/appine/rootfs.tgz)
 - License: 各软件包各自的许可证(GPL、LGPL、MIT、BSD、MPL 等);逐个软件包的名称、版本与许可证见
-  `app/src/main/assets/runtime/packages.json`,App 的「开源许可」页也逐个列出
-- Usage: **随 APK 发布**,文件 `app/src/main/assets/runtime/rootfs.tar.xz`,由 `tools/sandbox/build-runtime.py`
-  按 `tools/sandbox/runtime/sources.lock` 从 Alpine 官方源取得并核对签名后生成;DSH Deck 只以子进程方式运行其中的程序,不链接它们。
-  GPL/LGPL/MPL 软件包的对应源码(Alpine 的构建配方与上游源码)随每个版本放进 `deck-<版本>-gpl-sources.tar.gz`,
-  做法见 `tools/sandbox/README.md`。
+  `app/src/main/assets/runtime/packages.json`(由 rootfs 的 `lib/apk/db/installed` 生成),App 的「开源许可」页也逐个列出
+- Usage: **随 APK 发布**在 `app/src/main/assets/appine/rootfs.tgz`,通过 Appine 上游 `importRootfs` 导入到应用私有 store。
+  每个软件包的配方提交、来源和版本列在 packages.json。对应源码下载方式见 [构建说明](../tools/appine/README.md)。
 
 ## Guava ListenableFuture(由 AndroidX 库引入)
 
 - Project: https://github.com/google/guava
 - Artifact: `com.google.guava:listenablefuture:1.0` — Apache-2.0(依 Maven POM)
 - Usage: 作为库依赖使用,未修改其代码。
-
-## XZ for Java
-
-- Project: https://tukaani.org/xz/java.html
-- Version: 1.10(org.tukaani:xz)
-- License: 0BSD(BSD Zero Clause License);Copyright (C) The XZ for Java authors and contributors
-- Usage: 首次启动时解压自带的运行环境。
 
 ## ZXing
 
@@ -326,38 +298,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## abwrap (Android userspace filesystem sandbox)
-
-- Project: https://github.com/dukmu/abwrap-android
-- Pinned source: `2134e0b1ac571db0bb54b7c6a695686c35d43092` (version 3.0.4)
-- Artifact: `app/src/main/jniLibs/arm64-v8a/libabwrap.so`, built with Android NDK r27d
-- License: MIT
-- Usage: Confines DSH Bash commands outside PRoot with read-only bind enforcement, a virtual `/proc`, and a syscall-level policy. The launcher `libdeckrun.so` adds timeout and network denial.
-
-```text
-MIT License
-
-Copyright (c) 2026 abwrap authors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ## DeepSeek Harness artwork
 
 - Source: https://github.com/deepseek-ai/deepseek-harness/blob/a9840f055f0091a3b729191a82fed28025ded3e1/apps/web/public/favicon.svg
@@ -367,4 +307,49 @@ SOFTWARE.
 
 ## DSH Deck plugins
 
-- `dsh-deck-bridge` and `dsh-deck-touch` are installed with the runtime from npm and licensed under Apache-2.0. The source and notices are in the sibling `dsh-deck-bridge` and `dsh-deck-touch` repositories.
+- The Android bridge plugins previously installed from npm are not part of this single-APK offline build.
+- DSH runs inside the Appine guest from the fixed rootfs asset; profile patches in assets/harness only configure
+  official DSH prompts/plugins and the Deck host-control plugin (Apache-2.0, source in this repository).
+- Plugin installation/update remains available through DSH's own plugin page when the user enables networking.
+
+## Appine runtime
+
+- Artifact: `app/src/main/jniLibs/arm64-v8a/libappine.so` (fixed upstream input, SHA-256 `8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319`) and the imported store
+  asset `app/src/main/assets/appine/rootfs.tgz` (SHA-256 `5a5e5a04d12ea48b57e7c9638a3aa494e279e303de7537a5d11179e6b0113be7`).
+- Copyright (C) 2026 Matthew Lee. Appine is licensed under AGPL-3.0-or-later.
+  [Source and build instructions](https://github.com/mthli/appine/tree/f1157d728691d33fe69e5ad66b33068ca571aa1a).
+  The APK includes the license and the Fuchsia BSD notice under assets/licenses.
+  Deck v0.1.94 is distributed under AGPL-3.0-only. Third-party notices and license terms are preserved.
+  See [runtime sources and build inputs](../tools/appine/README.md).
+
+## Node.js
+
+- Version: 26.15.0 (module ABI 147), inside `app/src/main/assets/appine/rootfs.tgz` at `/usr/bin/node`.
+- License: MIT (Node.js upstream); the binary ships with its LICENSE at `/usr/share/licenses/deck-node/LICENSE`.
+- Platform: Linux arm64 musl; no Node 24 fallback is included.
+
+## DeepSeek Harness (DSH)
+
+- Version: 0.2.2-rc.5, inside the fixed Appine rootfs under `/opt/dsh`.
+- Dependency manifest: `tools/harness/package.json` and `tools/harness/package-lock.json` (resolved by npm lock).
+- License: see the upstream package notices in the rootfs node_modules tree.
+
+## Koffi
+
+- Version: 3.1.3 (Linux arm64 musl dependency tree only), inside the fixed Appine rootfs at
+  `/opt/dsh/node_modules/@koromix/koffi-linux-arm64/musl_arm64/koffi.node`.
+- License: MIT.
+
+## pnpm
+
+- Version: 11.29.0, shipped as `app/src/main/assets/harness/pnpm.zip`
+  (SHA-256 `f8c8310c5cf7d8fcc814443f60078e8059750485ec010d4e735713aee4eff7e5`) and imported into the store at
+  `/opt/deck-pnpm` by the installer.
+- License: MIT.
+
+## Deck web and command-line dependencies
+
+The Appine image includes dsh-deck-bridge 0.5.0 (Apache-2.0), dsh-deck-touch 0.2.5 (Apache-2.0)
+and dsh-deck-phone 0.2.0 (GPL-3.0-only). Their package notices and license files are preserved
+under /opt/dsh/node_modules/dsh-deck-bridge. The npm 11.21.3 CLI and its bundled notices are under
+/opt/npm. The Alpine package inventory is in assets/runtime/packages.json.

@@ -1,6 +1,6 @@
 /*
  * deckrun — Deck 沙箱启动器。
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: AGPL-3.0-only
  * Copyright (c) 2026 Deck authors
  *
  * 用法:

@@ -33,9 +33,9 @@
     <string name="about_guide">Руководство и как помочь проекту</string>
     <string name="about_guide_sub">С чего начать; можно добавлять знания о приложениях и без программирования</string>
     <string name="about_data_note">Всё, что вы отправляете Deck (сообщения, содержимое экрана и снимки экрана), уходит только провайдеру модели, которого вы настроили. У Deck нет собственных серверов, и она не собирает ваши данные; при проверке обновлений приложение обращается к GitHub или включённым вами зеркалам.</string>
-    <string name="about_license_link">Лицензия Apache-2.0</string>
+    <string name="about_license_link">Лицензия AGPLv3</string>
     <string name="about_author">Автор: Wang Zan · © 2026</string>
-    <string name="about_license_title">Лицензия Apache-2.0</string>
+    <string name="about_license_title">Лицензия AGPLv3</string>
     <string name="about_update_download">Скачать с GitHub</string>
     <string name="about_update_download_in_app">Скачать обновление</string>
     <string name="about_update_downloading">Загрузка…</string>

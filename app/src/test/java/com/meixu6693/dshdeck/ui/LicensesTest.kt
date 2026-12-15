@@ -22,15 +22,18 @@ class LicensesTest {
     @Test
     fun gplSourceOfferPresent() {
         val byName = Licenses.ENTRIES.associateBy { it.name }
-        assertEquals("Apache-2.0", byName.getValue("Deck").license)
-        assertEquals("GPL-2.0-or-later", byName.getValue("PRoot").license)
-        assertEquals("LGPL-3.0-or-later", byName.getValue("talloc").license)
+        assertEquals("AGPL-3.0-only", byName.getValue("Deck").license)
+        assertEquals("AGPL-3.0-or-later", byName.getValue("Appine runtime").license)
+        assertTrue(byName.containsKey("Node.js"))
+        assertTrue(byName.containsKey("DeepSeek Harness (DSH)"))
+        assertTrue(byName.containsKey("Koffi"))
+        assertTrue(byName.containsKey("pnpm"))
         assertEquals("Apache-2.0", byName.getValue("Apache Commons Compress").license)
         listOf("OkHttp", "Okio", "kotlinx.coroutines", "kotlinx.serialization", "Kotlin 标准库", "AndroidX(含 Jetpack Compose)")
             .forEach { assertEquals(it, "Apache-2.0", byName.getValue(it).license) }
-        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("gpl-sources.tar.gz"))
-        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("PRoot") && Licenses.GPL_SOURCE_OFFER.contains("talloc"))
-        assertTrue(byName.getValue("Alpine Linux").note.contains("gpl-sources.tar.gz"))
+        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("Alpine"))
+        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("待核") || Licenses.GPL_SOURCE_OFFER.contains("复核"))
+        assertTrue(byName.getValue("Alpine Linux").note.contains("Appine"))
         assertEquals("0BSD", byName.getValue("XZ for Java").license)
     }
 
@@ -39,8 +42,8 @@ class LicensesTest {
     fun runtimePackagesListed() {
         val manifest = File("src/main/assets/runtime/packages.json")
         val entries = Licenses.runtimePackages(manifest.readText())
-        assertTrue(entries.size > 40)
-        listOf("busybox", "musl", "python3", "nodejs", "py3-pillow", "py3-pypdf").forEach { n -> assertTrue(n, entries.any { it.name == n }) }
+        assertTrue(entries.size >= 20)
+        listOf("busybox", "musl", "bash", "alpine-baselayout").forEach { n -> assertTrue(n, entries.any { it.name == n }) }
         entries.forEach { assertTrue(it.name, it.license.isNotBlank() && it.note.startsWith("版本 ")) }
     }
 }

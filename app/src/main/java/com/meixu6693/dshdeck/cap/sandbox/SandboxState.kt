@@ -128,12 +128,12 @@ class SandboxState internal constructor(
         val r = record()
         val step = r["completedStep"]?.jsonPrimitive?.contentOrNull
         val broken = r["broken"]?.jsonPrimitive?.contentOrNull
-        // Alpine 的 /bin/sh 是指向 /bin/busybox 的绝对链接,在宿主上解析不到:只看链接本身
-        val hasShell = Files.exists(File(dirs.rootfs, "bin/sh").toPath(), LinkOption.NOFOLLOW_LINKS)
+        val hasStore = Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)
+        val hasMarker = File(dirs.root, "runtime-installed.json").isFile
         return when {
-            step == InstallStep.Done.name && hasShell -> SandboxStatus.Ready(network = networkAllowed)
-            step == InstallStep.Done.name -> SandboxStatus.Broken(tr(R.string.sandbox_incomplete))
             broken != null -> SandboxStatus.Broken(broken)
+            step == InstallStep.Done.name && hasStore && hasMarker -> SandboxStatus.Ready(network = networkAllowed)
+            step == InstallStep.Done.name -> SandboxStatus.Broken(tr(R.string.sandbox_incomplete))
             step != null -> SandboxStatus.Broken(tr(R.string.sandbox_not_finished))
             else -> SandboxStatus.NotInstalled
         }
@@ -151,7 +151,7 @@ class SandboxState internal constructor(
 
         /** APK 里真的带着的资产:缺的那套不登记,按 ABI 选到它时明确报 unsupported,不回退。 */
         private fun bundledAssets(context: Context): Set<String> =
-            listOf(BundledRuntime.ASSET, BundledRuntime.X86_64_ASSET).filterTo(mutableSetOf()) { asset ->
+            listOf(BundledRuntime.ASSET).filterTo(mutableSetOf()) { asset ->
                 runCatching { context.assets.open(asset).close() }.isSuccess
             }
 

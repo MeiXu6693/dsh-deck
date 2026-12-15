@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.harness
 
-import com.meixu6693.dshdeck.cap.sandbox.AlpineRunner
 import com.meixu6693.dshdeck.core.cap.sandbox.ShareRules
 import java.io.File
 
@@ -15,6 +14,7 @@ internal sealed interface SandboxGrant {
         const val DOWNLOAD = "/sdcard/Download/"
         const val INSTALL = "/sbin/apk"
         private val add = Regex("""(?:/sbin/)?apk[ \t]+add[ \t]+([a-z0-9+_.-]+(?:[ \t]+[a-z0-9+_.-]+)*)""")
+        private val PACKAGE = Regex("""[a-z0-9][a-z0-9+_.-]{0,95}""")
 
         fun resolve(work: File, mode: String, target: String?, command: String?, pty: Boolean): SandboxGrant {
             val packages = command?.trim()?.let(add::matchEntire)?.groupValues?.get(1)
@@ -27,7 +27,7 @@ internal sealed interface SandboxGrant {
             require(!target.isNullOrBlank()) { "Deck sandbox [approval] specify one target for this operation." }
             if (target == INSTALL) {
                 val names = packages?.split(Regex("""[ \t]+"""))
-                require(!names.isNullOrEmpty() && names.size <= 32 && names.all(AlpineRunner.PACKAGE::matches)) {
+                require(!names.isNullOrEmpty() && names.size <= 32 && names.all(PACKAGE::matches)) {
                     "Deck sandbox [apk] use only 'apk add package …' with signed Alpine repository packages."
                 }
                 return Install(names)

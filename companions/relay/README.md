@@ -115,4 +115,4 @@ Go 1.23 or later builds the service; use a supported toolchain for deployment. T
 
 The tunnel forwards only `/mcp`, `/api/v1` and `/api/v1/…`, using GET/POST/DELETE; phone routing enforces each endpoint's methods and parameters. Query strings and an explicit header allowlist pass unchanged. Bodies are bounded to 1 MiB, headers/query to 8 KiB and concurrent requests to eight. Oversized phone responses return an error without revoking pairing. No arbitrary URL/TCP proxy or offline queue is provided.
 
-Source is under the repository's Apache-2.0 license. The WebSocket dependency, github.com/coder/websocket, uses the ISC license in LICENSE.coder-websocket.txt.
+Source is under the repository's AGPL-3.0-only license. The WebSocket dependency, github.com/coder/websocket, uses the ISC license in LICENSE.coder-websocket.txt.

@@ -1,6 +1,12 @@
 # Changelog
 
-## 未发布 — 回到 DSH 默认的 HMR
+## v0.1.94 — 2026-12-15
+
+- 单 APK 内置 Appine、Alpine 3.22.7、Node.js 26.15.0、DSH 0.2.2-rc.5 和 Koffi 3.1.3。终端与 DSH 使用同一运行时。
+- 首次启动会导入新环境，请预留至少 4 GiB 空间。升级保留旧运行目录和项目数据，旧环境中自行安装的软件及配置不会自动导入。
+- 部分机型切到后台时长任务仍可能停滞，重要任务请保持前台运行。仅支持 arm64-v8a。
+- Deck 自本版起使用 AGPLv3，第三方组件保留原许可。[对应源码及构建说明](https://github.com/MeiXu6693/dsh-deck/tree/v0.1.94/tools/appine)。
+
 
 - 删掉 `deck-web.yml` 里 `- id: hmr / disabled: true` 这条 Deck 私有覆盖，直接用 DSH 默认：`dsh-base` 在带 `profileContext` 的 Web profile 里开启 HMR（`root: []`，只监听 profile 配置与 patch）。
 - 效果：插件页里的启用/停用/更新、profile patch 改动会热重组生效，不用重启整个 DSH 宿主；文件监听开销沿用上游默认，不扫描模块源码。

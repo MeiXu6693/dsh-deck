@@ -22,6 +22,14 @@ interface FolderFiles {
     fun read(path: String): ByteArray
     /** Null expectedHash creates only; an existing file requires the hash returned by read_file. */
     fun write(path: String, content: ByteArray, expectedHash: String?, append: Boolean): ByteArray
+    /** Providers that cannot delete must report unsupported; they must never pretend success. */
+    fun delete(path: String): Unit =
+        throw SandboxError("unsupported", "This folder provider cannot delete files.", false)
+    fun createDirectory(path: String): Unit =
+        throw SandboxError("unsupported", "This folder provider cannot create folders.", false)
+    /** Returns the new path after renaming; providers without rename report unsupported. */
+    fun rename(path: String, newName: String): String =
+        throw SandboxError("unsupported", "This folder provider cannot rename files.", false)
 
     companion object {
         const val MAX_BYTES = 1_048_576

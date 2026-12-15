@@ -23,6 +23,6 @@
 
 ## License and third-party components
 
-DSH Deck is released under the [Apache License 2.0](../LICENSE); see [NOTICE](../NOTICE) for the copyright notice.
+DSH Deck is released under the [GNU AGPL v3](../LICENSE); see [NOTICE](../NOTICE) for the copyright notice.
 
 Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](../licenses/THIRD_PARTY_NOTICES.md). In particular, the APK contains standalone executables `libproot.so` and `libproot_loader.so` built from PRoot (GPL-2.0-or-later, statically linked with talloc, LGPL-3.0-or-later); DSH Deck only runs them as child processes. Source locations and checksums are in [`tools/sandbox/sources.lock`](../tools/sandbox/sources.lock), patches are in `tools/sandbox/patches/`, and they can be rebuilt with `tools/sandbox/build-native.sh`. The sandbox runtime (a minimal Alpine Linux 3.22 root filesystem and packages) ships with the APK, and the matching source packages are attached to each release; see [`tools/sandbox/README.md`](../tools/sandbox/README.md) for how.

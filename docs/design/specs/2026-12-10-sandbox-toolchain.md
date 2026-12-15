@@ -1,5 +1,7 @@
 # 沙箱工具链设计（重做版）
 
+> 历史记录。下文描述的宿主转发脚本和旧路径方案已退出 Appine 开发版。当前入口及验证方式见 tools/sandbox/README.md。不得按旧方案实施调试。
+
 > 目标：沙箱里能跑 bash / git / python3 / node / npm / pnpm / curl 以及常见 Linux 操作，
 > 不靠我们手工维护一堆 bionic 二进制，而是照社区成熟模型（Termux + proot-distro）来。
 
@@ -115,7 +117,7 @@ agent 的 bash 工具 / 终端
 - 最终做法（0.1.92 起）：不再手写工具清单。`Toolbox.registerCommands` 把 **guest PATH 里所有可执行项**
   软链进 `alpine-bin`，宿主 PATH 只追加这一个目录（原生 toolbox/bin、config/bin、/system/bin 仍在前）；
   任何只在 guest 里存在的命令，宿主按名字就能调到。条目由镜像内容决定，装新工具不用改 Kotlin。
-- 入口由 `deck-alpine-tools.sh` 经 `libdeckrun` + `libabwrap` + `/deck/ld-musl` 进入与 agent bash 相同的
+- 入口由 旧版宿主工具转发脚本 经 `libdeckrun` + `libabwrap` + `/deck/ld-musl` 进入与 agent bash 相同的
   Alpine 视图（不用 PRoot）；它运行前给 libabwrap 设 `DECK_MUSL_MODE`（guest 里 unset），否则 guest 再 exec
   自己的工具会被 Landlock 拦成 EACCES。
 - shim 按调用方的 cwd 动态绑定：cwd 在任一工作区（`DECK_ALPINE_ROOT` 下）就 bind 该目录并 chdir，否则回落到

@@ -27,7 +27,7 @@ class SandboxDirs internal constructor(
         AndroidFdSys.gate, SandboxOwner.of(context).sandboxTree,
     )
 
-    val rootfs: File get() = File(root, "rootfs")
+    val rootfs: File get() = File(root, BundledRuntime.STORE_NAME)
     val work: File get() = File(root, "work")
     val skills: File get() = File(root, "skills")
     /**

@@ -33,9 +33,9 @@
     <string name="about_guide">الدليل والمساهمة</string>
     <string name="about_guide_sub">البدء؛ أضف معرفة بالتطبيق حتى دون كتابة شيفرة</string>
     <string name="about_data_note">كل ما ترسله إلى Deck — الرسائل ومحتوى الشاشة ولقطات الشاشة — يُرسل فقط إلى موفر النموذج الذي أعددته. لا تملك Deck خوادم خاصة بها ولا تجمع أي بيانات عنك؛ يتصل التحقق من التحديثات بـ GitHub أو بالمرايا التي فعّلتها.</string>
-    <string name="about_license_link">ترخيص Apache-2.0</string>
+    <string name="about_license_link">ترخيص AGPLv3</string>
     <string name="about_author">من إعداد Wang Zan · © 2026</string>
-    <string name="about_license_title">ترخيص Apache-2.0</string>
+    <string name="about_license_title">ترخيص AGPLv3</string>
     <string name="about_update_download">التنزيل من GitHub</string>
     <string name="about_update_download_in_app">تنزيل التحديث</string>
     <string name="about_update_downloading">جارٍ التنزيل…</string>

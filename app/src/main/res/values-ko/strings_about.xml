@@ -33,9 +33,9 @@
     <string name="about_guide">가이드 및 기여 방법</string>
     <string name="about_guide_sub">시작하기, 코딩을 몰라도 앱 지식을 추가할 수 있어요</string>
     <string name="about_data_note">Deck에 보내는 내용(메시지, 화면 내용, 스크린샷)은 직접 설정한 모델 제공업체에게만 전달돼요. Deck는 자체 서버가 없고 데이터를 수집하지 않아요. 업데이트 확인은 GitHub 또는 활성화한 미러에 연결해요.</string>
-    <string name="about_license_link">Apache-2.0 라이선스</string>
+    <string name="about_license_link">AGPLv3 라이선스</string>
     <string name="about_author">Wang Zan 제작 · © 2026</string>
-    <string name="about_license_title">Apache-2.0 라이선스</string>
+    <string name="about_license_title">AGPLv3 라이선스</string>
     <string name="about_update_download">GitHub에서 다운로드</string>
     <string name="about_update_download_in_app">업데이트 다운로드</string>
     <string name="about_update_downloading">다운로드 중…</string>

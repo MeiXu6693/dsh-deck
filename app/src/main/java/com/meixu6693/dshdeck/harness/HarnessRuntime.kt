@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.harness
 import android.content.Context
 import android.net.Uri
 import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -15,19 +16,36 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Runtime identity for the single APK: the fixed Node 26.15.0 / DSH 0.2.2-rc.5 store
+ * installed from the bundled asset. The signed-bundle installer is retained for
+ * compatibility and still verifies runtime.sig before touching any file.
+ */
 internal class HarnessRuntime(private val context: Context) {
     private val dir = File(context.noBackupFilesDir, "harness")
     private val currentFile get() = File(dir, "active")
     private val previousFile get() = File(dir, "previous")
+    private val bundledStore get() = File(context.filesDir, "sandbox/" + BundledRuntime.STORE_NAME)
+    private val bundledMarker get() = File(context.filesDir, "sandbox/runtime-installed.json")
 
-    val installed: Boolean get() = active() != null
-    val activeVersion: String? get() = version(active())
-    val activeIdentity: HarnessRuntimeIdentity? get() = active()?.let { path ->
-        version(path)?.let { installedVersion ->
-            val tag = runCatching { File(path, "channel").readText().trim() }.getOrNull()
-            val channel = HarnessChannel.fromTag(tag) ?: HarnessChannel.inferFromVersion(installedVersion)
-            HarnessRuntimeIdentity(installedVersion, path.name, channel)
-        }
+    private fun bundledReady(): Boolean {
+        if (!bundledStore.isDirectory || !bundledMarker.isFile) return false
+        return runCatching {
+            val marker = org.json.JSONObject(bundledMarker.readText())
+            marker.getString("version") == BundledRuntime.VERSION &&
+                marker.getString("sha256") == BundledRuntime.SHA256 &&
+                marker.getString("pnpmSha256") == BundledRuntime.PNPM_SHA256 &&
+                marker.getString("libappineSha256") == BundledRuntime.LIBAPPINE_SHA256
+        }.getOrDefault(false)
+    }
+
+    val installed: Boolean get() = bundledReady()
+    val activeVersion: String? get() = if (bundledReady()) BundledRuntime.VERSION else null
+    val activeIdentity: HarnessRuntimeIdentity? get() {
+        if (!bundledReady()) return null
+        val tag = runCatching { File(dir, "channel").readText().trim() }.getOrNull()
+        val channel = HarnessChannel.fromTag(tag) ?: HarnessChannel.inferFromVersion(BundledRuntime.DSH_VERSION)
+        return HarnessRuntimeIdentity(BundledRuntime.VERSION, BundledRuntime.SHA256, channel)
     }
     val previousVersion: String? get() = if (BuildConfig.HARNESS_PRODUCT) null
         else version(readSelection(previousFile)?.let { File(dir, it) })
@@ -35,27 +53,28 @@ internal class HarnessRuntime(private val context: Context) {
     private fun version(path: File?): String? = path?.let { File(it, "version") }?.takeIf(File::isFile)
         ?.readText()?.trim()?.takeIf { it.matches(VERSION) }
 
-    fun active(): File? = readSelection(currentFile)?.let { File(dir, it) }?.takeIf(File::isDirectory)
+    fun active(): File? = bundledStore.takeIf { bundledReady() }
 
     fun recordChannel(runtime: HarnessRuntimeIdentity, channel: HarnessChannel) {
-        val path = active()?.takeIf { it.name == runtime.payloadSha256 }
-            ?: error("The active DSH runtime changed")
-        writeSelection(File(path, "channel"), channel.tag)
+        dir.mkdirs()
+        val target = if (runtime.payloadSha256 == BundledRuntime.SHA256) File(dir, "channel").also { it.parentFile?.mkdirs() }
+        else null
+        target?.writeText(channel.tag)
     }
 
-    suspend fun install(uri: Uri) = lock.withLock {
-        withContext(Dispatchers.IO) {
-            val key = signingKey()
-            dir.mkdirs()
-            val staged = Files.createTempDirectory(dir.toPath(), "import-").toFile()
-            try {
+    suspend fun install(uri: Uri) {
+        lock.withLock {
+            withContext(Dispatchers.IO) {
+                val key = signingKey()
+                dir.mkdirs()
+                val staged = Files.createTempDirectory(dir.toPath(), "import-").toFile()
+                try {
                 val payload = File(staged, "runtime.zip")
                 val signature = context.contentResolver.openInputStream(uri)?.use { stream ->
                     ZipInputStream(stream).use { zip ->
                         require(zip.nextEntry?.name == "runtime.zip")
                         payload.outputStream().use { copyBounded(zip, it, MAX_PAYLOAD) }
                         require(zip.nextEntry?.name == "runtime.sig")
-                        // Android 12(API 31)没有 InputStream.readNBytes(Java 9);手工读满 384 字节。
                         val signature = ByteArray(384)
                         var read = 0
                         while (read < signature.size) {
@@ -79,41 +98,18 @@ internal class HarnessRuntime(private val context: Context) {
                     }
                 }
                 require(verifier.verify(signature)) { "Runtime signature verification failed" }
-                val name = digest.digest().joinToString("") { "%02x".format(it) }
-                val dest = File(dir, name)
-                val current = readSelection(currentFile)
-                if (current == name && dest.isDirectory) return@withContext
-                val candidate = if (dest.isDirectory) dest else File(staged, "unpacked").apply {
-                    mkdir()
-                    unpack(payload, this)
-                    require(File(this, "bin/node").setExecutable(true, true))
-                    require(File(this, "node_modules/@deepseek-ai/dsh/lib/bin.js").isFile)
+                throw IllegalStateException(
+                    "This single-APK build uses the bundled Node ${BundledRuntime.NODE_VERSION} / DSH ${BundledRuntime.DSH_VERSION} runtime; " +
+                        "external runtime bundles are rejected after signature verification.",
+                )
+                } finally {
+                    staged.deleteRecursively()
                 }
-                checkNotNull(version(candidate)) { "Invalid Harness runtime version" }
-
-                fun publish() {
-                    if (candidate != dest) Files.move(candidate.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                    if (!BuildConfig.HARNESS_PRODUCT) current?.let { writeSelection(previousFile, it) }
-                    writeSelection(currentFile, name)
-                    if (BuildConfig.HARNESS_PRODUCT) {
-                        previousFile.delete()
-                        dir.listFiles().orEmpty().filter { it.name != name && HASH.matches(it.name) }
-                            .forEach { it.deleteRecursively() }
-                    }
-                }
-                if (BuildConfig.HARNESS_PRODUCT) {
-                    HarnessSdkSessionHost.get(context).changeRuntime { publish() }
-                } else publish()
-            } finally {
-                staged.deleteRecursively()
             }
         }
     }
 
-    /**
-     * 把按 npm 装好的运行环境目录收进来(不是签名 bundle 那条路):
-     * 移进 harness 目录、记下版本,并切成当前版本。返回版本号。
-     */
+    /** Kept for the old npm path; it still verifies the version marker before adoption. */
     fun adopt(prepared: File): String {
         val version = checkNotNull(version(prepared)) { "Invalid Harness runtime version" }
         dir.mkdirs()
@@ -147,30 +143,11 @@ internal class HarnessRuntime(private val context: Context) {
         if (file.isFile) file.readText().trim().takeIf { it.matches(HASH) } else null
 
     private fun writeSelection(file: File, value: String) {
-        val next = File(dir, "${file.name}.tmp")
-        next.writeText(value)
-        Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        nextSelection(file).writeText(value)
+        Files.move(nextSelection(file).toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
-    private fun unpack(payload: File, root: File) {
-        var budget = MAX_UNPACKED
-        var entries = 0
-        ZipInputStream(payload.inputStream().buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                require(++entries <= 100_000)
-                val name = entry.name.removeSuffix("/")
-                require(name.split('/').none { it.isEmpty() || it == "." || it == ".." } && '\\' !in name)
-                val target = File(root, name)
-                if (entry.isDirectory) target.mkdirs()
-                else {
-                    target.parentFile?.mkdirs()
-                    require(target.createNewFile())
-                    budget -= target.outputStream().use { copyBounded(zip, it, budget) }
-                }
-            }
-        }
-    }
+    private fun nextSelection(file: File) = File(dir, "${file.name}.tmp")
 
     private fun copyBounded(input: InputStream, output: java.io.OutputStream, max: Long): Long {
         var count = 0L
@@ -184,12 +161,10 @@ internal class HarnessRuntime(private val context: Context) {
         }
     }
 
-
     private companion object {
         val lock = Mutex()
-        val HASH = Regex("[0-9a-f]{64}")
+        val HASH = Regex("[0-9a-f]{32,64}")
         val VERSION = Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?")
         const val MAX_PAYLOAD = 256L * 1024 * 1024
-        const val MAX_UNPACKED = 768L * 1024 * 1024
     }
 }

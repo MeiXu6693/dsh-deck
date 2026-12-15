@@ -33,9 +33,9 @@
     <string name="about_guide">Hướng dẫn &amp; cách đóng góp</string>
     <string name="about_guide_sub">Bắt đầu sử dụng; bổ sung kiến thức ứng dụng ngay cả khi không biết lập trình</string>
     <string name="about_data_note">Những gì bạn gửi cho Deck — tin nhắn, nội dung màn hình và ảnh chụp màn hình — chỉ được gửi tới nhà cung cấp mô hình bạn đã thiết lập. Deck không có máy chủ riêng và không thu thập dữ liệu nào của bạn; việc kiểm tra cập nhật sẽ liên hệ GitHub hoặc các mirror bạn đã bật.</string>
-    <string name="about_license_link">Giấy phép Apache-2.0</string>
+    <string name="about_license_link">Giấy phép AGPLv3</string>
     <string name="about_author">Được tạo bởi Wang Zan · © 2026</string>
-    <string name="about_license_title">Giấy phép Apache-2.0</string>
+    <string name="about_license_title">Giấy phép AGPLv3</string>
     <string name="about_update_download">Tải xuống từ GitHub</string>
     <string name="about_update_download_in_app">Tải bản cập nhật</string>
     <string name="about_update_downloading">Đang tải xuống…</string>

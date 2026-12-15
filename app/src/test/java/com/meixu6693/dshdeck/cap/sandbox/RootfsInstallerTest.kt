@@ -1,258 +1,296 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
-import org.junit.Rule
 import com.meixu6693.dshdeck.i18n.ChineseTexts
-import com.meixu6693.dshdeck.core.workspace.SandboxTree
-import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
+import com.meixu6693.dshdeck.core.sandbox.*
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import kotlinx.coroutines.launch
+import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
-import org.tukaani.xz.LZMA2Options
-import org.tukaani.xz.XZOutputStream
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.nio.file.Files
-import java.nio.file.LinkOption
-import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 
-/** 自带的运行环境换成用宿主 tar 现做、再用 xz 压的小包;不联网。 */
+/** Installer tests run against a scripted Appine driver; no native library or real store import. */
 class RootfsInstallerTest {
     @get:Rule val texts = ChineseTexts()
+    private class FakeDriver : AppineDriver {
+        val imports = mutableListOf<String>()
+        val writes = mutableListOf<String>()
+        val modes = mutableMapOf<String, Int>()
+        var importFailure: Exception? = null
+        var selfTestOutput = "v26.15.0/147\n"
+        var selfTestExit = 0
+        var failSelfTest = false
+        private var output = ByteArray(0)
+        private var offset = 0
+        private val id = AtomicInteger(1)
 
-    private val tmp: File = Files.createTempDirectory("rootfs-installer").toFile()
-    private val dirs = SandboxDirs(File(tmp, "files/sandbox"), File(tmp, "cache/proot-tmp"), File(tmp, "lib"), JVM_GATE, SandboxTree())
+        private fun file(store: String, path: String): File = File(store, path.removePrefix("/"))
+
+        override fun importRootfs(store: String, tarball: String) {
+            importFailure?.let { throw it }
+            imports += store
+            File(store).mkdirs()
+            file(store, "/etc/alpine-release").apply { parentFile?.mkdirs(); writeText("3.22.7\n") }
+            file(store, "/opt/dsh/package.json").apply { parentFile?.mkdirs(); writeText("""{"name":"@deepseek-ai/dsh","version":"0.2.2-rc.5"}""") }
+            file(store, "/etc/target").mkdirs()
+        }
+        override fun start(store: String, tier: Int, gpu: Boolean): Long {
+            if (!File(store).isDirectory) throw IOException("missing store")
+            return id.getAndIncrement().toLong()
+        }
+        override fun openConsole(machine: Long, rows: Int, cols: Int): Int = id.getAndIncrement()
+        override fun spawn(machine: Long, console: Int, program: String, argv: Array<String>, env: Array<String>): Int {
+            // Any spawn is the installer's self-test command.
+            output = if (failSelfTest) "self-test failed\n".toByteArray() else selfTestOutput.toByteArray()
+            offset = 0
+            return id.getAndIncrement()
+        }
+        override fun writeFile(store: String, path: String, data: ByteArray, mode: Int, overwrite: Boolean, uid: Int, gid: Int) {
+            val target = file(store, path)
+            if (!overwrite && target.exists()) throw IOException("exists")
+            target.parentFile?.mkdirs()
+            target.writeBytes(data)
+            writes += path
+            modes[path] = mode
+        }
+        override fun readFile(store: String, path: String): ByteArray? = file(store, path).takeIf(File::isFile)?.readBytes()
+        override fun write(machine: Long, console: Int, input: ByteArray, offset: Int, count: Int): Int = count
+        override fun resize(machine: Long, console: Int, rows: Int, cols: Int) {}
+        override fun closeConsole(machine: Long, console: Int) {}
+        override fun read(machine: Long, console: Int, buffer: ByteArray): Int {
+            val remaining = output.size - offset
+            if (remaining <= 0) return -1
+            val n = minOf(remaining, buffer.size)
+            System.arraycopy(output, offset, buffer, 0, n)
+            offset += n
+            return n
+        }
+        override fun waitFor(machine: Long, pid: Int): Int = if (failSelfTest) 1 else selfTestExit
+        override fun stop(machine: Long) {}
+    }
+
+    private val tmp: File = Files.createTempDirectory("inst-rootfs").toFile()
+    private val dirs = SandboxDirs(File(tmp, "files/sandbox"), File(tmp, "cache"), File(tmp, "lib"), JVM_GATE, SandboxTree())
     private val state = SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") })
-    private val v1: ByteArray = makeBundle("one")
-    private var opens = 0
+    init {
+        dirs.nativeDir.mkdirs()
+        File("src/main/jniLibs/arm64-v8a/libappine.so").copyTo(File(dirs.nativeDir,"libappine.so"))
+    }
+    private val driver = FakeDriver()
+    private val bytes1 = "fake-rootfs-one".toByteArray()
+    private val bytes2 = "fake-rootfs-two".toByteArray()
 
-    private fun bundle(bytes: ByteArray = v1, version: String = "v1", sha: String = sha256(bytes), open: (() -> InputStream)? = null) =
-        RuntimeBundle(version, sha, 64L shl 20, 1000, open ?: { opens++; ByteArrayInputStream(bytes) })
+    private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun bundle(
+        bytes: ByteArray = bytes1,
+        version: String = "v1",
+        sha256: String = sha(bytes),
+        bytesDeclared: Long = bytes.size.toLong(),
+        open: (() -> ByteArray)? = null,
+    ) = RuntimeBundle(
+        version, sha256, 64L shl 20, 1000,
+        { ByteArrayInputStream(open?.invoke() ?: bytes) }, "arm64-v8a", bytesDeclared,
+    )
 
     private fun installer(
-        b: RuntimeBundle = bundle(),
-        client: ByteArray? = "#!/usr/bin/env python3\n".toByteArray(),
-        free: Long = 4L shl 30,
-        selfTest: Pair<Int, String> = 0 to "deckrun ok\nseccomp ok\n",
+        b: RuntimeBundle? = bundle(),
+        abis: () -> List<String> = { listOf("arm64-v8a") },
+        free: Long = 8L shl 30,
+        pnpm: (() -> ByteArray?)? = null,
+        client: ByteArray? = null,
     ) = RootfsInstaller(
-        dirs, state, b,
-        abis = { listOf("arm64-v8a") },
-        freeBytes = { free },
-        selfTest = { selfTest },
-        procReadable = { it != "/proc/stat" },
-        prepareDev = {},
-        clientScript = { client },
+        dirs, state, b, abis = abis, freeBytes = { free }, driver = driver,
+        runtime = AppineRuntime(driver), pnpmAsset = pnpm, clientScript = { client },
+        syncSkills = {},
     )
 
     @Test
-    fun installsBundleWithoutNetwork() = runBlocking {
+    fun installsStoreAndWritesDigestMarker() = runBlocking {
         val steps = mutableListOf<InstallStep>()
-        installer().install { s, _ -> steps += s }
+        installer(client = "#!/usr/bin/env node\n".toByteArray()).install { s, _ -> steps += s }
         assertEquals(listOf(InstallStep.Check, InstallStep.Extract, InstallStep.Configure, InstallStep.Skills, InstallStep.Done), steps)
+        assertEquals(1, driver.imports.size)
+        assertTrue(driver.imports.single().endsWith("appine-rootfs.new"))
+        assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").isFile)
+        val markerText = File(dirs.rootfs, "etc/deck-runtime.json").readText()
+        assertTrue(markerText.contains("\"rootfsSha256\":\"${sha(bytes1)}\""))
+        assertTrue(markerText.contains("\"activity\":\"v1\""))
+        assertTrue(File(dirs.rootfs, "etc/hosts").isFile)
+        assertTrue(File(dirs.rootfs, "etc/resolv.conf").isFile)
+        assertTrue(driver.writes.contains("/usr/local/bin/deck"))
+        assertEquals(420, driver.modes["/etc/hosts"])
+        assertEquals(493, driver.modes["/usr/local/bin/deck"])
+        val marker = File(dirs.root, "runtime-installed.json")
+        assertTrue(marker.isFile)
+        assertTrue(marker.readText().contains("\"version\":\"v1\""))
+        assertTrue(marker.readText().contains(sha(bytes1)))
+        assertTrue(File(dirs.rootfs, "etc/alpine-release").exists())
+        assertFalse(File(dirs.root, "import-rootfs.tar.gz").exists())
+        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
         assertEquals("v1", state.installedVersion)
-        assertEquals("one\n", File(dirs.rootfs, "etc/marker").readText())
-        assertEquals("127.0.0.1 localhost\n::1 localhost\n", File(dirs.rootfs, "etc/hosts").readText())
-        assertTrue(File(dirs.rootfs, "etc/resolv.conf").readText().startsWith("nameserver "))
-        assertTrue(File(dirs.rootfs, "usr/local/bin/deck").canExecute())
-        assertEquals(listOf("stat"), dirs.procStandIns.list()!!.toList())
-        assertFalse(File(dirs.root, "rootfs.new").exists())
-        assertFalse(File(dirs.root, "rootfs.old").exists())
+        assertEquals(InstallStep.Done, state.completedStep())
     }
 
     @Test
-    fun corruptBundleIsNotExtracted() = runBlocking {
-        expectFailure { installer(bundle(sha = "0".repeat(64))).install { _, _ -> } }
-        assertFalse("rootfs must not be created", Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS))
-        assertFalse(File(dirs.root, "rootfs.new").exists())
+    fun corruptDigestStopsBeforeImport() = runBlocking {
+        val error = assertThrows(IOException::class.java) {
+            runBlocking { installer(bundle(sha256 = "0".repeat(64))).install { _, _ -> } }
+        }
+        assertTrue(driver.imports.isEmpty())
+        assertFalse(dirs.rootfs.exists())
         assertTrue(state.status.value is SandboxStatus.Broken)
         assertEquals(InstallStep.Check, state.completedStep())
+        assertTrue(error.message!!.isNotEmpty())
     }
 
     @Test
-    fun truncatedBundleIsNotExtracted() = runBlocking {
-        expectFailure { installer(bundle(bytes = v1.copyOf(v1.size / 2), sha = sha256(v1))).install { _, _ -> } }
-        assertFalse(Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS))
-        assertFalse(File(dirs.root, "rootfs.new").exists())
+    fun truncatedAndOversizedAssetAreRejected() = runBlocking {
+        assertThrows(IOException::class.java) {
+            runBlocking { installer(bundle(open = { bytes1.copyOf(bytes1.size - 2) })).install { _, _ -> } }
+        }
+        assertTrue(driver.imports.isEmpty())
+        assertThrows(IOException::class.java) {
+            runBlocking { installer(bundle(open = { bytes1 + ByteArray(4) })).install { _, _ -> } }
+        }
+        assertTrue(driver.imports.isEmpty())
+        assertFalse(dirs.rootfs.exists())
     }
 
     @Test
-    fun resumesAfterFailedStep() = runBlocking {
-        expectFailure { installer(client = null).install { _, _ -> } }
-        assertEquals(InstallStep.Extract, state.completedStep())
+    fun unsupportedAbiFailsAtCheck() = runBlocking {
+        assertThrows(IOException::class.java) {
+            runBlocking { installer(abis = { listOf("x86_64") }).install { _, _ -> } }
+        }
+        assertTrue(driver.imports.isEmpty())
+        assertFalse(dirs.rootfs.exists())
+    }
+
+    @Test
+    fun notEnoughSpaceFailsAtCheck() = runBlocking {
+        assertThrows(IOException::class.java) {
+            runBlocking { installer(free = 100L shl 20).install { _, _ -> } }
+        }
+        assertTrue(driver.imports.isEmpty())
+        assertEquals(null, state.completedStep())
+        assertTrue((state.status.value as SandboxStatus.Broken).reason.contains("可用空间不足"))
+    }
+
+    @Test
+    fun selfTestFailureDeletesTemporaryStoreAndMarksBroken() = runBlocking {
+        driver.failSelfTest = true
+        assertThrows(IOException::class.java) {
+            runBlocking { installer().install { _, _ -> } }
+        }
+        assertEquals(1, driver.imports.size)
+        assertFalse(dirs.rootfs.exists())
+        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
         assertTrue(state.status.value is SandboxStatus.Broken)
-        // 重新读状态(像进程重启那样)也不是就绪
-        assertTrue(SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") }).status.value is SandboxStatus.Broken)
-        val steps = mutableListOf<InstallStep>()
-        installer().install { s, _ -> steps += s }
-        assertEquals(InstallStep.Configure, steps.first())
-        assertEquals(1, opens)
-        assertEquals(SandboxStatus.Ready(network = true), state.status.value)
     }
 
     @Test
-    fun interruptedExtractionStartsOver() = runBlocking {
-        // 像进程在解包中被杀那样:记录停在 Check,留下半个 rootfs.new
+    fun upgradePreservesLegacyRuntimeAndUserFiles() = runBlocking {
+        val files = listOf("rootfs/home/user/file", "rootfs.old/config", "rootfs.new/partial", "work/project/file")
+        files.forEach { path ->
+            File(dirs.root, path).apply { parentFile!!.mkdirs() }.writeText(path)
+        }
+        state.markStep(InstallStep.Done, "0.1.93")
         installer().install { _, _ -> }
-        state.markStep(InstallStep.Check)
-        File(dirs.root, "rootfs.new/half").apply { parentFile?.mkdirs() }.writeText("x")
         installer().install { _, _ -> }
-        assertFalse(File(dirs.root, "rootfs.new").exists())
+        assertEquals("appine-rootfs", dirs.rootfs.name)
+        assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").isFile)
+        assertEquals(1, driver.imports.size)
+        files.forEach { path -> assertEquals(path, File(dirs.root, path).readText()) }
+    }
+
+    @Test
+    fun interruptedLegacyInstallCannotSkipVerification() = runBlocking {
+        val legacy = File(dirs.root, "rootfs/home/config")
+        legacy.parentFile!!.mkdirs()
+        legacy.writeText("preserved")
+        state.markStep(InstallStep.Skills, "0.1.93")
+        val steps = mutableListOf<InstallStep>()
+        installer().install { step, _ -> steps += step }
+        assertEquals(InstallStep.Check, steps.first())
+        assertEquals(1, driver.imports.size)
+        assertEquals("preserved", legacy.readText())
+    }
+
+    @Test
+    fun upgradeFailureKeepsOldStoreButRefusesSilentFallback() = runBlocking {
+        installer().install { _, _ -> }
+        assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                installer(bundle(bytes = bytes2, version = "v2", sha256 = "0".repeat(64))).install { _, _ -> }
+            }
+        }
+        assertTrue(File(dirs.rootfs, "etc/alpine-release").exists())
+        assertEquals("v1", state.installedVersion)
+        // A failed upgrade must not look ready and silently run the old Node.
+        assertTrue(state.status.value is SandboxStatus.Broken)
+        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+    }
+
+    @Test
+    fun upgradeSuccessReplacesStoreAndKeepsVersionDigest() = runBlocking {
+        installer().install { _, _ -> }
+        assertTrue(File(dirs.rootfs, "etc/hosts").isFile)
+        installer(bundle(bytes = bytes2, version = "v2")).install { _, _ -> }
+        assertEquals("v2", state.installedVersion)
+        assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").readText().contains(sha(bytes2)))
+        assertFalse(File(dirs.root, "appine-rootfs.old").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
     }
 
     @Test
     fun installWhenReadyDoesNothing() = runBlocking {
         installer().install { _, _ -> }
+        val imports = driver.imports.size
         val steps = mutableListOf<InstallStep>()
         installer().install { s, _ -> steps += s }
         assertEquals(listOf(InstallStep.Done), steps)
-        assertEquals(1, opens)
+        assertEquals(imports, driver.imports.size)
     }
 
     @Test
-    fun newBundledVersionReplacesRootfsAndKeepsWorkspaces() = runBlocking {
+    fun resumesAfterInterruptedCheckStep() = runBlocking {
         installer().install { _, _ -> }
-        File(dirs.rootfs, "usr/lib/stale").apply { parentFile?.mkdirs() }.writeText("old")
-        val ws = File(dirs.work, "c-conv1/notes.txt").apply { parentFile?.mkdirs(); writeText("keep") }
-        installer(bundle(makeBundle("two"), version = "v2")).install { _, _ -> }
-        assertEquals("v2", state.installedVersion)
-        assertEquals("two\n", File(dirs.rootfs, "etc/marker").readText())
-        assertFalse("files of the old runtime are gone", File(dirs.rootfs, "usr/lib/stale").exists())
-        assertEquals("keep", ws.readText())
+        state.markStep(InstallStep.Check)
+        File(dirs.root, "appine-rootfs.new/half").apply { parentFile?.mkdirs() }.writeText("partial")
+        val steps = mutableListOf<InstallStep>()
+        installer().install { s, _ -> steps += s }
+        assertEquals(InstallStep.Extract, steps.first())
+        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
     }
 
     @Test
-    fun corruptUpgradeKeepsOldRootfs() = runBlocking {
+    fun resetDeletesStoreAndReturnsToNotInstalled() = runBlocking {
         installer().install { _, _ -> }
-        expectFailure { installer(bundle(makeBundle("two"), version = "v2", sha = "0".repeat(64))).install { _, _ -> } }
-        assertEquals("one\n", File(dirs.rootfs, "etc/marker").readText())
-        assertFalse(File(dirs.root, "rootfs.new").exists())
-    }
-
-    @Test
-    fun notEnoughSpaceStopsAtCheck() = runBlocking {
-        expectFailure { installer(free = 10L shl 20).install { _, _ -> } }
-        assertEquals(0, opens)
-        assertEquals(null, state.completedStep())
-        assertTrue((state.status.value as SandboxStatus.Broken).reason.contains("可用空间不足"))
-    }
-
-    @Test
-    fun selfTestFailureStopsAtCheck() = runBlocking {
-        expectFailure { installer(selfTest = 125 to "deckrun: cannot exec\n").install { _, _ -> } }
-        assertEquals(0, opens)
-        assertEquals(null, state.completedStep())
-        assertTrue(state.status.value is SandboxStatus.Broken)
-    }
-
-    @Test
-    fun resetDeletesReadOnlyTree() = runBlocking {
-        val outside = File(tmp, "outside").apply { mkdirs() }
-        val keep = File(outside, "keep.txt").apply { writeText("keep") }
-        val ro = File(dirs.rootfs, "usr/lib/ro").apply { mkdirs() }
-        File(ro, "file").writeText("x")
-        Files.setPosixFilePermissions(File(ro, "file").toPath(), PosixFilePermissions.fromString("r--r--r--"))
-        Files.createSymbolicLink(File(ro, "out").toPath(), outside.toPath())
-        Files.setPosixFilePermissions(ro.toPath(), PosixFilePermissions.fromString("r-xr-xr-x"))
-        File(dirs.work, "conv1").mkdirs()
-        state.markStep(InstallStep.Done)
-
         installer().reset()
         assertFalse(dirs.root.exists())
-        assertTrue("symlink target outside must survive", keep.exists())
         assertEquals(SandboxStatus.NotInstalled, state.status.value)
         assertEquals(null, state.completedStep())
     }
 
-    /**
-     * 写 files/sandbox/ 的(技能同步、跑命令……)和重置互斥:重置等正在写的写完再删,删到一半没人往里建目录;
-     * 等许可期间被重置了的同步不再写(真机上 App 启动时的同步正撞上重置,最后的 rmdir 报 ENOTEMPTY)。
-     */
     @Test
-    fun resetWaitsForWritersAndLateSyncSkips() = runBlocking {
-        installer().install { _, _ -> }
-        assertTrue(state.status.value is SandboxStatus.Ready)
-        val writing = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val writer = launch(kotlinx.coroutines.Dispatchers.IO) {
-            dirs.tree.shared {
-                writing.complete(Unit)
-                release.await()
-                File(dirs.work, "c-1/out.txt").apply { parentFile?.mkdirs(); writeText("x") }
-            }
-        }
-        writing.await()
-        val reset = launch(kotlinx.coroutines.Dispatchers.IO) { installer().reset() }
-        // 重置排着队时新来的写者也排在它后面
-        val late = launch(kotlinx.coroutines.Dispatchers.IO) {
-            SkillsSync.sync(dirs, mapOf("skills/a/scripts/manifest.json" to "[]".toByteArray())) { state.status.value is SandboxStatus.Ready }
-        }
-        kotlinx.coroutines.delay(200)
-        assertFalse("reset must wait for the writer", reset.isCompleted)
-        assertTrue(dirs.rootfs.exists())
-        release.complete(Unit)
-        writer.join(); reset.join(); late.join()
-        assertFalse(dirs.root.exists())
-        assertEquals(SandboxStatus.NotInstalled, state.status.value)
-    }
-
-    @Test
-    fun treeHoldsNestWithoutDeadlock() = runBlocking {
-        val r = kotlinx.coroutines.withTimeout(5_000) {
-            dirs.tree.exclusive { dirs.tree.shared { dirs.tree.exclusive { 42 } } }
-        }
-        assertEquals(42, r)
-    }
-
-    @Test
-    fun readyRuntimeReclaimsStagingAndPreservesUserWork() = runBlocking {
-        val current = installer()
-        current.install { _, _ -> }
-        val staging = listOf("rootfs.old", "rootfs.new").map { File(dirs.root, it).apply { mkdirs() } }
-        val keep = File(dirs.work, "dsh-deck/a.txt").apply { parentFile?.mkdirs(); writeText("a") }
-        current.install { _, _ -> }
-        assertTrue(staging.none { it.exists() })
-        assertTrue(dirs.rootfs.isDirectory)
-        assertEquals("a", keep.readText())
-    }
-
-    private suspend fun expectFailure(block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: IOException) {
-            return
-        }
-        fail("expected install to fail")
-    }
-
-    private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
-
-    /** 小根文件系统:bin/sh、etc/marker、若干文件;宿主 tar 打包后用 xz 压。 */
-    private fun makeBundle(marker: String): ByteArray {
-        val src = Files.createTempDirectory(tmp.toPath(), "src").toFile()
-        File(src, "bin").mkdirs()
-        File(src, "bin/sh").writeText("#!/bin/busybox\n")
-        File(src, "etc/marker").apply { parentFile?.mkdirs() }.writeText("$marker\n")
-        File(src, "etc/hosts").writeText("old\n")
-        for (n in 1..5) File(src, "usr/share/f$n").apply { parentFile?.mkdirs(); writeText("data $n\n") }
-        val tar = File(tmp, "rootfs-$marker.tar")
-        val p = ProcessBuilder("tar", "-cf", tar.path, "-C", src.path, ".").redirectErrorStream(true)
-            .apply { environment()["COPYFILE_DISABLE"] = "1" }.start()
-        val log = p.inputStream.bufferedReader().readText()
-        check(p.waitFor() == 0) { "tar failed: $log" }
-        RootfsExtractor.deleteTree(src)
-        val out = java.io.ByteArrayOutputStream()
-        XZOutputStream(out, LZMA2Options()).use { it.write(tar.readBytes()) }
-        tar.delete()
-        return out.toByteArray()
+    fun skillFilesAndPnpmArchiveAreImportedThroughStoreWrite() = runBlocking {
+        dirs.skills.mkdirs()
+        File(dirs.skills, "skills/a/SKILL.md").apply { parentFile?.mkdirs(); writeText("skill") }
+        val pnpm = File("src/main/assets/harness/pnpm.zip").readBytes()
+        installer(pnpm = { pnpm }).install { _, _ -> }
+        assertEquals("skill", File(dirs.rootfs, "opt/deck/skills/skills/a/SKILL.md").readText())
+        assertTrue(File(dirs.rootfs, "opt/deck-pnpm/bin/pnpm.cjs").isFile)
     }
 }

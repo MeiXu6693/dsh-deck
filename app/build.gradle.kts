@@ -30,8 +30,8 @@ android {
         minSdk = 29
         targetSdk = 35
         if (emulatorRuntime) ndk { abiFilters += "x86_64" }
-        versionCode = 93
-        versionName = "0.1.93"
+        versionCode = 94
+        versionName = "0.1.94"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
@@ -47,6 +47,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            keepDebugSymbols += "**/libappine.so"
             excludes += setOf("**/arm64-v8a/libproot.so", "**/arm64-v8a/libproot_loader.so")
         }
     }
@@ -69,7 +70,8 @@ android {
         }
     }
     // 自带的运行环境(assets/runtime/rootfs.tar.xz,tools/sandbox/build-runtime.py 生成)已是 xz,不再压一遍
-    androidResources { noCompress += "xz" }
+    // The Android asset merger removes .gz suffixes and decompresses their bytes.
+    androidResources { noCompress += setOf("xz", "tgz") }
 
     // 发行包带 ARM64 Termux Node。用 -Px86Runtime 构建独立的 x86_64 模拟器包，
     // 模拟器 rootfs 内带 x86_64 Node，同一 APK 只带一份 Node。

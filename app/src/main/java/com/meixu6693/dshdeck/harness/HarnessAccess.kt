@@ -25,11 +25,10 @@ internal data class HarnessAccess(
          */
         suspend fun open(
             context: Context,
-            runtime: File? = HarnessRuntime(context).active(),
+            runtime: File? = null,
             requireProvider: Boolean = true,
             onRuntimeProgress: (Float) -> Unit = {},
         ): HarnessAccess {
-            val installed = checkNotNull(runtime) { context.getString(R.string.harness_schedule_runtime_needed) }
             val settings = HarnessSettings(context)
             val providers = ProviderStore.get(context)
             val configured = settings.provider.configured(providers)
@@ -55,6 +54,9 @@ internal data class HarnessAccess(
             val sandbox = AndroidSandbox(context, SandboxState.get(context))
             check((sandbox.status() as? SandboxStatus.Ready)?.network == true) {
                 context.getString(R.string.harness_schedule_network_needed)
+            }
+            val installed = checkNotNull(runtime ?: HarnessRuntime(context).active()) {
+                context.getString(R.string.harness_schedule_runtime_needed)
             }
             val configuration = HarnessSdkSessionHost.Configuration(
                 installed, configured ?: HarnessProvider.Auto, credentials, settings.permissionMode,

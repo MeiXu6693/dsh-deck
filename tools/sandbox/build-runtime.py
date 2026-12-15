@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 Deck authors
 """Assemble the runtime that ships inside the APK: the Alpine minirootfs plus pinned packages, as one .tar.xz.
 

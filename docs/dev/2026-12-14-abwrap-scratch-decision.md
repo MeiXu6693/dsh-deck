@@ -1,5 +1,7 @@
 # abwrap 路径改写写坏 Go 堆：根因与方案决策
 
+> 历史记录。下文描述的宿主转发脚本和旧路径方案已退出 Appine 开发版。当前入口及验证方式见 tools/sandbox/README.md。不得按旧方案实施调试。
+
 2026-12-14｜目标：把「gh 在沙箱里偶发崩溃」这一类问题一次解决，而不是再补一个工具。
 本文只写已复现的事实和可直接对照代码的结论；「待验证」的部分单独标注。
 
@@ -53,7 +55,7 @@ if (strcmp(resolved.host_path, raw_path) != 0) {
     rc = write_scratch_path(pid, regs, arg_index, slot, resolved.host_path);
 ```
 
-而 guest 的 `/etc`、`/usr`、`/lib` 都是从 `files/sandbox/rootfs/...` bind 到 `/etc`、`/usr` 的，**虚拟路径和宿主路径必然不同**，所以 `open("/etc/ssl/certs/ca-certificates.crt")` 这类调用每次都触发这条「写栈」路径。
+而 guest 的 `/etc`、`/usr`、`/lib` 都是从 旧版根目录的子目录 bind 到 `/etc`、`/usr` 的，**虚拟路径和宿主路径必然不同**，所以 `open("/etc/ssl/certs/ca-certificates.crt")` 这类调用每次都触发这条「写栈」路径。
 
 为什么 C 程序没事、Go 崩：
 
@@ -75,7 +77,7 @@ if (strcmp(resolved.host_path, raw_path) != 0) {
 | # | 接缝 | 现状 |
 |---|---|---|
 | 1 | 宿主按名字找 guest 工具 | `Toolbox.registerCommands` 已把 guest `PATH` 全量注册进 `alpine-bin`（不再手写清单） |
-| 2 | 宿主直接 spawn（forge 的 gh/glab） | `deck-alpine-tools.sh` 已通用：任意 argv、cwd 按 `DECK_ALPINE_ROOT` 绑定、`DECK_MUSL_MODE` |
+| 2 | 宿主直接 spawn（forge 的 gh/glab） | 旧版宿主工具转发脚本 已通用：任意 argv、cwd 按 `DECK_ALPINE_ROOT` 绑定、`DECK_MUSL_MODE` |
 | 3 | DSH sandbox provider 的 argv 限制 | `shellArgv` 已接受任意程序 argv，`HarnessBashSandbox` 有通用 argv 通道 |
 | 4 | 凭据目录 | 统一 `files/sandbox/gh` → `/deck/gh`，一份 |
 | 5 | **路径翻译（abwrap tracer）** | **本文**：把改写后的路径写进被跟踪进程的 `sp-13 KiB`，对 Heap 栈运行时是随机内存破坏 |
@@ -92,7 +94,7 @@ if (strcmp(resolved.host_path, raw_path) != 0) {
 
 **推荐 A**，并把它拆成三层落地：
 
-- **A1（本次）**：在 exec 停止点用 ptrace 注入一次 `mmap`（匿名、64 KiB），把返回地址存进 trace 状态；`write_scratch_path` 改成写 `scratch_base + slot * PATH_MAX`，slot 按 tid 分配（上限 16，冲突则 fail closed 返回 `-EIO`，绝不回退到写栈）。
+- A1 已弃用。当前开发版只使用 Appine 的公开接口。
 - **A2（后续）**：exec 的路径改写改走 `/proc/self/fd/<n>` 或 `execveat(fd, "", AT_EMPTY_PATH)`，彻底不写目标进程内存。
 - **A3（可选）**：把 `openat`/`statx` 这类有 dirfd 的系统调用改成 fd 传递，进一步减少 scratch 写入。
 

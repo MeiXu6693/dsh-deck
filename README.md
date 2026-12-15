@@ -50,4 +50,4 @@ Presets for DeepSeek, 通义千问, Kimi, 智谱, 智谱 Coding Plan, 硅基流�
 
 ## Development and licensing
 
-See the [developer guide](docs/dev/README.en.md) for builds, tests and troubleshooting. DSH Deck is based on [Mika](https://github.com/wangzan101/Mika) and is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](licenses/THIRD_PARTY_NOTICES.md).
+See the [developer guide](docs/dev/README.en.md) for builds, tests and troubleshooting. DSH Deck is based on [Mika](https://github.com/wangzan101/Mika) and is licensed under [AGPL-3.0-only](LICENSE). See [NOTICE](NOTICE) and [third-party notices](licenses/THIRD_PARTY_NOTICES.md).

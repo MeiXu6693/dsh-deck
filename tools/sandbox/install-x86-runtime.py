@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 Deck authors
 """Copy the built x86_64 emulator runtime into the app source set used by -Px86Runtime.
 

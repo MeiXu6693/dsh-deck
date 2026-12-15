@@ -32,6 +32,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+      - name: Prepare verified Appine inputs
+        run: bash tools/appine/fetch.sh
       - name: Unit tests and unsigned Dev APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PdevInstall -PunsignedDevBuild --stacktrace
       - name: Prepare download

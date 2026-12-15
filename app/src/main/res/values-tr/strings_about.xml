@@ -33,9 +33,9 @@
     <string name="about_guide">Kılavuz ve nasıl katkıda bulunulur</string>
     <string name="about_guide_sub">Başlangıç; kod yazmadan bile uygulama bilgisi ekleyin</string>
     <string name="about_data_note">Deck\'ya gönderdikleriniz — mesajlar, ekran içeriği ve ekran görüntüleri — yalnızca kurduğunuz model sağlayıcısına gider. Deck\'nın kendi sunucuları yoktur ve verilerinizi toplamaz; güncelleme denetimleri GitHub veya etkinleştirdiğiniz yansılarla iletişim kurar.</string>
-    <string name="about_license_link">Apache-2.0 lisansı</string>
+    <string name="about_license_link">AGPLv3 lisansı</string>
     <string name="about_author">Wang Zan tarafından yapıldı · © 2026</string>
-    <string name="about_license_title">Apache-2.0 Lisansı</string>
+    <string name="about_license_title">AGPLv3 Lisansı</string>
     <string name="about_update_download">GitHub\'dan indir</string>
     <string name="about_update_download_in_app">Güncellemeyi indir</string>
     <string name="about_update_downloading">İndiriliyor…</string>

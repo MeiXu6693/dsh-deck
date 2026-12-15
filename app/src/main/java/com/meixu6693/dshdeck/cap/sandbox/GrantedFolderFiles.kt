@@ -19,6 +19,7 @@ import com.meixu6693.dshdeck.core.cap.sandbox.FolderEntry
 import com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles
 import com.meixu6693.dshdeck.core.cap.sandbox.FolderPage
 import com.meixu6693.dshdeck.core.workspace.SandboxError
+import com.meixu6693.dshdeck.core.workspace.SandboxPaths
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -272,6 +273,42 @@ class GrantedFolderFiles(private val context: Context) : FolderFiles {
                 else "Saving failed and the file may have changed. Read it before trying again.")
         }
         bytes
+    }
+
+    override fun delete(path: String) = guarded {
+        val (tree, parts) = resolveGrant(path, write = true)
+        if (parts.isEmpty()) fail("folder_access_denied", "The granted folder itself cannot be deleted.")
+        val doc = descend(tree, parts)
+        if (doc.directory) fail("not_a_file", "Choose a file to delete.")
+        resolveGrant(path, write = true)
+        if (!Docs.deleteDocument(resolver, document(tree, doc.id))) throw IOException("Delete failed")
+    }
+
+    override fun createDirectory(path: String) = guarded {
+        val (tree, parts) = resolveGrant(path, write = true)
+        if (parts.isEmpty()) fail("invalid_folder_path", "Choose a folder path inside the grant.")
+        val parent = descend(tree, parts.dropLast(1))
+        if (!parent.directory) fail("not_a_directory", "The parent must be an existing folder.")
+        val name = parts.last()
+        if (find(tree, parent.id, name) != null) fail("file_exists", "A file or folder with this name already exists.")
+        resolveGrant(path, write = true)
+        val uri = Docs.createDocument(resolver, document(tree, parent.id), Docs.Document.MIME_TYPE_DIR, name)
+            ?: fail("folder_write_failed", "The folder could not be created.")
+        if (!metadata(uri).directory) fail("folder_name_changed", "The provider changed the requested folder.")
+    }
+
+    override fun rename(path: String, newName: String): String = guarded {
+        val (tree, parts) = resolveGrant(path, write = true)
+        if (parts.isEmpty()) fail("folder_access_denied", "The granted folder itself cannot be renamed.")
+        if (!SandboxPaths.plainName(newName)) fail("invalid_arguments", "Use a plain file name without path separators.")
+        val doc = descend(tree, parts)
+        val parentParts = parts.dropLast(1)
+        resolveGrant(path, write = true)
+        val renamed = Docs.renameDocument(resolver, document(tree, doc.id), newName)
+            ?: fail("folder_write_failed", "The provider could not rename this entry.")
+        if (metadata(renamed).name != newName) fail("folder_name_changed", "The provider changed the requested name.")
+        "/folders/" + FolderFiles.hash(tree.toString().toByteArray()).take(24) + "/" +
+            (parentParts + newName).joinToString("/")
     }
 
     private fun writeBytes(uri: Uri, bytes: ByteArray) {

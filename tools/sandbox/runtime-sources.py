@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 Deck authors
 """Collect the corresponding source for every copyleft package in the bundled runtime (for the GPL source pack).
 
@@ -142,7 +142,8 @@ def main():
         names = ", ".join(sorted(f"{p['name']} {p['version']} ({p['license']})" for p in pkgs))
         index.append(f"# {origin}: aports {repo}/{origin} at {commit}; built packages: {names}")
         print(f"{origin}-{version}: ok")
-    collect_wheels(a.out, a.only, index)
+    if not m.get("source", "").startswith("app/src/main/assets/appine/"):
+        collect_wheels(a.out, a.only, index)
     open(os.path.join(a.out, "SOURCES.txt"), "w", encoding="utf-8").write("\n".join(index) + "\n")
 
 

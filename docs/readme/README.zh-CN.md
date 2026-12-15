@@ -51,4 +51,4 @@
 
 ## 开发与许可证
 
-构建、测试和排查见[开发文档](../dev/README.md)。DSH Deck 基于 [Mika](https://github.com/wangzan101/Mika)，采用 [Apache-2.0](../../LICENSE) 许可证。上游归属和第三方组件见 [NOTICE](../../NOTICE) 与[第三方组件说明](../../licenses/THIRD_PARTY_NOTICES.md)。
+构建、测试和排查见[开发文档](../dev/README.md)。DSH Deck 基于 [Mika](https://github.com/wangzan101/Mika)，采用 [AGPL-3.0-only](../../LICENSE) 许可证。上游归属和第三方组件见 [NOTICE](../../NOTICE) 与[第三方组件说明](../../licenses/THIRD_PARTY_NOTICES.md)。

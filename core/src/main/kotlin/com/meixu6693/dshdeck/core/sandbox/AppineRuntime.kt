@@ -38,6 +38,9 @@ interface AppineDriver {
     fun openConsole(machine: Long, rows: Int, cols: Int): Int
     fun spawn(machine: Long, console: Int, program: String, argv: Array<String>, env: Array<String>): Int
     fun writeFile(store: String, path: String, data: ByteArray, mode: Int, overwrite: Boolean, uid: Int, gid: Int)
+    fun writeSnapshotBatch(store: String, batch: Map<String, ByteArray>) {
+        for ((path, data) in batch) writeFile(store, path, data, 384, true, 0, 0)
+    }
     fun readFile(store: String, path: String): ByteArray?
     fun write(machine: Long, console: Int, input: ByteArray, offset: Int, count: Int): Int
     fun resize(machine: Long, console: Int, rows: Int, cols: Int)
@@ -55,6 +58,11 @@ object NativeAppineDriver : AppineDriver {
         Native.spawn(machine, console, program, argv, env)
     override fun writeFile(store: String, path: String, data: ByteArray, mode: Int, overwrite: Boolean, uid: Int, gid: Int) =
         Native.writeFile(store, path, data, mode, overwrite, uid, gid)
+    override fun writeSnapshotBatch(store: String, batch: Map<String, ByteArray>) {
+        Native.withStore(store) { session ->
+            for ((path, data) in batch) Native.storeWriteFile(session, path, data, 384, true, 0, 0)
+        }
+    }
     override fun readFile(store: String, path: String): ByteArray? = Native.readFile(store, path)
     override fun write(machine: Long, console: Int, input: ByteArray, offset: Int, count: Int): Int =
         Native.write(machine, console, input, offset, count)
@@ -198,6 +206,9 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
         for (machine in machines) runCatching { driver.stop(machine) }
     }
 
+    internal fun writeSnapshotBatch(store: File, batch: Map<String, ByteArray>) =
+        driver.writeSnapshotBatch(store.absolutePath, batch)
+
     fun writeFile(store: File, path: String, data: ByteArray, mode: Int = 384, overwrite: Boolean = true) =
         driver.writeFile(store.absolutePath, path, data, mode, overwrite, 0, 0)
 
@@ -210,6 +221,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
         cwd: String,
         env: Map<String, String>,
         timeoutMs: Long,
+        outputLimit: Int = OUTPUT_LIMIT,
         onProgress: (String) -> Unit = {},
     ): AppineCommandOutcome = withContext(Dispatchers.IO) {
         require(argv.isNotEmpty()) { "Empty command" }
@@ -231,7 +243,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
             }
             addAll(argv)
         }
-        val collector = BoundedOutput(OUTPUT_LIMIT)
+        val collector = BoundedOutput(outputLimit)
         val finished = CompletableDeferred<Int>()
         var reader: Thread? = null
         var waiter: Thread? = null
@@ -316,7 +328,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
             "find . -type f -print0; printf 'OTHER\\000'; " +
             "find . ! -type f ! -type d -print0; printf 'END\\000'"
         val result = run(store, listOf("/bin/sh", "-c", script, "sh", root),
-            "/", AppineEnvironment.base(network = false), timeoutMs = 30_000)
+            "/", AppineEnvironment.base(network = false), timeoutMs = 30_000, outputLimit = 8 shl 20)
         if (result.exitCode != 0 || result.timedOut || result.droppedBytes != 0L) {
             throw IOException("Incomplete workspace listing (exit ${result.exitCode})")
         }

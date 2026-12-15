@@ -61,7 +61,15 @@ object WorkspacePaths {
     fun join(root: String, rel: String): String = root.trimEnd('/') + "/" + normalize(rel)
 
     fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(bytes).let { digest ->
+            val hex = "0123456789abcdef"
+            buildString(64) {
+                for (byte in digest) {
+                    append(hex[(byte.toInt() and 255) ushr 4])
+                    append(hex[byte.toInt() and 15])
+                }
+            }
+        }
 
     fun sha256File(file: File): String = MessageDigest.getInstance("SHA-256").let { md ->
         file.inputStream().use { input ->
@@ -82,11 +90,18 @@ class LocalWorkspaceBackend(
     private val root: File,
     private val gate: WorkspaceFileGate,
     override val writable: Boolean,
-    // Only app-private migration snapshots omit old links. External grants stay strict.
-    private val omitPrivateSymlinks: Boolean = false,
+    // Only Deck-owned trees opt into migration rules. External grants stay strict.
+    internal val privateSnapshot: Boolean = false,
     private val authorization: () -> Boolean = { root.isDirectory },
 ) : WorkspaceBackend {
     override fun authorized(): Boolean = authorization()
+
+    internal val fileLimit get() = if (privateSnapshot) PRIVATE_MAX_FILES else MAX_FILES
+
+    // Only known package caches directly under the private root. Keep projects, profile
+    // dependencies, configs and attachments. Never export guest caches over host caches.
+    internal fun isCache(rel: String): Boolean = privateSnapshot &&
+        CACHE_ROOTS.any { rel == it || rel.startsWith("$it/") }
 
     override fun list(): List<WorkspaceEntry> = withContextLike {
         if (!authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
@@ -101,6 +116,7 @@ class LocalWorkspaceBackend(
             override fun preVisitDirectory(dir: java.nio.file.Path, attrs: BasicFileAttributes): java.nio.file.FileVisitResult {
                 if (dir != base) {
                     val rel = WorkspacePaths.normalize(base.relativize(dir).joinToString("/") { it.fileName.toString() })
+                    if (isCache(rel)) return java.nio.file.FileVisitResult.SKIP_SUBTREE
                     out += WorkspaceEntry(rel, directory = true, size = 0)
                 }
                 return java.nio.file.FileVisitResult.CONTINUE
@@ -109,14 +125,16 @@ class LocalWorkspaceBackend(
             override fun visitFile(file: java.nio.file.Path, attrs: BasicFileAttributes): java.nio.file.FileVisitResult {
                 if (attrs.isSymbolicLink) {
                     // walkFileTree does not follow links. Never import the link or its target.
-                    if (omitPrivateSymlinks) return java.nio.file.FileVisitResult.CONTINUE
+                    if (privateSnapshot) return java.nio.file.FileVisitResult.CONTINUE
                     throw SandboxError("link_not_allowed", "Symbolic links are not allowed in an authorized folder.", true)
                 }
                 if (!attrs.isRegularFile) {
+                    if (privateSnapshot) return java.nio.file.FileVisitResult.CONTINUE
                     throw SandboxError("not_a_file", "Only regular files are allowed in an authorized folder.", true)
                 }
-                if (++count > MAX_FILES) throw SandboxError("quota_exceeded", "Too many files in the authorized folder.", false)
                 val rel = WorkspacePaths.normalize(base.relativize(file).joinToString("/") { it.fileName.toString() })
+                if (isCache(rel)) return java.nio.file.FileVisitResult.CONTINUE
+                if (++count > fileLimit) throw SandboxError("quota_exceeded", "Too many files in the authorized folder.", false)
                 out += WorkspaceEntry(rel, directory = false, attrs.size())
                 return java.nio.file.FileVisitResult.CONTINUE
             }
@@ -149,7 +167,7 @@ class LocalWorkspaceBackend(
         if (!authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         if (bytes.size > MAX_FILE_BYTES) throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
         try {
-            gate.replace(root, path, bytes, preserveLinks = omitPrivateSymlinks)
+            gate.replace(root, path, bytes, preserveLinks = privateSnapshot)
         } catch (e: SandboxError) {
             throw e
         } catch (e: IOException) {
@@ -208,6 +226,8 @@ class LocalWorkspaceBackend(
     }
 
     companion object {
+        private val CACHE_ROOTS = listOf(".pnpm-store", ".local/share/pnpm/store", ".cache/pnpm", ".npm/_cacache", ".npm/_npx")
+        private const val PRIVATE_MAX_FILES = 65_536
         const val MAX_FILES = 4096
         const val MAX_FILE_BYTES = 64L shl 20
     }
@@ -338,6 +358,9 @@ class SafWorkspaceBackend(
 /** Store file operations. Content goes through the upstream file interface only. */
 interface WorkspaceStoreFs {
     suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int = 384)
+    suspend fun writeBatch(store: File, batch: Map<String, ByteArray>) {
+        for ((path, bytes) in batch) write(store, path, bytes)
+    }
     /** Null means absent; IOException means a read failure. */
     suspend fun read(store: File, path: String): ByteArray?
     /** Null means the public interface cannot enumerate the store. */
@@ -347,6 +370,9 @@ interface WorkspaceStoreFs {
 class NativeWorkspaceStoreFs(private val runtime: AppineRuntime) : WorkspaceStoreFs {
     override suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int) =
         withContext(Dispatchers.IO) { runtime.writeFile(store, path, bytes, mode, overwrite = true) }
+
+    override suspend fun writeBatch(store: File, batch: Map<String, ByteArray>) =
+        withContext(Dispatchers.IO) { runtime.writeSnapshotBatch(store, batch) }
 
     override suspend fun read(store: File, path: String): ByteArray? =
         withContext(Dispatchers.IO) { runtime.readFile(store, path) }
@@ -363,7 +389,7 @@ class AppineWorkspace(
     private val files: WorkspaceStoreFs,
     private val guestRoot: String = "/workspace",
     private val journal: File? = null,
-    private val maxFiles: Int = 4096,
+    private val maxFiles: Int = (backend as? LocalWorkspaceBackend)?.fileLimit ?: LocalWorkspaceBackend.MAX_FILES,
     private val maxBytes: Long = 512L shl 20,
     private val onCloseSessions: suspend () -> Unit = {},
 ) {
@@ -394,6 +420,10 @@ class AppineWorkspace(
         val initial = backend.version()
         val entries = backend.list()
         var totalBytes = 0L
+        if (backend is LocalWorkspaceBackend && backend.privateSnapshot) {
+            snapshotPrivate(entries, initial)
+            return@withLock version
+        }
         var fileCount = 0
         val staged = LinkedHashMap<String, Pair<ByteArray, WorkspaceSnapshotFile>>()
         for (entry in entries) {
@@ -422,6 +452,62 @@ class AppineWorkspace(
         manifest = staged.mapValues { it.value.second }
         version++
         version
+    }
+
+    // Preflight before writing. Keep only digests and one small batch (or one large
+    // file) live. A failed import must never become a baseline for writeback.
+    private suspend fun snapshotPrivate(entries: List<WorkspaceEntry>, initial: String) {
+        baseBackendVersion = null
+        var count = 0
+        var total = 0L
+        for (entry in entries) {
+            if (entry.directory) continue
+            if (entry.size > LocalWorkspaceBackend.MAX_FILE_BYTES) {
+                throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
+            }
+            total += entry.size
+            if (++count > maxFiles || total > maxBytes) throw SandboxError("quota_exceeded", "The private workspace exceeds its quota.", false)
+        }
+        val next = LinkedHashMap<String, WorkspaceSnapshotFile>()
+        val batch = LinkedHashMap<String, ByteArray>()
+        var size = 0
+        val batchBytes = 2 shl 20
+        suspend fun flush() {
+            if (batch.isEmpty()) return
+            if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
+            try {
+                files.writeBatch(store, batch)
+            } catch (e: IOException) {
+                throw SandboxError("workspace_write_failed", "The snapshot could not be written to the store.", true)
+            }
+            batch.clear()
+            size = 0
+        }
+        for (entry in entries) {
+            if (entry.directory) continue
+            if (batch.size >= 64 || size + entry.size > batchBytes) flush()
+            val rel = entry.path
+            val bytes = try {
+                backend.read(rel)
+            } catch (e: SandboxError) {
+                // Never copy a multiply-linked inode. The same gate rejects any writeback to it.
+                if (e.code == WorkspaceFileGate.LINKED_FILE) continue
+                throw e
+            }
+            if (bytes == null || bytes.size.toLong() != entry.size) {
+                throw SandboxError("workspace_conflict", "Host files changed during snapshot.", true)
+            }
+            next[rel] = WorkspaceSnapshotFile(entry.size, WorkspacePaths.sha256(bytes))
+            batch[WorkspacePaths.join(guestRoot, rel)] = bytes
+            size += bytes.size
+        }
+        flush()
+        if (!authorized || !backend.authorized() || initial != backend.version()) {
+            throw SandboxError("workspace_conflict", "Authorization or host files changed during snapshot.", true)
+        }
+        manifest = next
+        baseBackendVersion = initial
+        version++
     }
 
     /** Mark a guest session active; writeback is refused while any session remains open. */
@@ -460,9 +546,11 @@ class AppineWorkspace(
             throw SandboxError("link_not_allowed", "The guest created symbolic links; nothing was written back.", true)
         }
         var totalBytes = 0L
-        val guest = LinkedHashMap<String, ByteArray>()
+        val guest = LinkedHashMap<String, WorkspaceSnapshotFile>()
+        val writes = LinkedHashMap<String, ByteArray>()
         for (raw in listing.files) {
             val rel = WorkspacePaths.normalize(raw)
+            if (backend is LocalWorkspaceBackend && backend.isCache(rel)) continue
             if (guest.size >= maxFiles) throw SandboxError("quota_exceeded", "The workspace contains too many files.", false)
             val bytes = try {
                 files.read(store, WorkspacePaths.join(guestRoot, rel))
@@ -475,14 +563,11 @@ class AppineWorkspace(
             }
             totalBytes += bytes.size
             if (totalBytes > maxBytes) throw SandboxError("quota_exceeded", "The guest workspace exceeds its quota; the original is kept.", false)
-            guest[rel] = bytes
-        }
-        val writes = LinkedHashMap<String, ByteArray>()
-        val deletes = mutableListOf<String>()
-        for ((rel, bytes) in guest) {
             val sha = WorkspacePaths.sha256(bytes)
+            guest[rel] = WorkspaceSnapshotFile(bytes.size.toLong(), sha)
             if (manifest[rel]?.sha256 != sha) writes[rel] = bytes
         }
+        val deletes = mutableListOf<String>()
         for (rel in manifest.keys) {
             if (rel !in guest) deletes += rel
         }
@@ -493,7 +578,7 @@ class AppineWorkspace(
             throw SandboxError("workspace_conflict", "Authorization or host files changed during writeback.", true)
         }
         if (writes.isEmpty() && deletes.isEmpty()) {
-            manifest = guest.mapValues { WorkspaceSnapshotFile(it.value.size.toLong(), WorkspacePaths.sha256(it.value)) }
+            manifest = guest
             baseBackendVersion = backend.version()
             version++
             return@withLock version
@@ -526,7 +611,7 @@ class AppineWorkspace(
             }
             if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization was revoked during writeback.", true)
             journal?.delete()
-            manifest = guest.mapValues { WorkspaceSnapshotFile(it.value.size.toLong(), WorkspacePaths.sha256(it.value)) }
+            manifest = guest
             baseBackendVersion = backend.version()
             version++
             version

@@ -24,6 +24,13 @@ class AppineWorkspaceTest {
         var links: List<String> = emptyList()
         var failReads: Set<String> = emptySet()
         var listSupported = true
+        val batches = mutableListOf<Int>()
+        var failBatch = 0
+        override suspend fun writeBatch(store: File, batch: Map<String, ByteArray>) {
+            batches += batch.size
+            if (batches.size == failBatch) throw IOException("batch failure")
+            super.writeBatch(store, batch)
+        }
         override suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int) { files[path] = bytes.copyOf() }
         override suspend fun read(store: File, path: String): ByteArray? {
             if (path in failReads) throw IOException("read failed")
@@ -196,7 +203,7 @@ class AppineWorkspaceTest {
                 "cycle" to root.toPath(),
             )
             for ((name, target) in links) Files.createSymbolicLink(profile.toPath().resolve(name), target)
-            val backend = LocalWorkspaceBackend(domain, root, CORE_GATE, writable = true, omitPrivateSymlinks = true)
+            val backend = LocalWorkspaceBackend(domain, root, CORE_GATE, writable = true, privateSnapshot = true)
             val fs = FakeStoreFs()
             val workspace = AppineWorkspace(domain, backend, Files.createTempDirectory("store").toFile(), fs)
             workspace.open()
@@ -221,7 +228,7 @@ class AppineWorkspaceTest {
         val target = Files.write(outside.resolve("original"), "safe".toByteArray())
         val link = Files.createSymbolicLink(root.toPath().resolve("link"), target)
         Files.createSymbolicLink(root.toPath().resolve("dir"), outside)
-        val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, omitPrivateSymlinks = true)
+        val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, privateSnapshot = true)
         val fs = FakeStoreFs()
         val workspace = AppineWorkspace("app-work", backend, Files.createTempDirectory("store").toFile(), fs)
         workspace.open()
@@ -243,10 +250,83 @@ class AppineWorkspaceTest {
     }
 
     @Test
+    fun privateSnapshotBeyondExternalLimitRoundTripsInBatches(): Unit = runBlocking {
+        val root = Files.createTempDirectory("large-private").toFile()
+        try {
+            val count = LocalWorkspaceBackend.MAX_FILES + 1
+            repeat(count) { File(root, "$it.txt").writeText(it.toString()) }
+            val external = LocalWorkspaceBackend("external", root, CORE_GATE, writable = true)
+            assertEquals("quota_exceeded", assertThrows(SandboxError::class.java) { external.list() }.code)
+            val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, privateSnapshot = true)
+            val fs = FakeStoreFs()
+            val workspace = AppineWorkspace("app-work", backend, root, fs)
+            workspace.open()
+            workspace.snapshot()
+            assertEquals(count, fs.files.size)
+            assertTrue(fs.batches.all { it in 1..64 })
+            assertEquals(count, fs.batches.sum())
+            fs.files["/workspace/4096.txt"] = "updated".toByteArray()
+            workspace.commit()
+            assertEquals("updated", File(root, "4096.txt").readText())
+            assertEquals("1", File(root, "1.txt").readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun privateSnapshotChecksQuotaAndRejectsCommitAfterPartialBatch(): Unit = runBlocking {
+        val root = Files.createTempDirectory("private-batch").toFile()
+        val backend = LocalWorkspaceBackend("harness-home", root, CORE_GATE, writable = true, privateSnapshot = true)
+        val fs = FakeStoreFs()
+        val workspace = AppineWorkspace("harness-home", backend, root, fs, maxBytes = 2L shl 20)
+        File(root, "a").writeBytes(ByteArray(2 shl 20))
+        val b = File(root, "b").apply { writeText("b") }
+        workspace.open()
+        assertEquals("quota_exceeded", assertThrows(SandboxError::class.java) { runBlocking { workspace.snapshot() } }.code)
+        assertTrue(fs.files.isEmpty())
+        b.delete()
+        workspace.snapshot()
+        File(root, "a").writeBytes(ByteArray((2 shl 20) - 1))
+        b.writeText("b")
+        repeat(64) { File(root, "c$it").createNewFile() }
+        fs.failBatch = fs.batches.size + 2
+        assertEquals("workspace_write_failed", assertThrows(SandboxError::class.java) { runBlocking { workspace.snapshot() } }.code)
+        assertEquals("workspace_conflict", assertThrows(SandboxError::class.java) { runBlocking { workspace.commit() } }.code)
+        assertEquals("b", b.readText())
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun privateCachesAndHardLinksStayOnHostAndProfileDependenciesRoundTrip(): Unit = runBlocking {
+        val root = Files.createTempDirectory("private-home").toFile()
+        val cache = File(root, ".local/share/pnpm/store/key").apply { parentFile.mkdirs(); writeText("original") }
+        val module = File(root, "profiles/web/node_modules/plugin/index.js").apply { parentFile.mkdirs(); writeText("js") }
+        val linked = File(root, "linked").apply { writeText("protected") }
+        Files.createLink(root.toPath().resolve("other"), linked.toPath())
+        val backend = LocalWorkspaceBackend("harness-home", root, CORE_GATE, writable = true, privateSnapshot = true)
+        val fs = FakeStoreFs()
+        val workspace = AppineWorkspace("harness-home", backend, root, fs)
+        workspace.open()
+        workspace.snapshot()
+        val path = "/workspace/profiles/web/node_modules/plugin/index.js"
+        assertEquals(setOf(path), fs.files.keys)
+        fs.files[path] = "updated".toByteArray()
+        fs.files["/workspace/.local/share/pnpm/store/key"] = "guest".toByteArray()
+        workspace.commit()
+        assertEquals("original", cache.readText())
+        assertEquals("updated", module.readText())
+        fs.files["/workspace/linked"] = "guest".toByteArray()
+        assertThrows(SandboxError::class.java) { runBlocking { workspace.commit() } }
+        assertEquals("protected", linked.readText())
+        root.deleteRecursively()
+    }
+
+    @Test
     fun privateSnapshotStillRejectsSymlinkRoot() {
         val root = Files.createTempDirectory("base")
         val link = Files.createSymbolicLink(root.resolve("root"), Files.createTempDirectory("elsewhere"))
-        val backend = LocalWorkspaceBackend("app-work", link.toFile(), CORE_GATE, writable = true, omitPrivateSymlinks = true)
+        val backend = LocalWorkspaceBackend("app-work", link.toFile(), CORE_GATE, writable = true, privateSnapshot = true)
         assertEquals("link_not_allowed", assertThrows(SandboxError::class.java) { backend.list() }.code)
     }
 

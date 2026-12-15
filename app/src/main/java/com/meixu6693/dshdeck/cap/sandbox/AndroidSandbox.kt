@@ -137,7 +137,7 @@ class AndroidSandbox internal constructor(
     private val workSync: AppineWorkspace by lazy {
         AppineWorkspace(
             domain = "app-work:" + dirs.root.canonicalPath,
-            backend = LocalWorkspaceBackend("app-work", dirs.work, dirs.gate, writable = true, omitPrivateSymlinks = true) { dirs.root.isDirectory },
+            backend = LocalWorkspaceBackend("app-work", dirs.work, dirs.gate, writable = true, privateSnapshot = true) { dirs.root.isDirectory },
             store = dirs.rootfs,
             files = storeFs,
             guestRoot = "/workspace",
@@ -332,7 +332,7 @@ class AndroidSandbox internal constructor(
             home.mkdirs()
             AppineWorkspace(
                 domain = "harness-home:" + home.canonicalPath,
-                backend = LocalWorkspaceBackend("harness-home", home, dirs.gate, writable = true, omitPrivateSymlinks = true) { home.isDirectory },
+                backend = LocalWorkspaceBackend("harness-home", home, dirs.gate, writable = true, privateSnapshot = true) { home.isDirectory },
                 store = dirs.rootfs, files = storeFs, guestRoot = "/opt/deck-dsh-home",
                 journal = File(dirs.root, "home-journal.json"),
             )

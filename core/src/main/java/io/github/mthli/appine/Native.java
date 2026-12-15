@@ -6,6 +6,8 @@ public final class Native {
  public static native long start(String store,int tier,boolean gpu);
  public static native int openConsole(long machine,int rows,int columns);
  public static native int spawn(long machine,int console,String program,String[] argv,String[] env);
+ public static native void withStore(String store,java.util.function.LongConsumer action) throws java.io.IOException;
+ public static native void storeWriteFile(long session,String path,byte[] data,int mode,boolean overwrite,int uid,int gid) throws java.io.IOException;
  public static native void writeFile(String store,String path,byte[] data,int mode,boolean overwrite,int uid,int gid) throws java.io.IOException;
  public static native byte[] readFile(String store,String path) throws java.io.IOException;
  public static native int write(long m,int console,byte[] input,int offset,int count);

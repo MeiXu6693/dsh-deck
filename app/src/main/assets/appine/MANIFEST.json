@@ -4,11 +4,11 @@
   "libc": "musl",
   "node": "26.15.0",
   "nodeAbi": 147,
-  "activity": "node26.15.0-abi147-cd3cee9cafbd",
+  "activity": "node26.15.0-abi147-b2356a3c2cbb",
   "rootfs": {
     "asset": "appine/rootfs.tgz",
-    "sha256": "cd3cee9cafbdddbb75aa67f6e80c6fe6a5977e74ab04d90c0c8ee4375166c71a",
-    "bytes": 96569382,
+    "sha256": "b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a",
+    "bytes": 96729824,
     "unpackedBytes": 268861277,
     "entries": 2103
   },

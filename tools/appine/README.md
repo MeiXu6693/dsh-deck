@@ -2,7 +2,7 @@
 
 The [versioned inputs](https://github.com/MeiXu6693/dsh-deck/releases/tag/runtime-5a5e5a04d12e) are build dependencies. Install the signed Deck APK from the application release. The APK supplies Appine, Alpine and Node 26. Choose latest or alpha on first launch. Deck fetches the pinned npm CLI, verifies its SHA-512 digest and uses it inside Appine to install the selected DSH release, the Deck plugin bundle, Koffi and pnpm together. Keep Deck in the foreground during installation.
 
-Run these commands from the repository root with JDK 17, Android SDK 36, Python 3.11+ and curl installed.
+Run these commands from the repository root with JDK 17, Android SDK 36, Python 3.11+, GNU gzip and curl installed.
 
 ```sh
 bash tools/appine/fetch.sh

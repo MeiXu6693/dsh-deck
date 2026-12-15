@@ -1,5 +1,5 @@
 """Derive the Node-only runtime from the verified historical toolchain archive."""
-import gzip
+import subprocess
 import hashlib
 import json
 import os
@@ -23,22 +23,27 @@ def derive(source, target):
     seen = set()
     size = 0
     try:
+        # GNU gzip -n uses a fixed header and avoids platform zlib differences.
         with tarfile.open(source, "r|gz") as src, tmp.open("wb") as raw, \
-                gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0, compresslevel=4) as gz, \
-                tarfile.open(fileobj=gz, mode="w|", format=tarfile.GNU_FORMAT) as out:
-            for member in src:
-                name = member.name.rstrip("/")
-                if name in {"opt/dsh", "opt/npm", "usr/bin/npm", "usr/bin/npx"} or name.startswith(("opt/dsh/", "opt/npm/")):
-                    continue
-                if (name.startswith("/") or ".." in name.split("/") or name in seen or
-                        "node_modules" in name.split("/") or "/opt/dsh/" in member.linkname):
-                    raise ValueError("Unexpected runtime entry: " + name)
-                seen.add(name)
-                data = src.extractfile(member) if member.isfile() else None
-                member.name = name
-                out.addfile(member, data)
-                if member.isfile():
-                    size += member.size
+                subprocess.Popen(["gzip", "-n", "-4"], stdin=subprocess.PIPE, stdout=raw,
+                                 env={k: v for k, v in os.environ.items() if k != "GZIP"}) as gzip:
+            with tarfile.open(fileobj=gzip.stdin, mode="w|", format=tarfile.GNU_FORMAT) as out:
+                for member in src:
+                    name = member.name.rstrip("/")
+                    if name in {"opt/dsh", "opt/npm", "usr/bin/npm", "usr/bin/npx"} or name.startswith(("opt/dsh/", "opt/npm/")):
+                        continue
+                    if (name.startswith("/") or ".." in name.split("/") or name in seen or
+                            "node_modules" in name.split("/") or "/opt/dsh/" in member.linkname):
+                        raise ValueError("Unexpected runtime entry: " + name)
+                    seen.add(name)
+                    data = src.extractfile(member) if member.isfile() else None
+                    member.name = name
+                    out.addfile(member, data)
+                    if member.isfile():
+                        size += member.size
+            gzip.stdin.close()
+            if gzip.wait() != 0:
+                raise RuntimeError("GNU gzip failed")
         if not {"usr/bin/node", "bin/tar", "etc/target"} <= seen:
             raise ValueError("Incomplete base image")
         os.replace(tmp, target)

@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.harness
 
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -8,6 +10,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DshInstallTest {
+    @Test fun activationFollowsVerificationOnlyOnce() = runBlocking {
+        val events = mutableListOf<String>()
+        val digest = "c".repeat(64)
+        installVerifiedRelease("base", "0.2.2", HarnessChannel.Alpha, { selected ->
+            assertEquals(digest, selected.identity.payloadSha256)
+            assertEquals("base", selected.generation)
+            assertEquals(events.single(), selected.root)
+            events += "active"
+        }) { root ->
+            assertTrue(root.matches(Regex("/opt/deck-releases/[0-9a-f]{32}")))
+            events += root
+            digest
+        }
+        assertEquals(listOf("active"), events.drop(1))
+    }
+
+    @Test fun failedOrCancelledInstallLeavesSelectionUntouched() {
+        var writes = 0
+        fun install(block: suspend (String) -> String) = runBlocking {
+            installVerifiedRelease("base", "0.3.0-alpha.1", HarnessChannel.Alpha, { writes++ }, block)
+        }
+        assertThrows(IllegalStateException::class.java) { install { error("verify failed") } }
+        assertThrows(IllegalArgumentException::class.java) { install { "corrupt" } }
+        assertThrows(CancellationException::class.java) { install { throw CancellationException("cancelled") } }
+        assertEquals(0, writes)
+    }
+
     @Test fun selectedChannelUsesExactVersionAndNoScripts() {
         for ((tag, version) in listOf("latest" to "0.2.2", "alpha" to "0.3.0-alpha.1")) {
             val channel = checkNotNull(HarnessChannel.fromTag(tag))

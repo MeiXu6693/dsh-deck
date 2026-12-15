@@ -183,6 +183,74 @@ class AppineWorkspaceTest {
     }
 
     @Test
+    fun privateSnapshotsKeepRegularFilesAndLeaveLegacyLinksOnHost() = runBlocking {
+        for (domain in listOf("app-work", "harness-home")) {
+            val root = Files.createTempDirectory("deck-private").toFile()
+            val outside = Files.createTempDirectory("deck-outside")
+            val external = Files.write(outside.resolve("sensitive"), byteArrayOf(42))
+            val profile = File(root, "profiles/web").apply { mkdirs() }
+            val config = File(profile, "config.json").apply { writeText("original") }
+            val links = mapOf(
+                "file" to external, "directory" to outside,
+                "dangling" to outside.resolve("missing"), "internal" to config.toPath(),
+                "cycle" to root.toPath(),
+            )
+            for ((name, target) in links) Files.createSymbolicLink(profile.toPath().resolve(name), target)
+            val backend = LocalWorkspaceBackend(domain, root, CORE_GATE, writable = true, omitPrivateSymlinks = true)
+            val fs = FakeStoreFs()
+            val workspace = AppineWorkspace(domain, backend, Files.createTempDirectory("store").toFile(), fs)
+            workspace.open()
+            workspace.snapshot()
+            val path = "/workspace/profiles/web/config.json"
+            assertEquals(setOf(path), fs.files.keys)
+            fs.files[path] = "updated".toByteArray()
+            workspace.commit()
+            assertEquals("updated", config.readText())
+            workspace.snapshot()
+            for ((name, target) in links) {
+                assertEquals(target, Files.readSymbolicLink(profile.toPath().resolve(name)))
+            }
+            assertEquals(42, Files.readAllBytes(external).single().toInt())
+        }
+    }
+
+    @Test
+    fun privateWritebackCannotReplaceOrTraverseOmittedLinks() = runBlocking {
+        val root = Files.createTempDirectory("private-host").toFile()
+        val outside = Files.createTempDirectory("outside")
+        val target = Files.write(outside.resolve("original"), "safe".toByteArray())
+        val link = Files.createSymbolicLink(root.toPath().resolve("link"), target)
+        Files.createSymbolicLink(root.toPath().resolve("dir"), outside)
+        val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, omitPrivateSymlinks = true)
+        val fs = FakeStoreFs()
+        val workspace = AppineWorkspace("app-work", backend, Files.createTempDirectory("store").toFile(), fs)
+        workspace.open()
+        workspace.snapshot()
+        for (name in listOf("link", "dir/original")) {
+            fs.files.clear()
+            fs.files["/workspace/a"] = byteArrayOf(1)
+            fs.files["/workspace/$name"] = byteArrayOf(2)
+            assertThrows(SandboxError::class.java) { runBlocking { workspace.commit() } }
+            assertFalse(File(root, "a").exists())
+            assertThrows(SandboxError::class.java) { backend.write(name, byteArrayOf(3)) }
+            assertEquals(target, Files.readSymbolicLink(link))
+            assertEquals("safe", String(Files.readAllBytes(target)))
+        }
+        fs.files.clear()
+        fs.links = listOf("new-link")
+        val error = assertThrows(SandboxError::class.java) { runBlocking { workspace.commit() } }
+        assertEquals("link_not_allowed", error.code)
+    }
+
+    @Test
+    fun privateSnapshotStillRejectsSymlinkRoot() {
+        val root = Files.createTempDirectory("base")
+        val link = Files.createSymbolicLink(root.resolve("root"), Files.createTempDirectory("elsewhere"))
+        val backend = LocalWorkspaceBackend("app-work", link.toFile(), CORE_GATE, writable = true, omitPrivateSymlinks = true)
+        assertEquals("link_not_allowed", assertThrows(SandboxError::class.java) { backend.list() }.code)
+    }
+
+    @Test
     fun journalRecoversInterruptedWriteback() = runBlocking {
         val root = Files.createTempDirectory("workspace-journal").toFile()
         File(root, "a.txt").writeText("host-new")

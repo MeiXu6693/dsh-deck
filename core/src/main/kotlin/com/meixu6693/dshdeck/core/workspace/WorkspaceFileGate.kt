@@ -93,7 +93,10 @@ class WorkspaceFileGate(private val sys: FdSys) {
     /**
      * 整个换掉 [rel]:在同一目录里写好一份新的再改名盖上。原来那一项是链接、FIFO 或硬链接都只是被换掉,不会写进它指向的东西。
      */
-    fun replace(root: File, rel: String, bytes: ByteArray, mode: Int = 420 /* 0644 */) {
+    fun replace(
+        root: File, rel: String, bytes: ByteArray, mode: Int = 420 /* 0644 */,
+        preserveLinks: Boolean = false,
+    ) {
         val segs = segments(rel)
         if (segs.isEmpty()) throw outside()
         anchored(root, segs.dropLast(1), create = true) { rootReal, dir ->
@@ -105,6 +108,11 @@ class WorkspaceFileGate(private val sys: FdSys) {
                     val buf = ByteBuffer.wrap(bytes)
                     while (buf.hasRemaining()) it.channel().write(buf)
                     sys.chmod(it, mode)
+                }
+                // A legacy link omitted from the snapshot is still owned by the host.
+                // Check the entry relative to the held parent, including on journal recovery.
+                if (preserveLinks && sys.lstat(dir, segs.last())?.kind == FdStat.Kind.LINK) {
+                    throw SandboxError("link_not_allowed", "Cannot replace an existing symbolic link.", true)
                 }
                 sys.rename(dir, tmp, segs.last())
             } catch (e: Exception) {

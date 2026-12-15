@@ -48,7 +48,7 @@ object Licenses {
         }
 
     val ENTRIES = listOf(
-        Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.94"),
+        Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.95"),
         Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
         Entry("Node.js", "MIT", "版本 26.15.0(ABI 147),Linux arm64 musl,位于固定 rootfs 的 /usr/bin/node。"),
         Entry("DeepSeek Harness (DSH)", "见上游包声明", "版本 0.2.2-rc.5,位于固定 rootfs 的 /opt/dsh;依赖锁定在 tools/harness/package-lock.json。"),

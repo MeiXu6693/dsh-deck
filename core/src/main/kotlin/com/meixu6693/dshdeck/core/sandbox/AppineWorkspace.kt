@@ -82,6 +82,8 @@ class LocalWorkspaceBackend(
     private val root: File,
     private val gate: WorkspaceFileGate,
     override val writable: Boolean,
+    // Only app-private migration snapshots omit old links. External grants stay strict.
+    private val omitPrivateSymlinks: Boolean = false,
     private val authorization: () -> Boolean = { root.isDirectory },
 ) : WorkspaceBackend {
     override fun authorized(): Boolean = authorization()
@@ -89,6 +91,9 @@ class LocalWorkspaceBackend(
     override fun list(): List<WorkspaceEntry> = withContextLike {
         if (!authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         val base = root.toPath()
+        if (Files.isSymbolicLink(base)) {
+            throw SandboxError("link_not_allowed", "The workspace root cannot be a symbolic link.", true)
+        }
         if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS)) return@withContextLike emptyList()
         val out = mutableListOf<WorkspaceEntry>()
         var count = 0
@@ -103,6 +108,8 @@ class LocalWorkspaceBackend(
 
             override fun visitFile(file: java.nio.file.Path, attrs: BasicFileAttributes): java.nio.file.FileVisitResult {
                 if (attrs.isSymbolicLink) {
+                    // walkFileTree does not follow links. Never import the link or its target.
+                    if (omitPrivateSymlinks) return java.nio.file.FileVisitResult.CONTINUE
                     throw SandboxError("link_not_allowed", "Symbolic links are not allowed in an authorized folder.", true)
                 }
                 if (!attrs.isRegularFile) {
@@ -142,7 +149,7 @@ class LocalWorkspaceBackend(
         if (!authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         if (bytes.size > MAX_FILE_BYTES) throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
         try {
-            gate.replace(root, path, bytes)
+            gate.replace(root, path, bytes, preserveLinks = omitPrivateSymlinks)
         } catch (e: SandboxError) {
             throw e
         } catch (e: IOException) {

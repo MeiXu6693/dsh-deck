@@ -191,6 +191,9 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":appine"))
+    implementation(project(":install"))
+    implementation(project(":web-contract"))
     implementation(libs.snakeyaml)
     implementation(libs.protobuf.lite)
     implementation(platform(libs.compose.bom))

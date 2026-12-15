@@ -23,7 +23,7 @@ object BundledRuntime {
     const val BYTES = BuildConfig.ROOTFS_BYTES
     const val NODE_VERSION = BuildConfig.NODE_MAJOR
     const val NODE_ABI = BuildConfig.NODE_ABI
-    const val KOFFI_VERSION = "3.1.3"
+    const val KOFFI_VERSION = com.meixu6693.dshdeck.harness.DshInstall.KOFFI_VERSION
     const val LIBAPPINE_SHA256 = BuildConfig.APPINE_SHA
     const val LIBAPPINE_BYTES = BuildConfig.APPINE_BYTES
 

@@ -41,7 +41,7 @@ class DshInstallTest {
         for ((tag, version) in listOf("latest" to "0.2.2", "alpha" to "0.3.0-alpha.1")) {
             val channel = checkNotNull(HarnessChannel.fromTag(tag))
             assertEquals(tag, channel.tag)
-            val manifest = Json.parseToJsonElement(DshInstall.manifest(version).decodeToString()).jsonObject
+            val manifest = Json.parseToJsonElement(DshInstall.manifest(version, "dsh-deck-bridge").decodeToString()).jsonObject
             val deps = manifest.getValue("dependencies").jsonObject
             assertEquals(version, deps.getValue("@deepseek-ai/dsh").jsonPrimitive.content)
             assertEquals("latest", deps.getValue("dsh-deck-bridge").jsonPrimitive.content)
@@ -53,7 +53,7 @@ class DshInstallTest {
             assertFalse(command.any { it.contains("0.2.2-rc.5") })
         }
         for (bad in listOf("", "latest", "../dsh", "file:/tmp/p", "1.0.1 x", "https://invalid")) {
-            assertThrows(IllegalArgumentException::class.java) { DshInstall.manifest(bad) }
+            assertThrows(IllegalArgumentException::class.java) { DshInstall.manifest(bad, "dsh-deck-bridge") }
         }
     }
 

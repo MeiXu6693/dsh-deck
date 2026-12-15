@@ -6,7 +6,7 @@ package com.meixu6693.dshdeck.webshell
  * 宿主跑在 PRoot 里，长回合、系统卡顿、切前后台时本机 HTTP 也可能超过读超时；
  * 以 [FAILURES_TO_DOWN] 次连续失败为准，任意一次成功就清零。
  */
-internal class HostHealthTracker(private val failuresToDown: Int = FAILURES_TO_DOWN) {
+class HostHealthTracker(private val failuresToDown: Int = FAILURES_TO_DOWN) {
     private var failures = 0
 
     val consecutiveFailures: Int get() = failures
@@ -31,7 +31,7 @@ internal class HostHealthTracker(private val failuresToDown: Int = FAILURES_TO_D
 }
 
 /** host 意外退出后的处置。 */
-internal enum class HostExitAction {
+enum class HostExitAction {
     /** 我们自己的关闭：不提示。 */
     Expected,
 
@@ -47,11 +47,11 @@ internal enum class HostExitAction {
  * 不纠结退出码——PRoot 打死 tracee 时有时报 0、有时报 137/143，对用户都是同一件事。
  * 起来就跑、或恢复后再退，说明是运行环境/启动本身有问题，直接报出来。
  */
-internal fun hostExitAction(expected: Boolean, uptimeMs: Long): HostExitAction = when {
+fun hostExitAction(expected: Boolean, uptimeMs: Long): HostExitAction = when {
     expected -> HostExitAction.Expected
     uptimeMs >= HEALTHY_UPTIME_MS -> HostExitAction.RecoverOnce
     else -> HostExitAction.Report
 }
 
 /** 至少正常服务过这么久，才把意外退出当成可恢复的环境问题。 */
-internal const val HEALTHY_UPTIME_MS = 30_000L
+const val HEALTHY_UPTIME_MS = 30_000L

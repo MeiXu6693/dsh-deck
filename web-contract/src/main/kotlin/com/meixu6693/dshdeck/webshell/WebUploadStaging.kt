@@ -6,14 +6,14 @@ import java.io.InputStream
 import java.util.UUID
 
 /** One picked file: display name plus a stream opener resolved by the caller. */
-internal data class UploadEntry(val name: String, val open: () -> InputStream?)
+data class UploadEntry(val name: String, val open: () -> InputStream?)
 
 /**
  * Copy picked files into the app's own cache/webupload tree before handing them
  * to the WebView. The page then receives a read-only WebFilesProvider URI that
  * the renderer can always read, instead of another app's content:// grant.
  */
-internal class WebUploadStaging(
+class WebUploadStaging(
     private val root: File,
     private val maxFileBytes: Long = MAX_FILE_BYTES,
     private val maxTotalBytes: Long = MAX_TOTAL_BYTES,

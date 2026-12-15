@@ -9,65 +9,19 @@ import com.meixu6693.dshdeck.settings.NetProxyStore
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
-
-/** A truncated response is resumable. Invalid complete files are never imported. */
-internal class AlpineArchive(private val part: File, private val size: Long, private val sha: String) {
-    fun verified(): Boolean {
-        if (part.length() < size) return false
-        if (part.length() == size) {
-            val digest = MessageDigest.getInstance("SHA-256")
-            part.inputStream().use { input ->
-                val buffer = ByteArray(65536)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    digest.update(buffer, 0, n)
-                }
-            }
-            if (digest.digest().joinToString("") { "%02x".format(it) } == sha) return true
-        }
-        part.delete()
-        return false
-    }
-
-    fun receive(code: Int, range: String?, input: InputStream) {
-        val offset = if (code == 206) part.length() else 0L
-        if (code != 200 && (code != 206 || range != "bytes $offset-${size - 1}/$size")) {
-            throw IOException("Alpine download failed (HTTP $code)")
-        }
-        java.io.FileOutputStream(part, offset > 0).use { output ->
-            var count = offset
-            val buf = ByteArray(65536)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                count += n
-                if (count > size) {
-                    part.delete()
-                    throw IOException("Alpine download exceeded size limit")
-                }
-                output.write(buf, 0, n)
-            }
-        }
-        if (!verified()) throw IOException("Alpine download incomplete or SHA-256 mismatch")
-    }
-}
 
 /** Reads only the APK recipe. Never accepts a remote script, command line or mirror list. */
 internal class AlpineBootstrap(private val context: Context) {
-    private val manifest = JSONObject(context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() })
-    private fun strings(key: String): List<String> = manifest.getJSONArray(key).let { array ->
-        List(array.length()) { array.getString(it) }.also { require(it.isNotEmpty()) }
-    }
-    private val mirrors = strings("mirrors").onEach { require(it.startsWith("https://")) }
-    private val packages = strings("packages").onEach { require(it.matches(Regex("[a-z0-9][a-z0-9+~.-]*"))) }
+    private val recipe = RuntimeRecipe.parse(
+        context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() },
+    )
+    private val mirrors get() = recipe.mirrors
+    private val packages get() = recipe.packages
     private val state = SandboxState.get(context)
     private val part = File(SandboxDirs(context).root, "alpine-${BundledRuntime.SHA256}.part")
     private val proxy get() = NetProxyStore.get(context).get()
@@ -80,7 +34,7 @@ internal class AlpineBootstrap(private val context: Context) {
                 .connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
                 .callTimeout(180, TimeUnit.SECONDS)
             val client = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
-            val path = manifest.getJSONObject("rootfs").getString("path")
+            val path = recipe.path
             for (mirror in mirrors) {
                 currentCoroutineContext().ensureActive()
                 check(state.networkAllowed)

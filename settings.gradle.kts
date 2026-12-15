@@ -17,4 +17,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "dsh-deck"
-include(":core", ":app")
+include(":core", ":appine", ":install", ":web-contract", ":app")

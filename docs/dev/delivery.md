@@ -29,6 +29,18 @@ git diff --check
 
 检查器向标准输出写 JSON。退出码 0 表示范围内，1 表示存在越界路径，2 表示输入或 Git 状态不可用。输出中的 changed 是全部变更路径，outside 必须为空。存在与任务无关的改动时保留现场，隔离任务后重试。
 
+## 编译边界
+
+| Gradle 模块 | 输入 → 输出 | 允许的项目依赖 |
+| --- | --- | --- |
+| core | 业务数据、授权、文件句柄 → 业务端口与策略 | 无 |
+| appine | 私有 store、命令参数、目录授权 → 进程、终端、受控快照和写回 | core |
+| install | APK 清单、下载字节、通道与校验结果 → 受限参数、进度、原子安装记录 | 无 |
+| web-contract | 回环地址、健康事件、文件流 → 允许的来源、恢复决策、暂存结果 | 无 |
+| app | Android 生命周期、系统权限与网络 → 页面、下载、平台适配和模块组装 | 上述四项 |
+
+上述 JVM 模块的公开类型保留原 Kotlin 包名。查找实现请按 Gradle 模块定位。WebShellActivity 持有页面状态，DeckShellBridge 每次调用读取当前页面权限。禁止缓存页面授权。ShellEndpoint 同时校验 JVM 与 Android 解析结果，ShellProbe 只探测回环服务。新增项目依赖必须同步更新模块契约、边界测试和相应回归。
+
 ## 修改位置
 
 一项行为只保留一个实现。下表按职责定位入口，实际写入仍受任务单限制。
@@ -42,7 +54,7 @@ git diff --check
 | HarnessNpmInstaller | 通道、版本、进度回调 | 串行安装，成功后返回版本 | 取消、摘要错误、自检失败均不得激活 |
 | HarnessRuntime 和 DshSelection | store 代次、目录 ID、版本、摘要、通道 | 当前有效选择，原子替换选择文件 | 不匹配的代次不得复用 |
 | Web 插件登记脚本 | 下载目录、Web profile | 首次登记 Bridge 和子组件 | 保留用户移除操作及自定义来源 |
-| core 的 AppineWorkspace | 目录授权、快照与写回 | 变更集、冲突、撤权、配额和恢复 | 私有目录跳过的大文件不得被覆盖，外部目录保持严格限制 |
+| appine 的 AppineWorkspace | 目录授权、快照与写回 | 变更集、冲突、撤权、配额和恢复 | 私有目录跳过的大文件不得被覆盖，外部目录保持严格限制 |
 
 更新通道时使用 latest 或 alpha 解析精确版本。不要以旧工具目录的锁文件代替设备实际安装结果。命令参数逐项传递，安装期间禁止依赖生命周期脚本。网络回退沿用 MirrorRoute，取消立即向上返回。运行环境的身份变化、缓存和工作区数据必须分开处理。
 
@@ -67,7 +79,7 @@ git diff --check
 set -eu
 python3 -m unittest discover -s tools/maintenance -v
 node tools/harness/test-register-bundle.mjs
-./gradlew --max-workers=1 --no-parallel :core:test :app:testDebugUnitTest
+./gradlew --max-workers=1 --no-parallel :core:test :appine:test :install:test :web-contract:test :app:testDebugUnitTest
 ./gradlew -PdevInstall --max-workers=1 --no-parallel :app:assembleDebug :app:assembleDebugAndroidTest
 python3 tools/appine/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
 sha256sum app/build/outputs/apk/debug/*.apk app/build/outputs/apk/androidTest/debug/*.apk

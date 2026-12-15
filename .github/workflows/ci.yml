@@ -32,7 +32,9 @@ jobs:
         with:
           cache-provider: basic
       - name: Unit tests
-        run: ./gradlew :core:test --stacktrace
+        run: |
+          python3 -m unittest discover -s tools/maintenance -v
+          ./gradlew :core:test :appine:test :install:test :web-contract:test --stacktrace
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7

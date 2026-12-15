@@ -6,7 +6,7 @@ import java.net.URI
  * App 内网页页要判断的两件事:什么能在网页里打开、登录流程什么时候结束。
  * 纯规则,不碰 Android,单测直接跑。
  */
-internal object WebPageLinks {
+object WebPageLinks {
 
     /** 网页地址。别的 scheme(intent://、mailto:、tel: 等)不是网页,交给系统。 */
     fun isWeb(url: String): Boolean {

@@ -10,7 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** The installation belongs to this exact store generation. A prepared base alone is never DSH. */
-internal data class DshSelection(
+data class DshSelection(
     val generation: String,
     val id: String,
     val identity: HarnessRuntimeIdentity,

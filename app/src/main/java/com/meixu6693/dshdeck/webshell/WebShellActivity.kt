@@ -550,7 +550,7 @@ class WebShellActivity : ComponentActivity() {
             while (isActive) {
                 withTimeoutOrNull(PROBE_INTERVAL_MS) { probeNow.receive() }
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || rendererGone) continue
-                val reachable = probe(parsed)
+                val reachable = ShellProbe.reachable(parsed)
                 if (health.onProbe(reachable)) {
                     // 已有更具体的提示（宿主退出、启动失败）时不覆盖
                     if (noticeState.value != null) return@launch
@@ -570,20 +570,6 @@ class WebShellActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    /** 读到状态码就算活着（401/403/5xx 都说明监听还在）；只有连不上/超时才计一次失败。 */
-    private suspend fun probe(ep: ShellEndpoint): Boolean = withContext(Dispatchers.IO) {
-        if (WebShellHostKeeper.current()?.exitCodeOrNull() != null) return@withContext false
-        runCatching {
-            val probe = java.net.URL(ep.origin + "/").openConnection() as java.net.HttpURLConnection
-            probe.connectTimeout = PROBE_TIMEOUT_MS
-            probe.readTimeout = PROBE_TIMEOUT_MS
-            probe.instanceFollowRedirects = false
-            val code = probe.responseCode
-            probe.disconnect()
-            code > 0
-        }.getOrDefault(false)
     }
 
     /**
@@ -735,7 +721,19 @@ class WebShellActivity : ComponentActivity() {
                 webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             }
         }
-        webView.addJavascriptInterface(DeckShellBridge(), BRIDGE_NAME)
+        webView.addJavascriptInterface(
+            DeckShellBridge(
+                activity = this,
+                loopback = { onLoopbackPage },
+                permissions = { deckPermissionRequests },
+                bridgeOnShell = ::bridgeOnShell,
+                capture = { pageCapturesHorizontal = it },
+                showGuide = ::openPermissionGuide,
+                showSettings = ::openSystemSettings,
+                evaluate = webView::evaluateJavascript,
+            ),
+            BRIDGE_NAME,
+        )
         webView.addJavascriptInterface(PhoneHandoffBridge(), "DeckPhoneHandoffBridge")
         webView.webViewClient = ShellWebViewClient()
         webView.webChromeClient = ShellChromeClient()
@@ -1085,468 +1083,6 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
-    private inner class DeckShellBridge {
-
-        /** 待授权的手机操作由会话卡片呈现：客户端轮询这个状态。 */
-        @JavascriptInterface
-        fun getPhoneApproval(): String {
-            val ask = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value ?: return ""
-            return org.json.JSONObject().apply {
-                put("title", ask.title)
-                put("detail", ask.detail)
-                put("rememberable", ask.rememberable)
-                put("session", ask.session)
-            }.toString()
-        }
-
-        /** 副屏租约：谁的会话正占着手机、谁在等。客户端按 props.sessionId 过滤后渲染等待卡片。 */
-        @JavascriptInterface
-        fun getPhoneLease(): String =
-            com.meixu6693.dshdeck.takeover.PhoneControlCommands.snapshotJson()
-
-        /** Web 卡片「强行接管」：把手机从别的会话手里抢过来。 */
-        @JavascriptInterface
-        fun requestPhoneTakeover(session: String): Boolean =
-            com.meixu6693.dshdeck.takeover.PhoneControlCommands.preempt(session)
-
-        /** Web 卡片「我来操作」：按会话 + 调用 ID 打开该次接管的预览。 */
-        /** 会话卡片点了「允许一次 / 本次会话都允许」：写授权，agent 重试那次调用就能过。 */
-        @JavascriptInterface
-        fun approvePhoneRequest(requestKey: Int, remember: Boolean): Boolean {
-            // 阻塞式授权：工具调用正等着这个答复，回填后同一次调用继续执行。
-            val waiting = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value
-            if (waiting != null) {
-                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
-                    if (remember) com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Session
-                    else com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Once,
-                )
-                return true
-            }
-            val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
-            val approved = settings.approvals.approve(requestKey, settings.grants, remember) != null
-            if (approved) settings.saveGrants()
-            // 卡片晚到或用户重复点击时，队列里已经没有这一项：刚答复过就按成功处理，别弹错误。
-            return approved || settings.approvals.wasAnswered(requestKey)
-        }
-
-        /** 会话卡片点了「拒绝」：这一轮不再重复问同一个应用。 */
-        @JavascriptInterface
-        fun declinePhoneRequest(requestKey: Int): Boolean {
-            if (com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value != null) {
-                com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
-                    com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Deny,
-                )
-                return true
-            }
-            val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
-            return settings.approvals.decline(requestKey, settings.grants) != null
-        }
-
-        /** 点击策略：内置风险清单 + 用户覆盖 + 最近一次点击路径/风控命中。 */
-        @JavascriptInterface
-        fun getClickPolicy(): String {
-            val risk = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy
-            val root = org.json.JSONObject()
-            root.put("ok", true)
-            root.put("lastVia", risk.lastVia ?: org.json.JSONObject.NULL)
-            root.put("risk", risk.lastRisk ?: org.json.JSONObject.NULL)
-            root.put("riskApps", org.json.JSONArray())
-            root.put("injection", risk.injection.name.lowercase())
-            val overrides = org.json.JSONObject()
-            com.meixu6693.dshdeck.settings.ClickPolicyStore.all().forEach { (pkg, strategy) -> overrides.put(pkg, strategy) }
-            root.put("overrides", overrides)
-            return root.toString()
-        }
-
-        /** 设置某个应用的点击策略：semantic / pacedTouch / handoff。 */
-        @JavascriptInterface
-        fun setClickStrategy(packageName: String, strategy: String): Boolean {
-            val value = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.Strategy.entries
-                .firstOrNull { it.name.equals(strategy, ignoreCase = true) } ?: return false
-            com.meixu6693.dshdeck.settings.ClickPolicyStore.setStrategy(packageName, value)
-            return true
-        }
-
-        /** 注入通道切换：auto / helper / gesture / pacedStroke（测试用，随时可切）。 */
-        @JavascriptInterface
-        fun setClickInjection(mode: String): Boolean {
-            val target = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.Injection.entries
-                .firstOrNull { it.name.equals(mode, true) } ?: return false
-            com.meixu6693.dshdeck.settings.ClickPolicyStore.setInjection(target)
-            return com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.injection == target
-        }
-
-        @JavascriptInterface
-        fun openPhoneHandoff(session: String, callId: String): Boolean =
-            com.meixu6693.dshdeck.takeover.PhoneControlCommands.openHandoff(this@WebShellActivity, session, callId)
-
-        @JavascriptInterface
-        fun setFloatingPreference(key: String, enabled: Boolean): Boolean {
-            if (!onLoopbackPage) return false
-            val flags = FeatureFlags.get(this@WebShellActivity)
-            return when (key) {
-                "floatingVisible" -> flags.setFloatingVisible(enabled)
-                "previewVisible" -> flags.setPreviewVisible(enabled)
-                "previewOutside" -> flags.setPreviewOutside(enabled)
-                else -> false
-            }
-        }
-
-        @JavascriptInterface
-        fun setPreviewAutoHide(enabled: Boolean) {
-            if (!onLoopbackPage) return
-            com.meixu6693.dshdeck.settings.FeatureFlags.get(this@WebShellActivity).setPreviewAutoHide(enabled)
-        }
-
-        @JavascriptInterface
-        fun setDarkScreenMode(value: String): Boolean {
-            if (!onLoopbackPage) return false
-            val mode = DarkScreenMode.entries.firstOrNull { it.name == value } ?: return false
-            val flags = FeatureFlags.get(this@WebShellActivity)
-            if (!flags.setDarkScreenMode(mode)) return false
-            if (flags.volumeKeyDarkScreen() && mode == DarkScreenMode.ScreenOff) requestDisplayHelper()
-            return true
-        }
-
-        private fun requestDisplayHelper() = bridgeOnShell {
-            com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
-                ?.shellManager?.engine?.need()
-        }
-
-        @JavascriptInterface
-        fun setVolumeKeyDarkScreen(enabled: Boolean): Boolean {
-            if (!onLoopbackPage) return false
-            val flags = FeatureFlags.get(this@WebShellActivity)
-            flags.setVolumeKeyDarkScreen(enabled)
-            if (enabled && flags.darkScreenMode() == DarkScreenMode.ScreenOff) requestDisplayHelper()
-            return flags.volumeKeyDarkScreen() == enabled
-        }
-
-        @JavascriptInterface
-        fun testPhonePreview(needsYou: Boolean) {
-            if (!BuildConfig.DEBUG) return
-            val bmp = android.graphics.Bitmap.createBitmap(360, 640, android.graphics.Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(bmp)
-            canvas.drawColor(0xFF202020.toInt())
-            val paint = android.graphics.Paint().apply { color = 0xFFFFFFFF.toInt(); textSize = 28f }
-            canvas.drawText(if (needsYou) "NEEDS YOU" else "RUNNING", 24f, 80f, paint)
-            PhonePreviewOverlay.show(this@WebShellActivity, bmp, needsYou, false)
-        }
-
-        /** Cached Web clients open the same permission guide as Deck settings. */
-        @JavascriptInterface
-        fun requestOverlayPermission() {
-            requestPermission(DeckPermission.Overlay.key)
-        }
-
-        @JavascriptInterface
-        fun captureHorizontal(captured: Boolean) {
-            // The DSH page reports a control that owns the swipe (scrubber, slider,
-            // horizontal scroller). Never let a non-loopback page disable gestures.
-            if (!onLoopbackPage) return
-            pageCapturesHorizontal = captured
-        }
-
-        @JavascriptInterface
-        fun openSystemSettings() {
-            // 必须显式指到外层:不写 this@WebShellActivity 会解析成这个桥方法自身,
-            // 点一次「Deck 系统设置」就无限递归 → StackOverflowError 把进程干掉。
-            bridgeOnShell { this@WebShellActivity.openSystemSettings() }
-        }
-
-        /**
-         * 手机权限状态：Web 设置页的行直接用它渲染，不再进入 App 的权限页。
-         */
-        @JavascriptInterface
-        fun phoneStatus(): String {
-            if (!onLoopbackPage) return "{\"rows\":[]}"
-            val rows = com.meixu6693.dshdeck.settings.DeckPermissions.read(this@WebShellActivity)
-            return buildString {
-                append("{\"rows\":[")
-                rows.forEachIndexed { index, row ->
-                    if (index > 0) append(',')
-                    append("{\"key\":\"").append(row.permission.key)
-                        .append("\",\"title\":\"").append(quote(getString(row.permission.title)))
-                        .append("\",\"status\":\"").append(quote(getString(row.status)))
-                        .append("\",\"on\":").append(row.enabled).append('}')
-                }
-                append("]}")
-            }
-        }
-
-        /** 手机控制授权快照：总开关、能力组开关、按应用分组的允许/拒绝。 */
-        @JavascriptInterface
-        fun phoneGrants(): String {
-            if (!onLoopbackPage) return "{}"
-            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.snapshot(
-                this@WebShellActivity,
-                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
-            )
-        }
-
-        /** 能力组三态：allow / ask / deny。 */
-        @JavascriptInterface
-        fun setPhoneGroupMode(group: String, mode: String): Boolean {
-            if (!onLoopbackPage) return false
-            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.setGroupMode(
-                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
-                group,
-                mode,
-            )
-        }
-
-        /** 一次撤销所有应用授权（能力组开关与总开关保留）。 */
-        @JavascriptInterface
-        fun revokeAllPhoneGrants(): Boolean {
-            if (!onLoopbackPage) return false
-            val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity)
-            settings.grants.revokeAll()
-            settings.saveGrants()
-            return true
-        }
-
-        /** 应用授权列表：全部已安装应用，改过授权的置顶；没有读取权限时返回 needsPermission。 */
-        @JavascriptInterface
-        fun phoneApps(query: String, offset: Int, limit: Int): String {
-            if (!onLoopbackPage) return "{\"needsPermission\":false,\"total\":0,\"apps\":[]}"
-            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.apps(
-                this@WebShellActivity,
-                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
-                query,
-                offset,
-                limit,
-            )
-        }
-
-        @JavascriptInterface
-        fun setPhoneGrant(packageName: String, user: Int, group: String, decision: String): Boolean {
-            if (!onLoopbackPage) return false
-            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.setGrant(
-                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
-                packageName, user, group, decision,
-            )
-        }
-
-        @JavascriptInterface
-        fun revokePhoneGrants(packageName: String, user: Int): Boolean {
-            if (!onLoopbackPage) return false
-            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.revoke(
-                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
-                packageName, user,
-            )
-        }
-
-        @JavascriptInterface
-        fun setPhoneGroupEnabled(group: String, enabled: Boolean): Boolean {
-            if (!onLoopbackPage) return false
-            return com.meixu6693.dshdeck.settings.PhoneGrantBridge.setGroupEnabled(
-                com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity),
-                group, enabled,
-            )
-        }
-
-        @JavascriptInterface
-        fun setPhoneControlEnabled(enabled: Boolean): Boolean {
-            if (!onLoopbackPage) return false
-            com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity).setEnabled(enabled)
-            return true
-        }
-
-        /** 设置页的「去开启」：只跳系统页（运行时权限走系统弹窗），不打开任何 App 页面。 */
-        @JavascriptInterface
-        fun openPermissionTarget(kind: String): Boolean {
-            val permission = com.meixu6693.dshdeck.settings.DeckPermission.fromKey(kind) ?: return false
-            return deckPermissionRequests.openTarget(permission)
-        }
-
-        /** 在 Web 内打开 DSH 设置页（账号菜单 → 设置），不做原生兜底。 */
-        @JavascriptInterface
-        fun openDeckSettings(): Boolean {
-            if (!onLoopbackPage) return false
-            runOnUiThread {
-                webView.evaluateJavascript(
-                    "(function(){try{" +
-                        "var t=document.querySelector('[aria-label=\"打开侧边栏\"]');if(t)t.click();" +
-                        "var tries=0;" +
-                        "var open=setInterval(function(){" +
-                            "tries++;" +
-                            "var m=document.querySelector('[aria-label=\"账号菜单\"]');" +
-                            "if(m){m.click();clearInterval(open);" +
-                                "var pick=setInterval(function(){" +
-                                    "var b=[].slice.call(document.querySelectorAll('*')).filter(function(x){" +
-                                        "return (x.textContent||'').trim()==='设置'&&x.children.length===0})[0];" +
-                                    "if(b){(b.closest('[role=menuitem],button,a,[role=button]')||b).click();clearInterval(pick)}},120);" +
-                                "setTimeout(function(){clearInterval(pick)},1600)}" +
-                            "else if(tries>20){clearInterval(open)}" +
-                        "},120);" +
-                        "return true}catch(e){return false}})()",
-                    null,
-                )
-            }
-            return true
-        }
-
-        @JavascriptInterface
-        fun openPermissionGuide() {
-            bridgeOnShell { this@WebShellActivity.openPermissionGuide() }
-        }
-
-        /** 刷新 Shizuku 状态(插件设置里点一下就重查);不主动连接、不改设置。 */
-        @JavascriptInterface
-        fun refreshPhoneStatus() {
-            Log.i(BRIDGE_TAG, "refreshPhoneStatus")
-            val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity) ?: return
-            runCatching { phone.shellManager.refreshShizukuAsync() }
-        }
-
-        /** Cached Web clients use the same phone setup as the permission rows. */
-        @JavascriptInterface
-        fun connectPhone(): String = requestPermission(DeckPermission.PhoneHelper.key)
-
-        @JavascriptInterface
-        fun grantShizuku(): String = requestPermission(DeckPermission.PhoneHelper.key)
-
-        /** 分享导入:页面取待处理批次(JSON),没有待处理返回 null。 */
-        @JavascriptInterface
-        fun pendingShare(): String? = if (onLoopbackPage) ShareIntake.pendingJson() else null
-
-        /** 分块读暂存文件,返回 base64;单次最多 256 KiB。 */
-        @JavascriptInterface
-        fun readShareFile(token: String, index: Int, offset: Long, length: Int): String? =
-            if (onLoopbackPage) ShareIntake.readChunk(token, index, offset, length) else null
-
-        /** 页面处理完(或放弃)后清掉暂存。 */
-        @JavascriptInterface
-        fun finishShare(token: String, done: Boolean) {
-            if (onLoopbackPage) ShareIntake.finish(token, done)
-        }
-
-        @JavascriptInterface
-        fun getAppSettings(): String {
-            val version = runCatching { BuildConfig.VERSION_NAME }.getOrDefault("—")
-            val activeRuntime = runCatching {
-                com.meixu6693.dshdeck.harness.HarnessRuntime(this@WebShellActivity).activeIdentity
-            }.getOrNull()
-            val runtimeChannel = activeRuntime?.channel?.tag.orEmpty()
-            val update = com.meixu6693.dshdeck.harness.HarnessChannelInstaller.snapshot()
-            val flags = FeatureFlags.get(this@WebShellActivity)
-            val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(this@WebShellActivity)
-            val permissionRows = DeckPermissions.read(this@WebShellActivity)
-            // The published Bridge package still reads the flat permission flags.
-            val permissions = org.json.JSONObject()
-            for (row in permissionRows) {
-                permissions.put(row.permission.key, row.enabled)
-            }
-            val permissionGroups = org.json.JSONArray(DeckPermissionGroup.entries.map { group ->
-                org.json.JSONObject()
-                    .put("title", resources.getString(group.title))
-                    .put("rows", org.json.JSONArray(permissionRows.filter { it.permission.group == group }.map { row ->
-                        org.json.JSONObject()
-                            .put("key", row.permission.key)
-                            .put("title", resources.getString(row.permission.title))
-                            .put("detail", resources.getString(row.detail))
-                            .put("status", resources.getString(row.status))
-                            .put("enabled", row.enabled)
-                    }))
-            })
-            val phoneService = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
-            val phoneEnabled = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(this@WebShellActivity).enabled.value
-            val phoneReady = phoneEnabled &&
-                com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null &&
-                phoneService.hub.shell.value?.asBinder()?.isBinderAlive == true
-            val phoneText = resources.getString(when {
-                !phoneEnabled -> R.string.phone_control_disabled
-                phoneReady -> R.string.phone_control_available
-                else -> R.string.phone_control_setup_required
-            })
-            val shizukuText = runCatching {
-                val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
-                    ?: return@runCatching "不可用"
-                val state = phone.shellManager.shizuku.state.value
-                when {
-                    state.ready -> "已授权"
-                    !state.installed -> "未安装"
-                    !state.running -> "未运行"
-                    else -> "未授权"
-                }
-            }.getOrDefault("不可用")
-            return "{" +
-                "\"host\":{\"alive\":" + (WebShellHostKeeper.current()?.isAlive() == true) + "}," +
-                "\"permissions\":" + permissions + "," +
-                "\"permissionGroups\":" + permissionGroups + "," +
-                "\"autoArchive\":{\"enabled\":true,\"maxSessions\":20,\"maxDays\":7}," +
-                "\"floatingVisible\":" + flags.floatingVisible() + "," +
-                "\"previewVisible\":" + flags.previewVisible() + "," +
-                "\"previewOutside\":" + flags.previewOutside() + "," +
-                "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + flags.previewAutoHide() + "," +
-                "\"volumeKeyDarkScreen\":" + flags.volumeKeyDarkScreen() + "," +
-                "\"phone\":" + quote(phoneText) + ",\"shizuku\":" + quote(shizukuText) + ",\"version\":" + quote(version) + "," +
-                "\"phoneControl\":{\"enabled\":" + phoneEnabled + ",\"ready\":" + phoneReady + "}," +
-                "\"updateChannel\":" + quote(runtimeChannel.ifEmpty { "latest" }) + "," +
-                "\"runtimeChannel\":" + quote(runtimeChannel) + "," +
-                "\"runtimeVersion\":" + quote(activeRuntime?.version.orEmpty()) + "," +
-                "\"update\":{" +
-                "\"phase\":\"" + update.phase.name.lowercase() + "\"," +
-                "\"channel\":\"" + update.channel + "\"," +
-                "\"received\":" + update.received + "," +
-                "\"total\":" + update.total + "," +
-                "\"version\":" + quote(update.version) + "," +
-                "\"message\":" + quote(update.message) + "}," +
-                "\"deckUpdates\":" + com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.snapshot() + "}"
-        }
-
-        @JavascriptInterface
-        fun requestPermission(name: String): String {
-            val permission = DeckPermission.fromKey(name)
-            if (!onLoopbackPage || permission == null || !permission.supported(this@WebShellActivity)) return "{\"ok\":false}"
-            bridgeOnShell { deckPermissionRequests.request(permission) }
-            return "{\"ok\":true}"
-        }
-
-        /** 插件里切换运行时通道:记住选择并在后台下载替换,页面继续可用。 */
-        @JavascriptInterface
-        fun setUpdateChannel(tag: String): String {
-            if (!onLoopbackPage) return "{\"ok\":false}"
-            val channel = com.meixu6693.dshdeck.harness.HarnessChannel.fromTag(tag)
-                ?: return "{\"ok\":false,\"message\":\"未知通道\"}"
-            val started = com.meixu6693.dshdeck.harness.HarnessChannelInstaller
-                .start(this@WebShellActivity.applicationContext, channel)
-            return if (started) "{\"ok\":true,\"message\":\"已开始下载\"}"
-            else "{\"ok\":false,\"message\":\"已有任务在进行\"}"
-        }
-
-        @JavascriptInterface
-        fun checkDeckUpdates(tag: String): Boolean {
-            if (!onLoopbackPage) return false
-            val channel = com.meixu6693.dshdeck.harness.HarnessChannel.fromTag(tag) ?: return false
-            return com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.check(application as DeckApp, channel)
-        }
-
-        @JavascriptInterface
-        fun downloadDeckUpdate(item: String): Boolean {
-            if (!onLoopbackPage) return false
-            return com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.start(application as DeckApp, item)
-        }
-
-        /** 桥上的 JSON 只拼自己写的字段,顺手做一次转义,免得异常文本把整个 JSON 弄坏。 */
-        private fun quote(value: String): String {
-            val out = StringBuilder(value.length + 2)
-            out.append('"')
-            for (ch in value) {
-                when (ch) {
-                    '"' -> out.append("\\\"")
-                    '\\' -> out.append("\\\\")
-                    '\n' -> out.append("\\n")
-                    '\r' -> out.append("\\r")
-                    '\t' -> out.append("\\t")
-                    else -> if (ch < ' ') out.append("\\u").append(ch.code.toString(16).padStart(4, '0')) else out.append(ch)
-                }
-            }
-            out.append('"')
-            return out.toString()
-        }
-    }
-
     /** AOSP ATD / 模拟器才需要软件层兜底；真机一律走硬件渲染。 */
     private fun needsSoftwareRenderer(): Boolean {
         val hardware = Build.HARDWARE.lowercase()
@@ -1820,30 +1356,11 @@ class WebShellActivity : ComponentActivity() {
         val retryAction: () -> Unit,
     )
 
-    private data class ShellEndpoint(val url: String, val origin: String, val port: Int) {
-        fun matches(uri: Uri): Boolean =
-            uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == port
-
-        companion object {
-            fun parse(raw: String?): ShellEndpoint? {
-                val text = raw?.trim().orEmpty()
-                if (text.isEmpty()) return null
-                val uri = runCatching { Uri.parse(text) }.getOrNull() ?: return null
-                if (!uri.scheme.equals("http", ignoreCase = true)) return null
-                if (uri.host != "127.0.0.1") return null
-                if (uri.port !in 1..65535) return null
-                if (!uri.userInfo.isNullOrEmpty()) return null
-                return ShellEndpoint(text, "http://127.0.0.1:" + uri.port, uri.port)
-            }
-        }
-    }
-
     companion object {
         const val EXTRA_ENDPOINT = "com.meixu6693.dshdeck.webshell.EXTRA_ENDPOINT"
 
         private const val TAG = "DeckWebShell"
         private const val BRIDGE_NAME = "DeckShellBridge"
-        private const val BRIDGE_TAG = "DeckShellBridge"
         private const val SHELL_SCRIPT = "webshell/deck-shell.js"
 
         /** 只读一次页面底色:body 透明时退到 html,都取不到返回空串,由原生回退 deck_bg。 */
@@ -1867,7 +1384,6 @@ class WebShellActivity : ComponentActivity() {
 
         /** 探活间隔与单次超时；连续 3 次失败（约 15s）才判断开。 */
         private const val PROBE_INTERVAL_MS = 5_000L
-        private const val PROBE_TIMEOUT_MS = 2_000
         /** 页面迟迟画不出来时，启动页最多盖这么久。 */
         private const val SPLASH_WATCHDOG_MS = 25_000L
 

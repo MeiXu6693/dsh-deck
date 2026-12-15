@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
-internal data class NpmInstallProgress(
+data class NpmInstallProgress(
     val registry: String = "",
     val metadata: Int = 0,
     val archives: Int = 0,
@@ -12,7 +12,7 @@ internal data class NpmInstallProgress(
 }
 
 /** npm's HTTP log reports completed fetches. Deduplicate the same URL across retries and cache reads. */
-internal class NpmFetchLog(private val registry: String) {
+class NpmFetchLog(private val registry: String) {
     private val metadata = mutableSetOf<String>()
     private val archives = mutableSetOf<String>()
 

@@ -1,24 +1,24 @@
 package com.meixu6693.dshdeck.harness
 
-import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Package versions and guest commands. No Android I/O or activation. */
-internal object DshInstall {
+object DshInstall {
+    const val KOFFI_VERSION = "3.1.3"
     val version = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?""")
 
-    fun manifest(selected: String): ByteArray {
+    fun manifest(selected: String, bundleName: String): ByteArray {
         require(selected.matches(version))
         return buildJsonObject {
             put("private", true)
             put("dependencies", buildJsonObject {
                 put("@deepseek-ai/dsh", selected)
-                put(HarnessPluginBootstrap.bundleName, "latest")
+                put(bundleName, "latest")
                 put("pnpm", "11.29.0")
-                put("koffi", BundledRuntime.KOFFI_VERSION)
+                put("koffi", KOFFI_VERSION)
             })
-            put("overrides", buildJsonObject { put("koffi", BundledRuntime.KOFFI_VERSION) })
+            put("overrides", buildJsonObject { put("koffi", KOFFI_VERSION) })
         }.toString().encodeToByteArray()
     }
 

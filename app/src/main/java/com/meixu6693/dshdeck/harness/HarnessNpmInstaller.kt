@@ -7,10 +7,7 @@ import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.settings.NetProxyStore
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -66,19 +63,4 @@ internal class HarnessNpmInstaller(private val context: Context) {
     private companion object {
         val installLock = Mutex()
     }
-}
-
-/** A failed, cancelled or malformed stage must never replace the active selection. */
-internal suspend fun installVerifiedRelease(
-    generation: String,
-    version: String,
-    channel: HarnessChannel,
-    activate: (DshSelection) -> Unit,
-    stage: suspend (root: String) -> String,
-) {
-    require(DshInstall.version.matches(version))
-    val id = UUID.randomUUID().toString().replace("-", "")
-    val digest = stage(DshSelection.rootFor(id))
-    currentCoroutineContext().ensureActive()
-    activate(DshSelection(generation, id, HarnessRuntimeIdentity(version, digest, channel)))
 }

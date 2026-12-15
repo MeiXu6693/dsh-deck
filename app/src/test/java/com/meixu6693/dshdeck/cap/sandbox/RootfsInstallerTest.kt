@@ -40,7 +40,6 @@ class RootfsInstallerTest {
             imports += store
             File(store).mkdirs()
             file(store, "/etc/alpine-release").apply { parentFile?.mkdirs(); writeText("3.22.7\n") }
-            file(store, "/opt/dsh/package.json").apply { parentFile?.mkdirs(); writeText("""{"name":"@deepseek-ai/dsh","version":"0.2.2-rc.5"}""") }
             file(store, "/etc/target").mkdirs()
         }
         override fun start(store: String, tier: Int, gpu: Boolean): Long {
@@ -106,11 +105,10 @@ class RootfsInstallerTest {
         b: RuntimeBundle? = bundle(),
         abis: () -> List<String> = { listOf("arm64-v8a") },
         free: Long = 8L shl 30,
-        pnpm: (() -> ByteArray?)? = null,
         client: ByteArray? = null,
     ) = RootfsInstaller(
         dirs, state, b, abis = abis, freeBytes = { free }, driver = driver,
-        runtime = AppineRuntime(driver), pnpmAsset = pnpm, clientScript = { client },
+        runtime = AppineRuntime(driver), clientScript = { client },
         syncSkills = {},
     )
 
@@ -285,12 +283,11 @@ class RootfsInstallerTest {
     }
 
     @Test
-    fun skillFilesAndPnpmArchiveAreImportedThroughStoreWrite() = runBlocking {
+    fun skillFilesAreImportedWithoutPackageArchives() = runBlocking {
         dirs.skills.mkdirs()
         File(dirs.skills, "skills/a/SKILL.md").apply { parentFile?.mkdirs(); writeText("skill") }
-        val pnpm = File("src/main/assets/harness/pnpm.zip").readBytes()
-        installer(pnpm = { pnpm }).install { _, _ -> }
+        installer().install { _, _ -> }
         assertEquals("skill", File(dirs.rootfs, "opt/deck/skills/skills/a/SKILL.md").readText())
-        assertTrue(File(dirs.rootfs, "opt/deck-pnpm/bin/pnpm.cjs").isFile)
+        assertFalse(File(dirs.rootfs, "opt/deck-pnpm").exists())
     }
 }

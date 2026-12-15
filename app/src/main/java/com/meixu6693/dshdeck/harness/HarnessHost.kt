@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.harness
 import android.content.Context
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
-import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
@@ -13,7 +12,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Launches the bundled DSH host inside the shared Appine store. */
+/** Launches the selected DSH host inside the shared Appine store. */
 internal class HarnessHost(
     private val context: Context,
     private val sandbox: AndroidSandbox,
@@ -26,6 +25,10 @@ internal class HarnessHost(
         profile: Profile = Profile.Acp,
         sharedWorkspaces: Boolean = false,
     ): Process {
+        val selection = withContext(Dispatchers.IO) {
+            checkNotNull(HarnessRuntime(context).selection) { "Choose and install a DSH channel first." }
+        }
+        val guestRuntime = selection.root
         val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
         var webPhones: WebPhoneBridge? = null
         try {
@@ -37,7 +40,6 @@ internal class HarnessHost(
                     PhoneControlSettings.get(context),
                 )
             }
-            val usesPluginManager = profile == Profile.Sdk || profile.isWebProfile
             val configPath = "/opt/deck-config"
             val assets = buildList {
                 addAll(listOf(
@@ -45,7 +47,7 @@ internal class HarnessHost(
                     "deck-host-control.mjs", "deck-settings-sessions.mjs",
                 ))
                 if (profile.isWebProfile) add("deck-sandbox-context.mjs")
-                if (usesPluginManager) add("deck-pnpm-preload.cjs")
+                if (profile == Profile.Web || profile == Profile.WebMin) add("deck-register-bundle.cjs")
             }
             for (name in assets) {
                 context.assets.open("harness/$name").use { input ->
@@ -71,27 +73,20 @@ internal class HarnessHost(
                 if (profile.isWebProfile) put("HOME", "/workspace")
                 put("DSH_HOME", if (home == null) "/workspace/.dsh" else "/opt/deck-dsh-home")
                 if (home != null) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
-                put("DECK_HARNESS_RUNTIME", "/opt/dsh")
+                put("DECK_HARNESS_RUNTIME", guestRuntime)
                 put("DECK_WORK_ROOT", "/workspace")
-                put("DECK_HARNESS_VERSION", BundledRuntime.VERSION)
+                put("DECK_HARNESS_VERSION", selection.identity.version)
                 put("DECK_HOST_CONTROL_SOCKET", "@$controlName")
                 put("NODE_EXTRA_CA_CERTS", "/opt/deck-config/ca-certificates.pem")
                 put("SSL_CERT_FILE", "/opt/deck-config/ca-certificates.pem")
-                if (usesPluginManager) {
-                    put("DECK_PNPM_CLI", "/opt/deck-pnpm/bin/pnpm.cjs")
-                    put("NODE_OPTIONS", "--require $configPath/deck-pnpm-preload.cjs")
-                }
                 if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) put("DECK_SESSION_CONTROLLER_SHIM", "0")
                 webPhones?.let { putAll(it.environment) }
             }
             val argv = buildList {
                 add("/usr/bin/node")
                 add("--require"); add("/opt/deck-config/android-session-publish.cjs")
-                add("/opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js")
+                add("$guestRuntime/node_modules/@deepseek-ai/dsh/lib/bin.js")
                 add("--profile"); add(profile.id)
-                if (profile == Profile.Web || profile == Profile.WebMin) {
-                    add("--patch"); add("/opt/dsh/node_modules/dsh-deck-bridge/cordis.patch.yml")
-                }
                 add("--patch"); add("/opt/deck-config/${profile.patch}")
                 if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
                     val testPort = if (BuildConfig.DEBUG) {

@@ -308,14 +308,14 @@ SOFTWARE.
 ## DSH Deck plugins
 
 - The Android bridge plugins previously installed from npm are not part of this single-APK offline build.
-- DSH runs inside the Appine guest from the fixed rootfs asset; profile patches in assets/harness only configure
+- DSH runs inside the Appine guest after the user selects an npm channel; profile patches in assets/harness only configure
   official DSH prompts/plugins and the Deck host-control plugin (source in this repository).
 - Plugin installation/update remains available through DSH's own plugin page when the user enables networking.
 
 ## Appine runtime
 
 - Artifact: `app/src/main/jniLibs/arm64-v8a/libappine.so` (fixed upstream input, SHA-256 `8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319`) and the imported store
-  asset `app/src/main/assets/appine/rootfs.tgz` (SHA-256 `5a5e5a04d12ea48b57e7c9638a3aa494e279e303de7537a5d11179e6b0113be7`).
+  asset `app/src/main/assets/appine/rootfs.tgz` (SHA-256 `cd3cee9cafbdddbb75aa67f6e80c6fe6a5977e74ab04d90c0c8ee4375166c71a`).
 - Copyright (C) 2026 Matthew Lee. Appine is licensed under AGPL-3.0-or-later.
   [Source and build instructions](https://github.com/mthli/appine/tree/f1157d728691d33fe69e5ad66b33068ca571aa1a).
   The APK includes the license and the Fuchsia BSD notice under assets/licenses.
@@ -330,26 +330,24 @@ SOFTWARE.
 
 ## DeepSeek Harness (DSH)
 
-- Version: 0.2.2-rc.5, inside the fixed Appine rootfs under `/opt/dsh`.
-- Dependency manifest: `tools/harness/package.json` and `tools/harness/package-lock.json` (resolved by npm lock).
-- License: see the upstream package notices in the rootfs node_modules tree.
+The user selects the latest or alpha channel on first launch. npm installs the exact selected
+release and its dependencies in the Appine store. The installed packages contain their own notices.
+The APK contains the Deck integration and no copy of the DSH npm distribution.
 
 ## Koffi
 
-- Version: 3.1.3 (Linux arm64 musl dependency tree only), inside the fixed Appine rootfs at
-  `/opt/dsh/node_modules/@koromix/koffi-linux-arm64/musl_arm64/koffi.node`.
-- License: MIT.
+npm installs Koffi 3.1.3 (MIT) alongside DSH. The installer checks the musl arm64 module before activation.
 
-## pnpm
+## Package managers
 
-- Version: 11.29.0, shipped as `app/src/main/assets/harness/pnpm.zip`
-  (SHA-256 `f8c8310c5cf7d8fcc814443f60078e8059750485ec010d4e735713aee4eff7e5`) and imported into the store at
-  `/opt/deck-pnpm` by the installer.
-- License: MIT.
+After the user chooses a DSH channel, Deck downloads the npm 11.21.3 CLI and verifies
+its SHA-512 checksum. The CLI installs pnpm 11.29.0 (MIT) with DSH. Each downloaded
+distribution provides its own package and license files.
 
 ## Deck web and command-line dependencies
 
-The Appine image includes dsh-deck-bridge 0.5.0 (Apache-2.0), dsh-deck-touch 0.2.5 (Apache-2.0)
-and dsh-deck-phone 0.2.0 (GPL-3.0-only). Their package notices and license files are preserved
-under /opt/dsh/node_modules/dsh-deck-bridge. The npm 11.21.3 CLI and its bundled notices are under
-/opt/npm. The Alpine package inventory is in assets/runtime/packages.json.
+The first npm install requests dsh-deck-bridge@latest. The Deck integration includes
+the touch and phone components supplied with the bundle. See the installed package
+notices for their exact versions and terms. The project licenses are Apache-2.0
+for Bridge and Touch and GPL-3.0-only for Phone. The Alpine package inventory is
+in assets/runtime/packages.json.

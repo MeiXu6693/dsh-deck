@@ -1,7 +1,5 @@
 package com.meixu6693.dshdeck.setup.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -81,26 +78,6 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
     var entered by remember { mutableStateOf(false) }
     val busy = current.stage.busy
     val installer = remember(context) { HarnessNpmInstaller(context) }
-    // 发布目录里没有这个通道(或这枚安装包不在目录里)时的出口:直接导入一个签名过的运行环境包。
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val picked = current.channel
-        job?.cancel()
-        state.value = SetupState(picked, SetupStage.Installing)
-        job = scope.launch {
-            try {
-                runtime.install(uri)
-                state.value = SetupState(picked, SetupStage.Ready, version = runtime.activeVersion)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                state.value = SetupState(
-                    picked, SetupStage.Problem, error = R.string.channel_setup_import_failed, retryable = true,
-                )
-            }
-        }
-    }
-
     fun enter() {
         if (entered) return
         entered = true
@@ -137,7 +114,8 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
                         state.value = SetupState(picked, SetupStage.Ready, version = version)
                     } catch (cancel: CancellationException) {
                         throw cancel
-                    } catch (_: Exception) {
+                    } catch (failure: Exception) {
+                        android.util.Log.w("DeckNpmRuntime", "DSH installation failed: " + failure.javaClass.simpleName)
                         state.value = SetupState(
                             picked, SetupStage.Problem, error = R.string.channel_setup_install_failed, retryable = true,
                         )
@@ -210,10 +188,6 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
                         { start(current.channel) },
                         Modifier.fillMaxWidth().testTag("channel-setup-retry"),
                     )
-                    TextButton(
-                        onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) },
-                        modifier = Modifier.testTag("channel-setup-import"),
-                    ) { Text(tr(R.string.channel_setup_import)) }
                 }
             }
         }

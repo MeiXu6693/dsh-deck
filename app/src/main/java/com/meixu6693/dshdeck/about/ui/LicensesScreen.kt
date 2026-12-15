@@ -48,15 +48,15 @@ object Licenses {
         }
 
     val ENTRIES = listOf(
-        Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.96"),
+        Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.97"),
         Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
         Entry("Node.js", "MIT", "版本 26.15.0(ABI 147),Linux arm64 musl,位于固定 rootfs 的 /usr/bin/node。"),
-        Entry("DeepSeek Harness (DSH)", "见上游包声明", "版本 0.2.2-rc.5,位于固定 rootfs 的 /opt/dsh;依赖锁定在 tools/harness/package-lock.json。"),
-        Entry("Koffi", "MIT", "版本 3.1.3,仅 Linux arm64 musl 依赖树;位于 rootfs 的 musl_arm64/koffi.node。"),
-        Entry("pnpm", "MIT", "版本 11.29.0,随 APK 打包为 harness/pnpm.zip 并在安装时导入 store。"),
+        Entry("DeepSeek Harness (DSH)", "见上游包声明", "首次选择更新通道后从 npm 下载，版本以实际安装记录为准。"),
+        Entry("Koffi", "MIT", "DSH 安装时下载并校验 Linux arm64 musl 模块。"),
+        Entry("pnpm", "MIT", "版本 11.29.0，选定通道后与 DSH 一起下载。"),
         Entry("DeepSeek Harness artwork", "DeepSeek 品牌素材", "应用图标和启动动画使用 DeepSeek Harness 的素材。DSH Deck 是独立项目。"),
         Entry("DSH Deck plugins", "Apache-2.0", "Bridge 和 Touch 随内置运行环境提供。"),
-        Entry("Deck web and command-line dependencies", "Apache-2.0 / GPL-3.0-only / 其他", "内置 Bridge 0.5.0、Touch 0.2.5、Phone 0.2.0 和 npm 11.21.3。Phone 采用 GPL-3.0-only。详见第三方声明。"),
+        Entry("Deck web and command-line dependencies", "Apache-2.0 / GPL-3.0-only / 其他", "首次安装时下载 Deck Bridge 组合包和 npm 11.21.3。Phone 采用 GPL-3.0-only。详见第三方声明。"),
         Entry("Apache Commons Compress", "Apache-2.0", "首次启动时解包自带的运行环境。Copyright 2002-2025 The Apache Software Foundation."),
         Entry("Apache Commons Codec", "Apache-2.0", "Apache Commons Compress 的依赖。Copyright 2002-2025 The Apache Software Foundation."),
         Entry("Apache Commons IO", "Apache-2.0", "Apache Commons Compress 的依赖。Copyright 2002-2025 The Apache Software Foundation."),

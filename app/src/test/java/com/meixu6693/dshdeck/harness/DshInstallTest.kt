@@ -1,0 +1,52 @@
+package com.meixu6693.dshdeck.harness
+
+import java.nio.file.Files
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.*
+import org.junit.Test
+
+class DshInstallTest {
+    @Test fun selectedChannelUsesExactVersionAndNoScripts() {
+        for ((tag, version) in listOf("latest" to "0.2.2", "alpha" to "0.3.0-alpha.1")) {
+            val channel = checkNotNull(HarnessChannel.fromTag(tag))
+            assertEquals(tag, channel.tag)
+            val manifest = Json.parseToJsonElement(DshInstall.manifest(version).decodeToString()).jsonObject
+            val deps = manifest.getValue("dependencies").jsonObject
+            assertEquals(version, deps.getValue("@deepseek-ai/dsh").jsonPrimitive.content)
+            assertEquals("latest", deps.getValue("dsh-deck-bridge").jsonPrimitive.content)
+            assertEquals("11.29.0", deps.getValue("pnpm").jsonPrimitive.content)
+            assertEquals("3.1.3", deps.getValue("koffi").jsonPrimitive.content)
+            val command = DshInstall.npm("https://registry.npmjs.org")
+            assertEquals(listOf("./bin/npm", "install"), command.take(2))
+            assertTrue("--ignore-scripts" in command)
+            assertFalse(command.any { it.contains("0.2.2-rc.5") })
+        }
+        for (bad in listOf("", "latest", "../dsh", "file:/tmp/p", "1.0.1 x", "https://invalid")) {
+            assertThrows(IllegalArgumentException::class.java) { DshInstall.manifest(bad) }
+        }
+    }
+
+    @Test fun selectionRequiresSuccessfulInstallForThisStore() {
+        val root = Files.createTempDirectory("dsh-select").toFile()
+        try {
+            val file = root.resolve("selection.json")
+            assertNull(DshSelection.load(file, "base"))
+            file.writeText("""{"version":"base","installedAt":1}""")
+            assertNull(DshSelection.load(file, "base"))
+            val candidate = DshSelection("base", "a".repeat(32),
+                HarnessRuntimeIdentity("0.3.0-alpha.1", "b".repeat(64), HarnessChannel.Alpha))
+            assertEquals("/opt/deck-releases/" + "a".repeat(32), candidate.root)
+            candidate.save(file)
+            assertEquals(candidate, DshSelection.load(file, "base"))
+            assertNull(DshSelection.load(file, "reinstalled"))
+            assertThrows(IllegalArgumentException::class.java) { candidate.copy(id = "../../other").save(file) }
+            assertEquals(candidate, DshSelection.load(file, "base"))
+            file.writeText("{")
+            assertNull(DshSelection.load(file, "base"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}

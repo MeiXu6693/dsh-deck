@@ -30,8 +30,8 @@ android {
         minSdk = 29
         targetSdk = 35
         if (emulatorRuntime) ndk { abiFilters += "x86_64" }
-        versionCode = 96
-        versionName = "0.1.96"
+        versionCode = 97
+        versionName = "0.1.97"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
@@ -209,6 +209,7 @@ dependencies {
     // Compose BOM 的旧传递版本在 Android 17 上调用已移除的 InputManager.getInstance。
     androidTestImplementation(libs.androidx.test.espresso)
     androidTestImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.commons.compress)
     androidTestImplementation(libs.commons.compress)
     androidTestImplementation(libs.junit)
 }

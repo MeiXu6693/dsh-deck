@@ -391,6 +391,8 @@ class AppineWorkspace(
     private val journal: File? = null,
     private val maxFiles: Int = (backend as? LocalWorkspaceBackend)?.fileLimit ?: LocalWorkspaceBackend.MAX_FILES,
     private val maxBytes: Long = 512L shl 20,
+    // Partial import is only available for a private tree with a user notification.
+    private val onPrivateOverflow: ((Int) -> Unit)? = null,
     private val onCloseSessions: suspend () -> Unit = {},
 ) {
     private val lock = Mutex()
@@ -398,6 +400,7 @@ class AppineWorkspace(
     private var version = 0L
     private var baseBackendVersion: String? = null
     private var manifest: Map<String, WorkspaceSnapshotFile> = emptyMap()
+    private var hostOnly: Set<String> = emptySet()
     private var activeSessions = 0
 
     val currentVersion: Long get() = version
@@ -408,6 +411,7 @@ class AppineWorkspace(
         recoverJournal()
         authorized = true
         manifest = emptyMap()
+        hostOnly = emptySet()
         baseBackendVersion = null
         version = 0
     }
@@ -458,15 +462,23 @@ class AppineWorkspace(
     // file) live. A failed import must never become a baseline for writeback.
     private suspend fun snapshotPrivate(entries: List<WorkspaceEntry>, initial: String) {
         baseBackendVersion = null
+        // Keep all files in the host version check, including deferred ones. The
+        // order is deterministic and favours small configs over large artifacts.
+        val deferred = HashSet<String>()
         var count = 0
-        var total = 0L
-        for (entry in entries) {
-            if (entry.directory) continue
-            if (entry.size > LocalWorkspaceBackend.MAX_FILE_BYTES) {
-                throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
+        var remaining = maxBytes
+        for (entry in entries.filterNot { it.directory }.sortedBy { it.size }) {
+            val tooLarge = entry.size > LocalWorkspaceBackend.MAX_FILE_BYTES
+            if (tooLarge || count >= maxFiles || entry.size > remaining) {
+                if (onPrivateOverflow == null) {
+                    if (tooLarge) throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
+                    throw SandboxError("quota_exceeded", "The private workspace exceeds its quota.", false)
+                }
+                deferred.add(entry.path)
+                continue
             }
-            total += entry.size
-            if (++count > maxFiles || total > maxBytes) throw SandboxError("quota_exceeded", "The private workspace exceeds its quota.", false)
+            remaining -= entry.size
+            count++
         }
         val next = LinkedHashMap<String, WorkspaceSnapshotFile>()
         val batch = LinkedHashMap<String, ByteArray>()
@@ -484,7 +496,7 @@ class AppineWorkspace(
             size = 0
         }
         for (entry in entries) {
-            if (entry.directory) continue
+            if (entry.directory || entry.path in deferred) continue
             if (batch.size >= 64 || size + entry.size > batchBytes) flush()
             val rel = entry.path
             val bytes = try {
@@ -505,6 +517,8 @@ class AppineWorkspace(
         if (!authorized || !backend.authorized() || initial != backend.version()) {
             throw SandboxError("workspace_conflict", "Authorization or host files changed during snapshot.", true)
         }
+        if (deferred.isNotEmpty()) onPrivateOverflow?.invoke(deferred.size)
+        hostOnly = deferred
         manifest = next
         baseBackendVersion = initial
         version++
@@ -550,7 +564,14 @@ class AppineWorkspace(
         val writes = LinkedHashMap<String, ByteArray>()
         for (raw in listing.files) {
             val rel = WorkspacePaths.normalize(raw)
+            // Even stale guest copies must not be read, journalled or written over
+            // an excluded host file. A guest directory can have that same name.
             if (backend is LocalWorkspaceBackend && backend.isCache(rel)) continue
+            if (hostOnly.isNotEmpty()) {
+                var path = rel
+                while (path !in hostOnly && '/' in path) path = path.substringBeforeLast('/')
+                if (path in hostOnly) continue
+            }
             if (guest.size >= maxFiles) throw SandboxError("quota_exceeded", "The workspace contains too many files.", false)
             val bytes = try {
                 files.read(store, WorkspacePaths.join(guestRoot, rel))

@@ -113,6 +113,8 @@ class AndroidSandbox internal constructor(
     private val clientScript: () -> ByteArray? = { null },
     override val folderFiles: com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles? = null,
     private val appine: AppineRuntime = SharedAppineRuntime,
+    private val selectedDsh: () -> String? = { null },
+    private val notifyOverflow: ((String, Int) -> Unit)? = null,
 ) : SandboxPort {
     override val tree get() = dirs.tree
 
@@ -125,7 +127,33 @@ class AndroidSandbox internal constructor(
         proxy = { NetProxyStore.get(context).get() },
         clientScript = { context.assets.open("sandbox/deck").use { it.readBytes() } },
         folderFiles = GrantedFolderFiles(context.applicationContext),
+        selectedDsh = { com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection?.root },
+        notifyOverflow = { label, count ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(
+                    context.applicationContext, "$label 有 $count 个文件超出同步上限，已保留在原处，未同步到运行环境。",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        },
     )
+
+    // Announce each affected root once per sandbox instance, not on every command.
+    private fun overflowNotice(label: String): ((Int) -> Unit)? {
+        val notify = notifyOverflow ?: return null
+        var lastCount = 0
+        return { count ->
+            if (count != lastCount) notify(label, count)
+            lastCount = count
+        }
+    }
+
+    private val workOverflow = overflowNotice("工作区")
+    private val homeOverflow = overflowNotice("DSH 主目录")
+    private fun Map<String, String>.withDsh(): Map<String, String> {
+        val root = selectedDsh() ?: return this
+        return this + ("PATH" to (AppineEnvironment.PATH + ":" + root + "/bin:" + root + "/node_modules/.bin"))
+    }
 
     private val quota = ShareQuota()
     private class SizeEntry(val bytes: Long, val at: Long)
@@ -142,6 +170,7 @@ class AndroidSandbox internal constructor(
             files = storeFs,
             guestRoot = "/workspace",
             journal = File(dirs.root, "work-journal.json"),
+            onPrivateOverflow = workOverflow,
         )
     }
 
@@ -262,7 +291,7 @@ class AndroidSandbox internal constructor(
                     }
                     val env = AppineEnvironment.base(
                         home = "/root", network = network, proxy = if (network) proxy() else "", extra = extra,
-                    )
+                    ).withDsh()
                     val guestCwd = if (rel.isEmpty()) workspaceGuestPath(workspace) else workspaceGuestPath(workspace) + "/" + rel
                     val outcome = withContext(Dispatchers.IO) {
                         ensureGuestDirectory(guestCwd)
@@ -335,6 +364,7 @@ class AndroidSandbox internal constructor(
                 backend = LocalWorkspaceBackend("harness-home", home, dirs.gate, writable = true, privateSnapshot = true) { home.isDirectory },
                 store = dirs.rootfs, files = storeFs, guestRoot = "/opt/deck-dsh-home",
                 journal = File(dirs.root, "home-journal.json"),
+                onPrivateOverflow = homeOverflow,
             )
         }
         val lease = tree.lease(onRevoke = {
@@ -349,6 +379,15 @@ class AndroidSandbox internal constructor(
                     workSync.snapshot()
                     if (harnessConfig != null) syncHostDirToStore(harnessConfig, "/opt/deck-config")
                     homeSync?.let { it.open(); it.snapshot() }
+                    if (homeSync != null && harnessConfig?.resolve("deck-register-bundle.cjs")?.isFile == true) {
+                        val root = checkNotNull(selectedDsh())
+                        val dshHome = "/opt/deck-dsh-home"
+                        if (appine.readFile(dirs.rootfs, "$dshHome/profiles/web/.deck-default-plugins/dsh-deck-bridge") == null) {
+                            val result = appine.run(dirs.rootfs, listOf("/usr/bin/node", "/opt/deck-config/deck-register-bundle.cjs"),
+                                root, AppineEnvironment.base(network = false, extra = mapOf("DSH_HOME" to dshHome)), 30_000)
+                            check(!result.timedOut && result.exitCode == 0) { "Failed to register the Deck plugin bundle" }
+                        }
+                    }
                     syncClientScript()
                     applyNetwork(network)
                 }
@@ -358,7 +397,7 @@ class AndroidSandbox internal constructor(
             if ("DECK_WORK_ROOT" !in extra) extra["DECK_WORK_ROOT"] = "/workspace"
             val env = AppineEnvironment.base(
                 home = home, network = network, proxy = if (network) proxy() else "", extra = extra,
-            )
+            ).withDsh()
             val guestCwd = when {
                 sharedHarnessWorkspaces -> "/workspace"
                 rel.isEmpty() -> workspaceGuestPath(workspace)
@@ -420,7 +459,7 @@ class AndroidSandbox internal constructor(
             val env = AppineEnvironment.base(
                 home = workspaceGuestPath(workspace), network = network, proxy = if (network) proxy() else "",
                 extra = mapOf("DECK_CONVERSATION" to workspace), terminal = true,
-            )
+            ).withDsh()
             ensureGuestDirectory(workspaceGuestPath(workspace))
             val shell = appine.openShell(dirs.rootfs, workspaceGuestPath(workspace), c, r, env)
             shellRef.set(shell)

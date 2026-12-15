@@ -4,7 +4,7 @@
 Usage:
   python3 tools/appine/prepare-runtime.py --inputs DIR [--app APP] [--check]
 
-The input directory is external and must contain rootfs.tar.gz, pnpm.zip and
+The input directory is external and must contain rootfs.tar.gz and
 libappine.so. Nothing is downloaded and no host path is hard-coded: every digest,
 size and version comes from manifest.json next to this script. Copies are made
 through a temporary file and replaced only after verification.
@@ -55,16 +55,25 @@ def copy_verified(source: Path, target: Path, expected: str, size: int, label: s
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--inputs", required=True, help="directory with the three fixed inputs")
+    parser.add_argument("--inputs", required=True, help="directory with the fixed inputs")
     parser.add_argument("--app", default=str(ROOT.parent.parent / "app"), help="app module directory")
     parser.add_argument("--check", action="store_true", help="only verify inputs and current targets")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     inputs = Path(args.inputs)
     app = Path(args.app)
+    image = inputs / "rootfs.tar.gz"
+    # Offline builds can supply the final Node-only archive directly.
+    if image.is_file() and image.stat().st_size == 342825968:
+        import subprocess
+        derived = inputs / "node-cd3cee9cafbd.tar.gz"
+        if not derived.is_file():
+            if args.check:
+                raise SystemExit("run preparation before checking the derived image")
+            subprocess.run([sys.executable, str(ROOT / "node-image.py"), str(image), str(derived)], check=True)
+        image = derived
     pairs = [
-        ("rootfs", inputs / "rootfs.tar.gz"),
-        ("pnpm", inputs / "pnpm.zip"),
+        ("rootfs", image),
         ("libappine", inputs / "libappine.so"),
     ]
     for key, source in pairs:
@@ -79,13 +88,6 @@ def main() -> int:
             continue
         copy_verified(source, target, item["sha256"], item["bytes"], key)
         print(f"{key}: {rel} {item['sha256']}")
-    for name, expected in manifest["harnessManifests"].items():
-        target = app.parent / "tools" / "harness" / name
-        if not target.is_file():
-            raise SystemExit(f"missing tools/harness/{name}")
-        actual = sha256(target)
-        if actual != expected:
-            raise SystemExit(f"tools/harness/{name}: {actual} != expected {expected}")
     print("RUNTIME_PREPARE_OK" if not args.check else "RUNTIME_CHECK_OK")
     return 0
 

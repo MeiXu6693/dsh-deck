@@ -16,11 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * Runtime identity for the single APK: the fixed Node 26.15.0 / DSH 0.2.2-rc.5 store
- * installed from the bundled asset. The signed-bundle installer is retained for
- * compatibility and still verifies runtime.sig before touching any file.
- */
+/** The APK supplies the Appine base. DSH is selected only after a verified npm install. */
 internal class HarnessRuntime(private val context: Context) {
     private val dir = File(context.noBackupFilesDir, "harness")
     private val currentFile get() = File(dir, "active")
@@ -28,38 +24,41 @@ internal class HarnessRuntime(private val context: Context) {
     private val bundledStore get() = File(context.filesDir, "sandbox/" + BundledRuntime.STORE_NAME)
     private val bundledMarker get() = File(context.filesDir, "sandbox/runtime-installed.json")
 
-    private fun bundledReady(): Boolean {
-        if (!bundledStore.isDirectory || !bundledMarker.isFile) return false
+    private val selectionFile get() = File(context.filesDir, "sandbox/dsh-selection.json")
+
+    internal fun generation(): String? {
+        if (!bundledStore.isDirectory || !bundledMarker.isFile) return null
         return runCatching {
             val marker = org.json.JSONObject(bundledMarker.readText())
-            marker.getString("version") == BundledRuntime.VERSION &&
+            require(marker.getString("version") == BundledRuntime.VERSION &&
                 marker.getString("sha256") == BundledRuntime.SHA256 &&
-                marker.getString("pnpmSha256") == BundledRuntime.PNPM_SHA256 &&
-                marker.getString("libappineSha256") == BundledRuntime.LIBAPPINE_SHA256
-        }.getOrDefault(false)
+                marker.getString("libappineSha256") == BundledRuntime.LIBAPPINE_SHA256)
+            BundledRuntime.SHA256 + "-" + marker.getLong("installedAt")
+        }.getOrNull()
     }
 
-    val installed: Boolean get() = bundledReady()
-    val activeVersion: String? get() = if (bundledReady()) BundledRuntime.VERSION else null
-    val activeIdentity: HarnessRuntimeIdentity? get() {
-        if (!bundledReady()) return null
-        val tag = runCatching { File(dir, "channel").readText().trim() }.getOrNull()
-        val channel = HarnessChannel.fromTag(tag) ?: HarnessChannel.inferFromVersion(BundledRuntime.DSH_VERSION)
-        return HarnessRuntimeIdentity(BundledRuntime.VERSION, BundledRuntime.SHA256, channel)
+    val selection: DshSelection? get() = generation()?.let { DshSelection.load(selectionFile, it) }
+    val installed: Boolean get() = selection != null
+    val activeVersion: String? get() = activeIdentity?.version
+    val activeIdentity: HarnessRuntimeIdentity? get() = selection?.identity
+
+    fun activate(candidate: DshSelection) = synchronized(selectionLock) {
+        check(candidate.generation == generation()) { "Appine store changed during installation" }
+        candidate.save(selectionFile)
     }
+
     val previousVersion: String? get() = if (BuildConfig.HARNESS_PRODUCT) null
         else version(readSelection(previousFile)?.let { File(dir, it) })
 
     private fun version(path: File?): String? = path?.let { File(it, "version") }?.takeIf(File::isFile)
         ?.readText()?.trim()?.takeIf { it.matches(VERSION) }
 
-    fun active(): File? = bundledStore.takeIf { bundledReady() }
+    fun active(): File? = bundledStore.takeIf { installed }
 
-    fun recordChannel(runtime: HarnessRuntimeIdentity, channel: HarnessChannel) {
-        dir.mkdirs()
-        val target = if (runtime.payloadSha256 == BundledRuntime.SHA256) File(dir, "channel").also { it.parentFile?.mkdirs() }
-        else null
-        target?.writeText(channel.tag)
+    fun recordChannel(runtime: HarnessRuntimeIdentity, channel: HarnessChannel) = synchronized(selectionLock) {
+        val active = checkNotNull(selection)
+        check(active.identity == runtime)
+        activate(active.copy(identity = runtime.copy(channel = channel)))
     }
 
     suspend fun install(uri: Uri) {
@@ -99,7 +98,7 @@ internal class HarnessRuntime(private val context: Context) {
                 }
                 require(verifier.verify(signature)) { "Runtime signature verification failed" }
                 throw IllegalStateException(
-                    "This single-APK build uses the bundled Node ${BundledRuntime.NODE_VERSION} / DSH ${BundledRuntime.DSH_VERSION} runtime; " +
+                    "This single-APK build uses the bundled Node ${BundledRuntime.NODE_VERSION} runtime; " +
                         "external runtime bundles are rejected after signature verification.",
                 )
                 } finally {
@@ -162,6 +161,7 @@ internal class HarnessRuntime(private val context: Context) {
     }
 
     private companion object {
+        val selectionLock = Any()
         val lock = Mutex()
         val HASH = Regex("[0-9a-f]{32,64}")
         val VERSION = Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?")

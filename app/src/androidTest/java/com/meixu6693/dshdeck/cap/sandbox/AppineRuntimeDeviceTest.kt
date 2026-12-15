@@ -26,22 +26,22 @@ class AppineRuntimeDeviceTest {
     }
 
     @Test
-    fun bundledDshConfigurations() = runBlocking {
+    fun installedDshConfigurations() = runBlocking {
         requireReady()
         val s = sandbox
-        val base = "/opt/dsh/node_modules/"
+        val selected = checkNotNull(com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection)
+        val base = selected.root + "/node_modules/"
         val dirs = SandboxDirs(context)
         val config = "/opt/deck-config"
         for (name in listOf("deck-web.yml", "deck-sdk.yml", "deck-acp.yml", "deck-web-verify.yml",
                 "android-session-publish.cjs", "deck-host-control.mjs", "deck-sandbox-context.mjs",
-                "deck-runtime.mjs", "deck-pnpm-preload.cjs", "deck-settings-sessions.mjs", "ca-certificates.pem")) {
+                "deck-runtime.mjs", "deck-settings-sessions.mjs", "ca-certificates.pem")) {
             val bytes = context.assets.open("harness/$name").bufferedReader().use { it.readText() }
                 .replace("__DECK_CONFIG__", config).toByteArray()
             SharedAppineRuntime.writeFile(dirs.rootfs, "$config/$name", bytes, 420, true)
         }
         for (name in listOf("sdk", "web", "acp", "web-verify")) {
             val args = mutableListOf("/usr/bin/node", base + "@deepseek-ai/dsh/lib/bin.js", "--profile", name.removeSuffix("-verify"))
-            if (name == "web") args += listOf("--patch", base + "dsh-deck-bridge/cordis.patch.yml")
             args += listOf("--patch", "$config/deck-$name.yml", "--dump-config")
             val result = s.run("appine-device", args, null, 90_000) {}
             assertEquals("DSH $name " + result.output.take(180), 0, result.exitCode)
@@ -185,6 +185,7 @@ class AppineRuntimeDeviceTest {
             listOf("rg", "--version") to "ripgrep ",
             listOf("python3", "-c", "import PIL, pypdf; print('PY_TOOLS_OK')") to "PY_TOOLS_OK",
             listOf("npm", "--version") to "11.21.3",
+            listOf("pnpm", "--version") to "11.29.0",
         )) {
             val result = s.run("appine-device", args, null, 60_000) {}
             assertEquals(args.first() + " " + result.output, 0, result.exitCode)
@@ -193,21 +194,68 @@ class AppineRuntimeDeviceTest {
     }
 
     @Test
+    fun installedNpmExecLoadsWebWithoutWorkspaceSync(): Unit = runBlocking {
+        requireReady()
+        val selected = checkNotNull(com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection)
+        val result = SharedAppineRuntime.run(SandboxDirs(context).rootfs,
+            listOf("${selected.root}/bin/npm", "exec", "--offline", "--yes=false", "--", "dsh", "--profile", "web", "--dump-config"),
+            selected.root, com.meixu6693.dshdeck.core.sandbox.AppineEnvironment.base(
+                home = selected.root + "/.home", network = false, extra = mapOf("DSH_HOME" to selected.root + "/.check")),
+            90_000)
+        assertEquals(0, result.exitCode)
+        assertTrue(result.output.isNotEmpty() && !result.timedOut)
+    }
+
+    /** Run after opening a fresh Web profile, before editing its plugin list. */
+    @Test
+    fun downloadedDeckBundleIsRegisteredInWeb(): Unit = runBlocking {
+        requireReady()
+        val selected = checkNotNull(com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection)
+        val js = """
+            const fs = require('node:fs')
+            const profile = '/opt/deck-dsh-home/profiles/web'
+            const name = 'dsh-deck-bridge'
+            const manifest = require(profile + '/package.json')
+            if (manifest.dsh.profile.bundles.filter(x => x === name).length !== 1) process.exit(51)
+            const path = profile + '/node_modules/' + name
+            const bundle = require(path + '/package.json')
+            if (bundle.name !== name || bundle.version !== require('./node_modules/' + name + '/package.json').version) process.exit(52)
+            if (fs.readFileSync(profile + '/.deck-default-plugins/' + name, 'utf8').split('\n')[0] !== bundle.version) process.exit(53)
+            fs.accessSync(path + '/cordis.patch.yml')
+            const versions = [bundle.version]
+            for (const id of ['dsh-deck-touch', 'dsh-deck-phone']) {
+                const child = require(path + '/node_modules/' + id + '/package.json')
+                if (child.name !== id || !child.version) process.exit(54)
+                versions.push(child.version)
+            }
+            console.log('DECK_BUNDLE_OK ' + versions.join(' '))
+        """.trimIndent()
+        val result = SharedAppineRuntime.run(SandboxDirs(context).rootfs,
+            listOf("/usr/bin/node", "-e", js), selected.root,
+            com.meixu6693.dshdeck.core.sandbox.AppineEnvironment.base(network = false), 30_000)
+        assertEquals(0, result.exitCode)
+        val marker = result.output.decodeToString().trim()
+        assertTrue(marker.matches(Regex("""DECK_BUNDLE_OK( [0-9A-Za-z.+-]+){3}""")))
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply { putString("deckStage", marker) })
+    }
+
+    @Test
     fun dshKoffiAndTargetDirectoryArePresent() = runBlocking {
         requireReady()
         val s = sandbox
+        val selected = checkNotNull(com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection)
         val node = s.run(
             "appine-device",
             listOf(
                 "/usr/bin/node", "-e",
-                "const {createRequire}=require('node:module'); const r=createRequire('/opt/dsh/package.json');" +
-                    "const koffi=r('koffi'); const dsh=r('/opt/dsh/node_modules/@deepseek-ai/dsh/package.json');if(koffi.version!=='3.1.3')process.exit(1);" +
+                "const {createRequire}=require('node:module'); const r=createRequire('${selected.root}/package.json');" +
+                    "const koffi=r('koffi'); const dsh=r('${selected.root}/node_modules/@deepseek-ai/dsh/package.json');if(koffi.version!=='3.1.3')process.exit(1);" +
                     "console.log('KOFFI_OK '+dsh.version+' '+process.version)",
             ),
             null, 60_000,
         ) {}
         assertEquals(node.output, 0, node.exitCode)
-        assertTrue(node.output, node.output.contains("KOFFI_OK 0.2.2-rc.5 v26.15.0"))
+        assertTrue(node.output, node.output.contains("KOFFI_OK ${selected.identity.version} v26.15.0"))
         val target = s.run("appine-device", listOf("/bin/sh", "-lc", "test -d /etc/target && printf TARGET_OK"), null, 30_000) {}
         assertEquals(target.output, 0, target.exitCode)
         assertTrue(target.output, target.output.contains("TARGET_OK"))

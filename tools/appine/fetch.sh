@@ -11,6 +11,5 @@ for asset in rootfs.tar.gz libappine.so; do
         mv "$cache/$asset.part" "$cache/$asset"
     fi
 done
-cp app/src/main/assets/harness/pnpm.zip "$cache/pnpm.zip"
 python3 tools/appine/prepare-runtime.py --inputs "$cache"
 python3 tools/appine/prepare-runtime.py --inputs "$cache" --check

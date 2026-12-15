@@ -33,34 +33,35 @@ class BundledRuntimeTest {
         val assetManifest = Json.parseToJsonElement(File("src/main/assets/appine/MANIFEST.json").readText()).jsonObject
         assertEquals("arm64-v8a", toolManifest.getValue("abi").jsonPrimitive.content)
         assertEquals(BundledRuntime.NODE_VERSION, toolManifest.getValue("node").jsonPrimitive.content)
-        assertEquals(BundledRuntime.DSH_VERSION, toolManifest.getValue("dsh").jsonPrimitive.content)
-        assertEquals(BundledRuntime.KOFFI_VERSION, toolManifest.getValue("koffi").jsonPrimitive.content)
+        assertEquals("npm-on-first-choice", toolManifest.getValue("dshInstall").jsonPrimitive.content)
+        assertFalse("dsh" in toolManifest || "dsh" in assetManifest)
         assertEquals(BundledRuntime.ASSET, assetManifest.getValue("rootfs").jsonObject.getValue("asset").jsonPrimitive.content)
         assertEquals(BundledRuntime.SHA256, assetManifest.getValue("rootfs").jsonObject.getValue("sha256").jsonPrimitive.content)
         val rootfs = File("src/main/assets/${BundledRuntime.ASSET}")
-        val pnpm = File("src/main/assets/${BundledRuntime.PNPM_ASSET}")
         val lib = File("src/main/jniLibs/arm64-v8a/libappine.so")
         assertEquals(BundledRuntime.BYTES, rootfs.length())
         assertEquals(BundledRuntime.BYTES, toolManifest.getValue("assets").jsonObject.getValue("rootfs").jsonObject.getValue("bytes").jsonPrimitive.content.toLong())
         assertEquals(BundledRuntime.SHA256, sha(rootfs))
-        assertEquals(BundledRuntime.PNPM_BYTES, pnpm.length())
-        assertEquals(BundledRuntime.PNPM_SHA256, sha(pnpm))
         assertEquals(BundledRuntime.LIBAPPINE_BYTES, lib.length())
         assertEquals(BundledRuntime.LIBAPPINE_SHA256, sha(lib))
     }
 
     @Test
-    fun packageLockPinsRuntimeVersions() {
-        val pkg = Json.parseToJsonElement(File("../tools/harness/package.json").readText()).jsonObject
-        assertEquals("0.2.2-rc.5", pkg.getValue("dependencies").jsonObject.getValue("@deepseek-ai/dsh").jsonPrimitive.content)
-        assertEquals("3.1.3", pkg.getValue("overrides").jsonObject.getValue("koffi").jsonPrimitive.content)
-        val lock = Json.parseToJsonElement(File("../tools/harness/package-lock.json").readText()).jsonObject
-        val packages = lock.getValue("packages").jsonObject
-        assertEquals("0.2.2-rc.5", packages.getValue("node_modules/@deepseek-ai/dsh").jsonObject.getValue("version").jsonPrimitive.content)
-        assertEquals("3.1.3", packages.getValue("node_modules/koffi").jsonObject.getValue("version").jsonPrimitive.content)
-        assertEquals("3.1.3", packages.getValue("node_modules/@koromix/koffi-linux-arm64").jsonObject.getValue("version").jsonPrimitive.content)
-        val subprocess = packages.getValue("node_modules/@deepseek-ai/dsh-subprocess-local").jsonObject.getValue("version").jsonPrimitive.content
-        assertEquals("0.2.2-rc.5", subprocess)
+    fun imageContainsNodeWithoutNpmPackages() {
+        val file = File("src/main/assets/" + BundledRuntime.ASSET)
+        val names = mutableSetOf<String>()
+        java.util.zip.GZIPInputStream(file.inputStream().buffered()).use { gz ->
+            org.apache.commons.compress.archivers.tar.TarArchiveInputStream(gz).use { tar ->
+                while (true) {
+                    val entry = tar.nextEntry ?: break
+                    val name = entry.name.removePrefix("./").trimEnd('/')
+                    assertFalse(name, name == "opt/dsh" || name.startsWith("opt/dsh/") ||
+                        "node_modules" in name.split("/") || name.startsWith("opt/npm") || name.startsWith("opt/deck-bridge") || name.endsWith("/koffi.node"))
+                    names.add(name)
+                }
+            }
+        }
+        assertTrue(names.containsAll(listOf("usr/bin/node", "bin/tar", "etc/target")))
     }
 
     @Test
@@ -75,7 +76,7 @@ class BundledRuntimeTest {
         )) assertFalse(path, File(path).exists())
         assertTrue(File("src/main/jniLibs/arm64-v8a/libappine.so").isFile)
         assertTrue(File("src/main/assets/appine/rootfs.tgz").isFile)
-        assertTrue(File("src/main/assets/harness/pnpm.zip").isFile)
+        assertFalse(File("src/main/assets/harness/pnpm.zip").exists())
     }
 
     @Test

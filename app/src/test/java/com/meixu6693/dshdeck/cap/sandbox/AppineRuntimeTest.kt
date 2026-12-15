@@ -18,6 +18,8 @@ class AppineRuntimeTest {
         var waiting: java.util.concurrent.CountDownLatch? = null
         val closes = AtomicInteger()
         val calls = mutableListOf<String>()
+        val storePaths = mutableSetOf<String>()
+        var stopBeforeNode = false
         val spawned = mutableListOf<Triple<String, List<String>, List<String>>>()
         val started = Collections.synchronizedList(mutableListOf<String>())
         val stopped = Collections.synchronizedList(mutableListOf<Long>())
@@ -36,10 +38,11 @@ class AppineRuntimeTest {
         override fun openConsole(machine: Long, rows: Int, cols: Int): Int = nextConsole.getAndIncrement()
         override fun spawn(machine: Long, console: Int, program: String, argv: Array<String>, env: Array<String>): Int {
             spawned += Triple(program, argv.toList(), env.toList())
+            if (stopBeforeNode && "/usr/bin/node" in argv) return -1
             outOffset.set(0)
             return nextId.getAndIncrement()
         }
-        override fun writeFile(store: String, path: String, data: ByteArray, mode: Int, overwrite: Boolean, uid: Int, gid: Int) {}
+        override fun writeFile(store: String, path: String, data: ByteArray, mode: Int, overwrite: Boolean, uid: Int, gid: Int) { storePaths += path }
         override fun readFile(store: String, path: String): ByteArray? = null
         override fun write(machine: Long, console: Int, input: ByteArray, offset: Int, count: Int): Int {
             written += input.copyOfRange(offset, offset + count)
@@ -67,6 +70,43 @@ class AppineRuntimeTest {
     }
 
     private val store = Files.createTempDirectory("appine-store").toFile()
+
+    @Test
+    fun mixedLegacyTreesReachWebHostSpawnWithoutReadingLargeArtifacts(): Unit = runBlocking {
+        val temp = Files.createTempDirectory("upgrade").toFile()
+        try {
+            val dirs = SandboxDirs(temp.resolve("sandbox"), temp.resolve("tmp"), temp.resolve("lib"),
+                JVM_GATE, com.meixu6693.dshdeck.core.workspace.SandboxTree())
+            dirs.rootfs.mkdirs()
+            val home = temp.resolve("home").apply { mkdirs() }
+            val work = dirs.work.resolve("c-old").apply { mkdirs() }
+            repeat(4097) { work.resolve("$it").writeText("file") }
+            for (dir in listOf(home, work)) {
+                val large = dir.resolve("archive")
+                java.io.RandomAccessFile(large, "rw").use { it.setLength((64L shl 20) + 1) }
+                Files.createSymbolicLink(dir.resolve("link").toPath(), large.toPath())
+            }
+            home.resolve("profile.json").writeText("{}")
+            val driver = FakeDriver().apply { stopBeforeNode = true }
+            val notices = mutableListOf<Int>()
+            val sandbox = AndroidSandbox(dirs, { com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready(false) },
+                { emptyList() }, appine = AppineRuntime(driver), notifyOverflow = { _, count -> notices.add(count) })
+            // Deliberately stop at the native process boundary. DSH itself is a device test.
+            assertThrows(java.io.IOException::class.java) {
+                runBlocking {
+                    sandbox.openProcess("c:harness-host", listOf("/usr/bin/node", "bin.js"), "/workspace",
+                        emptyMap(), dirs.rootfs, harnessHome = home, sharedHarnessWorkspaces = true)
+                }
+            }
+            assertTrue("/usr/bin/node" in driver.spawned.last().second)
+            assertEquals(listOf(1, 1), notices)
+            assertTrue("/workspace/c-old/4096" in driver.storePaths)
+            assertTrue("/opt/deck-dsh-home/profile.json" in driver.storePaths)
+            assertFalse(driver.storePaths.any { it.endsWith("/archive") || it.endsWith("/link") })
+        } finally {
+            temp.deleteRecursively()
+        }
+    }
 
     @Test
     fun runWrapsCwdAndPreservesArgv() = runBlocking {

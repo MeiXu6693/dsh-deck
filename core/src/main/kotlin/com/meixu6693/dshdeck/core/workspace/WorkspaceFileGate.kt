@@ -314,7 +314,7 @@ class GatedFile internal constructor(
             if (n < 0) break
             pos += n
         }
-        return buf.array().copyOf(buf.position())
+        return if (buf.hasRemaining()) buf.array().copyOf(buf.position()) else buf.array()
     }
 
     fun write(bytes: ByteArray) {

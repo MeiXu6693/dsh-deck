@@ -16,7 +16,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -26,7 +25,6 @@ import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
-import java.util.zip.ZipInputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,7 +42,7 @@ internal val InstallStep.label: String get() = when (this) {
 
 /**
  * Installs the bundled Appine rootfs store:
- * check -> verify asset digest and import to a temporary store -> configure (pnpm, marker,
+ * check -> verify asset digest and import to a temporary store -> configure (marker,
  * resolv.conf, client script) -> sync skills -> atomically switch the versioned store.
  *
  * The old store stays in place until the new store has been verified. A failure keeps the
@@ -59,8 +57,6 @@ class RootfsInstaller internal constructor(
     private val freeBytes: () -> Long = { dirs.root.parentFile?.usableSpace ?: 0L },
     private val driver: AppineDriver = NativeAppineDriver,
     private val runtime: AppineRuntime = SharedAppineRuntime,
-    /** pnpm.zip bytes; null in unit tests that do not need the package manager. */
-    private val pnpmAsset: (() -> ByteArray?)? = null,
     private val clientScript: () -> ByteArray? = { null },
     private val syncSkills: suspend () -> Unit = {},
 ) {
@@ -190,23 +186,15 @@ class RootfsInstaller internal constructor(
         val alpine = readStoreFile(store, "/etc/alpine-release", driver)
             ?: throw IOException("imported store has no /etc/alpine-release")
         if (alpine.toString(Charsets.UTF_8).trim().isEmpty()) throw IOException("invalid /etc/alpine-release")
-        val pkg = readStoreFile(store, "/opt/dsh/package.json", driver)
-            ?: throw IOException("imported store has no /opt/dsh/package.json")
-        val pkgText = pkg.toString(Charsets.UTF_8)
-        if (!pkgText.contains(BundledRuntime.DSH_VERSION)) throw IOException("unexpected DSH version in rootfs")
-        // Guest self-test: runs inside the imported store, checks Node ABI, Koffi musl module
-        // and the startup target directory (/etc/target). This also exercises the exact binary.
+        // The APK can be prepared offline, before any DSH channel has been chosen.
         val outcome = kotlinx.coroutines.runBlocking {
             AppineRuntime(driver).run(
                 store,
                 listOf(
                     "/bin/sh", "-c",
-                    "test -f /usr/bin/node && test -f /opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js && " +
-                        "test -f /opt/dsh/node_modules/@koromix/koffi-linux-arm64/musl_arm64/koffi.node && " +
-                        "test -d /etc/target && " +
-                        "cd /opt/dsh && node -e \"const k=require('koffi'); " +
-                        "if(k.version!=='3.1.3'||!Object.keys(require.cache).some(p=>p.endsWith('/musl_arm64/koffi.node'))) process.exit(42); " +
-                        "process.stdout.write(process.version+'/'+process.versions.modules+'\\n')\"",
+                    "test -x /usr/bin/node && test -x /bin/tar && " +
+                        "test -d /etc/target && test ! -e /opt/npm && " +
+                        "test ! -e /opt/dsh && node -p 'process.version + \"/\" + process.versions.modules'",
                 ),
                 "/",
                 AppineEnvironment.base(network = false),
@@ -227,14 +215,10 @@ class RootfsInstaller internal constructor(
             put("activity", runtime.version)
             put("rootfsSha256", runtime.sha256)
             put("rootfsBytes", runtime.bytes)
-            put("pnpmSha256", BundledRuntime.PNPM_SHA256)
-            put("pnpmBytes", BundledRuntime.PNPM_BYTES)
             put("libappineSha256", BundledRuntime.LIBAPPINE_SHA256)
             put("libappineBytes", BundledRuntime.LIBAPPINE_BYTES)
             put("node", BundledRuntime.NODE_VERSION)
             put("nodeAbi", BundledRuntime.NODE_ABI)
-            put("dsh", BundledRuntime.DSH_VERSION)
-            put("koffi", BundledRuntime.KOFFI_VERSION)
             put("api", "android-arm64-musl")
         }.toString().toByteArray()
         writeStoreFile(fresh, "/etc/deck-runtime.json", markerJson, 420, driver)
@@ -245,39 +229,6 @@ class RootfsInstaller internal constructor(
             420, driver,
         )
         clientScript()?.let { writeStoreFile(fresh, "/usr/local/bin/deck", it, 493, driver) }
-        pnpmAsset?.invoke()?.let { zip ->
-            val actual = WorkspacePaths.sha256(zip)
-            require(zip.size.toLong() == BundledRuntime.PNPM_BYTES && actual == BundledRuntime.PNPM_SHA256) {
-                "pnpm asset digest mismatch"
-            }
-            extractPnpm(fresh, zip)
-        }
-    }
-
-    private fun extractPnpm(store: File, zipBytes: ByteArray) {
-        var entries = 0
-        var total = 0L
-        ZipInputStream(zipBytes.inputStream().buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (++entries > 20_000) throw IOException("pnpm asset has too many entries")
-                val name = entry.name.removeSuffix("/")
-                if (name.isEmpty() || name.startsWith('/') || name.split('/').any { it.isEmpty() || it == "." || it == ".." }) {
-                    throw IOException("invalid pnpm entry: ${entry.name}")
-                }
-                if (entry.isDirectory) continue
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                while (true) {
-                    val n = zip.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > 128L shl 20) throw IOException("pnpm asset is too large")
-                    out.write(buf, 0, n)
-                }
-                writeStoreFile(store, "/opt/deck-pnpm/$name", out.toByteArray(), 420, driver)
-            }
-        }
     }
 
     private suspend fun syncSkillsIntoStore() {
@@ -335,11 +286,8 @@ class RootfsInstaller internal constructor(
             put("version", runtime.version)
             put("sha256", runtime.sha256)
             put("bytes", runtime.bytes)
-            put("pnpmSha256", BundledRuntime.PNPM_SHA256)
             put("libappineSha256", BundledRuntime.LIBAPPINE_SHA256)
             put("node", BundledRuntime.NODE_VERSION)
-            put("dsh", BundledRuntime.DSH_VERSION)
-            put("koffi", BundledRuntime.KOFFI_VERSION)
             put("installedAt", System.currentTimeMillis())
         }.toString()
         val tmp = File(marker.parentFile, marker.name + ".tmp")
@@ -389,7 +337,6 @@ class RootfsInstaller internal constructor(
             val dirs = SandboxDirs(app)
             return RootfsInstaller(
                 dirs, SandboxState.get(app), RuntimeBundle.bundled(app),
-                pnpmAsset = { app.assets.open(BundledRuntime.PNPM_ASSET).use { it.readBytes() } },
                 clientScript = { app.assets.open("sandbox/deck").use { it.readBytes() } },
                 syncSkills = { SkillsSync.sync(dirs) },
             )

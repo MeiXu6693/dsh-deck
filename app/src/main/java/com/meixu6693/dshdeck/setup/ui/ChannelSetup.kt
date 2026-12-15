@@ -19,7 +19,7 @@ internal class ChannelSetup(context: Context) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** 用户完成首次引导后，下次直接进入 DSH。 */
-    val completed: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false)
+    val completed: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false) && HarnessRuntime(app).installed
 
     /** 当前选中的通道;还没选过时沿用设置里的通道(默认 latest)。 */
     var channel: HarnessChannel

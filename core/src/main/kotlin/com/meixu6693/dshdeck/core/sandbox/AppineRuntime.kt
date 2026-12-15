@@ -75,7 +75,7 @@ object NativeAppineDriver : AppineDriver {
 
 /** Builds the fixed environment given to guest programs; never inherits the Android process environment. */
 object AppineEnvironment {
-    val PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/dsh/node_modules/.bin"
+    val PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     val NO_PROXY = LocalHosts.NO_PROXY
     private val NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
     private val RESERVED = setOf(
@@ -222,7 +222,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
         env: Map<String, String>,
         timeoutMs: Long,
         outputLimit: Int = OUTPUT_LIMIT,
-        onProgress: (String) -> Unit = {},
+        onProgress: ((String) -> Unit)? = null,
     ): AppineCommandOutcome = withContext(Dispatchers.IO) {
         require(argv.isNotEmpty()) { "Empty command" }
         require(cwd.startsWith('/') && !cwd.contains('\u0000')) { "Invalid working directory" }
@@ -257,7 +257,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
             val pid = driver.spawn(machine, console, "/bin/sh", wrapped.toTypedArray(), AppineEnvironment.array(env))
             if (pid <= 0) throw IOException("Appine could not start the command")
             reader = thread(isDaemon = true, name = "deck-appine-output") {
-                runCatching { readConsole(machine, console, collector) }
+                runCatching { readConsole(machine, console, collector, onProgress) }
             }
             waiter = thread(isDaemon = true, name = "deck-appine-wait") {
                 val code = runCatching { driver.waitFor(machine, pid) }.getOrDefault(-1)
@@ -303,12 +303,20 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
         }
     }
 
-    private fun readConsole(machine: Long, console: Int, collector: BoundedOutput) {
+    private fun readConsole(machine: Long, console: Int, collector: BoundedOutput, onProgress: ((String) -> Unit)?) {
+        val line = StringBuilder()
         val buffer = ByteArray(4096)
         while (true) {
             val count = driver.read(machine, console, buffer)
             if (count <= 0) break
             collector.append(buffer, count)
+            if (onProgress != null) for (i in 0 until count) {
+                val c = buffer[i].toInt().toChar()
+                if (c == '\n' || c == '\r') {
+                    if (line.isNotEmpty()) runCatching { onProgress(line.toString()) }
+                    line.clear()
+                } else if (line.length < 4096) line.append(c)
+            }
         }
     }
 

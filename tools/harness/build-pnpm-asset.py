@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild the APK's pnpm asset from its pinned npm package."""
+"""Recreate the historical pnpm ZIP for offline inspection, outside APK assets."""
 
 import base64
 import hashlib
@@ -12,7 +12,7 @@ import zipfile
 
 VERSION = "11.29.0"
 SHA512 = "2RP5s3zV/meABS6Al3Ttq7e9z2mm5tm4/Ts4vAUvqKfYkbbCAaOPtQSgf/zi5ejCYu9U+49X22LyLTU6MLyKlg=="
-OUTPUT = Path(__file__).resolve().parents[2] / "app/src/main/assets/harness/pnpm.zip"
+OUTPUT = Path(__file__).resolve().parents[2] / "build/legacy/pnpm.zip"
 
 
 def main():

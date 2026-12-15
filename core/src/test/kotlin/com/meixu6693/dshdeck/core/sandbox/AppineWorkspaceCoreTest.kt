@@ -323,6 +323,102 @@ class AppineWorkspaceTest {
     }
 
     @Test
+    fun privateOversizeFileIsNotReadAndCannotBeReplacedOnWriteback(): Unit = runBlocking {
+        for (domain in listOf("app-work", "harness-home")) {
+            val root = Files.createTempDirectory("large-file").toFile()
+            try {
+                val archive = File(root, "archive")
+                val size = LocalWorkspaceBackend.MAX_FILE_BYTES + 1
+                java.io.RandomAccessFile(archive, "rw").use { it.setLength(size); it.write(42) }
+                val config = File(root, "settings.json").apply { writeText("old") }
+                val fs = FakeStoreFs()
+                val notices = mutableListOf<Int>()
+                val backend = LocalWorkspaceBackend(domain, root, CORE_GATE, writable = true, privateSnapshot = true)
+                val workspace = AppineWorkspace(domain, backend, root, fs, onPrivateOverflow = { notices.add(it) })
+                workspace.open()
+                workspace.snapshot()
+                assertEquals(listOf(1), notices)
+                assertEquals(setOf("/workspace/settings.json"), fs.files.keys)
+                // Even a stale guest entry or a new subtree at this path is ignored before read.
+                fs.failReads = setOf("/workspace/archive", "/workspace/archive/child")
+                fs.failReads.forEach { fs.files[it] = "stale".toByteArray() }
+                fs.files["/workspace/settings.json"] = "new".toByteArray()
+                workspace.commit()
+                assertEquals("new", config.readText())
+                assertEquals(size, archive.length())
+                assertEquals(42, archive.inputStream().use { it.read() })
+                archive.writeText("fits")
+                assertEquals("workspace_conflict", assertThrows(SandboxError::class.java) {
+                    runBlocking { workspace.commit() }
+                }.code)
+                fs.files.remove("/workspace/archive/child")
+                fs.failReads = emptySet()
+                workspace.snapshot()
+                assertEquals("fits", fs.files.getValue("/workspace/archive").decodeToString())
+                fs.files["/workspace/archive"] = "ok".toByteArray()
+                workspace.commit()
+                assertEquals("ok", archive.readText())
+                assertEquals(listOf(1), notices)
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun privateBudgetKeepsSmallerFilesAndProtectsDeferredFiles(): Unit = runBlocking {
+        val root = Files.createTempDirectory("private-budget").toFile()
+        try {
+            val archive = File(root, "a").apply { writeText("1234") }
+            File(root, "b").writeText("12")
+            File(root, "c").writeText("123")
+            File(root, "d").writeText("12")
+            val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, privateSnapshot = true)
+            val fs = FakeStoreFs()
+            val notices = mutableListOf<Int>()
+            val workspace = AppineWorkspace("app-work", backend, root, fs, maxBytes = 4,
+                onPrivateOverflow = { notices.add(it) })
+            workspace.open()
+            workspace.snapshot()
+            assertEquals(listOf(2), notices)
+            assertEquals(setOf("/workspace/b", "/workspace/d"), fs.files.keys)
+            fs.files["/workspace/a"] = "x".toByteArray()
+            fs.files["/workspace/b"] = "xy".toByteArray()
+            workspace.commit()
+            assertEquals("1234", archive.readText())
+            assertEquals("xy", File(root, "b").readText())
+            fs.files["/workspace/new"] = "x".toByteArray()
+            assertEquals("quota_exceeded", assertThrows(SandboxError::class.java) {
+                runBlocking { workspace.commit() }
+            }.code)
+            assertFalse(File(root, "new").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun externalOversizeFileStillFailsEvenWithNotification(): Unit = runBlocking {
+        val root = Files.createTempDirectory("external-oversize").toFile()
+        try {
+            java.io.RandomAccessFile(File(root, "large"), "rw").use {
+                it.setLength(LocalWorkspaceBackend.MAX_FILE_BYTES + 1)
+            }
+            val fs = FakeStoreFs()
+            val backend = LocalWorkspaceBackend("external", root, CORE_GATE, writable = true)
+            val workspace = AppineWorkspace("external", backend, root, fs,
+                onPrivateOverflow = { error("external grants must never allow partial import") })
+            workspace.open()
+            assertEquals("file_too_large", assertThrows(SandboxError::class.java) {
+                runBlocking { workspace.snapshot() }
+            }.code)
+            assertTrue(fs.files.isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun privateSnapshotStillRejectsSymlinkRoot() {
         val root = Files.createTempDirectory("base")
         val link = Files.createSymbolicLink(root.resolve("root"), Files.createTempDirectory("elsewhere"))

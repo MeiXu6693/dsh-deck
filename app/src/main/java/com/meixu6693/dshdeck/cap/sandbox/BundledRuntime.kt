@@ -21,9 +21,9 @@ object BundledRuntime {
 
     const val ABI = "arm64-v8a"
     const val ASSET = "appine/rootfs.tgz"
-    const val VERSION = "node26.15.0-abi147-b2356a3c2cbb"
-    const val SHA256 = "b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a"
-    const val BYTES = 96729824L
+    const val VERSION = "node26.15.0-abi147-f4b03980d3c3"
+    const val SHA256 = "f4b03980d3c3250d15c7c9465c7a1a90fb72867c227d1cb49182d329bd8da77c"
+    const val BYTES = 96727080L
     const val FILE_BYTES = 268861277L
     const val ENTRIES = 2103
 

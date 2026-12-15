@@ -1,9 +1,10 @@
 """Derive the Node-only runtime from the verified historical toolchain archive."""
-import subprocess
+import gzip
 import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 
@@ -14,6 +15,19 @@ def sha(path):
         for block in iter(lambda: stream.read(1 << 20), b""):
             digest.update(block)
         return digest.hexdigest()
+
+
+def verify_tar(path):
+    # The decompressed tar must match the tested Node image byte for byte,
+    # independently of the compressor used by the build machine.
+    digest = hashlib.sha256()
+    with gzip.open(path, "rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    actual = digest.hexdigest()
+    print("Node tar sha256", actual)
+    if actual != "56d368352acb1f4db2d80f93f26b3eb1ea2719b5571a4af2c3d40ec115b9a718":
+        raise ValueError("Unexpected uncompressed Node image")
 
 
 def derive(source, target):
@@ -46,6 +60,7 @@ def derive(source, target):
                 raise RuntimeError("GNU gzip failed")
         if not {"usr/bin/node", "bin/tar", "etc/target"} <= seen:
             raise ValueError("Incomplete base image")
+        verify_tar(tmp)
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)

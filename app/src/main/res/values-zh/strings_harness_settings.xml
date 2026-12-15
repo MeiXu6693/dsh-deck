@@ -196,7 +196,8 @@
 
     <!-- DSH 首启:选更新通道 -->
     <string name="channel_setup_title">选择 DSH 更新通道</string>
-    <string name="channel_setup_lead">选择要下载的 DSH 版本，Node.js 已随 Deck 提供。</string>
+    <string name="channel_setup_lead">选择 DSH 通道。首次安装将下载 Alpine、Node.js 26、常用工具、DSH 和插件组。</string>
+    <string name="channel_setup_alpine">正在下载并校验 Alpine、Node.js 26 和常用工具…</string>
     <string name="channel_setup_latest">稳定版 · latest</string>
     <string name="channel_setup_latest_help">经过验证的版本，优先保证可用，推荐。</string>
     <string name="channel_setup_alpha">开发版 · alpha</string>

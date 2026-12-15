@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.AttachmentLimits
 import com.meixu6693.dshdeck.cap.sandbox.Attachments
-import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SandboxOwner
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
@@ -756,8 +755,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         scope.launch { runCatching { WebFiles.clearStale(this@DeckApp, SandboxDirs(this@DeckApp).gate) } }
         // 更新已经装上后,关于页下好的安装包
         scope.launch(Dispatchers.IO) { runCatching { apkUpdater.dropInstalled() } }
-        // 运行环境没准备好(首次启动、Deck 升级后)就在后台准备,不联网、对用户不可见
-        if (!quit) RuntimePreparer.ensure(this)
         // 沙箱就绪(启动时已就绪,或刚装好)就把技能目录核对一次:App 更新带来的脚本马上能用
         scope.launch {
             SandboxState.get(this@DeckApp).status.first { it is SandboxStatus.Ready }
@@ -803,7 +800,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 用户重新打开 Deck:补上退出时略过的启动工作(见 [com.meixu6693.dshdeck.DeckQuit])。 */
     fun resumeAfterQuit() {
         runRecovery.recover()
-        RuntimePreparer.ensure(this)
         autoArchiveNow()
         mcp.ensureRunning()
         wechat.ensureRunning()

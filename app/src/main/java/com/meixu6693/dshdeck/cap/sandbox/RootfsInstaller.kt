@@ -139,10 +139,10 @@ class RootfsInstaller internal constructor(
     }
 
     /**
-     * Copy the asset while hashing it, verify size and digest, then import through the
+     * Copy the download while hashing it, verify size and digest, then import through the
      * upstream importRootfs interface into the temporary store directory.
      */
-    private fun extractAndVerify(runtime: RuntimeBundle) {
+    private suspend fun extractAndVerify(runtime: RuntimeBundle) {
         deleteReachable(fresh)
         val digest = MessageDigest.getInstance("SHA-256")
         var bytes = 0L
@@ -161,6 +161,7 @@ class RootfsInstaller internal constructor(
             }
         } catch (e: Exception) {
             archive.delete()
+            if (e is CancellationException) throw e
             throw IOException(tr(R.string.install_unpack_failed, e.message), e)
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
@@ -171,10 +172,12 @@ class RootfsInstaller internal constructor(
         try {
             fresh.mkdirs()
             driver.importRootfs(fresh.absolutePath, archive.absolutePath)
-            verifyStore(fresh, runtime, driver, runtime)
+            runtime.initialize(fresh)
+            verifyStore(fresh, driver)
         } catch (e: Exception) {
             archive.delete()
             deleteReachable(fresh)
+            if (e is CancellationException) throw e
             throw IOException(tr(R.string.install_unpack_failed, e.message), e)
         } finally {
             archive.delete()
@@ -182,13 +185,13 @@ class RootfsInstaller internal constructor(
     }
 
     /** Verify the imported store using the public file interface and a guest self-test. */
-    private fun verifyStore(store: File, bundle: RuntimeBundle, driver: AppineDriver, runtime: RuntimeBundle) {
+    private suspend fun verifyStore(store: File, driver: AppineDriver) {
         val alpine = readStoreFile(store, "/etc/alpine-release", driver)
             ?: throw IOException("imported store has no /etc/alpine-release")
         if (alpine.toString(Charsets.UTF_8).trim().isEmpty()) throw IOException("invalid /etc/alpine-release")
-        // The APK can be prepared offline, before any DSH channel has been chosen.
-        val outcome = kotlinx.coroutines.runBlocking {
-            AppineRuntime(driver).run(
+        val guest = AppineRuntime(driver)
+        val outcome = try {
+            guest.run(
                 store,
                 listOf(
                     "/bin/sh", "-c",
@@ -200,12 +203,14 @@ class RootfsInstaller internal constructor(
                 AppineEnvironment.base(network = false),
                 timeoutMs = 60_000,
             )
+        } finally {
+            guest.shutdownAll()
         }
         if (outcome.exitCode != 0) {
             throw IOException("runtime self-test failed (exit ${outcome.exitCode}): ${String(outcome.output, Charsets.UTF_8).trim().take(200)}")
         }
         val text = String(outcome.output, Charsets.UTF_8).replace("\r", "")
-        if (!text.contains("v${BundledRuntime.NODE_VERSION}/${BundledRuntime.NODE_ABI}")) {
+        if (!Regex("""(?m)^v${BundledRuntime.NODE_VERSION}\.\d+\.\d+/${BundledRuntime.NODE_ABI}$""").containsMatchIn(text)) {
             throw IOException("unexpected Node runtime in rootfs: ${text.trim().take(120)}")
         }
     }

@@ -1,21 +1,46 @@
 {
-  "schema": 1,
+  "schema": 2,
   "abi": "arm64-v8a",
   "libc": "musl",
-  "node": "26.15.0",
+  "node": "26",
   "nodeAbi": 147,
-  "activity": "node26.15.0-abi147-b2356a3c2cbb",
+  "activity": "alpine325-node26-r1",
   "rootfs": {
-    "asset": "appine/rootfs.tgz",
-    "sha256": "b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a",
-    "bytes": 96729824,
-    "unpackedBytes": 268861277,
-    "entries": 2103
+    "path": "releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz",
+    "sha256": "d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672",
+    "bytes": 4043683
   },
   "libappine": {
     "file": "libappine.so",
     "sha256": "8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319",
     "bytes": 11106912
   },
-  "dshInstall": "npm-on-first-choice"
+  "dshInstall": "npm-on-first-choice",
+  "mirrors": [
+    "https://dl-cdn.alpinelinux.org/alpine/v3.25",
+    "https://cdn.alpinelinux.org/v3.25"
+  ],
+  "packages": [
+    "nodejs~26",
+    "bash",
+    "git",
+    "git-init-template",
+    "github-cli",
+    "ripgrep",
+    "python3",
+    "py3-pillow",
+    "py3-pypdf",
+    "coreutils",
+    "coreutils-env",
+    "coreutils-fmt",
+    "coreutils-sha512sum",
+    "findutils",
+    "grep",
+    "ca-certificates",
+    "curl",
+    "jq",
+    "unzip",
+    "zip",
+    "libstdc++"
+  ]
 }

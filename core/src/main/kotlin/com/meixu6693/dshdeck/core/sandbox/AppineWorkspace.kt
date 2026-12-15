@@ -199,9 +199,11 @@ class LocalWorkspaceBackend(
         gate.mkdirs(root, path)
     }
 
-    override fun version(): String {
+    override fun version(): String = versionOf(list())
+
+    internal fun versionOf(entries: List<WorkspaceEntry>): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        for (entry in list()) {
+        for (entry in entries) {
             digest.update(entry.path.toByteArray(Charsets.UTF_8))
             digest.update(0)
             if (!entry.directory) {
@@ -421,13 +423,14 @@ class AppineWorkspace(
         if (!authorized) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         if (!backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         if (activeSessions != 0) throw SandboxError("sessions_active", "A session is still using the snapshot.", true)
+        if (backend is LocalWorkspaceBackend && backend.privateSnapshot) {
+            val entries = backend.list()
+            snapshotPrivate(entries, backend.versionOf(entries))
+            return@withLock version
+        }
         val initial = backend.version()
         val entries = backend.list()
         var totalBytes = 0L
-        if (backend is LocalWorkspaceBackend && backend.privateSnapshot) {
-            snapshotPrivate(entries, initial)
-            return@withLock version
-        }
         var fileCount = 0
         val staged = LinkedHashMap<String, Pair<ByteArray, WorkspaceSnapshotFile>>()
         for (entry in entries) {

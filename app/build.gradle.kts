@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.security.KeyStore
 import java.security.MessageDigest
 
@@ -25,6 +26,21 @@ android {
         applicationId = "com.meixu6693.dshdeck"
         // 仓库只剩 DSH 版:不再有 harnessInstall 开关,旧 Deck 聊天版随之停建。
         buildConfigField("boolean", "HARNESS_PRODUCT", "true")
+        // One signed recipe supplies both installer metadata and the APK audit.
+        val recipe = JsonSlurper().parse(file("src/main/assets/appine/MANIFEST.json")) as Map<*, *>
+        val image = recipe["rootfs"] as Map<*, *>
+        val nativeLib = recipe["libappine"] as Map<*, *>
+        fun recipeString(key: String, value: Any?) {
+            require(value is String && value.matches(Regex("[a-zA-Z0-9.-]+")))
+            buildConfigField("String", key, "\"$value\"")
+        }
+        recipeString("RUNTIME_VERSION", recipe["activity"])
+        recipeString("NODE_MAJOR", recipe["node"])
+        recipeString("ROOTFS_SHA", image["sha256"])
+        recipeString("APPINE_SHA", nativeLib["sha256"])
+        buildConfigField("int", "NODE_ABI", recipe["nodeAbi"].toString())
+        buildConfigField("long", "ROOTFS_BYTES", "${image["bytes"]}L")
+        buildConfigField("long", "APPINE_BYTES", "${nativeLib["bytes"]}L")
         manifestPlaceholders["guestBackendEnabled"] = false
         manifestPlaceholders["shareOpenEnabled"] = true
         minSdk = 29
@@ -122,6 +138,14 @@ android {
 
     buildTypes {
         if (deckSigning != null) getByName("release").signingConfig = deckSigning
+        // Opt-in until the shrunk variant passes the same JNI and WebView device suite.
+        if (providers.gradleProperty("deckShrink").orNull == "true") {
+            getByName("release") {
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
+        }
         getByName("debug") {
             val sideBySide = providers.gradleProperty("devInstall").isPresent
             if (sideBySide) applicationIdSuffix = ".dev"

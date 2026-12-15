@@ -1,10 +1,8 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
-/**
- * Fixed Appine upstream assets and versions shipped in the single APK.
- * The same values live in tools/appine/manifest.json and assets/appine/MANIFEST.json;
- * unit tests compare all three with the actual files.
- */
+import com.meixu6693.dshdeck.BuildConfig
+
+/** APK contains the installer recipe and Appine. Rootfs bytes come from Alpine. */
 object BundledRuntime {
     // Never reuse or rotate the legacy runtime tree when upgrading from 0.1.93.
     const val STORE_NAME = "appine-rootfs"
@@ -15,28 +13,27 @@ object BundledRuntime {
         val version: String,
         val sha256: String,
         val bytes: Long,
-        val fileBytes: Long,
-        val entries: Int,
     )
 
     const val ABI = "arm64-v8a"
-    const val ASSET = "appine/rootfs.tgz"
-    const val VERSION = "node26.15.0-abi147-b2356a3c2cbb"
-    const val SHA256 = "b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a"
-    const val BYTES = 96729824L
-    const val FILE_BYTES = 268861277L
-    const val ENTRIES = 2103
-
-    const val NODE_VERSION = "26.15.0"
-    const val NODE_ABI = 147
+    const val ASSET = "appine/MANIFEST.json"
+    const val SCRIPT = "appine/init.sh"
+    const val VERSION = BuildConfig.RUNTIME_VERSION
+    const val SHA256 = BuildConfig.ROOTFS_SHA
+    const val BYTES = BuildConfig.ROOTFS_BYTES
+    const val NODE_VERSION = BuildConfig.NODE_MAJOR
+    const val NODE_ABI = BuildConfig.NODE_ABI
     const val KOFFI_VERSION = "3.1.3"
+    const val LIBAPPINE_SHA256 = BuildConfig.APPINE_SHA
+    const val LIBAPPINE_BYTES = BuildConfig.APPINE_BYTES
 
-    const val LIBAPPINE_SHA256 = "8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319"
-    const val LIBAPPINE_BYTES = 11106912L
+    // Existing stores retain their generation and downloaded DSH selection.
+    const val LEGACY_VERSION = "node26.15.0-abi147-b2356a3c2cbb"
+    const val LEGACY_SHA256 = "b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a"
+    fun compatible(version: String, sha: String, lib: String): Boolean =
+        lib == LIBAPPINE_SHA256 && ((version == VERSION && sha == SHA256) ||
+            (version == LEGACY_VERSION && sha == LEGACY_SHA256))
 
-    val arm64 = Variant(ABI, ASSET, VERSION, SHA256, BYTES, FILE_BYTES, ENTRIES)
-
-    /** Only the arm64-v8a Appine runtime is shipped; unsupported ABIs fail explicitly. */
-    fun forAbis(abis: List<String>): Variant? =
-        if (ABI in abis) arm64 else null
+    val arm64 = Variant(ABI, ASSET, VERSION, SHA256, BYTES)
+    fun forAbis(abis: List<String>): Variant? = if (ABI in abis) arm64 else null
 }

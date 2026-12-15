@@ -131,7 +131,7 @@ class AppineRuntimeDeviceTest {
         ) {}
         stage("node.done code=" + node.exitCode)
         assertEquals(node.output, 0, node.exitCode)
-        assertTrue(node.output, node.output.contains("v26.15.0/147"))
+        assertTrue(node.output, Regex("""\bv26\.\d+\.\d+/147\b""").containsMatchIn(node.output))
         Unit
     }
 
@@ -255,7 +255,7 @@ class AppineRuntimeDeviceTest {
             null, 60_000,
         ) {}
         assertEquals(node.output, 0, node.exitCode)
-        assertTrue(node.output, node.output.contains("KOFFI_OK ${selected.identity.version} v26.15.0"))
+        assertTrue(node.output, node.output.contains("KOFFI_OK ${selected.identity.version} v26."))
         val target = s.run("appine-device", listOf("/bin/sh", "-lc", "test -d /etc/target && printf TARGET_OK"), null, 30_000) {}
         assertEquals(target.output, 0, target.exitCode)
         assertTrue(target.output, target.output.contains("TARGET_OK"))

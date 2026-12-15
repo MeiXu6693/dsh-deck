@@ -179,11 +179,14 @@ internal class WebShellHost private constructor(
         ): WebShellHost {
             val app = context.applicationContext
             // 首启只选了更新通道；DSH Web 在页面里自己配服务商，这里不要求原生服务商。
+            val started = android.os.SystemClock.elapsedRealtime()
+            fun elapsed(stage: String) = android.util.Log.i("DeckStart", "$stage elapsedMs=${android.os.SystemClock.elapsedRealtime() - started}")
             onProgress(Stage.Runtime, 0f)
             val access = stage(Stage.Runtime) {
                 // 正在解运行环境时把真实百分比透出去；已经装好就直接进下一步。
                 HarnessAccess.open(app, requireProvider = false) { fraction -> onProgress(Stage.Runtime, fraction) }
             }
+            elapsed("runtime")
             onProgress(Stage.Host, 0f)
             val process = stage(Stage.Host) {
                 HarnessHost(app, access.sandbox, access.configuration.runtime).open(
@@ -194,6 +197,7 @@ internal class WebShellHost private constructor(
                     sharedWorkspaces = true,
                 )
             }
+            elapsed("spawn")
             onProgress(Stage.Host, 1f)
             onProgress(Stage.Endpoint, 0f)
             val tail = ArrayDeque<String>()
@@ -215,6 +219,7 @@ internal class WebShellHost private constructor(
                     StartFailure(staged.stage, staged.detail, staged.cause, synchronized(tail) { tail.toList() })
                 }
             }
+            elapsed("endpoint")
             onProgress(Stage.Endpoint, 1f)
             val probe = host.probe()
             if (probe.isFailure) {

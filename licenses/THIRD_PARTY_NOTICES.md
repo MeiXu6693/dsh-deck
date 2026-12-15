@@ -171,11 +171,9 @@ The Apache Software Foundation (https://www.apache.org/).
 ## Alpine Linux
 
 - Project: https://alpinelinux.org/
-- Version: 3.22.7 (aarch64 minimal rootfs shipped as the fixed Appine input assets/appine/rootfs.tgz)
-- License: 各软件包各自的许可证(GPL、LGPL、MIT、BSD、MPL 等);逐个软件包的名称、版本与许可证见
-  `app/src/main/assets/runtime/packages.json`(由 rootfs 的 `lib/apk/db/installed` 生成),App 的「开源许可」页也逐个列出
-- Usage: **随 APK 发布**在 `app/src/main/assets/appine/rootfs.tgz`,通过 Appine 上游 `importRootfs` 导入到应用私有 store。
-  每个软件包的配方提交、来源和版本列在 packages.json。对应源码下载方式见 [构建说明](../tools/appine/README.md)。
+- First setup downloads Alpine 3.25 aarch64 and uses Alpine's signed repositories. Packages retain their own licenses.
+  See [runtime sources](../tools/appine/README.md) and the on-device package database for the installed versions.
+- The inventory in `app/src/main/assets/runtime/packages.json` covers existing 3.22.7 stores from Deck 0.1.97.
 
 ## Guava ListenableFuture(由 AndroidX 库引入)
 
@@ -314,8 +312,7 @@ SOFTWARE.
 
 ## Appine runtime
 
-- Artifact: `app/src/main/jniLibs/arm64-v8a/libappine.so` (fixed upstream input, SHA-256 `8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319`) and the imported store
-  asset `app/src/main/assets/appine/rootfs.tgz` (SHA-256 `b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a`).
+- Artifact: `app/src/main/jniLibs/arm64-v8a/libappine.so` (fixed upstream input, SHA-256 `8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319`).
 - Copyright (C) 2026 Matthew Lee. Appine is licensed under AGPL-3.0-or-later.
   [Source and build instructions](https://github.com/mthli/appine/tree/f1157d728691d33fe69e5ad66b33068ca571aa1a).
   The APK includes the license and the Fuchsia BSD notice under assets/licenses.
@@ -324,8 +321,8 @@ SOFTWARE.
 
 ## Node.js
 
-- Version: 26.15.0 (module ABI 147), inside `app/src/main/assets/appine/rootfs.tgz` at `/usr/bin/node`.
-- License: MIT (Node.js upstream); the binary ships with its LICENSE at `/usr/share/licenses/deck-node/LICENSE`.
+- Version: 26.x (module ABI 147), installed from Alpine on the device.
+- License: [MIT and bundled notices](https://github.com/nodejs/node/blob/v26.x/LICENSE).
 - Platform: Linux arm64 musl; no Node 24 fallback is included.
 
 ## DeepSeek Harness (DSH)

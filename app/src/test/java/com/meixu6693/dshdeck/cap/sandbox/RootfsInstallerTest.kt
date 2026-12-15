@@ -96,9 +96,10 @@ class RootfsInstallerTest {
         sha256: String = sha(bytes),
         bytesDeclared: Long = bytes.size.toLong(),
         open: (() -> ByteArray)? = null,
+        initialize: suspend (File) -> Unit = {},
     ) = RuntimeBundle(
         version, sha256, 64L shl 20, 1000,
-        { ByteArrayInputStream(open?.invoke() ?: bytes) }, "arm64-v8a", bytesDeclared,
+        { ByteArrayInputStream(open?.invoke() ?: bytes) }, "arm64-v8a", bytesDeclared, initialize,
     )
 
     private fun installer(
@@ -111,6 +112,25 @@ class RootfsInstallerTest {
         runtime = AppineRuntime(driver), clientScript = { client },
         syncSkills = {},
     )
+
+    @Test
+    fun bootstrapFailureCannotActivateOrReplacePreviousStore() = runBlocking {
+        installer().install { _, _ -> }
+        val marker = File(dirs.root, "runtime-installed.json")
+        val before = marker.readText()
+        var called = false
+        try {
+            installer(bundle(version = "v2", initialize = { store ->
+                assertEquals("appine-rootfs.new", store.name)
+                called = true
+                throw IOException("apk failed")
+            })).install { _, _ -> }
+            throw AssertionError("expected bootstrap failure")
+        } catch (_: IOException) {}
+        assertTrue(called)
+        assertEquals(before, marker.readText())
+        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+    }
 
     @Test
     fun installsStoreAndWritesDigestMarker() = runBlocking {

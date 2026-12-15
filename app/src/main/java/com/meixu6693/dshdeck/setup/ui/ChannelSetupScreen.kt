@@ -258,9 +258,10 @@ private fun ChannelOption(
 @Composable
 private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
     val c = DeckTheme.colors
+    val preparation by com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer.progress.collectAsState()
     val title = when (state.stage) {
         SetupStage.Checking -> tr(R.string.channel_setup_checking, state.channel.tag)
-        SetupStage.Preparing -> tr(R.string.channel_setup_preparing_local)
+        SetupStage.Preparing -> tr(if (preparation != null) R.string.channel_setup_alpine else R.string.channel_setup_preparing_local)
         SetupStage.Installing -> tr(R.string.channel_setup_installing)
         SetupStage.Ready -> tr(R.string.channel_setup_ready)
         SetupStage.Problem -> tr(R.string.channel_setup_failed)

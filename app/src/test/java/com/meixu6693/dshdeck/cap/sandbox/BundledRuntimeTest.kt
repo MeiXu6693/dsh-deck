@@ -28,40 +28,39 @@ class BundledRuntimeTest {
     }
 
     @Test
-    fun assetsMatchManifests() {
-        val toolManifest = Json.parseToJsonElement(File("../tools/appine/manifest.json").readText()).jsonObject
-        val assetManifest = Json.parseToJsonElement(File("src/main/assets/appine/MANIFEST.json").readText()).jsonObject
-        assertEquals("arm64-v8a", toolManifest.getValue("abi").jsonPrimitive.content)
-        assertEquals(BundledRuntime.NODE_VERSION, toolManifest.getValue("node").jsonPrimitive.content)
-        assertEquals("npm-on-first-choice", toolManifest.getValue("dshInstall").jsonPrimitive.content)
-        assertFalse("dsh" in toolManifest || "dsh" in assetManifest)
-        assertEquals(BundledRuntime.ASSET, assetManifest.getValue("rootfs").jsonObject.getValue("asset").jsonPrimitive.content)
-        assertEquals(BundledRuntime.SHA256, assetManifest.getValue("rootfs").jsonObject.getValue("sha256").jsonPrimitive.content)
-        val rootfs = File("src/main/assets/${BundledRuntime.ASSET}")
+    fun firstRunRecipeOnlyShipsVerifiedNativeCode() {
+        val root = File("src/main/assets/appine")
+        assertEquals(setOf("MANIFEST.json", "init.sh"), root.list()!!.toSet())
+        val m = Json.parseToJsonElement(File(root, "MANIFEST.json").readText()).jsonObject
+        fun field(name: String) = m.getValue(name).jsonPrimitive.content
+        assertEquals("arm64-v8a", field("abi"))
+        assertEquals("npm-on-first-choice", field("dshInstall"))
+        assertEquals("147", field("nodeAbi"))
+        assertFalse("dsh" in m || "pnpm" in m)
+        val packages = m.getValue("packages").jsonArray.map { it.jsonPrimitive.content }
+        assertTrue(packages.containsAll(listOf("nodejs~26", "git", "github-cli", "bash",
+            "ripgrep", "python3", "py3-pillow", "py3-pypdf")))
+        assertTrue(packages.none { it in setOf("npm", "pnpm", "koffi", "dsh") })
+        val image = m.getValue("rootfs").jsonObject
+        assertEquals(BundledRuntime.SHA256, image.getValue("sha256").jsonPrimitive.content)
+        assertEquals(BundledRuntime.BYTES, image.getValue("bytes").jsonPrimitive.content.toLong())
+        assertTrue(BundledRuntime.SHA256.matches(Regex("[0-9a-f]{64}")))
+        assertTrue(BundledRuntime.BYTES in 1..(8L shl 20))
+        assertTrue(m.getValue("mirrors").jsonArray.all { it.jsonPrimitive.content.startsWith("https://") })
         val lib = File("src/main/jniLibs/arm64-v8a/libappine.so")
-        assertEquals(BundledRuntime.BYTES, rootfs.length())
-        assertEquals(BundledRuntime.BYTES, toolManifest.getValue("assets").jsonObject.getValue("rootfs").jsonObject.getValue("bytes").jsonPrimitive.content.toLong())
-        assertEquals(BundledRuntime.SHA256, sha(rootfs))
         assertEquals(BundledRuntime.LIBAPPINE_BYTES, lib.length())
         assertEquals(BundledRuntime.LIBAPPINE_SHA256, sha(lib))
     }
 
     @Test
-    fun imageContainsNodeWithoutNpmPackages() {
-        val file = File("src/main/assets/" + BundledRuntime.ASSET)
-        val names = mutableSetOf<String>()
-        java.util.zip.GZIPInputStream(file.inputStream().buffered()).use { gz ->
-            org.apache.commons.compress.archivers.tar.TarArchiveInputStream(gz).use { tar ->
-                while (true) {
-                    val entry = tar.nextEntry ?: break
-                    val name = entry.name.removePrefix("./").trimEnd('/')
-                    assertFalse(name, name == "opt/dsh" || name.startsWith("opt/dsh/") ||
-                        "node_modules" in name.split("/") || name.startsWith("opt/npm") || name.startsWith("opt/deck-bridge") || name.endsWith("/koffi.node"))
-                    names.add(name)
-                }
-            }
+    fun generationCannotMixLegacyAndCurrentMarkers() {
+        with(BundledRuntime) {
+            assertTrue(compatible(LEGACY_VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
+            assertTrue(compatible(VERSION, SHA256, LIBAPPINE_SHA256))
+            assertFalse(compatible(LEGACY_VERSION, SHA256, LIBAPPINE_SHA256))
+            assertFalse(compatible(VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
+            assertFalse(compatible(VERSION, SHA256, "bad"))
         }
-        assertTrue(names.containsAll(listOf("usr/bin/node", "bin/tar", "etc/target")))
     }
 
     @Test
@@ -75,18 +74,7 @@ class BundledRuntimeTest {
             "src/main/jniLibs/arm64-v8a/libabwrap.so",
         )) assertFalse(path, File(path).exists())
         assertTrue(File("src/main/jniLibs/arm64-v8a/libappine.so").isFile)
-        assertTrue(File("src/main/assets/appine/rootfs.tgz").isFile)
+        assertFalse(File("src/main/assets/appine/rootfs.tgz").isFile)
         assertFalse(File("src/main/assets/harness/pnpm.zip").exists())
-    }
-
-    @Test
-    fun rootfsManifestSizesMatchRecord() {
-        val manifest = Json.parseToJsonElement(File("../tools/appine/manifest.json").readText()).jsonObject
-        val rootfs = manifest.getValue("assets").jsonObject.getValue("rootfs").jsonObject
-        assertEquals(BundledRuntime.BYTES, rootfs.getValue("bytes").jsonPrimitive.content.toLong())
-        assertEquals(BundledRuntime.FILE_BYTES, rootfs.getValue("unpackedBytes").jsonPrimitive.content.toLong())
-        assertEquals(BundledRuntime.ENTRIES, rootfs.getValue("entries").jsonPrimitive.content.toInt())
-        val lib = manifest.getValue("assets").jsonObject.getValue("libappine").jsonObject
-        assertEquals(BundledRuntime.LIBAPPINE_SHA256, lib.getValue("sha256").jsonPrimitive.content)
     }
 }

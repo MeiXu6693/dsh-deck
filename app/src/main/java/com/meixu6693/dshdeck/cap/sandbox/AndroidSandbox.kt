@@ -376,9 +376,11 @@ class AndroidSandbox internal constructor(
                 withContext(Dispatchers.IO) {
                     dirs.ensureBindSources(dir(workspace))
                     if (sharedHarnessWorkspaces) dirs.work.mkdirs()
+                    val snapshotStart = System.nanoTime()
                     workSync.snapshot()
                     if (harnessConfig != null) syncHostDirToStore(harnessConfig, "/opt/deck-config")
                     homeSync?.let { it.open(); it.snapshot() }
+                    if (android.os.Build.VERSION.SDK_INT >= 29) Log.i("DeckStart", "snapshotMs=${(System.nanoTime() - snapshotStart) / 1_000_000}")
                     if (homeSync != null && harnessConfig?.resolve("deck-register-bundle.cjs")?.isFile == true) {
                         val root = checkNotNull(selectedDsh())
                         val dshHome = "/opt/deck-dsh-home"

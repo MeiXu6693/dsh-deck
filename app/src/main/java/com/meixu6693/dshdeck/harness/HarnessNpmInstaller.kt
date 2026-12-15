@@ -33,11 +33,12 @@ internal class HarnessNpmInstaller(private val context: Context) {
     ): String = installLock.withLock {
         require(DshInstall.version.matches(version))
         onPhase(Phase.Preparing, NpmInstallProgress())
-        RuntimePreparer.ensure(context, retryFailed = true)?.join()
+        RuntimePreparer.ensure(context, retryFailed = true, allowDownload = true)?.join()
         withContext(Dispatchers.IO) {
             val dirs = SandboxDirs(context)
             val runtime = HarnessRuntime(context)
             val status = SandboxState.get(context).status.value
+            if (status is SandboxStatus.Broken) error(status.reason)
             check(status is SandboxStatus.Ready && status.network) { "Appine requires network access for npm" }
             dirs.tree.shared {
                 val generation = checkNotNull(runtime.generation()) { "Appine base is not ready" }

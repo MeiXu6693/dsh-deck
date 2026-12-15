@@ -16,10 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * 在后台准备运行环境:App 启动时、Deck 升级后、重置后、任务要用而还没准备好时。
- * 对用户不可见,只在准备期间有一条低优先级的中性通知([SandboxForeground])。不联网。
- */
+/** Only an explicit channel install may start a download. Other callers can join it. */
 object RuntimePreparer {
     private const val TAG = "RuntimePreparer"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -36,11 +33,12 @@ object RuntimePreparer {
 
     /** 需要准备就开始,返回这次准备(已在准备就返回那一个);不需要返回 null。 */
     @Synchronized
-    fun ensure(context: Context, retryFailed: Boolean = false): Job? {
+    fun ensure(context: Context, retryFailed: Boolean = false, allowDownload: Boolean = false): Job? {
         if (FeatureFlags.get(context).quitRequested()) return null
         current?.let { return it }
         val app = context.applicationContext
         val state = SandboxState.get(app)
+        if (!allowDownload || !state.networkAllowed) return null
         if (!needsWork(state.status.value, state.installedVersion, BundledRuntime.VERSION, skipBroken = failed && !retryFailed)) return null
         val j = scope.launch {
             try {
@@ -78,7 +76,7 @@ object RuntimePreparer {
     /** 要不要准备:没装、装了旧版本(Deck 升级了)、出过错(除非 [skipBroken])。不支持或正在进行的不动。 */
     internal fun needsWork(status: SandboxStatus, installed: String?, bundled: String, skipBroken: Boolean): Boolean = when (status) {
         is SandboxStatus.Unsupported, is SandboxStatus.Installing -> false
-        is SandboxStatus.Ready -> installed != bundled
+        is SandboxStatus.Ready -> installed != bundled && installed != BundledRuntime.LEGACY_VERSION
         SandboxStatus.NotInstalled -> true
         is SandboxStatus.Broken -> !skipBroken
     }

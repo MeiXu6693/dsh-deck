@@ -18,6 +18,17 @@ import java.util.TreeMap
 
 /** Snapshot / writeback / conflict / revoke / quota tests with an in-memory store file surface. */
 class AppineWorkspaceTest {
+    @Test
+    fun compareAgainstLiveStoreAndRepairChangedAndMissingFiles() {
+        val batch = mapOf("same" to byteArrayOf(1), "changed" to byteArrayOf(2), "missing" to byteArrayOf(3))
+        val written = mutableListOf<String>()
+        writeChangedFiles(batch, { if (it == "missing") null else byteArrayOf(1) }) { path, bytes ->
+            assertArrayEquals(batch[path], bytes)
+            written += path
+        }
+        assertEquals(listOf("changed", "missing"), written)
+    }
+
     private val CORE_GATE = WorkspaceFileGate(NioFdSys)
     private class FakeStoreFs : WorkspaceStoreFs {
         val files = TreeMap<String, ByteArray>()

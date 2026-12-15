@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the fixed Appine inputs and copy them to the Android asset paths.
-
-Usage:
-  python3 tools/appine/prepare-runtime.py --inputs DIR [--app APP] [--check]
-
-The input directory is external and must contain rootfs.tar.gz and
-libappine.so. Nothing is downloaded and no host path is hard-coded: every digest,
-size and version comes from manifest.json next to this script. Copies are made
-through a temporary file and replaced only after verification.
-"""
+"""Verify the pinned Appine JNI library. Alpine is installed on the device."""
 import argparse
 import hashlib
 import json
@@ -18,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-MANIFEST = ROOT / "manifest.json"
+MANIFEST = ROOT.parent.parent / "app/src/main/assets/appine/MANIFEST.json"
 
 
 def sha256(path: Path) -> str:
@@ -62,33 +53,19 @@ def main() -> int:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     inputs = Path(args.inputs)
     app = Path(args.app)
-    image = inputs / "rootfs.tar.gz"
-    # Offline builds can supply the final Node-only archive directly.
-    if image.is_file() and image.stat().st_size == 342825968:
-        import subprocess
-        derived = inputs / "node-b2356a3c2cbb.tar.gz"
-        if not derived.is_file():
-            if args.check:
-                raise SystemExit("run preparation before checking the derived image")
-            subprocess.run([sys.executable, str(ROOT / "node-image.py"), str(image), str(derived)], check=True)
-        image = derived
-    pairs = [
-        ("rootfs", image),
-        ("libappine", inputs / "libappine.so"),
-    ]
-    for key, source in pairs:
-        item = manifest["assets"][key]
-        rel = item["path"]
-        if not rel.startswith("app/src/main/") or ".." in Path(rel).parts:
-            raise SystemExit("invalid asset path")
-        target = app / rel[len("app/"):]
-        verify(source, item["sha256"], item["bytes"], key + " input")
-        if args.check:
-            verify(target, item["sha256"], item["bytes"], key + " target")
-            continue
-        copy_verified(source, target, item["sha256"], item["bytes"], key)
-        print(f"{key}: {rel} {item['sha256']}")
-    print("RUNTIME_PREPARE_OK" if not args.check else "RUNTIME_CHECK_OK")
+    recipe = app / "src/main/assets/appine"
+    if {f.name for f in recipe.iterdir()} != {"MANIFEST.json", "init.sh"}:
+        raise SystemExit("Keep only MANIFEST.json and init.sh under assets/appine. Move old images out.")
+    if manifest["schema"] != 2 or manifest["abi"] != "arm64-v8a":
+        raise SystemExit("Unexpected runtime manifest")
+    lib = manifest["libappine"]
+    target = app / "src/main/jniLibs/arm64-v8a/libappine.so"
+    source = inputs / "libappine.so"
+    verify(source, lib["sha256"], lib["bytes"], "libappine input")
+    if not args.check:
+        copy_verified(source, target, lib["sha256"], lib["bytes"], "libappine")
+    verify(target, lib["sha256"], lib["bytes"], "libappine APK input")
+    print("Verified libappine.so", lib["sha256"])
     return 0
 
 

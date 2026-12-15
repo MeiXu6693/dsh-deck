@@ -37,7 +37,7 @@ object Licenses {
             "复核上游版本时可查阅 licenses/THIRD_PARTY_NOTICES.md 和运行时清单。"
 
     const val RUNTIME_NOTE =
-        "应用通过 Appine 导入 Alpine Linux 根文件系统。以下列出其中的软件包及许可证。"
+        "Appine 首次配置从 Alpine 安装工具，实际版本见 apk info -v，许可见对应的 Alpine 软件包页面。下列清单供沿用 0.1.97 环境的用户查阅。"
 
     /** 自带运行环境里的软件包(assets/runtime/packages.json,由 tools/sandbox/build-runtime.py 生成)。 */
     fun runtimePackages(json: String): List<Entry> =
@@ -50,7 +50,7 @@ object Licenses {
     val ENTRIES = listOf(
         Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.97"),
         Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
-        Entry("Node.js", "MIT", "版本 26.15.0(ABI 147),Linux arm64 musl,位于固定 rootfs 的 /usr/bin/node。"),
+        Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 musl。新安装使用 Alpine 软件源。"),
         Entry("DeepSeek Harness (DSH)", "见上游包声明", "首次选择更新通道后从 npm 下载，版本以实际安装记录为准。"),
         Entry("Koffi", "MIT", "DSH 安装时下载并校验 Linux arm64 musl 模块。"),
         Entry("pnpm", "MIT", "版本 11.29.0，选定通道后与 DSH 一起下载。"),

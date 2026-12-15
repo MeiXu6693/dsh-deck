@@ -332,6 +332,12 @@ class WebShellActivity : ComponentActivity() {
             return
         }
         observeHost()
+        // Prepare the empty renderer while the host starts. Only startShell may load the first URL.
+        root.post {
+            if (!isFinishing && !isDestroyed && endpoint == null &&
+                WebShellHostKeeper.state.value is HostState.Starting
+            ) attachWebView()
+        }
         when (val state = WebShellHostKeeper.state.value) {
             is HostState.Ready -> onHostReady(state)
             is HostState.Starting -> onHostStarting()
@@ -420,7 +426,7 @@ class WebShellActivity : ComponentActivity() {
             )
             return
         }
-        if (::webView.isInitialized) {
+        if (::webView.isInitialized && endpoint != null) {
             // 自动恢复/重连：换一个新的端口和 token 直接重新加载，不重建 Activity。
             endpoint = parsed
             blockedNavigations = 0
@@ -636,6 +642,8 @@ class WebShellActivity : ComponentActivity() {
     }
 
     /** 页面首帧到了：启动页至少显示够久再淡出，之后不再盖住页面。 */
+    private val createdAt = SystemClock.elapsedRealtime()
+
     private fun hideSplash() {
         val view = splashView ?: return
         if (!splashGate.canHide(SystemClock.elapsedRealtime())) {
@@ -643,6 +651,7 @@ class WebShellActivity : ComponentActivity() {
             return
         }
         splashView = null
+        android.util.Log.i("DeckStart", "splashHideMs=${SystemClock.elapsedRealtime() - createdAt}")
         val duration = if (animationsOff(this)) 0L else 220L
         view.animate().alpha(0f).setDuration(duration).withEndAction {
             runCatching { root.removeView(view) }

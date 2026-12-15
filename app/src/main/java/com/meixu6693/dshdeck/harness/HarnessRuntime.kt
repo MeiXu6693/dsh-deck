@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** The APK supplies the Appine base. DSH is selected only after a verified npm install. */
+/** The device provisions the Appine base on channel selection. DSH is selected only after a verified npm install. */
 internal class HarnessRuntime(private val context: Context) {
     private val dir = File(context.noBackupFilesDir, "harness")
     private val currentFile get() = File(dir, "active")
@@ -30,10 +30,9 @@ internal class HarnessRuntime(private val context: Context) {
         if (!bundledStore.isDirectory || !bundledMarker.isFile) return null
         return runCatching {
             val marker = org.json.JSONObject(bundledMarker.readText())
-            require(marker.getString("version") == BundledRuntime.VERSION &&
-                marker.getString("sha256") == BundledRuntime.SHA256 &&
-                marker.getString("libappineSha256") == BundledRuntime.LIBAPPINE_SHA256)
-            BundledRuntime.SHA256 + "-" + marker.getLong("installedAt")
+            val hash = marker.getString("sha256")
+            require(BundledRuntime.compatible(marker.getString("version"), hash, marker.getString("libappineSha256")))
+            hash + "-" + marker.getLong("installedAt")
         }.getOrNull()
     }
 
@@ -98,7 +97,7 @@ internal class HarnessRuntime(private val context: Context) {
                 }
                 require(verifier.verify(signature)) { "Runtime signature verification failed" }
                 throw IllegalStateException(
-                    "This single-APK build uses the bundled Node ${BundledRuntime.NODE_VERSION} runtime; " +
+                    "This single-APK build uses the installed Node ${BundledRuntime.NODE_VERSION} runtime; " +
                         "external runtime bundles are rejected after signature verification.",
                 )
                 } finally {

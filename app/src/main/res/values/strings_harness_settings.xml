@@ -196,7 +196,8 @@
 
     <!-- DSH 首启:选更新通道 -->
     <string name="channel_setup_title">Choose a DSH update channel</string>
-    <string name="channel_setup_lead">Choose which DSH version to download. Node.js comes with Deck.</string>
+    <string name="channel_setup_lead">Choose a DSH channel. First setup downloads Alpine, Node.js 26, tools, DSH and plugins.</string>
+    <string name="channel_setup_alpine">Downloading and verifying Alpine, Node.js 26 and tools…</string>
     <string name="channel_setup_latest">Stable · latest</string>
     <string name="channel_setup_latest_help">Releases that passed the checks first. Recommended.</string>
     <string name="channel_setup_alpha">Developer · alpha</string>

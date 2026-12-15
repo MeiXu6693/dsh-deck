@@ -50,6 +50,17 @@ interface AppineDriver {
     fun stop(machine: Long)
 }
 
+/** Compare with the live store. A child process may have modified it since the previous snapshot. */
+internal inline fun writeChangedFiles(
+    batch: Map<String, ByteArray>,
+    read: (String) -> ByteArray?,
+    write: (String, ByteArray) -> Unit,
+) {
+    for ((path, data) in batch) {
+        if (read(path)?.contentEquals(data) != true) write(path, data)
+    }
+}
+
 object NativeAppineDriver : AppineDriver {
     override fun importRootfs(store: String, tarball: String) = Native.importRootfs(store, tarball)
     override fun start(store: String, tier: Int, gpu: Boolean): Long = Native.start(store, tier, gpu)
@@ -60,7 +71,9 @@ object NativeAppineDriver : AppineDriver {
         Native.writeFile(store, path, data, mode, overwrite, uid, gid)
     override fun writeSnapshotBatch(store: String, batch: Map<String, ByteArray>) {
         Native.withStore(store) { session ->
-            for ((path, data) in batch) Native.storeWriteFile(session, path, data, 384, true, 0, 0)
+            writeChangedFiles(batch, { Native.storeReadFile(session, it) }) { path, data ->
+                Native.storeWriteFile(session, path, data, 384, true, 0, 0)
+            }
         }
     }
     override fun readFile(store: String, path: String): ByteArray? = Native.readFile(store, path)

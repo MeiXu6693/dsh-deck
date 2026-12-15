@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">سرویس DSH</string>
+    <string name="webshell_service_running">سرویس در حال اجراست</string>
+    <string name="webshell_service_starting">سرویس در حال شروع است</string>
+    <string name="webshell_service_running_detail">DSH روی این گوشی در حال اجراست. برای ادامه ضربه بزنید.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">Serviço DSH</string>
+    <string name="webshell_service_running">Serviço em execução</string>
+    <string name="webshell_service_starting">Iniciando serviço</string>
+    <string name="webshell_service_running_detail">O DSH está em execução neste telefone. Toque para continuar.</string>
+</resources>

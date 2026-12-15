@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// deck — talk to Deck from inside the Appine sandbox.
+// Usage: deck progress <text> | deck share <path> [name] | deck info | deck phone <op> [json]
+const net = require('node:net')
+const fs = require('node:fs')
+const path = require('node:path')
+
+function request(argv) {
+  if (argv.length >= 3 && argv[1] === 'progress') {
+    return ['progress', { text: argv.slice(2).join(' ') }]
+  }
+  if ((argv.length === 3 || argv.length === 4) && argv[1] === 'share') {
+    const params = { path: path.resolve(argv[2]) }
+    if (argv.length === 4) params.name = argv[3]
+    return ['share', params]
+  }
+  if (argv.length === 2 && argv[1] === 'info') return ['info', {}]
+  if ((argv.length === 3 || argv.length === 4) && argv[1] === 'phone') {
+    let args = {}
+    try { args = argv.length === 4 ? JSON.parse(argv[3]) : {} } catch { throw new Error('phone arguments must be JSON') }
+    if (argv[2] === 'run' && Array.isArray(args)) args = { commands: args }
+    if (args === null || typeof args !== 'object' || Array.isArray(args)) throw new Error('phone arguments must be a JSON object')
+    return ['phone', { tool: argv[2], args }]
+  }
+  return null
+}
+
+const usage = 'usage: deck progress <text> | deck share <path> [name] | deck info | deck phone <op> [json-args]'
+async function main() {
+  let req
+  try { req = request(process.argv) } catch (e) {
+    process.stderr.write('deck: ' + e.message + '\n')
+    return 1
+  }
+  if (!req) {
+    process.stderr.write(usage + '\n')
+    return 1
+  }
+  const name = process.env.DECK_BRIDGE
+  const token = process.env.DECK_TOKEN
+  if (!name || !token) {
+    process.stderr.write('deck: not running inside a Deck sandbox command\n')
+    return 1
+  }
+  const line = JSON.stringify({ token, method: req[0], params: req[1] }) + '\n'
+  const socketPath = '\0' + name
+  return await new Promise((resolve) => {
+    const socket = net.connect({ path: socketPath })
+    let reply = ''
+    socket.setTimeout(610_000, () => { socket.destroy(); resolve(1) })
+    socket.on('connect', () => { socket.write(line) })
+    socket.on('data', (chunk) => { reply += chunk.toString('utf8'); if (reply.includes('\n')) socket.end() })
+    socket.on('error', (e) => {
+      process.stderr.write('deck: cannot reach Deck: ' + e.message + '\n')
+      resolve(1)
+    })
+    socket.on('close', () => {
+      const text = reply.trim()
+      if (text) process.stdout.write(text + '\n')
+      try { resolve(JSON.parse(text).ok ? 0 : 1) } catch { resolve(1) }
+    })
+  })
+}
+main().then((code) => { process.exitCode = code })

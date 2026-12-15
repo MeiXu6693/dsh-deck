@@ -1,0 +1,219 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    // 插件 manifest/注册表用 kotlinx.serialization(依赖已经在 libs 里,core 也在用)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// 关于页上的构建编号:当前提交的短哈希;没有 git(如从源码包编译)时写 dev
+val gitHash: String = runCatching {
+    providers.exec { commandLine("git", "rev-parse", "--short=7", "HEAD") }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
+
+val emulatorRuntime = providers.gradleProperty("x86Runtime").isPresent
+
+android {
+    namespace = "com.meixu6693.dshdeck"
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
+
+    defaultConfig {
+        applicationId = "com.meixu6693.dshdeck"
+        // 仓库只剩 DSH 版:不再有 harnessInstall 开关,旧 Deck 聊天版随之停建。
+        buildConfigField("boolean", "HARNESS_PRODUCT", "true")
+        manifestPlaceholders["guestBackendEnabled"] = false
+        manifestPlaceholders["shareOpenEnabled"] = true
+        minSdk = 29
+        targetSdk = 35
+        if (emulatorRuntime) ndk { abiFilters += "x86_64" }
+        versionCode = 94
+        versionName = "0.1.94"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
+        // 关于页版本号后的 Beta 标记;出正式版时改成 false
+        buildConfigField("boolean", "BETA", "false")
+        buildConfigField("boolean", "ADB_LOGS", "false")
+        val harnessKey = providers.gradleProperty("harnessRuntimePublicKey").orNull.orEmpty()
+        require(harnessKey.matches(Regex("[A-Za-z0-9+/=]*"))) { "Expected a base64 DER runtime public key" }
+        buildConfigField("String", "HARNESS_RUNTIME_PUBLIC_KEY", "\"$harnessKey\"")
+    }
+
+    // 沙箱程序只有 arm64 版本(jniLibs/arm64-v8a);APK 不限 ABI,别的设备照常安装、显示「此设备不支持沙箱」。
+    // 沙箱程序要从 nativeLibraryDir 直接执行,安装时必须解到磁盘
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libappine.so"
+            excludes += setOf("**/arm64-v8a/libproot.so", "**/arm64-v8a/libproot_loader.so")
+        }
+    }
+
+    // 发布用的包(perf、release)按架构再出一份:除了全架构包,另出只带 arm64-v8a 原生库的小包。
+    // 两个包代码、资源、版本号、签名都一样,只差 lib/ 下的其他架构;各自是完整 APK,不是一起安装的拆分包。
+    // 产物:app-universal-<类型>.apk、app-arm64-v8a-<类型>.apk。拆分对所有构建类型生效,
+    // 所以只在这次构建要出 perf/release 包时打开,单独构建调试包时产物仍是 app-debug.apk。
+    splits {
+        abi {
+            val requested = gradle.startParameter.taskNames
+            val variantTasks = requested.filterIndexed { index, name ->
+                !name.startsWith("--") && requested.getOrNull(index - 1) != "--tests"
+            }
+            isEnable = !emulatorRuntime && variantTasks.any { Regex("(?i)(perf|release)").containsMatchIn(it) }
+            reset()
+            include("arm64-v8a")
+            // 只出 arm64 一个包：目标设备全是 arm64，universal 只会让发布体积翻倍。
+            isUniversalApk = false
+        }
+    }
+    // Appine 镜像已经压缩，保留资产字节和扩展名。
+    // The Android asset merger removes .gz suffixes and decompresses their bytes.
+    androidResources { noCompress += setOf("xz", "tgz") }
+
+    // 正式包只提供 arm64 Appine 和 Node 26。
+    // 旧版模拟器资源不属于该运行时的受支持输入。
+    if (emulatorRuntime) {
+        val x86Runtime = layout.projectDirectory.dir("src/x86Runtime")
+        sourceSets.getByName("main") {
+            jniLibs.srcDir(x86Runtime.dir("jniLibs"))
+            assets.srcDir(x86Runtime.dir("assets"))
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // 评测任务集(仓库根目录 eval/tasks)打进测试包的 assets,真机评测跑器从那里读题
+    sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("eval/tasks"))
+
+    // 发布签名：CI 用仓库里的密钥（base64 解码到 $RUNNER_TEMP），本地可以指到自己的 keystore。
+    // 口令/别名默认沿用 debug 的（android / androiddebugkey），换专用发布密钥时用环境变量覆盖。
+    // 证书指纹默认锁死已发布版本；要换签名身份必须显式给 DECK_ANDROID_CERT_SHA256，
+    // 否则会签出覆盖不上的包。
+    // 空的 secret 在 workflow 里会变成「存在但为空」的环境变量，不能当成已设置。
+    fun envOrNull(name: String): String? =
+        providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+
+    val deckCertSha256 = envOrNull("DECK_ANDROID_CERT_SHA256")
+        ?: "d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec"
+    val deckSigning = providers.environmentVariable("DECK_ANDROID_KEYSTORE").orNull?.let { path ->
+        val keystore = file(path)
+        signingConfigs.getByName("debug").apply {
+            val store = envOrNull("DECK_ANDROID_STORE_PASSWORD") ?: storePassword ?: "android"
+            val alias = envOrNull("DECK_ANDROID_KEY_ALIAS") ?: keyAlias ?: "androiddebugkey"
+            val certificate = KeyStore.getInstance(keystore, store.toCharArray()).getCertificate(alias)
+            checkNotNull(certificate) { "The Deck signing key alias is missing" }
+            val fingerprint = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+                .joinToString("") { "%02x".format(it) }
+            check(fingerprint == deckCertSha256) {
+                "DECK_ANDROID_KEYSTORE does not match the installed DSH Deck releases (SHA-256: $fingerprint)"
+            }
+            storeFile = keystore
+            storePassword = store
+            keyAlias = alias
+            keyPassword = envOrNull("DECK_ANDROID_KEY_PASSWORD") ?: store
+        }
+    }
+
+    buildTypes {
+        if (deckSigning != null) getByName("release").signingConfig = deckSigning
+        getByName("debug") {
+            val sideBySide = providers.gradleProperty("devInstall").isPresent
+            if (sideBySide) applicationIdSuffix = ".dev"
+            if (providers.gradleProperty("unsignedDevBuild").isPresent) signingConfig = null
+            resValue("string", "app_name", if (sideBySide) "DSH Deck Dev" else "DSH Deck")
+        }
+        // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
+        // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf
+        create("perf") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isProfileable = true
+            matchingFallbacks += "release"
+            // 真机比较滑动手感也用优化包,仍覆盖 .dev 测试版并保留它的数据。
+            if (providers.gradleProperty("devInstall").isPresent) {
+                applicationIdSuffix = ".dev"
+                resValue("string", "app_name", "DSH Deck Dev")
+            }
+        }
+        // 本地日志检查包：并排安装，允许 adb run-as，首次启动即记录详细 Trace。
+        create("logs") {
+            initWith(getByName("perf"))
+            applicationIdSuffix = ".logs"
+            versionNameSuffix = "-logs"
+            isDebuggable = true
+            isProfileable = false
+            resValue("string", "app_name", "DSH Deck Logs")
+            buildConfigField("boolean", "ADB_LOGS", "true")
+            matchingFallbacks += "release"
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        aidl = true
+        buildConfig = true
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation(libs.snakeyaml)
+    implementation(libs.protobuf.lite)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.androidx.activity.compose)
+    // androidx.test (Espresso/Compose tests) needs androidx.tracing.Trace.forceEnableAppTracing().
+    implementation("androidx.tracing:tracing:1.2.0")
+    implementation(libs.androidx.window)
+    implementation(libs.androidx.webkit)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.xz)
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.ext.gfm.tables)
+    implementation(libs.commonmark.ext.gfm.strikethrough)
+    // 两种识别模型都随 APK 安装；首次使用不依赖 Play 服务下载。
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.text.recognition.chinese)
+    // 微信绑定二维码只在本机编码，不调用在线图片服务。
+    implementation(libs.zxing.core)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+    // 沙箱路径契约(core 的 testFixtures):AndroidSandbox 在 JVM 与真机上都跑同一套
+    testImplementation(testFixtures(project(":core")))
+    androidTestImplementation(testFixtures(project(":core")))
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    // Older transitive Espresso reflects on InputManager.getInstance(), removed on newer devices.
+    androidTestImplementation(libs.androidx.test.espresso)
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    // Compose BOM 的旧传递版本在 Android 17 上调用已移除的 InputManager.getInstance。
+    androidTestImplementation(libs.androidx.test.espresso)
+    androidTestImplementation(libs.okhttp.mockwebserver)
+    androidTestImplementation(libs.commons.compress)
+    androidTestImplementation(libs.junit)
+}
+
+// LicensesTest 读仓库的 licenses/THIRD_PARTY_NOTICES.md:让它参与测试的增量判断
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("licenses/THIRD_PARTY_NOTICES.md")).withPropertyName("thirdPartyNotices")
+}

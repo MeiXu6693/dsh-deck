@@ -1,0 +1,37 @@
+package com.meixu6693.dshdeck.webshell
+
+import com.meixu6693.dshdeck.settings.FeatureFlags
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.meixu6693.dshdeck.DeckApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** 任务画面出现时自动拉起悬浮窗，agent 和 DSH 都不需要知道小窗。 */
+object PhonePreview {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    fun observe(app: DeckApp) {
+        val flags = FeatureFlags.get(app)
+        val visibility = combine(flags.previewVisibleChanges(), flags.previewOutsideChanges(), app.foreground.visible) {
+            enabled, outside, inside -> enabled && (inside || outside)
+        }.distinctUntilChanged()
+        scope.launch {
+            combine(visibility, flags.previewAutoHideChanges(), app.taskState.phonePreview) { visible, autoHide, preview ->
+                Triple(visible, autoHide, preview)
+            }.collect { (visible, autoHide, preview) ->
+                PhonePreviewPopup.setPreviewVisible(visible)
+                if (preview == null || (autoHide && preview.done)) {
+                    PhonePreviewPopup.clearEndedControl()
+                    if (autoHide) {
+                        PhonePreviewOverlay.hide()
+                    }
+                    return@collect
+                }
+                PhonePreviewPopup.show(app, preview.bitmap, preview.needsYou, preview.done, preview.run)
+            }
+        }
+    }
+}

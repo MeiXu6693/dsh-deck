@@ -1,0 +1,892 @@
+package com.meixu6693.dshdeck.webshell
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Choreographer
+import android.view.Gravity
+import com.meixu6693.dshdeck.capsule.CapsuleTalk
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.height
+import com.meixu6693.dshdeck.chat.ui.PipButton
+import com.meixu6693.dshdeck.chat.ui.PipSizeButton
+import com.meixu6693.dshdeck.ui.components.floatShadow
+import com.meixu6693.dshdeck.ui.theme.DeckRadius
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
+import com.meixu6693.dshdeck.ui.theme.DeckShapes
+import com.meixu6693.dshdeck.ui.theme.DeckType
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.cap.phone.a11y.OverlayArea
+import com.meixu6693.dshdeck.cap.phone.a11y.OverlayDrag
+import com.meixu6693.dshdeck.cap.phone.a11y.OverlayHold
+import com.meixu6693.dshdeck.cap.phone.a11y.OverlayHost
+import com.meixu6693.dshdeck.cap.phone.a11y.OverlayPlacement
+import com.meixu6693.dshdeck.cap.phone.a11y.OverlayWindow
+import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
+import com.meixu6693.dshdeck.cap.phone.display.PreviewPhoneInput
+import com.meixu6693.dshdeck.cap.phone.display.PipInput
+import com.meixu6693.dshdeck.capsule.CapsuleController
+import com.meixu6693.dshdeck.capsule.CapsuleDock
+import com.meixu6693.dshdeck.capsule.CapsuleDocking
+import com.meixu6693.dshdeck.capsule.DockArea
+import com.meixu6693.dshdeck.capsule.OverlayMotion
+import com.meixu6693.dshdeck.takeover.Takeover
+import com.meixu6693.dshdeck.task.TaskRun
+import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import com.meixu6693.dshdeck.ui.theme.animationsOff
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+
+/**
+ * 手机预览悬浮窗:小窗实时跟着 agent 操作的画面,点一下展开成大窗,第一次点画面内部才把手机交给用户。
+ *
+ * 窗口借无障碍服务画(和薄荷胶囊同一套 [OverlayHost]),不占「显示在其他应用上层」权限,MIUI 后台也拦不住。
+ * 位置、贴角、拖动全部走胶囊的纯函数([CapsuleDocking]、[PopupDocking]);展开/收起效果直接复用 [OverlayMotion]。
+ * 接管时由当前任务的手动控制保护副屏，处理完成后交还对应的等待请求。
+ *
+ * 对 agent 完全不可见:不加工具、不写运行记录;观察/截屏前用 [hiddenWhile] 先把浮层藏起来。
+ */
+object PhonePreviewPopup {
+    private const val TAG = "DeckPhonePreview"
+    /** 收起的小窗让开网页顶栏/输入框的高度(dp);展开时只让开系统栏。 */
+    private const val COLLAPSED_TOP_DP = 56
+    private const val COLLAPSED_BOTTOM_DP = 72
+    /** 弹簧归位的响应时长(秒),与薄荷小窗一致。 */
+    private const val SPRING_RESPONSE_S = 0.4
+
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** 整屏播放页顶掉悬浮窗时置上,不再画。 */
+    @Volatile var suppressed = false
+
+    // 界面状态:Compose 直接读,改了就重组。
+    private var frame by mutableStateOf<Bitmap?>(null)
+    private var needsYou by mutableStateOf(false)
+    private var displayFinished by mutableStateOf(false)
+    private var activeSessions by mutableStateOf<Set<String>?>(null)
+    private var previewVisible = false
+    private var captureDepth = 0
+
+    internal fun setPreviewVisible(visible: Boolean) {
+        if (previewVisible == visible) return
+        previewVisible = visible
+        if (!visible && expanded && mainInput == null) panelClosed()
+        syncVisibility()
+    }
+
+    private fun syncVisibility() {
+        val show = !suppressed && captureDepth == 0 && (previewVisible || mainInput != null)
+        panel?.setVisible(show && expanded)
+        bubble?.setVisible(show && !expanded)
+    }
+
+    private var dismissed = false
+    private val done: Boolean get() {
+        val session = (pipInput as? PreviewPhoneInput)?.sessionId
+        return displayFinished || (session != null && activeSessions?.contains(session) == false)
+    }
+
+    fun runningChanged(active: Set<String>) {
+        val session = (pipInput as? PreviewPhoneInput)?.sessionId
+        if (session in active && activeSessions?.contains(session) == false) dismissed = false
+        activeSessions = active
+        if (session != null && session !in active && appContext?.let { FeatureFlags.get(it).previewAutoHide() } == true) hide()
+    }
+
+    private fun dismissPreview() {
+        if (moving || mainInput != null) return
+        dismissed = true
+        closeWindows()
+    }
+    private var expanded by mutableStateOf(false)
+    private var takingOver by mutableStateOf(false)
+    private var panelOpen by mutableStateOf(false)
+
+    private var appContext: Context? = null
+    private var host: OverlayHost? = null
+    private var bubble: OverlayWindow? = null
+    private var panel: OverlayWindow? = null
+    private var pipInput by mutableStateOf<PipInput?>(null)
+    private var mainInput by mutableStateOf<PreviewPhoneInput?>(null)
+    private var moving by mutableStateOf(false)
+
+    fun releaseFinishedInput() {
+        if (mainInput?.closed == true) {
+            mainInput = null
+            endInlineControl()
+            syncVisibility()
+        }
+        if ((pipInput as? PreviewPhoneInput)?.closed == true) {
+            displayFinished = true
+            pipInput = null
+            endInlineControl()
+        }
+    }
+
+    private fun switchDisplay() {
+        if (moving) return
+        val previous = mainInput
+        val input = previous ?: pipInput as? PreviewPhoneInput ?: return
+        moving = true
+        scope.launch {
+            try {
+                if (previous == null) {
+                    if (manualRun != null || changingControl) return@launch
+                    if (input.takeToMain()) {
+                        mainInput = input
+                        takingOver = true
+                        panelClosed()
+                    } else {
+                        endInlineControl()
+                        message("无法将副屏任务移到主屏")
+                    }
+                } else if (input.returnToPreview()) {
+                    mainInput = null
+                    endInlineControl()
+                    val takeover = previewRun?.takeover
+                    if (takeover?.stage?.value == Takeover.Stage.Waiting && !takeover.handBack(takeover.waitKey))
+                        message("接管请求已结束")
+                } else message("交还失败，请再点一次完成")
+            } catch (_: Exception) {
+                if (input.onMain) {
+                    mainInput = input
+                    panelClosed()
+                } else endInlineControl()
+                message("未能完成屏幕切换")
+            } finally {
+                moving = false
+                syncVisibility()
+            }
+        }
+    }
+
+    private fun message(text: String) {
+        appContext?.let { android.widget.Toast.makeText(it, text, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun endInlineControl() {
+        if (takingOver && mainInput == null) {
+            releaseControl()
+        }
+    }
+    private var previewRun: TaskRun? = null
+    private var manualRun: TaskRun? = null
+    private var manualWaitKey: Int? = null
+    private var changingControl = false
+    private var dock: CapsuleDock = CapsuleDock()
+    private var bubbleX = 0
+    private var bubbleY = 0
+    private var dragFromX = 0
+    private var dragFromY = 0
+    // 松手速度(像素/秒):照薄荷小窗,甩一下要能飞到另一边。
+    private var dragVx = 0f
+    private var dragVy = 0f
+    private var dragLastDx = 0f
+    private var dragLastDy = 0f
+    private var dragLastAt = 0L
+    // 弹簧归位的代次:新动作一开始就把旧的作废。
+    private var settleToken = 0
+    private var lastArea: OverlayArea? = null
+    private var warnedUnavailable = false
+    // Share frame content across both windows, including when either window is hidden.
+    private var latestFrame by mutableStateOf<Bitmap?>(null)
+
+    /** 画面来了:小窗不在就建,在就只换图。 */
+    fun show(context: Context, bitmap: Bitmap, needsYou: Boolean, done: Boolean, run: TaskRun? = null) {
+        if (suppressed) return
+        val app = context.applicationContext
+        if (Looper.myLooper() == main.looper) render(app, bitmap, needsYou, done, run)
+        else main.post { render(app, bitmap, needsYou, done, run) }
+    }
+
+    internal suspend fun openHandoff(context: Context, run: TaskRun, waitKey: Int): Boolean {
+        if (run.job?.isActive != true || !isWaiting(run, waitKey)) return false
+        if (manualRun === run && manualWaitKey == waitKey && takingOver) return true
+        val bitmap = run.phoneFrames.value ?: return false
+        if (!previewVisible || suppressed || manualRun?.let { it !== run } == true) return false
+        dismissed = false
+        render(context.applicationContext, bitmap, needs = true, finished = false, run = run)
+        expand()
+        return startControl(run, waitKey)
+    }
+
+    /**
+     * 通知与会话卡片共用的「我来操作」：用户点了接管就该拿到**全屏**，所以先把 App 挪到主屏
+     * （Takeover.handOver）；只有挪不动（网页接管、没有可挪任务）时才退回展开副屏小窗。
+     * 返回 false 表示两条都走不通。
+     */
+    internal suspend fun openOrHandToMain(context: Context, run: TaskRun, waitKey: Int): Boolean {
+        // 别的事正在接管时不动它的浮层，也不替它挪 App。
+        if (manualRun != null && manualRun !== run) return false
+        // 接管前先把自己的预览小窗收掉，别让它压在 App 上。
+        if (previewRun === run) hide()
+        if (run.takeover?.handOver(waitKey) == true) return true
+        // 挪不动：退回副屏面板，至少让用户能在面板里操作。
+        return openHandoff(context, run, waitKey)
+    }
+
+    internal fun clearEndedControl() {
+        releaseFinishedInput()
+        manualRun?.takeIf { it.job?.isActive != true }?.let { releaseControl() }
+    }
+
+    /** 收掉浮层并把手机交还。 */
+    fun hide() {
+        if (Looper.myLooper() != main.looper) {
+            main.post { hide() }
+            return
+        }
+        if (!moving && (mainInput == null || mainInput?.closed == true)) {
+            mainInput = null
+            closeWindows()
+        }
+    }
+
+    /**
+     * 藏起来做 [block](agent 观察/截屏时用),做完再放回。
+     * 浮层不在时直接执行;恢复时按展开状态决定露出哪个窗口。
+     */
+    suspend fun <T> hiddenWhile(block: suspend () -> T): T {
+        val hidden = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) {
+            if (bubble == null && panel == null) return@withContext false
+            captureDepth++
+            syncVisibility()
+            true
+        }
+        if (!hidden) return block()
+        return try {
+            withContext(Dispatchers.Main.immediate) { repeat(2) { awaitFrame() } }
+            block()
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) {
+                captureDepth--
+                syncVisibility()
+            }
+        }
+    }
+
+    private fun render(context: Context, bitmap: Bitmap, needs: Boolean, finished: Boolean, run: TaskRun?) {
+        val input = run?.pipInput?.value
+        if (suppressed || (!previewVisible && mainInput == null)) return
+        if (mainInput?.let { !it.closed && input !== it } == true) return
+        val controlled = manualRun
+        val waitKey = manualWaitKey
+        if (controlled != null && (controlled.job?.isActive != true ||
+                waitKey != null && !isWaiting(controlled, waitKey))
+        ) releaseControl()
+        if (manualRun?.let { it !== run } == true) return
+        previewRun = run
+        appContext = context
+        // Both window views observe the latest frame; only size changes affect layout.
+        latestFrame = bitmap
+        val aspectChanged = frame == null || frame!!.width != bitmap.width || frame!!.height != bitmap.height
+        if (aspectChanged) frame = bitmap
+        needsYou = needs
+        releaseFinishedInput()
+        displayFinished = finished || (input as? PreviewPhoneInput)?.closed == true
+        if (dismissed && (input === pipInput || (input as? PreviewPhoneInput)?.closed == true)) return
+        dismissed = false
+        pipInput = input
+        val created = ensureBubble(context)
+        val area = host?.area()
+        // 新建时摆一次;转屏、折叠改了可用区域时也重摆(位置按记下的角还原)。
+        if (created || area != lastArea) {
+            lastArea = area
+            placeBubble(context)
+        }
+    }
+
+    /** 小窗没有就建一个;无障碍服务换了(重连)也算没有。[true] 表示这次新建了。 */
+    private fun ensureBubble(context: Context): Boolean {
+        val service = ScreenAccessibility.instance.value
+        if (service == null) {
+            if (!warnedUnavailable) {
+                warnedUnavailable = true
+                Log.i(TAG, "accessibility_unavailable")
+            }
+            return false
+        }
+        val overlays = service.overlays()
+        if (bubble?.isOpen == true && host === overlays) return false
+        closeWindows()
+        host = overlays
+        warnedUnavailable = false
+        dock = FeatureFlags.get(context).phonePreviewDock()
+        val content = context
+        bubble = overlays.open(OverlayPlacement(Gravity.TOP or Gravity.LEFT, 0, 0)) {
+            DeckTheme(reduceMotion = animationsOff(content)) { Bubble() }
+        } ?: return false
+        bubble?.draggable(drag)
+        bubble?.holdable(hold, CapsuleTalk.HOLD_MS)
+        bubble?.onResize { placeBubble(context) }
+        return true
+    }
+
+    private fun placeBubble(context: Context) {
+        val window = bubble ?: return
+        val area = host?.area() ?: return
+        val size = bubbleSize(context)
+        val dockArea = dockArea(area, context)
+        val x = PopupDocking.dockX(dock, dockArea, size.width)
+        val y = PopupDocking.dockY(dock, dockArea, size.height)
+        bubbleX = x
+        bubbleY = y
+        window.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, x, y))
+        syncVisibility()
+    }
+
+    /** 展开:面板铺满整屏,里面按最近的位置摆画面;小窗先藏起来。 */
+    private fun expand() {
+        val context = appContext ?: return
+        val overlays = host ?: return
+        if (expanded) return
+        expanded = true
+        takingOver = false
+        panel?.close()
+        // 先立起来再建窗口:首帧就按「展开」摆,不会被当成刚收起。
+        panelOpen = true
+        panel = overlays.open(OverlayPlacement(Gravity.TOP or Gravity.LEFT, 0, 0)) {
+            DeckTheme(reduceMotion = animationsOff(context)) { Panel() }
+        }
+        panel?.setFullScreen(true)
+        syncVisibility()
+    }
+
+    /** 收起:先让面板缩回去,收尾在 [panelClosed]。 */
+    private fun collapse() {
+        if (moving || !expanded || !panelOpen) return
+        panelOpen = false
+    }
+
+    /** 面板收完了:关窗、交还手机、把小窗放回来。 */
+    private fun panelClosed() {
+        panel?.close()
+        panel = null
+        expanded = false
+        endInlineControl()
+        syncVisibility()
+    }
+
+    private fun closeWindows() {
+        if (!PreviewVoice.fromCapsule) PreviewVoice.cancelRecording()
+        endInlineControl()
+        panelOpen = false
+        expanded = false
+        panel?.close()
+        panel = null
+        bubble?.close()
+        bubble = null
+        host = null
+        lastArea = null
+    }
+
+    /** 松手:按速度投射落点决定贴哪边,再用临界阻尼弹簧滑过去(可从甩出的速度接着走)。 */
+    private fun releaseBubble(context: Context, vx: Float = 0f, vy: Float = 0f) {
+        val area = host?.area() ?: return
+        val a = dockArea(area, context)
+        val size = bubbleSize(context)
+        val next = PopupDocking.snap(bubbleX, bubbleY, vx, vy, size.width, size.height, a)
+        dock = next
+        FeatureFlags.get(context).setPhonePreviewDock(next)
+        val toX = PopupDocking.dockX(next, a, size.width)
+        val toY = PopupDocking.dockY(next, a, size.height)
+        if (animationsOff(context) || (toX == bubbleX && toY == bubbleY)) {
+            settleToken++
+            bubbleX = toX
+            bubbleY = toY
+            bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, toX, toY))
+            return
+        }
+        settle(toX.toFloat(), toY.toFloat(), vx, vy)
+    }
+
+    /**
+     * 临界阻尼弹簧归位(响应 0.4s,阻尼比 1):不回弹、能接着松手速度走,随时可被下一次拖动打断。
+     * 只动窗口位置,不碰布局。
+     */
+    private fun settle(toX: Float, toY: Float, vx0: Float, vy0: Float) {
+        val omega = (2.0 * Math.PI / SPRING_RESPONSE_S).toFloat()
+        var x = bubbleX.toFloat()
+        var y = bubbleY.toFloat()
+        var vx = vx0
+        var vy = vy0
+        var lastAt = 0L
+        val token = ++settleToken
+        val step = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (token != settleToken || bubble == null) return
+                val dt = if (lastAt == 0L) 1f / 60f else ((frameTimeNanos - lastAt) / 1e9f).coerceIn(0f, 0.032f)
+                lastAt = frameTimeNanos
+                vx += (-omega * omega * (x - toX) - 2f * omega * vx) * dt
+                vy += (-omega * omega * (y - toY) - 2f * omega * vy) * dt
+                x += vx * dt
+                y += vy * dt
+                bubbleX = x.roundToInt()
+                bubbleY = y.roundToInt()
+                bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, bubbleX, bubbleY))
+                val still = kotlin.math.abs(x - toX) < 0.5f && kotlin.math.abs(y - toY) < 0.5f &&
+                    kotlin.math.abs(vx) < 8f && kotlin.math.abs(vy) < 8f
+                if (!still) Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+        Choreographer.getInstance().postFrameCallback(step)
+    }
+
+    private fun bubbleSize(context: Context): PopupSize {
+        val bitmap = frame
+        val density = context.resources.displayMetrics.density
+        val window = bubble
+        if (mainInput != null && window != null && window.width > 0 && window.height > 0) {
+            return PopupSize(window.width, window.height)
+        }
+        return PopupSizing.small(bitmap?.width ?: 1, bitmap?.height ?: 1, density)
+    }
+
+    /**
+     * 可摆范围:收起时让开网页顶栏和输入框(别挡住打字和顶栏按钮),展开时整块背景已经压暗、那些按钮本来也点不到,
+     * 小窗改放到整屏、只让开系统栏。
+     */
+    private fun dockArea(area: OverlayArea, context: Context): DockArea {
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).roundToInt()
+        val margin = dp(CapsuleController.EDGE_MARGIN_DP)
+        val gap = dp(CapsuleController.TOP_GAP_DP)
+        val extraTop = if (expanded) 0 else dp(COLLAPSED_TOP_DP)
+        val extraBottom = if (expanded) 0 else dp(COLLAPSED_BOTTOM_DP)
+        val top = area.insetTop + gap + extraTop
+        val bottom = (area.height - area.insetBottom - gap - extraBottom).coerceAtLeast(top)
+        return DockArea(
+            width = area.width,
+            left = area.insetLeft + margin,
+            top = top,
+            right = area.width - area.insetRight - margin,
+            bottom = bottom,
+            edgeLeft = area.insetLeft,
+            edgeRight = area.width - area.insetRight,
+        )
+    }
+
+    /** 第一下点/滑:进入接管,并把 agent 的手机调用挂起。 */
+    private fun beginTakeover() {
+        val run = previewRun ?: return
+        scope.launch {
+            val key = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.waitKey
+            startControl(run, key)
+        }
+    }
+
+    private suspend fun startControl(run: TaskRun, waitKey: Int?): Boolean {
+        if (!panelOpen || previewRun !== run || changingControl) return false
+        if (manualRun != null) return manualRun === run && manualWaitKey == waitKey
+        if (waitKey != null && !isWaiting(run, waitKey)) return false
+        changingControl = true
+        try {
+            if (!run.beginScreenControl()) return false
+            if (!panelOpen || previewRun !== run ||
+                waitKey != null && !isWaiting(run, waitKey)
+            ) {
+                run.endScreenControl()
+                return false
+            }
+            manualRun = run
+            manualWaitKey = waitKey
+            takingOver = true
+            return true
+        } finally {
+            changingControl = false
+        }
+    }
+
+    private fun isWaiting(run: TaskRun, key: Int): Boolean =
+        run.takeover?.let { it.waitKey == key && it.stage.value == Takeover.Stage.Waiting } == true
+
+    private fun finishTakeover() {
+        val run = manualRun ?: return
+        if (changingControl) return
+        changingControl = true
+        scope.launch {
+            try {
+                val waitKey = manualWaitKey ?: run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.waitKey
+                if (run.finishScreenControl(waitKey)) {
+                    manualRun = null
+                    manualWaitKey = null
+                    takingOver = false
+                    collapse()
+                } else {
+                    if (waitKey != null && !isWaiting(run, waitKey)) {
+                        run.endScreenControl()
+                        manualRun = null
+                        manualWaitKey = null
+                        takingOver = false
+                    }
+                    appContext?.let {
+                        android.widget.Toast.makeText(it, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } finally {
+                changingControl = false
+            }
+        }
+    }
+
+    private fun releaseControl() {
+        val run = manualRun
+        manualRun = null
+        manualWaitKey = null
+        takingOver = false
+        if (run != null && !changingControl) scope.launch { run.endScreenControl() }
+    }
+
+    private fun tapPreview(fx: Float, fy: Float) {
+        if (!takingOver) {
+            beginTakeover()
+            return
+        }
+        sendGesture(fx, fy, fx, fy, 0L, swipe = false)
+    }
+
+    private fun sendGesture(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long, swipe: Boolean) {
+        val run = manualRun ?: return
+        val bitmap = latestFrame ?: return
+        if (changingControl) return
+        val width = bitmap.width
+        val height = bitmap.height
+        fun pixel(fraction: Float, size: Int) = (fraction * size).toInt().coerceIn(0, size - 1)
+        scope.launch {
+            run.touchScreen(width, height, pixel(fromX, width), pixel(fromY, height),
+                pixel(toX, width), pixel(toY, height), durationMs, swipe)
+        }
+    }
+
+    private fun swipePreview(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long) {
+        sendGesture(fromX, fromY, toX, toY, durationMs, swipe = true)
+    }
+
+    private suspend fun awaitFrame() = suspendCancellableCoroutine<Unit> { continuation ->
+        Choreographer.getInstance().postFrameCallback { if (continuation.isActive) continuation.resume(Unit) }
+    }
+
+    private val drag = object : OverlayDrag {
+        override fun start() {
+            settleToken++
+            dragFromX = bubbleX
+            dragFromY = bubbleY
+            dragVx = 0f
+            dragVy = 0f
+            dragLastDx = 0f
+            dragLastDy = 0f
+            dragLastAt = 0L
+        }
+
+        override fun move(dx: Float, dy: Float) {
+            val context = appContext ?: return
+            val area = host?.area() ?: return
+            val a = dockArea(area, context)
+            val size = bubbleSize(context)
+            trackVelocity(dx, dy)
+            bubbleX = PopupDocking.dragX(dragFromX + dx.roundToInt(), a, size.width)
+            bubbleY = PopupDocking.dragY(dragFromY + dy.roundToInt(), a, size.height)
+            bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, bubbleX, bubbleY))
+        }
+
+        override fun end(dx: Float, dy: Float) {
+            val context = appContext ?: return
+            releaseBubble(context, dragVx, dragVy)
+        }
+
+        /** 指数平滑的松手速度;两次采样间隔太短或太长都不算。 */
+        private fun trackVelocity(dx: Float, dy: Float) {
+            val now = System.nanoTime()
+            if (dragLastAt != 0L) {
+                val dt = (now - dragLastAt) / 1e9f
+                if (dt > 0.001f && dt < 0.2f) {
+                    val vx = (dx - dragLastDx) / dt
+                    val vy = (dy - dragLastDy) / dt
+                    dragVx = dragVx * 0.6f + vx * 0.4f
+                    dragVy = dragVy * 0.6f + vy * 0.4f
+                }
+            }
+            dragLastDx = dx
+            dragLastDy = dy
+            dragLastAt = now
+        }
+    }
+
+    private fun holdBubble(): Boolean {
+        if (moving || mainInput != null) return false
+        if (done || pipInput == null) {
+            dismissPreview()
+            return true
+        }
+        val session = (pipInput as? PreviewPhoneInput)?.sessionId ?: return false
+        return PreviewVoice.start(session)
+    }
+
+    private val hold = object : OverlayHold {
+        override fun start(rawX: Float, rawY: Float) { holdBubble() }
+        override fun move(rawX: Float, rawY: Float) = Unit
+        override fun end(rawX: Float, rawY: Float) { if (!PreviewVoice.fromCapsule) PreviewVoice.finish() }
+        override fun cancel() { if (!PreviewVoice.fromCapsule) PreviewVoice.cancelRecording() }
+    }
+
+    // 界面
+
+    /**
+     * 画面用自绘 View 画:每帧只 [invalidate],不走 Compose 的重组和布局。
+     * 和薄荷小窗一样按长宽比塞满、不裁不拉伸。
+     */
+    private class FrameView(context: Context) : android.view.View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        private val dst = android.graphics.RectF()
+
+        var bitmap: Bitmap? = null
+            set(value) {
+                if (field === value) return
+                field = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val source = bitmap ?: return
+            if (source.isRecycled || width == 0 || height == 0) return
+            val fit = minOf(width.toFloat() / source.width, height.toFloat() / source.height)
+            val drawWidth = source.width * fit
+            val drawHeight = source.height * fit
+            dst.set(
+                (width - drawWidth) / 2f,
+                (height - drawHeight) / 2f,
+                (width + drawWidth) / 2f,
+                (height + drawHeight) / 2f,
+            )
+            canvas.drawBitmap(source, null, dst, paint)
+        }
+    }
+
+    @Composable
+    private fun FrameCanvas(modifier: Modifier) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            modifier = modifier,
+            factory = ::FrameView,
+            update = { view -> view.bitmap = latestFrame },
+        )
+    }
+
+    @Composable
+    private fun Bubble() {
+        val bitmap = frame ?: return
+        val context = LocalContext.current
+        val density = context.resources.displayMetrics.density
+        val size = PopupSizing.small(bitmap.width, bitmap.height, density)
+        // 尺寸算出来是像素,Compose 要 dp:用 LocalDensity 转,别把像素再乘一次密度。
+        val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
+        val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
+        val colors = DeckTheme.colors
+        val voiceInput = stringResource(if (done) R.string.preview_hide else R.string.preview_voice_input)
+        if (mainInput != null) {
+            Row(
+                Modifier.height(40.dp).floatShadow(colors, DeckShapes.Pill)
+                    .background(colors.glass, DeckShapes.Pill).border(0.5.dp, colors.glassEdge, DeckShapes.Pill)
+                    .clip(DeckShapes.Pill).clickable(enabled = !moving, onClick = ::switchDisplay)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(DeckIcons.Check, null, Modifier.size(16.dp), tint = colors.accent)
+                Text(if (moving) "交还中…" else "完成", color = colors.ink, style = DeckType.Label)
+            }
+            return
+        }
+        Box(
+            Modifier.size(widthDp, heightDp).alpha(if (done) 0.85f else 1f)
+                .background(colors.glass, DeckShapes.Card)
+                .border(if (done) 0.5.dp else 2.dp, when {
+                    done -> colors.glassEdge
+                    needsYou -> colors.warnSolid
+                    else -> colors.ok
+                }, DeckShapes.Card)
+                .clip(DeckShapes.Card).clickable { if (!moving) expand() }
+                .semantics {
+                    onLongClick(label = voiceInput) {
+                        if (PreviewVoice.recording && !PreviewVoice.fromCapsule) { PreviewVoice.finish(); true }
+                        else holdBubble()
+                    }
+                }.padding(3.dp),
+        ) {
+            FrameCanvas(Modifier.fillMaxSize().clip(DeckShapes.Chip))
+            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
+            PreviewVoice.label?.takeUnless { PreviewVoice.fromCapsule }?.let { label ->
+                Text(label, Modifier.align(Alignment.BottomCenter).padding(4.dp)
+                    .background(colors.glass, DeckShapes.Pill).padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = DeckType.Hint, color = colors.ink)
+            }
+        }
+    }
+
+    @Composable
+    private fun Panel() {
+        val bitmap = frame ?: return
+        val context = LocalContext.current
+        // 转屏、折叠时跟着重算。
+        LocalConfiguration.current
+        val area = host?.area() ?: return
+        val density = context.resources.displayMetrics.density
+        // 展开后可以按 ± 缩放(0.65–1.8 倍),和薄荷小窗一致;倍率留在下次。
+        val flags = FeatureFlags.get(context)
+        var scale by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(flags.phonePreviewScale()) }
+        val size = PopupSizing.expanded(
+            bitmap.width, bitmap.height, area.width, area.height, density,
+            area.insetLeft, area.insetTop, area.insetRight, area.insetBottom,
+            zoom = scale,
+        )
+        val a = dockArea(area, context)
+        val x = ((area.width - size.width) / 2).coerceAtLeast(a.left)
+        val y = CapsuleDocking.fitY((a.top + a.bottom - size.height) / 2, a, size.height)
+        val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
+        val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
+        Box(Modifier.fillMaxSize().background(DeckTheme.colors.floatShadow.copy(alpha = 0.12f))
+            .pointerInput(Unit) { detectTapGestures { collapse() } }) {
+            Box(Modifier.offset { IntOffset(x, y) }.size(widthDp, heightDp)) {
+                OverlayMotion(
+                    open = panelOpen,
+                    origin = { TransformOrigin(0.5f, 0.5f) },
+                    onClosed = { panelClosed() },
+                ) {
+                    PreviewCard(
+                        frameAspect = bitmap.width.toFloat() / bitmap.height,
+                        scale = scale,
+                        onScale = { next ->
+                            scale = PopupSizing.scale(next)
+                            flags.setPhonePreviewScale(scale)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun PreviewCard(frameAspect: Float, scale: Float, onScale: (Float) -> Unit) {
+        val shape = DeckShapes.Sheet
+        val colors = DeckTheme.colors
+        var dragStart by remember { mutableStateOf(Offset.Zero) }
+        var dragAt by remember { mutableStateOf(Offset.Zero) }
+        var dragFrom by remember { mutableStateOf(0L) }
+        // 首次拖动仍只接管，避免把接管时正在变化的画面滑走。
+        var swallowDrag by remember { mutableStateOf(false) }
+        val ring = if (takingOver || needsYou) colors.warnSolid else if (done) colors.glassEdge else colors.ok
+        Box(
+            Modifier
+                .fillMaxSize()
+                .floatShadow(colors, shape).background(colors.glass, shape)
+                .border(if (done && !takingOver) 0.5.dp else 2.dp, ring, shape).clip(shape),
+        ) {
+            Box(Modifier.fillMaxSize().padding(4.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.aspectRatio(frameAspect).clip(RoundedCornerShape(DeckRadius.Bubble))) {
+                    FrameCanvas(Modifier.matchParentSize())
+                    Box(
+                        Modifier.matchParentSize()
+                            .pointerInput(frameAspect) {
+                                detectTapGestures { at -> tapPreview(at.x / size.width, at.y / size.height) }
+                            }
+                            .pointerInput(frameAspect) {
+                                detectDragGestures(
+                                    onDragStart = { at ->
+                                        dragStart = at
+                                        dragAt = at
+                                        dragFrom = System.currentTimeMillis()
+                                        swallowDrag = !takingOver
+                                        if (!takingOver) beginTakeover()
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragAt += amount
+                                    },
+                                    onDragEnd = {
+                                        if (swallowDrag) return@detectDragGestures
+                                        val duration = (System.currentTimeMillis() - dragFrom).coerceAtLeast(40)
+                                        swipePreview(dragStart.x / size.width, dragStart.y / size.height, dragAt.x / size.width, dragAt.y / size.height, duration)
+                                    },
+                                )
+                            },
+                    )
+                }
+            }
+            Row(Modifier.align(Alignment.TopStart).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PipButton(DeckIcons.EyeOff, stringResource(R.string.preview_hide), ::dismissPreview, "preview-hide")
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                PipButton(DeckIcons.Close, stringResource(R.string.collapse), ::collapse, "preview-collapse")
+            }
+            if (pipInput is PreviewPhoneInput) {
+                val waiting = previewRun?.takeover?.stage?.value == Takeover.Stage.Waiting
+                val action = when {
+                    takingOver -> ::finishTakeover
+                    waiting -> ::beginTakeover
+                    else -> ::switchDisplay
+                }
+                Row(Modifier.align(Alignment.BottomStart).padding(8.dp)
+                    .floatShadow(colors, DeckShapes.Pill).background(colors.glass, DeckShapes.Pill)
+                    .clip(DeckShapes.Pill).clickable(enabled = !moving && !changingControl, onClick = action)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(DeckIcons.Hand, null, Modifier.size(14.dp), tint = colors.accent)
+                    Text(if (moving) "切换中…" else if (takingOver) stringResource(R.string.action_hand_back) else stringResource(R.string.screen_control_start),
+                        style = DeckType.Hint, color = colors.ink)
+                }
+            }
+            Column(Modifier.align(Alignment.CenterEnd).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    PipSizeButton("+", stringResource(R.string.pip_size_larger), "preview-larger") { onScale(scale * 1.2f) }
+                    PipSizeButton("−", stringResource(R.string.pip_size_smaller), "preview-smaller") { onScale(scale / 1.2f) }
+                    PipSizeButton("↺", stringResource(R.string.pip_size_reset), "preview-reset") { onScale(1f) }
+            }
+        }
+    }
+}

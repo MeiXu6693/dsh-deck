@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "platform": "android-arm64",
+  "abi": "arm64-v8a",
+  "libc": "musl",
+  "pageSizeNote": "targets 4 KiB and 16 KiB page devices; device validation required on 16 KiB",
+  "minSdk": 29,
+  "node": "26.15.0",
+  "nodeAbi": 147,
+  "dsh": "0.2.2-rc.5",
+  "koffi": "3.1.3",
+  "koffiScope": "linux-arm64-musl dependency tree only",
+  "activity": "node26.15.0-abi147-dsh0.2.2-rc.5-koffi3.1.3-5a5e5a04d12e",
+  "assets": {
+    "rootfs": {
+      "path": "app/src/main/assets/appine/rootfs.tgz",
+      "sha256": "5a5e5a04d12ea48b57e7c9638a3aa494e279e303de7537a5d11179e6b0113be7",
+      "bytes": 342825968,
+      "unpackedBytes": 1289396560,
+      "entries": 105564
+    },
+    "pnpm": {
+      "path": "app/src/main/assets/harness/pnpm.zip",
+      "sha256": "f8c8310c5cf7d8fcc814443f60078e8059750485ec010d4e735713aee4eff7e5",
+      "bytes": 6019201,
+      "packageVersion": "11.29.0"
+    },
+    "libappine": {
+      "path": "app/src/main/jniLibs/arm64-v8a/libappine.so",
+      "sha256": "8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319",
+      "bytes": 11106912
+    }
+  },
+  "harnessManifests": {
+    "package.json": "2b3d0b9679a9722a605b2196b75c5568d391a23f7f7349e8ec3b1168cf213154",
+    "package-lock.json": "9b9b8ae574e2f0f1f74300af1a2093570de5c20bc413a1c8813c28834aedb232"
+  },
+  "source": "Appine payload plus pinned packages (expand-image.py). Verify inputs with prepare-runtime.py before the offline APK build.",
+  "distribution": [
+    "app/src/main/assets/appine/rootfs.tgz",
+    "app/src/main/assets/harness/pnpm.zip",
+    "app/src/main/jniLibs/arm64-v8a/libappine.so"
+  ]
+}

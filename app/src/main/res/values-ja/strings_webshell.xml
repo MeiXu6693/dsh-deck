@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">DSH サービス</string>
+    <string name="webshell_service_running">サービス稼働中</string>
+    <string name="webshell_service_starting">サービス起動中</string>
+    <string name="webshell_service_running_detail">DSH はこの端末で動作しています。タップして続行します。</string>
+</resources>

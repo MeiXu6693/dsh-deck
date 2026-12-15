@@ -1,0 +1,787 @@
+{
+  "version": "3.22.7",
+  "source": "app/src/main/assets/appine/rootfs.tgz (Appine fixed input)",
+  "packages": [
+    {
+      "name": "acl-libs",
+      "version": "2.3.2-r1",
+      "license": "LGPL-2.1-or-later AND GPL-2.0-or-later",
+      "url": "https://savannah.nongnu.org/projects/acl",
+      "description": "Access control list utilities (libraries)",
+      "origin": "acl",
+      "commit": "8bac74716d06c84627ab02d101fd9d2bafd0a34c",
+      "repo": "main"
+    },
+    {
+      "name": "alpine-baselayout",
+      "version": "3.7.0-r0",
+      "license": "GPL-2.0-only",
+      "url": "https://git.alpinelinux.org/cgit/aports/tree/main/alpine-baselayout",
+      "description": "Alpine base dir structure and init scripts",
+      "origin": "alpine-baselayout",
+      "commit": "540d8477019887cc6534152e92c3b12676e35d7b",
+      "repo": "main"
+    },
+    {
+      "name": "alpine-baselayout-data",
+      "version": "3.7.0-r0",
+      "license": "GPL-2.0-only",
+      "url": "https://git.alpinelinux.org/cgit/aports/tree/main/alpine-baselayout",
+      "description": "Alpine base dir structure and init scripts",
+      "origin": "alpine-baselayout",
+      "commit": "540d8477019887cc6534152e92c3b12676e35d7b",
+      "repo": "main"
+    },
+    {
+      "name": "alpine-keys",
+      "version": "2.5-r0",
+      "license": "MIT",
+      "url": "https://alpinelinux.org",
+      "description": "Public keys for Alpine Linux packages",
+      "origin": "alpine-keys",
+      "commit": "6d473fb38effb2389f567b29fb7eb27039b3a279",
+      "repo": "main"
+    },
+    {
+      "name": "alpine-release",
+      "version": "3.22.7-r0",
+      "license": "MIT",
+      "url": "https://alpinelinux.org",
+      "description": "Alpine release data",
+      "origin": "alpine-base",
+      "commit": "d5ce2bfde5b90c0ee710a4bd0323a74671b2983b",
+      "repo": "main"
+    },
+    {
+      "name": "apk-tools",
+      "version": "2.14.12-r0",
+      "license": "GPL-2.0-only",
+      "url": "https://gitlab.alpinelinux.org/alpine/apk-tools",
+      "description": "Alpine Package Keeper - package manager for alpine",
+      "origin": "apk-tools",
+      "commit": "a53adea12086d36717300ea195ede9ad75f98e1f",
+      "repo": "main"
+    },
+    {
+      "name": "bash",
+      "version": "5.2.37-r0",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/bash/bash.html",
+      "description": "The GNU Bourne Again shell",
+      "origin": "bash",
+      "commit": "dfdce3cefb431614e410ac9bc3665d33ea45020c",
+      "repo": "main"
+    },
+    {
+      "name": "brotli-libs",
+      "version": "1.1.1-r0",
+      "license": "MIT",
+      "url": "https://github.com/google/brotli",
+      "description": "Generic lossless compressor (libraries)",
+      "origin": "brotli",
+      "commit": "0b8db0af6fbe8b8bc7e50e5f64b2f88bc0d6aa16",
+      "repo": "main"
+    },
+    {
+      "name": "busybox",
+      "version": "1.37.0-r20",
+      "license": "GPL-2.0-only",
+      "url": "https://busybox.net/",
+      "description": "Size optimized toolbox of many common UNIX utilities",
+      "origin": "busybox",
+      "commit": "2e97d754a30d558f15524b8e422303c8a96832df",
+      "repo": "main"
+    },
+    {
+      "name": "busybox-binsh",
+      "version": "1.37.0-r20",
+      "license": "GPL-2.0-only",
+      "url": "https://busybox.net/",
+      "description": "busybox ash /bin/sh",
+      "origin": "busybox",
+      "commit": "2e97d754a30d558f15524b8e422303c8a96832df",
+      "repo": "main"
+    },
+    {
+      "name": "c-ares",
+      "version": "1.34.9-r0",
+      "license": "MIT",
+      "url": "https://c-ares.org/",
+      "description": "Asynchronous DNS/names resolver library",
+      "origin": "c-ares",
+      "commit": "2abc7d1defd146f59390a22caf74efe85e5130d9",
+      "repo": "main"
+    },
+    {
+      "name": "ca-certificates",
+      "version": "20261020-r0",
+      "license": "MPL-2.0 AND MIT",
+      "url": "https://www.mozilla.org/en-US/about/governance/policies/security-group/certs/",
+      "description": "Common CA certificates PEM files from Mozilla",
+      "origin": "ca-certificates",
+      "commit": "ce7bff87478cd936f5b7031ce822b02d4fdd313a",
+      "repo": "main"
+    },
+    {
+      "name": "ca-certificates-bundle",
+      "version": "20261020-r0",
+      "license": "MPL-2.0 AND MIT",
+      "url": "https://www.mozilla.org/en-US/about/governance/policies/security-group/certs/",
+      "description": "Pre generated bundle of Mozilla certificates",
+      "origin": "ca-certificates",
+      "commit": "ce7bff87478cd936f5b7031ce822b02d4fdd313a",
+      "repo": "main"
+    },
+    {
+      "name": "coreutils",
+      "version": "9.7-r1",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/coreutils/",
+      "description": "The basic file, shell and text manipulation utilities",
+      "origin": "coreutils",
+      "commit": "2abbae31ddb4265cfa2a71e0a8fe12edde904cf2",
+      "repo": "main"
+    },
+    {
+      "name": "coreutils-env",
+      "version": "9.7-r1",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/coreutils/",
+      "description": "The basic file, shell and text manipulation utilities",
+      "origin": "coreutils",
+      "commit": "2abbae31ddb4265cfa2a71e0a8fe12edde904cf2",
+      "repo": "main"
+    },
+    {
+      "name": "coreutils-fmt",
+      "version": "9.7-r1",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/coreutils/",
+      "description": "The basic file, shell and text manipulation utilities",
+      "origin": "coreutils",
+      "commit": "2abbae31ddb4265cfa2a71e0a8fe12edde904cf2",
+      "repo": "main"
+    },
+    {
+      "name": "coreutils-sha512sum",
+      "version": "9.7-r1",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/coreutils/",
+      "description": "The basic file, shell and text manipulation utilities",
+      "origin": "coreutils",
+      "commit": "2abbae31ddb4265cfa2a71e0a8fe12edde904cf2",
+      "repo": "main"
+    },
+    {
+      "name": "curl",
+      "version": "8.14.1-r4",
+      "license": "curl",
+      "url": "https://curl.se/",
+      "description": "URL retrival utility and library",
+      "origin": "curl",
+      "commit": "d1a2a43ff0517fffb947e767cdaeee61e7376cf2",
+      "repo": "main"
+    },
+    {
+      "name": "findutils",
+      "version": "4.10.0-r0",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/findutils/",
+      "description": "GNU utilities for finding files",
+      "origin": "findutils",
+      "commit": "5930a2e014fc8002c2100811f9f8adadff41405e",
+      "repo": "main"
+    },
+    {
+      "name": "freetype",
+      "version": "2.13.3-r0",
+      "license": "FTL OR GPL-2.0-or-later",
+      "url": "https://www.freetype.org/",
+      "description": "TrueType font rendering library",
+      "origin": "freetype",
+      "commit": "2d656868790548d7f0d43f6caf59c2b2e43eb251",
+      "repo": "main"
+    },
+    {
+      "name": "gdbm",
+      "version": "1.24-r0",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/gdbm/",
+      "description": "GNU dbm is a set of database routines that use extensible hashing",
+      "origin": "gdbm",
+      "commit": "cf76e1b436494c60e0c188400007dbf78bbff5f0",
+      "repo": "main"
+    },
+    {
+      "name": "git",
+      "version": "2.49.1-r0",
+      "license": "GPL-2.0-only",
+      "url": "https://www.git-scm.com/",
+      "description": "Distributed version control system",
+      "origin": "git",
+      "commit": "d896b70b77339c50bea678a19895df6331872d82",
+      "repo": "main"
+    },
+    {
+      "name": "git-init-template",
+      "version": "2.49.1-r0",
+      "license": "GPL-2.0-only",
+      "url": "https://www.git-scm.com/",
+      "description": "Git init template directory",
+      "origin": "git",
+      "commit": "d896b70b77339c50bea678a19895df6331872d82",
+      "repo": "main"
+    },
+    {
+      "name": "github-cli",
+      "version": "2.72.0-r6",
+      "license": "MIT",
+      "url": "https://cli.github.com",
+      "description": "CLI for dealing with GitHub",
+      "origin": "github-cli",
+      "commit": "1bc8dfc63cf800c7eb2516197fd0b13ff862a073",
+      "repo": "community"
+    },
+    {
+      "name": "grep",
+      "version": "3.12-r0",
+      "license": "GPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/grep/grep.html",
+      "description": "Searches input files for lines containing a match to a specified pattern",
+      "origin": "grep",
+      "commit": "4cbb86a7e5760f0f92903377ef35da450df3e1e6",
+      "repo": "main"
+    },
+    {
+      "name": "jq",
+      "version": "1.8.2-r0",
+      "license": "MIT",
+      "url": "https://jqlang.github.io/jq/",
+      "description": "A lightweight and flexible command-line JSON processor",
+      "origin": "jq",
+      "commit": "cda909a29acb0a49ec6666ddb546b3e04b89effa",
+      "repo": "main"
+    },
+    {
+      "name": "lcms2",
+      "version": "2.19-r0",
+      "license": "MIT",
+      "url": "https://www.littlecms.com",
+      "description": "Color Management Engine",
+      "origin": "lcms2",
+      "commit": "c18abc13b5191e9d886a47526415c5db490df195",
+      "repo": "main"
+    },
+    {
+      "name": "libapk2",
+      "version": "2.14.12-r0",
+      "license": "GPL-2.0-only",
+      "url": "https://gitlab.alpinelinux.org/alpine/apk-tools",
+      "description": "Alpine Package Keeper - package manager for alpine",
+      "origin": "apk-tools",
+      "commit": "a53adea12086d36717300ea195ede9ad75f98e1f",
+      "repo": "main"
+    },
+    {
+      "name": "libattr",
+      "version": "2.5.2-r2",
+      "license": "LGPL-2.1-or-later",
+      "url": "https://savannah.nongnu.org/projects/attr",
+      "description": "utilities for managing filesystem extended attributes (libraries)",
+      "origin": "attr",
+      "commit": "40760f1909b662e8b9065217452a1782bad3dab1",
+      "repo": "main"
+    },
+    {
+      "name": "libbsd",
+      "version": "0.12.2-r0",
+      "license": "BSD-3-Clause",
+      "url": "https://libbsd.freedesktop.org/",
+      "description": "commonly-used BSD functions not implemented by all libcs",
+      "origin": "libbsd",
+      "commit": "02365e78d654a7beb23fd35d7d69f4a649009ede",
+      "repo": "main"
+    },
+    {
+      "name": "libbz2",
+      "version": "1.0.8-r6",
+      "license": "bzip2-1.0.6",
+      "url": "https://sourceware.org/bzip2/",
+      "description": "Shared library for bz2",
+      "origin": "bzip2",
+      "commit": "33283848034c9885d984c8e8697c645c57324938",
+      "repo": "main"
+    },
+    {
+      "name": "libcrypto3",
+      "version": "3.5.9-r0",
+      "license": "Apache-2.0",
+      "url": "https://www.openssl.org/",
+      "description": "Crypto library from openssl",
+      "origin": "openssl",
+      "commit": "b6d0d5c5639c0034e9073c39e9ff139e28e71818",
+      "repo": "main"
+    },
+    {
+      "name": "libcurl",
+      "version": "8.14.1-r4",
+      "license": "curl",
+      "url": "https://curl.se/",
+      "description": "The multiprotocol file transfer library",
+      "origin": "curl",
+      "commit": "d1a2a43ff0517fffb947e767cdaeee61e7376cf2",
+      "repo": "main"
+    },
+    {
+      "name": "libexpat",
+      "version": "2.11.0-r0",
+      "license": "MIT",
+      "url": "https://libexpat.github.io/",
+      "description": "XML Parser library written in C (libraries)",
+      "origin": "expat",
+      "commit": "e984628726a69f707a8fa20cfa26f40ac602b5de",
+      "repo": "main"
+    },
+    {
+      "name": "libffi",
+      "version": "3.8.3-r0",
+      "license": "MIT",
+      "url": "https://sourceware.org/libffi/",
+      "description": "portable, high level programming interface to various calling conventions.",
+      "origin": "libffi",
+      "commit": "8f614ad274e9bd2ea687a1b93ff2d5b3c9677111",
+      "repo": "main"
+    },
+    {
+      "name": "libgcc",
+      "version": "14.2.0-r6",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "url": "https://gcc.gnu.org",
+      "description": "GNU C compiler runtime libraries",
+      "origin": "gcc",
+      "commit": "fbf60319be3bbaf6dd32ef55cc6fb7189e05c266",
+      "repo": "main"
+    },
+    {
+      "name": "libidn2",
+      "version": "2.3.7-r0",
+      "license": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/libidn#libidn2",
+      "description": "Encode/Decode library for internationalized domain names",
+      "origin": "libidn2",
+      "commit": "1cdcdd0eccbee1f60078417a7aaf83f92f6e6754",
+      "repo": "main"
+    },
+    {
+      "name": "libimagequant",
+      "version": "4.2.2-r0",
+      "license": "GPL-3.0-or-later",
+      "url": "https://pngquant.org/lib/",
+      "description": "Rust library for high-quality conversion of RGBA images to 8-bit indexed-color (palette) images",
+      "origin": "libimagequant",
+      "commit": "064cfcfe13de2d00d9425e472a8ac9a78aed9766",
+      "repo": "community"
+    },
+    {
+      "name": "libjpeg-turbo",
+      "version": "3.1.0-r0",
+      "license": "BSD-3-Clause AND IJG AND Zlib",
+      "url": "https://libjpeg-turbo.org/",
+      "description": "Accelerated baseline JPEG compression and decompression library",
+      "origin": "libjpeg-turbo",
+      "commit": "a78c772b57d3dd6b70cdfd239493112b396a0485",
+      "repo": "main"
+    },
+    {
+      "name": "libmd",
+      "version": "1.1.0-r0",
+      "license": "BSD-3-Clause AND BSD-2-Clause AND ISC AND Beerware AND Public Domain",
+      "url": "https://www.hadrons.org/software/libmd/",
+      "description": "Message Digest functions from BSD systems",
+      "origin": "libmd",
+      "commit": "73e716067b9edc32c4cc7818cb7d206e57fdde15",
+      "repo": "main"
+    },
+    {
+      "name": "libncursesw",
+      "version": "6.5_p20250503-r0",
+      "license": "X11",
+      "url": "https://invisible-island.net/ncurses/",
+      "description": "Console display library (libncursesw)",
+      "origin": "ncurses",
+      "commit": "3fefbe8dda8b3e85458edb190e2f3a69ad16035c",
+      "repo": "main"
+    },
+    {
+      "name": "libpanelw",
+      "version": "6.5_p20250503-r0",
+      "license": "X11",
+      "url": "https://invisible-island.net/ncurses/",
+      "description": "Console display library (libpanelw)",
+      "origin": "ncurses",
+      "commit": "3fefbe8dda8b3e85458edb190e2f3a69ad16035c",
+      "repo": "main"
+    },
+    {
+      "name": "libpng",
+      "version": "1.6.59-r0",
+      "license": "Libpng",
+      "url": "http://www.libpng.org",
+      "description": "Portable Network Graphics library",
+      "origin": "libpng",
+      "commit": "e95748873fa2f7e0e54cf27557fe0deff27b6c80",
+      "repo": "main"
+    },
+    {
+      "name": "libpsl",
+      "version": "0.21.5-r3",
+      "license": "MIT",
+      "url": "https://rockdaboot.github.io/libpsl",
+      "description": "C library for the Publix Suffix List",
+      "origin": "libpsl",
+      "commit": "4cf07ce428e77d8bca8e45258ba1937db8b18661",
+      "repo": "main"
+    },
+    {
+      "name": "libsharpyuv",
+      "version": "1.5.0-r0",
+      "license": "BSD-3-Clause",
+      "url": "https://developers.google.com/speed/webp",
+      "description": "Libraries for working with WebP images (libsharpyuv library)",
+      "origin": "libwebp",
+      "commit": "5494fdecea7831c01f277cf8ca80719d02f47771",
+      "repo": "main"
+    },
+    {
+      "name": "libssl3",
+      "version": "3.5.9-r0",
+      "license": "Apache-2.0",
+      "url": "https://www.openssl.org/",
+      "description": "SSL shared libraries",
+      "origin": "openssl",
+      "commit": "b6d0d5c5639c0034e9073c39e9ff139e28e71818",
+      "repo": "main"
+    },
+    {
+      "name": "libstdc++",
+      "version": "14.2.0-r6",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "url": "https://gcc.gnu.org",
+      "description": "GNU C++ standard runtime library",
+      "origin": "gcc",
+      "commit": "fbf60319be3bbaf6dd32ef55cc6fb7189e05c266",
+      "repo": "main"
+    },
+    {
+      "name": "libunistring",
+      "version": "1.3-r0",
+      "license": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+      "url": "https://www.gnu.org/software/libunistring/",
+      "description": "Library for manipulating Unicode strings and C strings",
+      "origin": "libunistring",
+      "commit": "22200a467cea998010743cc288889dbde0496d4a",
+      "repo": "main"
+    },
+    {
+      "name": "libwebp",
+      "version": "1.5.0-r0",
+      "license": "BSD-3-Clause",
+      "url": "https://developers.google.com/speed/webp",
+      "description": "Libraries for working with WebP images",
+      "origin": "libwebp",
+      "commit": "5494fdecea7831c01f277cf8ca80719d02f47771",
+      "repo": "main"
+    },
+    {
+      "name": "libwebpdemux",
+      "version": "1.5.0-r0",
+      "license": "BSD-3-Clause",
+      "url": "https://developers.google.com/speed/webp",
+      "description": "Libraries for working with WebP images (libwebpdemux library)",
+      "origin": "libwebp",
+      "commit": "5494fdecea7831c01f277cf8ca80719d02f47771",
+      "repo": "main"
+    },
+    {
+      "name": "libwebpmux",
+      "version": "1.5.0-r0",
+      "license": "BSD-3-Clause",
+      "url": "https://developers.google.com/speed/webp",
+      "description": "Libraries for working with WebP images (libwebpmux library)",
+      "origin": "libwebp",
+      "commit": "5494fdecea7831c01f277cf8ca80719d02f47771",
+      "repo": "main"
+    },
+    {
+      "name": "libxau",
+      "version": "1.0.12-r0",
+      "license": "MIT",
+      "url": "https://xorg.freedesktop.org/",
+      "description": "X11 authorisation library",
+      "origin": "libxau",
+      "commit": "c911b00ecb8f42c3281d4be61ce9acb4fe985a14",
+      "repo": "main"
+    },
+    {
+      "name": "libxcb",
+      "version": "1.17.0-r0",
+      "license": "MIT",
+      "url": "https://xcb.freedesktop.org/",
+      "description": "X11 client-side library",
+      "origin": "libxcb",
+      "commit": "56abd9107430e190174cbc368cf4d9faa6bdd758",
+      "repo": "main"
+    },
+    {
+      "name": "libxdmcp",
+      "version": "1.1.5-r1",
+      "license": "MIT",
+      "url": "https://xorg.freedesktop.org/",
+      "description": "X11 Display Manager Control Protocol library",
+      "origin": "libxdmcp",
+      "commit": "614e9166706cec427fc3d907b8d981390a42e088",
+      "repo": "main"
+    },
+    {
+      "name": "mpdecimal",
+      "version": "4.0.1-r0",
+      "license": "BSD-2-Clause",
+      "url": "https://www.bytereef.org/mpdecimal/index.html",
+      "description": "complete implementation of the General Decimal Arithmetic Specification",
+      "origin": "mpdecimal",
+      "commit": "c0519b85456e9b838e3142e1d233aab0b433b476",
+      "repo": "main"
+    },
+    {
+      "name": "musl",
+      "version": "1.2.5-r13",
+      "license": "MIT",
+      "url": "https://musl.libc.org/",
+      "description": "the musl c library (libc) implementation",
+      "origin": "musl",
+      "commit": "ddaf59b84bc6983a37d6e24d2210c2c4791642bb",
+      "repo": "main"
+    },
+    {
+      "name": "musl-utils",
+      "version": "1.2.5-r13",
+      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+      "url": "https://musl.libc.org/",
+      "description": "the musl c library (libc) implementation",
+      "origin": "musl",
+      "commit": "ddaf59b84bc6983a37d6e24d2210c2c4791642bb",
+      "repo": "main"
+    },
+    {
+      "name": "ncurses-terminfo-base",
+      "version": "6.5_p20250503-r0",
+      "license": "X11",
+      "url": "https://invisible-island.net/ncurses/",
+      "description": "Descriptions of common terminals",
+      "origin": "ncurses",
+      "commit": "3fefbe8dda8b3e85458edb190e2f3a69ad16035c",
+      "repo": "main"
+    },
+    {
+      "name": "nghttp2-libs",
+      "version": "1.69.0-r0",
+      "license": "MIT",
+      "url": "https://nghttp2.org",
+      "description": "HTTP/2 C client, server and proxy (libraries)",
+      "origin": "nghttp2",
+      "commit": "87de39802b2c34c9a7c62a52b3e39e05af1c974e",
+      "repo": "main"
+    },
+    {
+      "name": "oniguruma",
+      "version": "6.9.10-r0",
+      "license": "BSD-2-Clause",
+      "url": "https://github.com/kkos/oniguruma",
+      "description": "a regular expressions library",
+      "origin": "oniguruma",
+      "commit": "31082e89063dfb6b02af0b38c46af803a118137a",
+      "repo": "main"
+    },
+    {
+      "name": "openjpeg",
+      "version": "2.5.4-r1",
+      "license": "BSD-2-Clause",
+      "url": "https://www.openjpeg.org/",
+      "description": "Open-source implementation of JPEG2000 image codec",
+      "origin": "openjpeg",
+      "commit": "0b2a1af84c14676f5b4551eabf8f843d267255e6",
+      "repo": "main"
+    },
+    {
+      "name": "pcre2",
+      "version": "10.46-r1",
+      "license": "BSD-3-Clause",
+      "url": "https://pcre.org/",
+      "description": "Perl-compatible regular expression library",
+      "origin": "pcre2",
+      "commit": "f5ca111ded52f3c1f4298b09e118af54fba80aa1",
+      "repo": "main"
+    },
+    {
+      "name": "py3-pillow",
+      "version": "11.2.1-r0",
+      "license": "custom:PIL",
+      "url": "https://python-pillow.org/",
+      "description": "Python Imaging Library",
+      "origin": "py3-pillow",
+      "commit": "3bcc2aa819fe987f15a068a58c044159df647cb5",
+      "repo": "community"
+    },
+    {
+      "name": "py3-pypdf",
+      "version": "5.3.1-r0",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/py-pdf/pypdf",
+      "description": "Pure-Python library built as a PDF toolkit",
+      "origin": "py3-pypdf",
+      "commit": "f75f036ac9e025237ff7c99a153e7bf2cf275575",
+      "repo": "community"
+    },
+    {
+      "name": "python3",
+      "version": "3.12.16-r0",
+      "license": "PSF-2.0",
+      "url": "https://www.python.org/",
+      "description": "High-level scripting language",
+      "origin": "python3",
+      "commit": "712199df117586aee4a5a8138360636deafcae27",
+      "repo": "main"
+    },
+    {
+      "name": "readline",
+      "version": "8.2.13-r1",
+      "license": "GPL-3.0-or-later",
+      "url": "https://tiswww.cwru.edu/php/chet/readline/rltop.html",
+      "description": "GNU readline library",
+      "origin": "readline",
+      "commit": "be0833caee3020f089f02c5d7223e971a9a11ffb",
+      "repo": "main"
+    },
+    {
+      "name": "ripgrep",
+      "version": "14.1.1-r0",
+      "license": "MIT OR Unlicense",
+      "url": "https://github.com/BurntSushi/ripgrep",
+      "description": "ripgrep combines the usability of The Silver Searcher with the raw speed of grep",
+      "origin": "ripgrep",
+      "commit": "4e899d119e4c983a938436d6f397a509521225d1",
+      "repo": "community"
+    },
+    {
+      "name": "scanelf",
+      "version": "1.3.8-r1",
+      "license": "GPL-2.0-only",
+      "url": "https://wiki.gentoo.org/wiki/Hardened/PaX_Utilities",
+      "description": "Scan ELF binaries for stuff",
+      "origin": "pax-utils",
+      "commit": "9818c555f344e3085d0dd1f3d917d8e23e244cb1",
+      "repo": "main"
+    },
+    {
+      "name": "skalibs-libs",
+      "version": "2.14.4.0-r0",
+      "license": "ISC",
+      "url": "https://skarnet.org/software/skalibs/",
+      "description": "Set of general-purpose C programming libraries for skarnet.org software. (libraries)",
+      "origin": "skalibs",
+      "commit": "b9c5072464571b09666b65869410ee3d40d2ebb2",
+      "repo": "main"
+    },
+    {
+      "name": "sqlite-libs",
+      "version": "3.49.2-r1",
+      "license": "blessing",
+      "url": "https://www.sqlite.org/",
+      "description": "C library that implements an SQL database engine (libraries)",
+      "origin": "sqlite",
+      "commit": "dac9cea7503a4e9b84d647aab2492d733ac4ac8c",
+      "repo": "main"
+    },
+    {
+      "name": "ssl_client",
+      "version": "1.37.0-r20",
+      "license": "GPL-2.0-only",
+      "url": "https://busybox.net/",
+      "description": "External ssl_client for busybox wget",
+      "origin": "busybox",
+      "commit": "2e97d754a30d558f15524b8e422303c8a96832df",
+      "repo": "main"
+    },
+    {
+      "name": "tiff",
+      "version": "4.7.2-r0",
+      "license": "libtiff",
+      "url": "https://gitlab.com/libtiff/libtiff",
+      "description": "Provides support for the Tag Image File Format or TIFF",
+      "origin": "tiff",
+      "commit": "a19ba329cabf74e010b845cae4368898ba6dbc03",
+      "repo": "main"
+    },
+    {
+      "name": "unzip",
+      "version": "6.0-r15",
+      "license": "custom",
+      "url": "http://www.info-zip.org/UnZip.html",
+      "description": "Extract PKZIP-compatible .zip files",
+      "origin": "unzip",
+      "commit": "7fb0462fc2d9b15d8a2b21d4e81e58ca5fffcd01",
+      "repo": "main"
+    },
+    {
+      "name": "utmps-libs",
+      "version": "0.1.3.1-r0",
+      "license": "ISC",
+      "url": "https://skarnet.org/software/utmps/",
+      "description": "A secure utmp/wtmp implementation (libraries)",
+      "origin": "utmps",
+      "commit": "b8ca1510561d9fa9594fd4e3b5223d7749e6da0a",
+      "repo": "main"
+    },
+    {
+      "name": "xz-libs",
+      "version": "5.8.5-r0",
+      "license": "GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later",
+      "url": "https://tukaani.org/xz/",
+      "description": "Library and CLI tools for XZ and LZMA compressed files (libraries)",
+      "origin": "xz",
+      "commit": "289357ec7195af033bf305dd199f2a414d8d264a",
+      "repo": "main"
+    },
+    {
+      "name": "zip",
+      "version": "3.0-r13",
+      "license": "Info-ZIP",
+      "url": "http://www.info-zip.org/pub/infozip/Zip.html",
+      "description": "Creates PKZIP-compatible .zip files",
+      "origin": "zip",
+      "commit": "14226268fa7d58f8faa74d8971ce1503959b8345",
+      "repo": "main"
+    },
+    {
+      "name": "zlib",
+      "version": "1.3.2-r1",
+      "license": "Zlib",
+      "url": "https://zlib.net/",
+      "description": "A compression/decompression Library",
+      "origin": "zlib",
+      "commit": "121fc97db0e7c59db704891b6d7ef83ae5df2cc2",
+      "repo": "main"
+    },
+    {
+      "name": "zstd-libs",
+      "version": "1.6.0-r1",
+      "license": "BSD-3-Clause OR GPL-2.0-or-later",
+      "url": "https://facebook.github.io/zstd/",
+      "description": "Zstandard - Fast real-time compression algorithm (libraries)",
+      "origin": "zstd",
+      "commit": "6976715f48fa7f64eff750fa550f4047844b521a",
+      "repo": "main"
+    }
+  ],
+  "alpine": "3.22.7"
+}

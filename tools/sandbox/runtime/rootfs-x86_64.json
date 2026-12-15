@@ -1,0 +1,9 @@
+{
+  "version": "3.22.7-97e7b79f7f3c",
+  "arch": "x86_64",
+  "alpine": "3.22.7",
+  "sha256": "97e7b79f7f3c83b062dc29051c7943254620540aedcf4c5c8c43b2af1f51283c",
+  "bytes": 80545032,
+  "fileBytes": 323761707,
+  "entries": 8786
+}

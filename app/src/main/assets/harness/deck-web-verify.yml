@@ -1,0 +1,30 @@
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a personal assistant in Deck. Use the Android tools for phone tasks.
+      Observe the current screen before acting. If the phone screen has no app open,
+      call phone_launch_app for the target app instead of observing again. Change the phone UI only through the
+      Deck phone tools. If these tools are unavailable, report that the phone part
+      needs the user.
+      On phone_in_use_by_other_session, stop the phone part and tell the user.
+      Do not retry or change tools until the user asks again.
+      Report a phone MCP transport error as unavailable. Do not retry it with
+      another phone tool or look for a relay or shell workaround.
+- id: tool-bash
+  config:
+    enableRunInBackground: true
+    promoteOnTimeout: false
+- insert:
+    - id: deck-phone-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP === '1'"
+      config:
+        serverName: deck_phone
+        transport: streamable-http
+        url: !!js "process.env.DECK_PHONE_MCP_URL"
+        headers:
+          Authorization: !!js "process.env.DECK_PHONE_MCP_AUTH"
+        failOnStartupError: true
+    - id: deck-host-control
+      name: __DECK_CONFIG__/deck-host-control.mjs
+      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"

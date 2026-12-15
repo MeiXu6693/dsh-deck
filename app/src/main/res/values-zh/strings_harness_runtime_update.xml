@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harness_runtime_upgrade_not_verified">此版本组合的兼容性尚未验证，继续使用已安装的 Harness。</string>
+    <string name="harness_app_updates">更新应用</string>
+    <string name="harness_runtime_updates">更新 Harness</string>
+    <string name="harness_runtime_release_details">Harness %1$s · %2$s</string>
+    <string name="harness_runtime_download_start">下载并开始</string>
+    <string name="harness_runtime_apk_needed">此 Harness 版本需要先更新应用。</string>
+    <string name="harness_runtime_no_verified_release">暂无适用于本设备和应用版本的已验证运行时。</string>
+</resources>

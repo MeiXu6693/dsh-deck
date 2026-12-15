@@ -1,0 +1,81 @@
+# Changelog
+
+## v0.1.94 — 2026-12-15
+
+- 单 APK 内置 Appine、Alpine 3.22.7、Node.js 26.15.0、DSH 0.2.2-rc.5 和 Koffi 3.1.3。终端与 DSH 使用同一运行时。
+- 首次启动会导入新环境，请预留至少 4 GiB 空间。升级保留旧运行目录和项目数据，旧环境中自行安装的软件及配置不会自动导入。
+- 部分机型切到后台时长任务仍可能停滞，重要任务请保持前台运行。仅支持 arm64-v8a。
+- Deck 自本版起使用 AGPLv3，第三方组件保留原许可。[对应源码及构建说明](https://github.com/MeiXu6693/dsh-deck/tree/v0.1.94/tools/appine)。
+
+
+- 删掉 `deck-web.yml` 里 `- id: hmr / disabled: true` 这条 Deck 私有覆盖，直接用 DSH 默认：`dsh-base` 在带 `profileContext` 的 Web profile 里开启 HMR（`root: []`，只监听 profile 配置与 patch）。
+- 效果：插件页里的启用/停用/更新、profile patch 改动会热重组生效，不用重启整个 DSH 宿主；文件监听开销沿用上游默认，不扫描模块源码。
+
+## v0.1.93 — 2026-12-14
+
+- 修环境面板的 `无法读取 Git 信息：Deck sandbox [argv] expected bash -c or an interactive Bash terminal`：沙箱执行面不再只放行 `bash -c`，宿主通过 sandbox provider 启动的任意程序（`git`、`gh`……）都用原来的 argv 在同一个 Alpine 视图里执行，工作区绑定与权限模式不变；`danger-full-access` 的一次性审批仍然只对 `bash -c` 生效。
+
+- Deck 只认一个组合包 `dsh-deck-bridge`：首启把它装进 runtime 并登记到 Web profile，之后插件的安装、更新、启停都由 DSH 插件页完成，APP 不再追踪 bridge/touch/phone 的版本，也不再在更新弹窗里列插件。
+- 组合包内部按 DSH 官方 bundle 机制组装：`dependencies` + `bundleDependencies` + `cordis.patch.yml` 插入三行，插件列表只出现一个「DSH Deck」，详情里可以逐行启停。三个插件仍是独立仓库、独立版本。
+- 删掉 APP 内置的 `deck-phone-sessions.mjs` 静态手机工具：phone 能力只由 `dsh-deck-phone` 插件提供给 agent，APP 只暴露本机 MCP 端点与 `DECK_PHONE_*` 环境变量。
+- 壳子不再按 `dsh-deck-touch` 判断导航：`window.DeckShellNav` 存在就交给页面处理，不存在就静默忽略，移除「内部导航插件未加载」「导航插件出错」两条提示。
+
+## v0.1.92 — 2026-12-12
+
+- 修代码评审页的 `env: 'gh': Permission denied`：宿主上的 `deck-alpine-tools.sh` 现在给 libabwrap 设置 `DECK_MUSL_MODE`，
+  这样 guest 里的 `env` 去 exec `gh` 时会改写成经 `/deck/ld-musl` 启动，而不是被 Landlock 的 EXECUTE 限制拦住；
+  guest 里仍然 unset 这个变量，工具看不到它。
+- 宿主侧工具入口改成通用方案：不再逐个登记工具，guest PATH 里的可执行项全部经 `deck-alpine-tools.sh` 暴露给宿主（`git`、`gh`、`glab`……），装进镜像就能用，不再出现 `command "git" was not found on PATH` 这类逐项缺失；调用方在任一工作区时按它的目录绑定。
+
+## v0.1.91 — 2026-12-12
+
+- 修沙箱任务额度：`RLIMIT_NPROC` 按整个 App 身份计数，之前只给「当前已有 + 128」，`gh` 这类 Go 程序一次开几十个线程就会在 `pthread_create` 上 `EAGAIN` 直接 abort（`gh auth login`、`gh auth token`、`git push`、git 的 threaded lstat 都会因此崩）。
+- 现在每个沙箱命令按「已有 + 512」且不少于 1024 个任务设置上限（仍然有上限，不是无限），宿主侧 gh/glab shim 与 `AlpineRunner` 同步。
+
+## v0.1.90 — 2026-12-12
+
+- 代码评审页（`dsh-experimental-forge-github` / `dsh-forge-gitlab`）重新能在宿主上找到 `gh` / `glab`：只把这两个命令挂进宿主 PATH，经 `deck-alpine-tools.sh` 进同一个 Alpine 沙箱视图，不再恢复整目录 `alpine-bin`。
+- 这个宿主工具入口按调用方的工作区动态绑定 cwd、注入 DNS，不再因为「工作目录不在宿主启动工作区」而拒绝；也因此不会再出现 0.1.87 那句旧报错。
+- `gh`/`glab` 凭据收敛成一份：`files/sandbox/gh` 挂在 `/deck/gh`，终端、agent 的 bash、宿主上的 forge 插件共用 `GH_CONFIG_DIR`；终端登录一次，`gh auth setup-git` 写的 `gitconfig` 也落在同一目录。
+- 修复 0.1.89 去掉 `alpine-bin` 后代码评审页只能显示陈旧错误的回归。
+
+## v0.1.55
+
+- 系统分享的文件进入选定会话的输入框草稿。修复 Android 附件保存失败。
+- Load updated Deck plugins from the DSH web profile after a restart.
+- Edit or export the DSH configuration from the Bridge settings dialog.
+- Enable volume-key screen-off during DSH web phone-control tasks.
+- Start the DSH composer’s microphone by holding the floating phone preview.
+- Open the DeepSeek sign-in page in one in-app browser tab.
+
+## v0.1.54
+
+- Share files into DSH Deck from Android apps and choose which workspace receives them.
+- Download the DSH runtime on first launch and switch between npm channels from settings.
+- Use the on-device search and terminal with the updated Android runtime.
+- Use DSH's native OpenCode Go provider.
+- Use the DeepSeek Harness mark across the Android app and desktop task desk.
+- Install the latest `dsh-deck-bridge` and `dsh-deck-touch` packages from npm with the DSH runtime. Mnemon is available from the DSH Plugins page.
+
+## v0.1.53 — 2026-11-30
+
+First public release as **DSH Deck**, rebranded from Mika.
+
+- Android package and applicationId renamed to `com.meixu6693.dshdeck`;
+  the app installs alongside the old Mika build.
+- All code, assets, native launcher, docs and tooling renamed from
+  `mika` to `deck`; the AIDL interface is now `IDeckShell`.
+- The bundled DSH settings plugin is now **dsh-deck-bridge**; touch
+  navigation lives in **dsh-deck-touch**.
+- The app's MCP server identifies itself as **dsh-deck-mcp**.
+- Display name **DSH Deck**, publisher **MeiXu6693**.
+- README, NOTICE, docs and CI updated for the new name; upstream Mika
+  attribution is kept in NOTICE (Apache-2.0).
+- Brand artwork (launcher icon, splash art, README media) is still the
+  original Mika artwork and will be replaced separately.
+
+## Earlier history
+
+Releases up to `v0.1.52-harness.1` were published as Mika. See the
+[upstream project](https://github.com/wangzan101/Mika) for the original
+changelog.

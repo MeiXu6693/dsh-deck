@@ -1,0 +1,157 @@
+package com.meixu6693.dshdeck.harness
+
+import android.content.Context
+import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
+import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
+import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
+import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
+import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
+import com.meixu6693.dshdeck.task.WebPhoneTurns
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Launches the bundled DSH host inside the shared Appine store. */
+internal class HarnessHost(
+    private val context: Context,
+    private val sandbox: AndroidSandbox,
+    @Suppress("unused") private val runtime: File? = null,
+) {
+    suspend fun open(
+        workspace: String,
+        cwd: String,
+        environment: Map<String, String>,
+        profile: Profile = Profile.Acp,
+        sharedWorkspaces: Boolean = false,
+    ): Process {
+        val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
+        var webPhones: WebPhoneBridge? = null
+        try {
+            if (profile.isWebProfile && "DECK_PHONE_MCP_URL" !in environment) {
+                webPhones = WebPhoneBridge.open(
+                    WorkspaceKey.parse(workspace),
+                    cwd.ifBlank { "/workspace" },
+                    WebPhoneTurns.producer(context),
+                    PhoneControlSettings.get(context),
+                )
+            }
+            val usesPluginManager = profile == Profile.Sdk || profile.isWebProfile
+            val configPath = "/opt/deck-config"
+            val assets = buildList {
+                addAll(listOf(
+                    profile.patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs",
+                    "deck-host-control.mjs", "deck-settings-sessions.mjs",
+                ))
+                if (profile.isWebProfile) add("deck-sandbox-context.mjs")
+                if (usesPluginManager) add("deck-pnpm-preload.cjs")
+            }
+            for (name in assets) {
+                context.assets.open("harness/$name").use { input ->
+                    val out = File(config, name)
+                    if (name == profile.patch) {
+                        out.writeText(input.bufferedReader().readText().replace("__DECK_CONFIG__", configPath))
+                    } else {
+                        out.outputStream().use { input.copyTo(it) }
+                    }
+                }
+            }
+            val home = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
+                HarnessSkillLibrary(context).recoverForHost()
+                HarnessSkillLibrary.hostHome(context).apply {
+                    check(isDirectory || mkdirs()) { "Harness data directory is unavailable" }
+                }
+            } else null
+            val sandboxKey = UUID.randomUUID().toString() + UUID.randomUUID()
+            val controlName = "deck-control-$sandboxKey"
+            val hostEnvironment = buildMap {
+                putAll(environment)
+                put("DECK_SHARED_WORKSPACES", if (sharedWorkspaces) "1" else "0")
+                if (profile.isWebProfile) put("HOME", "/workspace")
+                put("DSH_HOME", if (home == null) "/workspace/.dsh" else "/opt/deck-dsh-home")
+                if (home != null) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
+                put("DECK_HARNESS_RUNTIME", "/opt/dsh")
+                put("DECK_WORK_ROOT", "/workspace")
+                put("DECK_HARNESS_VERSION", BundledRuntime.VERSION)
+                put("DECK_HOST_CONTROL_SOCKET", "@$controlName")
+                put("NODE_EXTRA_CA_CERTS", "/opt/deck-config/ca-certificates.pem")
+                put("SSL_CERT_FILE", "/opt/deck-config/ca-certificates.pem")
+                if (usesPluginManager) {
+                    put("DECK_PNPM_CLI", "/opt/deck-pnpm/bin/pnpm.cjs")
+                    put("NODE_OPTIONS", "--require $configPath/deck-pnpm-preload.cjs")
+                }
+                if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) put("DECK_SESSION_CONTROLLER_SHIM", "0")
+                webPhones?.let { putAll(it.environment) }
+            }
+            val argv = buildList {
+                add("/usr/bin/node")
+                add("--require"); add("/opt/deck-config/android-session-publish.cjs")
+                add("/opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js")
+                add("--profile"); add(profile.id)
+                if (profile == Profile.Web || profile == Profile.WebMin) {
+                    add("--patch"); add("/opt/dsh/node_modules/dsh-deck-bridge/cordis.patch.yml")
+                }
+                add("--patch"); add("/opt/deck-config/${profile.patch}")
+                if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
+                    val testPort = if (BuildConfig.DEBUG) {
+                        runCatching { File(context.filesDir, "web-test-port").readText().trim().toInt() }.getOrNull()
+                    } else null
+                    val testHost = if (BuildConfig.DEBUG) {
+                        runCatching { File(context.filesDir, "web-test-host").readText().trim() }.getOrNull()?.takeIf(String::isNotEmpty)
+                    } else null
+                    if (testPort != null) addAll(listOf("--host", testHost ?: "127.0.0.1", "--port", testPort.toString(), "--no-open"))
+                    else addAll(listOf("--host", "127.0.0.1", "--port", "0", "--no-open"))
+                }
+            }
+            val process = sandbox.openProcess(workspace, argv, cwd, hostEnvironment, runtime, config, home, sharedHarnessWorkspaces = sharedWorkspaces)
+            val control = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) HarnessHostControl(controlName) else null
+            val bash = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
+                val workspaceRoot = if (sharedWorkspaces) null else sandbox.workspaceRoot(workspace)
+                HarnessBashSandbox(
+                    context, sandbox, checkNotNull(control)::sessionCwd, File(config, "sandbox.sock"),
+                    workspaceRoot, sandboxKey,
+                ).also { it.start() }
+            } else null
+            return Process(process, config, control, bash, webPhones)
+        } catch (failure: Throwable) {
+            webPhones?.close()
+            com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
+            throw failure
+        }
+    }
+
+    class Process(
+        private val process: SandboxProcess,
+        private val config: File,
+        val control: HarnessHostControl?,
+        private val bash: HarnessBashSandbox?,
+        val webPhones: WebPhoneBridge? = null,
+    ) : SandboxProcess by process {
+        val webHostId: String? get() = webPhones?.hostId
+
+        fun bashStatus(): HarnessBashSandbox.Status? = bash?.status()
+
+        override fun close() {
+            android.util.Log.i("HarnessHost", "Process.close webHostId=" + webHostId + "\n" + android.util.Log.getStackTraceString(Throwable()))
+            try {
+                bash?.close()
+                process.close()
+            } finally {
+                webPhones?.close()
+                com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
+            }
+        }
+    }
+
+    enum class Profile(val id: String, val patch: String) {
+        Acp("acp", "deck-acp.yml"),
+        Sdk("sdk", "deck-sdk.yml"),
+        Web("web", "deck-web.yml"),
+        WebMin("web", "deck-web.yml"),
+        WebVerify("web", "deck-web-verify.yml"),
+    }
+}
+
+private val HarnessHost.Profile.isWebProfile: Boolean
+    get() = this == HarnessHost.Profile.Web || this == HarnessHost.Profile.WebMin || this == HarnessHost.Profile.WebVerify

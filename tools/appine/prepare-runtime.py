@@ -66,7 +66,7 @@ def main() -> int:
     # Offline builds can supply the final Node-only archive directly.
     if image.is_file() and image.stat().st_size == 342825968:
         import subprocess
-        derived = inputs / "node-f4b03980d3c3.tar.gz"
+        derived = inputs / "node-b2356a3c2cbb.tar.gz"
         if not derived.is_file():
             if args.check:
                 raise SystemExit("run preparation before checking the derived image")

@@ -9,6 +9,20 @@ import sys
 import tarfile
 
 
+class NodeTarInfo(tarfile.TarInfo):
+    """Use the tested GNU tar encoding even when Python omits unused device fields."""
+
+    @staticmethod
+    def _create_header(info, format, encoding, errors):
+        header = bytearray(tarfile.TarInfo._create_header(info, format, encoding, errors))
+        if info.get("type") not in (tarfile.CHRTYPE, tarfile.BLKTYPE):
+            # major and minor are octal zero in the original APK's tar headers.
+            header[329:345] = b"0000000\0" * 2
+            header[148:156] = b"        "
+            header[148:156] = b"%06o\0 " % sum(header)
+        return bytes(header)
+
+
 def sha(path):
     with path.open("rb") as stream:
         digest = hashlib.sha256()
@@ -38,7 +52,7 @@ def derive(source, target):
     size = 0
     try:
         # GNU gzip -n uses a fixed header and avoids platform zlib differences.
-        with tarfile.open(source, "r|gz") as src, tmp.open("wb") as raw, \
+        with tarfile.open(source, "r|gz", tarinfo=NodeTarInfo) as src, tmp.open("wb") as raw, \
                 subprocess.Popen(["gzip", "-n", "-4"], stdin=subprocess.PIPE, stdout=raw,
                                  env={k: v for k, v in os.environ.items() if k != "GZIP"}) as gzip:
             with tarfile.open(fileobj=gzip.stdin, mode="w|", format=tarfile.GNU_FORMAT) as out:

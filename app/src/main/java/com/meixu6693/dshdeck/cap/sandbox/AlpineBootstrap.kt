@@ -92,7 +92,6 @@ internal class AlpineBootstrap(private val context: Context) {
             guest.writeFile(store, "/etc/target/.deck", byteArrayOf(), 420)
             val script = context.assets.open(BundledRuntime.SCRIPT).use { it.readBytes() }
             guest.writeFile(store, "/opt/deck/init.sh", script, 420)
-            guest.writeFile(store, "/opt/deck/mirrors.sh", DownloadMirror.shellExports().toByteArray(), 420)
             for (mirror in orderedMirrors()) {
                 currentCoroutineContext().ensureActive()
                 check(state.networkAllowed)

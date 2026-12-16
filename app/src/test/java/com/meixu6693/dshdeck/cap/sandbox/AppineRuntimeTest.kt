@@ -173,6 +173,8 @@ class AppineRuntimeTest {
     fun environmentRejectsReservedAndInvalidValues() {
         val base = AppineEnvironment.base(network = false)
         assertTrue(base.containsKey("PATH"))
+        assertFalse(base.containsKey("npm_config_registry"))
+        assertFalse(base.keys.any { it.lowercase() in setOf("http_proxy", "https_proxy", "all_proxy") })
         assertThrows(IllegalArgumentException::class.java) { AppineEnvironment.base(network = false, extra = mapOf("PATH" to "/x")) }
         assertThrows(IllegalArgumentException::class.java) { AppineEnvironment.base(network = false, extra = mapOf("1BAD" to "x")) }
         assertThrows(IllegalArgumentException::class.java) { AppineEnvironment.base(network = false, extra = mapOf("OK" to "a\u0000b")) }

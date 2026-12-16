@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.sandbox
 
 import com.meixu6693.dshdeck.core.net.LocalHosts
-import com.meixu6693.dshdeck.core.net.DownloadMirror
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -134,7 +133,8 @@ class AppineRuntimeTest {
     fun environmentRejectsReservedAndInvalidValues() {
         val base = AppineEnvironment.base(network = false)
         assertTrue(base.containsKey("PATH"))
-        assertEquals(DownloadMirror.NPM_MIRROR, base["npm_config_registry"])
+        assertFalse(base.containsKey("npm_config_registry"))
+        assertFalse(base.keys.any { it.lowercase() in setOf("http_proxy", "https_proxy", "all_proxy") })
         assertEquals(
             "https://mirror.example.test",
             AppineEnvironment.base(network = false, extra = mapOf("npm_config_registry" to "https://mirror.example.test"))["npm_config_registry"],

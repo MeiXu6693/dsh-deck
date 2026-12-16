@@ -28,7 +28,6 @@ import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
 import com.meixu6693.dshdeck.core.learn.knowledge.ScriptEntry
 import com.meixu6693.dshdeck.core.learn.knowledge.ScriptManifest
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
-import com.meixu6693.dshdeck.settings.NetProxyStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -109,7 +108,6 @@ class AndroidSandbox internal constructor(
     private val skillFiles: () -> Map<String, ByteArray> = { emptyMap() },
     private val startPreparing: () -> Job? = { null },
     private val allowNetwork: (() -> Boolean)? = null,
-    private val proxy: () -> String = { "" },
     private val clientScript: () -> ByteArray? = { null },
     override val folderFiles: com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles? = null,
     private val appine: AppineRuntime = SharedAppineRuntime,
@@ -124,7 +122,6 @@ class AndroidSandbox internal constructor(
         skillFiles = { SkillsSync.bundled },
         startPreparing = { RuntimePreparer.ensure(context, retryFailed = true) },
         allowNetwork = { state.networkAllowed },
-        proxy = { NetProxyStore.get(context).get() },
         clientScript = { context.assets.open("sandbox/deck").use { it.readBytes() } },
         folderFiles = GrantedFolderFiles(context.applicationContext),
         selectedDsh = { com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection?.root },
@@ -290,7 +287,7 @@ class AndroidSandbox internal constructor(
                         session?.let { put("DECK_BRIDGE", it.name); put("DECK_TOKEN", it.token) }
                     }
                     val env = AppineEnvironment.base(
-                        home = "/root", network = network, proxy = if (network) proxy() else "", extra = extra,
+                        home = "/root", network = network, extra = extra,
                     ).withDsh()
                     val guestCwd = if (rel.isEmpty()) workspaceGuestPath(workspace) else workspaceGuestPath(workspace) + "/" + rel
                     val outcome = withContext(Dispatchers.IO) {
@@ -407,7 +404,7 @@ class AndroidSandbox internal constructor(
             val extra = LinkedHashMap(environment)
             if ("DECK_WORK_ROOT" !in extra) extra["DECK_WORK_ROOT"] = "/workspace"
             val env = AppineEnvironment.base(
-                home = home, network = network, proxy = if (network) proxy() else "", extra = extra,
+                home = home, network = network, extra = extra,
             ).withDsh()
             val guestCwd = when {
                 sharedHarnessWorkspaces -> "/workspace"
@@ -468,7 +465,7 @@ class AndroidSandbox internal constructor(
                 }
             }
             val env = AppineEnvironment.base(
-                home = workspaceGuestPath(workspace), network = network, proxy = if (network) proxy() else "",
+                home = workspaceGuestPath(workspace), network = network,
                 extra = mapOf("DECK_CONVERSATION" to workspace), terminal = true,
             ).withDsh()
             ensureGuestDirectory(workspaceGuestPath(workspace))
@@ -491,7 +488,6 @@ class AndroidSandbox internal constructor(
 
     internal fun harnessWorkRoot(): File = dirs.work
     internal fun harnessDirs(): SandboxDirs = dirs
-    internal fun harnessProxy(): String = proxy()
     internal fun harnessDns(): List<String> = runCatching(dnsServers).getOrNull().orEmpty().ifEmpty { FALLBACK_DNS }
     internal fun workspaceRoot(workspace: String): File = dir(workspace)
 
@@ -600,7 +596,41 @@ class AndroidSandbox internal constructor(
     }
 
     override suspend fun prepare() {
+        removeLegacyMirrorExports()
         try { sync() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "skill sync failed", e) }
+    }
+
+    /** Old installs wrote mirror exports into the store. Remove them so login shells use the user's own npm config. */
+    private suspend fun removeLegacyMirrorExports() {
+        if (!dirs.rootfs.isDirectory) return
+        val key = dirs.rootfs.absolutePath
+        if (key in legacyMirrorCleanupDone) return
+        val present = try {
+            appine.readFile(dirs.rootfs, "/etc/profile.d/99-deck-mirrors.sh") != null ||
+                appine.readFile(dirs.rootfs, "/opt/deck/mirrors.sh") != null
+        } catch (e: IOException) {
+            Log.w(TAG, "cannot inspect legacy guest mirror exports", e)
+            return
+        }
+        if (present) {
+            val result = try {
+                appine.run(
+                    dirs.rootfs,
+                    listOf("/bin/rm", "-f", "/etc/profile.d/99-deck-mirrors.sh", "/opt/deck/mirrors.sh"),
+                    "/",
+                    AppineEnvironment.base(network = false),
+                    10_000,
+                )
+            } catch (e: IOException) {
+                Log.w(TAG, "cannot remove legacy guest mirror exports", e)
+                return
+            }
+            if (result.timedOut || result.exitCode != 0) {
+                Log.w(TAG, "cannot remove legacy guest mirror exports (exit " + result.exitCode + ")")
+                return
+            }
+        }
+        legacyMirrorCleanupDone.add(key)
     }
 
     override suspend fun verifyScript(skillPath: String, file: String): Boolean {
@@ -628,6 +658,7 @@ class AndroidSandbox internal constructor(
 
     internal companion object {
         private val OUT_NAME = Regex("^out-(\\d+)\\.txt$")
+        private val legacyMirrorCleanupDone: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         private fun versionOf(context: Context): String =
             runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()

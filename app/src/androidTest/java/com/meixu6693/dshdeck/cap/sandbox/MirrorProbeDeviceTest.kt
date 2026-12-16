@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,21 +17,10 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MirrorProbeDeviceTest {
     @Test
-    fun guestLoginShellExportsMirrorEnvironment() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val env = AppineEnvironment.base(home = "/root", network = false).toMutableMap()
-        env.remove("npm_config_registry")
-        val result = SharedAppineRuntime.run(
-            SandboxDirs(context).rootfs,
-            listOf(
-                "/bin/sh", "-lc",
-                "test -f /etc/profile.d/99-deck-mirrors.sh && unset npm_config_registry && " +
-                    ". /etc/profile && printf 'MIRROR=%s\\n' \"\$npm_config_registry\"",
-            ),
-            "/", env, 30_000,
-        )
-        val output = result.output.decodeToString()
-        assertTrue(output, result.exitCode == 0 && output.contains("MIRROR=https://registry.npmmirror.com"))
+    fun guestEnvironmentDoesNotOverrideUserRegistryOrProxy() {
+        val env = AppineEnvironment.base(home = "/root", network = true)
+        assertFalse(env.containsKey("npm_config_registry"))
+        assertFalse(env.keys.any { it.lowercase() in setOf("http_proxy", "https_proxy", "all_proxy") })
     }
 
     @Test

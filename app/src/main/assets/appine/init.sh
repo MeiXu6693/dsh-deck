@@ -7,9 +7,6 @@ case "$repo" in https://*) ;; *) exit 64 ;; esac
 [ "$#" -gt 0 ] || exit 64
 mkdir -p /etc/target /etc/profile.d /opt/deck-config /opt/deck-dsh-home /workspace /tmp /root /run
 chmod 1777 /tmp
-. /opt/deck/mirrors.sh
-cp /opt/deck/mirrors.sh /etc/profile.d/99-deck-mirrors.sh
-chmod 644 /etc/profile.d/99-deck-mirrors.sh
 printf '%s/main\n%s/community\n' "$repo" "$repo" > /etc/apk/repositories
 # Keep Alpine's default TLS verification and apk trusted signing keys.
 echo DECK_APK_START

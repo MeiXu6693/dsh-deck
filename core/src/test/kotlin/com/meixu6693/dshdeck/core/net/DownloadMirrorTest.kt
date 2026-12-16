@@ -1,20 +1,14 @@
 package com.meixu6693.dshdeck.core.net
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadMirrorTest {
     @Test
-    fun guestToolsGetTheNpmMirrorEnvironment() {
-        assertEquals(DownloadMirror.NPM_MIRROR, DownloadMirror.environment["npm_config_registry"])
+    fun npmRegistriesAreUsedOnlyForInstallFallbacks() {
         assertEquals(
             listOf(DownloadMirror.NPM_MIRROR, DownloadMirror.NPM_OFFICIAL),
             DownloadMirror.NPM_REGISTRIES,
-        )
-        assertTrue(
-            DownloadMirror.shellExports()
-                .contains("export npm_config_registry='${DownloadMirror.NPM_MIRROR}'"),
         )
     }
 

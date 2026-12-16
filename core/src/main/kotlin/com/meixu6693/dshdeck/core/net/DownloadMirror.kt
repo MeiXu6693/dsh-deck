@@ -24,28 +24,14 @@ data class MirrorProbe(
 }
 
 /**
- * Mirror endpoints shared by the app and the guest runtime.
- *
- * Guest processes get [environment] from AppineEnvironment; the runtime installer
- * also writes [shellExports] to /etc/profile.d so tools started from a shell see
- * the same mirrors. Add new tool mirror variables here and both paths pick them up.
+ * Mirror endpoints used only while Deck downloads a runtime or installs its
+ * initial packages. They are never exported into the user's normal guest
+ * sessions, so npm/pnpm keep the user's own registry and proxy configuration.
  */
 object DownloadMirror {
     const val NPM_OFFICIAL = "https://registry.npmjs.org"
     const val NPM_MIRROR = "https://registry.npmmirror.com"
     val NPM_REGISTRIES: List<String> = listOf(NPM_MIRROR, NPM_OFFICIAL)
-
-    /** Environment for npm/pnpm and later guest-side downloaders. */
-    val environment: Map<String, String> = mapOf(
-        "npm_config_registry" to NPM_MIRROR,
-    )
-
-    fun shellExports(): String = buildString {
-        appendLine("# Generated during Deck runtime installation.")
-        for ((name, value) in environment) {
-            appendLine("export $name='${value.replace("'", "'\\''")}'")
-        }
-    }
 
     /**
      * Measure each mirror in parallel: read up to [sampleBytes] within the client's

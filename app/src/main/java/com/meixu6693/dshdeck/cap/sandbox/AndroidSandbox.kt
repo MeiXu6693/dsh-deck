@@ -384,7 +384,16 @@ class AndroidSandbox internal constructor(
                     if (homeSync != null && harnessConfig?.resolve("deck-register-bundle.cjs")?.isFile == true) {
                         val root = checkNotNull(selectedDsh())
                         val dshHome = "/opt/deck-dsh-home"
-                        if (appine.readFile(dirs.rootfs, "$dshHome/profiles/web/.deck-default-plugins/dsh-deck-bridge") == null) {
+                        val marker = appine.readFile(
+                            dirs.rootfs,
+                            "$dshHome/profiles/web/.deck-default-plugins/dsh-deck-bridge",
+                        )?.decodeToString().orEmpty()
+                        val registered = marker.lineSequence().any { it == "registry" }
+                        val runtimeSeed = appine.readFile(
+                            dirs.rootfs,
+                            "$root/node_modules/dsh-deck-bridge/package.json",
+                        ) != null
+                        if (!registered || runtimeSeed) {
                             val result = appine.run(dirs.rootfs, listOf("/usr/bin/node", "/opt/deck-config/deck-register-bundle.cjs"),
                                 root, AppineEnvironment.base(network = false, extra = mapOf("DSH_HOME" to dshHome)), 30_000)
                             check(!result.timedOut && result.exitCode == 0) { "Failed to register the Deck plugin bundle" }

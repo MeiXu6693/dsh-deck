@@ -83,8 +83,8 @@ MANIFEST=/data/data/$PKG/no_backup/dsh-host/profiles/web/package.json
 DEPS=$($ADB shell run-as $PKG cat $MANIFEST 2>/dev/null | tr -d '\r')
 if [ -z "$DEPS" ]; then note 'A2 profile 还没生成（先打开一次会话）'
 else
-  echo "$DEPS" | grep -q '"dsh-deck-bridge": *"file:node_modules/dsh-deck-bridge"' \
-    && ok 'A2 bridge 依赖是 file:' || bad 'A2 bridge 依赖不是 file:'
+  echo "$DEPS" | grep -q '"dsh-deck-bridge": *"file:' \
+    && bad 'A2 bridge 依赖仍是本地 file:' || ok 'A2 bridge 依赖来自 npm registry'
   # 顶层 touch/phone 依赖已随单包化删除，是否残留由 F1 判定。
 fi
 PNPM=$($ADB shell run-as $PKG sh -c "grep -rl NO_MATCHING_VERSION /data/data/$PKG/no_backup/dsh-host/profiles/web/.plugin-manager/logs 2>/dev/null" | tr -d '\r')

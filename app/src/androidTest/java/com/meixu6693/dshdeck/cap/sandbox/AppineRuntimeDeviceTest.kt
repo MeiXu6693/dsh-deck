@@ -217,9 +217,13 @@ class AppineRuntimeDeviceTest {
             const name = 'dsh-deck-bridge'
             const manifest = require(profile + '/package.json')
             if (manifest.dsh.profile.bundles.filter(x => x === name).length !== 1) process.exit(51)
+            const spec = manifest.dependencies?.[name]
+            if (typeof spec !== 'string' || /^(file|link):/.test(spec)) process.exit(55)
+            if (fs.existsSync('./node_modules/' + name)) process.exit(56)
+            if (!fs.readFileSync(profile + '/.deck-default-plugins/' + name, 'utf8').split(/\r?\n/).includes('registry')) process.exit(57)
             const path = profile + '/node_modules/' + name
             const bundle = require(path + '/package.json')
-            if (bundle.name !== name || bundle.version !== require('./node_modules/' + name + '/package.json').version) process.exit(52)
+            if (bundle.name !== name || !bundle.version) process.exit(52)
             if (fs.readFileSync(profile + '/.deck-default-plugins/' + name, 'utf8').split('\n')[0] !== bundle.version) process.exit(53)
             fs.accessSync(path + '/cordis.patch.yml')
             const versions = [bundle.version]

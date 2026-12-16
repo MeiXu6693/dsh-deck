@@ -57,5 +57,5 @@
 ## 文件
 
 - 插件源码位于与 Deck 同级的 `dsh-deck-touch` 仓库。
-- 运行环境安装时从 npm 安装 Touch。`HarnessPluginBootstrap.kt` 将已安装的插件注册到 Web profile。
+- 运行环境安装时从 npm 安装组合包；`deck-register-bundle.cjs` 将组合包以 npm 来源登记到 Web profile，后续由 DSH 插件页更新。
 - 单测：`tools/harness/test-shell-nav.mjs`。

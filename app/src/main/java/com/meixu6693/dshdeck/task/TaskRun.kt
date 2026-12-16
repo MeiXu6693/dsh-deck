@@ -828,7 +828,6 @@ class TaskRun(
             if (runState.ended) return
             runState.setState(shown)
             awake?.onState(state)
-            service.darkScreen.onRunState(this, state)
         }
         service.refreshNotifications(this)
     }

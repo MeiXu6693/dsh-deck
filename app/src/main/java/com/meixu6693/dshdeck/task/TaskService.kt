@@ -108,9 +108,6 @@ class TaskService : Service() {
     /** 几个任务共用的屏幕常亮锁。 */
     internal val wakeLock by lazy { SharedWakeLock(ScreenWakeLock(this)) }
 
-    /** 任务期音量键熄屏:服务建时启动,服务销毁时恢复屏和超时。 */
-    internal val darkScreen by lazy { DarkScreen(this) }
-
     internal fun reservePackage(pkg: String, runKey: String, stillUsed: () -> Boolean) = center.reserve(pkg, runKey, stillUsed)
     internal fun packageFree(pkg: String, runKey: String, stillUsed: () -> Boolean) = center.appFree(pkg, runKey, stillUsed)
     internal suspend fun awaitPackage(pkg: String, runKey: String, timeoutMs: Long, free: suspend () -> Boolean) =
@@ -170,7 +167,6 @@ class TaskService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannels(this)
-        darkScreen.start()
         // 留着的那一页变了:通知跟着换;关掉了而没有任务时退出前台、停掉服务
         // 只跟「留着 → 换了 / 关了」:开头那个「没有」不算,免得和正在开始的任务抢着停服务
         scope.launch {
@@ -360,7 +356,6 @@ class TaskService : Service() {
     }
 
     override fun onDestroy() {
-        darkScreen.close()
         pocketGuard.close()
         scope.cancel()
         // 服务没了就撑不住进程:留着的那一页如实关掉,对话里记下
@@ -411,12 +406,11 @@ class TaskService : Service() {
          * 结果与提示发成通知(服务里的与 App 启动时恢复用的共用);[resultId] 是结果通知的编号。
          * [ownResult] 为 false 时结果不发通知:前台正跟着这次运行,由它汇报(见 [ownResultNotice])。
          */
-        internal fun notifyDelivery(context: Context, delivery: Delivery, resultId: Int, scheduled: Boolean = false, ownResult: Boolean = true, forceResult: Boolean = false): SendOutcome {
+        internal fun notifyDelivery(context: Context, delivery: Delivery, resultId: Int, scheduled: Boolean = false, ownResult: Boolean = true): SendOutcome {
             val nm = context.getSystemService(NotificationManager::class.java)
             when (delivery) {
                 // Deck 在前台(用户正看着聊天页)时不弹任务完成通知,结果只在应用内展示;切到别的 App 才保留通知(#731)。
-                // 用过音量键熄屏的任务:前台也弹,别让用户以为任务还在黑着跑
-                is Delivery.Result -> if (forceResult || (!MainActivity.foreground && ownResult)) nm.notify(resultId, Notification.Builder(context, CHANNEL_RESULT)
+                is Delivery.Result -> if (!MainActivity.foreground && ownResult) nm.notify(resultId, Notification.Builder(context, CHANNEL_RESULT)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(delivery.title)
                     .setContentText(delivery.text)

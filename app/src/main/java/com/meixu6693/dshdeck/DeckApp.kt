@@ -100,6 +100,11 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 手机能力的服务:内置助手、共用的 shell 连接、配对、「去设置」提示。 */
     override val phone: PhoneServices by lazy { PhoneServices(this) }
 
+    /** 全局音量键熄屏:总开关打开时监听音量键,不依赖任务。 */
+    internal val volumeKeyDarkScreen by lazy {
+        com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreenController(this)
+    }
+
     /** 网页标签的 DevTools 会话入口:整个进程一份;连不上时经内置助手代连。 */
     override val webDevtools: WebDevtools by lazy { WebDevtools(phone.hub::openDevtoolsSocket) }
 
@@ -724,6 +729,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         phone.shellManager.start()
         // 连接一可用就补上默认打开的几项能力
         phone.recovery.start()
+        volumeKeyDarkScreen.start()
         // 告诉内置助手:Deck 被杀后要不要把它拉起来(胶囊一直显示或有任务在跑时才要;退出期间都不要)
         com.meixu6693.dshdeck.cap.phone.setup.RestoreWishSync(
             phone.hub, flags.capsuleModeChanges(), taskState.busy, phone.recoverySettings.consent,

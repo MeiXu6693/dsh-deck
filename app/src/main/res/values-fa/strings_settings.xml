@@ -329,8 +329,5 @@
         <item quantity="other">%1$d گیگابایت</item>
     </plurals>
     <string name="settings_dark_screen">خاموش کردن صفحه با کلیدهای صدا</string>
-    <string name="settings_dark_screen_sub">هنگام اجرای کار، کلید افزایش یا کاهش صدا را بزنید تا صفحه خاموش شود؛ دوباره بزنید تا روشن شود. با پایان کار، مهلت خاموشی صفحه بازمی‌گردد و اعلان می‌گیرید.</string>
-    <string name="settings_dark_screen_active">خاموشی صفحه از طریق %1$s</string>
-    <string name="settings_dark_screen_overlay">لایهٔ شفاف با کمترین روشنایی</string>
-    <string name="settings_dark_screen_unavailable">در دسترس نیست: دسترس‌پذیری Deck را روشن و فیلتر کلیدها را مجاز کنید</string>
+    <string name="settings_dark_screen_sub">برای خاموش کردن صفحه، کلید افزایش یا کاهش صدا را بزنید و برای روشن شدن دوباره همان کلید را فشار دهید. وقتی این گزینه خاموش است، کلیدهای صدا مانند همیشه کار می‌کنند.</string>
 </resources>

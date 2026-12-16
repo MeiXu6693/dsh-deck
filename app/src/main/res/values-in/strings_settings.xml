@@ -309,8 +309,5 @@
         <item quantity="other">%1$d GB</item>
     </plurals>
     <string name="settings_dark_screen">Matikan layar dengan tombol volume</string>
-    <string name="settings_dark_screen_sub">Saat tugas berjalan, tekan Volume Naik atau Turun untuk mematikan layar; tekan lagi untuk menyalakannya. Batas waktu layar dipulihkan saat tugas selesai dan Anda mendapat notifikasi.</string>
-    <string name="settings_dark_screen_active">Layar mati lewat %1$s</string>
-    <string name="settings_dark_screen_overlay">Lapisan transparan dengan kecerahan minimum</string>
-    <string name="settings_dark_screen_unavailable">Tidak tersedia: aktifkan aksesibilitas Deck dan izinkan penyaringan tombol</string>
+    <string name="settings_dark_screen_sub">Tekan Volume Naik atau Turun untuk mematikan layar, lalu tekan lagi untuk menyalakannya. Saat opsi ini nonaktif, tombol volume berfungsi seperti biasa.</string>
 </resources>

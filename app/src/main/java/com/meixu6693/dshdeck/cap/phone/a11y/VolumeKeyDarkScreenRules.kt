@@ -1,17 +1,17 @@
-package com.meixu6693.dshdeck.task
+package com.meixu6693.dshdeck.cap.phone.a11y
 
-/** 熄屏的纯判断,便于单测;不碰 Android。 */
-internal object DarkScreenRules {
+/** 全局音量键熄屏的纯判断,便于单测;不碰 Android。 */
+internal object VolumeKeyDarkScreenRules {
     /**
-     * 这次音量键要不要接管:开关开着、有任务在跑、屏幕可操作,并且要么已经暗着、要么授权探测认为可用。
+     * 这次音量键要不要接管:总开关开着,并且要么已经暗着(允许按键亮屏),
+     * 要么屏幕可操作且此刻有可用通道。
      */
     fun takeOver(
         switchOn: Boolean,
-        hasRunningTask: Boolean,
         screenUsable: Boolean,
         available: Boolean,
         dark: Boolean,
-    ): Boolean = switchOn && hasRunningTask && screenUsable && (dark || available)
+    ): Boolean = switchOn && (dark || (screenUsable && available))
 
     suspend fun restoreTimeout(current: Int?, original: Int, write: suspend (Int) -> Boolean): Boolean {
         if (current == null || original <= 0) return false

@@ -14,7 +14,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
-import com.meixu6693.dshdeck.settings.DarkScreenMode
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams

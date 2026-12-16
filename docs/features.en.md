@@ -10,9 +10,9 @@ On a page with several tabs, swipe left for the next tab and right for the previ
 
 ## Volume-key screen off
 
-1. Enable Deck’s accessibility service in Android, then turn on **Volume-key screen off** (音量键熄屏) in the Deck settings section of DSH. For help granting access, see [Setting up phone control](setup-guide.en.md).
-2. With the phone unlocked, ask DSH to do something in another app. While it’s working, press either volume key once. The task continues with the screen dark. Deck turns off the display if your device and permissions allow it. Otherwise it covers the screen with a black overlay. The phone stays unlocked.
-3. Press either volume key again to see how it’s going. The screen also comes back when the task needs your confirmation or asks you to take over. When no phone task is running, the keys adjust volume as usual.
+1. Enable Deck’s accessibility service in Android, then turn on the **Volume-key screen off** (音量键熄屏) master switch in the Deck settings section of DSH. For help granting access, see [Setting up phone control](setup-guide.en.md).
+2. With the phone unlocked, press either volume key once. The screen darkens. Deck turns off the display if your device and permissions allow it. Otherwise it covers the screen with a minimum-brightness transparent overlay. The phone stays unlocked.
+3. Press either volume key again to bring the screen back. When the master switch is off, Deck does not listen for volume keys, so they adjust volume as usual.
 
 ## Try the latest DSH alpha
 

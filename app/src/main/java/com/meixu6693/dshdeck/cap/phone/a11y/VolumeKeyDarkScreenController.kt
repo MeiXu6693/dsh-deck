@@ -1,4 +1,4 @@
-package com.meixu6693.dshdeck.task
+package com.meixu6693.dshdeck.cap.phone.a11y
 
 import android.app.KeyguardManager
 import android.content.Context
@@ -8,18 +8,13 @@ import android.os.PowerManager
 import android.util.Log
 import android.view.KeyEvent
 import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.cap.phone.a11y.MinimumBrightnessWindow
-import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
-import com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen
-import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.settings.DarkScreenMode
+import com.meixu6693.dshdeck.cap.phone.setup.DarkScreenAccess
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -28,45 +23,37 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * 任务运行期的音量键熄屏。
+ * 全局音量键熄屏。
  *
- * 开关打开且有任务在 Running 时,按音量加/减(上下同效)在「亮屏」和「真熄屏」之间切换:
- * 先记下系统 screen_off_timeout 并调成极大值,再调 SurfaceControl 关物理屏;选择透明遮罩时
- * 显示最低亮度的全屏透明无障碍浮层(带常亮)。再按任一音量键亮屏并恢复原超时。
+ * 总开关打开时把本控制器挂到 [VolumeKeyDarkScreen] 端口上,按音量加/减在亮屏和熄屏之间切换;
+ * 总开关关闭时立刻摘掉端口,不再处理音量键,音量键完全交回系统。没有任务在跑也能用。
  *
- * 进入等待接管/回答/确认、锁屏、无障碍断开、服务销毁、进程被杀都走同一条恢复路径:
+ * 有可用通道时优先物理熄屏;做不到时自动改用最低亮度的透明无障碍浮层。物理熄屏先记下系统
+ * screen_off_timeout 并调成极大值,再调 SurfaceControl 关物理屏;遮罩模式显示带常亮的全屏透明浮层。
+ * 再按任一音量键、关闭总开关、无障碍断开或进程被杀后的残留状态都走同一条恢复路径:
  * 亮屏 → 恢复原超时 → 拆浮层 → 清持久化。持久化 + 助手的 releaseAll 兜底,避免系统一直不睡。
- *
- * 只有本进程一份 TaskService,所以控制器是单实例;并行任务只记「有没有任务在跑」。
  */
-internal class DarkScreen(private val service: TaskService) : VolumeKeyDarkScreen.Port {
-    private val app get() = service.application as DeckApp
+internal class VolumeKeyDarkScreenController(private val app: DeckApp) : VolumeKeyDarkScreen.Port {
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = service.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val lock = Mutex()
 
     @Volatile private var dark = false
+    @Volatile private var listening = false
     private val presses = VolumePresses()
     private var retry: Job? = null
-    @Volatile private var closed = false
     private var overlay: MinimumBrightnessWindow? = null
-    private val usedRuns: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        if (!closed && dark && !FeatureFlags.get(service).volumeKeyDarkScreen()) {
-            io.launch { lock.withLock { restoreLocked("switch-off") } }
-        }
+        syncSwitch()
     }
 
     fun start() {
-        if (closed) return
-        VolumeKeyDarkScreen.port = this
-        // 先把授权探测热起来,第一次按键时就能判断能不能接管;开关开着时顺带让看门狗按 Shizuku 优先把助手拉起来
-        runCatching { app.phone.darkScreenAccess }
-        val flags = FeatureFlags.get(service)
-        if (flags.volumeKeyDarkScreen() && flags.darkScreenMode() == DarkScreenMode.ScreenOff) runCatching { app.phone.shellManager.engine.need() }
-        service.getSharedPreferences(FeatureFlags.PREFS, Context.MODE_PRIVATE)
+        app.getSharedPreferences(FeatureFlags.PREFS, Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(preferenceListener)
+        syncSwitch()
+        // 先把授权探测热起来,第一次按键时就能判断能不能接管
+        runCatching { app.phone.darkScreenAccess }
         // 无障碍断了就没人收音量键了:先把屏和超时还回去
         io.launch {
             ScreenAccessibility.instance.collect { a11y ->
@@ -75,47 +62,27 @@ internal class DarkScreen(private val service: TaskService) : VolumeKeyDarkScree
                 }
             }
         }
-        // 进程上次被杀时可能还留着熄屏状态:等助手连上再把屏和超时还回去
+        // 进程上次被杀时可能还留着熄屏状态:启动后先恢复
         io.launch { restoreStale() }
     }
 
-    fun close() {
-        if (closed) return
-        closed = true
-        if (VolumeKeyDarkScreen.port === this) VolumeKeyDarkScreen.port = null
-        runCatching {
-            service.getSharedPreferences(FeatureFlags.PREFS, Context.MODE_PRIVATE)
-                .unregisterOnSharedPreferenceChangeListener(preferenceListener)
-        }
-        // 用独立作用域收尾:服务的 scope 可能马上被取消
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            lock.withLock { restoreLocked("service-stop") }
-        }
-        io.cancel()
-    }
-
-    /** 这次任务运行期间用过熄屏:结束时要强制发结果通知。 */
-    fun usedFor(run: TaskRun): Boolean = run.key in usedRuns
-
-    /** 任务状态变化:跑着时记住它用过熄屏;进入等待用户就亮屏。 */
-    fun onRunState(run: TaskRun, state: TaskState) {
-        if (state is TaskState.Running) {
-            if (dark) usedRuns.add(run.key)
-            return
-        }
-        if (dark && (state is TaskState.WaitingTakeover || state is TaskState.WaitingInput ||
-                state is TaskState.WaitingConfirmation || state is TaskState.Held)) {
-            io.launch { lock.withLock { restoreLocked("waiting-user") } }
+    /** 总开关一变就挂上或摘掉端口;关掉后马上恢复屏和系统超时。 */
+    private fun syncSwitch() {
+        val on = FeatureFlags.get(app).volumeKeyDarkScreen()
+        if (on == listening) return
+        listening = on
+        if (on) {
+            VolumeKeyDarkScreen.port = this
+            ScreenAccessibility.instance.value?.setKeyFilter(true)
+            runCatching { app.phone.darkScreenAccess }
+            // 开关打开时顺带让看门狗按 Shizuku 优先把助手拉起来,物理熄屏才能用
+            runCatching { app.phone.shellManager.engine.need() }
+        } else {
+            if (VolumeKeyDarkScreen.port === this) VolumeKeyDarkScreen.port = null
+            ScreenAccessibility.instance.value?.setKeyFilter(false)
+            io.launch { lock.withLock { restoreLocked("switch-off") } }
         }
     }
-
-    fun onRunEnded(@Suppress("UNUSED_PARAMETER") run: TaskRun) {
-        if (dark && service.screenControlRuns().isEmpty()) io.launch { lock.withLock { restoreLocked("task-ended") } }
-    }
-
-    private fun eligible(): Boolean = !closed && ScreenAccessibility.instance.value != null &&
-        DarkScreenRules.takeOver(FeatureFlags.get(service).volumeKeyDarkScreen(), hasRunningRun(),
-            screenUsable(), app.phone.darkScreenAccess.state.value.supports(FeatureFlags.get(service).darkScreenMode()), dark)
 
     override fun onVolumeKey(event: KeyEvent): Boolean =
         presses.handle(event.deviceId, event.keyCode, event.downTime, event.action == KeyEvent.ACTION_DOWN,
@@ -127,46 +94,56 @@ internal class DarkScreen(private val service: TaskService) : VolumeKeyDarkScree
             }
         }
 
+    private fun eligible(): Boolean = listening &&
+        ScreenAccessibility.instance.value != null &&
+        VolumeKeyDarkScreenRules.takeOver(
+            switchOn = FeatureFlags.get(app).volumeKeyDarkScreen(),
+            screenUsable = screenUsable(),
+            available = app.phone.darkScreenAccess.state.value.available,
+            dark = dark,
+        )
+
     private fun screenUsable(): Boolean = runCatching {
-        val power = service.getSystemService(PowerManager::class.java)
-        val keyguard = service.getSystemService(KeyguardManager::class.java)
+        val power = app.getSystemService(PowerManager::class.java)
+        val keyguard = app.getSystemService(KeyguardManager::class.java)
         power.isInteractive && !keyguard.isDeviceLocked
     }.getOrDefault(false)
 
     private suspend fun armLocked() {
-        if (dark || closed || prefs.getBoolean(KEY_ACTIVE, false)) return
+        if (dark || prefs.getBoolean(KEY_ACTIVE, false)) return
         val access = app.phone.darkScreenAccess.state.value
-        val mode = FeatureFlags.get(service).darkScreenMode()
-        if (!access.supports(mode)) {
+        if (!access.available) {
             Log.i(TAG, "dark screen unavailable: keyFilter=" + access.keyFilter + " shell=" + access.shellReady + " power=" + access.canPowerOff)
             return
         }
-        if (mode == DarkScreenMode.ScreenOff) {
-            val original = readTimeout()
-            if (original != null && original > 0) {
-                if (!persist(original)) return
-                if (!setShellRestore(original)) {
-                    restoreLocked("helper-record")
-                    return
-                }
-                if ((original == MAX_TIMEOUT || writeTimeout(MAX_TIMEOUT)) && eligible() && setDisplayPower(false)) {
-                    dark = true
-                    if (!eligible()) { restoreLocked("task-changed"); return }
-                    markRunningRuns()
-                    Log.i(TAG, "screen off via " + access.channel)
-                    return
-                }
-                // 关屏失败时撤销本次修改。
-                restoreLocked("arm-failed")
-            }
+        if (access.canPowerOff && armScreenOffLocked(access)) return
+        if (!eligible() || prefs.getBoolean(KEY_ACTIVE, false)) return
+        if (showOverlay()) {
+            dark = true
+            if (!eligible()) { restoreLocked("state-changed"); return }
+            Log.i(TAG, "minimum brightness via transparent overlay")
             return
         }
-        if (eligible() && showOverlay()) {
-            dark = true
-            if (!eligible()) { restoreLocked("task-changed"); return }
-            markRunningRuns()
-            Log.i(TAG, "minimum brightness via transparent overlay")
+        Log.i(TAG, "dark screen could not be armed: physical=" + access.canPowerOff + " overlay=" + access.overlayPossible)
+    }
+
+    /** 物理熄屏;失败时撤销本次超时改动,让调用方还能走透明遮罩。 */
+    private suspend fun armScreenOffLocked(access: DarkScreenAccess): Boolean {
+        val original = readTimeout() ?: return false
+        if (original <= 0) return false
+        if (!persist(original)) return false
+        if (!setShellRestore(original)) {
+            restoreLocked("helper-record")
+            return false
         }
+        if ((original == MAX_TIMEOUT || writeTimeout(MAX_TIMEOUT)) && eligible() && setDisplayPower(false)) {
+            dark = true
+            if (!eligible()) { restoreLocked("state-changed"); return true }
+            Log.i(TAG, "screen off via " + access.channel)
+            return true
+        }
+        restoreLocked("arm-failed")
+        return false
     }
 
     private suspend fun restoreLocked(reason: String) {
@@ -177,13 +154,13 @@ internal class DarkScreen(private val service: TaskService) : VolumeKeyDarkScree
         val awake = setDisplayPower(true)
         val original = prefs.getInt(KEY_ORIGINAL, -1)
         val current = readTimeout()
-        val timeoutRestored = DarkScreenRules.restoreTimeout(current, original, ::writeTimeout)
+        val timeoutRestored = VolumeKeyDarkScreenRules.restoreTimeout(current, original, ::writeTimeout)
         if (awake && timeoutRestored && setShellRestore(-1) && clearPersist()) {
             Log.i(TAG, "dark screen restored ($reason)")
             return
         }
         Log.w(TAG, "restore pending ($reason): awake=$awake timeoutRestored=$timeoutRestored")
-        if (closed || retry?.isActive == true) return
+        if (retry?.isActive == true) return
         retry = io.launch {
             while (true) {
                 delay(10_000)
@@ -205,13 +182,6 @@ internal class DarkScreen(private val service: TaskService) : VolumeKeyDarkScree
         lock.withLock {
             if (!dark && prefs.getBoolean(KEY_ACTIVE, false)) restoreLocked("stale")
         }
-    }
-
-    /** 只有 Running 才接管音量键;等待用户接管/回答时音量键照常。 */
-    private fun hasRunningRun(): Boolean = service.screenControlRuns().any { it.state.value is TaskState.Running }
-
-    private fun markRunningRuns() {
-        service.screenControlRuns().forEach { usedRuns.add(it.key) }
     }
 
     private fun persist(original: Int): Boolean =

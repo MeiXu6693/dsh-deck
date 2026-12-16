@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.webshell
 
 import android.util.Log
-import com.meixu6693.dshdeck.settings.DarkScreenMode
 import android.webkit.JavascriptInterface
 import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionGroup
@@ -149,16 +148,6 @@ internal class DeckShellBridge(
         com.meixu6693.dshdeck.settings.FeatureFlags.get(activity).setPreviewAutoHide(enabled)
     }
 
-    @JavascriptInterface
-    fun setDarkScreenMode(value: String): Boolean {
-        if (!onLoopbackPage) return false
-        val mode = DarkScreenMode.entries.firstOrNull { it.name == value } ?: return false
-        val flags = FeatureFlags.get(activity)
-        if (!flags.setDarkScreenMode(mode)) return false
-        if (flags.volumeKeyDarkScreen() && mode == DarkScreenMode.ScreenOff) requestDisplayHelper()
-        return true
-    }
-
     private fun requestDisplayHelper() = bridgeOnShell {
         com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
             ?.shellManager?.engine?.need()
@@ -169,7 +158,7 @@ internal class DeckShellBridge(
         if (!onLoopbackPage) return false
         val flags = FeatureFlags.get(activity)
         flags.setVolumeKeyDarkScreen(enabled)
-        if (enabled && flags.darkScreenMode() == DarkScreenMode.ScreenOff) requestDisplayHelper()
+        if (enabled) requestDisplayHelper()
         return flags.volumeKeyDarkScreen() == enabled
     }
 

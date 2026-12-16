@@ -375,7 +375,6 @@ internal fun TaskService.launchWebPhone(wire: String, workspaceWire: String, cwd
             run.end(end)
         } finally {
             forgetWebPhoneRun(wire, run)
-            darkScreen.onRunEnded(run)
             WebPhoneTurns.finished(wire)
             endWebPhoneRun()
         }

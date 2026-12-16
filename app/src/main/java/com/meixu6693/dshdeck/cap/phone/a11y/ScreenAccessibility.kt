@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.meixu6693.dshdeck.calls.onCallerLabelEvent
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenEvent
+import com.meixu6693.dshdeck.settings.FeatureFlags
 import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,7 @@ open class ScreenAccessibility : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        var filterKeys = false
         // 不少 App 把显示结果的文字控件标成「对无障碍不重要」,不读它们就看不到结果;配置文件里已声明,
         // 这里再按运行时补一次,防止系统沿用旧的服务配置
         serviceInfo?.let { info ->
@@ -41,27 +43,51 @@ open class ScreenAccessibility : AccessibilityService() {
             if (flags and AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS == 0) {
                 flags = flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
             }
-            // 任务期音量键熄屏靠过滤按键;配置文件里已声明 canRequestFilterKeyEvents,这里按运行时再补一次,
-            // 防止系统沿用旧的服务配置
-            if (flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS == 0) {
+            // 只有音量键熄屏总开关打开时才请求过滤按键;关着时不监听音量键。
+            // 配置文件里已声明 canRequestFilterKeyEvents,这里按运行时再补一次,防止系统沿用旧的服务配置
+            if (FeatureFlags.get(this).volumeKeyDarkScreen()) {
                 flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            } else {
+                flags = flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
             }
             if (flags != info.flags) {
                 info.flags = flags
                 serviceInfo = info
             }
+            filterKeys = flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
         }
         _instance.value = this
+        _keyFilter.value = filterKeys
         // 配对时读码、引导页打勾都看它;连上和断开各记一句,排查「明明开着却当没开」
         Log.i(TAG, "accessibility service connected")
     }
 
-    /** 本服务此刻是否真的在过滤按键(任务期音量键熄屏用)。 */
+    /** 本服务此刻是否真的在过滤按键(音量键熄屏用)。 */
     fun filtersKeys(): Boolean =
         serviceInfo?.let { it.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0 } == true
 
+    /** 按音量键熄屏的总开关切换时,真正向系统申请或撤销按键过滤;关闭后系统不再把音量键交给本服务。 */
+    fun setKeyFilter(enabled: Boolean) {
+        val info = serviceInfo
+        if (info == null) {
+            _keyFilter.value = false
+            return
+        }
+        var flags = info.flags
+        flags = if (enabled) {
+            flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        } else {
+            flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+        }
+        if (flags != info.flags) {
+            info.flags = flags
+            serviceInfo = info
+        }
+        _keyFilter.value = filtersKeys()
+    }
+
     /**
-     * 音量键:开着「音量键熄屏」且有任务在跑时交给 [VolumeKeyDarkScreen.port];它返回 true 才吞掉这次按键。
+     * 音量键:总开关开着时交给 [VolumeKeyDarkScreen.port];它返回 true 才吞掉这次按键。
      * 其余按键、其余时候原样放过去。
      */
     override fun onKeyEvent(event: KeyEvent): Boolean =
@@ -79,7 +105,7 @@ open class ScreenAccessibility : AccessibilityService() {
     }
 
     private fun clearInstance() {
-        _instance.compareAndSet(this, null)
+        if (_instance.compareAndSet(this, null)) _keyFilter.value = false
         overlayHost?.closeAll()
         overlayHost = null
     }
@@ -300,5 +326,8 @@ open class ScreenAccessibility : AccessibilityService() {
         private val _instance = MutableStateFlow<ScreenAccessibility?>(null)
         /** 已连接的服务实例;服务未开启或已断开时为 null。 */
         val instance: StateFlow<ScreenAccessibility?> = _instance.asStateFlow()
+        private val _keyFilter = MutableStateFlow(false)
+        /** 当前是否向系统请求过滤按键;只有音量键熄屏总开关打开时才是 true。 */
+        val keyFilter: StateFlow<Boolean> = _keyFilter.asStateFlow()
     }
 }

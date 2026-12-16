@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.cap.phone.setup
 
-import com.meixu6693.dshdeck.settings.DarkScreenMode
 import android.app.NotificationManager
 import android.content.Context
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
@@ -21,7 +20,7 @@ import kotlinx.coroutines.withContext
 enum class DarkScreenChannel { Shizuku, Root, Wireless, Usb, None }
 
 /**
- * 任务期音量键熄屏的可用性:本机有哪些授权、当前助手从哪条通道来、能不能真熄屏、
+ * 音量键熄屏的可用性:本机有哪些授权、当前助手从哪条通道来、能不能真熄屏、
  * 无障碍按键过滤是否真的开着。设置行和控制器都读这一份,不各自猜。
  */
 data class DarkScreenAccess(
@@ -34,12 +33,6 @@ data class DarkScreenAccess(
 ) {
     /** 能接管音量键:无障碍在、按键过滤开着,并且有真熄屏或最低亮度透明浮层至少一种做法。 */
     val available: Boolean get() = keyFilter && (canPowerOff || overlayPossible)
-
-    /** 当前设备是否支持用户选择的方案。 */
-    fun supports(mode: DarkScreenMode): Boolean = keyFilter && when (mode) {
-        DarkScreenMode.ScreenOff -> canPowerOff
-        DarkScreenMode.Overlay -> overlayPossible
-    }
 }
 
 /**
@@ -61,6 +54,7 @@ class DarkScreenProbe(
         val suPresent: Boolean,
         val rootReady: Boolean,
         val a11y: ScreenAccessibility?,
+        val keyFilter: Boolean,
     )
 
     init {
@@ -70,13 +64,15 @@ class DarkScreenProbe(
                 manager.shizuku.state,
                 manager.root.state,
                 ScreenAccessibility.instance,
-            ) { shell, _, root, a11y ->
+                ScreenAccessibility.keyFilter,
+            ) { shell, _, root, a11y, keyFilter ->
                 Snapshot(
                     hasShell = shell != null,
                     source = hub.currentSource(),
                     suPresent = root.suPresent,
                     rootReady = manager.engine.rootStart,
                     a11y = a11y,
+                    keyFilter = keyFilter,
                 )
             }
                 .map { snap ->
@@ -88,7 +84,7 @@ class DarkScreenProbe(
                         channel = channelOf(snap),
                         shellReady = snap.hasShell,
                         canPowerOff = power == 1,
-                        keyFilter = snap.a11y?.filtersKeys() == true,
+                        keyFilter = snap.keyFilter,
                         overlayPossible = snap.a11y != null,
                         notifications = notificationsEnabled(),
                     )

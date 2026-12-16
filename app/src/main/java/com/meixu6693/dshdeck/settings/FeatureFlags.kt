@@ -167,14 +167,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean(KEEP_SCREEN_ON, on).commit()
     }
 
-    /** 任务运行时按音量键熄屏;默认关。真正生效还要求无障碍按键过滤和一条可用的助手通道。 */
-    fun darkScreenMode(): DarkScreenMode =
-        DarkScreenMode.entries.firstOrNull { it.name == prefs.getString(DARK_SCREEN_MODE, null) }
-            ?: DarkScreenMode.ScreenOff
-
-    fun setDarkScreenMode(mode: DarkScreenMode): Boolean =
-        prefs.edit().putString(DARK_SCREEN_MODE, mode.name).commit()
-
+    /** 按音量键熄屏的总开关;默认关。真正生效还要求无障碍按键过滤和一条可用通道。 */
     fun volumeKeyDarkScreen(): Boolean = prefs.getBoolean(VOLUME_KEY_DARK_SCREEN, false)
 
     fun setVolumeKeyDarkScreen(on: Boolean) {
@@ -592,7 +585,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val PREVIEW_HEIGHT = "preview_height"
         private const val PREVIEW_SCALE = "preview_scale"
         private const val KEEP_SCREEN_ON = "keep_screen_on"
-        private const val DARK_SCREEN_MODE = "volume_key_dark_screen_mode"
         private const val VOLUME_KEY_DARK_SCREEN = "volume_key_dark_screen"
         private const val SHOW_TASK_COST = "show_task_cost"
         private const val MUTE_TARGET = "mute_target"
@@ -633,5 +625,3 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         fun get(context: Context) = FeatureFlags(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
     }
 }
-
-enum class DarkScreenMode { ScreenOff, Overlay }

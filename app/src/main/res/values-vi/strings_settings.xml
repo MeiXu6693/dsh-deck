@@ -308,8 +308,5 @@
         <item quantity="other">%1$d GB</item>
     </plurals>
     <string name="settings_dark_screen">Tắt màn hình bằng phím âm lượng</string>
-    <string name="settings_dark_screen_sub">Khi tác vụ chạy, nhấn Tăng hoặc Giảm âm lượng để tắt màn hình; nhấn lần nữa để bật lại. Thời gian tắt màn hình được khôi phục khi tác vụ kết thúc và bạn nhận được thông báo.</string>
-    <string name="settings_dark_screen_active">Tắt màn hình qua %1$s</string>
-    <string name="settings_dark_screen_overlay">Lớp phủ trong suốt ở độ sáng thấp nhất</string>
-    <string name="settings_dark_screen_unavailable">Không khả dụng: bật trợ năng của Deck và cho phép lọc phím</string>
+    <string name="settings_dark_screen_sub">Nhấn Tăng hoặc Giảm âm lượng để tắt màn hình; nhấn lần nữa để bật lại. Khi tính năng này tắt, phím âm lượng hoạt động như bình thường.</string>
 </resources>

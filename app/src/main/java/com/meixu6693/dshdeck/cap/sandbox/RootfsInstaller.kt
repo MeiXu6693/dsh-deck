@@ -210,7 +210,8 @@ class RootfsInstaller internal constructor(
             throw IOException("runtime self-test failed (exit ${outcome.exitCode}): ${String(outcome.output, Charsets.UTF_8).trim().take(200)}")
         }
         val text = String(outcome.output, Charsets.UTF_8).replace("\r", "")
-        if (!Regex("""(?m)^v${BundledRuntime.NODE_VERSION}\.\d+\.\d+/${BundledRuntime.NODE_ABI}$""").containsMatchIn(text)) {
+        val nodePattern = "(?m)^v" + BundledRuntime.NODE_VERSION + "\\.\\d+\\.\\d+/" + BundledRuntime.NODE_ABI + "$"
+        if (!Regex(nodePattern).containsMatchIn(text)) {
             throw IOException("unexpected Node runtime in rootfs: ${text.trim().take(120)}")
         }
     }

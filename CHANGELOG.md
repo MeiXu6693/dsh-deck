@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.99 — 2026-12-16
+
+- 修复一键更新在开发或测试包上失败并显示 NotNewer 的问题：区分包名不匹配和版本不新，开发或测试包不再尝试应用内安装正式版，此时一键更新只更新运行时，错误提示改为中文说明。
+- 修复 DSH 插件页把 Deck 组合包来源显示为本地 `file:` 路径、导致无法更新的问题：Web profile 改为以 npm 来源登记组合包，旧 profile 启动时自动迁移；运行时里的插件种子移出 `node_modules`，不再遮蔽 profile 中已更新的插件。用户移除插件或自定义来源时保留原选择。
+- [对应源码及构建说明](https://github.com/MeiXu6693/dsh-deck/tree/v0.1.99/tools/appine)。
+
 ## v0.1.98 — 2026-12-16
 
 - 首次选择更新通道后，按设备实测速度选择 Alpine 3.25 镜像，下载并校验 minirootfs，在 Appine 中安装 Node.js 26、Git、gh、ripgrep、Python 等工具，再下载 DSH、Deck 插件组合包、pnpm 和 Koffi。首装界面显示镜像、接收字节、软件包数量与百分比，失败显示实际原因。

@@ -44,7 +44,7 @@ internal class AutomaticUpdates(context: Context, private val updater: ApkUpdate
             state.update?.takeIf { on && it.apkUrl != null } to wifi
         }.distinctUntilChanged().collectLatest { (release, wifi) ->
             if (_ready.value?.apkUrl != release?.apkUrl) _ready.value = null
-            if (release == null || release.apkUrl == dismissedUrl) return@collectLatest
+            if (release == null || release.apkUrl == dismissedUrl || !updater.canSelfUpdate()) return@collectLatest
             try {
                 if (wifi != null) {
                     withContext(Dispatchers.IO) { updater.download(release, wifi) }

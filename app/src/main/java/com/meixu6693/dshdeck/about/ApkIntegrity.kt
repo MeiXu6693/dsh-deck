@@ -9,7 +9,9 @@ class ApkRejected(val reason: Reason) : Exception(reason.name) {
     enum class Reason {
         /** 大小、SHA-256 对不上,或者根本读不出安装包。 */
         Corrupt,
-        /** 不是 Deck,或者版本不比已装的新。 */
+        /** 包名和当前安装的 Deck 不同,例如开发包不能覆盖安装正式版。 */
+        DifferentPackage,
+        /** 版本不比已装的新。 */
         NotNewer,
         /** 签名证书和已装的 Deck 不同。 */
         Signer,
@@ -21,6 +23,7 @@ class ApkRejected(val reason: Reason) : Exception(reason.name) {
  * 所以下载完的文件一律再验:大小与 SHA-256(发布元数据给了才验)、包名、版本号、签名证书。
  */
 internal object ApkIntegrity {
+    const val OFFICIAL_PACKAGE = "com.meixu6693.dshdeck"
     private val official = "${DeckLinks.RELEASES}/download/".toHttpUrl()
 
     fun requireOfficialUrl(url: String) {
@@ -60,6 +63,21 @@ internal object ApkIntegrity {
     fun requireReleaseVersion(archiveVersion: String?, releaseVersion: String) {
         corruptUnless(archiveVersion != null && AppVersion.compare(archiveVersion, releaseVersion) == 0)
     }
+
+    /** 新包必须是同一个应用包名,并且版本号更高;两者本来对应不同的界面提示,不能混成一个原因。 */
+    fun requireUpdateTarget(
+        archivePackage: String?,
+        installedPackage: String,
+        archiveVersionCode: Long,
+        installedVersionCode: Long,
+    ) {
+        if (archivePackage != installedPackage) throw ApkRejected(ApkRejected.Reason.DifferentPackage)
+        if (archiveVersionCode <= installedVersionCode) throw ApkRejected(ApkRejected.Reason.NotNewer)
+    }
+
+    /** 只有正式发布包才能应用内覆盖自己;开发/测试包换包名或换签名都无法这么更新。 */
+    fun canSelfUpdate(packageName: String, buildType: String): Boolean =
+        buildType == "release" && packageName == OFFICIAL_PACKAGE
 
     /**
      * 新包的签名证书(各证书 SHA-256)要和已装的一致;新包轮换过签名时,已装的证书要在它的签名历史里。

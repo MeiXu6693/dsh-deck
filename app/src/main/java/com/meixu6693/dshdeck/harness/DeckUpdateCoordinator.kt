@@ -3,6 +3,8 @@ package com.meixu6693.dshdeck.harness
 import android.content.Intent
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.DeckApp
+import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.about.ApkRejected
 import com.meixu6693.dshdeck.about.AppVersion
 import com.meixu6693.dshdeck.about.CheckStatus
 import com.meixu6693.dshdeck.about.DownloadPhase
@@ -110,16 +112,22 @@ internal object DeckUpdateCoordinator {
                         Item.Apk -> when {
                             getRelease() == null -> Phase.Current
                             getRelease()?.apkUrl == null -> Phase.Unavailable
+                            !app.apkUpdater.canSelfUpdate() -> Phase.Unavailable
                             else -> Phase.Available
                         }
                         else -> if (current.isEmpty() || AppVersion.isNewer(latest, current)) Phase.Available else Phase.Current
                     }
-                    save(item, Row(current, latest, phase))
+                    val message = if (item == Item.Apk && getRelease()?.apkUrl != null && !app.apkUpdater.canSelfUpdate()) {
+                        app.getString(R.string.about_update_different_package)
+                    } else {
+                        ""
+                    }
+                    save(item, Row(current, latest, phase, message = message))
                     if (phase == Phase.Current) synchronized(this@DeckUpdateCoordinator) { failedNpm.remove(item) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    save(item, Row(current = current, phase = Phase.CheckFailed, message = errorText(failure)))
+                    save(item, Row(current = current, phase = Phase.CheckFailed, message = errorText(app, failure)))
                 } finally {
                     if (item != Item.Apk) tryOpenInstaller(app)
                 }
@@ -217,7 +225,7 @@ internal object DeckUpdateCoordinator {
                 throw cancelled
             } catch (failure: Exception) {
                 synchronized(this) { failedNpm.add(item) }
-                change(item, Phase.Failed, errorText(failure))
+                change(item, Phase.Failed, errorText(app, failure))
             }
         }
         tryOpenInstaller(app)
@@ -244,7 +252,7 @@ internal object DeckUpdateCoordinator {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            change(Item.Apk, Phase.Failed, errorText(failure))
+            change(Item.Apk, Phase.Failed, errorText(app, failure))
         }
     }
 
@@ -313,7 +321,7 @@ internal object DeckUpdateCoordinator {
                         change(Item.Apk, Phase.Permission, "请允许 Deck 安装应用")
                         host.requestDeckApkPermission()
                     } catch (failure: Exception) {
-                        change(Item.Apk, Phase.Permission, errorText(failure))
+                        change(Item.Apk, Phase.Permission, errorText(app, failure))
                     }
                     return@synchronized null
                 }
@@ -339,7 +347,7 @@ internal object DeckUpdateCoordinator {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            change(Item.Apk, Phase.Failed, errorText(failure))
+            change(Item.Apk, Phase.Failed, errorText(app, failure))
         }
     }
 
@@ -370,7 +378,15 @@ internal object DeckUpdateCoordinator {
     @Synchronized private fun setRelease(release: ReleaseInfo?) { apkRelease = release }
     @Synchronized private fun getRelease() = apkRelease
 
-    private fun errorText(failure: Exception): String {
+    private fun errorText(app: DeckApp, failure: Exception): String {
+        if (failure is ApkRejected) {
+            return app.getString(when (failure.reason) {
+                ApkRejected.Reason.Corrupt -> R.string.about_update_bad_file
+                ApkRejected.Reason.DifferentPackage -> R.string.about_update_different_package
+                ApkRejected.Reason.NotNewer -> R.string.about_update_not_newer
+                ApkRejected.Reason.Signer -> R.string.about_update_bad_signer
+            })
+        }
         android.util.Log.w("DeckUpdates", "Update step failed", failure)
         return failure.message?.lineSequence()?.firstOrNull()?.take(220) ?: "更新失败"
     }

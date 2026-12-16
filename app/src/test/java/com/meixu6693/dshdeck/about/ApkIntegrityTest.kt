@@ -1,7 +1,9 @@
 package com.meixu6693.dshdeck.about
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -67,6 +69,27 @@ class ApkIntegrityTest {
         rejects { ApkIntegrity.requireReleaseVersion(null, "v0.3.0") }
     }
 
+    @Test fun updateRequiresSamePackageAndNewerVersion() {
+        ApkIntegrity.requireUpdateTarget("com.meixu6693.dshdeck.dev", "com.meixu6693.dshdeck.dev", 98, 97)
+        rejectsAs(ApkRejected.Reason.DifferentPackage) {
+            ApkIntegrity.requireUpdateTarget("com.meixu6693.dshdeck", "com.meixu6693.dshdeck.dev", 98, 97)
+        }
+        rejectsAs(ApkRejected.Reason.NotNewer) {
+            ApkIntegrity.requireUpdateTarget("com.meixu6693.dshdeck", "com.meixu6693.dshdeck", 97, 97)
+        }
+        rejectsAs(ApkRejected.Reason.NotNewer) {
+            ApkIntegrity.requireUpdateTarget("com.meixu6693.dshdeck", "com.meixu6693.dshdeck", 96, 97)
+        }
+    }
+
+    @Test fun onlyOfficialReleasePackageCanSelfUpdate() {
+        assertTrue(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "release"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "debug"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "debug"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "perf"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "release"))
+    }
+
     @Test fun signerMustMatchInstalledOrCarryItInHistory() {
         ApkIntegrity.requireSameSigner(setOf("a"), setOf("a"), setOf("a"))
         // 新包轮换到新证书,旧证书在签名历史里
@@ -102,5 +125,15 @@ class ApkIntegrityTest {
             return
         }
         throw AssertionError("应拒绝不可信或不完整的 APK")
+    }
+
+    private fun rejectsAs(reason: ApkRejected.Reason, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: ApkRejected) {
+            assertEquals(reason, e.reason)
+            return
+        }
+        throw AssertionError("应拒绝: $reason")
     }
 }

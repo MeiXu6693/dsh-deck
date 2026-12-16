@@ -47,6 +47,7 @@
     <string name="about_update_install_hint">When downloaded, tap “Install update” and confirm in the system installer. You may first need to allow Deck to install unknown apps.</string>
     <string name="about_update_error">Download or installation did not complete. Please try again later.</string>
     <string name="about_update_bad_file">The downloaded package is incomplete or does not match the release. It was deleted; please download again.</string>
+    <string name="about_update_different_package">This build is a development or test package and cannot install the official release in place. Download the official app from the release page.</string>
     <string name="about_update_not_newer">The downloaded package is not newer than the installed Deck. It was deleted.</string>
     <string name="about_update_bad_signer">This package is signed differently from the installed Deck, so it cannot update it. It was deleted. If you built Deck yourself, uninstall it first, then install the official version.</string>
     <string name="about_update_later">Later</string>

@@ -61,6 +61,7 @@ internal fun UpdateDownloadControls(release: ReleaseInfo) {
                 app.automaticUpdates.dismiss(release)
                 error = when (e.reason) {
                     ApkRejected.Reason.Corrupt -> R.string.about_update_bad_file
+                    ApkRejected.Reason.DifferentPackage -> R.string.about_update_different_package
                     ApkRejected.Reason.NotNewer -> R.string.about_update_not_newer
                     ApkRejected.Reason.Signer -> R.string.about_update_bad_signer
                 }

@@ -9,6 +9,7 @@ import android.net.Network
 import android.net.Uri
 import android.os.Environment
 import androidx.core.content.FileProvider
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.core.net.NetProxy
 import okhttp3.OkHttpClient
 import java.io.File
@@ -72,6 +73,7 @@ class ApkUpdater(
     fun download(release: ReleaseInfo, wifi: Network? = null) {
         val official = requireNotNull(release.apkUrl)
         ApkIntegrity.requireOfficialUrl(official)
+        if (!canSelfUpdate()) throw ApkRejected(ApkRejected.Reason.DifferentPackage)
         val settings = mirrorSettings()
         val sources = MirrorRoute.candidates(official, settings)
         sources.forEach { ApkIntegrity.requireTrustedDownloadUrl(it, official, settings.mirrors) }
@@ -122,6 +124,10 @@ class ApkUpdater(
     /** 已经装上(或装了更新的版本)后,下好的安装包没用了:启动时清掉。下载中、暂停、失败的留给关于页处理。 */
     @Synchronized
     fun dropInstalled() {
+        if (!canSelfUpdate()) {
+            if (file != null) cancel()
+            return
+        }
         val target = file ?: return
         if (recorded().phase != DownloadPhase.Ready) return
         val archive = archiveInfo(target, 0)
@@ -139,6 +145,7 @@ class ApkUpdater(
         ApkIntegrity.requireOfficialUrl(requireNotNull(release.apkUrl))
         val target = requireNotNull(file)
         try {
+            if (!canSelfUpdate()) throw ApkRejected(ApkRejected.Reason.DifferentPackage)
             verifyApk(target, release)
         } catch (e: ApkRejected) {
             cancel()
@@ -154,12 +161,13 @@ class ApkUpdater(
         ApkIntegrity.verify(target, release.apkSize, release.apkDigest)
         val archive = archiveInfo(target, SIGNING_FLAGS) ?: throw ApkRejected(ApkRejected.Reason.Corrupt)
         val installed = installedInfo(SIGNING_FLAGS)
-        if (archive.packageName != context.packageName || archive.longVersionCode <= installed.longVersionCode) {
-            throw ApkRejected(ApkRejected.Reason.NotNewer)
-        }
+        ApkIntegrity.requireUpdateTarget(archive.packageName, context.packageName, archive.longVersionCode, installed.longVersionCode)
         ApkIntegrity.requireReleaseVersion(archive.versionName, release.version)
         ApkIntegrity.requireSameSigner(installed.signers(), archive.signers(), archive.signerHistory())
     }
+
+    /** 开发/测试构建不能把正式版 APK 当成自身更新来下载或安装。 */
+    fun canSelfUpdate(): Boolean = ApkIntegrity.canSelfUpdate(context.packageName, BuildConfig.BUILD_TYPE)
 
     @Suppress("DEPRECATION")
     private fun archiveInfo(target: File, flags: Int): PackageInfo? =

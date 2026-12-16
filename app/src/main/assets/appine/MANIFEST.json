@@ -17,6 +17,8 @@
   },
   "dshInstall": "npm-on-first-choice",
   "mirrors": [
+    "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25",
+    "https://mirrors.aliyun.com/alpine/v3.25",
     "https://dl-cdn.alpinelinux.org/alpine/v3.25",
     "https://cdn.alpinelinux.org/v3.25"
   ],

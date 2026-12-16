@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.about
 
+import com.meixu6693.dshdeck.core.net.DownloadMirror
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -25,8 +26,8 @@ internal object MirrorRoute {
 
     }
 
-    const val NPM_OFFICIAL = "https://registry.npmjs.org"
-    const val NPM_MIRROR = "https://registry.npmmirror.com"
+    const val NPM_OFFICIAL = DownloadMirror.NPM_OFFICIAL
+    const val NPM_MIRROR = DownloadMirror.NPM_MIRROR
 
     fun candidates(
         official: String,
@@ -40,7 +41,7 @@ internal object MirrorRoute {
     }.distinct()
 
     /** npm 安装阶段要传给 `--registry` 的地址，顺序即重试顺序。 */
-    fun npmRegistries(): List<String> = listOf(NPM_MIRROR, NPM_OFFICIAL)
+    fun npmRegistries(): List<String> = DownloadMirror.NPM_REGISTRIES
 
     /** 只需要前缀的场景（探测函数自己拼 API / 页面地址）：空串表示直连。 */
     fun githubPrefixes(settings: MirrorSettings): List<String> = buildList {

@@ -25,7 +25,7 @@ class AlpineArchive(private val part: File, private val size: Long, private val 
         return false
     }
 
-    fun receive(code: Int, range: String?, input: InputStream) {
+    fun receive(code: Int, range: String?, input: InputStream, onProgress: (Long) -> Unit = {}) {
         val offset = if (code == 206) part.length() else 0L
         if (code != 200 && (code != 206 || range != "bytes $offset-${size - 1}/$size")) {
             throw IOException("Alpine download failed (HTTP $code)")
@@ -42,6 +42,7 @@ class AlpineArchive(private val part: File, private val size: Long, private val 
                     throw IOException("Alpine download exceeded size limit")
                 }
                 output.write(buf, 0, n)
+                onProgress(count)
             }
         }
         if (!verified()) throw IOException("Alpine download incomplete or SHA-256 mismatch")

@@ -46,7 +46,7 @@ internal data class HarnessAccess(
             if (preparing != null) {
                 // 解包百分比每 120ms 采一次喂给启动页；job 结束照旧等它。
                 while (preparing.isActive) {
-                    RuntimePreparer.progress.value?.let(onRuntimeProgress)
+                    RuntimePreparer.progress.value?.fraction?.let(onRuntimeProgress)
                     delay(120)
                 }
                 preparing.join()

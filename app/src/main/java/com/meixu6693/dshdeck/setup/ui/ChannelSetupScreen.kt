@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.text.format.Formatter
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.cap.sandbox.SandboxState
+import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
+import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.harness.HarnessChannel
 import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
 import com.meixu6693.dshdeck.harness.NpmInstallProgress
@@ -116,8 +120,12 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
                         throw cancel
                     } catch (failure: Exception) {
                         android.util.Log.w("DeckNpmRuntime", "DSH installation failed: " + failure.javaClass.simpleName)
+                        val broken = (SandboxState.get(context).status.value as? SandboxStatus.Broken)?.reason
                         state.value = SetupState(
-                            picked, SetupStage.Problem, error = R.string.channel_setup_install_failed, retryable = true,
+                            picked, SetupStage.Problem,
+                            error = if (broken != null) R.string.channel_setup_prepare_failed else R.string.channel_setup_install_failed,
+                            errorDetail = broken,
+                            retryable = true,
                         )
                     }
                 }
@@ -206,6 +214,7 @@ private data class SetupState(
     val version: String? = null,
     val npmProgress: NpmInstallProgress = NpmInstallProgress(),
     val error: Int? = null,
+    val errorDetail: String? = null,
     val retryable: Boolean = false,
 )
 
@@ -258,32 +267,59 @@ private fun ChannelOption(
 @Composable
 private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
     val c = DeckTheme.colors
-    val preparation by com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer.progress.collectAsState()
+    val context = LocalContext.current
+    val runtimeProgress by RuntimePreparer.progress.collectAsState()
     val title = when (state.stage) {
         SetupStage.Checking -> tr(R.string.channel_setup_checking, state.channel.tag)
-        SetupStage.Preparing -> tr(if (preparation != null) R.string.channel_setup_alpine else R.string.channel_setup_preparing_local)
+        SetupStage.Preparing -> tr(if (runtimeProgress != null) R.string.channel_setup_alpine else R.string.channel_setup_preparing_local)
         SetupStage.Installing -> tr(R.string.channel_setup_installing)
         SetupStage.Ready -> tr(R.string.channel_setup_ready)
         SetupStage.Problem -> tr(R.string.channel_setup_failed)
         SetupStage.Choosing -> ""
     }
+    val runtimeDetail = runtimeProgress?.let { p ->
+        buildList {
+            p.mirror?.let { add(tr(R.string.channel_setup_mirror, it)) }
+            p.packagesTotal?.takeIf { it > 0 }?.let { total ->
+                p.packagesDone?.let { done -> add(tr(R.string.channel_setup_packages, done, total)) }
+            }
+            p.receivedBytes?.let { add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it))) }
+            p.percent?.let { add(tr(R.string.channel_setup_percent, it)) }
+        }.joinToString(" · ").ifBlank { null }
+    }
     val detail = when (state.stage) {
+        SetupStage.Preparing -> runtimeDetail
         SetupStage.Installing -> state.npmProgress.let { progress ->
             if (progress.hasActivity) tr(
                 R.string.channel_setup_npm_counts, progress.metadata, progress.archives, progress.unpacked,
             ) else tr(R.string.channel_setup_npm_progress_unknown)
         }
-        SetupStage.Problem -> state.error?.let { tr(it) }
+        SetupStage.Problem -> listOfNotNull(state.error?.let { tr(it) }, state.errorDetail)
+            .joinToString("\n").ifBlank { null }
+        else -> null
+    }
+    val fraction = when (state.stage) {
+        SetupStage.Preparing -> runtimeProgress?.fraction
+        SetupStage.Installing -> state.npmProgress.expected.takeIf { it > 0 }
+            ?.let { (state.npmProgress.unpacked.toFloat() / it).coerceIn(0f, 1f) }
         else -> null
     }
     GroupCard(modifier) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(title, style = DeckType.Value.copy(fontWeight = FontWeight.SemiBold), color = c.ink)
             if (state.stage.busy) {
-                LinearProgressIndicator(
-                    Modifier.fillMaxWidth().padding(top = 10.dp),
-                    color = c.accent, trackColor = c.fill,
-                )
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        color = c.accent, trackColor = c.fill,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        color = c.accent, trackColor = c.fill,
+                    )
+                }
             }
             detail?.let { Text(it, Modifier.padding(top = 8.dp), style = DeckType.Caption, color = c.ink2) }
             if (state.npmProgress.registry.isNotEmpty()) {

@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.core.sandbox
 
 import com.meixu6693.dshdeck.core.net.LocalHosts
+import com.meixu6693.dshdeck.core.net.DownloadMirror
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
@@ -44,6 +45,8 @@ object AppineEnvironment {
             put("no_proxy", NO_PROXY)
             put("NO_PROXY", NO_PROXY)
         }
+        // Tools such as npm/pnpm inherit the same mirrors as the app.
+        putAll(DownloadMirror.environment)
         for ((name, value) in extra) {
             require(NAME.matches(name)) { "Invalid environment variable name" }
             require(name !in RESERVED || name == "HOME") { "Environment variable is reserved: $name" }

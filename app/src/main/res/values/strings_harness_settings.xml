@@ -209,6 +209,7 @@
     <string name="channel_setup_ready">The runtime is ready</string>
     <string name="channel_setup_ready_help">DSH %1$s</string>
     <string name="channel_setup_failed">The runtime is not ready</string>
+    <string name="channel_setup_prepare_failed">The runtime could not be prepared. Check the network and retry.</string>
     <string name="channel_setup_no_release">The release catalog has no runtime for this channel (a locally built APK is usually not listed). Import a runtime bundle to continue.</string>
     <string name="channel_setup_import">Import runtime bundle</string>
     <string name="channel_setup_import_failed">Could not import the runtime bundle. The file or its signature does not match.</string>
@@ -248,6 +249,10 @@
     <string name="setup_permission_phone_recovery">When the phone helper connects, Deck can enable accessibility, battery exemption and automatic recovery based on its recovery settings.</string>
     <string name="channel_setup_npm_progress_unknown">Resolving npm dependencies…</string>
     <string name="channel_setup_preparing_local">Preparing the local runtime…</string>
+    <string name="channel_setup_mirror">Mirror %1$s</string>
+    <string name="channel_setup_received">Received %1$s</string>
+    <string name="channel_setup_packages">Packages %1$d/%2$d</string>
+    <string name="channel_setup_percent">%1$d%%</string>
     <string name="channel_setup_npm_counts">%1$d metadata entries · %2$d packages fetched · %3$d unpacked</string>
     <string name="channel_setup_npm_source">Source %1$s</string>
     <string name="setup_permission_optional_group">Permissions for specific features</string>

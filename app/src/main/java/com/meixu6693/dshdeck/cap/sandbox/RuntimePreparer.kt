@@ -16,15 +16,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/**
+ * 首装运行环境的进度。percent 为 null 表示还不知道总量，界面用不确定进度条。
+ * bytes count 是宿主 UID 收到的字节数，用于软件包下载阶段。
+ */
+data class RuntimeProgress(
+    val percent: Int? = null,
+    val mirror: String? = null,
+    val receivedBytes: Long? = null,
+    val packagesDone: Int? = null,
+    val packagesTotal: Int? = null,
+) {
+    val fraction: Float? get() = percent?.let { it.coerceIn(0, 100) / 100f }
+}
+
 /** Only an explicit channel install may start a download. Other callers can join it. */
 object RuntimePreparer {
     private const val TAG = "RuntimePreparer"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var job: Job? = null
 
-    /** 解包进度（0..1）；没有在准备时为 null，启动页据此显示真实百分比。 */
-    private val _progress = MutableStateFlow<Float?>(null)
-    val progress: StateFlow<Float?> = _progress.asStateFlow()
+    /** 当前准备进度；没有在准备时为 null。 */
+    private val _progress = MutableStateFlow<RuntimeProgress?>(null)
+    val progress: StateFlow<RuntimeProgress?> = _progress.asStateFlow()
     /** 这个进程里准备失败过:App 启动时不再自动重试,任务要用时([ensure] 的 retryFailed)才再试。 */
     @Volatile private var failed = false
 
@@ -42,8 +56,9 @@ object RuntimePreparer {
         if (!needsWork(state.status.value, state.installedVersion, BundledRuntime.VERSION, skipBroken = failed && !retryFailed)) return null
         val j = scope.launch {
             try {
+                report(RuntimeProgress(percent = 0))
                 RootfsInstaller.create(app).install { _, percent ->
-                    _progress.value = percent.coerceIn(0, 100) / 100f
+                    report(RuntimeProgress(percent = percent.coerceIn(0, 100)))
                 }
                 failed = false
             } catch (e: CancellationException) {
@@ -63,6 +78,11 @@ object RuntimePreparer {
             Log.i(TAG, "preparing without the foreground notification: $e")
         }
         return j
+    }
+
+    /** 安装器、下载器和 apk 阶段共同更新这一份进度。 */
+    internal fun report(progress: RuntimeProgress) {
+        _progress.value = progress
     }
 
     /** 完全退出:取消解包并撤掉准备通知;进度文件仍由安装器按原子写入规则保留,下次打开可重新准备。 */

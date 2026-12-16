@@ -35,12 +35,11 @@ class MirrorProbeDeviceTest {
 
     @Test
     fun probesMirrorsInParallelOverHttp11() = runBlocking {
-        val mirrors = listOf(
-            "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25",
-            "https://mirrors.aliyun.com/alpine/v3.25",
-            "https://dl-cdn.alpinelinux.org/alpine/v3.25",
-            "https://cdn.alpinelinux.org/v3.25",
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val recipe = RuntimeRecipe.parse(
+            context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() },
         )
+        val mirrors = recipe.mirrors
         val client = OkHttpClient.Builder()
             .protocols(listOf(Protocol.HTTP_1_1))
             .followSslRedirects(false)
@@ -52,7 +51,7 @@ class MirrorProbeDeviceTest {
         val version = instrument.targetContext.packageManager
             .getPackageInfo(instrument.targetContext.packageName, 0).versionName ?: "Android"
         val probes = DownloadMirror.probe(
-            client, mirrors, "releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz",
+            client, mirrors, recipe.path,
             userAgent = "Deck/$version",
         )
         val status = instrument
@@ -68,6 +67,7 @@ class MirrorProbeDeviceTest {
         val info = android.os.Bundle()
         info.putString("deckStage", "ranked=${DownloadMirror.ranked(probes)}")
         status.sendStatus(2, info)
+        assertTrue(DownloadMirror.ranked(probes).toSet() == mirrors.toSet())
         assertTrue("no mirror produced bytes", probes.any { it.bytes > 0 })
     }
 }

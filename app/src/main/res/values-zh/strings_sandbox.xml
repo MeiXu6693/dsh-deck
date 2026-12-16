@@ -26,4 +26,6 @@
     <string name="sandbox_reset_sub">出问题时用:删除后自动重新准备</string>
     <string name="sandbox_reset">重置运行环境</string>
     <string name="reset">重置</string>
+    <string name="sandbox_reset_choose_body">将删除运行环境及对话工作区里的文件（包括附件）。聊天记录和设置会保留。重置后，选择通道才会重新下载运行环境。</string>
+    <string name="sandbox_reset_choose_sub">删除运行环境及工作区文件，然后重新选择通道</string>
 </resources>

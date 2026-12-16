@@ -66,12 +66,21 @@ class AppineWorkspace(
     private var version = 0L
     private var baseBackendVersion: String? = null
     private var manifest: Map<String, WorkspaceSnapshotFile> = emptyMap()
+    // Metadata of the host files that produced [manifest]. Only files present in both maps
+    // may skip a content read on the next snapshot.
+    private var hostStamps: Map<String, String> = emptyMap()
+    // Internal invariant: since the last successful snapshot/commit the store still matches
+    // [manifest] for every manifest path. Any failure, revoke, open or cancellation clears it
+    // so the next snapshot falls back to a full read and repair.
+    @Volatile private var storeSynced = false
     private var hostOnly: Set<String> = emptySet()
     private var activeSessions = 0
 
     val currentVersion: Long get() = version
 
     suspend fun open() = lock.withLock {
+        storeSynced = false
+        hostStamps = emptyMap()
         if (!backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         authorized = false
         recoverJournal()
@@ -84,23 +93,38 @@ class AppineWorkspace(
 
     /** Snapshot the authorized host directory into the store through the upstream writeFile interface. */
     suspend fun snapshot(): Long = lock.withLock {
+        val trusted = storeSynced
+        storeSynced = false
         if (!authorized) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         if (!backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         if (activeSessions != 0) throw SandboxError("sessions_active", "A session is still using the snapshot.", true)
         if (backend is LocalWorkspaceBackend && backend.privateSnapshot) {
             val entries = backend.list()
-            snapshotPrivate(entries, backend.versionOf(entries))
+            snapshotPrivate(entries, backend.versionOf(entries), trusted)
             return@withLock version
         }
         val initial = backend.version()
         val entries = backend.list()
         var totalBytes = 0L
         var fileCount = 0
-        val staged = LinkedHashMap<String, Pair<ByteArray, WorkspaceSnapshotFile>>()
+        val next = LinkedHashMap<String, WorkspaceSnapshotFile>()
+        val nextStamps = LinkedHashMap<String, String>()
+        val writes = LinkedHashMap<String, ByteArray>()
         for (entry in entries) {
             val rel = WorkspacePaths.normalize(entry.path)
             if (entry.directory) continue
             if (++fileCount > maxFiles) throw SandboxError("quota_exceeded", "Too many files in the workspace.", false)
+            val stamp = entry.stamp
+            val cached = if (trusted && stamp != null && hostStamps[rel] == stamp) {
+                manifest[rel]?.takeIf { it.size == entry.size }
+            } else null
+            if (cached != null) {
+                totalBytes += cached.size
+                if (totalBytes > maxBytes) throw SandboxError("quota_exceeded", "The workspace exceeds its byte quota.", false)
+                next[rel] = cached
+                nextStamps[rel] = stamp!!
+                continue
+            }
             val bytes = backend.read(rel)
                 ?: throw SandboxError("workspace_conflict", "A file disappeared while snapshotting; nothing was written.", true)
             if (bytes.size > LocalWorkspaceBackend.MAX_FILE_BYTES) {
@@ -108,26 +132,30 @@ class AppineWorkspace(
             }
             totalBytes += bytes.size
             if (totalBytes > maxBytes) throw SandboxError("quota_exceeded", "The workspace exceeds its byte quota.", false)
-            staged[rel] = bytes to WorkspaceSnapshotFile(bytes.size.toLong(), WorkspacePaths.sha256(bytes))
+            next[rel] = WorkspaceSnapshotFile(bytes.size.toLong(), WorkspacePaths.sha256(bytes))
+            writes[rel] = bytes
+            if (stamp != null) nextStamps[rel] = stamp
         }
         if (initial != backend.version()) throw SandboxError("workspace_conflict", "Host files changed during snapshot.", true)
         baseBackendVersion = null
-        for ((rel, pair) in staged) {
+        for ((rel, bytes) in writes) {
             try {
-                files.write(store, WorkspacePaths.join(guestRoot, rel), pair.first)
+                files.write(store, WorkspacePaths.join(guestRoot, rel), bytes)
             } catch (e: IOException) {
                 throw SandboxError("workspace_write_failed", "The snapshot could not be written to the store.", true)
             }
         }
         baseBackendVersion = initial
-        manifest = staged.mapValues { it.value.second }
+        manifest = next
+        hostStamps = nextStamps
         version++
+        storeSynced = true
         version
     }
 
     // Preflight before writing. Keep only digests and one small batch (or one large
     // file) live. A failed import must never become a baseline for writeback.
-    private suspend fun snapshotPrivate(entries: List<WorkspaceEntry>, initial: String) {
+    private suspend fun snapshotPrivate(entries: List<WorkspaceEntry>, initial: String, trusted: Boolean) {
         baseBackendVersion = null
         // Keep all files in the host version check, including deferred ones. The
         // order is deterministic and favours small configs over large artifacts.
@@ -148,6 +176,7 @@ class AppineWorkspace(
             count++
         }
         val next = LinkedHashMap<String, WorkspaceSnapshotFile>()
+        val nextStamps = LinkedHashMap<String, String>()
         val batch = LinkedHashMap<String, ByteArray>()
         var size = 0
         val batchBytes = 2 shl 20
@@ -164,8 +193,17 @@ class AppineWorkspace(
         }
         for (entry in entries) {
             if (entry.directory || entry.path in deferred) continue
-            if (batch.size >= 64 || size + entry.size > batchBytes) flush()
             val rel = entry.path
+            val stamp = entry.stamp
+            val cached = if (trusted && stamp != null && hostStamps[rel] == stamp) {
+                manifest[rel]?.takeIf { it.size == entry.size }
+            } else null
+            if (cached != null) {
+                next[rel] = cached
+                nextStamps[rel] = stamp!!
+                continue
+            }
+            if (batch.size >= 64 || size + entry.size > batchBytes) flush()
             val bytes = try {
                 backend.read(rel)
             } catch (e: SandboxError) {
@@ -177,6 +215,7 @@ class AppineWorkspace(
                 throw SandboxError("workspace_conflict", "Host files changed during snapshot.", true)
             }
             next[rel] = WorkspaceSnapshotFile(entry.size, WorkspacePaths.sha256(bytes))
+            if (stamp != null) nextStamps[rel] = stamp
             batch[WorkspacePaths.join(guestRoot, rel)] = bytes
             size += bytes.size
         }
@@ -187,13 +226,16 @@ class AppineWorkspace(
         if (deferred.isNotEmpty()) onPrivateOverflow?.invoke(deferred.size)
         hostOnly = deferred
         manifest = next
+        hostStamps = nextStamps
         baseBackendVersion = initial
         version++
+        storeSynced = true
     }
 
     /** Mark a guest session active; writeback is refused while any session remains open. */
     suspend fun beginSession() = lock.withLock {
         if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
+        storeSynced = false
         activeSessions++
     }
 
@@ -203,6 +245,7 @@ class AppineWorkspace(
 
     suspend fun revoke() {
         authorized = false
+        storeSynced = false
         runCatching { onCloseSessions() }
     }
 
@@ -213,6 +256,7 @@ class AppineWorkspace(
      * original host files untouched.
      */
     suspend fun commit(): Long = lock.withLock {
+        storeSynced = false
         if (!authorized) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         onCloseSessions()
         if (activeSessions > 0) throw SandboxError("sessions_active", "Related sessions are still open.", true)
@@ -269,6 +313,7 @@ class AppineWorkspace(
             manifest = guest
             baseBackendVersion = backend.version()
             version++
+            storeSynced = true
             return@withLock version
         }
         // Save every affected host file before mutating, so failure can restore the exact original bytes.
@@ -299,9 +344,17 @@ class AppineWorkspace(
             }
             if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization was revoked during writeback.", true)
             journal?.delete()
+            val refreshed = hostStamps.toMutableMap()
+            for (rel in writes.keys) {
+                val stamp = backend.entryStamp(rel)
+                if (stamp == null) refreshed.remove(rel) else refreshed[rel] = stamp
+            }
+            for (rel in deletes) refreshed.remove(rel)
+            hostStamps = refreshed
             manifest = guest
             baseBackendVersion = backend.version()
             version++
+            storeSynced = true
             version
         } catch (failure: Throwable) {
             var rollbackError: Throwable? = null

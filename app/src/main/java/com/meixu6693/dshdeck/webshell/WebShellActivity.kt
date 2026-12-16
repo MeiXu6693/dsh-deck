@@ -143,6 +143,7 @@ class WebShellActivity : ComponentActivity() {
     private var documentStartScript: String? = null
     private var needsPageStartInjection = false
     private var blockedNavigations = 0
+    private var pageCommitLogged = false
 
     /** 宿主状态与探活;进程本身由 [WebShellHostKeeper] 持有,这里只是观察者。 */
     private var hostStateJob: Job? = null
@@ -174,7 +175,8 @@ class WebShellActivity : ComponentActivity() {
     @Volatile private var pageCapturesHorizontal = false
 
     /** The native bridge is only trusted after a loopback page has committed. */
-    @Volatile private var onLoopbackPage = false
+    private val pageAccess = ShellPageAccess()
+    private val onLoopbackPage get() = pageAccess.allowed
 
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingMediaPermission: PermissionRequest? = null
@@ -332,11 +334,11 @@ class WebShellActivity : ComponentActivity() {
             return
         }
         observeHost()
-        // Prepare the empty renderer while the host starts. Only startShell may load the first URL.
+        // Prepare the empty WebView while the host starts. Only startShell may load the first URL.
         root.post {
-            if (!isFinishing && !isDestroyed && endpoint == null &&
-                WebShellHostKeeper.state.value is HostState.Starting
-            ) attachWebView()
+            if (!isFinishing && !isDestroyed && endpoint == null && !::webView.isInitialized) {
+                attachWebView()
+            }
         }
         when (val state = WebShellHostKeeper.state.value) {
             is HostState.Ready -> onHostReady(state)
@@ -367,14 +369,15 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun startShell(parsed: ShellEndpoint) {
+        pageAccess.revoke()
         endpoint = parsed
         noticeState.value = null
         // 宿主就绪：进度条收尾，但页面还盖着，等 WebView 真的画出第一帧再撤。
         splashState.value = SplashState.Opening
         attachWebView()
         configureWebView(parsed)
-        observeInsets()
         installBackHandler()
+        android.util.Log.i("DeckStart", "loadUrl elapsedMs=${SystemClock.elapsedRealtime() - createdAt}")
         webView.loadUrl(parsed.url)
         armSplashWatchdog()
     }
@@ -411,6 +414,10 @@ class WebShellActivity : ComponentActivity() {
             )
             return
         }
+        // root.post 可能在 HostState 还停在 Stopped 时先跑掉，这里按状态流兜底，避免错过并行窗口。
+        if (endpoint == null && !::webView.isInitialized && !isFinishing && !isDestroyed) {
+            attachWebView()
+        }
         splashState.value = SplashState.Starting
     }
 
@@ -428,6 +435,7 @@ class WebShellActivity : ComponentActivity() {
         }
         if (::webView.isInitialized && endpoint != null) {
             // 自动恢复/重连：换一个新的端口和 token 直接重新加载，不重建 Activity。
+            pageAccess.revoke()
             endpoint = parsed
             blockedNavigations = 0
             noticeState.value = null
@@ -443,6 +451,7 @@ class WebShellActivity : ComponentActivity() {
 
     /** 宿主意外退出：把退出码、存活时长和最后一行输出一起说清楚，只提示一次。 */
     private fun onHostExited(state: HostState.Exited) {
+        pageAccess.revoke()
         if (state.exit.expected) return
         probeNotice = null
         noticeState.value = ShellNotice(
@@ -692,10 +701,13 @@ class WebShellActivity : ComponentActivity() {
             0,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
         )
+        observeInsets()
+        android.util.Log.i("DeckStart", "attachWebView elapsedMs=${SystemClock.elapsedRealtime() - createdAt}")
+        prepareWebView()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun configureWebView(ep: ShellEndpoint) {
+    private fun prepareWebView() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -721,6 +733,14 @@ class WebShellActivity : ComponentActivity() {
                 webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             }
         }
+
+        webView.webViewClient = ShellWebViewClient()
+        webView.webChromeClient = ShellChromeClient()
+        android.util.Log.i("DeckStart", "prepareWebView elapsedMs=${SystemClock.elapsedRealtime() - createdAt}")
+    }
+
+    /** endpoint 相关的部分：下载 blob 的 origin 和注入脚本的作用域都要等真实地址。 */
+    private fun configureWebView(ep: ShellEndpoint) {
         webView.addJavascriptInterface(
             DeckShellBridge(
                 activity = this,
@@ -735,8 +755,6 @@ class WebShellActivity : ComponentActivity() {
             BRIDGE_NAME,
         )
         webView.addJavascriptInterface(PhoneHandoffBridge(), "DeckPhoneHandoffBridge")
-        webView.webViewClient = ShellWebViewClient()
-        webView.webChromeClient = ShellChromeClient()
         WebDownloads.install(this, webView, setOf(ep.origin))
         installShellScript(ep)
     }
@@ -1048,7 +1066,9 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun bridgeOnShell(action: () -> Unit) {
+        val ticket = pageAccess.ticket ?: return
         runOnUiThread {
+            if (!pageAccess.accepts(ticket)) return@runOnUiThread
             if (rendererGone || !::webView.isInitialized) return@runOnUiThread
             val ep = endpoint ?: return@runOnUiThread
             val current = webView.url ?: return@runOnUiThread
@@ -1062,6 +1082,7 @@ class WebShellActivity : ComponentActivity() {
     private inner class PhoneHandoffBridge {
         @android.webkit.JavascriptInterface
         fun postMessage(payload: String): String {
+            if (!onLoopbackPage) return "forbidden"
             val parsed = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return "bad_payload"
             val session = parsed.optString("sessionId", "").takeIf { it.isNotBlank() } ?: return "no_session"
             val callId = parsed.optString("callId", "").takeIf { it.isNotBlank() } ?: return "no_call"
@@ -1104,6 +1125,7 @@ class WebShellActivity : ComponentActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            pageAccess.revoke()
             super.onPageStarted(view, url, favicon)
             val ep = endpoint ?: return
             val uri = runCatching { Uri.parse(url) }.getOrNull()
@@ -1119,6 +1141,8 @@ class WebShellActivity : ComponentActivity() {
                 }
                 return
             }
+            if (uri == null || !ep.matches(uri)) return
+            pageAccess.begin(ep.origin)
             blockedNavigations = 0
             noticeState.value = null
             if (needsPageStartInjection) {
@@ -1132,7 +1156,13 @@ class WebShellActivity : ComponentActivity() {
             val ep = endpoint ?: return
             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
             if (!ep.matches(uri)) return
-            onLoopbackPage = true
+            if (rendererGone || isDestroyed || isFinishing || view !== webView ||
+                !pageAccess.commit(url, view.url)
+            ) return
+            if (!pageCommitLogged) {
+                pageCommitLogged = true
+                android.util.Log.i("DeckStart", "pageCommit elapsedMs=${SystemClock.elapsedRealtime() - createdAt}")
+            }
             // 宿主每次重启都会换端口;旧端口留在 WebView 历史里时,返回键会把它当成外链
             // (端口不匹配)交给浏览器打开,结果是 ERR_CONNECTION_REFUSED 错误页。
             // 当前 endpoint 的主文档一提交就清空历史,返回键只在当前页面内走。
@@ -1149,7 +1179,9 @@ class WebShellActivity : ComponentActivity() {
             val ep = endpoint ?: return
             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
             if (!ep.matches(uri)) return
-            onLoopbackPage = true
+            if (rendererGone || isDestroyed || isFinishing || view !== webView ||
+                !pageAccess.commit(url, view.url)
+            ) return
             applyPageSurface()
             // onPageCommitVisible 是首选；个别 WebView 不回调时这里兜底。
             hideSplash()
@@ -1159,6 +1191,7 @@ class WebShellActivity : ComponentActivity() {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             super.onReceivedError(view, request, error)
             if (!request.isForMainFrame) return
+            pageAccess.revoke()
             showLoadNotice("页面加载失败（" + (error.description ?: error.errorCode) + "）")
         }
 
@@ -1169,10 +1202,12 @@ class WebShellActivity : ComponentActivity() {
         ) {
             super.onReceivedHttpError(view, request, errorResponse)
             if (!request.isForMainFrame) return
+            if (errorResponse.statusCode >= 400) pageAccess.revoke()
             if (errorResponse.statusCode >= 400) showLoadNotice("页面返回 HTTP " + errorResponse.statusCode)
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            pageAccess.revoke()
             rendererGone = true
             updateGestureEnabled()
             noticeState.value = ShellNotice(
@@ -1280,6 +1315,7 @@ class WebShellActivity : ComponentActivity() {
         com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
 
     override fun onDestroy() {
+        pageAccess.revoke()
         PreviewVoice.detach(this)
         shareListener?.let(ShareIntake::removeListener)
         shareListener = null

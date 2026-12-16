@@ -12,6 +12,7 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.share.ShareIntake
+import kotlinx.coroutines.launch
 
 /** Activity state is read on demand so navigation immediately revokes page access. */
 internal class DeckShellBridge(
@@ -31,6 +32,7 @@ internal class DeckShellBridge(
     /** 待授权的手机操作由会话卡片呈现：客户端轮询这个状态。 */
     @JavascriptInterface
     fun getPhoneApproval(): String {
+        if (!onLoopbackPage) return ""
         val ask = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value ?: return ""
         return org.json.JSONObject().apply {
             put("title", ask.title)
@@ -43,17 +45,20 @@ internal class DeckShellBridge(
     /** 副屏租约：谁的会话正占着手机、谁在等。客户端按 props.sessionId 过滤后渲染等待卡片。 */
     @JavascriptInterface
     fun getPhoneLease(): String =
+        if (!onLoopbackPage) "{}" else
         com.meixu6693.dshdeck.takeover.PhoneControlCommands.snapshotJson()
 
     /** Web 卡片「强行接管」：把手机从别的会话手里抢过来。 */
     @JavascriptInterface
     fun requestPhoneTakeover(session: String): Boolean =
+        if (!onLoopbackPage) false else
         com.meixu6693.dshdeck.takeover.PhoneControlCommands.preempt(session)
 
     /** Web 卡片「我来操作」：按会话 + 调用 ID 打开该次接管的预览。 */
     /** 会话卡片点了「允许一次 / 本次会话都允许」：写授权，agent 重试那次调用就能过。 */
     @JavascriptInterface
     fun approvePhoneRequest(requestKey: Int, remember: Boolean): Boolean {
+        if (!onLoopbackPage) return false
         // 阻塞式授权：工具调用正等着这个答复，回填后同一次调用继续执行。
         val waiting = com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value
         if (waiting != null) {
@@ -73,6 +78,7 @@ internal class DeckShellBridge(
     /** 会话卡片点了「拒绝」：这一轮不再重复问同一个应用。 */
     @JavascriptInterface
     fun declinePhoneRequest(requestKey: Int): Boolean {
+        if (!onLoopbackPage) return false
         if (com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.current.value != null) {
             com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.answer(
                 com.meixu6693.dshdeck.harness.PhoneApprovalPrompt.Decision.Deny,
@@ -86,6 +92,7 @@ internal class DeckShellBridge(
     /** 点击策略：内置风险清单 + 用户覆盖 + 最近一次点击路径/风控命中。 */
     @JavascriptInterface
     fun getClickPolicy(): String {
+        if (!onLoopbackPage) return "{}"
         val risk = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy
         val root = org.json.JSONObject()
         root.put("ok", true)
@@ -102,6 +109,7 @@ internal class DeckShellBridge(
     /** 设置某个应用的点击策略：semantic / pacedTouch / handoff。 */
     @JavascriptInterface
     fun setClickStrategy(packageName: String, strategy: String): Boolean {
+        if (!onLoopbackPage) return false
         val value = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.Strategy.entries
             .firstOrNull { it.name.equals(strategy, ignoreCase = true) } ?: return false
         com.meixu6693.dshdeck.settings.ClickPolicyStore.setStrategy(packageName, value)
@@ -111,6 +119,7 @@ internal class DeckShellBridge(
     /** 注入通道切换：auto / helper / gesture / pacedStroke（测试用，随时可切）。 */
     @JavascriptInterface
     fun setClickInjection(mode: String): Boolean {
+        if (!onLoopbackPage) return false
         val target = com.meixu6693.dshdeck.core.cap.phone.ClickPolicy.Injection.entries
             .firstOrNull { it.name.equals(mode, true) } ?: return false
         com.meixu6693.dshdeck.settings.ClickPolicyStore.setInjection(target)
@@ -119,6 +128,7 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun openPhoneHandoff(session: String, callId: String): Boolean =
+        if (!onLoopbackPage) false else
         com.meixu6693.dshdeck.takeover.PhoneControlCommands.openHandoff(activity, session, callId)
 
     @JavascriptInterface
@@ -165,6 +175,7 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun testPhonePreview(needsYou: Boolean) {
+        if (!onLoopbackPage) return
         if (!BuildConfig.DEBUG) return
         val bmp = android.graphics.Bitmap.createBitmap(360, 640, android.graphics.Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bmp)
@@ -177,19 +188,21 @@ internal class DeckShellBridge(
     /** Cached Web clients open the same permission guide as Deck settings. */
     @JavascriptInterface
     fun requestOverlayPermission() {
+        if (!onLoopbackPage) return
         requestPermission(DeckPermission.Overlay.key)
     }
 
     @JavascriptInterface
     fun captureHorizontal(captured: Boolean) {
+        if (!onLoopbackPage) return
         // The DSH page reports a control that owns the swipe (scrubber, slider,
         // horizontal scroller). Never let a non-loopback page disable gestures.
-        if (!onLoopbackPage) return
         capture(captured)
     }
 
     @JavascriptInterface
     fun openSystemSettings() {
+        if (!onLoopbackPage) return
         // 必须显式指到外层:不写 activity 会解析成这个桥方法自身,
         // 点一次「Deck 系统设置」就无限递归 → StackOverflowError 把进程干掉。
         bridgeOnShell { showSettings() }
@@ -296,6 +309,7 @@ internal class DeckShellBridge(
     /** 设置页的「去开启」：只跳系统页（运行时权限走系统弹窗），不打开任何 App 页面。 */
     @JavascriptInterface
     fun openPermissionTarget(kind: String): Boolean {
+        if (!onLoopbackPage) return false
         val permission = com.meixu6693.dshdeck.settings.DeckPermission.fromKey(kind) ?: return false
         return deckPermissionRequests.openTarget(permission)
     }
@@ -329,23 +343,78 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun openPermissionGuide() {
+        if (!onLoopbackPage) return
         bridgeOnShell { showGuide() }
     }
 
     /** 刷新 Shizuku 状态(插件设置里点一下就重查);不主动连接、不改设置。 */
     @JavascriptInterface
     fun refreshPhoneStatus() {
+        if (!onLoopbackPage) return
         Log.i("DeckShellBridge", "refreshPhoneStatus")
         val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity) ?: return
         runCatching { phone.shellManager.refreshShizukuAsync() }
     }
 
-    /** Cached Web clients use the same phone setup as the permission rows. */
-    @JavascriptInterface
-    fun connectPhone(): String = requestPermission(DeckPermission.PhoneHelper.key)
+    private fun phoneActionResult(ok: Boolean, action: String): String =
+        org.json.JSONObject().put("ok", ok).put("action", action).toString()
 
+    private fun startWirelessPairing(phone: com.meixu6693.dshdeck.cap.phone.PhoneServices): String {
+        bridgeOnShell {
+            phone.pairing.begin()
+            deckPermissionRequests.openSettings(
+                com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings.wirelessDebuggingPage(),
+            )
+        }
+        return phoneActionResult(true, "pairing")
+    }
+
+    /** 手机助手连接/授权：按当前状态发起下一步连接或系统授权，不打开 App 设置页。 */
     @JavascriptInterface
-    fun grantShizuku(): String = requestPermission(DeckPermission.PhoneHelper.key)
+    fun connectPhone(): String {
+        if (!onLoopbackPage) return phoneActionResult(false, "forbidden")
+        val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
+        val helper = phone.hub.shell.value
+        if (helper != null && helper.asBinder().isBinderAlive) return phoneActionResult(true, "connected")
+        val shizuku = phone.shellManager.shizuku.state.value
+        if (shizuku.running && !shizuku.permissionGranted) {
+            bridgeOnShell { phone.shellManager.shizuku.openGrantPermissionOrApp(activity) }
+            return phoneActionResult(true, "shizuku_permission")
+        }
+        if (shizuku.ready || phone.shellControl.paired) {
+            phone.pairing.scope.launch { runCatching { phone.shellControl.retry() } }
+            return phoneActionResult(true, "connecting")
+        }
+        if (!shizuku.installed) return startWirelessPairing(phone)
+        bridgeOnShell { phone.shellManager.shizuku.openGrantPermissionOrApp(activity) }
+        return phoneActionResult(true, "shizuku_open")
+    }
+
+    /** 无线调试连接：已配对直接重连，未配对时开始监听并把系统无线调试页打开。 */
+    @JavascriptInterface
+    fun connectWireless(): String {
+        if (!onLoopbackPage) return phoneActionResult(false, "forbidden")
+        val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
+        val helper = phone.hub.shell.value
+        if (helper != null && helper.asBinder().isBinderAlive) return phoneActionResult(true, "connected")
+        if (phone.shellControl.paired) {
+            phone.pairing.scope.launch { runCatching { phone.shellControl.retry() } }
+            return phoneActionResult(true, "connecting")
+        }
+        return startWirelessPairing(phone)
+    }
+
+    /** Shizuku 授权：已运行未授权时请求授权，未运行时打开 Shizuku；不打开 Deck 页面。 */
+    @JavascriptInterface
+    fun grantShizuku(): String {
+        if (!onLoopbackPage) return phoneActionResult(false, "forbidden")
+        val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
+        val state = phone.shellManager.shizuku.state.value
+        if (!state.installed) return phoneActionResult(false, "not_installed")
+        if (state.ready) return phoneActionResult(true, "shizuku_ready")
+        bridgeOnShell { phone.shellManager.shizuku.openGrantPermissionOrApp(activity) }
+        return phoneActionResult(true, if (state.running) "shizuku_permission" else "shizuku_open")
+    }
 
     /** 分享导入:页面取待处理批次(JSON),没有待处理返回 null。 */
     @JavascriptInterface
@@ -364,6 +433,7 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun getAppSettings(): String {
+        if (!onLoopbackPage) return "{}"
         val version = runCatching { BuildConfig.VERSION_NAME }.getOrDefault("—")
         val activeRuntime = runCatching {
             com.meixu6693.dshdeck.harness.HarnessRuntime(activity).activeIdentity
@@ -411,6 +481,16 @@ internal class DeckShellBridge(
                 else -> "未授权"
             }
         }.getOrDefault("不可用")
+        val wirelessText = runCatching {
+            val paired = phoneService.shellControl.paired
+            val enabled = com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings
+                .wirelessDebugging(activity.contentResolver)
+            resources.getString(when {
+                paired -> R.string.phone_wireless_paired
+                enabled -> R.string.phone_wireless_unpaired
+                else -> R.string.phone_wireless_off
+            })
+        }.getOrDefault("不可用")
         return "{" +
             "\"host\":{\"alive\":" + (WebShellHostKeeper.current()?.isAlive() == true) + "}," +
             "\"permissions\":" + permissions + "," +
@@ -421,7 +501,8 @@ internal class DeckShellBridge(
             "\"previewOutside\":" + flags.previewOutside() + "," +
             "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + flags.previewAutoHide() + "," +
             "\"volumeKeyDarkScreen\":" + flags.volumeKeyDarkScreen() + "," +
-            "\"phone\":" + quote(phoneText) + ",\"shizuku\":" + quote(shizukuText) + ",\"version\":" + quote(version) + "," +
+            "\"phone\":" + quote(phoneText) + ",\"shizuku\":" + quote(shizukuText) +
+            ",\"wireless\":" + quote(wirelessText) + ",\"phoneAuth\":true,\"version\":" + quote(version) + "," +
             "\"phoneControl\":{\"enabled\":" + phoneEnabled + ",\"ready\":" + phoneReady + "}," +
             "\"updateChannel\":" + quote(runtimeChannel.ifEmpty { "latest" }) + "," +
             "\"runtimeChannel\":" + quote(runtimeChannel) + "," +
@@ -438,8 +519,9 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun requestPermission(name: String): String {
+        if (!onLoopbackPage) return "{\"ok\":false}"
         val permission = DeckPermission.fromKey(name)
-        if (!onLoopbackPage || permission == null || !permission.supported(activity)) return "{\"ok\":false}"
+        if (permission == null || !permission.supported(activity)) return "{\"ok\":false}"
         bridgeOnShell { deckPermissionRequests.request(permission) }
         return "{\"ok\":true}"
     }

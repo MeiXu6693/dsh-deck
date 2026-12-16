@@ -25,7 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.cap.sandbox.RootfsInstaller
-import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
+import android.content.Intent
+import com.meixu6693.dshdeck.ui.MainActivity
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import kotlinx.coroutines.launch
 import com.meixu6693.dshdeck.ui.components.GroupCard
@@ -94,19 +95,19 @@ object SandboxCopy {
     }
     val ISOLATION_UNAVAILABLE: String get() = tr(R.string.sandbox_isolation_unavailable)
     val RESET_TITLE: String get() = tr(R.string.sandbox_reset_title)
-    val RESET_BODY: String get() = tr(R.string.sandbox_reset_body)
+    val RESET_BODY: String get() = tr(R.string.sandbox_reset_choose_body)
 
     /** 「重置运行环境」下面的一行:平时说明会怎样,准备中或准备失败时如实说。 */
     fun resetSubtitle(s: SandboxStatus): String = when (s) {
         is SandboxStatus.Installing -> tr(R.string.runtime_preparing)
         is SandboxStatus.Broken -> tr(R.string.sandbox_broken, s.reason)
-        else -> tr(R.string.sandbox_reset_sub)
+        else -> tr(R.string.sandbox_reset_choose_sub)
     }
 }
 
 /**
  * 接上真实状态的「文件与计算环境」页内容:联网开关读写 [SandboxState];代理统一在高级与其他页修改,这里不重复显示;
- * 已用空间进页面时在后台读一遍,清理经 [SandboxUsageReader](有任务在跑的对话不清);重置后马上在后台重新准备。
+ * 已用空间进页面时在后台读一遍,清理经 [SandboxUsageReader](有任务在跑的对话不清);重置完成后重新选择通道。
  */
 @Composable
 fun AdvancedSettings() {
@@ -151,8 +152,12 @@ fun AdvancedSettings() {
         onReset = {
             scope.launch {
                 RootfsInstaller.create(context).reset()
-                RuntimePreparer.ensure(context, retryFailed = true)
                 reload++
+                if (state.status.value == SandboxStatus.NotInstalled) {
+                    context.startActivity(Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    })
+                }
             }
         },
     )

@@ -26,4 +26,6 @@
     <string name="sandbox_reset_sub">For when something’s wrong: deletes it and sets it up again</string>
     <string name="sandbox_reset">Reset environment</string>
     <string name="reset">Reset</string>
+    <string name="sandbox_reset_choose_body">This deletes the runtime and files in chat workspaces, including attachments. Chats and settings are kept. Select a channel to download the runtime again.</string>
+    <string name="sandbox_reset_choose_sub">Delete the runtime and workspace files, then choose a channel</string>
 </resources>

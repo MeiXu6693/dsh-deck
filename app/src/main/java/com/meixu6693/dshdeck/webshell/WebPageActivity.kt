@@ -145,6 +145,14 @@ class WebPageActivity : ComponentActivity() {
         loading: MutableState<Boolean>,
     ): WebView {
         val view = WebView(this).apply {
+            // Compose 的 AndroidView 默认给子 View WRAP_CONTENT。WebView 没有显式的
+            // MATCH_PARENT 时，Chromium 会把初始视口高度按 0 处理
+            // （force_zero_layout_height），CSS 的 100vh/100dvh 随之全是 0；
+            // 登录页这类靠视口高度铺满的页面就会整页塌成白屏。
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
             setBackgroundColor(ContextCompat.getColor(context, R.color.deck_bg))
             overScrollMode = View.OVER_SCROLL_NEVER
             isFocusable = true

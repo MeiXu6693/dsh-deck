@@ -1,6 +1,12 @@
 package com.meixu6693.dshdeck.core.sandbox
 
+import com.meixu6693.dshdeck.core.cap.sandbox.FolderEntry
+import com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles
+import com.meixu6693.dshdeck.core.cap.sandbox.FolderPage
 import com.meixu6693.dshdeck.core.workspace.NioFdSys
+import com.meixu6693.dshdeck.core.workspace.FdSys
+import com.meixu6693.dshdeck.core.workspace.OpenFd
+import com.meixu6693.dshdeck.core.workspace.OpenHow
 import com.meixu6693.dshdeck.core.workspace.SandboxError
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import kotlinx.coroutines.runBlocking
@@ -36,14 +42,20 @@ class AppineWorkspaceTest {
         var failReads: Set<String> = emptySet()
         var listSupported = true
         val batches = mutableListOf<Int>()
+        val reads = mutableListOf<String>()
+        val writes = mutableListOf<String>()
         var failBatch = 0
         override suspend fun writeBatch(store: File, batch: Map<String, ByteArray>) {
             batches += batch.size
             if (batches.size == failBatch) throw IOException("batch failure")
             super.writeBatch(store, batch)
         }
-        override suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int) { files[path] = bytes.copyOf() }
+        override suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int) {
+            writes += path
+            files[path] = bytes.copyOf()
+        }
         override suspend fun read(store: File, path: String): ByteArray? {
+            reads += path
             if (path in failReads) throw IOException("read failed")
             return files[path]?.copyOf()
         }
@@ -59,6 +71,91 @@ class AppineWorkspaceTest {
             if (rel == failOn) throw SandboxError("workspace_write_failed", "simulated write failure", true)
             delegate.write(rel, bytes)
         }
+    }
+
+    /** Counts gate-level file reads so tests can prove unchanged host content is not reopened. */
+    private class CountingFdSys(root: File, private val delegate: FdSys = NioFdSys) : FdSys by delegate {
+        private val rootReal = root.toPath().toRealPath()
+        val reads = mutableListOf<String>()
+        override fun openFile(dir: OpenFd, name: String, how: OpenHow): OpenFd {
+            if (how == OpenHow.READ) {
+                val target = java.nio.file.Paths.get(dir.realPath()).resolve(name)
+                val rel = runCatching { rootReal.relativize(target).toString() }.getOrNull() ?: name
+                reads += rel
+            }
+            return delegate.openFile(dir, name, how)
+        }
+    }
+
+    private class NoStampBackend(private val delegate: WorkspaceBackend) : WorkspaceBackend by delegate {
+        val reads = mutableListOf<String>()
+        override fun list(): List<WorkspaceEntry> = delegate.list().map { it.copy(stamp = null) }
+        override fun read(rel: String): ByteArray? {
+            reads += rel
+            return delegate.read(rel)
+        }
+        override fun entryStamp(rel: String): String? = null
+    }
+
+    private class MemoryFolders : FolderFiles {
+        val files = linkedMapOf("/r/a.txt" to "one".toByteArray(), "/r/b.txt" to "two".toByteArray())
+        var readCount = 0
+
+        override fun list(path: String?): FolderPage {
+            if (path == null) return FolderPage(listOf(FolderEntry("/r", "r", true, true)))
+            val prefix = path.trimEnd('/') + "/"
+            val entries = files.keys.filter { it.startsWith(prefix) }.mapNotNull { full ->
+                val rest = full.removePrefix(prefix)
+                if ('/' in rest) null else FolderEntry(full, rest, false, true, files.getValue(full).size.toLong())
+            }
+            return FolderPage(entries)
+        }
+
+        override fun read(path: String): ByteArray {
+            readCount++
+            return files[path] ?: throw SandboxError("file_not_found", "missing", true)
+        }
+
+        override fun write(path: String, content: ByteArray, expectedHash: String?, append: Boolean): ByteArray {
+            val old = files[path]
+            if (old != null && (expectedHash == null || FolderFiles.hash(old) != expectedHash)) {
+                throw SandboxError("file_changed", "changed", true)
+            }
+            if (old == null && expectedHash != null) throw SandboxError("file_changed", "changed", true)
+            val bytes = if (append && old != null) old + content else content
+            files[path] = bytes
+            return bytes
+        }
+
+        override fun delete(path: String) {
+            if (files.remove(path) == null) throw SandboxError("file_not_found", "missing", true)
+        }
+
+        override fun createDirectory(path: String) {}
+
+        override fun rename(path: String, newName: String): String =
+            throw SandboxError("unsupported", "no rename", false)
+    }
+
+    private data class IncrementalFixture(
+        val root: File,
+        val fs: FakeStoreFs,
+        val workspace: AppineWorkspace,
+        val sys: CountingFdSys,
+        val backend: LocalWorkspaceBackend,
+    )
+
+    private fun incrementalFixture(domain: String = "app-work", private: Boolean = true): IncrementalFixture {
+        val root = Files.createTempDirectory("workspace-incremental").toFile()
+        File(root, "a.txt").writeText("one")
+        File(root, "b.txt").writeText("two")
+        File(root, "same.txt").writeText("same")
+        val sys = CountingFdSys(root)
+        val gate = WorkspaceFileGate(sys)
+        val backend = LocalWorkspaceBackend(domain, root, gate, writable = true, privateSnapshot = private)
+        val fs = FakeStoreFs()
+        val workspace = AppineWorkspace(domain, backend, Files.createTempDirectory("workspace-incremental-store").toFile(), fs)
+        return IncrementalFixture(root, fs, workspace, sys, backend)
     }
 
     private fun fixture(): Triple<File, FakeStoreFs, AppineWorkspace> {
@@ -500,5 +597,237 @@ class AppineWorkspaceTest {
         runBlocking { AppineWorkspace("d",backend,root,FakeStoreFs(),journal=journal).open() }
         assertEquals("old",host.readText())
         assertFalse(journal.exists())
+    }
+
+    @Test
+    fun restoredMtimeDoesNotHideAnEqualLengthEdit(): Unit = runBlocking {
+        val f = incrementalFixture()
+        f.workspace.open()
+        f.workspace.snapshot()
+        val path = f.root.resolve("a.txt").toPath()
+        val modified = Files.getLastModifiedTime(path)
+        val before = f.backend.entryStamp("a.txt")
+        Thread.sleep(20)
+        Files.write(path, "two".toByteArray())
+        Files.setLastModifiedTime(path, modified)
+        val after = f.backend.entryStamp("a.txt")
+        assertTrue(before == null || before != after)
+        f.workspace.snapshot()
+        assertEquals("two", f.fs.files.getValue("/workspace/a.txt").decodeToString())
+    }
+
+    @Test
+    fun changedLinkCountInvalidatesStamp(): Unit = runBlocking {
+        val f = incrementalFixture()
+        val before = f.backend.entryStamp("a.txt")
+        Files.createLink(f.root.resolve("alias").toPath(), f.root.resolve("a.txt").toPath())
+        assertNull(f.backend.entryStamp("a.txt"))
+        Files.delete(f.root.resolve("alias").toPath())
+        assertTrue(before == null || f.backend.entryStamp("a.txt") != null)
+    }
+
+    @Test
+    fun repeatedSnapshotWithoutHostChangeReadsNothing() = runBlocking {
+        val f = incrementalFixture()
+        f.workspace.open()
+        val first = f.workspace.snapshot()
+        assertEquals(setOf("a.txt", "b.txt", "same.txt"), f.sys.reads.toSet())
+        assertEquals(setOf("/workspace/a.txt", "/workspace/b.txt", "/workspace/same.txt"), f.fs.files.keys)
+        f.sys.reads.clear(); f.fs.reads.clear(); f.fs.writes.clear(); f.fs.batches.clear()
+        val second = f.workspace.snapshot()
+        assertEquals(first + 1, second)
+        assertTrue(f.sys.reads.isEmpty())
+        assertTrue(f.fs.reads.isEmpty())
+        assertTrue(f.fs.writes.isEmpty())
+        assertTrue(f.fs.batches.isEmpty())
+        f.workspace.commit()
+        assertTrue(f.fs.writes.isEmpty())
+        assertEquals("one", File(f.root, "a.txt").readText())
+        assertEquals("two", File(f.root, "b.txt").readText())
+    }
+
+    @Test
+    fun incrementalSnapshotDetectsChangedAddedAndDeletedHostFiles() = runBlocking {
+        val f = incrementalFixture()
+        f.workspace.open(); f.workspace.snapshot()
+        File(f.root, "a.txt").writeText("ONE")
+        File(f.root, "new.txt").writeText("new")
+        assertTrue(File(f.root, "b.txt").delete())
+        // Keep the path occupied by a directory. If the deleted file stayed in the manifest,
+        // commit would try to delete this directory and fail instead of succeeding.
+        File(f.root, "b.txt").mkdirs()
+        f.sys.reads.clear(); f.fs.reads.clear(); f.fs.writes.clear(); f.fs.batches.clear()
+        f.workspace.snapshot()
+        assertEquals(setOf("a.txt", "new.txt"), f.sys.reads.toSet())
+        assertEquals(setOf("/workspace/a.txt", "/workspace/new.txt"), f.fs.writes.toSet())
+        assertEquals("ONE", String(f.fs.files.getValue("/workspace/a.txt")))
+        assertEquals("new", String(f.fs.files.getValue("/workspace/new.txt")))
+        f.fs.files.remove("/workspace/b.txt")
+        f.workspace.commit()
+        assertTrue(File(f.root, "b.txt").isDirectory)
+        assertEquals("ONE", File(f.root, "a.txt").readText())
+        assertEquals("new", File(f.root, "new.txt").readText())
+    }
+
+    @Test
+    fun incrementalSnapshotRereadsFileWhenMetadataChangesWithSameSize() = runBlocking {
+        val f = incrementalFixture()
+        f.workspace.open(); f.workspace.snapshot()
+        val target = File(f.root, "a.txt")
+        target.writeText("two") // same length as "one"; the metadata stamp must change
+        target.setLastModified(target.lastModified() + 5_000)
+        f.sys.reads.clear(); f.fs.reads.clear(); f.fs.writes.clear()
+        f.workspace.snapshot()
+        assertEquals(setOf("a.txt"), f.sys.reads.toSet())
+        assertEquals(setOf("/workspace/a.txt"), f.fs.writes.toSet())
+        assertEquals("two", String(f.fs.files.getValue("/workspace/a.txt")))
+    }
+
+    @Test
+    fun incrementalNoChangeSnapshotStillDetectsHostConflictOnCommit() = runBlocking {
+        val f = incrementalFixture()
+        f.workspace.open(); f.workspace.snapshot(); f.workspace.snapshot()
+        File(f.root, "a.txt").writeText("host-change")
+        f.fs.files["/workspace/new.txt"] = "guest".toByteArray()
+        val error = assertThrows(SandboxError::class.java) { runBlocking { f.workspace.commit() } }
+        assertEquals("workspace_conflict", error.code)
+        assertEquals("host-change", File(f.root, "a.txt").readText())
+        assertFalse(File(f.root, "new.txt").exists())
+    }
+
+    @Test
+    fun commitRefreshesStampsSoNextSnapshotSkipsWrittenFiles() = runBlocking {
+        val f = incrementalFixture()
+        f.workspace.open(); f.workspace.snapshot()
+        f.fs.files["/workspace/a.txt"] = "ONE".toByteArray()
+        f.fs.files["/workspace/new.txt"] = "new".toByteArray()
+        f.workspace.commit()
+        assertEquals("ONE", File(f.root, "a.txt").readText())
+        assertEquals("new", File(f.root, "new.txt").readText())
+        f.sys.reads.clear(); f.fs.reads.clear(); f.fs.writes.clear(); f.fs.batches.clear()
+        f.workspace.snapshot()
+        assertTrue(f.sys.reads.isEmpty())
+        assertTrue(f.fs.writes.isEmpty())
+        assertEquals("ONE", String(f.fs.files.getValue("/workspace/a.txt")))
+        assertEquals("new", String(f.fs.files.getValue("/workspace/new.txt")))
+    }
+
+    @Test
+    fun failedSnapshotInvalidatesIncrementalStateAndNextSnapshotReadsAll() = runBlocking {
+        val f = incrementalFixture()
+        f.workspace.open(); f.workspace.snapshot()
+        File(f.root, "a.txt").writeText("A2")
+        f.fs.failBatch = f.fs.batches.size + 1
+        val error = assertThrows(SandboxError::class.java) { runBlocking { f.workspace.snapshot() } }
+        assertEquals("workspace_write_failed", error.code)
+        assertEquals("workspace_conflict", assertThrows(SandboxError::class.java) {
+            runBlocking { f.workspace.commit() }
+        }.code)
+        f.fs.failBatch = 0
+        f.sys.reads.clear(); f.fs.writes.clear()
+        f.workspace.snapshot()
+        assertEquals(setOf("a.txt", "b.txt", "same.txt"), f.sys.reads.toSet())
+        assertEquals("A2", String(f.fs.files.getValue("/workspace/a.txt")))
+        f.workspace.commit()
+        assertEquals("A2", File(f.root, "a.txt").readText())
+    }
+
+    @Test
+    fun failedCommitRollbackInvalidatesFastPathAndNextSnapshotRepairsStore() = runBlocking {
+        val root = Files.createTempDirectory("workspace-rollback-inc").toFile()
+        File(root, "a.txt").writeText("A")
+        File(root, "b.txt").writeText("B")
+        val sys = CountingFdSys(root)
+        val gate = WorkspaceFileGate(sys)
+        val delegate = LocalWorkspaceBackend("domain-bi", root, gate, writable = true)
+        val fs = FakeStoreFs()
+        val journal = File(root.parentFile, "rollback-inc-${System.nanoTime()}.json")
+        val workspace = AppineWorkspace(
+            "domain-bi", FailingBackend(delegate, "b.txt"),
+            Files.createTempDirectory("workspace-rollback-inc-store").toFile(), fs, journal = journal,
+        )
+        workspace.open(); workspace.snapshot()
+        fs.files["/workspace/a.txt"] = "A2".toByteArray()
+        fs.files["/workspace/b.txt"] = "B2".toByteArray()
+        assertEquals("workspace_write_failed", assertThrows(SandboxError::class.java) {
+            runBlocking { workspace.commit() }
+        }.code)
+        assertEquals("A", File(root, "a.txt").readText())
+        assertEquals("B", File(root, "b.txt").readText())
+        assertFalse(journal.exists())
+        sys.reads.clear(); fs.reads.clear(); fs.writes.clear(); fs.batches.clear()
+        workspace.snapshot()
+        assertEquals(setOf("a.txt", "b.txt"), sys.reads.toSet())
+        assertEquals("A", String(fs.files.getValue("/workspace/a.txt")))
+        assertEquals("B", String(fs.files.getValue("/workspace/b.txt")))
+        workspace.commit()
+        assertEquals("A", File(root, "a.txt").readText())
+        assertEquals("B", File(root, "b.txt").readText())
+    }
+
+    @Test
+    fun revokedAuthorizationInvalidatesIncrementalFastPath() = runBlocking {
+        val root = Files.createTempDirectory("workspace-revoke-inc").toFile()
+        File(root, "a.txt").writeText("one")
+        var valid = true
+        val sys = CountingFdSys(root)
+        val gate = WorkspaceFileGate(sys)
+        val backend = LocalWorkspaceBackend("domain-ri", root, gate, writable = true, privateSnapshot = true) { valid }
+        val fs = FakeStoreFs()
+        val workspace = AppineWorkspace("domain-ri", backend, Files.createTempDirectory("store").toFile(), fs)
+        workspace.open(); workspace.snapshot()
+        val version = workspace.currentVersion
+        valid = false
+        assertEquals("workspace_revoked", assertThrows(SandboxError::class.java) {
+            runBlocking { workspace.snapshot() }
+        }.code)
+        assertEquals(version, workspace.currentVersion)
+        valid = true
+        fs.files["/workspace/a.txt"] = "drift".toByteArray()
+        sys.reads.clear(); fs.writes.clear()
+        workspace.snapshot()
+        assertTrue("a.txt" in sys.reads)
+        assertEquals("one", String(fs.files.getValue("/workspace/a.txt")))
+        workspace.revoke()
+        assertEquals("workspace_revoked", assertThrows(SandboxError::class.java) {
+            runBlocking { workspace.snapshot() }
+        }.code)
+    }
+
+    @Test
+    fun backendWithoutStampsAlwaysReadsAllFiles() = runBlocking {
+        val root = Files.createTempDirectory("workspace-nostamp").toFile()
+        File(root, "a.txt").writeText("one")
+        File(root, "b.txt").writeText("two")
+        val sys = CountingFdSys(root)
+        val gate = WorkspaceFileGate(sys)
+        val delegate = LocalWorkspaceBackend("domain-s", root, gate, writable = true)
+        val backend = NoStampBackend(delegate)
+        val fs = FakeStoreFs()
+        val workspace = AppineWorkspace("domain-s", backend, Files.createTempDirectory("store").toFile(), fs)
+        workspace.open(); workspace.snapshot()
+        assertEquals(setOf("a.txt", "b.txt"), backend.reads.toSet())
+        backend.reads.clear(); sys.reads.clear(); fs.writes.clear()
+        workspace.snapshot()
+        assertEquals(setOf("a.txt", "b.txt"), backend.reads.toSet())
+        assertEquals(setOf("a.txt", "b.txt"), sys.reads.toSet())
+        assertEquals(setOf("/workspace/a.txt", "/workspace/b.txt"), fs.writes.toSet())
+    }
+
+    @Test
+    fun safBackendWithoutStampsUsesFullSnapshotPath() = runBlocking {
+        val folders = MemoryFolders()
+        val backend = SafWorkspaceBackend("saf-inc", folders, "/r", writable = true)
+        val fs = FakeStoreFs()
+        val workspace = AppineWorkspace(
+            "saf-inc", backend, Files.createTempDirectory("saf-inc-store").toFile(), fs,
+        )
+        workspace.open(); workspace.snapshot()
+        assertEquals(setOf("/workspace/a.txt", "/workspace/b.txt"), fs.files.keys)
+        val readsAfterFirst = folders.readCount
+        fs.writes.clear()
+        workspace.snapshot()
+        assertEquals(readsAfterFirst + 2, folders.readCount)
+        assertEquals(setOf("/workspace/a.txt", "/workspace/b.txt"), fs.writes.toSet())
     }
 }

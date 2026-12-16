@@ -9,8 +9,21 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
-data class WorkspaceEntry(val path: String, val directory: Boolean, val size: Long)
+/**
+ * [stamp] is a cheap metadata token for a regular file (size, timestamps, link count and
+ * file key). Equal stamps let a snapshot skip reading unchanged host content; null means
+ * the backend cannot prove a file is unchanged and callers must read it.
+ */
+data class WorkspaceEntry(
+    val path: String,
+    val directory: Boolean,
+    val size: Long,
+    val stamp: String? = null,
+    // Keep the ordinary conflict check even when a filesystem cannot prove cacheability.
+    val versionStamp: String? = stamp,
+)
 
 /** Host-side authorized directory exposed as relative paths; never sees Appine store paths. */
 interface WorkspaceBackend {
@@ -24,6 +37,8 @@ interface WorkspaceBackend {
     fun delete(rel: String)
     fun mkdir(rel: String)
     fun version(): String
+    /** Metadata token for [rel] after a write/delete, or null when the backend cannot provide one. */
+    fun entryStamp(rel: String): String? = null
 }
 
 /** Validates the relative path before it is ever joined with a host or store path. */
@@ -116,7 +131,8 @@ class LocalWorkspaceBackend(
                 val rel = WorkspacePaths.normalize(base.relativize(file).joinToString("/") { it.fileName.toString() })
                 if (isCache(rel)) return java.nio.file.FileVisitResult.CONTINUE
                 if (++count > fileLimit) throw SandboxError("quota_exceeded", "Too many files in the authorized folder.", false)
-                out += WorkspaceEntry(rel, directory = false, attrs.size())
+                val stamp = stampOf(file, attrs)
+                out += WorkspaceEntry(rel, false, attrs.size(), stamp, stamp ?: basicStamp(attrs))
                 return java.nio.file.FileVisitResult.CONTINUE
             }
 
@@ -188,14 +204,48 @@ class LocalWorkspaceBackend(
             digest.update(entry.path.toByteArray(Charsets.UTF_8))
             digest.update(0)
             if (!entry.directory) {
-                val path = java.nio.file.Paths.get(root.absolutePath, *entry.path.split('/').toTypedArray())
-                val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
                 digest.update(entry.size.toString().toByteArray())
-                digest.update(attrs.lastModifiedTime().toMillis().toString().toByteArray())
-                digest.update(attrs.fileKey()?.toString()?.toByteArray() ?: ByteArray(0))
+                digest.update((entry.versionStamp ?: "").toByteArray(Charsets.UTF_8))
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    override fun entryStamp(rel: String): String? {
+        val path = WorkspacePaths.normalize(rel)
+        if (!authorized()) return null
+        return try {
+            val target = java.nio.file.Paths.get(root.absolutePath, *path.split('/').toTypedArray())
+            val attrs = Files.readAttributes(target, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            if (!attrs.isRegularFile) null else stampOf(target, attrs)
+        } catch (e: IOException) {
+            null
+        } catch (e: SecurityException) {
+            null
+        }
+    }
+
+    private fun basicStamp(attrs: BasicFileAttributes): String =
+        "${attrs.size()}|${attrs.lastModifiedTime().to(TimeUnit.NANOSECONDS)}|${attrs.fileKey() ?: ""}"
+
+    /** Unix attribute lists have a single view prefix. Without ctime or a single link,
+     * use the regular gated read path on every snapshot. */
+    private fun stampOf(path: java.nio.file.Path, attrs: BasicFileAttributes): String? {
+        if (attrs.fileKey() == null) return null
+        val unix = try {
+            Files.readAttributes(path, "unix:ctime,nlink", LinkOption.NOFOLLOW_LINKS)
+        } catch (_: UnsupportedOperationException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        } catch (_: IOException) {
+            return null
+        } catch (_: SecurityException) {
+            return null
+        }
+        val changed = unix["ctime"] as? java.nio.file.attribute.FileTime ?: return null
+        if ((unix["nlink"] as? Number)?.toLong() != 1L) return null
+        return "${basicStamp(attrs)}|${changed.to(TimeUnit.NANOSECONDS)}"
     }
 
     private fun <T> withContextLike(block: () -> T): T = try {

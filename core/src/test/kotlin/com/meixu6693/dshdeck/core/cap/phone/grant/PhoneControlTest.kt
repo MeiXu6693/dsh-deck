@@ -142,4 +142,37 @@ class PhoneControlTest {
         control.setRunGate(a, PhoneControl.RunGate.Automatic)
         assertTrue(control.snapshot().automatic)
     }
+
+    @Test
+    fun ownsRequiresExactWireTokenAndGeneration() {
+        val control = PhoneControl()
+        assertTrue(control.turn(a, "t1", 5L, acquire = true))
+        assertTrue(control.owns(a, "t1", 5L))
+        assertFalse(control.owns(a, "t1", 6L))
+        assertFalse(control.owns(a, "t2", 5L))
+        assertFalse(control.owns(b, "t1", 5L))
+        control.openWaiting()
+        control.confirmHandoff(key)
+        assertFalse(control.owns(a, "t1", 5L))
+        control.clearHandoff()
+        assertTrue(control.owns(a, "t1", 5L))
+        assertTrue(control.turn(a, "t1", 5L, acquire = false))
+        assertFalse(control.owns(a, "t1", 5L))
+    }
+
+    @Test
+    fun reservedTurnSurvivesUntilFirstWebTaskAndRejectsStaleRelease() {
+        val control = PhoneControl(alive = { false })
+        assertTrue(control.turn(a, "first", 1L, true))
+        assertTrue(control.turn(a, "first", 1L, true))
+        assertFalse(control.turn(a, "replacement", 1L, true))
+        assertFalse(control.turn(b, "second", 1L, true))
+        assertNull(control.claim(b))
+        assertFalse(control.turn(a, "wrong", 1L, false))
+        assertTrue(control.owns(a, "first", 1L))
+        assertTrue(control.turn(a, "first", 1L, false))
+        assertTrue(control.turn(b, "second", 1L, true))
+        control.releaseHost("host.")
+        assertTrue(control.turn(a, "third", 1L, true))
+    }
 }

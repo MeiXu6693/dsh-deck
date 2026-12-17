@@ -49,6 +49,7 @@ class PhoneControl(
     private var owner: String? = null
     private var depth = 0
     private var turn: String? = null
+    private var turnGeneration: Long = 0L
     private val waiters = LinkedHashMap<String, CompletableDeferred<Unit>>()
     /** 每个 run 自己的闸门：只挡**别人**，不挡自己（原有语义）。 */
     private val runGates = LinkedHashMap<String, RunGate>()
@@ -84,10 +85,13 @@ class PhoneControl(
 
     private fun reclaim(wire: String) {
         val current = owner ?: return
-        if (current == wire || alive(current)) return
+        // Web reserves the turn before the first tools/call creates a TaskRun.
+        // Only releaseTurn, settle, host disposal or explicit takeover can end it.
+        if (current == wire || turn != null || alive(current)) return
         owner = null
         depth = 0
         turn = null
+        turnGeneration = 0L
     }
 
     private fun canClaim(wire: String): Boolean {
@@ -117,16 +121,22 @@ class PhoneControl(
         }
     }
 
-    fun turn(wire: String, token: String, acquire: Boolean): Boolean {
+    fun turn(wire: String, token: String, acquire: Boolean): Boolean =
+        turn(wire, token, 0L, acquire)
+
+    fun turn(wire: String, token: String, generation: Long, acquire: Boolean): Boolean {
         val changed = synchronized(lock) {
             if (acquire) {
                 reclaim(wire)
                 if (!canClaim(wire)) return false
+                if (turn != null && (turn != token || turnGeneration != generation)) return false
                 owner = wire
                 turn = token
+                turnGeneration = generation
                 true
             } else if (owner == wire && turn == token) {
                 turn = null
+                turnGeneration = 0L
                 if (depth <= 0) { owner = null; true } else true
             } else false
         }
@@ -134,10 +144,18 @@ class PhoneControl(
         return changed
     }
 
+    /** Re-check that the same wire, turn token and settings generation still owns the device. */
+    fun owns(wire: String, token: String, generation: Long): Boolean = synchronized(lock) {
+        if (owner != wire || turn != token || turnGeneration != generation) return false
+        if (handoff?.phase == HandoffPhase.HandedOver) return false
+        canClaim(wire)
+    }
+
     fun releaseHost(prefix: String) {
         synchronized(lock) {
             if (owner?.startsWith(prefix) != true) return
             turn = null
+            turnGeneration = 0L
             if (depth <= 0) owner = null
         }
         wake()
@@ -161,7 +179,7 @@ class PhoneControl(
     }
 
     fun grantTakeover(wire: String) {
-        synchronized(lock) { if (owner != null && owner != wire) { owner = null; depth = 0; turn = null } }
+        synchronized(lock) { if (owner != null && owner != wire) { owner = null; depth = 0; turn = null; turnGeneration = 0L } }
         wake()
         publish()
     }
@@ -172,6 +190,7 @@ class PhoneControl(
             owner = by
             depth = 0
             turn = null
+            turnGeneration = 0L
             waiters.remove(by)
         }
         // 只放行被抬上来的这个会话，其他等待者继续等（避免空转）。
@@ -186,6 +205,7 @@ class PhoneControl(
             owner = null
             depth = 0
             turn = null
+            turnGeneration = 0L
             waiters.remove(wire)
             true
         }

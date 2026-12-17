@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.harness.AndroidUseWindow
 import com.meixu6693.dshdeck.harness.PhoneDisplay
 import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.CoroutineScope
@@ -145,7 +146,8 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
                         throw PhoneDispatch.Refused("phone_target_changed")
                     }
                 }
-                return@prepare PhoneDisplay(phoneDisplayGeneration.get(), true)
+                val useMetadata = if (target != null) AndroidUseWindow.read(phone?.screen, target, phoneDisplayGeneration.get()) else null
+                return@prepare PhoneDisplay(phoneDisplayGeneration.get(), true, useMetadata)
             } catch (e: PhoneDispatch.Refused) {
                 throw e
             } catch (_: RemoteException) {

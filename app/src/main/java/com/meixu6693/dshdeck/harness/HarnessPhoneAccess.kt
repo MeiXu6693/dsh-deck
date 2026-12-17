@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
@@ -11,6 +13,7 @@ import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneTarget
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneCapabilityGroup
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneToolCatalog
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
+import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.harness.UserTakeover
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
@@ -29,8 +32,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
 
-internal data class PhoneDisplay(val generation: Long, val ready: Boolean)
+internal data class PhoneDisplay(
+    val generation: Long,
+    val ready: Boolean,
+    val metadata: AndroidUseMetadata? = null,
+)
 
 /** One authorization boundary for Android phone calls made through either Harness profile. */
 internal class HarnessPhoneAccess(
@@ -51,6 +59,7 @@ internal class HarnessPhoneAccess(
     private val scopeDescription: (PhoneApp) -> String,
     private val prepare: suspend (PhoneApp?, Boolean, Boolean, () -> Boolean) -> PhoneDisplay,
     private val stillConnected: () -> Boolean,
+    private val androidUseWindow: suspend (PhoneApp?) -> AndroidUseMetadata? = { null },
 ) : ExternalTurn by turn {
     private val settings = PhoneControlSettings.get(context)
     private val journal = context.getSharedPreferences(JOURNAL, Context.MODE_PRIVATE)
@@ -68,6 +77,121 @@ internal class HarnessPhoneAccess(
     private var readAfterUncertain = false
     /** 冷启动后的首次探活已经成功接上手机后，恢复等待回到原来的长度。 */
     private var readyBudgetSpent = false
+    private var metaBase: Long? = null
+    private var metaEpoch = 0L
+    private var lastMeta: AndroidUseMetadata? = null
+
+    private fun normalizeMeta(meta: AndroidUseMetadata?): AndroidUseMetadata? {
+        if (meta == null) return null
+        if (metaBase != meta.generation) {
+            metaBase = meta.generation
+            metaEpoch = 0L
+            lastMeta = null
+        }
+        val prev = lastMeta
+        val changed = prev == null ||
+            prev.packageName != meta.packageName || prev.user != meta.user ||
+            prev.displayId != meta.displayId || prev.windowId != meta.windowId ||
+            prev.displayWidth != meta.displayWidth || prev.displayHeight != meta.displayHeight ||
+            prev.bounds != meta.bounds || prev.displayInstance != meta.displayInstance
+        if (!changed) return prev
+        if (prev != null) metaEpoch += 1L
+        var generation = meta.generation * USE_GENERATION_SCALE + metaEpoch.coerceAtMost(USE_GENERATION_SCALE - 1)
+        if (prev != null && generation <= prev.generation) {
+            metaEpoch = (prev.generation - meta.generation * USE_GENERATION_SCALE + 1L).coerceAtLeast(0L)
+            generation = meta.generation * USE_GENERATION_SCALE + metaEpoch
+        }
+        return meta.copy(generation = generation).also { lastMeta = it }
+    }
+
+    private suspend fun currentMeta(app: PhoneApp?): AndroidUseMetadata? =
+        if (app == null) null else normalizeMeta(androidUseWindow(app))
+
+    private fun validateExpected(
+        name: String, app: PhoneApp?, expected: AndroidUseMetadata?, current: AndroidUseMetadata?,
+    ): String? {
+        if (expected == null) return null
+        if (app == null) return "phone_target_changed"
+        if (expected.packageName != app.packageName || expected.user != app.user) return "phone_target_changed"
+        if (expected.displayInstance != null && current != null &&
+            expected.displayInstance != current.displayInstance
+        ) return "phone_target_changed"
+        if (name == "phone_launch_app") {
+            if (current != null && !current.sameTarget(expected, requireWindow = false)) {
+                return if (current.displayId != expected.displayId || current.packageName != expected.packageName) {
+                    "phone_target_changed"
+                } else "phone_screen_changed"
+            }
+            return null
+        }
+        if (current == null) return "phone_metadata_unavailable"
+        if (current.packageName != expected.packageName || current.user != expected.user ||
+            current.displayId != expected.displayId || current.displayId <= 0
+        ) return "phone_target_changed"
+        return if (name in observations && name != "phone_screenshot" && name != "phone_observe") {
+            if (current.sameReadTarget(expected)) null else "phone_screen_changed"
+        } else {
+            if (current.sameTarget(expected, requireWindow = true)) null else "phone_screen_changed"
+        }
+    }
+
+    private fun withMeta(result: ToolExecution, meta: AndroidUseMetadata?): ToolExecution =
+        if (meta == null) result else result.with(content = JsonObject(result.content + ("_androidUse" to meta.toJson())))
+
+    private fun withDispatched(result: ToolExecution): ToolExecution =
+        if (result.content["ok"] == JsonPrimitive(true)) {
+            result.with(content = JsonObject(result.content + ("dispatched" to JsonPrimitive(true))))
+        } else result
+
+    private fun cropScreenshot(result: ToolExecution, meta: AndroidUseMetadata): ToolExecution? {
+        val bytes = result.images.firstOrNull() ?: return null
+        val bounds = meta.bounds
+        val source = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
+        try {
+            if (source.width != meta.displayWidth || source.height != meta.displayHeight) return null
+            val cropped = if (bounds.x == 0 && bounds.y == 0 &&
+                source.width == bounds.width && source.height == bounds.height
+            ) source else Bitmap.createBitmap(source, bounds.x, bounds.y, bounds.width, bounds.height)
+            val out = ByteArrayOutputStream()
+            val ok = runCatching { cropped.compress(Bitmap.CompressFormat.PNG, 100, out) }.getOrDefault(false)
+            if (cropped !== source) cropped.recycle()
+            return if (ok) result.with(images = listOf(out.toByteArray())) else null
+        } finally {
+            source.recycle()
+        }
+    }
+
+    private suspend fun finishPhoneResult(
+        name: String, app: PhoneApp?, result: ToolExecution, expected: AndroidUseMetadata?,
+    ): ToolExecution {
+        if (result.content["ok"] != JsonPrimitive(true)) return result
+        val launch = name == "phone_launch_app"
+        val observation = name in observations
+        val admission = currentCoroutineContext()[PhoneCallAdmission]
+        if (admission?.androidUse != true) return result
+        if (!admission.valid()) return failure("phone_permission_changed")
+        val input = name in inputTools
+        if (!launch && !observation && !input) return result
+        if (input) return withDispatched(result)
+        if (launch) {
+            var out = withDispatched(result)
+            val meta = currentMeta(app)
+            if (meta != null) out = withMeta(out, meta)
+            return out
+        }
+        val meta = currentMeta(app)
+        if (meta == null || expected == null) return failure("phone_metadata_unavailable")
+        if (!meta.sameTarget(expected, requireWindow = true)) return failure("phone_screen_changed")
+        if (name == "phone_screenshot" || name == "phone_observe") {
+            val cropped = cropScreenshot(result, meta) ?: return failure("phone_screenshot_unavailable")
+            val content = JsonObject(cropped.content +
+                ("width" to JsonPrimitive(meta.bounds.width)) + ("height" to JsonPrimitive(meta.bounds.height)))
+            return withMeta(cropped.with(content = content), meta)
+        }
+        val currentApp = (result.content["currentApp"] as? JsonPrimitive)?.content
+        if (currentApp != null && currentApp != meta.packageName) return failure("phone_target_changed")
+        return withMeta(result, meta)
+    }
 
     override suspend fun call(name: String, arguments: JsonObject): ToolExecution {
         val started = System.currentTimeMillis()
@@ -101,15 +225,17 @@ internal class HarnessPhoneAccess(
             if (denied || synchronized(grants) { grants.denied }) return@withLock failure("phone_permission_denied")
             when (name) {
                 "phone_list_apps", "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
-                else -> runPhone(name, arguments, admission?.task, epoch, grants, arrival, valid)
+                else -> runPhone(name, arguments, admission, epoch, grants, arrival, valid)
             }
         }
     }
 
     private suspend fun runPhone(
-        name: String, arguments: JsonObject, task: String?, epoch: Long, grants: PhoneControlSettings.Session,
-        arrival: Long, valid: () -> Boolean,
+        name: String, arguments: JsonObject, admission: PhoneCallAdmission?, epoch: Long,
+        grants: PhoneControlSettings.Session, arrival: Long, valid: () -> Boolean,
     ): ToolExecution {
+        val task = admission?.task
+        val expected = admission?.expectedAndroidUse
         val launch = name == "phone_launch_app"
         val command = name == "phone_system_command"
         val observation = name in observations
@@ -284,10 +410,17 @@ internal class HarnessPhoneAccess(
             if (!observation && !launch && !command &&
                 (needsObservation || backend.generation != arrival || backend.generation != observedGeneration)
             ) return failure("phone_screen_changed", "Observe the current screen before using coordinates or element references.")
+            val current = if (admission?.androidUse == true) normalizeMeta(backend.metadata) else null
+            if (admission?.androidUse == true && observation && current == null)
+                return failure("phone_metadata_unavailable")
+            validateExpected(name, app, expected, current)?.let { code ->
+                return failure(code, "The device window or target no longer matches the trusted Android Use metadata.")
+            }
+            if (!valid()) return failure("phone_permission_changed")
 
             val dispatch = PhoneDispatch(app, command, valid, stillConnected) {
                 journal.edit().putString(session, name).commit()
-            }
+            }.also { it.ownsCheck = { admission?.valid?.invoke() != false } }
             val result = try {
                 withContext(dispatch) { turn.call(name, arguments) }
             } catch (e: CancellationException) {
@@ -334,12 +467,13 @@ internal class HarnessPhoneAccess(
                     target = app
                     journal.edit().remove(session).commit()
                     uncertain = false
-                    return ToolExecution(buildJsonObject {
+                    val launched = ToolExecution(buildJsonObject {
                         put("ok", true)
                         put("currentApp", wanted)
                         put("launched", true)
                         put("message", "已打开 $wanted")
                     })
+                    return finishPhoneResult(name, app, launched, expected)
                 }
                 // 没切过去：启动幂等，清掉这次空等，自动重试一次；仍失败给可重试的明确结论。
                 journal.edit().remove(session).commit()
@@ -372,21 +506,23 @@ internal class HarnessPhoneAccess(
             if (visible != null && visible != app?.packageName) return failure("phone_target_changed")
             if (observation && !result.readable() && app == null) {
                 // 空屏观察：给模型一条明确的下一步，而不是让它继续观察同一块空屏。
-                return result.with(content = JsonObject(result.content + ("instruction" to JsonPrimitive(
+                val emptied = result.with(content = JsonObject(result.content + ("instruction" to JsonPrimitive(
                     "当前手机屏没有打开的 App。请调用 phone_launch_app(packageName=...) 打开目标 App 后再操作。",
                 ))))
+                return finishPhoneResult(name, app, emptied, current)
             }
             if (observation && result.readable() && stillConnected()) {
                 needsObservation = false
                 observedGeneration = backend.generation
                 if (uncertain) {
                     readAfterUncertain = true
-                    return result.with(content = JsonObject(result.content + ("instruction" to JsonPrimitive(
+                    val recovered = result.with(content = JsonObject(result.content + ("instruction" to JsonPrimitive(
                         "The previous action may have executed. Check the current page for the result. If it succeeded, finish without repeating it.",
                     ))))
+                    return finishPhoneResult(name, app, recovered, current)
                 }
             }
-            return result
+            return finishPhoneResult(name, app, result, current)
         }
         return setupRequired("retried_disconnected")
     }
@@ -568,6 +704,10 @@ internal class HarnessPhoneAccess(
         const val JOURNAL = "harness-phone-actions"
         private val PACKAGE = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
         private val observations = setOf("phone_observe", "phone_list_elements", "phone_screenshot")
+        private val inputTools = setOf(
+            "phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back", "phone_swipe",
+        )
+        private const val USE_GENERATION_SCALE = 1_000_000L
         /** 冷启动后的首次调用最多等这么久接手机；超时按 phone_unavailable_for_session 快速返回。 */
         private const val FIRST_READY_MS = 12_000L
         private val ambiguousErrors = setOf("operation_failed", "phone_connection_lost", "phone_action_interrupted", "action_failed", "phone_unavailable", "phone_permission_changed", "phone_target_changed")

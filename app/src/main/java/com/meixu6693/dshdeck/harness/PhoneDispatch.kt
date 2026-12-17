@@ -18,6 +18,8 @@ internal class PhoneDispatch(
     private val connected: () -> Boolean,
     private val journal: () -> Boolean,
 ) : AbstractCoroutineContextElement(Key), ThreadContextElement<PhoneDispatch?> {
+    /** Extra ownership re-check (for example Android Use PhoneControl.owns). */
+    internal var ownsCheck: () -> Boolean = { true }
     var sent = false
         private set
     var refusal: String? = null
@@ -25,7 +27,7 @@ internal class PhoneDispatch(
 
     fun check(code: String? = null) {
         val error = code ?: when {
-            !permitted() -> "phone_permission_changed"
+            !permitted() || !ownsCheck() -> "phone_permission_changed"
             !connected() -> "phone_connection_lost"
             else -> null
         }

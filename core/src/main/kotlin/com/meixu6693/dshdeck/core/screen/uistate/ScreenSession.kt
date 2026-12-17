@@ -181,10 +181,19 @@ internal class ScreenSession(
         val s = snapshot()
         val (tree, ocr, ocrStatus) = readTree(s)
         val imageReason = if (adaptiveImage && tree.poor) tree.reason else null
-        val sendImage = withImage || imageReason != null
+        val sendImage = withImage || imageReason != null ||
+            kotlinx.coroutines.currentCoroutineContext()[com.meixu6693.dshdeck.core.harness.PhoneCallAdmission]?.captureWindow == true
         stabilizer?.latest?.let { shown = it; chain.clear(); chain += it.snapshotId }
         val seen = interfaceRead(s, ocr.orEmpty())
-        val (elements, hidden) = ScreenJson.elements(s, modelElementsLimit)
+        val (rawElements, hidden) = ScreenJson.elements(s, modelElementsLimit)
+        // Android Use v1 reads editable from the same snapshot element ref; never infer it from role.
+        val editableRefs = s.elements.filter { it.editable }.mapTo(HashSet()) { it.ref }
+        val admission = kotlinx.coroutines.currentCoroutineContext()[com.meixu6693.dshdeck.core.harness.PhoneCallAdmission]
+        val elements = if (admission?.androidUse != true) rawElements else JsonArray(rawElements.map { item ->
+            val obj = item as JsonObject
+            val ref = (obj["ref"] as? JsonPrimitive)?.content
+            JsonObject(obj + ("editable" to JsonPrimitive(ref != null && ref in editableRefs)))
+        })
         val shotId = shots.next()
         val content = okObj {
             val w = s.web

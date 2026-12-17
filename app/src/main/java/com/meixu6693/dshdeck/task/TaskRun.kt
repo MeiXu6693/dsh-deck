@@ -753,6 +753,10 @@ class TaskRun(
                         stillConnected = {
                             ph.guest?.peerAvailable() ?: (phone?.let { phoneServices.hub.shell.value === it.shell && it.shell.asBinder().isBinderAlive } == true)
                         },
+                        androidUseWindow = { app ->
+                            if (ph.guest != null || app == null) null
+                            else com.meixu6693.dshdeck.harness.AndroidUseWindow.read(phone?.screen, app, phoneDisplayGeneration.get())
+                        },
                     ))
                 }
             }

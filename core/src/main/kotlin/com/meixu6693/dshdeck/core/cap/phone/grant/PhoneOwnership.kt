@@ -21,6 +21,10 @@ class PhoneOwnership(
 
     fun turn(wire: String, token: String, acquire: Boolean): Boolean = control.turn(wire, token, acquire)
 
+    fun turn(wire: String, token: String, generation: Long, acquire: Boolean): Boolean = control.turn(wire, token, generation, acquire)
+
+    fun owns(wire: String, token: String, generation: Long): Boolean = control.owns(wire, token, generation)
+
     fun releaseHost(prefix: String) = control.releaseHost(prefix)
 
     suspend fun await(wire: String, prompt: () -> Unit): AutoCloseable? = control.await(wire, prompt)

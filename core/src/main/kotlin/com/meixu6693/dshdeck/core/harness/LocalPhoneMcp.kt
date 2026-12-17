@@ -46,6 +46,10 @@ class LocalPhoneMcp(
     private val phoneGeneration: (() -> Long?)? = null,
     private val updateWebTask: ((String, String, Boolean) -> Unit)? = null,
     private val webTask: ((String) -> String?)? = null,
+    /** Optional ownership re-check with the turn token and settings generation. */
+    private val ownsPhone: ((String, String, Long) -> Boolean)? = null,
+    /** Optional generation-aware claim/release callback; falls back to updatePhoneTurn. */
+    private val updatePhoneTurnGeneration: ((String, String, Long, Boolean) -> Boolean)? = null,
     private val resolve: (String?) -> Binding?,
 ) : AutoCloseable {
     data class Binding(val turn: ExternalTurn, val scope: CoroutineScope)
@@ -85,6 +89,7 @@ class LocalPhoneMcp(
 
     /** 幂等表：插件安全重试复用同一个 callId 时回放结果，避免动作执行两遍。 */
     private val ledger = PhoneCallLedger()
+    private val activeTokens = ConcurrentHashMap<String, String>()
 
     private fun handle(req: HttpRequest): HttpResponse {
         if (!MessageDigest.isEqual(authorization.toByteArray(), req.header("authorization").orEmpty().toByteArray()))
@@ -132,12 +137,19 @@ class LocalPhoneMcp(
             "ping" -> JsonObject(emptyMap())
             "deck/claimTurn", "deck/releaseTurn" -> {
                 val token = (params["token"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                if (sessionId == null || updatePhoneTurn == null || token.isNullOrBlank() || token.length > 64)
-                    return rpc(id, "error", buildJsonObject { put("code", -32602); put("message", "Invalid phone turn") })
+                if (sessionId == null || (updatePhoneTurn == null && updatePhoneTurnGeneration == null) ||
+                    token.isNullOrBlank() || token.length > 64
+                ) return rpc(id, "error", buildJsonObject { put("code", -32602); put("message", "Invalid phone turn") })
                 if (method == "deck/claimTurn" && phoneGeneration != null && epoch == null)
                     return phoneError(id, "phone_plugin_disabled")
-                if (updatePhoneTurn.invoke(sessionId, token, method == "deck/claimTurn"))
-                    JsonObject(emptyMap()) else toolResult(phoneInUse())
+                val acquire = method == "deck/claimTurn"
+                val generation = epoch ?: 0L
+                val accepted = updatePhoneTurnGeneration?.invoke(sessionId, token, generation, acquire)
+                    ?: updatePhoneTurn?.invoke(sessionId, token, acquire) == true
+                if (accepted) {
+                    if (acquire) activeTokens[sessionId] = token else activeTokens.remove(sessionId, token)
+                    JsonObject(emptyMap())
+                } else toolResult(phoneInUse())
             }
             "deck/leaseState" ->
                 leaseState?.invoke() ?: buildJsonObject { put("ok", false); put("error", "lease_unavailable") }
@@ -167,12 +179,33 @@ class LocalPhoneMcp(
                 if (phoneGeneration != null && epoch == null) return phoneError(id, "phone_plugin_disabled")
                 val takeover = UserTakeover.generation
                 val task = sessionId?.let { webTask?.invoke(it) }
-                val admission = PhoneCallAdmission(task) {
-                    (phoneGeneration == null || phoneGeneration.invoke() == epoch) &&
+                val meta = params["_meta"] as? JsonObject
+                val androidUse = meta?.containsKey("androidUseVersion") == true || meta?.containsKey("androidUse") == true
+                if (androidUse && (meta?.get("androidUseVersion") != JsonPrimitive(1) ||
+                        PhoneRequestSignature.verify(authorization, req.body, req.header(PhoneRequestSignature.HEADER)) != true))
+                    return phoneError(id, "invalid_arguments")
+                val expectedRaw = meta?.get("androidUse") as? JsonObject
+                val expected = if (expectedRaw != null) AndroidUseMetadata.parseRequest(expectedRaw) else null
+                if (meta?.containsKey("androidUse") == true && expected == null)
+                    return rpc(id, "result", toolResult(failure("invalid_arguments", "Expected androidUse window metadata is invalid.")))
+                // Capture ownership at admission. A later turn on the same session must
+                // never validate a request that has been waiting since a prior turn.
+                val admittedToken = sessionId?.let { activeTokens[it] }
+                val ownsActive = {
+                    if (!androidUse && (admittedToken == null || ownsPhone == null)) true
+                    else sessionId != null && admittedToken != null &&
+                        activeTokens[sessionId] == admittedToken &&
+                        ownsPhone?.invoke(sessionId, admittedToken, epoch ?: 0L) == true
+                }
+                val admission = PhoneCallAdmission(task, {
+                    ownsActive() && (phoneGeneration == null || phoneGeneration.invoke() == epoch) &&
                         (!gateTakeover || (UserTakeover.generation == takeover && !UserTakeover.isActive())) &&
                         (webTask == null || sessionId == null || webTask.invoke(sessionId) == task)
-                }
+                }, expected, androidUse, androidUse && (params["name"] as? JsonPrimitive)?.content == "phone_observe")
+                if (androidUse && !admission.valid()) return phoneError(id, "phone_permission_changed")
                 val name = (params["name"] as? JsonPrimitive)?.contentOrNull
+                if (androidUse && expected == null && name !in setOf("phone_list_apps", "phone_launch_app", "phone_list_elements"))
+                    return phoneError(id, "phone_metadata_unavailable")
                 val args = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
                 if (name == null || tools.none { it.name == name } ||
                     (params.containsKey("arguments") && params["arguments"] !is JsonObject))
@@ -351,7 +384,9 @@ class LocalPhoneMcp(
     })
 
     private fun toolResult(execution: ToolExecution) = buildJsonObject {
-        val content = PhoneErrorCodes.normalizeContent(execution.content)
+        val normalized = PhoneErrorCodes.normalizeContent(execution.content)
+        val androidUse = normalized["_androidUse"] as? JsonObject
+        val content = if (androidUse != null) JsonObject(normalized - "_androidUse") else normalized
         put("isError", content["ok"] == JsonPrimitive(false))
         putJsonArray("content") {
             add(buildJsonObject { put("type", "text"); put("text", content.toString()) })
@@ -360,6 +395,9 @@ class LocalPhoneMcp(
                 put("data", Base64.getEncoder().encodeToString(image))
                 put("mimeType", "image/png")
             })
+        }
+        if (androidUse != null) putJsonObject("structuredContent") {
+            put("androidUse", androidUse)
         }
     }
 

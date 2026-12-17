@@ -163,3 +163,8 @@
       - id: tool-plugin-market
         name: '@deepseek-ai/dsh-plugin-market/tools'
         disabled: true
+
+- id: dsh-cua-android
+  config:
+    cua:
+      agentPreset: false

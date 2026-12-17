@@ -122,6 +122,12 @@ internal object WebPhoneTurns {
     internal fun updatePhoneTurn(wire: String, token: String, acquire: Boolean): Boolean =
         ownership.turn(wire, token, acquire)
 
+    internal fun updatePhoneTurn(wire: String, token: String, generation: Long, acquire: Boolean): Boolean =
+        ownership.turn(wire, token, generation, acquire)
+
+    internal fun ownsPhone(wire: String, token: String, generation: Long): Boolean =
+        ownership.owns(wire, token, generation)
+
     internal fun releaseHost(hostId: String) = ownership.releaseHost("$hostId.")
 
     internal fun claimPhone(wire: String): AutoCloseable? = ownership.claim(wire)

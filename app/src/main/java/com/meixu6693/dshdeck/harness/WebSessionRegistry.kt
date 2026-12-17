@@ -358,13 +358,17 @@ internal class WebPhoneBridge private constructor(
                 awaitPhone = WebPhoneTurns::awaitPhone,
                 leaseState = { WebPhoneTurns.leaseSnapshot() },
                 preemptSession = { session -> WebPhoneTurns.preemptWaiting(session) },
-                updatePhoneTurn = { wire, token, acquire ->
+                updatePhoneTurnGeneration = { wire, token, generation, acquire ->
                     val accepted = wire.startsWith("$hostId.") && SESSION_SUFFIX.matches(wire.substringAfter('.')) &&
-                        WebPhoneTurns.updatePhoneTurn(wire, token, acquire)
+                        WebPhoneTurns.updatePhoneTurn(wire, token, generation, acquire)
                     if (accepted) {
                         if (acquire) tasks[wire] = token else tasks.remove(wire, token)
                     }
                     accepted
+                },
+                ownsPhone = { wire, token, generation ->
+                    wire.startsWith("$hostId.") && SESSION_SUFFIX.matches(wire.substringAfter('.')) &&
+                        WebPhoneTurns.ownsPhone(wire, token, generation)
                 },
                 updateWebTask = { session, task, active ->
                     if (session.startsWith("$hostId.") && SESSION_SUFFIX.matches(session.substringAfter('.'))) {

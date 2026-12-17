@@ -55,4 +55,13 @@ class PhoneDispatchTest {
         assertEquals("phone_target_changed", refusal.code)
         assertFalse(permit.sent)
     }
+
+    @Test
+    fun losingOwnershipBeforeDispatchRefusesWithoutSending() {
+        val permit = PhoneDispatch(PhoneApp("com.example.app", 0), false, { true }, { true }, { true })
+        permit.ownsCheck = { false }
+        val refusal = assertThrows(PhoneDispatch.Refused::class.java) { permit.mark() }
+        assertEquals("phone_permission_changed", refusal.code)
+        assertFalse(permit.sent)
+    }
 }

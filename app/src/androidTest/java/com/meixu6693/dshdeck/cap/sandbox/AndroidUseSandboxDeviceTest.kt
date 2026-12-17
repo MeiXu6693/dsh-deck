@@ -1,11 +1,18 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.meixu6693.dshdeck.harness.PhoneControlSettings
+import com.meixu6693.dshdeck.harness.WebPhoneBridge
+import com.meixu6693.dshdeck.harness.WebSessionRegistry
 import com.meixu6693.dshdeck.core.sandbox.AppineCommandOutcome
 import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -449,6 +456,93 @@ class AndroidUseSandboxDeviceTest {
 
         deleteTree(root)
         stage("isolated.cleanup", "removed=${!root.exists()}")
+    }
+
+    @Test
+    fun prepareLiveStoreMigrationCandidate() = runBlocking {
+        requireTarget()
+        val sandbox = File(context.filesDir, "sandbox")
+        val live = File(sandbox, "appine-rootfs")
+        val candidate = File(sandbox, "appine-rootfs.r2-candidate")
+        assertTrue("current Appine store is missing", live.isDirectory)
+        assertFalse("home journal is still pending; stop the Web host and let it settle first",
+            File(sandbox, "home-journal.json").exists())
+        val liveWorld = SharedAppineRuntime.readFile(live, "/etc/apk/world")
+        assertNotNull("current store has no /etc/apk/world", liveWorld)
+        val selection = com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection
+        assertNotNull("DSH selection is missing", selection)
+        val selectedRoot = selection!!.root
+        assertTrue("DSH runtime is missing from the selected install",
+            SharedAppineRuntime.readFile(live, "$selectedRoot/node_modules/@deepseek-ai/dsh/lib/bin.js") != null)
+
+        deleteTree(candidate)
+        val (copyCode, copyOutput) = copyStore(live, candidate)
+        assertTrue("migration candidate copy failed (exit $copyCode): ${copyOutput.take(1000)}", copyCode == 0)
+        verifyApkInputs(candidate)
+        assertTrue("candidate does not contain the selected DSH runtime",
+            SharedAppineRuntime.readFile(candidate, "$selectedRoot/node_modules/@deepseek-ai/dsh/lib/bin.js") != null)
+        assertTrue("live store changed while creating the candidate",
+            liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/etc/apk/world")))
+        stage("candidate.dsh", "selectedVersion=${selection.identity.version}")
+
+        val install = guest(
+            candidate,
+            listOf("/sbin/apk", "add", "--no-cache", "--no-progress", "bubblewrap"),
+            180_000,
+            network = true,
+        )
+        stage("candidate.install", "exit=${install.exitCode} timedOut=${install.timedOut} ${text(install).take(2000).replace("\n", " | ")}")
+        assertFalse("candidate apk add timed out", install.timedOut)
+        assertEquals("candidate apk add failed: ${text(install).take(2000)}", 0, install.exitCode)
+        val probe = AppineSandboxProbe.probe(candidate)
+        stage("candidate.probe", "status=${probe.status} exit=${probe.exitCode} elapsedMs=${probe.elapsedMs} error=${probe.errorCode}")
+        assertEquals("candidate Bubblewrap probe failed", BwrapProbeStatus.Available, probe.status)
+        assertTrue("live store changed while preparing the candidate",
+            liveWorld.contentEquals(SharedAppineRuntime.readFile(live, "/etc/apk/world")))
+
+        val profile = File(context.noBackupFilesDir, "dsh-host/profiles/web/package.json")
+        val sessions = File(context.noBackupFilesDir, "dsh-host/sessions")
+        assertTrue("Web profile is missing on the host side", profile.isFile)
+        stage("candidate.host", "profile=true sessions=${sessions.isDirectory} candidateKept=true")
+        stage("candidate.ready", "candidate is kept for controlled swap")
+    }
+
+    @Test
+    fun leaseEndpointForContentionCli() = runBlocking {
+        requireTarget()
+        val dirs = SandboxDirs(context)
+        val key = WorkspaceKey.Conversation("android-use-lease-" + UUID.randomUUID())
+        dirs.workspace(key).mkdirs()
+        val endpoint = WebPhoneBridge.open(
+            key,
+            "/workspace",
+            WebSessionRegistry.SessionProducer { _, _, _ -> null },
+            PhoneControlSettings.get(context),
+        )
+        val env = endpoint.environment
+        val info = File(context.filesDir, "android-use-e2e.json")
+        val done = File(context.filesDir, "android-use-lease-done")
+        done.delete()
+        info.writeText(buildJsonObject {
+            put("url", env.getValue("DECK_PHONE_MCP_URL"))
+            put("authorization", env.getValue("DECK_PHONE_MCP_AUTH"))
+            put("hostId", endpoint.hostId)
+            put("workspace", key.wire)
+            put("testPackage", instrumentation.context.packageName)
+        }.toString())
+        try {
+            val deadline = SystemClock.uptimeMillis() + 180_000L
+            while (!done.exists() && SystemClock.uptimeMillis() < deadline) {
+                delay(200)
+            }
+            stage("lease.ready", "hostId=${endpoint.hostId}")
+            assertTrue("lease contention client did not finish", done.exists())
+        } finally {
+            endpoint.close()
+            info.delete()
+            done.delete()
+            runCatching { dirs.deleteWorkspace(key) }
+        }
     }
 
     private fun sha256Bytes(bytes: ByteArray): String =

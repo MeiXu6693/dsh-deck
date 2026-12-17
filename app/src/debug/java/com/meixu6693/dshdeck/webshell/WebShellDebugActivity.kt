@@ -25,6 +25,18 @@ class WebShellDebugActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("stopHost", false)) {
+            WebShellHostKeeper.stop(applicationContext, CloseReason.Quit)
+            val message = android.widget.TextView(this).apply {
+                text = "Stopping DSH Web host…"
+                setPadding(64, 128, 64, 64)
+                textSize = 18f
+            }
+            setContentView(message)
+            // Keep the process in the foreground long enough for the host-home writeback to finish.
+            window.decorView.postDelayed({ finish() }, 12_000)
+            return
+        }
         val provided = intent.getStringExtra(WebShellActivity.EXTRA_ENDPOINT)
         val endpoint = if (!provided.isNullOrBlank()) {
             provided

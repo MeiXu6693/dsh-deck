@@ -55,4 +55,34 @@ class ScreenTextTest {
         assertFalse(arr[1].jsonObject.containsKey("hint"))
         assertTrue(ScreenText.render(snap(field)).contains("hint"))
     }
+
+    @Test fun jsonElementsCarryInteractionStateAndActionableAncestorFromTheSameSnapshot() {
+        val close = UiElement(
+            "@e1", "button", "Close", 540, 120, listOf(0, 0, 999, 99), null,
+            true, true, false, focused = true,
+            states = setOf("disabled", "checked", "selected", "expanded"),
+        )
+        val label = UiElement("@e2", "text", "Label", 540, 120, listOf(0, 0, 999, 99), null, false, false, false)
+        val window = UiWindowTree(
+            id = 1, type = "application", layer = 1, title = "Probe", packageName = "pkg",
+            active = true, focused = true,
+            nodes = listOf(UiTreeNode(
+                role = "button", bounds = listOf(0, 0, 999, 99), ref = "@e1", clickable = true,
+                children = listOf(UiTreeNode(role = "text", bounds = listOf(0, 0, 999, 99), ref = "@e2")),
+            )),
+        )
+        val snapshot = ScreenSnapshot("sid", "pkg", listOf(close, label), 1080, 2400, windows = listOf(window))
+        val (arr, _) = ScreenJson.elements(snapshot, 10)
+        val first = arr[0].jsonObject
+        assertEquals("true", first["clickable"]!!.jsonPrimitive.content)
+        assertEquals("true", first["editable"]!!.jsonPrimitive.content)
+        assertEquals("true", first["focused"]!!.jsonPrimitive.content)
+        assertEquals("false", first["enabled"]!!.jsonPrimitive.content)
+        assertEquals("true", first["checked"]!!.jsonPrimitive.content)
+        assertEquals("true", first["selected"]!!.jsonPrimitive.content)
+        assertEquals("true", first["expanded"]!!.jsonPrimitive.content)
+        val second = arr[1].jsonObject
+        assertEquals("@e1", second["actionableParent"]!!.jsonPrimitive.content)
+        assertFalse(second.containsKey("clickable"))
+    }
 }

@@ -7,7 +7,7 @@ Run [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) (DSH) on 
 ## Why use Deck on a phone?
 
 - **Get around with one thumb.** Swipe left for the next tab or right for the previous one. Gestures also open the sidebars. When you’re done in Settings, use Android’s Back gesture or button to return to your conversation.
-- **Use the volume keys to turn the screen off.** With volume-key screen off enabled, press either volume key to darken the screen, then press again to bring it back. Whether the display can turn off completely depends on your phone and permissions. [How screen off works](docs/features.en.md#volume-key-screen-off)
+- **Use the volume keys to turn the screen off.** With volume-key screen off enabled, press either volume key to darken the screen, then press again to bring it back. Holding a volume key still adjusts volume as usual. Whether the display can turn off completely depends on your phone and permissions. [How screen off works](docs/features.en.md#volume-key-screen-off)
 - **Try new DSH features as they arrive.** DSH updates separately from the Deck app. Choose `latest` for everyday use or `alpha` to install the newest official DSH preview without waiting for a new APK. Previews can be less reliable, and you can switch back to `latest`.
 
 ## What you can do on your phone

@@ -43,7 +43,7 @@ class VolumeKeyDarkScreenRulesTest {
         var usable = true
         var toggles = 0
         fun event(time: Long, down: Boolean, repeat: Boolean = false, canceled: Boolean = false) =
-            keys.handle(1, 24, time, down, repeat, canceled, { usable }, { toggles++ })
+            keys.handle(1, 24, time, time, down, repeat, canceled, { usable }, { toggles++ })
         assertTrue(event(1, true))
         usable = false
         assertTrue(event(1, false))
@@ -56,6 +56,82 @@ class VolumeKeyDarkScreenRulesTest {
         assertTrue(event(3, true))
         assertTrue(event(3, false, canceled = true))
         assertEquals(1, toggles)
+    }
+
+    @Test
+    fun holdingVolumeKeyAdjustsVolumeRepeatedlyWithoutTogglingScreen() {
+        val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
+        val adjusted = mutableListOf<Int>()
+        var toggles = 0
+        val keys = VolumePresses(
+            longPressTimeout = 500,
+            repeatDelay = 50,
+            schedule = { delay, action -> scheduled += delay to action },
+        )
+        fun event(down: Boolean, eventTime: Long, key: Int = 24) =
+            keys.handle(1, key, 1000, eventTime, down, false, false, { true }, { toggles++ }) { adjusted += it }
+        fun tick(): Long {
+            val (delay, action) = scheduled.removeAt(0)
+            action()
+            return delay
+        }
+
+        assertTrue(event(true, 1000))
+        assertEquals(listOf(500L), scheduled.map { it.first })
+
+        assertEquals(500L, tick())
+        assertEquals(listOf(24), adjusted)
+        assertEquals(listOf(50L), scheduled.map { it.first })
+        assertEquals(50L, tick())
+        assertEquals(listOf(24, 24), adjusted)
+        assertTrue(event(false, 1700))
+        assertEquals(0, toggles)
+        scheduled.removeAt(0).second()
+        assertEquals(listOf(24, 24), adjusted)
+        assertTrue(event(false, 1700))
+    }
+
+    @Test
+    fun releaseAtLongPressThresholdDoesNotToggleEvenIfTimerIsLate() {
+        val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
+        val adjusted = mutableListOf<Int>()
+        var toggles = 0
+        val keys = VolumePresses(500, 50) { delay, action -> scheduled += delay to action }
+        fun event(down: Boolean, eventTime: Long) =
+            keys.handle(2, 25, 2000, eventTime, down, false, false, { true }, { toggles++ }) { adjusted += it }
+
+        assertTrue(event(true, 2000))
+        assertTrue(event(false, 2500))
+        assertEquals(listOf(25), adjusted)
+        assertEquals(0, toggles)
+        scheduled.single().second()
+        assertEquals(listOf(25), adjusted)
+        assertEquals(0, toggles)
+    }
+
+    @Test
+    fun ineligiblePressStaysWithSystemAndCancelStopsHeldRepeat() {
+        val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
+        var toggles = 0
+        var adjusted = 0
+        var usable = false
+        val keys = VolumePresses(500, 50) { delay, action -> scheduled += delay to action }
+        fun event(time: Long, down: Boolean) =
+            keys.handle(3, 24, time, time, down, false, false, { usable }, { toggles++ }) { adjusted++ }
+
+        assertFalse(event(3000, true))
+        assertFalse(event(3500, false))
+        assertTrue(scheduled.isEmpty())
+        assertEquals(0, toggles)
+        assertEquals(0, adjusted)
+
+        usable = true
+        assertTrue(event(4000, true))
+        assertEquals(1, scheduled.size)
+        keys.cancel()
+        scheduled.single().second()
+        assertEquals(0, adjusted)
+        assertEquals(0, toggles)
     }
 
     @Test

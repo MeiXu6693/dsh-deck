@@ -3,10 +3,14 @@ package com.meixu6693.dshdeck.cap.phone.a11y
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.phone.setup.DarkScreenAccess
 import com.meixu6693.dshdeck.settings.FeatureFlags
@@ -27,6 +31,7 @@ import kotlinx.coroutines.withContext
  *
  * 总开关打开时把本控制器挂到 [VolumeKeyDarkScreen] 端口上,按音量加/减在亮屏和熄屏之间切换;
  * 总开关关闭时立刻摘掉端口,不再处理音量键,音量键完全交回系统。没有任务在跑也能用。
+ * 只有短按才接管为熄屏/亮屏;按住超过系统按键重复时限后仍按音量键调节音量。
  *
  * 有可用通道时优先物理熄屏;做不到时自动改用最低亮度的透明无障碍浮层。物理熄屏先记下系统
  * screen_off_timeout 并调成极大值,再调 SurfaceControl 关物理屏;遮罩模式显示带常亮的全屏透明浮层。
@@ -37,10 +42,15 @@ internal class VolumeKeyDarkScreenController(private val app: DeckApp) : VolumeK
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val lock = Mutex()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile private var dark = false
     @Volatile private var listening = false
-    private val presses = VolumePresses()
+    private val presses = VolumePresses(
+        longPressTimeout = ViewConfiguration.getKeyRepeatTimeout().toLong(),
+        repeatDelay = ViewConfiguration.getKeyRepeatDelay().toLong(),
+        schedule = { delay, action -> mainHandler.postDelayed(action, delay) },
+    )
     private var retry: Job? = null
     private var overlay: MinimumBrightnessWindow? = null
 
@@ -78,6 +88,7 @@ internal class VolumeKeyDarkScreenController(private val app: DeckApp) : VolumeK
             // 开关打开时顺带让看门狗按 Shizuku 优先把助手拉起来,物理熄屏才能用
             runCatching { app.phone.shellManager.engine.need() }
         } else {
+            presses.cancel()
             if (VolumeKeyDarkScreen.port === this) VolumeKeyDarkScreen.port = null
             ScreenAccessibility.instance.value?.setKeyFilter(false)
             io.launch { lock.withLock { restoreLocked("switch-off") } }
@@ -85,14 +96,37 @@ internal class VolumeKeyDarkScreenController(private val app: DeckApp) : VolumeK
     }
 
     override fun onVolumeKey(event: KeyEvent): Boolean =
-        presses.handle(event.deviceId, event.keyCode, event.downTime, event.action == KeyEvent.ACTION_DOWN,
-            event.repeatCount > 0, event.isCanceled, ::eligible) {
-            io.launch {
-                lock.withLock {
-                    if (dark) restoreLocked("volume-key") else if (eligible()) armLocked()
+        presses.handle(
+            device = event.deviceId,
+            key = event.keyCode,
+            downTime = event.downTime,
+            eventTime = event.eventTime,
+            down = event.action == KeyEvent.ACTION_DOWN,
+            repeat = event.repeatCount > 0,
+            canceled = event.isCanceled,
+            eligible = ::eligible,
+            toggle = {
+                io.launch {
+                    lock.withLock {
+                        if (dark) restoreLocked("volume-key") else if (eligible()) armLocked()
+                    }
                 }
-            }
+            },
+            volume = ::adjustVolume,
+        )
+
+    /** 长按音量键时不再熄屏/亮屏,按系统音量键盘的默认音频流逐次调节音量。 */
+    private fun adjustVolume(keyCode: Int) {
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> AudioManager.ADJUST_RAISE
+            KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER
+            else -> return
         }
+        runCatching {
+            app.getSystemService(AudioManager::class.java)
+                ?.adjustSuggestedStreamVolume(direction, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
+        }.onFailure { Log.w(TAG, "volume adjust failed: " + it.javaClass.simpleName) }
+    }
 
     private fun eligible(): Boolean = listening &&
         ScreenAccessibility.instance.value != null &&

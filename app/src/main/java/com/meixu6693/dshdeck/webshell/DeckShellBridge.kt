@@ -417,7 +417,7 @@ internal class DeckShellBridge(
             "\"floatingVisible\":" + flags.floatingVisible() + "," +
             "\"previewVisible\":" + flags.previewVisible() + "," +
             "\"previewOutside\":" + flags.previewOutside() + "," +
-            "\"pip\":true,\"teach\":true,\"previewAutoHide\":" + flags.previewAutoHide() + "," +
+            "\"previewAutoHide\":" + flags.previewAutoHide() + "," +
             "\"volumeKeyDarkScreen\":" + flags.volumeKeyDarkScreen() + "," +
             "\"phone\":" + quote(phoneText) + ",\"shizuku\":" + quote(shizukuText) +
             ",\"wireless\":" + quote(wirelessText) + ",\"phoneAuth\":true,\"version\":" + quote(version) + "," +

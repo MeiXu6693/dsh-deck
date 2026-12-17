@@ -12,7 +12,7 @@ On a page with several tabs, swipe left for the next tab and right for the previ
 
 1. Enable Deck’s accessibility service in Android, then turn on the **Volume-key screen off** (音量键熄屏) master switch in the Deck settings section of DSH. For help granting access, see [Setting up phone control](setup-guide.en.md).
 2. With the phone unlocked, press either volume key once. The screen darkens. Deck turns off the display if your device and permissions allow it. Otherwise it covers the screen with a minimum-brightness transparent overlay. The phone stays unlocked.
-3. Press either volume key again to bring the screen back. When the master switch is off, Deck does not listen for volume keys, so they adjust volume as usual.
+3. Press either volume key again to bring the screen back. Holding a volume key does not toggle the screen; it keeps adjusting the volume as usual. When the master switch is off, Deck does not listen for volume keys, so they adjust volume as usual.
 
 ## Try the latest DSH alpha
 

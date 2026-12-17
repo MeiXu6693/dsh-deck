@@ -405,8 +405,7 @@ internal class HarnessPhoneAccess(
         }
 
         var remounted = false
-        // 启动是幂等的：前台没切过去时自动再试一次，第二次仍不行才报可重试的失败。
-        var launchRetried = false
+        var readyProbes = 0
         repeat(2) {
             val backend = try {
                 prepare(app, observation, launch || command, valid)
@@ -420,7 +419,16 @@ internal class HarnessPhoneAccess(
                 PhoneDisplay(displayGeneration(), false)
             }
             if (!valid()) return failure("phone_permission_changed")
-            if (!backend.ready) return setupRequired("backend_not_ready:" + (if (observation) "observe" else if (launch) "launch" else if (command) "command" else "action"))
+            if (!backend.ready) {
+                // 准备中只对只读观察做一次短探测；启动、点击等写动作不在这里重试。
+                if (observation && readyProbes < 1) {
+                    readyProbes += 1
+                    kotlinx.coroutines.delay(200)
+                    if (!valid()) return failure("phone_permission_changed")
+                    return@repeat
+                }
+                return setupRequired("backend_not_ready:" + (if (observation) "observe" else if (launch) "launch" else if (command) "command" else "action"))
+            }
             readyBudgetSpent = true
             if (!observation && !launch && !command &&
                 (needsObservation || backend.generation != arrival || backend.generation != observedGeneration)
@@ -491,18 +499,11 @@ internal class HarnessPhoneAccess(
                     })
                     return finishPhoneResult(name, app, launched, expected)
                 }
-                // 没切过去：启动幂等，清掉这次空等，自动重试一次；仍失败给可重试的明确结论。
-                journal.edit().remove(session).commit()
-                uncertain = false
+                // 没切过去：启动已经下发，结果尚未确认。不自动重发启动，
+                // 保留不确定记录，交给模型先观察当前屏幕或向用户报告。
                 diagLaunch(wanted, waited, stillConnected())
-                if (!launchRetried) {
-                    launchRetried = true
-                    return@repeat
-                }
-                return failure(
-                    "phone_target_unavailable",
-                    "已尝试打开 $wanted，但副屏前台没有切换过去（等了 ${waited}ms）。请确认该 App 支持在副屏启动，或换一个 App 再试。",
-                )
+                recordUncertain()
+                return pending()
             }
             if (dispatch.sent && (!stillConnected() || code in ambiguousErrors || !valid())) {
                 recordUncertain()
@@ -576,6 +577,7 @@ internal class HarnessPhoneAccess(
             "phone_setup_required",
             context.getString(R.string.phone_control_setup_message),
         ) {
+            put("reason", "capability_unavailable")
             put("title", context.getString(R.string.phone_control_setup_title))
             put("detail", context.getString(R.string.phone_control_setup_detail))
             put("available", JsonArray(listOf("observe", "tap", "type", "scroll", "back").map { JsonPrimitive(it) }))
@@ -586,13 +588,24 @@ internal class HarnessPhoneAccess(
     private fun setupRequired(reason: String): ToolExecution {
         Log.i("DeckPhone", "phone_setup_required reason=$reason session=$session")
         // 面向模型的文案直接说清「现在缺什么、该先做什么」，别让它再自己猜原因。
-        val message = when {
-            reason.startsWith("backend_not_ready") || reason == "retried_no_app_open" ->
-                "手机屏还没有打开的应用（虚拟屏未就绪）。先调用 phone_launch_app(packageName=...) 打开目标 App，再观察或点击。"
-            reason == "not_connected" -> "手机助手还没接上：先完成手机控制连接（设置 › 手机控制），再重试。"
+        val controlled = setupReason(reason)
+        val message = when (controlled) {
+            "not_connected" -> "手机助手还没接上：请先完成手机控制连接（设置 › 手机操作），再重试。"
+            "backend_not_ready", "phone_screen_missing", "retried_no_app_open", "retried_disconnected" ->
+                "手机屏正在准备中：请稍后只重试只读观察，不要重复启动应用或点击。"
             else -> context.getString(R.string.phone_control_setup_required)
         }
-        return failure("phone_setup_required", message)
+        return failure("phone_setup_required", message) { put("reason", controlled) }
+    }
+
+    /** 设备对外只返回这组受控原因；任意内部日志文本不进入工具结果。 */
+    private fun setupReason(reason: String): String = when {
+        reason == "not_connected" -> "not_connected"
+        reason.startsWith("backend_not_ready") -> "backend_not_ready"
+        reason == "phone_screen_missing" -> "phone_screen_missing"
+        reason == "retried_no_app_open" -> "retried_no_app_open"
+        reason == "retried_disconnected" -> "retried_disconnected"
+        else -> "unknown"
     }
 
     /**

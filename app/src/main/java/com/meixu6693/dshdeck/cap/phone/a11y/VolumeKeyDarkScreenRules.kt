@@ -24,23 +24,80 @@ internal object VolumeKeyDarkScreenRules {
         if (original > 0 && current != null && current == maxTimeout && original != maxTimeout) original else null
 }
 
-/** One decision per physical press, shared by accessibility and foreground dispatch. */
-internal class VolumePresses {
-    private data class Press(val time: Long, val owned: Boolean, var released: Boolean = false)
+/**
+ * One decision per physical press, shared by accessibility and foreground dispatch.
+ *
+ * A consumed down event never reaches a window, so the platform does not synthesize key repeats for it.
+ * When a press is owned we therefore run the platform repeat timing ourselves: a short press toggles the
+ * dark screen on release, while holding past [longPressTimeout] switches to repeated volume adjustment
+ * until release and never toggles the screen.
+ */
+internal class VolumePresses(
+    private val longPressTimeout: Long = 500L,
+    private val repeatDelay: Long = 50L,
+    private val schedule: (delayMs: Long, action: () -> Unit) -> Unit = { _, _ -> },
+) {
+    private data class Press(
+        val key: Int,
+        val time: Long,
+        val owned: Boolean,
+        var long: Boolean = false,
+        var released: Boolean = false,
+    )
+
     private val presses = mutableMapOf<Pair<Int, Int>, Press>()
 
-    fun handle(device: Int, key: Int, time: Long, down: Boolean, repeat: Boolean,
-               canceled: Boolean, eligible: () -> Boolean, toggle: () -> Unit): Boolean {
+    fun handle(
+        device: Int,
+        key: Int,
+        downTime: Long,
+        eventTime: Long,
+        down: Boolean,
+        repeat: Boolean,
+        canceled: Boolean,
+        eligible: () -> Boolean,
+        toggle: () -> Unit,
+        volume: (Int) -> Unit = {},
+    ): Boolean {
         val id = device to key
         val press = presses[id]
-        if (press == null || press.time != time) {
+        if (press == null || press.time != downTime) {
             if (!down || repeat) return false
-            return eligible().also { presses[id] = Press(time, it) }
+            val owned = eligible()
+            val created = Press(key, downTime, owned)
+            presses[id] = created
+            if (owned) {
+                schedule(longPressTimeout) { repeatWhileHeld(id, created, volume) }
+            }
+            return owned
         }
-        if (!down && !press.released) {
-            press.released = true
-            if (press.owned && !canceled && eligible()) toggle()
+        if (press.released) return press.owned
+        if (down) return press.owned
+
+        press.released = true
+        if (!press.owned) return false
+        if (canceled) return true
+        if (press.long) return true
+        // The timer can lose a race with a key-up delivered right at the threshold.
+        if (eventTime - press.time >= longPressTimeout) {
+            press.long = true
+            volume(press.key)
+        } else if (eligible()) {
+            toggle()
         }
-        return press.owned
+        return true
+    }
+
+    private fun repeatWhileHeld(id: Pair<Int, Int>, press: Press, volume: (Int) -> Unit) {
+        if (press.released || !press.owned || presses[id] !== press) return
+        press.long = true
+        volume(press.key)
+        schedule(repeatDelay) { repeatWhileHeld(id, press, volume) }
+    }
+
+    /** Stop any held press that is still generating volume repeats. */
+    fun cancel() {
+        presses.values.forEach { it.released = true }
+        presses.clear()
     }
 }

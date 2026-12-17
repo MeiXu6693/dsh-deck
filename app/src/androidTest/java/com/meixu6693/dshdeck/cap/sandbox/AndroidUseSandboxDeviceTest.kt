@@ -519,13 +519,12 @@ class AndroidUseSandboxDeviceTest {
             WebSessionRegistry.SessionProducer { _, _, _ -> null },
             PhoneControlSettings.get(context),
         )
-        val env = endpoint.environment
         val info = File(context.filesDir, "android-use-e2e.json")
         val done = File(context.filesDir, "android-use-lease-done")
         done.delete()
         info.writeText(buildJsonObject {
-            put("url", env.getValue("DECK_PHONE_MCP_URL"))
-            put("authorization", env.getValue("DECK_PHONE_MCP_AUTH"))
+            put("url", endpoint.phoneUrl)
+            put("authorization", endpoint.phoneAuthorization)
             put("hostId", endpoint.hostId)
             put("workspace", key.wire)
             put("testPackage", instrumentation.context.packageName)

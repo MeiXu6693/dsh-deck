@@ -8,21 +8,25 @@ whenToUse: 需要真机排查 Deck 的 Web 界面（Deck 设置、检查更新�
 
 目标：不靠截图，直接连到设备上 Deck 的 WebView，用 DevTools Protocol 读 DOM、读原生桥快照、点按钮、量布局。
 
-- App：`com.meixu6693.dshdeck`（DSH Deck）
-- 设备：小米平板 `24122RKC7C`（HyperOS，USB/无线 adb）
+- App：正式包 `com.meixu6693.dshdeck`（DSH Deck）；测试包为 `com.meixu6693.dshdeck.dev` / `com.meixu6693.dshdeck.dev.cua`（按任务选择，别误操作正式包）。
+- 设备：本工作区为 Redmi `24122RKC7C`（`ro.product.device=miro`，Android 17，USB/无线 adb）；以 `adb devices -l` 实际结果为准。
 - 本仓库对应原生入口：
   - `app/src/main/java/com/meixu6693/dshdeck/webshell/WebShellActivity.kt`（WebView 初始化、`setWebContentsDebuggingEnabled`、`DeckShellBridge`）
   - `app/src/main/java/com/meixu6693/dshdeck/harness/DeckUpdateCoordinator.kt`（`deckUpdates` 快照来源）
 
 ## 0. 先确认 adb 在哪
 
-设备挂在**宿主机**上（本工作区容器没有 USB）：容器里通过 ssh 调宿主 adb。
+ADB 连接、设备核对、系统/App 开发者调试开关和测试包构建的完整说明见 [`deck-android-dev`](../deck-android-dev/SKILL.md)。
+
+本工作区容器没有 USB，先 `ssh meixu-ubuntu` 到宿主机，并让后续 `adb`（包括本 skill 的脚本）都指向已授权的目标设备：
 
 ```bash
-ssh -i ~/.ssh/id_ed25519 meixu@172.18.0.1 'adb devices -l'
+export PATH="$HOME/android-sdk/platform-tools:$PATH"
+export ANDROID_SERIAL=$(adb devices -l | awk '/ device /{print $1; exit}')
+adb -s "$ANDROID_SERIAL" shell getprop ro.product.device   # 应为 miro
 ```
 
-后面的 `adb` 命令都在宿主机执行；容器里跑脚本时把整条命令包进 ssh 即可。
+下面的 `adb`/脚本都在宿主机执行；容器里跑脚本时把整条命令包进 ssh 即可。`ANDROID_SERIAL` 供 bare `adb` 与脚本默认选中该设备。
 
 ## 1. 进入“开发者模式”（打开 WebView 调试）
 

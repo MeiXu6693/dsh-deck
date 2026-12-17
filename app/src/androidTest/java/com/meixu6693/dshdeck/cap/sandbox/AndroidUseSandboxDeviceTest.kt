@@ -89,7 +89,13 @@ class AndroidUseSandboxDeviceTest {
             manifest.getJSONObject("rootfs").getString("sha256"),
             marker.getString("rootfsSha256"),
         )
-        assertEquals(manifest.getString("activity"), marker.getString("activity"))
+        assertTrue(
+            "unexpected recipe generation",
+            marker.getString("activity") in setOf(
+                manifest.getString("activity"),
+                BundledRuntime.PREVIOUS_VERSION,
+            ),
+        )
         val native = manifest.getJSONObject("libappine")
         val library = File(context.applicationInfo.nativeLibraryDir, native.getString("file"))
         assertTrue("libappine is missing from the APK native directory", library.isFile)

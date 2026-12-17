@@ -28,10 +28,13 @@ object BundledRuntime {
     const val LIBAPPINE_BYTES = BuildConfig.APPINE_BYTES
 
     // Existing stores retain their generation and downloaded DSH selection.
+    /** Stores initialized by the previous recipe stay runnable until an explicit candidate upgrade. */
+    const val PREVIOUS_VERSION = "alpine325-node26-r1"
     const val LEGACY_VERSION = "node26.15.0-abi147-b2356a3c2cbb"
     const val LEGACY_SHA256 = "b2356a3c2cbb400165f7da1856babeba93acb52321b14342ae2d53e78d59915a"
     fun compatible(version: String, sha: String, lib: String): Boolean =
         lib == LIBAPPINE_SHA256 && ((version == VERSION && sha == SHA256) ||
+            (version == PREVIOUS_VERSION && sha == SHA256) ||
             (version == LEGACY_VERSION && sha == LEGACY_SHA256))
 
     val arm64 = Variant(ABI, ASSET, VERSION, SHA256, BYTES)

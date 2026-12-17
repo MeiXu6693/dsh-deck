@@ -4,7 +4,7 @@
   "libc": "musl",
   "node": "26",
   "nodeAbi": 147,
-  "activity": "alpine325-node26-r1",
+  "activity": "alpine325-node26-r2",
   "rootfs": {
     "path": "releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz",
     "sha256": "d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672",
@@ -43,6 +43,7 @@
     "jq",
     "unzip",
     "zip",
-    "libstdc++"
+    "libstdc++",
+    "bubblewrap"
   ]
 }

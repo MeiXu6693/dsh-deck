@@ -96,7 +96,9 @@ object RuntimePreparer {
     /** 要不要准备:没装、装了旧版本(Deck 升级了)、出过错(除非 [skipBroken])。不支持或正在进行的不动。 */
     internal fun needsWork(status: SandboxStatus, installed: String?, bundled: String, skipBroken: Boolean): Boolean = when (status) {
         is SandboxStatus.Unsupported, is SandboxStatus.Installing -> false
-        is SandboxStatus.Ready -> installed != bundled && installed != BundledRuntime.LEGACY_VERSION
+        is SandboxStatus.Ready -> installed != bundled &&
+            installed != BundledRuntime.PREVIOUS_VERSION &&
+            installed != BundledRuntime.LEGACY_VERSION
         SandboxStatus.NotInstalled -> true
         is SandboxStatus.Broken -> !skipBroken
     }

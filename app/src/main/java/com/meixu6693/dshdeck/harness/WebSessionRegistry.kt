@@ -83,7 +83,7 @@ internal class WebSessionRegistry private constructor() {
         private val registry: WebSessionRegistry,
     ) : AutoCloseable {
         override fun close() {
-            android.util.Log.i("WebSessionRegistry", "removeHost " + id + "\n" + android.util.Log.getStackTraceString(Throwable()))
+            android.util.Log.i("WebSessionRegistry", "removeHost" + "\n" + android.util.Log.getStackTraceString(Throwable()))
             registry.removeHost(id)
         }
     }
@@ -122,7 +122,7 @@ internal class WebSessionRegistry private constructor() {
 
     private fun register(host: Host): Host {
         check(hosts.putIfAbsent(host.id, host) == null) { "Web phone host already registered: ${host.id}" }
-        Log.i(TAG, "web phone host ${host.id} -> ${host.place.workspace.wire} (${host.place.cwd})")
+        Log.i(TAG, "web phone host registered -> ${host.place.workspace.wire} (${host.place.cwd})")
         return host
     }
 
@@ -192,7 +192,7 @@ internal class WebSessionRegistry private constructor() {
             if (!currentCoroutineContext().isActive) throw cancelled
             null
         } catch (failure: Exception) {
-            Log.w(TAG, "web phone turn production failed for ${key.wire}", failure)
+            Log.w(TAG, "web phone turn production failed for ${key.sessionId}", failure)
             null
         }
         if (produced == null) creating.remove(key.wire, deferred)
@@ -219,7 +219,7 @@ internal class WebSessionRegistry private constructor() {
 
     private fun unbound(key: Key): LocalPhoneMcp.Binding? {
         if (warned.add(key.wire)) {
-            Log.w(TAG, "phone request for unbound web session ${key.wire}; no turn was produced")
+            Log.w(TAG, "phone request for unbound web session ${key.sessionId}; no turn was produced")
         }
         return null
     }
@@ -282,13 +282,8 @@ internal class WebPhoneBridge private constructor(
 ) : AutoCloseable {
     private var host: WebSessionRegistry.Host? = null
 
-    val environment: Map<String, String> = mapOf(
-        "DECK_PHONE_MCP_URL" to endpoint.url,
-        "DECK_PHONE_MCP_AUTH" to endpoint.authorization,
-        "DECK_SESSION_PHONE_MCP" to "1",
-        "DECK_WEB_PHONE_BINDING" to "1",
-        "DECK_WEB_HOST_ID" to hostId,
-    )
+    val phoneUrl: String get() = endpoint.url
+    val phoneAuthorization: String get() = endpoint.authorization
 
     /** Web host 启动时登记 host/workspace；会话的 turn 由 [producer] 在首次 phone 调用时产出。 */
     fun attachHost(
@@ -323,7 +318,7 @@ internal class WebPhoneBridge private constructor(
     fun sessions(): List<WebSessionRegistry.Session> = registry.snapshot().filter { it.hostId == hostId }
 
     override fun close() {
-        android.util.Log.i("WebPhoneBridge", "close hostId=" + hostId + "\n" + android.util.Log.getStackTraceString(Throwable()))
+        android.util.Log.i("WebPhoneBridge", "close" + "\n" + android.util.Log.getStackTraceString(Throwable()))
         host?.close()
         host = null
         endpoint.close()

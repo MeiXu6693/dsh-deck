@@ -1,4 +1,95 @@
-// In the Appine guest the store is a normal Linux filesystem, so DSH can use its
-// ordinary atomic publish path. This preload keeps no Android-specific hard-link
-// rewriting and does not block child_process spawning inside the guest.
 'use strict'
+
+// Runs through `node --require` before DSH (and therefore before any plugin,
+// tool, PTC runtime or subagent) starts. Reads the one-time startup channel
+// file that the Android host wrote into the guest's /tmp, deletes it at once,
+// and installs the connection parameters into the trusted in-process channel
+// module. The file is not a profile, plugin config, environment variable or
+// command-line argument.
+const fs = require('node:fs')
+const path = require('node:path')
+const { createRequire } = require('node:module')
+
+function profileName(argv) {
+  const index = argv.indexOf('--profile')
+  if (index >= 0) {
+    const name = argv[index + 1]
+    if (typeof name === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(name)) return name
+  }
+  return 'web'
+}
+
+const profile = profileName(process.argv)
+const secretPath = path.join('/tmp', `.deck-phone-secret-${profile}.json`)
+let payload = null
+try {
+  if (fs.existsSync(secretPath)) {
+    const raw = fs.readFileSync(secretPath, 'utf8')
+    try {
+      fs.unlinkSync(secretPath)
+    } catch {
+      // The file has already been read; a failed unlink must not keep the
+      // host from starting. The next startup overwrites it.
+    }
+    const parsed = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.version === 1) {
+      payload = parsed
+    }
+  }
+} catch {
+  payload = null
+}
+
+function installRedaction(value) {
+  const secrets = []
+  for (const section of [value.phone, value.settings]) {
+    if (section === null || typeof section !== 'object') continue
+    for (const field of ['authorization', 'url']) {
+      if (typeof section[field] === 'string' && section[field].length >= 8) secrets.push(section[field])
+    }
+    if (typeof section.authorization === 'string') {
+      const token = section.authorization.replace(/^Bearer\s+/i, '')
+      if (token.length >= 8) secrets.push(token)
+    }
+  }
+  if (typeof value.hostId === 'string' && value.hostId.length >= 8) secrets.push(value.hostId)
+  if (typeof value.controlSocket === 'string' && value.controlSocket.length >= 8) secrets.push(value.controlSocket)
+  if (secrets.length === 0) return
+  const ordered = [...new Set(secrets)].sort((a, b) => b.length - a.length)
+  const redact = text => {
+    let result = text
+    for (const secret of ordered) result = result.split(secret).join('[REDACTED]')
+    return result
+  }
+  for (const stream of [process.stdout, process.stderr]) {
+    const original = stream.write
+    stream.write = function (...args) {
+      if (typeof args[0] === 'string') args[0] = redact(args[0])
+      else if (Buffer.isBuffer(args[0])) {
+        const text = args[0].toString('utf8')
+        const cleaned = redact(text)
+        if (cleaned !== text) args[0] = Buffer.from(cleaned, 'utf8')
+      }
+      return original.apply(this, args)
+    }
+  }
+}
+
+if (payload !== null) {
+  installRedaction(payload)
+  try {
+    require(path.join(__dirname, 'deck-phone-channel.cjs')).install(payload)
+  } catch {
+    // Missing helper only disables the host-managed channel; DSH still starts.
+  }
+  try {
+    const home = process.env.DSH_HOME || '/workspace/.dsh'
+    const profileDir = path.join(home, 'profiles', profile)
+    const fromProfile = createRequire(path.join(profileDir, 'package.json'))
+    fromProfile(fromProfile.resolve('dsh-deck-bridge/phone-channel')).install(payload)
+  } catch {
+    // The SDK profile has no Bridge bundle; asset plugins read the config-dir
+    // helper installed above.
+  }
+}
+payload = null

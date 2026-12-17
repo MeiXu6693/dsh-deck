@@ -29,6 +29,7 @@ class RootfsInstallerTest {
         var selfTestOutput = "v26.15.0/147\n"
         var selfTestExit = 0
         var failSelfTest = false
+        var failProbe = false
         private var output = ByteArray(0)
         private var offset = 0
         private val id = AtomicInteger(1)
@@ -48,8 +49,14 @@ class RootfsInstallerTest {
         }
         override fun openConsole(machine: Long, rows: Int, cols: Int): Int = id.getAndIncrement()
         override fun spawn(machine: Long, console: Int, program: String, argv: Array<String>, env: Array<String>): Int {
-            // Any spawn is the installer's self-test command.
-            output = if (failSelfTest) "self-test failed\n".toByteArray() else selfTestOutput.toByteArray()
+            // The installer runs its self-test first, then the bare-bubblewrap probe.
+            val probe = argv.any { it.contains("CUA_SANDBOX_PROBE") }
+            output = when {
+                probe && failProbe -> "CUA_SANDBOX_PROBE {\"status\":1,\"signal\":null,\"error\":null,\"elapsedMs\":5}\n".toByteArray()
+                probe -> "CUA_SANDBOX_PROBE {\"status\":0,\"signal\":null,\"error\":null,\"elapsedMs\":5}\n".toByteArray()
+                failSelfTest -> "self-test failed\n".toByteArray()
+                else -> selfTestOutput.toByteArray()
+            }
             offset = 0
             return id.getAndIncrement()
         }
@@ -211,6 +218,18 @@ class RootfsInstallerTest {
             runBlocking { installer().install { _, _ -> } }
         }
         assertEquals(1, driver.imports.size)
+        assertFalse(dirs.rootfs.exists())
+        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+        assertTrue(state.status.value is SandboxStatus.Broken)
+    }
+
+    @Test
+    fun sandboxProbeFailureCannotActivateNewStore() = runBlocking {
+        driver.failProbe = true
+        val error = assertThrows(IOException::class.java) {
+            runBlocking { installer().install { _, _ -> } }
+        }
+        assertTrue(error.message!!.contains("bubblewrap") || error.message!!.contains("import"))
         assertFalse(dirs.rootfs.exists())
         assertFalse(File(dirs.root, "appine-rootfs.new").exists())
         assertTrue(state.status.value is SandboxStatus.Broken)

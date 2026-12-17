@@ -224,7 +224,12 @@ internal class HarnessPhoneAccess(
             val grants = settings.sessions.computeIfAbsent(session) { PhoneControlSettings.Session() }
             if (denied || synchronized(grants) { grants.denied }) return@withLock failure("phone_permission_denied")
             when (name) {
-                "phone_list_apps", "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
+                "phone_list_apps" -> {
+                    val result = turn.call(name, arguments)
+                    if (!AndroidUseConsent.interactive(admission, android, web, schedule != null)) result
+                    else result.with(content = AndroidUseConsent.apps(result.content, context.packageManager, currentUser))
+                }
+                "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
                 else -> runPhone(name, arguments, admission, epoch, grants, arrival, valid)
             }
         }
@@ -245,6 +250,16 @@ internal class HarnessPhoneAccess(
             val user = (arguments["user"] as? JsonPrimitive)?.intOrNull ?: currentUser
             PhoneApp(pkg, user)
         } else target
+        // Only the signed, lease-bound Android Use channel delegates approval to DSH.
+        // Raw tools, SDK, guest devices and scheduled tasks keep their own admission.
+        val selected = admission?.cuaApplicationId
+        fun matchesSelection(): Boolean {
+            if (selected == null) return true
+            if (app == null || !AndroidUseConsent.interactive(admission, android, web, schedule != null)) return false
+            val actual = AndroidUseConsent.resolve(context.packageManager, currentUser, app.packageName, app.user)
+            return AndroidUseConsent.matches(name, selected, actual)
+        }
+        if (!matchesSelection()) return failure("phone_permission_changed")
         if (command && deniedCommand) return failure("phone_permission_denied")
         // 有路就用：只有启动应用与系统命令必须走 shell，其余能力无障碍就够。
         // 能力矩阵先行：只有启动应用/系统命令真的缺通道，其余能力（观察/点击/输入/滑动/返回）照常放行。
@@ -325,7 +340,7 @@ internal class HarnessPhoneAccess(
         } else {
             // 空屏观察（没有前台 App）不需要应用级授权：交给下层返回空屏 + 「先 open」指引。
             val opened = app
-            if (opened != null && !authorizeApp(opened, name, task, epoch, grants, sessionApproval, valid)) {
+            if (selected == null && opened != null && !authorizeApp(opened, name, task, epoch, grants, sessionApproval, valid)) {
                 // 授权由 MCP 自己处理：弹窗 + 阻塞本次调用，用户允许后继续执行，
                 // 不把 phone_permission_required 交给 agent，也不要求 agent 重试。
                 val waiting = pendingApproval ?: return failure(if (valid()) "phone_permission_denied" else "phone_permission_changed")
@@ -418,6 +433,7 @@ internal class HarnessPhoneAccess(
             }
             if (!valid()) return failure("phone_permission_changed")
 
+            if (!matchesSelection()) return failure("phone_permission_changed")
             val dispatch = PhoneDispatch(app, command, valid, stillConnected) {
                 journal.edit().putString(session, name).commit()
             }.also { it.ownsCheck = { admission?.valid?.invoke() != false } }

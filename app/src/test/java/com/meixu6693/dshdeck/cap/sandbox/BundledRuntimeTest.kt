@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
+import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
@@ -39,7 +40,7 @@ class BundledRuntimeTest {
         assertFalse("dsh" in m || "pnpm" in m)
         val packages = m.getValue("packages").jsonArray.map { it.jsonPrimitive.content }
         assertTrue(packages.containsAll(listOf("nodejs~26", "git", "github-cli", "bash",
-            "ripgrep", "python3", "py3-pillow", "py3-pypdf")))
+            "ripgrep", "python3", "py3-pillow", "py3-pypdf", "bubblewrap")))
         assertTrue(packages.none { it in setOf("npm", "pnpm", "koffi", "dsh") })
         val image = m.getValue("rootfs").jsonObject
         assertEquals(BundledRuntime.SHA256, image.getValue("sha256").jsonPrimitive.content)
@@ -50,6 +51,8 @@ class BundledRuntimeTest {
         val init = File(root, "init.sh").readText()
         assertFalse(init.contains("mirrors.sh"))
         assertFalse(init.contains("npm_config_registry"))
+        assertTrue(init.contains("DECK_BWRAP_OK"))
+        assertTrue(init.contains("--ro-bind"))
         val lib = File("src/main/jniLibs/arm64-v8a/libappine.so")
         assertEquals(BundledRuntime.LIBAPPINE_BYTES, lib.length())
         assertEquals(BundledRuntime.LIBAPPINE_SHA256, sha(lib))
@@ -60,10 +63,20 @@ class BundledRuntimeTest {
         with(BundledRuntime) {
             assertTrue(compatible(LEGACY_VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
             assertTrue(compatible(VERSION, SHA256, LIBAPPINE_SHA256))
+            assertTrue(compatible(PREVIOUS_VERSION, SHA256, LIBAPPINE_SHA256))
             assertFalse(compatible(LEGACY_VERSION, SHA256, LIBAPPINE_SHA256))
             assertFalse(compatible(VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
+            assertFalse(compatible(PREVIOUS_VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
             assertFalse(compatible(VERSION, SHA256, "bad"))
         }
+    }
+
+    @Test
+    fun previousRecipeStaysReadyWithoutAutomaticReplacement() {
+        val ready = SandboxStatus.Ready(network = true)
+        assertFalse(RuntimePreparer.needsWork(ready, BundledRuntime.PREVIOUS_VERSION, BundledRuntime.VERSION, skipBroken = false))
+        assertFalse(RuntimePreparer.needsWork(ready, BundledRuntime.VERSION, BundledRuntime.VERSION, skipBroken = false))
+        assertTrue(RuntimePreparer.needsWork(ready, "unknown-runtime", BundledRuntime.VERSION, skipBroken = false))
     }
 
     @Test

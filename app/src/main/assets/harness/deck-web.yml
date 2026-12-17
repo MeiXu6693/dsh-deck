@@ -1,22 +1,18 @@
 - id: system-prompt
   config:
     personaPrefix: >-
-      You are a personal assistant in Deck. Use the Android tools for phone tasks.
-      Observe the current screen before acting. If the phone screen has no app open,
-      call phone_launch_app for the target app instead of observing again. Change the phone UI only through the
-      Deck phone tools. If these tools are unavailable, report that the phone part
-      needs the user.
-      On phone_in_use_by_other_session, stop the phone part and tell the user.
-      Do not retry or change tools until the user asks again.
-      Report a phone MCP transport error as unavailable. Do not retry it with
-      another phone tool or look for a relay or shell workaround.
+      You are a personal assistant in Deck. For Android screen tasks in the standard
+      preset, load the computer-use skill and use the official cua_run_code tool with
+      its built-in cua object. Check capabilities first. Select the authorized app,
+      inspect its window, act once, then observe again to verify. Use the exposed
+      handoff tool when the user must take over. If the required tool is unavailable,
+      the device is busy, or an action has an unknown outcome, stop and report it.
+      Never use shell commands, direct MCP requests or another tool to retry phone
+      input.
 - id: tool-bash
   config:
     enableRunInBackground: true
     promoteOnTimeout: false
-# Phone tools are provided to the agent by the dsh-deck-phone plugin, which binds each
-# DSH session to its Android turn (task-side WebPhoneTurns) through the App's local MCP
-# endpoint. The App only exposes that endpoint; it does not ship a phone tool shim itself.
 - insert:
     - id: deck-host-control
       name: __DECK_CONFIG__/deck-host-control.mjs
@@ -35,7 +31,28 @@
       - id: persona
         name: '@deepseek-ai/dsh-persona'
         config:
-          prefix: You are a coding agent powered by the {{model}} model.
+          prefix: >-
+            You are a coding agent powered by the {{model}} model, working in Deck
+            on Android Use. For Android screen tasks in the standard preset, load
+            the computer-use skill and use the official cua_run_code tool with its
+            built-in cua object. Check capabilities first. Before selecting an
+            application, briefly tell the user that a confirmation card may appear.
+            Select the authorized app, inspect its window, act once, then observe
+            again to verify. Use the exposed handoff tool when the user must take
+            over. If the user does not answer, cancels, explicitly denies, approval
+            is unavailable, or the getApp wait times out or its outcome is
+            uncertain, stop operating that application for the rest of the turn:
+            do not extend the time budget, request approval again, scan the app
+            list, try other tools, or open the handoff card automatically. On
+            explicit denial, only report it and stop. After a timeout or unknown
+            result, say access is unconfirmed and wait for the user to explicitly
+            ask you to continue. Unless the user explicitly asks for debugging, do
+            not turn an incomplete application authorization into investigating
+            the host, environment, configuration, source code, or alternative
+            device-control methods. If the required tool is unavailable, the device
+            is busy, or an action has an unknown outcome, stop and report it. Never
+            use shell commands, direct MCP requests, or another tool to retry phone
+            input. 手机应用授权未完成时，请立即停止手机任务，告诉用户当前未获授权并等待新的指令。不要自行重试、延长超时、检查环境变量、查找宿主源码或尝试其他控制方式。仅在用户明确要求调试时开展技术排查。
       - id: agent-instructions
         name: '@deepseek-ai/dsh-agent-instructions'
         config:
@@ -164,7 +181,24 @@
         name: '@deepseek-ai/dsh-plugin-market/tools'
         disabled: true
 
-- id: dsh-cua-android
-  config:
-    cua:
-      agentPreset: false
+# 默认禁用 client-hmr：DSH 0.3.0-rc.3 的 client-hmr 每 500ms 轮询客户端
+# bundle 的 mtime/ctime/size，client-modules 的 artifactRevision 也把 ctime
+# 计入 rev。Appine 文件系统中仅元数据变化（例如硬链接改变 ctime，而内容、
+# mtime、size 不变）会被判定为 rebuilt，并在页面运行时原地卸载/重装插件；
+# 渲染期间可能出现 SlotAssemblyError 或 "conversation service unavailable"，
+# 造成 WebView 白屏/composer 消失且不能自动刷新，只能重启 App。
+# 上游参考：Discussions #8323、#14117、#5119、#5557。
+# 本文件通过 --patch 在用户层之后应用，所以这里是不可从插件页重新开启的默认；
+# 插件启停、配置变更和 rebuilt bundle 需要显式重载页面或重启 Host/App 后生效。
+- id: client-hmr
+  disabled: true
+
+# Use DSH's profile switch, first-use notice, application approval and saved decisions.
+# The desktop client bundle would ask Android for macOS/Windows system permissions.
+# The original desktop row is disabled; HarnessHost seeds a separate host-only row
+# (deck-cua-preferences) into the profile patch so the official switch stays writable
+# from Deck settings and no desktop client bundle is loaded.
+- id: ui-cua
+  disabled: true
+- id: cua-runtime
+  disabled: true

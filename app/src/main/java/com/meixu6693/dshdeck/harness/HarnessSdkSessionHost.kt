@@ -260,18 +260,19 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
             directCall = settings { published.await().control }::call,
             resolve = { sessionId -> sessionId?.let(runs::get)?.binding },
         ) else null
-        val settingsEnvironment = settingsEndpoint?.let {
-            mapOf("DECK_SETTINGS_MCP_URL" to it.url, "DECK_SETTINGS_MCP_AUTH" to it.authorization)
-        }.orEmpty()
+        val protectedChannels = buildMap<String, Any?> {
+            put("phone", mapOf("url" to endpoint.url, "authorization" to endpoint.authorization))
+            settingsEndpoint?.let {
+                put("settings", mapOf("url" to it.url, "authorization" to it.authorization))
+            }
+        }
         val process = try {
             HarnessHost(context, sandbox, configuration.runtime).open(
-                workspace, "/workspace", configuration.credentials + settingsEnvironment + buildMap {
+                workspace, "/workspace", configuration.credentials + buildMap {
                     configuration.permissionMode?.let { put("DSH_PERMISSION_MODE", it) }
-                    put("DECK_PHONE_MCP_URL", endpoint.url)
-                    put("DECK_PHONE_MCP_AUTH", endpoint.authorization)
-                    put("DECK_SESSION_PHONE_MCP", "1")
                     put("DECK_ALARM_PROJECTION", "1")
                 }, HarnessHost.Profile.Sdk, sharedWorkspaces = true,
+                protectedChannels = protectedChannels,
             )
         } catch (failure: Throwable) {
             endpoint.close()

@@ -11,6 +11,8 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Launches the selected DSH host inside the shared Appine store. */
 internal class HarnessHost(
@@ -24,6 +26,7 @@ internal class HarnessHost(
         environment: Map<String, String>,
         profile: Profile = Profile.Acp,
         sharedWorkspaces: Boolean = false,
+        protectedChannels: Map<String, Any?> = emptyMap(),
     ): Process {
         val selection = withContext(Dispatchers.IO) {
             checkNotNull(HarnessRuntime(context).selection) { "Choose and install a DSH channel first." }
@@ -32,7 +35,7 @@ internal class HarnessHost(
         val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
         var webPhones: WebPhoneBridge? = null
         try {
-            if (profile.isWebProfile && "DECK_PHONE_MCP_URL" !in environment) {
+            if (profile.isWebProfile) {
                 webPhones = WebPhoneBridge.open(
                     WorkspaceKey.parse(workspace),
                     cwd.ifBlank { "/workspace" },
@@ -44,9 +47,12 @@ internal class HarnessHost(
             val assets = buildList {
                 addAll(listOf(
                     profile.patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs",
-                    "deck-host-control.mjs", "deck-settings-sessions.mjs",
+                    "deck-host-control.mjs", "deck-settings-sessions.mjs", "deck-phone-channel.cjs",
                 ))
-                if (profile.isWebProfile) add("deck-sandbox-context.mjs")
+                if (profile.isWebProfile) {
+                    add("deck-sandbox-context.mjs")
+                    add("deck-cua-preferences.mjs")
+                }
                 if (profile == Profile.Web || profile == Profile.WebMin) add("deck-register-bundle.cjs")
             }
             for (name in assets) {
@@ -65,8 +71,21 @@ internal class HarnessHost(
                     check(isDirectory || mkdirs()) { "Harness data directory is unavailable" }
                 }
             } else null
+            if (home != null && profile.isWebProfile) seedCuaPreferences(home, profile.id, configPath)
             val sandboxKey = UUID.randomUUID().toString() + UUID.randomUUID()
             val controlName = "deck-control-$sandboxKey"
+            val channels = linkedMapOf<String, Any?>().apply {
+                putAll(protectedChannels)
+                put("version", 1)
+                put("profile", profile.id)
+                if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
+                    put("controlSocket", "@$controlName")
+                }
+                webPhones?.let {
+                    put("hostId", it.hostId)
+                    put("phone", mapOf("url" to it.phoneUrl, "authorization" to it.phoneAuthorization))
+                }
+            }
             val hostEnvironment = buildMap {
                 putAll(environment)
                 put("DECK_SHARED_WORKSPACES", if (sharedWorkspaces) "1" else "0")
@@ -76,11 +95,9 @@ internal class HarnessHost(
                 put("DECK_HARNESS_RUNTIME", guestRuntime)
                 put("DECK_WORK_ROOT", "/workspace")
                 put("DECK_HARNESS_VERSION", selection.identity.version)
-                put("DECK_HOST_CONTROL_SOCKET", "@$controlName")
                 put("NODE_EXTRA_CA_CERTS", "/opt/deck-config/ca-certificates.pem")
                 put("SSL_CERT_FILE", "/opt/deck-config/ca-certificates.pem")
                 if (profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) put("DECK_SESSION_CONTROLLER_SHIM", "0")
-                webPhones?.let { putAll(it.environment) }
             }
             val argv = buildList {
                 add("/usr/bin/node")
@@ -99,7 +116,13 @@ internal class HarnessHost(
                     else addAll(listOf("--host", "127.0.0.1", "--port", "0", "--no-open"))
                 }
             }
-            val process = sandbox.openProcess(workspace, argv, cwd, hostEnvironment, runtime, config, home, sharedHarnessWorkspaces = sharedWorkspaces)
+            val startupFiles = mapOf(
+                "/tmp/.deck-phone-secret-${profile.id}.json" to encodeChannels(channels),
+            )
+            val process = sandbox.openProcess(
+                workspace, argv, cwd, hostEnvironment, runtime, config, home,
+                sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
+            )
             val control = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) HarnessHostControl(controlName) else null
             val bash = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
                 val workspaceRoot = if (sharedWorkspaces) null else sandbox.workspaceRoot(workspace)
@@ -128,7 +151,7 @@ internal class HarnessHost(
         fun bashStatus(): HarnessBashSandbox.Status? = bash?.status()
 
         override fun close() {
-            android.util.Log.i("HarnessHost", "Process.close webHostId=" + webHostId + "\n" + android.util.Log.getStackTraceString(Throwable()))
+            android.util.Log.i("HarnessHost", "Process.close" + "\n" + android.util.Log.getStackTraceString(Throwable()))
             try {
                 bash?.close()
                 process.close()
@@ -148,5 +171,54 @@ internal class HarnessHost(
     }
 }
 
+private fun channelJsonValue(value: Any?): Any? = when (value) {
+    is Map<*, *> -> JSONObject().also { obj ->
+        value.forEach { (key, item) -> obj.put(key.toString(), channelJsonValue(item)) }
+    }
+    is Iterable<*> -> JSONArray().also { array ->
+        value.forEach { array.put(channelJsonValue(it)) }
+    }
+    else -> value
+}
+
+private fun encodeChannels(channels: Map<String, Any?>): ByteArray =
+    JSONObject().also { root ->
+        channels.forEach { (key, value) -> root.put(key, channelJsonValue(value)) }
+    }.toString().toByteArray(Charsets.UTF_8)
+
 private val HarnessHost.Profile.isWebProfile: Boolean
     get() = this == HarnessHost.Profile.Web || this == HarnessHost.Profile.WebMin || this == HarnessHost.Profile.WebVerify
+
+/**
+ * Keep DSH's official CUA host preferences behind a host-only row in the profile patch.
+ *
+ * The base bundle row (`ui-cua`) cannot be renamed by a patch and also carries the
+ * desktop client, so deck-web.yml disables it. A replacement row must live in the
+ * profile's own patch layer for DSH's configuration editor to accept writes; this
+ * function adds it idempotently without disturbing existing decisions or overrides.
+ */
+private fun seedCuaPreferences(home: File, profileId: String, configPath: String) {
+    val dir = File(home, "profiles/$profileId")
+    if (!dir.isDirectory && !dir.mkdirs()) return
+    val patch = File(dir, "cordis.patch.yml")
+    val current = if (patch.isFile) patch.readText() else ""
+    if (Regex("(?m)^\\s*-\\s*id:\\s*deck-cua-preferences\\s*$").containsMatchIn(current)) return
+    val base = current.lines()
+        .filterNot { it.trim() == "[]" }
+        .joinToString("\n")
+        .trimEnd()
+    val builder = StringBuilder(base)
+    if (builder.isNotEmpty()) builder.append('\n')
+    builder.append("- insert:\n")
+        .append("    - id: deck-cua-preferences\n")
+        .append("      name: file://").append(configPath).append("/deck-cua-preferences.mjs\n")
+        .append("      disabled: false\n")
+    val tmp = File(dir, ".cordis.patch.yml.tmp")
+    tmp.writeText(builder.toString())
+    java.nio.file.Files.move(
+        tmp.toPath(),
+        patch.toPath(),
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+    )
+}

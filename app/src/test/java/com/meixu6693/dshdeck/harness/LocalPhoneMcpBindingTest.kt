@@ -52,4 +52,48 @@ class LocalPhoneMcpBindingTest {
             connection.disconnect()
         }
     }
+    @Test
+    fun closingAnEndpointInvalidatesItsAuthorizationAndANewEndpointRejectsIt() {
+        val first = LocalPhoneMcp(
+            unboundTools = emptyList(),
+            awaitBinding = { null },
+            resolve = { null },
+        )
+        val oldUrl = first.url
+        val oldAuthorization = first.authorization
+        first.close()
+        val afterClose = runCatching { status(oldUrl, oldAuthorization) }
+        assertTrue("closed endpoint must not accept old credentials", afterClose.isFailure)
+
+        val second = LocalPhoneMcp(
+            unboundTools = emptyList(),
+            awaitBinding = { null },
+            resolve = { null },
+        )
+        try {
+            assertEquals(401, status(second.url, oldAuthorization))
+            assertEquals(401, status(second.url, "Bearer wrong"))
+            assertEquals(200, status(second.url, second.authorization))
+        } finally {
+            second.close()
+        }
+    }
+
+    private fun status(url: String, authorization: String): Int {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 2_000
+            connection.readTimeout = 2_000
+            connection.setRequestProperty("Authorization", authorization)
+            connection.setRequestProperty("Content-Type", "application/json")
+            val body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+            connection.outputStream.use { it.write(body.toByteArray()) }
+            if (connection.responseCode == 200) connection.inputStream.close() else connection.errorStream?.close()
+            connection.responseCode
+        } finally {
+            connection.disconnect()
+        }
+    }
 }

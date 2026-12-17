@@ -19,6 +19,13 @@ import java.nio.file.StandardCopyOption
  * A row is only added when the id is absent, and every handled id is remembered in
  * SharedPreferences: DSH deletes the row when the user switches a plugin back to
  * its bundle default, and re-seeding it on the next start would silently undo that.
+ *
+ * `client-hmr` is intentionally not in [DEFAULT_OFF]: it must stay hard-disabled
+ * in `deck-web.yml` because DSH 0.3.0-rc.3 includes bundle `ctimeMs` in its plugin
+ * revision. Appine can change ctime alone (for example through hard links), which
+ * makes HMR swap plugins in place and can blank the running WebView; keeping it
+ * out of the user-editable layer prevents the plugin page from turning it back on.
+ * Plugin changes consequently require an explicit page reload or host restart.
  */
 internal object HarnessPluginDefaults {
     private const val PREFS = "harness-plugin-defaults"

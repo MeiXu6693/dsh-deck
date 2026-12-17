@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
+import com.meixu6693.dshdeck.core.tool.fail
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.screen.visual.FrameDiff
 import com.meixu6693.dshdeck.core.screen.visual.FrameGrid
@@ -177,23 +179,54 @@ internal class ScreenSession(
     /** 此刻重新读一屏,不登记编号、不改模型手里的读屏;读不到为 null。 */
     suspend fun peek(): ScreenSnapshot? = screenAttempt { screen.peek() }
 
+    /** Pixel-only Android Use capture. peek() leaves registered node IDs and the AX diff chain intact.
+     * HarnessPhoneAccess checks the display/window generation again and crops before returning pixels. */
+    private suspend fun captureWindow(admission: PhoneCallAdmission): ToolExecution {
+        val expected = admission.expectedAndroidUse
+        if (!admission.androidUse || !admission.captureWindow || surface.id != "phone" ||
+            expected == null || !admission.valid() || textOnlyDepth != 0
+        ) return fail("phone_permission_changed", "Capture is not available.")
+        screen.checkAppAccess()
+        val current = screen.peek()
+        if (current.protected || screen.isProtected()) return fail("protected_content", HINT_PROTECTED)
+        if ((current.packageName ?: current.unreadableApp) != expected.packageName)
+            return fail("phone_target_changed", "The foreground app changed.")
+        if (current.changedDuringRead || current.width != expected.displayWidth || current.height != expected.displayHeight)
+            return fail("phone_screen_changed", "Observe the current window again.")
+        if (current.captureError != null || !admission.valid())
+            return fail("phone_screenshot_unavailable", HINT_DISPLAY_CAPTURE)
+        val image = screen.screenshotPng() ?: return fail("phone_screenshot_unavailable", HINT_DISPLAY_CAPTURE)
+        if (!admission.valid()) return fail("phone_permission_changed", "Capture was revoked.")
+        if (screen.isProtected()) return fail("protected_content", HINT_PROTECTED)
+        return ToolExecution(okObj {
+            put("currentApp", expected.packageName)
+            put("snapshotPreserved", true)
+        }, image = image)
+    }
+
     suspend fun observe(withImage: Boolean, adaptiveImage: Boolean = false, recordFrame: Boolean = true): ToolExecution {
+        val admission = kotlinx.coroutines.currentCoroutineContext()[PhoneCallAdmission]
+        if (admission?.captureOnly == true) return captureWindow(admission)
         val s = snapshot()
         val (tree, ocr, ocrStatus) = readTree(s)
         val imageReason = if (adaptiveImage && tree.poor) tree.reason else null
         val sendImage = withImage || imageReason != null ||
-            kotlinx.coroutines.currentCoroutineContext()[com.meixu6693.dshdeck.core.harness.PhoneCallAdmission]?.captureWindow == true
+            admission?.captureWindow == true
         stabilizer?.latest?.let { shown = it; chain.clear(); chain += it.snapshotId }
         val seen = interfaceRead(s, ocr.orEmpty())
         val (rawElements, hidden) = ScreenJson.elements(s, modelElementsLimit)
-        // Android Use v1 reads editable from the same snapshot element ref; never infer it from role.
-        val editableRefs = s.elements.filter { it.editable }.mapTo(HashSet()) { it.ref }
-        val admission = kotlinx.coroutines.currentCoroutineContext()[com.meixu6693.dshdeck.core.harness.PhoneCallAdmission]
-        val elements = if (admission?.androidUse != true) rawElements else JsonArray(rawElements.map { item ->
-            val obj = item as JsonObject
-            val ref = (obj["ref"] as? JsonPrimitive)?.content
-            JsonObject(obj + ("editable" to JsonPrimitive(ref != null && ref in editableRefs)))
-        })
+        // Only report actions belonging to this very snapshot. A clickable parent is a different target.
+        val elements = if (admission?.androidUse != true) rawElements else {
+            val byRef = s.elements.associateBy { it.ref }
+            JsonArray(rawElements.map { item ->
+                val obj = item as JsonObject
+                val element = byRef[(obj["ref"] as? JsonPrimitive)?.content] ?: return@map obj
+                JsonObject(obj + mapOf(
+                    "editable" to JsonPrimitive(element.editable),
+                    "clickable" to JsonPrimitive(element.clickable),
+                ))
+            })
+        }
         val shotId = shots.next()
         val content = okObj {
             val w = s.web

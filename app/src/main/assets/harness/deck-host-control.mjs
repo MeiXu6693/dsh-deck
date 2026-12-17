@@ -12,7 +12,8 @@ export const inject = ['agents', 'sessions', 'schedule', 'sessionPersistence', '
 
 const requestLimit = 64 * 1024
 const responseLimit = 8 * 1024 * 1024
-const configuredControl = process.env.DECK_HOST_CONTROL_SOCKET ?? ''
+const channel = createRequire(import.meta.url)('./deck-phone-channel.cjs').read?.() ?? null
+const configuredControl = typeof channel?.controlSocket === 'string' ? channel.controlSocket : ''
 const abstractControl = configuredControl.startsWith('@')
 const socketPath = abstractControl ? '\0' + configuredControl.slice(1) : join(configDir, 'control.sock')
 /** The server instance currently owning [socketPath] in this process. */

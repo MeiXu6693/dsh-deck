@@ -1,13 +1,16 @@
+import { createRequire } from 'node:module'
 import { dshModule } from './deck-runtime.mjs'
 const McpClient = await dshModule('dsh-mcp-client')
+const channel = createRequire(import.meta.url)('./deck-phone-channel.cjs').read?.() ?? null
 
 export const name = 'deck-settings-sessions'
 export const inject = ['agents']
 
 export function apply(ctx) {
-  const url = process.env.DECK_SETTINGS_MCP_URL
-  const Authorization = process.env.DECK_SETTINGS_MCP_AUTH
-  if (!url || !Authorization) return
+  const settings = channel?.settings
+  const url = settings?.url
+  const Authorization = settings?.authorization
+  if (typeof url !== 'string' || typeof Authorization !== 'string' || !url || !Authorization) return
   ctx.on('agent/created', async ({ agent }) => {
     if (agent.session.header.origin === 'subagent' ||
         !/^[a-zA-Z0-9_-]{1,128}$/.test(agent.session.id)) return

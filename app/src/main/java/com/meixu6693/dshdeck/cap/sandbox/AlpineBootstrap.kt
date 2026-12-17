@@ -154,6 +154,8 @@ internal class AlpineBootstrap(private val context: Context) {
                     "certificate verify failed" in lower || "certificate has expired" in lower -> "TLS certificate"
                     "temporary error" in lower -> "network"
                     "no such package" in output -> "package index"
+                    "DECK_BWRAP_MISSING" in output -> "bubblewrap missing"
+                    "DECK_BWRAP_UNAVAILABLE" in output -> "bubblewrap unavailable"
                     "DECK_APK_INSTALLED" in output -> "tools"
                     "DECK_APK_START" in output -> "apk"
                     else -> "shell"

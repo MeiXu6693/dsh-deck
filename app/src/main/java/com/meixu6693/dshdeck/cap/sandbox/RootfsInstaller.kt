@@ -190,8 +190,8 @@ class RootfsInstaller internal constructor(
             ?: throw IOException("imported store has no /etc/alpine-release")
         if (alpine.toString(Charsets.UTF_8).trim().isEmpty()) throw IOException("invalid /etc/alpine-release")
         val guest = AppineRuntime(driver)
-        val outcome = try {
-            guest.run(
+        try {
+            val outcome = guest.run(
                 store,
                 listOf(
                     "/bin/sh", "-c",
@@ -203,16 +203,21 @@ class RootfsInstaller internal constructor(
                 AppineEnvironment.base(network = false),
                 timeoutMs = 60_000,
             )
+            if (outcome.exitCode != 0) {
+                throw IOException("runtime self-test failed (exit ${outcome.exitCode}): ${String(outcome.output, Charsets.UTF_8).trim().take(200)}")
+            }
+            val text = String(outcome.output, Charsets.UTF_8).replace("\r", "")
+            val nodePattern = "(?m)^v" + BundledRuntime.NODE_VERSION + "\\.\\d+\\.\\d+/" + BundledRuntime.NODE_ABI + "$"
+            if (!Regex(nodePattern).containsMatchIn(text)) {
+                throw IOException("unexpected Node runtime in rootfs: ${text.trim().take(120)}")
+            }
+            val probe = AppineSandboxProbe.probe(store, guest)
+            if (probe.status != BwrapProbeStatus.Available) {
+                val detail = listOfNotNull("exit ${probe.exitCode}", probe.errorCode).joinToString(", ")
+                throw IOException("bubblewrap sandbox is unavailable: ${probe.status} ($detail)")
+            }
         } finally {
             guest.shutdownAll()
-        }
-        if (outcome.exitCode != 0) {
-            throw IOException("runtime self-test failed (exit ${outcome.exitCode}): ${String(outcome.output, Charsets.UTF_8).trim().take(200)}")
-        }
-        val text = String(outcome.output, Charsets.UTF_8).replace("\r", "")
-        val nodePattern = "(?m)^v" + BundledRuntime.NODE_VERSION + "\\.\\d+\\.\\d+/" + BundledRuntime.NODE_ABI + "$"
-        if (!Regex(nodePattern).containsMatchIn(text)) {
-            throw IOException("unexpected Node runtime in rootfs: ${text.trim().take(120)}")
         }
     }
 

@@ -344,6 +344,7 @@ class AndroidSandbox internal constructor(
         workspace: String, argv: List<String>, cwd: String?, environment: Map<String, String>,
         harnessRuntime: File?, harnessConfig: File? = null, harnessHome: File? = null,
         sharedHarnessWorkspaces: Boolean = false,
+        startupFiles: Map<String, ByteArray> = emptyMap(),
     ): SandboxProcess {
         val rel = cwd?.takeIf { it.isNotEmpty() }?.let { c ->
             val n = SandboxPaths.normalize(c)?.takeIf(SandboxPaths::isWritable)
@@ -397,6 +398,12 @@ class AndroidSandbox internal constructor(
                         }
                     }
                     syncClientScript()
+                    for ((path, bytes) in startupFiles) {
+                        check(path.startsWith("/tmp/.deck-phone-secret-") && !path.contains("..")) {
+                            "Invalid startup file path: $path"
+                        }
+                        appine.writeFile(dirs.rootfs, path, bytes, 384, true)
+                    }
                     applyNetwork(network)
                 }
             }
@@ -412,7 +419,14 @@ class AndroidSandbox internal constructor(
                 else -> workspaceGuestPath(workspace) + "/" + rel
             }
             ensureGuestDirectory(guestCwd)
-            val process = appine.openProcess(dirs.rootfs, argv, guestCwd, env)
+            val process = try {
+                appine.openProcess(dirs.rootfs, argv, guestCwd, env)
+            } catch (failure: Throwable) {
+                for (path in startupFiles.keys) {
+                    runCatching { appine.writeFile(dirs.rootfs, path, ByteArray(0), 384, true) }
+                }
+                throw failure
+            }
             if (lease.revoked) {
                 process.close()
                 throw SandboxError("sandbox_busy", "The sandbox is being reset; try again later.", recoverable = true)

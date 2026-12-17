@@ -184,6 +184,9 @@ class LocalPhoneMcp(
                 if (androidUse && (meta?.get("androidUseVersion") != JsonPrimitive(1) ||
                         PhoneRequestSignature.verify(authorization, req.body, req.header(PhoneRequestSignature.HEADER)) != true))
                     return phoneError(id, "invalid_arguments")
+                val selection = meta?.get("cuaApplicationId")
+                if (selection != null && (!androidUse || selection !is JsonPrimitive || !selection.isString ||
+                        !Regex("[0-9a-f]{64}").matches(selection.content))) return phoneError(id, "invalid_arguments")
                 val expectedRaw = meta?.get("androidUse") as? JsonObject
                 val expected = if (expectedRaw != null) AndroidUseMetadata.parseRequest(expectedRaw) else null
                 if (meta?.containsKey("androidUse") == true && expected == null)
@@ -197,11 +200,15 @@ class LocalPhoneMcp(
                         activeTokens[sessionId] == admittedToken &&
                         ownsPhone?.invoke(sessionId, admittedToken, epoch ?: 0L) == true
                 }
+                val captureWindow = androidUse && params["name"] == JsonPrimitive("phone_observe")
                 val admission = PhoneCallAdmission(task, {
                     ownsActive() && (phoneGeneration == null || phoneGeneration.invoke() == epoch) &&
                         (!gateTakeover || (UserTakeover.generation == takeover && !UserTakeover.isActive())) &&
                         (webTask == null || sessionId == null || webTask.invoke(sessionId) == task)
-                }, expected, androidUse, androidUse && (params["name"] as? JsonPrimitive)?.content == "phone_observe")
+                }, expected, androidUse, captureWindow,
+                    cuaApplicationId = (selection as? JsonPrimitive)?.content,
+                    captureOnly = captureWindow && expected != null && meta?.get("captureOnly") == JsonPrimitive(true),
+                )
                 if (androidUse && !admission.valid()) return phoneError(id, "phone_permission_changed")
                 val name = (params["name"] as? JsonPrimitive)?.contentOrNull
                 if (androidUse && expected == null && name !in setOf("phone_list_apps", "phone_launch_app", "phone_list_elements"))

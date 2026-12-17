@@ -19,4 +19,7 @@ for tool in npm npx pnpm dsh; do
     if command -v "$tool" >/dev/null; then exit 67; fi
 done
 python3 -B -c 'import PIL, pypdf' || exit 68
+command -v bwrap >/dev/null || { echo DECK_BWRAP_MISSING; exit 69; }
+/usr/bin/node -e 'const {spawnSync}=require("node:child_process");const args=["--ro-bind","/","/","--dev","/dev","--unshare-pid","--proc","/proc","--die-with-parent","--","true"];const r=spawnSync("bwrap",args,{timeout:5000,stdio:"ignore"});process.exit(r.status===0?0:1)' >/dev/null 2>&1 || { echo DECK_BWRAP_UNAVAILABLE; exit 70; }
+echo DECK_BWRAP_OK
 echo DECK_ALPINE_OK

@@ -13,23 +13,12 @@
       Report a phone MCP transport error as unavailable. Do not retry it with
       another phone tool or look for a relay or shell workaround.
 - insert:
-    - id: deck-phone-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
-      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP === '1'"
-      config:
-        serverName: deck_phone
-        transport: streamable-http
-        url: !!js "process.env.DECK_PHONE_MCP_URL"
-        headers:
-          Authorization: !!js "process.env.DECK_PHONE_MCP_AUTH"
-        failOnStartupError: true
     - id: deck-host-control
       name: __DECK_CONFIG__/deck-host-control.mjs
     - id: plugin-market
       name: '@deepseek-ai/dsh-plugin-market'
     - id: deck-settings-sessions
       name: __DECK_CONFIG__/deck-settings-sessions.mjs
-      disabled: !!js "!process.env.DECK_PHONE_MCP_URL || process.env.DECK_SESSION_PHONE_MCP !== '1'"
 - id: tool-bash
   config:
     enableRunInBackground: true

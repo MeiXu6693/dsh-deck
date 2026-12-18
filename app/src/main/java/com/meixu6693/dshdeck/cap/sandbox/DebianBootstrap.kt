@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import android.content.Context
+import android.net.TrafficStats
+import android.os.Process
 import com.meixu6693.dshdeck.core.net.DownloadMirror
 import com.meixu6693.dshdeck.core.net.NetProxy
 import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
@@ -12,14 +14,18 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+
+internal class RuntimeDownloadFailure(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /** Reads only the APK recipe. Never accepts a remote script, command line or mirror list. */
 internal class DebianBootstrap(private val context: Context) {
@@ -105,7 +111,7 @@ internal class DebianBootstrap(private val context: Context) {
             }
         }
         val elapsed = (System.nanoTime() - started) / 1_000_000
-        throw IOException("Debian $label download failed after retries (${elapsed}ms)", last)
+        throw RuntimeDownloadFailure("Debian $label download failed after retries (${elapsed}ms)", last)
     }
 
     private suspend fun probe(client: OkHttpClient, bases: List<String>, path: String, label: String) =
@@ -177,16 +183,39 @@ internal class DebianBootstrap(private val context: Context) {
                 network = true,
                 proxy = DshInstall.proxy(proxy, mirror),
             )
-            RuntimePreparer.report(RuntimeProgress(percent = 35, mirror = hostOf(mirror)))
             val started = System.nanoTime()
-            val result = guest.run(
-                store,
-                listOf(
-                    "/bin/sh", "/opt/deck/init.sh", guestPath, node.sha256, node.version,
-                    BundledRuntime.NODE_ABI.toString(), "$mirror/debian", "$mirror/debian-security",
-                ) + packages,
-                "/", env, 900_000,
-            )
+            val result = coroutineScope {
+                val stage = java.util.concurrent.atomic.AtomicInteger(35)
+                val baseline = TrafficStats.getUidRxBytes(Process.myUid())
+                val progress = launch(Dispatchers.IO) {
+                    while (true) {
+                        val rx = TrafficStats.getUidRxBytes(Process.myUid())
+                        RuntimePreparer.report(RuntimeProgress(
+                            percent = stage.get(), mirror = hostOf(mirror),
+                            receivedBytes = if (baseline >= 0 && rx >= baseline) rx - baseline else null,
+                        ))
+                        delay(1000)
+                    }
+                }
+                try {
+                    guest.run(
+                        store,
+                        listOf(
+                            "/bin/sh", "/opt/deck/init.sh", guestPath, node.sha256, node.version,
+                            BundledRuntime.NODE_ABI.toString(), "$mirror/debian", "$mirror/debian-security",
+                        ) + packages,
+                        "/", env, 1_800_000,
+                    ) { line ->
+                        when (line.trim()) {
+                            "DECK_APT_FETCH" -> stage.set(45)
+                            "DECK_APT_UNPACK" -> stage.set(65)
+                            "DECK_APT_INSTALLED" -> stage.set(75)
+                        }
+                    }
+                } finally {
+                    progress.cancel()
+                }
+            }
             val elapsed = (System.nanoTime() - started) / 1_000_000
             if (result.exitCode == 75 && !result.timedOut) {
                 android.util.Log.w("DeckStart", "apt download failed host=${hostOf(mirror)}, switching mirror")
@@ -202,7 +231,7 @@ internal class DebianBootstrap(private val context: Context) {
             }
             throw initFailure(result.exitCode, result.timedOut)
         }
-        throw IOException("Debian package download failed on all mirrors")
+        throw RuntimeDownloadFailure("Debian package download failed on all mirrors")
     }
 
     private fun initFailure(code: Int, timedOut: Boolean): IOException {

@@ -1,7 +1,7 @@
-<!-- translated-from: README.md @ d696981bc4e2 -->
+<!-- translated-from: README.md @ 45df7a983c7f -->
 # DSH Deck
 
-**0.1.104 需要全新安装。** 请先备份重要文件，再卸载旧版。卸载会删除应用私有数据。首次打开时选择通道，下载 Debian 13、Node.js 26、DSH 和插件组。
+**0.1.105 需要全新安装。** 请先备份重要文件，再卸载旧版。卸载会删除应用私有数据。首次打开时选择通道，下载 Debian 13、Node.js 26、DSH 和插件组。
 
 把 [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh)（DSH）装进安卓手机。打开 Deck 就是 DSH 自己的界面。你可以在会话里提问，打开它刚写好的文件，也可以在同一个工作区开终端。如果你平时用手机浏览器连电脑上的 DSH，换成 Deck 后，工作区就在手机上，电脑关机也能用。
 

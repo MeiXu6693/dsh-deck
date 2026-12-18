@@ -86,6 +86,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.harness.PhoneDispatch
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
+import com.meixu6693.dshdeck.core.harness.TargetPolicy
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.Lock
@@ -147,6 +149,43 @@ class AndroidScreen(
     internal val screenHeight get() = display.current?.height ?: display.height
     internal val ids = NodeIds()
 
+    /** One-use target verification result; cleared before every verification or dispatch. */
+    internal var verifiedNode: AccessibilityNodeInfo? = null
+    internal var verifiedTarget: AccessibilityNodeInfo? = null
+    internal var verifiedScroll: AccessibilityNodeInfo? = null
+    internal var verifiedPoint: Pair<Int, Int>? = null
+    internal var verifiedRelocatedTo: String? = null
+    internal var verificationError: String? = null
+    /** Last scrollable container verified in this session; used for same-container checks. */
+    internal var lastScrollContainerKey: String? = null
+    /** Explicit state-observation evidence; bound to the observation, never created by listWindows. */
+    internal var targetObservation: TargetObservationEvidence? = null
+    internal var scrollEvidence: ScrollContainerEvidence? = null
+    /** Counter target for full reads/hashes/dispatch while a negotiated input request runs. */
+    internal var activeTargetTrace: TargetValidationContext? = null
+
+    internal fun traceDispatchAttempt(label: String) {
+        activeTargetTrace?.let { TargetActionTrace.attempt(it, label) }
+    }
+
+    internal fun traceTargetEvent(label: String, count: Int) {
+        activeTargetTrace?.let { TargetActionTrace.event(it, label, count) }
+    }
+
+    internal fun traceDelivered(label: String, delivered: Boolean, count: Int = 1): Boolean {
+        if (delivered) traceTargetEvent(label, count)
+        return delivered
+    }
+
+    internal fun clearTargetVerification() {
+        verifiedNode = null
+        verifiedTarget = null
+        verifiedScroll = null
+        verifiedPoint = null
+        verifiedRelocatedTo = null
+        verificationError = null
+    }
+
     /** 最近一次 launch_app 成功打开的包,用于判断是否被切走。 */
     @Volatile internal var targetPackage: String? = null
 
@@ -173,8 +212,15 @@ class AndroidScreen(
     internal val capture = ScreenCapture(this)
 
     internal fun windows() = capture.windows()
-    internal fun read() = capture.read()
-    internal fun treeHash() = capture.treeHash()
+    internal fun read(): ScreenRead {
+        activeTargetTrace?.let { it.fullTreeReads += 1 }
+        return capture.read()
+    }
+
+    internal fun treeHash(): Long {
+        activeTargetTrace?.let { it.fullTreeHashes += 1 }
+        return capture.treeHash()
+    }
 
     suspend fun accessPackages(): List<String?> = capture.accessPackages()
     suspend fun ensureDisplay() { capture.ensureDisplay() }
@@ -223,9 +269,49 @@ class AndroidScreen(
     /** 打字 / 粘贴 / 清空,见 [TextInput]。 */
     internal val textInput = TextInput(this)
 
-    override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult = textInput.typeText(ref, snapshotId, text)
+    override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult {
+        val ctx = currentCoroutineContext()[TargetValidationContext] ?: return textInput.typeText(ref, snapshotId, text)
+        val decision = AndroidUseTargetVerifier(this).verifyTarget(ctx.expected, ctx.basis, ctx.action, ref, snapshotId, null, null)
+        if (decision != TargetPolicy.Decision.CONTINUE) {
+            return ActionResult.Failed(verificationError ?: "ref_expired")
+        }
+        activeTargetTrace = ctx
+        return try {
+            val result = textInput.typeText(ref, snapshotId, text)
+            if (ctx.observedEffect == null) {
+                ctx.observedEffect = when {
+                    result is ActionResult.Ok && result.verification == Verification.MATCH -> TargetPolicy.Effect.CONFIRMED
+                    result is ActionResult.Ok && result.verification == Verification.MISMATCH -> TargetPolicy.Effect.NO_PROGRESS
+                    else -> TargetPolicy.Effect.UNKNOWN
+                }
+                TargetActionTrace.outcome(ctx, "set_value_${ctx.observedEffect}")
+            }
+            result
+        } finally {
+            activeTargetTrace = null
+            clearTargetVerification()
+        }
+    }
 
-    override suspend fun clearText(ref: String?, snapshotId: String?): ActionResult = textInput.clearText(ref, snapshotId)
+    override suspend fun clearText(ref: String?, snapshotId: String?): ActionResult {
+        val ctx = currentCoroutineContext()[TargetValidationContext] ?: return textInput.clearText(ref, snapshotId)
+        val decision = AndroidUseTargetVerifier(this).verifyTarget(ctx.expected, ctx.basis, ctx.action, ref, snapshotId, null, null)
+        if (decision != TargetPolicy.Decision.CONTINUE) {
+            return ActionResult.Failed(verificationError ?: "ref_expired")
+        }
+        activeTargetTrace = ctx
+        return try {
+            val result = textInput.clearText(ref, snapshotId)
+            if (ctx.observedEffect == null) {
+                ctx.observedEffect = if (result is ActionResult.Ok) TargetPolicy.Effect.CONFIRMED else TargetPolicy.Effect.UNKNOWN
+                TargetActionTrace.outcome(ctx, "clear_value_${ctx.observedEffect}")
+            }
+            result
+        } finally {
+            activeTargetTrace = null
+            clearTargetVerification()
+        }
+    }
 
     override suspend fun typeAt(x: Int, y: Int, text: String): ActionResult = textInput.typeAt(x, y, text)
 
@@ -547,12 +633,67 @@ class AndroidScreen(
         return dispatch
     }
 
+    private suspend fun verifiedTarget(
+        ctx: TargetValidationContext,
+        relocatedTo: String?,
+        action: suspend () -> Boolean,
+    ): ActionResult {
+        val verifier = AndroidUseTargetVerifier(this)
+        val probe = ctx.dispatchProbe
+        if (probe == null) {
+            rejectVerifiedDispatch(ctx, "no_probe")
+            return ActionResult.Failed("ref_expired")
+        }
+        spill.lateSpill()?.let {
+            rejectVerifiedDispatch(ctx, "opened_elsewhere")
+            return ActionResult.Failed("opened_elsewhere", spill.hintLateSpill(it.opened))
+        }
+        val admission = currentCoroutineContext()[PhoneCallAdmission]
+        val dispatch = currentCoroutineContext()[PhoneDispatch]
+        // setValue performs its own write/verification path; the verified
+        // wrapper it calls after clearing/typing is post-action, not a second
+        // pre-dispatch gate.
+        if (ctx.action != TargetPolicy.Action.SET_VALUE && !verifier.recheckProbe(probe, admission, dispatch)) {
+            rejectVerifiedDispatch(ctx, "recheck_rejected")
+            return ActionResult.Failed("ref_expired")
+        }
+        activeTargetTrace = ctx
+        try {
+            val delivered = try {
+                action()
+            } catch (e: Throwable) {
+                ctx.observedEffect = TargetPolicy.Effect.UNKNOWN
+                TargetActionTrace.outcome(ctx, "action_error")
+                throw e
+            }
+            if (!delivered) {
+                ctx.observedEffect = TargetPolicy.Effect.NO_PROGRESS
+                TargetActionTrace.outcome(ctx, "action_not_delivered")
+                return ActionResult.Failed("action_failed")
+            }
+            val effectStarted = System.nanoTime()
+            var effect = verifier.evaluateEffect(probe)
+            while (effect != TargetPolicy.Effect.CONFIRMED && System.nanoTime() - effectStarted < TARGET_EFFECT_SETTLE_NS) {
+                delay(20)
+                effect = verifier.evaluateEffect(probe)
+            }
+            ctx.observedEffect = effect
+            TargetActionTrace.outcome(ctx, "effect_$effect")
+            return ok(changed = effect == TargetPolicy.Effect.CONFIRMED, relocatedTo = relocatedTo)
+        } finally {
+            activeTargetTrace = null
+        }
+    }
+
     internal suspend fun verified(
         relocatedTo: String? = null,
         fallback: (suspend (EventClock) -> Boolean)? = null,
         retryWhenUnchanged: Boolean = true,
         action: suspend () -> Boolean,
     ): ActionResult {
+        currentCoroutineContext()[TargetValidationContext]?.let { ctx ->
+            return verifiedTarget(ctx, relocatedTo, action)
+        }
         spill.lateSpill()?.let { return ActionResult.Failed("opened_elsewhere", spill.hintLateSpill(it.opened)) }
         val beforeTree = treeHash()
         val beforeFrame = frameSignature()
@@ -887,30 +1028,48 @@ class AndroidScreen(
     internal suspend fun tapAt(x: Int, y: Int): Boolean = touch(pacing.near(x, y))
 
     /** 在这一点上点一下:先停一会儿再落指,按住随机的一小会儿。无障碍手势不行时由内置助手注入触摸。 */
-    internal suspend fun touch(at: Pair<Int, Int>): Boolean {
+    internal suspend fun touch(at: Pair<Int, Int>, delayApproach: Boolean = true): Boolean {
         val (x, y) = at
-        delay(pacing.approach())
+        if (delayApproach) delay(pacing.approach())
         val press = pacing.press()
         val dispatch = harnessInput()
+        val trace = activeTargetTrace
+        suspend fun deliver(label: String, block: suspend () -> Boolean): Boolean {
+            trace?.let { TargetActionTrace.attempt(it, label) }
+            val delivered = block()
+            if (delivered) trace?.let { TargetActionTrace.event(it, label, 1) }
+            return delivered
+        }
         val gesture = suspend { a11y.gesture(displayId, Path().apply { moveTo(x.toFloat(), y.toFloat()) }, press) }
         val stroke = suspend {
             injectStroke(listOf(GesturePacing.Point(x.toDouble(), y.toDouble(), 0), GesturePacing.Point(x.toDouble(), y.toDouble(), press)))
         }
         return when (ClickPolicy.injection) {
-            ClickPolicy.Injection.Gesture -> { ClickPolicy.record("gesture"); gesture() }
-            ClickPolicy.Injection.PacedStroke -> { ClickPolicy.record("paced-stroke"); stroke() }
+            ClickPolicy.Injection.Gesture -> { ClickPolicy.record("gesture"); deliver("touch_gesture") { gesture() } }
+            ClickPolicy.Injection.PacedStroke -> { ClickPolicy.record("paced-stroke"); deliver("touch_stroke") { stroke() } }
             ClickPolicy.Injection.Helper -> {
-                if (dispatch != null) { ClickPolicy.record("shizuku"); shell.injectTap(displayId, x, y) }
-                else { ClickPolicy.record("gesture"); gesture() }
+                if (dispatch != null) {
+                    ClickPolicy.record("shizuku")
+                    deliver("touch_shizuku") { shell.injectTap(displayId, x, y) }
+                } else {
+                    ClickPolicy.record("gesture")
+                    deliver("touch_gesture") { gesture() }
+                }
             }
             ClickPolicy.Injection.Auto -> {
                 // 先走无障碍手势:和 Mika 一样,云闪付只把 shell 注入认成「软件模拟点击」;
                 // 无障碍不可用或手势失败时才退回助手注入。
-                if (gesture()) { ClickPolicy.record("gesture"); return true }
-                if (dispatch != null) { ClickPolicy.record("shizuku"); return shell.injectTap(displayId, x, y) }
-                if (pacing.paced && stroke()) { ClickPolicy.record("paced-stroke"); return true }
+                if (deliver("touch_gesture") { gesture() }) { ClickPolicy.record("gesture"); return true }
+                if (dispatch != null) {
+                    ClickPolicy.record("shizuku")
+                    return deliver("touch_shizuku") { shell.injectTap(displayId, x, y) }
+                }
+                if (pacing.paced && deliver("touch_stroke") { stroke() }) {
+                    ClickPolicy.record("paced-stroke")
+                    return true
+                }
                 ClickPolicy.record("shell-fallback")
-                shell.injectTap(displayId, x, y)
+                deliver("touch_shell") { shell.injectTap(displayId, x, y) }
             }
         }
     }
@@ -919,18 +1078,29 @@ class AndroidScreen(
      * 一根手指沿 [points] 滑动。有节奏时按 [GesturePacing.stroke] 排好每个点的时刻,由内置助手逐点注入(App 看到先快后慢的真实速度);
      * 助手注不了时退回无障碍手势沿同一条弧线走(系统按路径匀速走,只少了快慢)。不加节奏时和以前一样:无障碍手势按给定时长匀速走折线。
      */
-    internal suspend fun drag(points: List<Pair<Int, Int>>, durationMs: Long, bow: Boolean): Boolean {
+    internal suspend fun drag(
+        points: List<Pair<Int, Int>>, durationMs: Long, bow: Boolean, delayApproach: Boolean = true,
+    ): Boolean {
         val dispatch = harnessInput()
+        val trace = activeTargetTrace
+        suspend fun deliver(label: String, block: suspend () -> Boolean): Boolean {
+            trace?.let { TargetActionTrace.attempt(it, label) }
+            val delivered = block()
+            if (delivered) trace?.let { TargetActionTrace.event(it, label, 1) }
+            return delivered
+        }
         if (dispatch != null) {
             val stroke = pacing.stroke(points.map { it.first.toDouble() to it.second.toDouble() },
                 durationMs, bow, screenWidth to screenHeight)
-            return injectStroke(stroke.points)
+            return deliver("swipe_helper") { injectStroke(stroke.points) }
         }
-        if (!pacing.paced) return a11y.gesture(displayId, pathOf(points), durationMs)
-        delay(pacing.approach())
+        if (!pacing.paced) return deliver("swipe_gesture") { a11y.gesture(displayId, pathOf(points), durationMs) }
+        if (delayApproach) delay(pacing.approach())
         val stroke = pacing.stroke(points.map { it.first.toDouble() to it.second.toDouble() }, durationMs, bow, screenWidth to screenHeight)
-        if (injectStroke(stroke.points)) return true
-        return a11y.gesture(displayId, pathOf(stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }), stroke.durationMs)
+        if (deliver("swipe_stroke") { injectStroke(stroke.points) }) return true
+        return deliver("swipe_gesture") {
+            a11y.gesture(displayId, pathOf(stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }), stroke.durationMs)
+        }
     }
 
     internal fun injectStroke(points: List<GesturePacing.Point>): Boolean {
@@ -969,20 +1139,25 @@ class AndroidScreen(
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, before.length)
             }
             harnessInput()
-            return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, range)
+            traceDispatchAttempt("select_text")
+            return traceDelivered("select_text", node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, range))
         }
         if (text.isEmpty()) {
             if (before.isEmpty()) return AsciiTextKeys.DISPATCHED
             if (!selectAll()) return AsciiTextKeys.NOT_SENT
             if (!node.refresh() || !visibleInputTarget(node)) return AsciiTextKeys.NOT_SENT
-            return if (shell.injectKey(displayId, KeyEvent.KEYCODE_DEL)) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
+            traceDispatchAttempt("delete_text")
+            val deleted = traceDelivered("delete_text", shell.injectKey(displayId, KeyEvent.KEYCODE_DEL))
+            return if (deleted) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
         }
         return withClipboardText(text) {
             if (!selectAll()) return@withClipboardText AsciiTextKeys.NOT_SENT
             if (!node.refresh() || !visibleInputTarget(node)) return@withClipboardText AsciiTextKeys.NOT_SENT
             // 标准动作返回 false 时也可能已经产生效果;按不确定处理,不补发快捷键。
             harnessInput()
-            if (!node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) return@withClipboardText AsciiTextKeys.UNCONFIRMED
+            traceDispatchAttempt("paste_text")
+            val pasted = traceDelivered("paste_text", node.performAction(AccessibilityNodeInfo.ACTION_PASTE))
+            if (!pasted) return@withClipboardText AsciiTextKeys.UNCONFIRMED
             // App 是异步去读剪贴板的:等字变了再还原,最多等一会儿
             val deadline = SystemClock.uptimeMillis() + PASTE_WAIT_MS
             while (SystemClock.uptimeMillis() < deadline) {
@@ -1016,7 +1191,8 @@ class AndroidScreen(
         if (!node.refresh() || !visibleInputTarget(node)) return false
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
         harnessInput()
-        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        traceDispatchAttempt("set_text")
+        return traceDelivered("set_text", node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
     }
 
     internal inline fun ancestorOrSelf(node: AccessibilityNodeInfo, test: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {

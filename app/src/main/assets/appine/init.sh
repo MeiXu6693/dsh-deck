@@ -48,15 +48,16 @@ export DEBIAN_FRONTEND=noninteractive
 ca=/opt/deck/bootstrap-ca.pem
 test -s "$ca" || exit 65
 echo DECK_APT_START
-# Bound only network operations. Never interrupt dpkg to switch a mirror.
+# A busy connection must not lose its progress just because the mirror is slow.
+# Let APT time out stalled requests. Switch sources only before running dpkg.
 fetch() {
-    limit=$1
-    shift
-    timeout "$limit" apt-get -o Acquire::https::CaInfo="$ca" -o Acquire::Retries=1 \
+    apt-get -o Acquire::https::CaInfo="$ca" -o Acquire::Retries=1 \
         -o Acquire::https::Timeout=20 -o Acquire::Languages=none "$@"
 }
-fetch 65 update --error-on=any || exit 75
-fetch 180 install --download-only -y --no-install-recommends "$@" || exit 75
+fetch update --error-on=any || exit 75
+echo DECK_APT_FETCH
+fetch install --download-only -y --no-install-recommends "$@" || exit 75
+echo DECK_APT_UNPACK
 apt-get -o Acquire::Languages=none install --no-download -y --no-install-recommends "$@" || exit 65
 test -s /etc/ssl/certs/ca-certificates.crt || exit 65
 rm -f "$ca"

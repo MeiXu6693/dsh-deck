@@ -81,6 +81,12 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
     var job by remember { mutableStateOf<Job?>(null) }
     var entered by remember { mutableStateOf(false) }
     val busy = current.stage.busy
+    val setupView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(setupView, busy) {
+        val previous = setupView.keepScreenOn
+        if (busy) setupView.keepScreenOn = true
+        onDispose { if (busy) setupView.keepScreenOn = previous }
+    }
     val installer = remember(context) { HarnessNpmInstaller(context) }
     fun enter() {
         if (entered) return

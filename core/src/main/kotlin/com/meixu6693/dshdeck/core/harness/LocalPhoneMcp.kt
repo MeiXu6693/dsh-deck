@@ -191,6 +191,14 @@ class LocalPhoneMcp(
                 val expected = if (expectedRaw != null) AndroidUseMetadata.parseRequest(expectedRaw) else null
                 if (meta?.containsKey("androidUse") == true && expected == null)
                     return rpc(id, "result", toolResult(failure("invalid_arguments", "Expected androidUse window metadata is invalid.")))
+                val name = (params["name"] as? JsonPrimitive)?.contentOrNull
+                val targetMode = try {
+                    if (meta?.containsKey("targetValidation") == true && !androidUse)
+                        throw IllegalArgumentException("targetValidation requires Android Use")
+                    PhoneCapabilities.parseTargetMode(meta, name.orEmpty())
+                } catch (_: IllegalArgumentException) {
+                    return phoneError(id, "invalid_arguments")
+                }
                 // Capture ownership at admission. A later turn on the same session must
                 // never validate a request that has been waiting since a prior turn.
                 val admittedToken = sessionId?.let { activeTokens[it] }
@@ -208,9 +216,9 @@ class LocalPhoneMcp(
                 }, expected, androidUse, captureWindow,
                     cuaApplicationId = (selection as? JsonPrimitive)?.content,
                     captureOnly = captureWindow && expected != null && meta?.get("captureOnly") == JsonPrimitive(true),
+                    targetMode = targetMode,
                 )
                 if (androidUse && !admission.valid()) return phoneError(id, "phone_permission_changed")
-                val name = (params["name"] as? JsonPrimitive)?.contentOrNull
                 if (androidUse && expected == null && name !in setOf("phone_list_apps", "phone_launch_app", "phone_list_elements"))
                     return phoneError(id, "phone_metadata_unavailable")
                 val args = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())

@@ -79,13 +79,23 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         val expected = admission?.expectedAndroidUse
         val dispatch = currentCoroutineContext()[PhoneDispatch]
         val startedAt = SystemClock.elapsedRealtime()
+        val mode = admission?.targetMode
+        if (mode == "state") {
+            screen.targetObservation = null
+            screen.scrollEvidence = null
+        }
+        var readMs = 0L
+        var scopeMs = 0L
+        var hashMs = 0L
+        var nodeCount = 0
         fun logRead(outcome: String) {
             val generationDelta = if (readTarget != null && expected != null) readTarget.generation - expected.generation else null
             val sameWindow = if (readTarget != null && expected != null) readTarget.windowId == expected.windowId else null
             android.util.Log.i(
                 "DeckPhoneRead",
                 "outcome=$outcome elapsedMs=${SystemClock.elapsedRealtime() - startedAt} " +
-                    "generationDelta=$generationDelta sameWindow=$sameWindow",
+                    "generationDelta=$generationDelta sameWindow=$sameWindow mode=${mode ?: "legacy"} " +
+                    "readMs=$readMs scopeMs=$scopeMs hashMs=$hashMs nodes=$nodeCount",
             )
         }
         fun refuse(code: String): Nothing {
@@ -104,9 +114,18 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
                 is AndroidUseWindows.ReadScope.Ok -> all.filter { it.id in scope.windowIds } to scope
             }
         }
+        val beforeScopeAt = SystemClock.elapsedRealtime()
         val (beforeWindows, beforeScope) = scopedWindows()
+        val readAt = SystemClock.elapsedRealtime()
+        scopeMs += readAt - beforeScopeAt
         val r = ScreenReader.read(beforeWindows, screen.screenWidth, screen.screenHeight)
+        screen.activeTargetTrace?.let { it.fullTreeReads += 1 }
+        val secondScopeAt = SystemClock.elapsedRealtime()
+        readMs = secondScopeAt - readAt
+        nodeCount = r.entries.size
         val (afterWindows, afterScope) = scopedWindows()
+        val afterScopeAt = SystemClock.elapsedRealtime()
+        scopeMs += afterScopeAt - secondScopeAt
         // Recheck the exact target window after reading, even when both trees
         // happen to have identical text: a B -> C window change must fail.
         if (beforeScope != null && afterScope != null &&
@@ -114,10 +133,27 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
                 beforeScope.target.bounds != afterScope.target.bounds ||
                 beforeScope.windowIds != afterScope.windowIds)
         ) refuse("phone_screen_changed")
-        val after = ScreenReader.hash(afterWindows)
+        val after = if (mode == "state") {
+            // The negotiated path refreshes one tree only; second-pass hashing
+            // would repeat the full traversal. Content stability is reported as
+            // unverified by the admission layer.
+            r.hash
+        } else {
+            val hashAt = SystemClock.elapsedRealtime()
+            ScreenReader.hash(afterWindows).also {
+                screen.activeTargetTrace?.let { trace -> trace.fullTreeHashes += 1 }
+                hashMs = SystemClock.elapsedRealtime() - hashAt
+            }
+        }
         val foreground = if (r.topPackage == null) foregroundTaskPackage() else null
         val snap = NodeSnapshot(snapshotId(), r.entries)
         if (register) screen.ids.put(snap)
+        if (mode == "state" && register) {
+            screen.targetObservation = captureTargetObservation(
+                screen, snap.id, r.topPackage, readTarget?.windowId, readTarget?.generation,
+                r.entries, admission,
+            )
+        }
         logRead("ok")
         ScreenSnapshot(
             snapshotId = snap.id,
@@ -127,7 +163,9 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
             },
             width = screen.screenWidth,
             height = screen.screenHeight,
-            changedDuringRead = after != r.hash,
+            // The negotiated single-pass read cannot prove that content
+            // stayed still; never report a fabricated stable result.
+            changedDuringRead = mode == "state" || after != r.hash,
             hasWindow = r.anyAppWindow,
             unreadableApp = foreground,
             windows = r.windows,

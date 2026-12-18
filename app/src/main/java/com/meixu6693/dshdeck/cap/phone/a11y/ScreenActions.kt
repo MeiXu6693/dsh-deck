@@ -5,11 +5,13 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.meixu6693.dshdeck.core.cap.phone.ClickPolicy
+import com.meixu6693.dshdeck.core.harness.TargetPolicy
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.BackAffordance
 import com.meixu6693.dshdeck.core.screen.uistate.DEFAULT_SWIPE_MS
 import com.meixu6693.dshdeck.core.screen.uistate.SystemCommandResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -20,6 +22,16 @@ import kotlin.math.roundToInt
  * 共享 [AndroidScreen] 的字段与方法经 [screen] 后向引用访问。
  */
 internal class ScreenActions(private val screen: AndroidScreen) {
+
+    private suspend fun verifyTarget(
+        ref: String? = null, snapshotId: String? = null, x: Int? = null, y: Int? = null,
+    ): String? {
+        val ctx = currentCoroutineContext()[TargetValidationContext] ?: return null
+        val decision = AndroidUseTargetVerifier(screen).verifyTarget(
+            ctx.expected, ctx.basis, ctx.action, ref, snapshotId, x, y,
+        )
+        return if (decision == TargetPolicy.Decision.CONTINUE) null else (screen.verificationError ?: "ref_expired")
+    }
 
     suspend fun systemCommand(command: String): SystemCommandResult? = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext null
@@ -47,9 +59,39 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun tapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        val (node, relocatedTo) = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
-        val target = screen.ancestorOrSelf(node) { screen.isClickableTarget(it) }
+        val live = currentCoroutineContext()[TargetValidationContext]
+        val node: AccessibilityNodeInfo
+        val relocatedTo: String?
+        val target: AccessibilityNodeInfo?
+        if (live != null) {
+            verifyTarget(ref, snapshotId)?.let { return@withContext ActionResult.Failed(it) }
+            node = screen.verifiedNode ?: return@withContext ActionResult.Failed("ref_expired")
+            target = screen.verifiedTarget ?: return@withContext ActionResult.Failed("ref_expired")
+            relocatedTo = screen.verifiedRelocatedTo
+            screen.clearTargetVerification()
+        } else {
+            val resolved = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
+            node = resolved.first
+            relocatedTo = resolved.second
+            target = screen.ancestorOrSelf(node) { screen.isClickableTarget(it) }
+        }
         val rect = Rect().also(node::getBoundsInScreen)
+        if (live != null) {
+            val liveTarget = target ?: return@withContext ActionResult.Failed("ref_expired")
+            val outward = ClickFallback.mayBeOutward(ScreenReader.labelOf(node), node.viewIdResourceName) ||
+                ClickFallback.mayBeOutward(ScreenReader.labelOf(liveTarget), liveTarget.viewIdResourceName)
+            return@withContext screen.verified(
+                relocatedTo = relocatedTo,
+                retryWhenUnchanged = !outward,
+            ) {
+                screen.harnessInput()
+                ClickPolicy.record("node")
+                live?.let { TargetActionTrace.attempt(it, "element_click") }
+                val delivered = liveTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                if (delivered) live?.let { TargetActionTrace.event(it, "element_click", 1) }
+                delivered
+            }
+        }
         val touchFallback: suspend (AndroidScreen.EventClock) -> Boolean = { clock ->
             clock.mark()
             ClickPolicy.record("touch")
@@ -69,6 +111,16 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun tapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        if (currentCoroutineContext()[TargetValidationContext] != null) {
+            delay(screen.pacing.approach())
+            val at = screen.pacing.near(x, y)
+            verifyTarget(x = at.first, y = at.second)?.let { return@withContext ActionResult.Failed(it) }
+            screen.clearTargetVerification()
+            return@withContext screen.verified {
+                ClickPolicy.record("touch")
+                screen.touch(at, delayApproach = false)
+            }
+        }
         audit(screen.verified(fallback = { clock -> screen.clickNodeAt(x, y, clock) }) {
             ClickPolicy.record("touch")
             screen.tapAt(x, y)
@@ -77,6 +129,17 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun doubleTapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        val live = currentCoroutineContext()[TargetValidationContext]
+        if (live != null) {
+            delay(screen.pacing.approach())
+            verifyTarget(ref, snapshotId)?.let { return@withContext ActionResult.Failed(it) }
+            val point = screen.verifiedPoint ?: return@withContext ActionResult.Failed("ref_expired")
+            val relocatedTo = screen.verifiedRelocatedTo
+            screen.clearTargetVerification()
+            return@withContext screen.verified(relocatedTo = relocatedTo) {
+                doubleTapAt(point, delayApproach = false)
+            }
+        }
         val target = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val rect = android.graphics.Rect().also { target.first.getBoundsInScreen(it) }
         screen.verified(relocatedTo = target.second) { doubleTapAt(screen.pacing.within(rect.left, rect.top, rect.right, rect.bottom)) }
@@ -84,19 +147,51 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun doubleTapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        if (currentCoroutineContext()[TargetValidationContext] != null) {
+            delay(screen.pacing.approach())
+            val at = screen.pacing.near(x, y)
+            verifyTarget(x = at.first, y = at.second)?.let { return@withContext ActionResult.Failed(it) }
+            screen.clearTargetVerification()
+            return@withContext screen.verified { doubleTapAt(at, delayApproach = false) }
+        }
         screen.verified { doubleTapAt(screen.pacing.near(x, y)) }
     }
 
     // 双击只能是一次手势里的两笔:分两次下发,中间的回调延迟可能超过系统认双击的时限
-    internal suspend fun doubleTapAt(at: Pair<Int, Int>): Boolean {
-        delay(screen.pacing.approach())
+    internal suspend fun doubleTapAt(at: Pair<Int, Int>, delayApproach: Boolean = true): Boolean {
+        if (delayApproach) delay(screen.pacing.approach())
         screen.harnessInput()
-        return screen.a11y.taps(screen.displayId, at.first.toFloat(), at.second.toFloat(), 2, screen.pacing.doublePress(), screen.pacing.doubleGap())
+        val trace = screen.activeTargetTrace
+        trace?.let { TargetActionTrace.attempt(it, "double_tap") }
+        val delivered = screen.a11y.taps(
+            screen.displayId, at.first.toFloat(), at.second.toFloat(), 2,
+            screen.pacing.doublePress(), screen.pacing.doubleGap(),
+        )
+        if (delivered) trace?.let { TargetActionTrace.event(it, "double_tap", 2) }
+        return delivered
     }
 
     suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long = DEFAULT_SWIPE_MS): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        screen.verified { screen.drag(listOf(x1 to y1, x2 to y2), durationMs, bow = true) }
+        val live = currentCoroutineContext()[TargetValidationContext]
+        if (live != null) {
+            if (screen.pacing.paced && PhoneDispatch.current() == null) delay(screen.pacing.approach())
+            verifyTarget(x = (x1 + x2) / 2, y = (y1 + y2) / 2)?.let { return@withContext ActionResult.Failed(it) }
+            if (live.action == TargetPolicy.Action.SCROLL) {
+                val container = screen.verifiedScroll ?: return@withContext ActionResult.Failed("ref_expired")
+                val rect = Rect().also(container::getBoundsInScreen)
+                val points = listOf(x1 to y1, (x1 + x2) / 2 to (y1 + y2) / 2, x2 to y2)
+                if (points.any { !rect.contains(it.first, it.second) }) {
+                    rejectVerifiedDispatch(live, "swipe_outside_container")
+                    screen.clearTargetVerification()
+                    return@withContext ActionResult.Failed("ref_expired")
+                }
+            }
+            screen.clearTargetVerification()
+        }
+        screen.verified {
+            screen.drag(listOf(x1 to y1, x2 to y2), durationMs, bow = true, delayApproach = live == null)
+        }
     }
 
     suspend fun gesture(paths: List<List<Pair<Int, Int>>>, durationMs: Long): ActionResult = withContext(Dispatchers.IO) {
@@ -112,6 +207,21 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        val live = currentCoroutineContext()[TargetValidationContext]
+        if (live != null) {
+            verifyTarget(ref, snapshotId)?.let { return@withContext ActionResult.Failed(it) }
+            val node = screen.verifiedScroll ?: return@withContext ActionResult.Failed("ref_expired")
+            val relocatedTo = screen.verifiedRelocatedTo
+            screen.clearTargetVerification()
+            val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            return@withContext screen.verified(relocatedTo = relocatedTo) {
+                screen.harnessInput()
+                live?.let { TargetActionTrace.attempt(it, "scroll_node") }
+                val delivered = node.performAction(action)
+                if (delivered) live?.let { TargetActionTrace.event(it, "scroll_node", 1) }
+                delivered
+            }
+        }
         var relocatedTo: String? = null
         val start = if (ref != null && snapshotId != null) {
             val target = screen.resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
@@ -155,11 +265,19 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun back(): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        val live = currentCoroutineContext()[TargetValidationContext]
+        if (live != null) {
+            verifyTarget()?.let { return@withContext ActionResult.Failed(it) }
+            screen.clearTargetVerification()
+        }
         // 按键注入 → 点屏上返回控件。逐级降级,不把某个设备上的单点失败当整体不可用。
         // 不再退回 performGlobalAction(GLOBAL_ACTION_BACK):它作用在服务当前聚焦的屏,焦点在主屏时会把主屏退掉一层(#789)。
         screen.verified(fallback = { clock -> tapBackControl(clock) }) {
             screen.harnessInput()
-            screen.shell.injectKey(screen.displayId, KeyEvent.KEYCODE_BACK)
+            live?.let { TargetActionTrace.attempt(it, "back") }
+            val delivered = screen.shell.injectKey(screen.displayId, KeyEvent.KEYCODE_BACK)
+            if (delivered) live?.let { TargetActionTrace.event(it, "back", 1) }
+            delivered
         }
     }
 
@@ -172,6 +290,17 @@ internal class ScreenActions(private val screen: AndroidScreen) {
 
     suspend fun pressKey(keyCode: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
-        screen.verified { screen.harnessInput(); screen.shell.injectKey(screen.displayId, keyCode) }
+        val live = currentCoroutineContext()[TargetValidationContext]
+        if (live != null) {
+            verifyTarget()?.let { return@withContext ActionResult.Failed(it) }
+            screen.clearTargetVerification()
+        }
+        screen.verified {
+            screen.harnessInput()
+            live?.let { TargetActionTrace.attempt(it, "key") }
+            val delivered = screen.shell.injectKey(screen.displayId, keyCode)
+            if (delivered) live?.let { TargetActionTrace.event(it, "key", 1) }
+            delivered
+        }
     }
 }

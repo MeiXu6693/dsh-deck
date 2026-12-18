@@ -1,6 +1,6 @@
 # DSH Deck
 
-**Clean installation required for 0.1.104.** Back up important files before uninstalling the previous version. Uninstalling erases private app data. Choose a channel to download Debian 13, Node.js 26, DSH and the plugin bundle.
+**Clean installation required for 0.1.105.** Back up important files before uninstalling the previous version. Uninstalling erases private app data. Choose a channel to download Debian 13, Node.js 26, DSH and the plugin bundle.
 
 Run [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) (DSH) on your Android phone. Deck opens DSH’s own interface. Ask a question in a conversation, open the file DSH just wrote, or use the terminal in that same workspace. If you usually connect to DSH on your computer from a mobile browser, Deck lets you do that work on the phone itself. Your computer can be switched off.
 

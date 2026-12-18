@@ -15,6 +15,8 @@ class PhoneCallAdmission(
     val captureOnly: Boolean = false,
     /** Application selected via the host CUA provider, never a model argument. */
     val cuaApplicationId: String? = null,
+    /** Plugin-internal target validation mode, only present on a signed Android Use request. */
+    val targetMode: String? = null,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PhoneCallAdmission>
 }

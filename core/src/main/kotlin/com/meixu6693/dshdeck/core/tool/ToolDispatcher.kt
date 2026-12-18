@@ -374,7 +374,7 @@ class ToolDispatcher internal constructor(
         ctx.idleScrolls = 0
         var mcpConnector: String? = null
         // 界面上的准备(路线要的目标、改变界面的动作前先看一眼)与收尾都在界面一侧
-        val result = surfaces.around(tool, args.o, inlineScreen) { reportsEffect ->
+        val execute: suspend (Boolean) -> ToolExecution = { reportsEffect ->
             // 嵌套调用(页面脚本里的动作):里层走过的连接器归里层这次调用,外层恢复自己那份
             val outerMcpConnector = ctx.mcpConnector
             ctx.mcpConnector = null
@@ -395,6 +395,14 @@ class ToolDispatcher internal constructor(
                 mcpConnector = ctx.mcpConnector
                 ctx.mcpConnector = outerMcpConnector
             }
+        }
+        // Negotiated target-validation inputs perform their bounded target
+        // check inside the action path. Do not run the legacy full-tree
+        // effect probe/hash/frame wait before or after the action here.
+        val result = if (currentCoroutineContext()[PhoneCallAdmission]?.targetMode == "input") {
+            execute(false)
+        } else {
+            surfaces.around(tool, args.o, inlineScreen, execute)
         }
         val waited = ctx.pacedWaitMs
         ctx.pacedWaitMs = outerWait + waited

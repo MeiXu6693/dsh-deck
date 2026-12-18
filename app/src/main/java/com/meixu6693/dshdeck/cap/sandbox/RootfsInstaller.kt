@@ -173,6 +173,7 @@ class RootfsInstaller internal constructor(
         } catch (e: Exception) {
             archive.delete()
             if (e is CancellationException) throw e
+            if (e is RuntimeDownloadFailure) throw e
             throw IOException(tr(R.string.install_unpack_failed, e.message), e)
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
@@ -189,6 +190,7 @@ class RootfsInstaller internal constructor(
             archive.delete()
             deleteReachable(fresh)
             if (e is CancellationException) throw e
+            if (e is RuntimeDownloadFailure) throw e
             throw IOException(tr(R.string.install_unpack_failed, e.message), e)
         } finally {
             archive.delete()

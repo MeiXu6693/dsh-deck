@@ -19,6 +19,14 @@ The release task builds an unsigned APK when no signing material is configured. 
 3. Activate the store only after verification. Download and verify npm, then install DSH, the Deck plugin bundle, Koffi and pnpm. A valid 0.1.97 store retains its existing DSH selection. Changing a recipe requires a new activity identifier and a compatibility decision. Repository patch versions can move. Record the actual versions during device acceptance.
 4. Verify no runtime download before selection, failure and retry, tools and plugin loading, DSH Web, cold startup and restart without reinstalling. Preserve the old store on failure. Never substitute a previous APK or skip the APK audit.
 
+## Native Node addons
+
+A fresh DSH installation or version change runs `deck-native-addons.cjs` after npm and before selection. The installer keeps `--ignore-scripts`. It checks installed lockfile entries for a root binding.gyp and glibc binaries in prebuilds/linux-arm64. Packages with a musl alternative or existing Release build are skipped. Binary-only addons, other layouts and plugins installed separately by the user fall outside this step.
+
+When needed, the installer obtains make, g++ and Node 26 headers from the signed Alpine repositories. These tools stay in the store. The bundled npm CLI supplies node-gyp. Bubblewrap runs the build with a separate network namespace, read-only dependencies and a disposable copy of the package. The verified build/Release output takes priority over the unmodified prebuild in loaders such as node-pty. A failed build prevents activation. The same-version shortcut is unchanged, so replacing just the APK leaves previously installed native modules intact.
+
+Run `node --test tools/harness/test-native-addons.mjs` for selection cases. After a clean install use `dshInteractiveTerminalOpensWritesResizesAndExits` for a real terminal round trip. Loading the module alone cannot detect lazy symbol resolution failures during spawn.
+
 ## Corresponding source
 
 - [Deck source for v0.1.101](https://github.com/MeiXu6693/dsh-deck/tree/v0.1.101), AGPL-3.0-only. Earlier releases and third-party components retain their original terms.

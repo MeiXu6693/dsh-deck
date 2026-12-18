@@ -50,6 +50,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
                         installer.bootstrap(registry.npmArchive(), version)
                         installer.installPackages { onPhase(Phase.Installing, it) }
                         onPhase(Phase.Preparing, NpmInstallProgress())
+                        installer.prepareNativeAddons(context.assets)
                         installer.verifiedDigest(version)
                     }
                 }

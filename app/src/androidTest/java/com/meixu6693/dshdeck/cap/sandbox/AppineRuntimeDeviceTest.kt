@@ -244,6 +244,39 @@ class AppineRuntimeDeviceTest {
     }
 
     @Test
+    fun dshInteractiveTerminalOpensWritesResizesAndExits() = runBlocking {
+        requireReady()
+        val selected = checkNotNull(com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection)
+        val probe = """
+            const { createRequire } = require('node:module')
+            const fromRelease = createRequire('${selected.root}/package.json')
+            const fromRunner = createRequire(fromRelease.resolve('@deepseek-ai/dsh-subprocess-local'))
+            const pty = fromRunner('node-pty')
+            const term = pty.spawn('/bin/sh', ['-c',
+              'stty -echo; echo READY; read input; test -t 0 && test -t 1 || exit 4; stty size; echo PTY_"${'$'}input"'
+            ], { cols: 80, rows: 24, cwd: '/tmp', env: { PATH: '/usr/bin:/bin' } })
+            const timer = setTimeout(() => { term.kill(); process.exit(5) }, 15000)
+            let data = '', sent = false
+            term.onData(v => {
+              data += v
+              if (!sent && data.includes('READY')) {
+                sent = true
+                term.resize(99, 37)
+                term.write('hello\r')
+              }
+            })
+            term.onExit(({exitCode}) => {
+              clearTimeout(timer)
+              if (exitCode !== 0 || !/37 99\s+PTY_hello/.test(data)) process.exit(6)
+              console.log('PTY_OK')
+            })
+        """.trimIndent()
+        val result = sandbox.run("appine-device", listOf("/usr/bin/node", "-e", probe), null, 30_000) {}
+        assertEquals(result.output, 0, result.exitCode)
+        assertTrue(result.output, result.output.contains("PTY_OK"))
+    }
+
+    @Test
     fun dshKoffiAndTargetDirectoryArePresent() = runBlocking {
         requireReady()
         val s = sandbox

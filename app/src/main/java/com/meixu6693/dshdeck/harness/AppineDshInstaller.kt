@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.harness
 
+import android.content.res.AssetManager
 import com.meixu6693.dshdeck.about.MirrorRoute
+import com.meixu6693.dshdeck.cap.sandbox.RuntimeRecipe
 import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
 import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
@@ -46,6 +48,29 @@ internal class AppineDshInstaller(
             check(!outcome.timedOut && outcome.exitCode == 0) {
                 "npm install failed (exit " + outcome.exitCode + ", timeout=" + outcome.timedOut + ")"
             }
+        }
+    }
+
+    suspend fun prepareNativeAddons(assets: AssetManager) {
+        val script = "deck-native-addons.cjs"
+        guest.writeFile(store, "$root/$script", assets.open("harness/$script").use { it.readBytes() }, 420)
+        suspend fun build() = guest.run(store, listOf("/usr/bin/node", script), root, env, 600_000)
+        var result = build()
+        // The installer exits 75 before touching any package if the toolchain is missing.
+        if (!result.timedOut && result.exitCode == 75) {
+            val recipe = RuntimeRecipe.parse(assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() })
+            MirrorRoute.first(recipe.mirrors) { mirror ->
+                val apkEnv = AppineEnvironment.base(network = true, proxy = DshInstall.proxy(configuredProxy, mirror))
+                val apk = guest.run(store, listOf(
+                    "/sbin/apk", "--repositories-file", "/dev/null", "-X", "$mirror/main", "-X", "$mirror/community",
+                    "add", "--no-cache", "--no-progress", "make", "g++", "nodejs-dev~" + BundledRuntime.NODE_VERSION,
+                ), "/", apkEnv, 900_000)
+                check(!apk.timedOut && apk.exitCode == 0) { "Alpine build tools unavailable (exit ${apk.exitCode})" }
+            }
+            result = build()
+        }
+        check(!result.timedOut && result.exitCode == 0) {
+            "Native addon build or verification failed (exit ${result.exitCode}, timeout=${result.timedOut})"
         }
     }
 

@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.cap.phone.a11y
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.screen.uistate.OpenedElsewhere
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenCheck
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenDiagnosis
@@ -15,6 +16,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
@@ -69,8 +71,22 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         if (!screen.hasDisplay) return@withContext ScreenSnapshot(snapshotId(), null, emptyList(), screen.screenWidth, screen.screenHeight, hasWindow = false)
         // 上一个动作过了一会儿才开到用户主屏上的:先挪回来再读(只在模型要读的这一屏上做,不在判效果的那一眼里做)
         val late = if (register) screen.spill.lateSpill() else null
-        val r = read()
-        val after = treeHash()
+        val admission = currentCoroutineContext()[PhoneCallAdmission]
+        val expected = admission?.expectedAndroidUse
+        fun scopedWindows(): List<AccessibilityWindowInfo> {
+            val all = windows()
+            if (admission?.androidUse != true) return all
+            val pkg = expected?.packageName ?: ScreenReader.topPackage(all) ?: return emptyList()
+            val scope = AndroidUseWindows.resolve(all, pkg, screen.screenWidth, screen.screenHeight)
+                ?: return emptyList()
+            if (expected != null && (screen.displayId != expected.displayId ||
+                expected.windowId != "display:${screen.displayId}:user:${expected.user}:window:${scope.target.id}" ||
+                scope.target.bounds != expected.bounds)
+            ) return emptyList()
+            return all.filter { it.id in scope.windowIds }
+        }
+        val r = ScreenReader.read(scopedWindows(), screen.screenWidth, screen.screenHeight)
+        val after = ScreenReader.hash(scopedWindows())
         val foreground = if (r.topPackage == null) foregroundTaskPackage() else null
         val snap = NodeSnapshot(snapshotId(), r.entries)
         if (register) screen.ids.put(snap)

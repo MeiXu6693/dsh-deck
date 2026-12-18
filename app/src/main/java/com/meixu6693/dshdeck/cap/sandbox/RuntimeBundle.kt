@@ -6,7 +6,7 @@ import java.io.File
 import java.io.InputStream
 
 /** Source archive and initialization action for the temporary store. */
-class RuntimeBundle(
+data class RuntimeBundle(
     val version: String,
     val sha256: String,
     val maxBytes: Long,
@@ -15,6 +15,7 @@ class RuntimeBundle(
     val abi: String = "",
     val bytes: Long = BundledRuntime.BYTES,
     val initialize: suspend (File) -> Unit = {},
+    val alternate: RuntimeRecipe.Archive? = null,
 ) {
     companion object {
         fun bundled(context: Context): RuntimeBundle? {
@@ -24,7 +25,7 @@ class RuntimeBundle(
             return RuntimeBundle(
                 variant.version, variant.sha256,
                 1536L shl 20, 1600,
-                bootstrap::open, variant.abi, variant.bytes, bootstrap::initialize,
+                bootstrap::open, variant.abi, variant.bytes, bootstrap::initialize, bootstrap.alternate,
             )
         }
 

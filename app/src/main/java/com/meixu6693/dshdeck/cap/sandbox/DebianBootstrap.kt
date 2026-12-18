@@ -36,7 +36,12 @@ internal class DebianBootstrap(private val context: Context) {
     private val packages get() = recipe.packages
     private val state = SandboxState.get(context)
     private val dirs = SandboxDirs(context)
-    private val part = File(dirs.root, "debian-${BundledRuntime.SHA256}.part")
+    val alternate get() = recipe.swr
+
+    private class Download(val file: File, val size: Long, sha256: String) {
+        val archive = RuntimeArchive(file, size, sha256)
+    }
+
     private val proxy get() = NetProxyStore.get(context).get()
     private val userAgent: String by lazy {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Android"
@@ -45,25 +50,26 @@ internal class DebianBootstrap(private val context: Context) {
 
     suspend fun open(): InputStream {
         check(state.networkAllowed)
-        part.parentFile?.mkdirs()
-        val archive = RuntimeArchive(part, BundledRuntime.BYTES, BundledRuntime.SHA256)
-        if (!archive.verified()) {
-            downloadFixed(archive, part, recipe.rootfsUrls, "rootfs", 5, 10)
+        dirs.root.mkdirs()
+        // The two gzip streams contain the same tar. Never append a range from one to the other.
+        val files = listOf(recipe.upstream, recipe.swr).associateWith { pin ->
+            Download(File(dirs.root, "debian-${pin.sha256}.part"), pin.bytes, pin.sha256)
         }
+        val selected = files.values.firstOrNull { it.archive.verified() } ?: downloadFixed(
+            recipe.rootfsUrls.associateWith { files.getValue(recipe.rootfsArchive(it)) }, "rootfs", 5, 10,
+        )
         currentCoroutineContext().ensureActive()
         RuntimePreparer.report(RuntimeProgress(percent = 10))
-        return part.inputStream()
+        return selected.file.inputStream()
     }
 
     /** Download one pinned HTTPS input with resume and digest verification. */
     private suspend fun downloadFixed(
-        archive: RuntimeArchive,
-        target: File,
-        urls: List<String>,
+        sources: Map<String, Download>,
         label: String,
         percentStart: Int,
         percentEnd: Int,
-    ) {
+    ): Download {
         val started = System.nanoTime()
         val builder = OkHttpClient.Builder()
             .protocols(listOf(Protocol.HTTP_1_1))
@@ -71,12 +77,13 @@ internal class DebianBootstrap(private val context: Context) {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(600, TimeUnit.SECONDS)
-        val client = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
-        val name = urls.first().substringAfterLast('/')
-        val ranking = probe(client, urls.map { it.substringBeforeLast('/') }, name, label)
-        val ordered = DownloadMirror.ranked(ranking).map { "$it/$name" }
+        val base = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
+        val client = if (label == "rootfs") DebianRegistry.client(base, recipe) else base
+        val ordered = DownloadMirror.ranked(probe(client, sources.keys.toList(), "", label))
         var last: IOException? = null
         for ((index, url) in (ordered + ordered.first()).withIndex()) {
+            val download = sources.getValue(url)
+            val target = download.file
             val attempt = index + 1
             val host = hostOf(url)
             currentCoroutineContext().ensureActive()
@@ -89,20 +96,21 @@ internal class DebianBootstrap(private val context: Context) {
             val begin = System.nanoTime()
             try {
                 android.util.Log.i("DeckStart", "debian $label download start host=$host attempt=$attempt partial=${target.length()}")
-                reportFixed(label, host, target.length(), percentStart, percentEnd)
+                reportFixed(host, target.length(), download.size, percentStart, percentEnd)
                 client.newCall(request.build()).execute().use { response ->
-                    archive.receive(response.code, response.header("Content-Range"),
+                    val offset = if (response.code == 206) initial else 0L
+                    download.archive.receive(response.code, response.header("Content-Range"),
                         checkNotNull(response.body).byteStream()) { received ->
                         val elapsed = (System.nanoTime() - begin) / 1_000_000
-                        if (index < ordered.lastIndex && elapsed > 15_000 &&
-                            (received - initial) * 1000 < 64 * 1024 * elapsed
+                        if (received < download.size && index < ordered.size && elapsed > 15_000 &&
+                            (received - offset) * 1000 < 64 * 1024 * elapsed
                         ) throw IOException("Mirror too slow")
-                        reportFixed(label, host, received, percentStart, percentEnd)
+                        reportFixed(host, received, download.size, percentStart, percentEnd)
                     }
                 }
                 val elapsed = (System.nanoTime() - begin) / 1_000_000
                 android.util.Log.i("DeckStart", "debian $label downloaded bytes=${target.length()} elapsedMs=$elapsed")
-                return
+                return download
             } catch (failure: IOException) {
                 last = failure
                 android.util.Log.w("DeckStart", "debian $label download attempt=$attempt failed: ${failure.javaClass.simpleName}")
@@ -138,8 +146,7 @@ internal class DebianBootstrap(private val context: Context) {
         scores.sortedByDescending { it.second }.map { it.first }
     }
 
-    private fun reportFixed(label: String, host: String, received: Long, start: Int, end: Int) {
-        val total = if (label == "rootfs") BundledRuntime.BYTES else recipe.nodeDist.bytes
+    private fun reportFixed(host: String, received: Long, total: Long, start: Int, end: Int) {
         val percent = start + ((received.coerceIn(0, total).toDouble() / total) * (end - start)).toInt()
         RuntimePreparer.report(
             RuntimeProgress(percent = percent, mirror = host, receivedBytes = received),
@@ -165,9 +172,9 @@ internal class DebianBootstrap(private val context: Context) {
         val node = recipe.nodeDist
         dirs.root.mkdirs()
         val nodePart = File(dirs.root, "node-${node.sha256}.part")
-        val archive = RuntimeArchive(nodePart, node.bytes, node.sha256)
-        if (!archive.verified()) {
-            downloadFixed(archive, nodePart, recipe.nodeUrls, "node", 10, 35)
+        val download = Download(nodePart, node.bytes, node.sha256)
+        if (!download.archive.verified()) {
+            downloadFixed(recipe.nodeUrls.associateWith { download }, "node", 10, 35)
         }
         val bytes = nodePart.readBytes()
         check(bytes.size.toLong() == node.bytes) { "Node archive size changed before delivery" }

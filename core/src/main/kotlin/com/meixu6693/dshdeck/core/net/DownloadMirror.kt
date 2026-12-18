@@ -72,7 +72,8 @@ object DownloadMirror {
             if (continuation.isActive) runCatching { continuation.resumeWith(Result.success(probe)) }
         }
         val request = Request.Builder()
-            .url("$mirror/$path")
+            // A pinned blob and a tarball can have different paths for identical bytes.
+            .url(if (path.isEmpty()) mirror else "$mirror/$path")
             .header("User-Agent", userAgent)
             .header("Accept-Encoding", "identity")
             .header("Range", "bytes=0-${sampleBytes - 1}")

@@ -29,7 +29,7 @@ class MirrorProbeDeviceTest {
         val recipe = RuntimeRecipe.parse(
             context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() },
         )
-        val mirrors = recipe.rootfsUrls.map { it.substringBeforeLast('/') }
+        val mirrors = recipe.rootfsUrls
         val client = OkHttpClient.Builder()
             .protocols(listOf(Protocol.HTTP_1_1))
             .followSslRedirects(false)
@@ -41,7 +41,7 @@ class MirrorProbeDeviceTest {
         val version = instrument.targetContext.packageManager
             .getPackageInfo(instrument.targetContext.packageName, 0).versionName ?: "Android"
         val probes = DownloadMirror.probe(
-            client, mirrors, recipe.rootfsUrl.substringAfterLast('/'), sampleBytes = 256 * 1024,
+            DebianRegistry.client(client, recipe), mirrors, "", sampleBytes = 256 * 1024,
             userAgent = "Deck/$version",
         )
         val status = instrument

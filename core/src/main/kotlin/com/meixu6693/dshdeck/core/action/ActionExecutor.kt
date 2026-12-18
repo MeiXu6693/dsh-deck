@@ -24,6 +24,7 @@ import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.tool.parseArgs
+import com.meixu6693.dshdeck.core.tool.screenObservationUsable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -187,7 +188,7 @@ class ActionExecutor(
         // 改动屏幕的动作:按这块屏的能力的节奏先停一会儿(App 里见 AppDwell),单步、一批里的每一步都在这里停;
         // 组合动作(脚本)本身不停,里面的每一步经这里各自停。到了屏数上限、停留中用户插了话就不做
         val screenPaced = writing && !offScreen && !tools.composite(call.name)
-        val dwelt = if (screenPaced) tools.beforeWrite(call.name, outward = site != null) else Paced.NONE
+        val dwelt = if (screenPaced) tools.beforeWrite(call.name, outward = site != null, args = args) else Paced.NONE
         dwelt.stop?.let { stop ->
             return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, reads, preset = stop, pacedMs = paced + dwelt.waitMs))
         }
@@ -205,8 +206,8 @@ class ActionExecutor(
             val outcome = if (policy.actionCapMs == null) ran(step) else {
                 // 先在可取消区取得执行权，再保护脚本动作与记录；不能在 NonCancellable 内等人工交回。
                 suspend fun finishAction() = withContext(NonCancellable) { ran(step) }
-                tools.withScreenControl(call.name, successful = {
-                    it is ActionOutcome.Ran && it.exec.content["ok"] != JsonPrimitive(false)
+                tools.withScreenControl(call.name, args, successful = {
+                    it is ActionOutcome.Ran && screenObservationUsable(it.exec.content)
                 }) { finishAction() }
             }
             if (screenPaced && outcome is ActionOutcome.Ran) tools.afterWrite(call.name, outcome.exec.content)

@@ -29,6 +29,31 @@ import com.meixu6693.dshdeck.core.capability.Paced
 import com.meixu6693.dshdeck.core.capability.PromptEnv
 import com.meixu6693.dshdeck.core.capability.PromptSections
 import com.meixu6693.dshdeck.core.safety.guard.OffScreenGuard
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
+import com.meixu6693.dshdeck.core.harness.PhoneLaunchRecovery
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * A screen observation only refreshes the manual-control observer when it
+ * actually produced a usable observation. `ok: true` alone is not enough:
+ * unreadable, protected, changed-during-read, capture-failed and empty
+ * results must not unlock a later action.
+ */
+internal fun screenObservationUsable(content: JsonObject): Boolean {
+    if (content["ok"] == JsonPrimitive(false)) return false
+    if (content["readable"] == JsonPrimitive(false)) return false
+    if (content["protected"] == JsonPrimitive(true)) return false
+    if (content["screenChangedDuringRead"] == JsonPrimitive(true)) return false
+    if (content["captureError"] != null) return false
+    if ("currentApp" in content) {
+        val app = (content["currentApp"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (app.isNullOrBlank()) return false
+    }
+    return true
+}
+
+private data class ScreenControlAccess(val allowWithoutFreshObservation: Boolean, val refresh: Boolean)
 
 /**
  * 工具调用的入口:解析参数,按名字在 [ToolRegistry] 里找到工具执行,再做所有工具共用的收尾
@@ -234,21 +259,63 @@ class ToolDispatcher internal constructor(
     private val manualObserver = com.meixu6693.dshdeck.core.run.ManualControl.Observer()
 
     private suspend fun dispatch(call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
-        return try { withScreenControl(call.name, successful = { it: ToolExecution -> it.content["ok"] != JsonPrimitive(false) }) {
+        val args = parseArgs(call.argsJson)
+        return try { withScreenControl(call.name, args, successful = { it: ToolExecution -> screenObservationUsable(it.content) }) {
             dispatchAutomatic(call, step, sub)
         } } catch (e: com.meixu6693.dshdeck.core.run.ManualControl.Interrupted) {
             fail(com.meixu6693.dshdeck.core.run.ManualControl.CHANGED, e.message.orEmpty(), recoverable = true)
         }
     }
 
+    /**
+     * One policy for both ActionExecutor.beforeWrite and ToolDispatcher.withScreenControl.
+     * [ScreenControlAccess.allowWithoutFreshObservation] allows current-generation
+     * discovery/read-only metadata and an explicitly admitted launch recovery
+     * without a fresh screen observation. [ScreenControlAccess.refresh] is true
+     * only for real screen observations.
+     */
+    private suspend fun screenControlAccess(name: String, args: JsonObject): ScreenControlAccess {
+        val verb = verb(name)
+        val screenObservation = verb in setOf(Verb.Observe, Verb.ListElements, Verb.Screenshot)
+        val launchRecovery = verb == Verb.LaunchApp && launchRecoveryPermitted(name, args)
+        return ScreenControlAccess(
+            allowWithoutFreshObservation = screenObservation || verb == Verb.ReadPage ||
+                verb == Verb.ListApps || launchRecovery,
+            refresh = screenObservation,
+        )
+    }
+
+    /**
+     * A launch may bypass only the stale-observation gate, never identity,
+     * approval, lease, risk or dispatch checks. The permit is minted by
+     * HarnessPhoneAccess after trusted CUA admission and must match this
+     * dispatcher's current manual-control generation and launch arguments.
+     */
+    private suspend fun launchRecoveryPermitted(name: String, args: JsonObject): Boolean {
+        if (name != "phone_launch_app") return false
+        val permit = currentCoroutineContext()[PhoneLaunchRecovery] ?: return false
+        val admission = currentCoroutineContext()[PhoneCallAdmission] ?: return false
+        val control = manualControl ?: return false
+        if (permit.tool != name) return false
+        if (permit.admission !== admission || admission.androidUse != true ||
+            admission.cuaApplicationId.isNullOrBlank() || permit.manualVersion != control.version
+        ) return false
+        val pkg = (args["package"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return false
+        if (pkg != permit.packageName) return false
+        val user = (args["user"] as? JsonPrimitive)?.intOrNull
+        return user == null || user == permit.user
+    }
+
     /** 只锁单个屏幕操作；组合脚本的子步各自经过此入口，非屏幕工具不占用触控权。 */
-    internal suspend fun <T> withScreenControl(name: String, successful: (T) -> Boolean, block: suspend () -> T): T {
+    internal suspend fun <T> withScreenControl(
+        name: String, args: JsonObject = JsonObject(emptyMap()),
+        successful: (T) -> Boolean, block: suspend () -> T,
+    ): T {
         val control = manualControl ?: return block()
         if (offScreen(name) || composite(name)) return block()
-        val verb = verb(name)
-        val observation = verb in setOf(Verb.Observe, Verb.ListElements, Verb.Screenshot, Verb.ReadPage)
+        val access = screenControlAccess(name, args)
         // 后台网页正文不能证明已看过当前画面；每个分发器分别记录自己的观察代次。
-        return control.automatic(observation, refresh = observation && verb != Verb.ReadPage,
+        return control.automatic(access.allowWithoutFreshObservation, refresh = access.refresh,
             refreshed = successful, observer = manualObserver, block = block)
     }
 
@@ -439,9 +506,11 @@ class ToolDispatcher internal constructor(
     }
 
     /** 此刻这块屏上要做一个改动屏幕的动作了:按这块屏的能力的节奏先停一会儿([Capability.beforeWrite])。 */
-    internal suspend fun beforeWrite(tool: String, outward: Boolean): Paced {
+    internal suspend fun beforeWrite(tool: String, outward: Boolean, args: JsonObject = JsonObject(emptyMap())): Paced {
         suspend fun prepare() = capabilities.firstOrNull { it.id == surface }?.beforeWrite(ctx, verb(tool), outward) ?: Paced.NONE
-        return manualControl?.automatic(observer = manualObserver) { prepare() } ?: prepare()
+        val control = manualControl ?: return prepare()
+        val access = screenControlAccess(tool, args)
+        return control.automatic(access.allowWithoutFreshObservation, refresh = false, observer = manualObserver) { prepare() }
     }
 
     /** 那个动作做完了:交给这块屏的能力([Capability.afterWrite])。 */

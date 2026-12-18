@@ -6,6 +6,7 @@ import kotlinx.serialization.json.put
 /** Package versions and guest commands. No Android I/O or activation. */
 object DshInstall {
     const val KOFFI_VERSION = "3.1.3"
+    const val BUNDLE_NAME = "dsh-deck-bridge"
     val version = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?""")
 
     fun manifest(selected: String, bundleName: String): ByteArray {
@@ -47,7 +48,7 @@ object DshInstall {
 
     fun npm(registry: String) = listOf(
         "./bin/npm", "install", "--registry", registry, "--ignore-scripts", "--include=optional",
-        "--libc=musl", "--no-audit", "--no-fund", "--no-progress", "--color=false", "--loglevel=http",
+        "--no-audit", "--no-fund", "--no-progress", "--color=false", "--loglevel=http",
         "--fetch-retries=1", "--fetch-timeout=60000", "--maxsockets=6", "--prefer-offline",
     )
 
@@ -59,13 +60,24 @@ object DshInstall {
         if (pkg.version !== process.argv[1] || pkg.name !== '@deepseek-ai/dsh') process.exit(41)
         const k = require('koffi')
         if (k.version !== process.argv[2] ||
-            !Object.keys(require.cache).some(p => p.endsWith('/musl_arm64/koffi.node'))) process.exit(42)
+            !Object.keys(require.cache).some(p => p.endsWith('/linux_arm64/koffi.node'))) process.exit(42)
         fs.accessSync('./node_modules/@deepseek-ai/dsh/lib/bin.js')
         const bridge = require('./node_modules/dsh-deck-bridge/package.json')
         if (bridge.name !== 'dsh-deck-bridge' || !bridge.dsh?.bundle?.patch) process.exit(43)
         fs.accessSync('./node_modules/.bin/pnpm', fs.constants.X_OK)
         fs.accessSync('./node_modules/dsh-deck-bridge/lib/index.js')
         fs.accessSync('./node_modules/dsh-deck-bridge/cordis.patch.yml')
+        for (const child of ['dsh-cua-android', 'dsh-deck-touch', 'dsh-deck-phone']) {
+          const base = './node_modules/dsh-deck-bridge/node_modules/' + child
+          const manifest = require(base + '/package.json')
+          if (manifest.name !== child) process.exit(44)
+          fs.accessSync(base + '/lib/index.js')
+        }
+        const patch = fs.readFileSync('./node_modules/dsh-deck-bridge/cordis.patch.yml', 'utf8')
+        for (const child of ['dsh-cua-android', 'dsh-deck-touch', 'dsh-deck-phone']) {
+          const rows = patch.split(/\r?\n/).filter(line => new RegExp('^\\s*-?\\s*name:\\s*' + child + '\\s*$').test(line))
+          if (rows.length !== 1) process.exit(45)
+        }
         const hash = require('node:crypto').createHash('sha256').update(fs.readFileSync('package-lock.json')).digest('hex')
         fs.writeFileSync('verified.sha256', hash, {flag:'wx'})
     """.trimIndent()

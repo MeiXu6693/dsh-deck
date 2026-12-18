@@ -96,13 +96,7 @@ class AndroidUseSandboxDeviceTest {
             manifest.getJSONObject("rootfs").getString("sha256"),
             marker.getString("rootfsSha256"),
         )
-        assertTrue(
-            "unexpected recipe generation",
-            marker.getString("activity") in setOf(
-                manifest.getString("activity"),
-                BundledRuntime.PREVIOUS_VERSION,
-            ),
-        )
+        assertEquals(manifest.getString("activity"), marker.getString("activity"))
         val native = manifest.getJSONObject("libappine")
         val library = File(context.applicationInfo.nativeLibraryDir, native.getString("file"))
         assertTrue("libappine is missing from the APK native directory", library.isFile)
@@ -157,8 +151,8 @@ class AndroidUseSandboxDeviceTest {
         assertTrue("current Appine store is missing", store.isDirectory)
         verifyApkInputs(store)
 
-        val beforeWorld = SharedAppineRuntime.readFile(store, "/etc/apk/world")
-        assertNotNull("current store has no /etc/apk/world", beforeWorld)
+        val beforeWorld = SharedAppineRuntime.readFile(store, "/var/lib/dpkg/status")
+        assertNotNull("current store has no /var/lib/dpkg/status", beforeWorld)
         val info = guest(
             store,
             listOf(
@@ -166,9 +160,9 @@ class AndroidUseSandboxDeviceTest {
                 "printf 'NODE='; /usr/bin/node -v; " +
                     "printf '\\nABI='; /usr/bin/node -p 'process.versions.modules'; " +
                     "printf '\\nBWRAP='; command -v bwrap || printf 'missing\\n'; " +
-                    "printf 'APK_BWRAP='; /sbin/apk info -e bubblewrap 2>/dev/null || printf 'missing\\n'; " +
-                    "printf 'APK_LIBCAP='; /sbin/apk info -e libcap2 2>/dev/null || printf 'missing\\n'; " +
-                    "printf 'REPOS_HTTPS='; awk 'NR<=2 && /^https:\\/\\// {n++} END {print (n==2 ? \"yes\" : \"no\")}' /etc/apk/repositories",
+                    "printf 'DPKG_BWRAP='; dpkg-query -s bubblewrap 2>/dev/null || printf 'missing\\n'; " +
+                    "printf 'DPKG_LIBCAP='; dpkg-query -s libcap2 2>/dev/null || printf 'missing\\n'; " +
+                    "printf 'REPOS_HTTPS='; grep -c '^URIs: https://' /etc/apt/sources.list.d/debian.sources | grep -qx 2 && echo yes || echo no",
             ),
             30_000,
         )
@@ -177,7 +171,7 @@ class AndroidUseSandboxDeviceTest {
         val probe = guest(store, listOf("/usr/bin/node", "-e", PROBE_JS), 25_000)
         stage("baseline.probe", "exit=${probe.exitCode} ${text(probe).replace("\n", " | ")}")
         assertFalse("baseline probe timed out", probe.timedOut)
-        val afterWorld = SharedAppineRuntime.readFile(store, "/etc/apk/world")
+        val afterWorld = SharedAppineRuntime.readFile(store, "/var/lib/dpkg/status")
         assertTrue("baseline changed the current store", beforeWorld!!.contentEquals(afterWorld))
         stage("baseline.readonly", "worldSha=${sha256Bytes(beforeWorld)}")
     }
@@ -188,8 +182,8 @@ class AndroidUseSandboxDeviceTest {
         val live = SandboxDirs(context).rootfs
         assertTrue("current Appine store is missing", live.isDirectory)
         verifyApkInputs(live)
-        val liveWorld = SharedAppineRuntime.readFile(live, "/etc/apk/world")
-        assertNotNull("current store has no /etc/apk/world", liveWorld)
+        val liveWorld = SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")
+        assertNotNull("current store has no /var/lib/dpkg/status", liveWorld)
 
         val root = testRoot()
         deleteTree(root)
@@ -197,16 +191,16 @@ class AndroidUseSandboxDeviceTest {
         val isolated = File(root, "store").canonicalFile
         val (copyCode, copyOutput) = copyStore(live, isolated)
         assertTrue("isolated store copy failed (exit $copyCode): ${copyOutput.take(1000)}", copyCode == 0)
-        assertTrue("isolated store has no alpine-release", SharedAppineRuntime.readFile(isolated, "/etc/alpine-release") != null)
-        assertTrue("live store changed while copying", liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/etc/apk/world")))
+        assertTrue("isolated store has no debian_version", SharedAppineRuntime.readFile(isolated, "/etc/debian_version") != null)
+        assertTrue("live store changed while copying", liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")))
 
         val pre = guest(
             isolated,
             listOf(
                 "/bin/sh", "-c",
                 "printf 'BWRAP='; command -v bwrap || printf 'missing\\n'; " +
-                    "printf 'APK_BWRAP='; /sbin/apk info -e bubblewrap 2>/dev/null || printf 'missing\\n'; " +
-                    "printf 'REPOS_HTTPS='; awk 'NR<=2 && /^https:\\/\\// {n++} END {print (n==2 ? \"yes\" : \"no\")}' /etc/apk/repositories",
+                    "printf 'DPKG_BWRAP='; dpkg-query -s bubblewrap 2>/dev/null || printf 'missing\\n'; " +
+                    "printf 'REPOS_HTTPS='; grep -c '^URIs: https://' /etc/apt/sources.list.d/debian.sources | grep -qx 2 && echo yes || echo no",
             ),
             30_000,
         )
@@ -215,13 +209,13 @@ class AndroidUseSandboxDeviceTest {
 
         val install = guest(
             isolated,
-            listOf("/sbin/apk", "add", "--no-cache", "--no-progress", "bubblewrap"),
+            listOf("/usr/bin/apt-get", "install", "-y", "--no-install-recommends", "bubblewrap"),
             180_000,
             network = true,
         )
         stage("isolated.install", "exit=${install.exitCode} timedOut=${install.timedOut} ${text(install).take(3000).replace("\n", " | ")}")
-        assertFalse("apk add timed out", install.timedOut)
-        assertEquals("apk add failed: ${text(install).take(2000)}", 0, install.exitCode)
+        assertFalse("apt-get install timed out", install.timedOut)
+        assertEquals("apt-get install failed: ${text(install).take(2000)}", 0, install.exitCode)
 
         val post = guest(
             isolated,
@@ -230,16 +224,16 @@ class AndroidUseSandboxDeviceTest {
                 "printf 'NODE='; /usr/bin/node -v; " +
                     "printf '\\nBWRAP='; command -v bwrap; " +
                     "printf 'BWRAP_VERSION='; bwrap --version; " +
-                    "printf 'APK='; /sbin/apk list --installed bubblewrap; " +
-                    "printf 'LIBCAP='; /sbin/apk list --installed libcap2",
+                    "printf 'DPKG='; dpkg-query -W bubblewrap; " +
+                    "printf 'LIBCAP='; dpkg-query -W libcap2",
             ),
             30_000,
         )
         stage("isolated.post", "exit=${post.exitCode} ${text(post).replace("\n", " | ").take(4000)}")
         assertFalse(post.timedOut)
         assertEquals(text(post), 0, post.exitCode)
-        assertTrue(text(post), text(post).contains("bubblewrap-"))
-        assertTrue(text(post), text(post).contains("libcap2-"))
+        assertTrue(text(post), text(post).contains("bubblewrap\t"))
+        assertTrue(text(post), text(post).contains("libcap2"))
 
         val probe = guest(isolated, listOf("/usr/bin/node", "-e", PROBE_JS), 30_000)
         val probeText = text(probe)
@@ -387,7 +381,7 @@ class AndroidUseSandboxDeviceTest {
             SharedAppineRuntime.readFile(isolated, "$ws/$tag-child-child.txt")?.let { String(it, Charsets.UTF_8) },
         )
         assertTrue("child marker escaped", SharedAppineRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
-        assertTrue("live store changed during isolated test", liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/etc/apk/world")))
+        assertTrue("live store changed during isolated test", liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")))
 
         val workerRoot = "/workspace/cua-worker-$tag"
         val workerHome = "$workerRoot/home"
@@ -467,8 +461,8 @@ class AndroidUseSandboxDeviceTest {
         assertTrue("current Appine store is missing", live.isDirectory)
         assertFalse("home journal is still pending; stop the Web host and let it settle first",
             File(sandbox, "home-journal.json").exists())
-        val liveWorld = SharedAppineRuntime.readFile(live, "/etc/apk/world")
-        assertNotNull("current store has no /etc/apk/world", liveWorld)
+        val liveWorld = SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")
+        assertNotNull("current store has no /var/lib/dpkg/status", liveWorld)
         val selection = com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection
         assertNotNull("DSH selection is missing", selection)
         val selectedRoot = selection!!.root
@@ -482,23 +476,23 @@ class AndroidUseSandboxDeviceTest {
         assertTrue("candidate does not contain the selected DSH runtime",
             SharedAppineRuntime.readFile(candidate, "$selectedRoot/node_modules/@deepseek-ai/dsh/lib/bin.js") != null)
         assertTrue("live store changed while creating the candidate",
-            liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/etc/apk/world")))
+            liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")))
         stage("candidate.dsh", "selectedVersion=${selection.identity.version}")
 
         val install = guest(
             candidate,
-            listOf("/sbin/apk", "add", "--no-cache", "--no-progress", "bubblewrap"),
+            listOf("/usr/bin/apt-get", "install", "-y", "--no-install-recommends", "bubblewrap"),
             180_000,
             network = true,
         )
         stage("candidate.install", "exit=${install.exitCode} timedOut=${install.timedOut} ${text(install).take(2000).replace("\n", " | ")}")
-        assertFalse("candidate apk add timed out", install.timedOut)
-        assertEquals("candidate apk add failed: ${text(install).take(2000)}", 0, install.exitCode)
+        assertFalse("candidate apt-get install timed out", install.timedOut)
+        assertEquals("candidate apt-get install failed: ${text(install).take(2000)}", 0, install.exitCode)
         val probe = AppineSandboxProbe.probe(candidate)
         stage("candidate.probe", "status=${probe.status} exit=${probe.exitCode} elapsedMs=${probe.elapsedMs} error=${probe.errorCode}")
         assertEquals("candidate Bubblewrap probe failed", BwrapProbeStatus.Available, probe.status)
         assertTrue("live store changed while preparing the candidate",
-            liveWorld.contentEquals(SharedAppineRuntime.readFile(live, "/etc/apk/world")))
+            liveWorld.contentEquals(SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")))
 
         val profile = File(context.noBackupFilesDir, "dsh-host/profiles/web/package.json")
         val sessions = File(context.noBackupFilesDir, "dsh-host/sessions")

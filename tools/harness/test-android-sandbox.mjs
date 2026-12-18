@@ -94,7 +94,7 @@ try {
   assert.ok(requests.every(req => req.key === key && req.root === join(work, 'dsh-deck/docs')))
   assert.ok(requests.every(req => !JSON.stringify(req.env ?? {}).includes('must-not-be-forwarded')))
   assert.deepEqual(requests.filter(r => r.mode === 'danger-full-access').map(r => r.approvedTarget),
-    ['/sdcard/Download/fixture.txt', '/sbin/apk', '/sdcard/Download/output.txt'])
+    ['/sdcard/Download/fixture.txt', '/usr/bin/apt-get', '/sdcard/Download/output.txt'])
   assert.ok(requests.filter(r => r.mode !== 'danger-full-access').every(r => !r.approvedTarget))
   assert.equal(requests.filter(r => r.argv?.at(-1) === '-i').length, 2)
   console.log('Deck Android sandbox dispatch passed (%d checks)', log.split('\nok ').length - 1)

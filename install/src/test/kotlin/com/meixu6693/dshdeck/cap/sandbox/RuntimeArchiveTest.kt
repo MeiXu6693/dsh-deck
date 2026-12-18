@@ -5,13 +5,13 @@ import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
 
-class AlpineBootstrapTest {
+class RuntimeArchiveTest {
     @Test
     fun resumedDownloadMustMatchTotalAndHash() {
         val part = File.createTempFile("base", ".part")
         val digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         try {
-            val download = AlpineArchive(part, 3L, digest)
+            val download = RuntimeArchive(part, 3L, digest)
             assertFalse(download.verified())
             assertThrows(IOException::class.java) { download.receive(200, null, "a".byteInputStream()) }
             assertEquals(1L, part.length())

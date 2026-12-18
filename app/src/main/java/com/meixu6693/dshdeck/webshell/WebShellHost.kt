@@ -124,6 +124,12 @@ internal class WebShellHost private constructor(
         process.close()
     }
 
+    /** Stop the host and wait until its process exit is observed before editing its profile. */
+    suspend fun closeAndWait(reason: CloseReason) {
+        close(reason)
+        withTimeoutOrNull(10_000L) { exit.await() }
+    }
+
     /** 一次宿主退出的完整描述：退出码、是否我们自己关的、活了多久、最后几行输出。 */
     data class Exit(
         val code: Int,

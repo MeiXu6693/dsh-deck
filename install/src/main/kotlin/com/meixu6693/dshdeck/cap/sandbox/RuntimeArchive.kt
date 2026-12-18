@@ -6,7 +6,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /** A truncated response is resumable. Invalid complete files are never imported. */
-class AlpineArchive(private val part: File, private val size: Long, private val sha: String) {
+class RuntimeArchive(private val part: File, private val size: Long, private val sha: String) {
     fun verified(): Boolean {
         if (part.length() < size) return false
         if (part.length() == size) {
@@ -28,7 +28,7 @@ class AlpineArchive(private val part: File, private val size: Long, private val 
     fun receive(code: Int, range: String?, input: InputStream, onProgress: (Long) -> Unit = {}) {
         val offset = if (code == 206) part.length() else 0L
         if (code != 200 && (code != 206 || range != "bytes $offset-${size - 1}/$size")) {
-            throw IOException("Alpine download failed (HTTP $code)")
+            throw IOException("Runtime download failed (HTTP $code)")
         }
         java.io.FileOutputStream(part, offset > 0).use { output ->
             var count = offset
@@ -39,12 +39,12 @@ class AlpineArchive(private val part: File, private val size: Long, private val 
                 count += n
                 if (count > size) {
                     part.delete()
-                    throw IOException("Alpine download exceeded size limit")
+                    throw IOException("Runtime download exceeded size limit")
                 }
                 output.write(buf, 0, n)
                 onProgress(count)
             }
         }
-        if (!verified()) throw IOException("Alpine download incomplete or SHA-256 mismatch")
+        if (!verified()) throw IOException("Runtime download incomplete or SHA-256 mismatch")
     }
 }

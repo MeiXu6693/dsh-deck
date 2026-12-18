@@ -20,10 +20,10 @@ class RuntimeBundle(
         fun bundled(context: Context): RuntimeBundle? {
             val variant = BundledRuntime.forAbis(Build.SUPPORTED_ABIS.toList()) ?: return null
             if (!hasAsset(context, variant.asset) || !hasAsset(context, BundledRuntime.SCRIPT)) return null
-            val bootstrap = AlpineBootstrap(context)
+            val bootstrap = DebianBootstrap(context)
             return RuntimeBundle(
                 variant.version, variant.sha256,
-                512L shl 20, 1600,
+                1536L shl 20, 1600,
                 bootstrap::open, variant.abi, variant.bytes, bootstrap::initialize,
             )
         }

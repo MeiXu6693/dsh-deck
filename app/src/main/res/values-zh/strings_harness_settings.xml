@@ -196,8 +196,8 @@
 
     <!-- DSH 首启:选更新通道 -->
     <string name="channel_setup_title">选择 DSH 更新通道</string>
-    <string name="channel_setup_lead">选择 DSH 通道。首次安装将下载 Alpine、Node.js 26、常用工具、DSH 和插件组。</string>
-    <string name="channel_setup_alpine">正在下载并校验 Alpine、Node.js 26 和常用工具…</string>
+    <string name="channel_setup_lead">选择 DSH 通道。首次安装将下载 Debian 13、Node.js 26、常用工具、DSH 和插件组。</string>
+    <string name="channel_setup_debian">正在下载并校验 Debian 13、Node.js 26 和常用工具…</string>
     <string name="channel_setup_latest">稳定版 · latest</string>
     <string name="channel_setup_latest_help">经过验证的版本，优先保证可用，推荐。</string>
     <string name="channel_setup_alpha">开发版 · alpha</string>
@@ -217,6 +217,12 @@
     <string name="channel_setup_unreachable">检查更新通道失败，请检查网络后重试。</string>
     <string name="channel_setup_download_failed">运行环境没有下载完，请重试。</string>
     <string name="channel_setup_retry">重试</string>
+    <string name="first_run_phone_title">连接手机助手</string>
+    <string name="first_run_phone_intro">任选一种方式即可连接。也可以先进入 DSH，稍后在 Deck 设置中连接。</string>
+    <string name="first_run_phone_adb">连接 Wi-Fi，在 Deck 通知里输入 6 位配对码。</string>
+    <string name="first_run_phone_paired">已配对，点按重新连接</string>
+    <string name="first_run_phone_granted">已授权，点按重新连接</string>
+    <string name="first_run_phone_later">稍后设置</string>
     <string name="channel_setup_permissions_title">权限设置</string>
     <string name="channel_setup_permission_overlay">悬浮窗</string>
     <string name="channel_setup_permission_overlay_help">在其他应用上方显示手机预览和悬浮面板。</string>

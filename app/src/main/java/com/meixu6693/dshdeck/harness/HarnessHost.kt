@@ -65,13 +65,14 @@ internal class HarnessHost(
                     }
                 }
             }
-            val home = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) {
+            val hasHome = profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify
+            if (hasHome) {
                 HarnessSkillLibrary(context).recoverForHost()
-                HarnessSkillLibrary.hostHome(context).apply {
-                    check(isDirectory || mkdirs()) { "Harness data directory is unavailable" }
-                }
-            } else null
-            if (home != null && profile.isWebProfile) seedCuaPreferences(home, profile.id, configPath)
+                val store = DshHomeStores.get(context)
+                store.initializeProfile(profile.id)
+                if (profile.isWebProfile) store.seedCuaPreferences(profile.id, configPath)
+                store.ensureDefaultBundle(guestRuntime)
+            }
             val sandboxKey = UUID.randomUUID().toString() + UUID.randomUUID()
             val controlName = "deck-control-$sandboxKey"
             val channels = linkedMapOf<String, Any?>().apply {
@@ -90,8 +91,8 @@ internal class HarnessHost(
                 putAll(environment)
                 put("DECK_SHARED_WORKSPACES", if (sharedWorkspaces) "1" else "0")
                 if (profile.isWebProfile) put("HOME", "/workspace")
-                put("DSH_HOME", if (home == null) "/workspace/.dsh" else "/opt/deck-dsh-home")
-                if (home != null) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
+                put("DSH_HOME", if (!hasHome) "/workspace/.dsh" else "/opt/deck-dsh-home")
+                if (hasHome) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
                 put("DECK_HARNESS_RUNTIME", guestRuntime)
                 put("DECK_WORK_ROOT", "/workspace")
                 put("DECK_HARNESS_VERSION", selection.identity.version)
@@ -120,7 +121,7 @@ internal class HarnessHost(
                 "/tmp/.deck-phone-secret-${profile.id}.json" to encodeChannels(channels),
             )
             val process = sandbox.openProcess(
-                workspace, argv, cwd, hostEnvironment, runtime, config, home,
+                workspace, argv, cwd, hostEnvironment, runtime, config, dshHome = hasHome,
                 sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
             )
             val control = if (profile == Profile.Sdk || profile == Profile.Web || profile == Profile.WebMin || profile == Profile.WebVerify) HarnessHostControl(controlName) else null
@@ -188,37 +189,3 @@ private fun encodeChannels(channels: Map<String, Any?>): ByteArray =
 
 private val HarnessHost.Profile.isWebProfile: Boolean
     get() = this == HarnessHost.Profile.Web || this == HarnessHost.Profile.WebMin || this == HarnessHost.Profile.WebVerify
-
-/**
- * Keep DSH's official CUA host preferences behind a host-only row in the profile patch.
- *
- * The base bundle row (`ui-cua`) cannot be renamed by a patch and also carries the
- * desktop client, so deck-web.yml disables it. A replacement row must live in the
- * profile's own patch layer for DSH's configuration editor to accept writes; this
- * function adds it idempotently without disturbing existing decisions or overrides.
- */
-private fun seedCuaPreferences(home: File, profileId: String, configPath: String) {
-    val dir = File(home, "profiles/$profileId")
-    if (!dir.isDirectory && !dir.mkdirs()) return
-    val patch = File(dir, "cordis.patch.yml")
-    val current = if (patch.isFile) patch.readText() else ""
-    if (Regex("(?m)^\\s*-\\s*id:\\s*deck-cua-preferences\\s*$").containsMatchIn(current)) return
-    val base = current.lines()
-        .filterNot { it.trim() == "[]" }
-        .joinToString("\n")
-        .trimEnd()
-    val builder = StringBuilder(base)
-    if (builder.isNotEmpty()) builder.append('\n')
-    builder.append("- insert:\n")
-        .append("    - id: deck-cua-preferences\n")
-        .append("      name: file://").append(configPath).append("/deck-cua-preferences.mjs\n")
-        .append("      disabled: false\n")
-    val tmp = File(dir, ".cordis.patch.yml.tmp")
-    tmp.writeText(builder.toString())
-    java.nio.file.Files.move(
-        tmp.toPath(),
-        patch.toPath(),
-        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-    )
-}

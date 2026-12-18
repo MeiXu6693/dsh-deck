@@ -57,7 +57,7 @@ import com.meixu6693.dshdeck.memory.ui.Link
 
 /**
  * 设置 › 文件与计算环境 的文案(纯函数,便于测试)。运行环境对用户是看不见的实现细节(产品决定):
- * 字面上只说「脚本」「处理文件」「运行环境」,不出现沙箱、Linux、PRoot、Alpine 等技术名词。
+ * 字面上只说「脚本」「处理文件」「运行环境」,不出现沙箱、Linux、PRoot、Debian 13 等技术名词。
  */
 object SandboxCopy {
     val NETWORK_TITLE: String get() = tr(R.string.sandbox_network)

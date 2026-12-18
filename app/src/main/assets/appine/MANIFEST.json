@@ -1,14 +1,29 @@
 {
   "schema": 2,
   "abi": "arm64-v8a",
-  "libc": "musl",
+  "libc": "glibc",
+  "distro": "debian-13-trixie",
   "node": "26",
   "nodeAbi": 147,
-  "activity": "alpine325-node26-r2",
+  "activity": "debian13-node26-r1",
   "rootfs": {
-    "path": "releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz",
-    "sha256": "d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672",
-    "bytes": 4043683
+    "url": "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/e36653f9967231373aeba7cff2102fd004ac4f4a/trixie/oci/blobs/rootfs.tar.gz",
+    "sha256": "dfb68c024d5cdf4872bb7f0be8d63874aa6d0b7a0050f1b06169573e34ea543a",
+    "bytes": 49776179,
+    "mirrorPrefixes": [
+      "https://gh-proxy.com",
+      "https://ghproxy.net"
+    ]
+  },
+  "nodeDist": {
+    "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.xz",
+    "version": "26.15.0",
+    "sha256": "9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af",
+    "bytes": 33372680,
+    "mirrorBases": [
+      "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release",
+      "https://mirrors.ustc.edu.cn/node"
+    ]
   },
   "libappine": {
     "file": "libappine.so",
@@ -17,33 +32,31 @@
   },
   "dshInstall": "npm-on-first-choice",
   "mirrors": [
-    "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25",
-    "https://mirrors.aliyun.com/alpine/v3.25",
-    "https://dl-cdn.alpinelinux.org/alpine/v3.25",
-    "https://cdn.alpinelinux.org/v3.25"
+    "https://deb.debian.org",
+    "https://mirrors.tuna.tsinghua.edu.cn",
+    "https://mirrors.ustc.edu.cn",
+    "https://mirrors.aliyun.com"
   ],
   "packages": [
-    "nodejs~26",
     "bash",
-    "git",
-    "git-init-template",
-    "github-cli",
-    "ripgrep",
-    "python3",
-    "py3-pillow",
-    "py3-pypdf",
-    "coreutils",
-    "coreutils-env",
-    "coreutils-fmt",
-    "coreutils-sha512sum",
-    "findutils",
-    "grep",
     "ca-certificates",
     "curl",
+    "git",
+    "gh",
+    "ripgrep",
     "jq",
+    "python3",
+    "python3-pil",
+    "python3-pypdf",
+    "xz-utils",
+    "tar",
+    "gzip",
+    "coreutils",
+    "findutils",
+    "grep",
+    "bubblewrap",
     "unzip",
     "zip",
-    "libstdc++",
-    "bubblewrap"
+    "libstdc++6"
   ]
 }

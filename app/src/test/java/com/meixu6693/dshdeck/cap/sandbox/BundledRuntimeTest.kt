@@ -39,14 +39,14 @@ class BundledRuntimeTest {
         assertEquals("147", field("nodeAbi"))
         assertFalse("dsh" in m || "pnpm" in m)
         val packages = m.getValue("packages").jsonArray.map { it.jsonPrimitive.content }
-        assertTrue(packages.containsAll(listOf("nodejs~26", "git", "github-cli", "bash",
-            "ripgrep", "python3", "py3-pillow", "py3-pypdf", "bubblewrap")))
+        assertTrue(packages.containsAll(listOf("ca-certificates", "git", "gh", "bash",
+            "ripgrep", "python3", "python3-pil", "python3-pypdf", "bubblewrap")))
         assertTrue(packages.none { it in setOf("npm", "pnpm", "koffi", "dsh") })
         val image = m.getValue("rootfs").jsonObject
         assertEquals(BundledRuntime.SHA256, image.getValue("sha256").jsonPrimitive.content)
         assertEquals(BundledRuntime.BYTES, image.getValue("bytes").jsonPrimitive.content.toLong())
         assertTrue(BundledRuntime.SHA256.matches(Regex("[0-9a-f]{64}")))
-        assertTrue(BundledRuntime.BYTES in 1..(8L shl 20))
+        assertTrue(BundledRuntime.BYTES in 1..(128L shl 20))
         assertTrue(m.getValue("mirrors").jsonArray.all { it.jsonPrimitive.content.startsWith("https://") })
         val init = File(root, "init.sh").readText()
         assertFalse(init.contains("mirrors.sh"))
@@ -61,20 +61,18 @@ class BundledRuntimeTest {
     @Test
     fun generationCannotMixLegacyAndCurrentMarkers() {
         with(BundledRuntime) {
-            assertTrue(compatible(LEGACY_VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
             assertTrue(compatible(VERSION, SHA256, LIBAPPINE_SHA256))
-            assertTrue(compatible(PREVIOUS_VERSION, SHA256, LIBAPPINE_SHA256))
-            assertFalse(compatible(LEGACY_VERSION, SHA256, LIBAPPINE_SHA256))
-            assertFalse(compatible(VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
-            assertFalse(compatible(PREVIOUS_VERSION, LEGACY_SHA256, LIBAPPINE_SHA256))
+            assertFalse(compatible("alpine325-node26-r2", SHA256, LIBAPPINE_SHA256))
+            assertFalse(compatible("debian13-node26-lab1", SHA256, LIBAPPINE_SHA256))
+            assertFalse(compatible(VERSION, "bad", LIBAPPINE_SHA256))
             assertFalse(compatible(VERSION, SHA256, "bad"))
         }
     }
 
     @Test
-    fun previousRecipeStaysReadyWithoutAutomaticReplacement() {
+    fun onlyCurrentGenerationIsReady() {
         val ready = SandboxStatus.Ready(network = true)
-        assertFalse(RuntimePreparer.needsWork(ready, BundledRuntime.PREVIOUS_VERSION, BundledRuntime.VERSION, skipBroken = false))
+        assertTrue(RuntimePreparer.needsWork(ready, "alpine325-node26-r2", BundledRuntime.VERSION, skipBroken = false))
         assertFalse(RuntimePreparer.needsWork(ready, BundledRuntime.VERSION, BundledRuntime.VERSION, skipBroken = false))
         assertTrue(RuntimePreparer.needsWork(ready, "unknown-runtime", BundledRuntime.VERSION, skipBroken = false))
     }
@@ -85,6 +83,7 @@ class BundledRuntimeTest {
             "src/main/assets/runtime/rootfs.tar.xz",
             "src/main/assets/runtime/rootfs-x86_64.tar.xz",
             "src/main/assets/harness/android/pty.node",
+            "src/main/assets/harness/deck-native-addons.cjs",
             "src/main/jniLibs/arm64-v8a/libnodebionic.so",
             "src/main/jniLibs/arm64-v8a/libproot.so",
             "src/main/jniLibs/arm64-v8a/libabwrap.so",

@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -52,7 +51,6 @@ import com.meixu6693.dshdeck.settings.SystemStatusMonitor
 import com.meixu6693.dshdeck.settings.ui.Fix
 import com.meixu6693.dshdeck.settings.ui.PhoneSetupScreen
 import com.meixu6693.dshdeck.task.TaskService
-import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.FooterNote
 import com.meixu6693.dshdeck.ui.components.GroupCard
 import com.meixu6693.dshdeck.ui.components.GroupLabel
@@ -72,7 +70,11 @@ import kotlinx.coroutines.launch
 
 class SetupPermissionsActivity : ComponentActivity() {
     companion object {
+        private const val EXTRA_WIRELESS = "wireless_setup"
         private const val EXTRA_PHONE_SETUP = "phone_setup"
+
+        internal fun wirelessIntent(context: Context): Intent =
+            intent(context, phoneSetup = true).putExtra(EXTRA_WIRELESS, true)
 
         internal fun intent(context: Context, phoneSetup: Boolean = false): Intent =
             Intent(context, SetupPermissionsActivity::class.java).putExtra(EXTRA_PHONE_SETUP, phoneSetup)
@@ -89,8 +91,9 @@ class SetupPermissionsActivity : ComponentActivity() {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
             DeckTheme(dark = dark, reduceMotion = animationsOff(this@SetupPermissionsActivity)) {
-                SetupPermissionsScreen(
+                SetupAccessScreen(
                     onBack = ::finish,
+                    wirelessOnly = intent.getBooleanExtra(EXTRA_WIRELESS, false),
                     startPhoneSetup = intent.getBooleanExtra(EXTRA_PHONE_SETUP, false),
                 )
             }
@@ -100,11 +103,12 @@ class SetupPermissionsActivity : ComponentActivity() {
 
 /** Shared by first run and Deck settings. Permission actions run only when selected. */
 @Composable
-internal fun SetupPermissionsScreen(
+internal fun SetupAccessScreen(
     onEnter: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     runtimeVersion: String? = null,
     startPhoneSetup: Boolean = false,
+    wirelessOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext
@@ -123,10 +127,8 @@ internal fun SetupPermissionsScreen(
     }
     val runtimeRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
     val requests = remember(context, runtimeRequest) {
-        // 首启引导页只做系统权限；手机助手相关引导已在 Web 设置页。
         DeckPermissionRequests(context, { runtimeRequest.launch(it) })
     }
-    val rows = remember(context, status, refreshCount) { DeckPermissions.read(context) }
 
     DisposableEffect(monitor) {
         monitor.start()
@@ -134,26 +136,35 @@ internal fun SetupPermissionsScreen(
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
 
-    if (showPhoneSetup) {
-        PhoneSetupScreen(status, repair = false, onFix = { fix ->
-            when (fix) {
-                Fix.OpenAccessibility -> requests.request(DeckPermission.Accessibility)
-                Fix.AllowNotifications -> requests.request(DeckPermission.Notifications)
-                Fix.OpenAppInfo -> requests.openAppDetails()
-                Fix.OpenAboutPhone -> requests.openSettings(DeveloperSettings.aboutPhone())
-                Fix.OpenDeveloperOptions -> requests.openSettings(DeveloperSettings.developerOptionsPage())
-                Fix.OpenUsbDebugging -> requests.openSettings(DeveloperSettings.usbDebuggingPage())
-                Fix.OpenWirelessDebugging -> requests.openSettings(DeveloperSettings.wirelessDebuggingPage())
-                Fix.OpenWifi -> requests.openSettings(DeveloperSettings.wifiPage())
-                Fix.OpenPairingChannel -> requests.openNotificationChannel(PairingNotifier.ensureChannel(context).id)
-                Fix.OpenAttentionChannel -> requests.openNotificationChannel(TaskService.CHANNEL_ATTENTION)
-                Fix.OpenResultChannel -> requests.openNotificationChannel(TaskService.CHANNEL_RESULT)
-                Fix.RetryPhoneHelper -> { scope.launch { phone.shellControl.retry() } }
-                else -> Unit
-            }
-        }, onClose = { showPhoneSetup = false })
+    val onFix: (Fix) -> Unit = { fix ->
+        when (fix) {
+            Fix.OpenAccessibility -> requests.request(DeckPermission.Accessibility)
+            Fix.AllowNotifications -> requests.request(DeckPermission.Notifications)
+            Fix.OpenAppInfo -> requests.openAppDetails()
+            Fix.OpenAboutPhone -> requests.openSettings(DeveloperSettings.aboutPhone())
+            Fix.OpenDeveloperOptions -> requests.openSettings(DeveloperSettings.developerOptionsPage())
+            Fix.OpenUsbDebugging -> requests.openSettings(DeveloperSettings.usbDebuggingPage())
+            Fix.OpenWirelessDebugging -> requests.openSettings(DeveloperSettings.wirelessDebuggingPage())
+            Fix.OpenWifi -> requests.openSettings(DeveloperSettings.wifiPage())
+            Fix.OpenPairingChannel -> requests.openNotificationChannel(PairingNotifier.ensureChannel(context).id)
+            Fix.OpenAttentionChannel -> requests.openNotificationChannel(TaskService.CHANNEL_ATTENTION)
+            Fix.OpenResultChannel -> requests.openNotificationChannel(TaskService.CHANNEL_RESULT)
+            Fix.RetryPhoneHelper -> { scope.launch { phone.shellControl.retry() } }
+            else -> Unit
+        }
+    }
+
+    if (onEnter != null) {
+        FirstRunPhoneSetup(status, runtimeVersion, onFix, onEnter)
         return
     }
+    if (showPhoneSetup) {
+        PhoneSetupScreen(status, repair = false, onFix = onFix, wirelessOnly = wirelessOnly) {
+            if (wirelessOnly) onBack?.invoke() else showPhoneSetup = false
+        }
+        return
+    }
+    val rows = remember(context, status, refreshCount) { DeckPermissions.read(context) }
 
     PageBackground {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -164,18 +175,6 @@ internal fun SetupPermissionsScreen(
                 leftLabel = tr(R.string.back),
             )
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp)) {
-                if (onEnter != null) {
-                    Text(
-                        tr(R.string.channel_setup_ready), Modifier.padding(top = 12.dp),
-                        style = DeckType.Title, color = DeckTheme.colors.ink,
-                    )
-                    if (runtimeVersion != null) {
-                        Text(
-                            tr(R.string.channel_setup_ready_help, runtimeVersion), Modifier.padding(top = 4.dp),
-                            style = DeckType.Caption, color = DeckTheme.colors.ink2,
-                        )
-                    }
-                }
                 Text(
                     tr(R.string.setup_permission_intro), Modifier.padding(top = 8.dp, bottom = 12.dp),
                     style = DeckType.Value, color = DeckTheme.colors.ink2,
@@ -209,16 +208,6 @@ internal fun SetupPermissionsScreen(
                         }
                     }
                 }
-                if (onEnter != null) {
-                    FooterNote(tr(R.string.setup_permission_after_install), Modifier.padding(top = 16.dp))
-                }
-            }
-
-            if (onEnter != null) {
-                DeckButton(
-                    tr(R.string.channel_setup_enter), onEnter,
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("channel-setup-enter"),
-                )
             }
         }
     }

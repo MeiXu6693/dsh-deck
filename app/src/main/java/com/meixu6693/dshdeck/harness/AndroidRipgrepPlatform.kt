@@ -11,7 +11,7 @@ import org.json.JSONObject
  * native libraries (`libdeckrg.so` in nativeLibraryDir) and keeps data-directory
  * copies non-executable. `@vscode/ripgrep` resolves the platform package
  * `@vscode/ripgrep-<process.platform>-<process.arch>/bin/rg` with require.resolve;
- * for the Termux bionic Node that is `android-arm64`, for a musl Linux Node it is
+ * for the Termux bionic Node that is `android-arm64`, for a glibc Linux Node it is
  * `linux-arm64`. This helper creates the package metadata (and, for linux, replaces
  * the downloaded glibc binary) with a symlink into nativeLibraryDir, so the upstream
  * resolver, argument list, output and exit codes stay untouched.

@@ -26,7 +26,7 @@ class RootfsInstallerTest {
         val writes = mutableListOf<String>()
         val modes = mutableMapOf<String, Int>()
         var importFailure: Exception? = null
-        var selfTestOutput = "v26.15.0/147\n"
+        var selfTestOutput = "glibc 2.41\nv26.15.0/147/arm64/2.41\n"
         var selfTestExit = 0
         var failSelfTest = false
         var failProbe = false
@@ -40,7 +40,7 @@ class RootfsInstallerTest {
             importFailure?.let { throw it }
             imports += store
             File(store).mkdirs()
-            file(store, "/etc/alpine-release").apply { parentFile?.mkdirs(); writeText("3.22.7\n") }
+            file(store, "/etc/debian_version").apply { parentFile?.mkdirs(); writeText("13.2\n") }
             file(store, "/etc/target").mkdirs()
         }
         override fun start(store: String, tier: Int, gpu: Boolean): Long {
@@ -128,15 +128,15 @@ class RootfsInstallerTest {
         var called = false
         try {
             installer(bundle(version = "v2", initialize = { store ->
-                assertEquals("appine-rootfs.new", store.name)
+                assertEquals("appine-debian13-rootfs.new", store.name)
                 called = true
-                throw IOException("apk failed")
+                throw IOException("apt failed")
             })).install { _, _ -> }
             throw AssertionError("expected bootstrap failure")
         } catch (_: IOException) {}
         assertTrue(called)
         assertEquals(before, marker.readText())
-        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.new").exists())
     }
 
     @Test
@@ -145,7 +145,7 @@ class RootfsInstallerTest {
         installer(client = "#!/usr/bin/env node\n".toByteArray()).install { s, _ -> steps += s }
         assertEquals(listOf(InstallStep.Check, InstallStep.Extract, InstallStep.Configure, InstallStep.Skills, InstallStep.Done), steps)
         assertEquals(1, driver.imports.size)
-        assertTrue(driver.imports.single().endsWith("appine-rootfs.new"))
+        assertTrue(driver.imports.single().endsWith("appine-debian13-rootfs.new"))
         assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").isFile)
         val markerText = File(dirs.rootfs, "etc/deck-runtime.json").readText()
         assertTrue(markerText.contains("\"rootfsSha256\":\"${sha(bytes1)}\""))
@@ -159,9 +159,9 @@ class RootfsInstallerTest {
         assertTrue(marker.isFile)
         assertTrue(marker.readText().contains("\"version\":\"v1\""))
         assertTrue(marker.readText().contains(sha(bytes1)))
-        assertTrue(File(dirs.rootfs, "etc/alpine-release").exists())
+        assertTrue(File(dirs.rootfs, "etc/debian_version").exists())
         assertFalse(File(dirs.root, "import-rootfs.tar.gz").exists())
-        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.new").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
         assertEquals("v1", state.installedVersion)
         assertEquals(InstallStep.Done, state.completedStep())
@@ -219,7 +219,7 @@ class RootfsInstallerTest {
         }
         assertEquals(1, driver.imports.size)
         assertFalse(dirs.rootfs.exists())
-        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.new").exists())
         assertTrue(state.status.value is SandboxStatus.Broken)
     }
 
@@ -231,7 +231,7 @@ class RootfsInstallerTest {
         }
         assertTrue(error.message!!.contains("bubblewrap") || error.message!!.contains("import"))
         assertFalse(dirs.rootfs.exists())
-        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.new").exists())
         assertTrue(state.status.value is SandboxStatus.Broken)
     }
 
@@ -244,7 +244,7 @@ class RootfsInstallerTest {
         state.markStep(InstallStep.Done, "0.1.93")
         installer().install { _, _ -> }
         installer().install { _, _ -> }
-        assertEquals("appine-rootfs", dirs.rootfs.name)
+        assertEquals("appine-debian13-rootfs", dirs.rootfs.name)
         assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").isFile)
         assertEquals(1, driver.imports.size)
         files.forEach { path -> assertEquals(path, File(dirs.root, path).readText()) }
@@ -272,11 +272,61 @@ class RootfsInstallerTest {
                 installer(bundle(bytes = bytes2, version = "v2", sha256 = "0".repeat(64))).install { _, _ -> }
             }
         }
-        assertTrue(File(dirs.rootfs, "etc/alpine-release").exists())
+        assertTrue(File(dirs.rootfs, "etc/debian_version").exists())
         assertEquals("v1", state.installedVersion)
         // A failed upgrade must not look ready and silently run the old Node.
         assertTrue(state.status.value is SandboxStatus.Broken)
-        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.new").exists())
+    }
+
+    @Test
+    fun migrationFailureAbortsSwitchAndKeepsOldStoreReady() = runBlocking {
+        installer().install { _, _ -> }
+        val oldHome = File(dirs.rootfs, "opt/deck-dsh-home/profile.txt")
+        oldHome.parentFile!!.mkdirs()
+        oldHome.writeText("old-profile")
+        val error = assertThrows(IOException::class.java) {
+            runBlocking {
+                RootfsInstaller(
+                    dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
+                    abis = { listOf("arm64-v8a") },
+                    freeBytes = { 8L shl 30 }, driver = driver, runtime = AppineRuntime(driver),
+                    syncSkills = {},
+                    migrate = { _, _ -> throw IOException("not enough space") },
+                ).install { _, _ -> }
+            }
+        }
+        assertTrue(error.message!!.contains("migration") || error.message!!.contains("space"))
+        assertEquals("v1", state.installedVersion)
+        assertTrue(state.status.value is SandboxStatus.Ready)
+        assertTrue(File(dirs.rootfs, "etc/debian_version").exists())
+        assertTrue(oldHome.exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.new").exists())
+    }
+
+    @Test
+    fun successfulMigrationCopiesUserHomeBeforeSwitch() = runBlocking {
+        installer().install { _, _ -> }
+        val oldHome = File(dirs.rootfs, "opt/deck-dsh-home/profile.txt")
+        oldHome.parentFile!!.mkdirs()
+        oldHome.writeText("old-profile")
+        var calledWith: Pair<File, File>? = null
+        RootfsInstaller(
+            dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
+            abis = { listOf("arm64-v8a") },
+            freeBytes = { 8L shl 30 }, driver = driver, runtime = AppineRuntime(driver),
+            syncSkills = {},
+            migrate = { old, fresh ->
+                calledWith = old to fresh
+                val target = File(fresh, "opt/deck-dsh-home/profile.txt")
+                target.parentFile!!.mkdirs()
+                target.writeText(File(old, "opt/deck-dsh-home/profile.txt").readText())
+            },
+        ).install { _, _ -> }
+        assertEquals(dirs.rootfs.name, calledWith!!.first.name)
+        assertEquals("appine-debian13-rootfs.new", calledWith!!.second.name)
+        assertEquals("old-profile", File(dirs.rootfs, "opt/deck-dsh-home/profile.txt").readText())
+        assertEquals("v2", state.installedVersion)
     }
 
     @Test
@@ -286,7 +336,7 @@ class RootfsInstallerTest {
         installer(bundle(bytes = bytes2, version = "v2")).install { _, _ -> }
         assertEquals("v2", state.installedVersion)
         assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").readText().contains(sha(bytes2)))
-        assertFalse(File(dirs.root, "appine-rootfs.old").exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.old").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
     }
 
@@ -304,11 +354,11 @@ class RootfsInstallerTest {
     fun resumesAfterInterruptedCheckStep() = runBlocking {
         installer().install { _, _ -> }
         state.markStep(InstallStep.Check)
-        File(dirs.root, "appine-rootfs.new/half").apply { parentFile?.mkdirs() }.writeText("partial")
+        File(dirs.root, "appine-debian13-rootfs.new/half").apply { parentFile?.mkdirs() }.writeText("partial")
         val steps = mutableListOf<InstallStep>()
         installer().install { s, _ -> steps += s }
         assertEquals(InstallStep.Extract, steps.first())
-        assertFalse(File(dirs.root, "appine-rootfs.new").exists())
+        assertFalse(File(dirs.root, "appine-debian13-rootfs.new").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
     }
 

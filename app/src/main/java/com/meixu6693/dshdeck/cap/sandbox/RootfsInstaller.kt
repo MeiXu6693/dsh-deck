@@ -6,6 +6,7 @@ import com.meixu6693.dshdeck.core.sandbox.NativeAppineDriver
 import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
 import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
 import com.meixu6693.dshdeck.core.sandbox.AppineDriver
+import com.meixu6693.dshdeck.harness.stopHarnessForStoreSwitch
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import android.content.Context
@@ -41,8 +42,8 @@ internal val InstallStep.label: String get() = when (this) {
 }
 
 /**
- * Installs the bundled Appine rootfs store:
- * check -> verify asset digest and import to a temporary store -> configure (marker,
+ * Installs the verified Debian store for Appine:
+ * check -> verify download digest and import to a temporary store -> configure (marker,
  * resolv.conf, client script) -> sync skills -> atomically switch the versioned store.
  *
  * The old store stays in place until the new store has been verified. A failure keeps the
@@ -59,6 +60,8 @@ class RootfsInstaller internal constructor(
     private val runtime: AppineRuntime = SharedAppineRuntime,
     private val clientScript: () -> ByteArray? = { null },
     private val syncSkills: suspend () -> Unit = {},
+    private val migrate: suspend (old: File, fresh: File) -> Unit = { _, _ -> },
+    private val beforeStoreChange: suspend () -> Unit = {},
 ) {
     private val fresh get() = File(dirs.root, BundledRuntime.STORE_NAME + ".new")
     private val old get() = File(dirs.root, BundledRuntime.STORE_NAME + ".old")
@@ -69,6 +72,8 @@ class RootfsInstaller internal constructor(
         withContext(Dispatchers.IO) {
             val runtime = bundle ?: throw unsupported()
             recoverInterruptedSwap()
+            val priorVersion = state.installedVersion
+            val priorReady = state.status.value is SandboxStatus.Ready && state.completedStep() == InstallStep.Done
             val upToDate = state.installedVersion == runtime.version
             if (state.completedStep() == InstallStep.Done && state.status.value is SandboxStatus.Ready && upToDate &&
                 Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS) && marker.isFile
@@ -92,6 +97,11 @@ class RootfsInstaller internal constructor(
             } catch (e: CancellationException) {
                 state.markBroken(tr(R.string.install_interrupted))
                 throw e
+            } catch (e: StoreSwitchAborted) {
+                deleteReachable(fresh)
+                if (priorReady && priorVersion != null) state.markStep(InstallStep.Done, priorVersion)
+                else state.markBroken(e.message ?: tr(R.string.install_interrupted))
+                throw e
             } catch (e: Exception) {
                 state.markBroken(e.message ?: e.javaClass.simpleName)
                 throw e
@@ -102,6 +112,7 @@ class RootfsInstaller internal constructor(
     }
 
     suspend fun reset() = dirs.exclusiveWrite {
+        beforeStoreChange()
         runtime.shutdownAll()
         state.resetting()
         try {
@@ -186,18 +197,27 @@ class RootfsInstaller internal constructor(
 
     /** Verify the imported store using the public file interface and a guest self-test. */
     private suspend fun verifyStore(store: File, driver: AppineDriver) {
-        val alpine = readStoreFile(store, "/etc/alpine-release", driver)
-            ?: throw IOException("imported store has no /etc/alpine-release")
-        if (alpine.toString(Charsets.UTF_8).trim().isEmpty()) throw IOException("invalid /etc/alpine-release")
+        // /etc/os-release is a symlink in Debian; the public file read is path-only.
+        // Read the regular debian_version file and verify os-release inside the guest.
+        val version = readStoreFile(store, "/etc/debian_version", driver)
+            ?: throw IOException("imported store has no /etc/debian_version")
+        val versionText = version.toString(Charsets.UTF_8).trim()
+        if (!Regex("13\\.[0-9]+").matches(versionText)) {
+            throw IOException("imported store is not Debian 13 trixie: $versionText")
+        }
         val guest = AppineRuntime(driver)
         try {
             val outcome = guest.run(
                 store,
                 listOf(
                     "/bin/sh", "-c",
-                    "test -x /usr/bin/node && test -x /bin/tar && " +
-                        "test -d /etc/target && test ! -e /opt/npm && " +
-                        "test ! -e /opt/dsh && node -p 'process.version + \"/\" + process.versions.modules'",
+                    "grep -q 'Debian GNU/Linux 13' /etc/os-release && " +
+                        "grep -q 'VERSION_CODENAME=trixie' /etc/os-release && " +
+                        "test -x /usr/bin/node && test -x /bin/tar && test -d /etc/target && " +
+                        "test -d /opt/deck-dsh-home && test ! -e /opt/npm && test ! -e /opt/dsh && " +
+                        "test ! -e /usr/bin/npm && test ! -e /usr/bin/pnpm && " +
+                        "getconf GNU_LIBC_VERSION && " +
+                        "/usr/bin/node -p 'process.version+\"/\"+process.versions.modules+\"/\"+process.arch+\"/\"+process.report.getReport().header.glibcVersionRuntime'",
                 ),
                 "/",
                 AppineEnvironment.base(network = false),
@@ -207,7 +227,11 @@ class RootfsInstaller internal constructor(
                 throw IOException("runtime self-test failed (exit ${outcome.exitCode}): ${String(outcome.output, Charsets.UTF_8).trim().take(200)}")
             }
             val text = String(outcome.output, Charsets.UTF_8).replace("\r", "")
-            val nodePattern = "(?m)^v" + BundledRuntime.NODE_VERSION + "\\.\\d+\\.\\d+/" + BundledRuntime.NODE_ABI + "$"
+            if (!Regex("(?m)^glibc 2\\.[0-9]+(\\.[0-9]+)?$").containsMatchIn(text)) {
+                throw IOException("unexpected glibc runtime in rootfs: ${text.trim().take(120)}")
+            }
+            val nodePattern = "(?m)^v" + Regex.escape(BundledRuntime.NODE_DIST_VERSION) + "/" +
+                BundledRuntime.NODE_ABI + "/arm64/2\\.[0-9]+(\\.[0-9]+)?$"
             if (!Regex(nodePattern).containsMatchIn(text)) {
                 throw IOException("unexpected Node runtime in rootfs: ${text.trim().take(120)}")
             }
@@ -229,8 +253,11 @@ class RootfsInstaller internal constructor(
             put("libappineSha256", BundledRuntime.LIBAPPINE_SHA256)
             put("libappineBytes", BundledRuntime.LIBAPPINE_BYTES)
             put("node", BundledRuntime.NODE_VERSION)
+            put("nodeVersion", BundledRuntime.NODE_DIST_VERSION)
             put("nodeAbi", BundledRuntime.NODE_ABI)
-            put("api", "android-arm64-musl")
+            put("distro", BundledRuntime.DISTRO)
+            put("libc", BundledRuntime.LIBC)
+            put("api", "android-arm64-glibc")
         }.toString().toByteArray()
         writeStoreFile(fresh, "/etc/deck-runtime.json", markerJson, 420, driver)
         writeStoreFile(fresh, "/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n".toByteArray(), 420, driver)
@@ -262,7 +289,7 @@ class RootfsInstaller internal constructor(
         }
     }
 
-    private fun swap(runtime: RuntimeBundle) {
+    private suspend fun swap(runtime: RuntimeBundle) {
         if (!Files.isDirectory(fresh.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             if (Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                 // Already swapped in an interrupted Done step.
@@ -271,6 +298,15 @@ class RootfsInstaller internal constructor(
                 return
             }
             throw IOException("temporary runtime store is missing")
+        }
+        if (Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                beforeStoreChange()
+                migrate(dirs.rootfs, fresh)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException) throw failure
+                throw StoreSwitchAborted(failure.message ?: "DSH user data could not be migrated", failure)
+            }
         }
         this.runtime.shutdownAll()
         deleteReachable(old)
@@ -331,6 +367,8 @@ class RootfsInstaller internal constructor(
 
     private fun unsupported() = IOException(tr(R.string.install_unsupported))
 
+    private class StoreSwitchAborted(message: String, cause: Throwable) : IOException(message, cause)
+
     private fun deleteReachable(dir: File) {
         val parent = dir.parentFile ?: return
         if (!parent.isDirectory) return
@@ -346,10 +384,15 @@ class RootfsInstaller internal constructor(
         fun create(context: Context): RootfsInstaller {
             val app = context.applicationContext
             val dirs = SandboxDirs(app)
+            val migrateScript = app.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
             return RootfsInstaller(
                 dirs, SandboxState.get(app), RuntimeBundle.bundled(app),
                 clientScript = { app.assets.open("sandbox/deck").use { it.readBytes() } },
                 syncSkills = { SkillsSync.sync(dirs) },
+                migrate = { old: File, fresh: File ->
+                    DshStoreMigrator(SharedAppineRuntime, migrateScript).migrate(old, fresh)
+                },
+                beforeStoreChange = { stopHarnessForStoreSwitch(app) },
             )
         }
     }

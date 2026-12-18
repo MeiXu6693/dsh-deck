@@ -24,12 +24,12 @@ class MirrorProbeDeviceTest {
     }
 
     @Test
-    fun probesMirrorsInParallelOverHttp11() = runBlocking {
+    fun probesPinnedRootfsMirrorsOverHttp11() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val recipe = RuntimeRecipe.parse(
             context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() },
         )
-        val mirrors = recipe.mirrors
+        val mirrors = recipe.rootfsUrls.map { it.substringBeforeLast('/') }
         val client = OkHttpClient.Builder()
             .protocols(listOf(Protocol.HTTP_1_1))
             .followSslRedirects(false)
@@ -41,7 +41,7 @@ class MirrorProbeDeviceTest {
         val version = instrument.targetContext.packageManager
             .getPackageInfo(instrument.targetContext.packageName, 0).versionName ?: "Android"
         val probes = DownloadMirror.probe(
-            client, mirrors, recipe.path,
+            client, mirrors, recipe.rootfsUrl.substringAfterLast('/'), sampleBytes = 256 * 1024,
             userAgent = "Deck/$version",
         )
         val status = instrument

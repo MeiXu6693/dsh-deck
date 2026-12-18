@@ -12,15 +12,15 @@ internal sealed interface SandboxGrant {
 
     companion object {
         const val DOWNLOAD = "/sdcard/Download/"
-        const val INSTALL = "/sbin/apk"
-        private val add = Regex("""(?:/sbin/)?apk[ \t]+add[ \t]+([a-z0-9+_.-]+(?:[ \t]+[a-z0-9+_.-]+)*)""")
-        private val PACKAGE = Regex("""[a-z0-9][a-z0-9+_.-]{0,95}""")
+        const val INSTALL = "/usr/bin/apt-get"
+        private val add = Regex("""(?:/usr/bin/)?apt-get[ \t]+install[ \t]+([a-z0-9+.-]+(?:[ \t]+[a-z0-9+.-]+)*)""")
+        private val PACKAGE = Regex("""[a-z0-9][a-z0-9+.-]{0,95}""")
 
         fun resolve(work: File, mode: String, target: String?, command: String?, pty: Boolean): SandboxGrant {
             val packages = command?.trim()?.let(add::matchEntire)?.groupValues?.get(1)
             if (mode != "danger-full-access") {
                 require(target == null) { "Deck sandbox [approval] '$target' needs one-shot approval and justification." }
-                require(packages == null) { "Deck sandbox [apk] '$INSTALL' needs sandbox_permissions danger-full-access and a justification." }
+                require(packages == null) { "Deck sandbox [apt] '$INSTALL' needs sandbox_permissions danger-full-access and a justification." }
                 return None
             }
             require(!pty) { "Deck sandbox [terminal] a persistent terminal cannot use one-shot permissions." }
@@ -28,7 +28,7 @@ internal sealed interface SandboxGrant {
             if (target == INSTALL) {
                 val names = packages?.split(Regex("""[ \t]+"""))
                 require(!names.isNullOrEmpty() && names.size <= 32 && names.all(PACKAGE::matches)) {
-                    "Deck sandbox [apk] use only 'apk add package …' with signed Alpine repository packages."
+                    "Deck sandbox [apt] use only 'apt-get install package …' with signed Debian repository packages."
                 }
                 return Install(names)
             }

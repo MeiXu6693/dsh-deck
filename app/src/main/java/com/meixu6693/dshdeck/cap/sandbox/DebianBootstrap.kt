@@ -1,0 +1,224 @@
+package com.meixu6693.dshdeck.cap.sandbox
+
+import android.content.Context
+import com.meixu6693.dshdeck.core.net.DownloadMirror
+import com.meixu6693.dshdeck.core.net.NetProxy
+import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
+import com.meixu6693.dshdeck.harness.DshInstall
+import com.meixu6693.dshdeck.settings.NetProxyStore
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.net.URI
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+
+/** Reads only the APK recipe. Never accepts a remote script, command line or mirror list. */
+internal class DebianBootstrap(private val context: Context) {
+    private val recipe = RuntimeRecipe.parse(
+        context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() },
+    )
+    private val mirrors get() = recipe.mirrors
+    private val packages get() = recipe.packages
+    private val state = SandboxState.get(context)
+    private val dirs = SandboxDirs(context)
+    private val part = File(dirs.root, "debian-${BundledRuntime.SHA256}.part")
+    private val proxy get() = NetProxyStore.get(context).get()
+    private val userAgent: String by lazy {
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Android"
+        "Deck/$version"
+    }
+
+    suspend fun open(): InputStream {
+        check(state.networkAllowed)
+        part.parentFile?.mkdirs()
+        val archive = RuntimeArchive(part, BundledRuntime.BYTES, BundledRuntime.SHA256)
+        if (!archive.verified()) {
+            downloadFixed(archive, part, recipe.rootfsUrls, "rootfs", 5, 10)
+        }
+        currentCoroutineContext().ensureActive()
+        RuntimePreparer.report(RuntimeProgress(percent = 10))
+        return part.inputStream()
+    }
+
+    /** Download one pinned HTTPS input with resume and digest verification. */
+    private suspend fun downloadFixed(
+        archive: RuntimeArchive,
+        target: File,
+        urls: List<String>,
+        label: String,
+        percentStart: Int,
+        percentEnd: Int,
+    ) {
+        val started = System.nanoTime()
+        val builder = OkHttpClient.Builder()
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .followSslRedirects(false)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(600, TimeUnit.SECONDS)
+        val client = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
+        val name = urls.first().substringAfterLast('/')
+        val ranking = probe(client, urls.map { it.substringBeforeLast('/') }, name, label)
+        val ordered = DownloadMirror.ranked(ranking).map { "$it/$name" }
+        var last: IOException? = null
+        for ((index, url) in (ordered + ordered.first()).withIndex()) {
+            val attempt = index + 1
+            val host = hostOf(url)
+            currentCoroutineContext().ensureActive()
+            check(state.networkAllowed)
+            val request = Request.Builder().url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept-Encoding", "identity")
+            if (target.length() > 0) request.header("Range", "bytes=${target.length()}-")
+            val initial = target.length()
+            val begin = System.nanoTime()
+            try {
+                android.util.Log.i("DeckStart", "debian $label download start host=$host attempt=$attempt partial=${target.length()}")
+                reportFixed(label, host, target.length(), percentStart, percentEnd)
+                client.newCall(request.build()).execute().use { response ->
+                    archive.receive(response.code, response.header("Content-Range"),
+                        checkNotNull(response.body).byteStream()) { received ->
+                        val elapsed = (System.nanoTime() - begin) / 1_000_000
+                        if (index < ordered.lastIndex && elapsed > 15_000 &&
+                            (received - initial) * 1000 < 64 * 1024 * elapsed
+                        ) throw IOException("Mirror too slow")
+                        reportFixed(label, host, received, percentStart, percentEnd)
+                    }
+                }
+                val elapsed = (System.nanoTime() - begin) / 1_000_000
+                android.util.Log.i("DeckStart", "debian $label downloaded bytes=${target.length()} elapsedMs=$elapsed")
+                return
+            } catch (failure: IOException) {
+                last = failure
+                android.util.Log.w("DeckStart", "debian $label download attempt=$attempt failed: ${failure.javaClass.simpleName}")
+                if (index == ordered.size) break
+                delay(200)
+            }
+        }
+        val elapsed = (System.nanoTime() - started) / 1_000_000
+        throw IOException("Debian $label download failed after retries (${elapsed}ms)", last)
+    }
+
+    private suspend fun probe(client: OkHttpClient, bases: List<String>, path: String, label: String) =
+        DownloadMirror.probe(
+            client.newBuilder().callTimeout(5, TimeUnit.SECONDS).build(),
+            bases, path, sampleBytes = 256 * 1024, timeoutMs = 5500, userAgent = userAgent,
+        ).also { results ->
+            results.forEach {
+                android.util.Log.i("DeckStart", "probe $label host=${hostOf(it.mirror)} bytes=${it.bytes} ms=${it.millis} code=${it.code}")
+            }
+        }
+
+    private suspend fun aptMirrors(): List<String> = coroutineScope {
+        val builder = OkHttpClient.Builder().followSslRedirects(false)
+        val client = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
+        val main = async { probe(client, mirrors, "debian/dists/trixie/main/binary-arm64/Packages.xz", "apt") }
+        val security = async { probe(client, mirrors, "debian-security/dists/trixie-security/InRelease", "security") }
+        val scores = main.await().zip(security.await()).map { (packages, release) ->
+            val score = if (packages.bytes > 0 && release.bytes > 0) {
+                minOf(packages.rate, release.rate * 6)
+            } else 0.0
+            packages.mirror to score
+        }
+        scores.sortedByDescending { it.second }.map { it.first }
+    }
+
+    private fun reportFixed(label: String, host: String, received: Long, start: Int, end: Int) {
+        val total = if (label == "rootfs") BundledRuntime.BYTES else recipe.nodeDist.bytes
+        val percent = start + ((received.coerceIn(0, total).toDouble() / total) * (end - start)).toInt()
+        RuntimePreparer.report(
+            RuntimeProgress(percent = percent, mirror = host, receivedBytes = received),
+        )
+    }
+
+    suspend fun initialize(store: File) {
+        val guest = AppineRuntime()
+        try {
+            val dns = AndroidSandbox(context, state).harnessDns().joinToString("") { "nameserver $it\n" }
+            guest.writeFile(store, "/etc/resolv.conf", dns.encodeToByteArray(), 420)
+            guest.writeFile(store, "/etc/target/.deck", byteArrayOf(), 420)
+            val script = context.assets.open(BundledRuntime.SCRIPT).use { it.readBytes() }
+            guest.writeFile(store, "/opt/deck/init.sh", script, 420)
+            guest.writeFile(store, "/opt/deck/bootstrap-ca.pem", systemTrustPem(), 420)
+            initializeDebian(store, guest)
+        } finally {
+            guest.shutdownAll()
+        }
+    }
+
+    private suspend fun initializeDebian(store: File, guest: AppineRuntime) {
+        val node = recipe.nodeDist
+        dirs.root.mkdirs()
+        val nodePart = File(dirs.root, "node-${node.sha256}.part")
+        val archive = RuntimeArchive(nodePart, node.bytes, node.sha256)
+        if (!archive.verified()) {
+            downloadFixed(archive, nodePart, recipe.nodeUrls, "node", 10, 35)
+        }
+        val bytes = nodePart.readBytes()
+        check(bytes.size.toLong() == node.bytes) { "Node archive size changed before delivery" }
+        val deliverStart = System.nanoTime()
+        val guestPath = "/opt/deck/node-v${node.version}-linux-arm64.tar.xz"
+        guest.writeFile(store, guestPath, bytes, 420)
+        val delivered = (System.nanoTime() - deliverStart) / 1_000_000
+        android.util.Log.i("DeckStart", "debian node delivered path=$guestPath bytes=${bytes.size} elapsedMs=$delivered")
+        for (mirror in aptMirrors()) {
+            currentCoroutineContext().ensureActive()
+            check(state.networkAllowed)
+            val env = AppineEnvironment.base(
+                network = true,
+                proxy = DshInstall.proxy(proxy, mirror),
+            )
+            RuntimePreparer.report(RuntimeProgress(percent = 35, mirror = hostOf(mirror)))
+            val started = System.nanoTime()
+            val result = guest.run(
+                store,
+                listOf(
+                    "/bin/sh", "/opt/deck/init.sh", guestPath, node.sha256, node.version,
+                    BundledRuntime.NODE_ABI.toString(), "$mirror/debian", "$mirror/debian-security",
+                ) + packages,
+                "/", env, 900_000,
+            )
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+            if (result.exitCode == 75 && !result.timedOut) {
+                android.util.Log.w("DeckStart", "apt download failed host=${hostOf(mirror)}, switching mirror")
+                continue
+            }
+            val output = result.output.decodeToString()
+            if (result.exitCode == 0 && "DECK_DEBIAN_OK" in output && "DECK_BWRAP_OK" in output) {
+                RuntimePreparer.report(RuntimeProgress(percent = 80, mirror = hostOf(mirror)))
+                nodePart.delete()
+                part.delete()
+                android.util.Log.i("DeckStart", "debian init ok elapsedMs=$elapsed")
+                return
+            }
+            throw initFailure(result.exitCode, result.timedOut)
+        }
+        throw IOException("Debian package download failed on all mirrors")
+    }
+
+    private fun initFailure(code: Int, timedOut: Boolean): IOException {
+        val reason = when (code) {
+            64 -> "recipe"
+            65 -> "apt"
+            66 -> "tools"
+            67 -> "unexpected package on PATH"
+            68 -> "python modules"
+            69 -> "bubblewrap missing"
+            70 -> "bubblewrap unavailable"
+            71 -> "node distribution"
+            else -> if (timedOut) "timeout" else "shell"
+        }
+        return IOException("Debian init failed: $reason (exit ${code}, timeout=${timedOut})")
+    }
+
+    private fun hostOf(url: String): String = URI.create(url).host
+}

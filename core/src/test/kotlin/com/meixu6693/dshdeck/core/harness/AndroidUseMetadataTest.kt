@@ -49,4 +49,63 @@ class AndroidUseMetadataTest {
         assertTrue(newer.sameReadTarget(meta))
         assertFalse(newer.sameTarget(meta, requireWindow = true))
     }
+
+    @Test
+    fun listElementsCanAdvanceToNextWindowWithoutLooseningStrictReads() {
+        val next = meta.copy(
+            generation = 8,
+            windowId = "display:3:user:0:window:43",
+            bounds = AndroidUseBounds(100, 200, 600, 800),
+        )
+        assertEquals(null, AndroidUseWindowGate.expectedError(
+            "phone_list_elements", meta.packageName, meta.user, meta, next,
+        ))
+        assertEquals("phone_screen_changed", AndroidUseWindowGate.expectedError(
+            "phone_observe", meta.packageName, meta.user, meta, next,
+        ))
+        assertEquals("phone_screen_changed", AndroidUseWindowGate.expectedError(
+            "phone_screenshot", meta.packageName, meta.user, meta, next,
+        ))
+
+        val admission = PhoneCallAdmission(
+            "u.turn", { true }, expectedAndroidUse = meta,
+            androidUse = true, cuaApplicationId = "a".repeat(64),
+        )
+        val target = PhoneReadTarget(admission, next)
+        assertEquals(next, AndroidUseWindowGate.readTarget(admission, target))
+        assertEquals(meta, AndroidUseWindowGate.readTarget(admission, null))
+        val otherAdmission = PhoneCallAdmission(
+            "other", { true }, expectedAndroidUse = meta, androidUse = true,
+        )
+        assertEquals(meta, AndroidUseWindowGate.readTarget(admission, PhoneReadTarget(otherAdmission, next)))
+        assertEquals(null, AndroidUseWindowGate.observationCompletionError(next, next))
+        assertEquals(
+            "phone_screen_changed",
+            AndroidUseWindowGate.observationCompletionError(next, next.copy(windowId = "display:3:user:0:window:44")),
+        )
+        assertEquals(
+            "phone_screen_changed",
+            AndroidUseWindowGate.observationCompletionError(next, next.copy(bounds = AndroidUseBounds(0, 0, 10, 10))),
+        )
+    }
+
+    @Test
+    fun gateRejectsWrongIdentityAndGenerationRegression() {
+        val newer = meta.copy(generation = 11, windowId = "display:3:user:0:window:99")
+        assertEquals("phone_target_changed", AndroidUseWindowGate.expectedError(
+            "phone_list_elements", "com.other", 0, meta, newer,
+        ))
+        assertEquals("phone_target_changed", AndroidUseWindowGate.expectedError(
+            "phone_list_elements", meta.packageName, 10, meta, newer.copy(user = 10),
+        ))
+        assertEquals("phone_target_changed", AndroidUseWindowGate.expectedError(
+            "phone_list_elements", meta.packageName, 0, meta, newer.copy(displayId = 4),
+        ))
+        assertEquals("phone_target_changed", AndroidUseWindowGate.expectedError(
+            "phone_list_elements", meta.packageName, 0, meta, newer.copy(displayInstance = "display:3:gen:9"),
+        ))
+        assertEquals("phone_screen_changed", AndroidUseWindowGate.expectedError(
+            "phone_list_elements", meta.packageName, 0, meta, meta.copy(generation = 6),
+        ))
+    }
 }

@@ -31,19 +31,16 @@ class LicensesTest {
         assertEquals("Apache-2.0", byName.getValue("Apache Commons Compress").license)
         listOf("OkHttp", "Okio", "kotlinx.coroutines", "kotlinx.serialization", "Kotlin 标准库", "AndroidX(含 Jetpack Compose)")
             .forEach { assertEquals(it, "Apache-2.0", byName.getValue(it).license) }
-        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("Alpine"))
+        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("Debian"))
         assertTrue(Licenses.GPL_SOURCE_OFFER.contains("待核") || Licenses.GPL_SOURCE_OFFER.contains("复核"))
-        assertTrue(byName.getValue("Alpine Linux").note.contains("Appine"))
+        assertTrue(byName.getValue("Debian GNU/Linux").note.contains("Appine"))
         assertEquals("0BSD", byName.getValue("XZ for Java").license)
     }
 
-    /** 「开源许可」页逐个列出自带运行环境里的软件包,每个都有许可证。 */
     @Test
-    fun runtimePackagesListed() {
-        val manifest = File("src/main/assets/runtime/packages.json")
-        val entries = Licenses.runtimePackages(manifest.readText())
-        assertTrue(entries.size >= 20)
-        listOf("busybox", "musl", "bash", "alpine-baselayout").forEach { n -> assertTrue(n, entries.any { it.name == n }) }
-        entries.forEach { assertTrue(it.name, it.license.isNotBlank() && it.note.startsWith("版本 ")) }
+    fun runtimeLicensesPointToInstalledDebianPackages() {
+        assertTrue(Licenses.RUNTIME_NOTE.contains("dpkg-query"))
+        assertTrue(Licenses.RUNTIME_NOTE.contains("/usr/share/doc/"))
+        assertTrue(!File("src/main/assets/runtime/packages.json").exists())
     }
 }

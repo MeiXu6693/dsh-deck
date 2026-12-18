@@ -9,6 +9,9 @@ import android.util.Log
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellControl
+import com.meixu6693.dshdeck.core.device.shell.BuiltinShellFailure
+import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
+import com.meixu6693.dshdeck.core.device.shell.PairingDiscovery
 import com.meixu6693.dshdeck.core.device.shell.PairingCode
 import com.meixu6693.dshdeck.settings.ui.PhoneSetupCopy
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +30,17 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** 自动模式下未授权的 Shizuku 不应挡住用户主动选择的无线配对。 */
+internal fun BuiltinShellStatus.forWirelessPairing(paired: Boolean): BuiltinShellStatus {
+    if (paired || this !is BuiltinShellStatus.Failed) return this
+    return when (reason) {
+        BuiltinShellFailure.ShizukuNotInstalled, BuiltinShellFailure.ShizukuNotRunning,
+        BuiltinShellFailure.ShizukuPermissionNeeded, BuiltinShellFailure.ShizukuBindFailed ->
+            BuiltinShellStatus.NotPaired
+        else -> this
+    }
+}
 
 /**
  * 一次配对的全过程:找配对窗口、无障碍开着时自己读配对码([PairingCodeReader])、
@@ -65,6 +79,18 @@ class PairingCoordinator(context: Context, private val control: BuiltinShellCont
     }
 
     /** 开始看着配对;已经在看就把时限从现在起重新算 [WINDOW_MS],不重来一遍(免得通知又从头弹)。 */
+    // 切到系统设置前先放好可直接回复的通知。授权刚返回时 discovery 可能仍为 Searching，
+    // 不能只等 distinctUntilChanged 再派发一次相同的状态。
+    fun beginWireless() {
+        val status = control.status.value.forWirelessPairing(control.paired)
+        if (!submitted && status == BuiltinShellStatus.NotPaired) {
+            val discovery = control.pairingDiscovery.value
+            val port = (discovery as? PairingDiscovery.Found)?.port
+            show(PairingNotice.EnterCode(port, quiet = true))
+        }
+        begin()
+    }
+
     @Synchronized
     fun begin() {
         deadline.extend()
@@ -84,7 +110,7 @@ class PairingCoordinator(context: Context, private val control: BuiltinShellCont
                     val d = control.pairingDiscovery.value
                     val pending = submitted
                     val r = _repairing.value
-                    PairingNotice.follow(control.status.value, d, r, pending)
+                    PairingNotice.follow(control.status.value.forWirelessPairing(control.paired), d, r, pending)
                 }
                     .distinctUntilChanged()
                     .onEach { (notice, done) -> Log.i(TAG, "notice ${notice?.let { it::class.simpleName } ?: "none"} (discovery ${control.pairingDiscovery.value}, status ${control.status.value})${if (done) "; done" else ""}") }

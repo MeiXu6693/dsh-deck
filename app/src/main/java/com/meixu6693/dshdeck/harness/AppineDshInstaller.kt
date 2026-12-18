@@ -27,7 +27,7 @@ internal class AppineDshInstaller(
         val bootstrap = guest.run(store, listOf("/bin/sh", "-c", DshInstall.unpack), root, env, 60_000)
         check(!bootstrap.timedOut && bootstrap.exitCode == 0 &&
             bootstrap.output.decodeToString().trim() == DshInstall.NPM_VERSION) { "npm CLI preparation failed" }
-        guest.writeFile(store, "$root/package.json", DshInstall.manifest(version, HarnessPluginBootstrap.bundleName))
+        guest.writeFile(store, "$root/package.json", DshInstall.manifest(version, DshInstall.BUNDLE_NAME))
     }
 
     suspend fun installPackages(progressChanged: (NpmInstallProgress) -> Unit) {

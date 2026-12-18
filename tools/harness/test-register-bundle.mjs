@@ -14,8 +14,26 @@ function writeBundle(dir, version) {
   fs.writeFileSync(join(dir, 'package.json'), JSON.stringify({
     name, version, dsh: { bundle: { patch: './cordis.patch.yml' } },
   }))
-  fs.writeFileSync(join(dir, 'cordis.patch.yml'), '[]')
+  fs.writeFileSync(join(dir, 'cordis.patch.yml'), [
+    '- insert:',
+    '    - id: dsh-deck-bridge',
+    '      name: dsh-deck-bridge',
+    '    - id: dsh-deck-touch',
+    '      name: dsh-deck-touch',
+    '    - id: dsh-cua-android',
+    '      name: dsh-cua-android',
+    '    - id: dsh-deck-phone',
+    '      name: dsh-deck-phone',
+    '      disabled: true',
+    '',
+  ].join('\n'))
   fs.writeFileSync(join(dir, 'lib/index.js'), 'export {}\n')
+  for (const child of ['dsh-cua-android', 'dsh-deck-touch', 'dsh-deck-phone']) {
+    const childDir = join(dir, 'node_modules', child)
+    fs.mkdirSync(join(childDir, 'lib'), { recursive: true })
+    fs.writeFileSync(join(childDir, 'package.json'), JSON.stringify({ name: child, version: '1.0.0' }))
+    fs.writeFileSync(join(childDir, 'lib/index.js'), 'export {}\n')
+  }
 }
 
 function fixture() {
@@ -27,10 +45,11 @@ function fixture() {
   const target = join(profile, 'node_modules', name)
   const manifest = join(profile, 'package.json')
   const marker = join(profile, '.deck-default-plugins', name)
+  const pending = marker + '.pending'
   const run = () => execFileSync(process.execPath, [script], {
     cwd: root, env: { DSH_HOME: join(root, 'home') },
   })
-  return { root, source, seed, profile, target, manifest, marker, run }
+  return { root, source, seed, profile, target, manifest, marker, pending, run }
 }
 
 function readJson(file) {
@@ -131,7 +150,45 @@ try {
     assert.equal(fs.existsSync(f.target), false)
   }
 
-  console.log('PASS registration, repeated startup, removal, legacy migration, custom source')
+  // 复制中断（包已落位、清单还没写）后重新执行可恢复并完成登记。
+  {
+    const f = fixture()
+    writeBundle(f.source, '0.6.0')
+    fs.mkdirSync(join(f.profile, 'node_modules'), { recursive: true })
+    fs.cpSync(f.source, f.target, { recursive: true })
+    fs.mkdirSync(join(f.profile, '.deck-default-plugins'), { recursive: true })
+    fs.writeFileSync(f.pending, 'pending\n')
+    f.run()
+    const installed = readJson(f.manifest)
+    assert.equal(installed.dependencies[name], 'latest')
+    assert.equal(installed.dsh.profile.bundles.filter(n => n === name).length, 1)
+    assert.equal(fs.existsSync(f.pending), false)
+    assert.ok(markerHas(f, 'registry'))
+  }
+
+  // 损坏或缺少打包组件的运行时不会被登记，也不能留下成功标记。
+  {
+    const f = fixture()
+    writeBundle(f.source, '0.6.0')
+    fs.rmSync(join(f.source, 'node_modules', 'dsh-cua-android'), { recursive: true, force: true })
+    assert.throws(() => f.run())
+    assert.equal(fs.existsSync(f.manifest), false)
+    assert.equal(fs.existsSync(f.marker), false)
+  }
+
+  // 已有的 profile 副本（没有我们的 pending 标记）不属于我们管理，保持不动。
+  {
+    const f = fixture()
+    writeBundle(f.source, '0.6.0')
+    writeBundle(f.target, '0.6.0')
+    fs.mkdirSync(f.profile, { recursive: true })
+    fs.writeFileSync(f.manifest, '{"dependencies":{}}')
+    f.run()
+    assert.deepEqual(readJson(f.manifest), { dependencies: {} })
+    assert.equal(fs.existsSync(f.marker), false)
+  }
+
+  console.log('PASS registration, repeated startup, removal, legacy migration, custom source, recovery, invalid bundle, pre-existing copy')
 } finally {
   for (const root of roots) fs.rmSync(root, { recursive: true, force: true })
 }

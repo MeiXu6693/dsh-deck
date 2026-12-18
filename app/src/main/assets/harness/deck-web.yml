@@ -181,6 +181,12 @@
         name: '@deepseek-ai/dsh-plugin-market/tools'
         disabled: true
 
+# WebView 通过本机回环连接 DSH。切网或断网时仍由 DSH 自动重连本地宿主。
+- id: connection
+  config:
+    recovery:
+      followBrowserNetwork: false
+
 # 默认禁用 client-hmr：DSH 0.3.0-rc.3 的 client-hmr 每 500ms 轮询客户端
 # bundle 的 mtime/ctime/size，client-modules 的 artifactRevision 也把 ctime
 # 计入 rev。Appine 文件系统中仅元数据变化（例如硬链接改变 ctime，而内容、

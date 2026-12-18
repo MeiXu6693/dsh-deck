@@ -63,7 +63,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 首启先准备运行环境，再让用户按需配置权限。已装好的运行环境可在进程重启后接着用。 */
+/** 首启先准备运行环境，再按需连接手机助手。已装好的运行环境可在进程重启后接着用。 */
 @Composable
 fun ChannelSetupScreen(onEnter: () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -134,7 +134,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
     }
 
     if (current.stage == SetupStage.Ready) {
-        SetupPermissionsScreen(onEnter = ::enter, runtimeVersion = current.version)
+        SetupAccessScreen(onEnter = ::enter, runtimeVersion = current.version)
         return
     }
 
@@ -271,7 +271,7 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
     val runtimeProgress by RuntimePreparer.progress.collectAsState()
     val title = when (state.stage) {
         SetupStage.Checking -> tr(R.string.channel_setup_checking, state.channel.tag)
-        SetupStage.Preparing -> tr(if (runtimeProgress != null) R.string.channel_setup_alpine else R.string.channel_setup_preparing_local)
+        SetupStage.Preparing -> tr(if (runtimeProgress != null) R.string.channel_setup_debian else R.string.channel_setup_preparing_local)
         SetupStage.Installing -> tr(R.string.channel_setup_installing)
         SetupStage.Ready -> tr(R.string.channel_setup_ready)
         SetupStage.Problem -> tr(R.string.channel_setup_failed)

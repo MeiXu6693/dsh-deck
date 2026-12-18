@@ -196,8 +196,8 @@
 
     <!-- DSH 首启:选更新通道 -->
     <string name="channel_setup_title">Choose a DSH update channel</string>
-    <string name="channel_setup_lead">Choose a DSH channel. First setup downloads Alpine, Node.js 26, tools, DSH and plugins.</string>
-    <string name="channel_setup_alpine">Downloading and verifying Alpine, Node.js 26 and tools…</string>
+    <string name="channel_setup_lead">Choose a DSH channel. First setup downloads Debian 13, Node.js 26, tools, DSH and plugins.</string>
+    <string name="channel_setup_debian">Downloading and verifying Debian 13, Node.js 26 and tools…</string>
     <string name="channel_setup_latest">Stable · latest</string>
     <string name="channel_setup_latest_help">Releases that passed the checks first. Recommended.</string>
     <string name="channel_setup_alpha">Developer · alpha</string>
@@ -217,6 +217,12 @@
     <string name="channel_setup_unreachable">Could not check this channel. Check the network and retry.</string>
     <string name="channel_setup_download_failed">The runtime download did not finish. Retry.</string>
     <string name="channel_setup_retry">Retry</string>
+    <string name="first_run_phone_title">Connect your phone</string>
+    <string name="first_run_phone_intro">Choose one method to connect the phone helper. You can also set it up later in Deck settings.</string>
+    <string name="first_run_phone_adb">Pair over Wi-Fi. Enter the six-digit code in the Deck notification.</string>
+    <string name="first_run_phone_paired">Reconnect using the existing pairing</string>
+    <string name="first_run_phone_granted">Authorized. Tap to reconnect.</string>
+    <string name="first_run_phone_later">Set up later</string>
     <string name="channel_setup_permissions_title">Permission setup</string>
     <string name="channel_setup_permission_overlay">Overlay window</string>
     <string name="channel_setup_permission_overlay_help">Show the phone preview and floating panels over other apps.</string>

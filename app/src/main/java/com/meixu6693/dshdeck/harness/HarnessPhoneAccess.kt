@@ -14,7 +14,10 @@ import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneCapabilityGroup
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneToolCatalog
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
 import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
+import com.meixu6693.dshdeck.core.harness.AndroidUseWindowGate
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
+import com.meixu6693.dshdeck.core.harness.PhoneLaunchRecovery
+import com.meixu6693.dshdeck.core.harness.PhoneReadTarget
 import com.meixu6693.dshdeck.core.harness.UserTakeover
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
@@ -109,31 +112,7 @@ internal class HarnessPhoneAccess(
 
     private fun validateExpected(
         name: String, app: PhoneApp?, expected: AndroidUseMetadata?, current: AndroidUseMetadata?,
-    ): String? {
-        if (expected == null) return null
-        if (app == null) return "phone_target_changed"
-        if (expected.packageName != app.packageName || expected.user != app.user) return "phone_target_changed"
-        if (expected.displayInstance != null && current != null &&
-            expected.displayInstance != current.displayInstance
-        ) return "phone_target_changed"
-        if (name == "phone_launch_app") {
-            if (current != null && !current.sameTarget(expected, requireWindow = false)) {
-                return if (current.displayId != expected.displayId || current.packageName != expected.packageName) {
-                    "phone_target_changed"
-                } else "phone_screen_changed"
-            }
-            return null
-        }
-        if (current == null) return "phone_metadata_unavailable"
-        if (current.packageName != expected.packageName || current.user != expected.user ||
-            current.displayId != expected.displayId || current.displayId <= 0
-        ) return "phone_target_changed"
-        return if (name in observations && name != "phone_screenshot" && name != "phone_observe") {
-            if (current.sameReadTarget(expected)) null else "phone_screen_changed"
-        } else {
-            if (current.sameTarget(expected, requireWindow = true)) null else "phone_screen_changed"
-        }
-    }
+    ): String? = AndroidUseWindowGate.expectedError(name, app?.packageName, app?.user, expected, current)
 
     private fun withMeta(result: ToolExecution, meta: AndroidUseMetadata?): ToolExecution =
         if (meta == null) result else result.with(content = JsonObject(result.content + ("_androidUse" to meta.toJson())))
@@ -181,7 +160,7 @@ internal class HarnessPhoneAccess(
         }
         val meta = currentMeta(app)
         if (meta == null || expected == null) return failure("phone_metadata_unavailable")
-        if (!meta.sameTarget(expected, requireWindow = true)) return failure("phone_screen_changed")
+        AndroidUseWindowGate.observationCompletionError(expected, meta)?.let { return failure(it) }
         if (name == "phone_screenshot" || name == "phone_observe") {
             val cropped = cropScreenshot(result, meta) ?: return failure("phone_screenshot_unavailable")
             val content = JsonObject(cropped.content +
@@ -445,8 +424,28 @@ internal class HarnessPhoneAccess(
             val dispatch = PhoneDispatch(app, command, valid, stillConnected) {
                 journal.edit().putString(session, name).commit()
             }.also { it.ownsCheck = { admission?.valid?.invoke() != false } }
+            // Freeze this call's already-verified current window for the one
+            // read that may legitimately discover a replacement window.
+            val readTarget = if (name == "phone_list_elements" && admission?.androidUse == true && current != null) {
+                PhoneReadTarget(admission, current)
+            } else null
+            // A newly requested explicit launch is the only non-observation
+            // call that may recover after manual control. It is admitted here
+            // only after the trusted CUA identity, target package/user,
+            // authorization and lease checks above all succeeded.
+            val launchRecovery = if (name == "phone_launch_app" && admission?.androidUse == true &&
+                !admission.cuaApplicationId.isNullOrBlank() && app != null
+            ) {
+                PhoneLaunchRecovery(admission, app.packageName, app.user, name, manualVersion())
+            } else null
             val result = try {
-                withContext(dispatch) { turn.call(name, arguments) }
+                val context = when {
+                    readTarget != null && launchRecovery != null -> dispatch + readTarget + launchRecovery
+                    readTarget != null -> dispatch + readTarget
+                    launchRecovery != null -> dispatch + launchRecovery
+                    else -> dispatch
+                }
+                withContext(context) { turn.call(name, arguments) }
             } catch (e: CancellationException) {
                 if (dispatch.sent) recordUncertain()
                 throw e

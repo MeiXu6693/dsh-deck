@@ -3,6 +3,9 @@ package com.meixu6693.dshdeck.cap.phone.a11y
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import com.meixu6693.dshdeck.core.harness.AndroidUseWindowGate
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
+import com.meixu6693.dshdeck.core.harness.PhoneReadTarget
 import com.meixu6693.dshdeck.core.screen.uistate.OpenedElsewhere
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenCheck
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenDiagnosis
@@ -11,10 +14,12 @@ import com.meixu6693.dshdeck.core.screen.uistate.ScreenFacts
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.screen.uistate.VisibleTextLine
 import com.meixu6693.dshdeck.core.screen.visual.FrameGrid
+import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
@@ -69,11 +74,51 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         if (!screen.hasDisplay) return@withContext ScreenSnapshot(snapshotId(), null, emptyList(), screen.screenWidth, screen.screenHeight, hasWindow = false)
         // 上一个动作过了一会儿才开到用户主屏上的:先挪回来再读(只在模型要读的这一屏上做,不在判效果的那一眼里做)
         val late = if (register) screen.spill.lateSpill() else null
-        val r = read()
-        val after = treeHash()
+        val admission = currentCoroutineContext()[PhoneCallAdmission]
+        val readTarget = AndroidUseWindowGate.readTarget(admission, currentCoroutineContext()[PhoneReadTarget])
+        val expected = admission?.expectedAndroidUse
+        val dispatch = currentCoroutineContext()[PhoneDispatch]
+        val startedAt = SystemClock.elapsedRealtime()
+        fun logRead(outcome: String) {
+            val generationDelta = if (readTarget != null && expected != null) readTarget.generation - expected.generation else null
+            val sameWindow = if (readTarget != null && expected != null) readTarget.windowId == expected.windowId else null
+            android.util.Log.i(
+                "DeckPhoneRead",
+                "outcome=$outcome elapsedMs=${SystemClock.elapsedRealtime() - startedAt} " +
+                    "generationDelta=$generationDelta sameWindow=$sameWindow",
+            )
+        }
+        fun refuse(code: String): Nothing {
+            logRead(code)
+            if (dispatch != null) dispatch.check(code)
+            throw IllegalStateException(code)
+        }
+        fun scopedWindows(): Pair<List<AccessibilityWindowInfo>, AndroidUseWindows.ReadScope.Ok?> {
+            val all = windows()
+            if (admission?.androidUse != true) return all to null
+            if (readTarget == null) refuse("phone_metadata_unavailable")
+            return when (val scope = AndroidUseWindows.readScope(
+                all, readTarget, screen.displayId, screen.screenWidth, screen.screenHeight,
+            )) {
+                is AndroidUseWindows.ReadScope.Refused -> refuse(scope.code)
+                is AndroidUseWindows.ReadScope.Ok -> all.filter { it.id in scope.windowIds } to scope
+            }
+        }
+        val (beforeWindows, beforeScope) = scopedWindows()
+        val r = ScreenReader.read(beforeWindows, screen.screenWidth, screen.screenHeight)
+        val (afterWindows, afterScope) = scopedWindows()
+        // Recheck the exact target window after reading, even when both trees
+        // happen to have identical text: a B -> C window change must fail.
+        if (beforeScope != null && afterScope != null &&
+            (beforeScope.target.id != afterScope.target.id ||
+                beforeScope.target.bounds != afterScope.target.bounds ||
+                beforeScope.windowIds != afterScope.windowIds)
+        ) refuse("phone_screen_changed")
+        val after = ScreenReader.hash(afterWindows)
         val foreground = if (r.topPackage == null) foregroundTaskPackage() else null
         val snap = NodeSnapshot(snapshotId(), r.entries)
         if (register) screen.ids.put(snap)
+        logRead("ok")
         ScreenSnapshot(
             snapshotId = snap.id,
             packageName = r.topPackage,

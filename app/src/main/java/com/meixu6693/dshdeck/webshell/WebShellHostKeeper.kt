@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /** DSH Web host 在进程里的状态。界面与通知都只观察这一个流。 */
@@ -61,6 +63,32 @@ internal object WebShellHostKeeper {
     private var autoRecovered = false
 
     fun current(): WebShellHost? = synchronized(lock) { host }
+
+    fun isActive(): Boolean = synchronized(lock) {
+        host?.isAlive() == true || job?.isActive == true ||
+            _state.value is HostState.Ready || _state.value is HostState.Starting
+    }
+
+    /** Stop the host and wait for its exit before a profile edit; callers restore it afterwards. */
+    suspend fun stopAndWait(context: Context, reason: CloseReason) {
+        val app = context.applicationContext
+        val running: WebShellHost?
+        val runningJob: Job?
+        synchronized(lock) {
+            running = host
+            host = null
+            runningJob = job
+            job = null
+        }
+        running?.let { hosted ->
+            Log.i(TAG, "stopping dsh host: " + reason)
+            runCatching { hosted.close(reason) }
+            withTimeoutOrNull(10_000L) { hosted.awaitExit() }
+        }
+        runningJob?.cancelAndJoin()
+        _state.value = HostState.Stopped
+        WebShellKeepAliveService.stop(app)
+    }
 
     /** 确保宿主已经起来；已经在跑、正在起都不重复启动。 */
     fun ensureStarted(context: Context) {

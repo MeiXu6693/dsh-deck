@@ -105,8 +105,8 @@ class BundledScriptsManifestTest {
             assertEquals("$dir/${e.file}: needs 'net' must match network", "net" in e.needs, e.network)
             if (!e.runnable) continue
             for (n in e.needs) {
-                assertTrue("$dir/${e.file}: runnable scripts may only need apk: packages or net, not $n", n == "net" || n.startsWith("apk:"))
-                if (n.startsWith("apk:")) assertTrue("$dir/${e.file} needs $n, which SANDBOX_PACKAGES lacks", n.removePrefix("apk:") in SANDBOX_PACKAGES)
+                assertTrue("$dir/${e.file}: runnable scripts may only need deb: packages or net, not $n", n == "net" || n.startsWith("deb:"))
+                if (n.startsWith("deb:")) assertTrue("$dir/${e.file} needs $n, which SANDBOX_PACKAGES lacks", n.removePrefix("deb:") in SANDBOX_PACKAGES)
             }
         }
     }

@@ -9,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.FileObserver
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -41,31 +40,51 @@ import kotlinx.serialization.json.longOrNull
 
 /** Only the next wake instant is projected into Android's alarm manager. */
 internal object HarnessAlarm {
-    private const val FILE = "deck-next-alarm.json"
     private const val REQUEST = 0x445348
-    private var observer: FileObserver? = null
+    private var pollJob: Job? = null
+    private var scope: CoroutineScope? = null
+    @Volatile private var nextAt: Long? = null
+    @Volatile private var loaded = false
     private var awake = false
     private var retryAt = 0L
 
     @Synchronized
     fun observe(context: Context) {
         val app = context.applicationContext
-        if (observer == null) {
-            val home = home(app).apply { mkdirs() }
-            observer = object : FileObserver(home, FileObserver.MOVED_TO) {
-                override fun onEvent(event: Int, path: String?) {
-                    if (path == FILE) rearm(app)
+        val coroutineScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
+        if (pollJob?.isActive != true) {
+            pollJob = coroutineScope.launch {
+                while (isActive) {
+                    reload(app)
+                    delay(if (FeatureFlags.get(app).quitRequested()) 60_000L else 5_000L)
                 }
-            }.also { it.startWatching() }
+            }
         }
         rearm(app)
     }
 
+    /** Re-read the derived alarm time from the active DSH home and re-arm. */
+    suspend fun reload(context: Context) {
+        val result = runCatching { DshHomeStores.get(context.applicationContext).readAlarm() }
+        if (result.isSuccess) {
+            nextAt = result.getOrNull()
+            loaded = true
+            rearm(context.applicationContext)
+        }
+    }
+
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        val coroutineScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
+        coroutineScope.launch { reload(app) }
+    }
+
     @Synchronized
     fun rearm(context: Context) {
+        if (!loaded) return
         val manager = context.getSystemService(AlarmManager::class.java)
         val pending = pending(context)
-        val time = if (FeatureFlags.get(context).quitRequested()) null else readNext(context)
+        val time = if (FeatureFlags.get(context).quitRequested()) null else nextAt
         val now = System.currentTimeMillis()
         if (time == null || (awake && time <= now)) {
             manager.cancel(pending)
@@ -91,19 +110,15 @@ internal object HarnessAlarm {
         Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
     fun dueSoon(context: Context, windowMs: Long): Boolean =
-        readNext(context)?.let { it <= System.currentTimeMillis() + windowMs } == true
+        nextAt?.let { it <= System.currentTimeMillis() + windowMs } == true
 
     fun suspend(context: Context) {
+        pollJob?.cancel()
+        pollJob = null
+        loaded = false
         context.getSystemService(AlarmManager::class.java).cancel(pending(context))
         context.stopService(Intent(context, HarnessWakeService::class.java))
     }
-
-    private fun home(context: Context) = File(context.noBackupFilesDir, "dsh-host")
-    private fun readNext(context: Context): Long? = runCatching {
-        val file = File(home(context), FILE)
-        if (file.length() !in 1..512) null
-        else Json.parseToJsonElement(file.readText()).jsonObject["nextAt"]?.jsonPrimitive?.longOrNull
-    }.getOrNull()
 
     private fun pending(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context, REQUEST, Intent(context, HarnessAlarmReceiver::class.java),
@@ -149,6 +164,7 @@ class HarnessWakeService : Service() {
 
     private suspend fun runMonitor() {
         val settings = HarnessSettings(this)
+        HarnessAlarm.refresh(this)
         do {
             retry = false
             HarnessAlarm.working(this, true)

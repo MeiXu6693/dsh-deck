@@ -11,6 +11,9 @@ import kotlinx.coroutines.launch
  * 其余情况什么都不做(判断在 [BuiltinShellRecovery.restoreAfterBoot])。
  */
 open class BootRestoreHandler : BroadcastReceiver() {
+    /** Runs inside the same pending-result window as the phone restore. */
+    protected open suspend fun onBoot(context: Context) {}
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val pending = goAsync()
@@ -18,6 +21,7 @@ open class BootRestoreHandler : BroadcastReceiver() {
         phone.pairing.scope.launch {
             try {
                 runCatching { phone.recovery.restoreAfterBoot() }
+                runCatching { onBoot(context) }
             } finally {
                 pending.finish()
             }

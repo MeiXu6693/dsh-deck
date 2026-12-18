@@ -65,13 +65,20 @@ internal data class HarnessSchedule(
 internal class HarnessSchedules(private val context: Context) {
     suspend fun list(): List<HarnessSchedule> = control { loadSchedules(it) }
 
-    suspend fun setActive(task: HarnessSchedule, active: Boolean) = control {
-        checkResult(it.setScheduleActive(task.id, active, task.revision))
+    suspend fun setActive(task: HarnessSchedule, active: Boolean) {
+        control { checkResult(it.setScheduleActive(task.id, active, task.revision)) }
+        HarnessAlarm.refresh(context)
     }
 
-    suspend fun run(task: HarnessSchedule) = control { checkResult(it.runSchedule(task.id)) }
+    suspend fun run(task: HarnessSchedule) {
+        control { checkResult(it.runSchedule(task.id)) }
+        HarnessAlarm.refresh(context)
+    }
 
-    suspend fun delete(task: HarnessSchedule) = control { checkResult(it.deleteSchedule(task.id, task.revision)) }
+    suspend fun delete(task: HarnessSchedule) {
+        control { checkResult(it.deleteSchedule(task.id, task.revision)) }
+        HarnessAlarm.refresh(context)
+    }
 
     suspend fun conversation(task: HarnessSchedule): String? = withContext(Dispatchers.IO) {
         findHarnessConversation(context, task.receipt?.session ?: task.target)

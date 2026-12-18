@@ -95,13 +95,13 @@ async function test(ctx) {
     await call('write', exportFile, /justification/)
     answer = 'rejected'
     await call('write', { ...exportFile, ...grant }, /用户拒绝/)
-    await call('bash', { ...bash('apk add curl'), ...grant }, /用户拒绝/)
-    assert.ok(approvals.at(-1).includes('/sbin/apk'))
+    await call('bash', { ...bash('apt-get install curl'), ...grant }, /用户拒绝/)
+    assert.ok(approvals.at(-1).includes('/usr/bin/apt-get'))
     answer = 'allowed-once'
     if (!device) {
       await call('write', { ...exportFile, ...grant })
       await call('write', exportFile, /justification/)
-      await call('bash', { ...bash('apk add curl'), ...grant })
+      await call('bash', { ...bash('apt-get install curl'), ...grant })
       await call('bash', { ...bash('echo ok > /sdcard/Download/output.txt'), ...grant })
       await call('bash', bash('echo hi'))
     } else {

@@ -168,12 +168,10 @@ The Apache Software Foundation (https://www.apache.org/).
     `tracing`:1.0.0;`versionedparcelable`:1.1.1;`webkit:webkit`:1.12.1(内置浏览器)
 - Usage: 界面与系统组件库,打进 APK。
 
-## Alpine Linux
+## Debian GNU/Linux
 
-- Project: https://alpinelinux.org/
-- First setup downloads Alpine 3.25 aarch64 and uses Alpine's signed repositories. Packages retain their own licenses.
-  See [runtime sources](../tools/appine/README.md) and the on-device package database for the installed versions.
-- The inventory in `app/src/main/assets/runtime/packages.json` covers existing 3.22.7 stores from Deck 0.1.97.
+- First setup downloads the Debian 13 arm64 root filesystem and packages from signed repositories.
+- See [runtime sources](../tools/appine/README.md), https://sources.debian.org/ and the guest's per-package copyright files under `/usr/share/doc/`. Run `dpkg-query -W` for installed versions.
 
 ## Guava ListenableFuture(由 AndroidX 库引入)
 
@@ -321,9 +319,9 @@ SOFTWARE.
 
 ## Node.js
 
-- Version: 26.x (module ABI 147), installed from Alpine on the device.
+- Version: 26.x (module ABI 147), downloaded from nodejs.org on the device.
 - License: [MIT and bundled notices](https://github.com/nodejs/node/blob/v26.x/LICENSE).
-- Platform: Linux arm64 musl; no Node 24 fallback is included.
+- Platform: Linux arm64 glibc; no Node 24 fallback is included.
 
 ## DeepSeek Harness (DSH)
 
@@ -333,7 +331,7 @@ The APK contains the Deck integration and no copy of the DSH npm distribution.
 
 ## Koffi
 
-npm installs Koffi 3.1.3 (MIT) alongside DSH. The installer checks the musl arm64 module before activation.
+npm installs Koffi 3.1.3 (MIT) alongside DSH. The installer checks the glibc arm64 module before activation.
 
 ## pnpm
 
@@ -346,5 +344,4 @@ distribution provides its own package and license files.
 The first npm install requests dsh-deck-bridge@latest. The Deck integration includes
 the touch and phone components supplied with the bundle. See the installed package
 notices for their exact versions and terms. The project licenses are Apache-2.0
-for Bridge and Touch and GPL-3.0-only for Phone. The Alpine package inventory is
-in assets/runtime/packages.json.
+for Bridge and Touch and GPL-3.0-only for Phone.

@@ -26,9 +26,9 @@ class ModuleBoundaries(unittest.TestCase):
     def test_owners(self):
         for module, files in {
             "appine": ("AppineRuntime.kt", "AppineWorkspace.kt", "Native.java"),
-            "install": ("DshInstall.kt", "DshSelection.kt", "AlpineArchive.kt"),
+            "install": ("DshInstall.kt", "DshSelection.kt", "RuntimeArchive.kt"),
             "web-contract": ("ShellOrigin.kt", "HostHealth.kt", "WebPageLinks.kt"),
-            "app": ("DeckShellBridge.kt", "WebShellActivity.kt", "AlpineBootstrap.kt"),
+            "app": ("DeckShellBridge.kt", "WebShellActivity.kt", "DebianBootstrap.kt"),
         }.items():
             for filename in files:
                 owners = [name for name in GRAPH if any((ROOT / name / "src/main").rglob(filename))]

@@ -6,6 +6,7 @@ import com.meixu6693.dshdeck.ui.components.keepsKeyboard
 import com.meixu6693.dshdeck.about.Diagnostics
 import com.meixu6693.dshdeck.about.DiagnosticsCollector
 import com.meixu6693.dshdeck.about.setupInputs
+import com.meixu6693.dshdeck.cap.phone.setup.forWirelessPairing
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.SystemClock
@@ -116,10 +117,13 @@ private val StepSetSaver = Saver<Set<SetupStep>, String>(
  * [repair] 是从设置页「重新配对」进来的。
  */
 @Composable
-fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit, onboarding: Boolean = false, onClose: () -> Unit) {
+fun PhoneSetupScreen(
+    status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit, onboarding: Boolean = false,
+    wirelessOnly: Boolean = false, onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val phone = remember { PhoneServices.of(context) }
-    var wirelessDetails by rememberSaveable { mutableStateOf(repair) }
+    var wirelessDetails by rememberSaveable { mutableStateOf(repair || wirelessOnly) }
     if (com.meixu6693.dshdeck.BuildConfig.HARNESS_PRODUCT && !wirelessDetails) {
         com.meixu6693.dshdeck.harness.HarnessPhoneControlScreen(
             status, onAccessibility = { onFix(Fix.OpenAccessibility) },
@@ -132,7 +136,7 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
         target = it
         com.meixu6693.dshdeck.settings.PhoneTarget.select(context, it)
     }
-    if (target != com.meixu6693.dshdeck.settings.PhoneTarget.Android) {
+    if (!wirelessOnly && target != com.meixu6693.dshdeck.settings.PhoneTarget.Android) {
         BackHandler(onBack = onClose)
         com.meixu6693.dshdeck.ui.components.PageScaffold(PhoneSetupCopy.BAR_TITLE, onClose) {
             PhoneTargetPicker(target, selectTarget)
@@ -141,7 +145,7 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
         }
         return
     }
-    if (status.shellTransport == ShellTransport.Shizuku) {
+    if (!wirelessOnly && status.shellTransport == ShellTransport.Shizuku) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { phone.shellManager.shizuku.refresh() }
         val openGuide = { openInBrowser(context, "https://shizuku.rikka.app/guide/setup/") }
         ShizukuSetupContent(
@@ -160,7 +164,7 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
     val pairing = phone.pairing
     val discovery by phone.shellControl.pairingDiscovery.collectAsState()
     val scanning by phone.shellManager.scanningPorts.collectAsState()
-    val shell = status.builtinShell
+    val shell = if (wirelessOnly) status.builtinShell.forWirelessPairing(phone.shellControl.paired) else status.builtinShell
     var repairStarted by rememberSaveable { mutableStateOf(false) }
     if (repair && !repairStarted) { repairStarted = true; pairing.startRepair() }
     val repairing by pairing.repairing.collectAsState()
@@ -172,7 +176,8 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
     var usbAsked by rememberSaveable { mutableStateOf(false) }
     var stalledMs by remember { mutableLongStateOf(0L) }
 
-    val inputs = status.setupInputs(discovery, repairing, accessibilitySkipped, confirmed, revisit, stalledMs, usbAsked)
+    val inputs = status.setupInputs(discovery, repairing, wirelessOnly || accessibilitySkipped, confirmed, revisit, stalledMs, usbAsked)
+        .copy(status = shell)
     val view = PhoneSetupFlow.view(inputs)
     // 停在同一处没有进展时计时,换了地方从头算;到了时限就不用再数
     val stallPoint = PhoneSetupFlow.stallPoint(view)
@@ -197,13 +202,14 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
     // 开始连接或已经成功:以助手为准,不再停在回头的那一步
     LaunchedEffect(view.phase) { if (view.phase == SetupPhase.Working || view.phase == SetupPhase.Success) revisit = null }
     // 到了配对一步就找配对窗口；需要通知权限时在页内提供按钮。
-    LaunchedEffect(view.current) {
-        if (view.current == SetupStep.PairingCode) pairing.begin()
+    val canPair = view.current == SetupStep.PairingCode && (!view.needsNotifications || view.autoRead)
+    LaunchedEffect(canPair) {
+        if (canPair) pairing.beginWireless()
     }
     // 停在配对一步时离开引导页,多半是自己切去系统设置打开配对窗口(不一定点「去无线调试」):从这时起再看 10 分钟,
     // 免得引导页放久了,读配对码、弹填码通知都已经停了
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (view.current == SetupStep.PairingCode) pairing.begin()
+        if (canPair) pairing.beginWireless()
     }
     // 走到配对一步后无障碍被系统断开:不退回无障碍一步,
     // 和跳过一样留在配对一步、改说在通知里填;又连上了照样自己读
@@ -226,22 +232,34 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
         onClose()
     }
     BackHandler(onBack = close)
+    fun openPairing() {
+        when {
+            view.needsNotifications && !view.autoRead -> onFix(
+                if (view.notifyIssue == PairingNotifyIssue.ChannelOff) Fix.OpenPairingChannel else Fix.AllowNotifications,
+            )
+            else -> {
+                pairing.beginWireless()
+                onFix(Fix.OpenWirelessDebugging)
+            }
+        }
+    }
     PhoneSetupContent(
         view = view,
+        wirelessOnly = wirelessOnly,
         onStepAction = { step ->
             when (step) {
                 SetupStep.DeveloperOptions -> onFix(Fix.OpenAboutPhone)
                 SetupStep.UsbDebugging -> onFix(Fix.OpenUsbDebugging)
                 SetupStep.Accessibility -> onFix(Fix.OpenAccessibility)
                 SetupStep.WirelessDebugging -> onFix(Fix.OpenDeveloperOptions)
-                SetupStep.PairingCode -> { pairing.begin(); onFix(Fix.OpenWirelessDebugging) }
+                SetupStep.PairingCode -> openPairing()
                 SetupStep.Connect -> Unit
             }
         },
         onFailureFix = { fix ->
             when (fix) {
                 BuiltinShellFix.Retry -> onFix(Fix.RetryPhoneHelper)
-                BuiltinShellFix.RePair -> { pairing.begin(); onFix(Fix.OpenWirelessDebugging) }
+                BuiltinShellFix.RePair -> openPairing()
                 BuiltinShellFix.OpenWifi -> onFix(Fix.OpenWifi)
                 BuiltinShellFix.OpenWirelessDebugging -> onFix(Fix.OpenWirelessDebugging)
                 BuiltinShellFix.RunUsbCommand -> copyUsbCommand()
@@ -249,7 +267,7 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
         },
         onAllowNotifications = { onFix(Fix.AllowNotifications) },
         onOpenPairingChannel = { onFix(Fix.OpenPairingChannel) },
-        headsUpLowered = status.notificationsAllowed && (status.attentionLowered || status.resultLowered),
+        headsUpLowered = !wirelessOnly && status.notificationsAllowed && (status.attentionLowered || status.resultLowered),
         onOpenHeadsUp = { onFix(if (status.attentionLowered) Fix.OpenAttentionChannel else Fix.OpenResultChannel) },
         onConfirmStep = { step -> confirmed = confirmed + step; revisit = null },
         onSubmit = { code, port -> pairing.submit(code, port) },
@@ -270,8 +288,10 @@ fun PhoneSetupScreen(status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit
         onAskUsb = { usbAsked = true },
         onCopyUsbCommand = copyUsbCommand,
         targetControls = {
-            PhoneTargetPicker(target, selectTarget)
-            AndroidTransportPicker(status.shellTransport, phone.shellControl::selectTransport)
+            if (!wirelessOnly) {
+                PhoneTargetPicker(target, selectTarget)
+                AndroidTransportPicker(status.shellTransport, phone.shellControl::selectTransport)
+            }
         },
     )
     // 卡在哪一步都能把诊断信息发给作者:用的是引导页此刻的输入,用户确认过的步骤也在里面
@@ -420,6 +440,7 @@ fun PhoneSetupContent(
     usbCommand: String? = null,
     onAskUsb: () -> Unit = {},
     onCopyUsbCommand: () -> Unit = {},
+    wirelessOnly: Boolean = false,
     targetControls: @Composable () -> Unit = {},
 ) {
     val canRevisit = view.phase == SetupPhase.Guide || view.phase == SetupPhase.Failed
@@ -454,10 +475,11 @@ fun PhoneSetupContent(
                             style = DeckType.Body, color = c.ink2,
                         )
                     }
+                    val steps = SetupStep.entries.filterNot { wirelessOnly && it == SetupStep.Accessibility }
                     GroupCard {
-                        SetupStep.entries.forEach { step ->
+                        steps.forEachIndexed { index, step ->
                             StepRow(
-                                step, view.marks.getValue(step), current = step == view.current, first = step.ordinal == 0,
+                                step, view.marks.getValue(step), current = step == view.current, number = index + 1,
                                 onClick = if (revisitable(step)) ({ onRevisit(step) }) else null,
                             ) {
                                 if (step == view.current) CurrentStepBody(
@@ -473,7 +495,7 @@ fun PhoneSetupContent(
                             }
                         }
                     }
-                    if (SetupStep.entries.any(::revisitable)) FooterNote(PhoneSetupCopy.REVISIT_NOTE)
+                    if (steps.any(::revisitable)) FooterNote(PhoneSetupCopy.REVISIT_NOTE)
                     if (view.phase != SetupPhase.Success) FooterNote(PhoneSetupCopy.SKIP_NOTE)
                 }
             }
@@ -528,13 +550,13 @@ private fun UsbStartCard(restart: HelperRestart, command: String, onCopy: () -> 
 }
 
 @Composable
-private fun StepRow(step: SetupStep, mark: StepMark, current: Boolean, first: Boolean, onClick: (() -> Unit)?, body: @Composable () -> Unit) {
+private fun StepRow(step: SetupStep, mark: StepMark, current: Boolean, number: Int, onClick: (() -> Unit)?, body: @Composable () -> Unit) {
     val copy = PhoneSetupCopy.step(step)
     val c = DeckTheme.colors
     Box(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).testTag("setup-step-${step.name}")) {
-        if (!first) Box(Modifier.padding(start = 58.dp).fillMaxWidth().height(0.5.dp).background(c.hair))
+        if (number > 1) Box(Modifier.padding(start = 58.dp).fillMaxWidth().height(0.5.dp).background(c.hair))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            StepBadge(step.ordinal + 1, mark)
+            StepBadge(number, mark)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -655,7 +677,7 @@ private fun CurrentStepBody(
     // 无障碍一步推荐跳过:配对后 Deck 自己打开,也不会被「受限制的设置」拦住
     val a11y = step == SetupStep.Accessibility
     if (a11y) PillButton(PhoneSetupCopy.ACCESSIBILITY_SKIP, primary = true, tag = "setup-skip-a11y", onClick = onSkipAccessibility)
-    if (view.failure == null && copy.action != null) {
+    if (view.failure == null && copy.action != null && !fixNotificationsFirst) {
         PillButton(copy.action, primary = !a11y && !fixNotificationsFirst, tag = "setup-action") { onStepAction(step) }
     }
     if (a11y && view.showAppInfo) PillButton(PhoneSetupCopy.APP_INFO, primary = false, tag = "setup-app-info", onClick = onAppInfo)

@@ -3,6 +3,9 @@ package com.meixu6693.dshdeck.webshell
 import android.util.Log
 import android.webkit.JavascriptInterface
 import com.meixu6693.dshdeck.settings.DeckPermission
+import com.meixu6693.dshdeck.cap.phone.setup.PairingNotifier
+import com.meixu6693.dshdeck.core.device.shell.PairingChannelHealth
+import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
 import com.meixu6693.dshdeck.settings.DeckPermissionGroup
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
@@ -279,7 +282,13 @@ internal class DeckShellBridge(
 
     private fun startWirelessPairing(phone: com.meixu6693.dshdeck.cap.phone.PhoneServices): String {
         bridgeOnShell {
-            phone.pairing.begin()
+            if (!DeckPermissions.notificationsAllowed(activity) ||
+                PairingNotifier.ensureChannel(activity).health == PairingChannelHealth.Off
+            ) {
+                activity.startActivity(SetupPermissionsActivity.wirelessIntent(activity))
+                return@bridgeOnShell
+            }
+            phone.pairing.beginWireless()
             deckPermissionRequests.openSettings(
                 com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings.wirelessDebuggingPage(),
             )

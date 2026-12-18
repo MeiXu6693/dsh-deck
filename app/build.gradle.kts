@@ -29,12 +29,14 @@ android {
         // One signed recipe supplies both installer metadata and the APK audit.
         val recipe = JsonSlurper().parse(file("src/main/assets/appine/MANIFEST.json")) as Map<*, *>
         val image = recipe["rootfs"] as Map<*, *>
+        val nodeDist = recipe["nodeDist"] as Map<*, *>
         val nativeLib = recipe["libappine"] as Map<*, *>
         fun recipeString(key: String, value: Any?) {
             require(value is String && value.matches(Regex("[a-zA-Z0-9.-]+")))
             buildConfigField("String", key, "\"$value\"")
         }
         recipeString("RUNTIME_VERSION", recipe["activity"])
+        recipeString("NODE_DIST_VERSION", nodeDist["version"])
         recipeString("NODE_MAJOR", recipe["node"])
         recipeString("ROOTFS_SHA", image["sha256"])
         recipeString("APPINE_SHA", nativeLib["sha256"])
@@ -46,8 +48,8 @@ android {
         minSdk = 29
         targetSdk = 35
         if (emulatorRuntime) ndk { abiFilters += "x86_64" }
-        versionCode = 103
-        versionName = "0.1.103"
+        versionCode = 104
+        versionName = "0.1.104"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false

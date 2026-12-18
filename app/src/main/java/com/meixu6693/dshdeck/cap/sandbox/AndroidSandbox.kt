@@ -146,7 +146,6 @@ class AndroidSandbox internal constructor(
     }
 
     private val workOverflow = overflowNotice("工作区")
-    private val homeOverflow = overflowNotice("DSH 主目录")
     private fun Map<String, String>.withDsh(): Map<String, String> {
         val root = selectedDsh() ?: return this
         return this + ("PATH" to (AppineEnvironment.PATH + ":" + root + "/bin:" + root + "/node_modules/.bin"))
@@ -338,11 +337,11 @@ class AndroidSandbox internal constructor(
     }
 
     override suspend fun openProcess(workspace: String, argv: List<String>, cwd: String?, environment: Map<String, String>): SandboxProcess =
-        openProcess(workspace, argv, cwd, environment, harnessRuntime = null)
+        openProcess(workspace, argv, cwd, environment, harnessRuntime = null, dshHome = false)
 
     internal suspend fun openProcess(
         workspace: String, argv: List<String>, cwd: String?, environment: Map<String, String>,
-        harnessRuntime: File?, harnessConfig: File? = null, harnessHome: File? = null,
+        harnessRuntime: File?, harnessConfig: File? = null, dshHome: Boolean = false,
         sharedHarnessWorkspaces: Boolean = false,
         startupFiles: Map<String, ByteArray> = emptyMap(),
     ): SandboxProcess {
@@ -351,20 +350,10 @@ class AndroidSandbox internal constructor(
                 ?: throw SandboxError("path_outside_workspace", "cwd must be a directory inside /workspace.", recoverable = true)
             n.removePrefix(SandboxPaths.WORKSPACE).trimStart('/')
         }.orEmpty()
-        require(!sharedHarnessWorkspaces || (harnessHome != null && rel.isEmpty()))
+        require(!sharedHarnessWorkspaces || (dshHome && rel.isEmpty()))
         requireReady()
         val network = (status() as? SandboxStatus.Ready)?.network == true
         prepare()
-        val homeSync = harnessHome?.let { home ->
-            home.mkdirs()
-            AppineWorkspace(
-                domain = "harness-home:" + home.canonicalPath,
-                backend = LocalWorkspaceBackend("harness-home", home, dirs.gate, writable = true, privateSnapshot = true) { home.isDirectory },
-                store = dirs.rootfs, files = storeFs, guestRoot = "/opt/deck-dsh-home",
-                journal = File(dirs.root, "home-journal.json"),
-                onPrivateOverflow = homeOverflow,
-            )
-        }
         val lease = tree.lease(onRevoke = {
             Log.i(TAG, "tree lease revoked; closing host process")
         })
@@ -377,26 +366,7 @@ class AndroidSandbox internal constructor(
                     val snapshotStart = System.nanoTime()
                     workSync.snapshot()
                     if (harnessConfig != null) syncHostDirToStore(harnessConfig, "/opt/deck-config")
-                    homeSync?.let { it.open(); it.snapshot() }
                     if (android.os.Build.VERSION.SDK_INT >= 29) Log.i("DeckStart", "snapshotMs=${(System.nanoTime() - snapshotStart) / 1_000_000}")
-                    if (homeSync != null && harnessConfig?.resolve("deck-register-bundle.cjs")?.isFile == true) {
-                        val root = checkNotNull(selectedDsh())
-                        val dshHome = "/opt/deck-dsh-home"
-                        val marker = appine.readFile(
-                            dirs.rootfs,
-                            "$dshHome/profiles/web/.deck-default-plugins/dsh-deck-bridge",
-                        )?.decodeToString().orEmpty()
-                        val registered = marker.lineSequence().any { it == "registry" }
-                        val runtimeSeed = appine.readFile(
-                            dirs.rootfs,
-                            "$root/node_modules/dsh-deck-bridge/package.json",
-                        ) != null
-                        if (!registered || runtimeSeed) {
-                            val result = appine.run(dirs.rootfs, listOf("/usr/bin/node", "/opt/deck-config/deck-register-bundle.cjs"),
-                                root, AppineEnvironment.base(network = false, extra = mapOf("DSH_HOME" to dshHome)), 30_000)
-                            check(!result.timedOut && result.exitCode == 0) { "Failed to register the Deck plugin bundle" }
-                        }
-                    }
                     syncClientScript()
                     for ((path, bytes) in startupFiles) {
                         check(path.startsWith("/tmp/.deck-phone-secret-") && !path.contains("..")) {
@@ -407,7 +377,7 @@ class AndroidSandbox internal constructor(
                     applyNetwork(network)
                 }
             }
-            val home = if (harnessHome != null) "/opt/deck-dsh-home" else "/workspace"
+            val home = if (dshHome) "/opt/deck-dsh-home" else "/workspace"
             val extra = LinkedHashMap(environment)
             if ("DECK_WORK_ROOT" !in extra) extra["DECK_WORK_ROOT"] = "/workspace"
             val env = AppineEnvironment.base(
@@ -432,18 +402,11 @@ class AndroidSandbox internal constructor(
                 throw SandboxError("sandbox_busy", "The sandbox is being reset; try again later.", recoverable = true)
             }
             return SandboxProcessHandle(process, lease) {
-                var failure: Throwable? = null
                 try {
                     commitWorkspaceFromStore()
                 } catch (e: Throwable) {
-                    failure = e
+                    Log.w(TAG, "process writeback failed", e)
                 }
-                try {
-                    homeSync?.commit()
-                } catch (e: Throwable) {
-                    if (failure == null) failure = e else failure.addSuppressed(e)
-                }
-                if (failure != null) Log.w(TAG, "process writeback failed", failure)
             }
         } catch (e: Throwable) {
             lease.close()

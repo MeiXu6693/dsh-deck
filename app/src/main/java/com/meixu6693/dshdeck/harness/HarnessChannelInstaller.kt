@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 /**
  * 把一个运行时通道(latest / alpha)的官方 npm 包下载并替换到本机。
  *
- * 只走 npm:解析 dist-tag -> 下载 Node musl -> 沙箱里 npm install @deepseek-ai/dsh
+ * 只走 npm:解析 dist-tag -> 下载 Node glibc -> 沙箱里 npm install @deepseek-ai/dsh
  * -> adopt 成当前运行时。签名发布目录(harness-catalog)不再参与这个入口:它只登记
  * 官方 harness 构建的版本,自建包和未发版通道在那里查不到。
  *

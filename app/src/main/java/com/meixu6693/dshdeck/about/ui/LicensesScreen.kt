@@ -14,10 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import com.meixu6693.dshdeck.ui.components.FooterNote
 import com.meixu6693.dshdeck.ui.components.GroupCard
 import com.meixu6693.dshdeck.ui.components.GroupLabel
@@ -33,26 +29,18 @@ object Licenses {
     data class Entry(val name: String, val license: String, val note: String)
 
     const val GPL_SOURCE_OFFER =
-        "Appine 和 Alpine 软件包的对应源码与构建说明见 github.com/MeiXu6693/dsh-deck 的对应版本标签。" +
+        "Appine 和 Debian 软件包的对应源码与构建说明见 github.com/MeiXu6693/dsh-deck 的对应版本标签。" +
             "复核上游版本时可查阅 licenses/THIRD_PARTY_NOTICES.md 和运行时清单。"
 
     const val RUNTIME_NOTE =
-        "Appine 首次配置从 Alpine 安装工具，实际版本见 apk info -v，许可见对应的 Alpine 软件包页面。下列清单供沿用 0.1.97 环境的用户查阅。"
-
-    /** 自带运行环境里的软件包(assets/runtime/packages.json,由 tools/sandbox/build-runtime.py 生成)。 */
-    fun runtimePackages(json: String): List<Entry> =
-        Json.parseToJsonElement(json).jsonObject.getValue("packages").jsonArray.map { e ->
-            val o = e.jsonObject
-            fun f(k: String) = o[k]?.jsonPrimitive?.content.orEmpty()
-            Entry(f("name"), f("license"), "版本 ${f("version")}。${f("url")}")
-        }
+        "Appine 首次配置从 Debian 签名仓库安装工具。可用 dpkg-query -W 查看实际版本，许可见 /usr/share/doc/ 下各软件包的 copyright 文件。"
 
     val ENTRIES = listOf(
-        Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.101"),
+        Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.104"),
         Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
-        Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 musl。新安装使用 Alpine 软件源。"),
+        Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 glibc。首次配置从 nodejs.org 下载。"),
         Entry("DeepSeek Harness (DSH)", "见上游包声明", "首次选择更新通道后从 npm 下载，版本以实际安装记录为准。"),
-        Entry("Koffi", "MIT", "DSH 安装时下载并校验 Linux arm64 musl 模块。"),
+        Entry("Koffi", "MIT", "DSH 安装时下载并校验 Linux arm64 glibc 模块。"),
         Entry("pnpm", "MIT", "版本 11.29.0，选定通道后与 DSH 一起下载。"),
         Entry("DeepSeek Harness artwork", "DeepSeek 品牌素材", "应用图标和启动动画使用 DeepSeek Harness 的素材。DSH Deck 是独立项目。"),
         Entry("DSH Deck plugins", "Apache-2.0", "Bridge 和 Touch 随内置运行环境提供。"),
@@ -72,7 +60,7 @@ object Licenses {
         Entry("Guava ListenableFuture(由 AndroidX 库引入)", "Apache-2.0", "listenablefuture 1.0。https://github.com/google/guava"),
         Entry("scrcpy", "Apache-2.0", "以 shell 身份取得系统上下文的做法仿照 scrcpy,相关源文件头部保留出处。"),
         Entry("通话功能（calls/）实现", "Apache-2.0", "通话功能（拨号、接听、挂断、AI 接听、人工接管、PCM 音频桥、实时语音客户端）按 Apache-2.0 许可并入;实时语音经火山引擎（Volcengine）的 WebSocket 接口。"),
-        Entry("Alpine Linux", "各软件包各自的许可证", RUNTIME_NOTE),
+        Entry("Debian GNU/Linux", "各软件包各自的许可证", RUNTIME_NOTE),
         Entry("XZ for Java", "0BSD", "版本 1.10,用于处理旧归档的辅助代码。https://tukaani.org/xz/java.html"),
         Entry("ZXing", "Apache-2.0", "版本 3.5.3,在本机生成微信绑定二维码。https://github.com/zxing/zxing"),
         Entry("commonmark-java", "BSD-2-Clause", "版本 0.30.1(含表格、删除线扩展),把回答里的 Markdown 解析成结构后显示。Copyright (c) 2015, Atlassian Pty Ltd. https://github.com/commonmark/commonmark-java"),
@@ -97,11 +85,7 @@ fun LicensesScreen(onBack: () -> Unit) {
                 runCatching { context.assets.open(asset).use { it.readBytes().decodeToString() } }.getOrDefault("")
             }
     }
-    val runtime = remember {
-        runCatching { context.assets.open("runtime/packages.json").use { Licenses.runtimePackages(it.readBytes().decodeToString()) } }
-            .getOrDefault(emptyList())
-    }
-    val thirdParty = Licenses.ENTRIES.filter { it.name != "Deck" } + runtime
+    val thirdParty = Licenses.ENTRIES.filter { it.name != "Deck" }
     SubPage(AboutCopy.LICENSE_TITLE, onBack) {
         if (licenseText.isNotEmpty()) {
             DeckCard(Modifier.padding(bottom = 12.dp).testTag("license-text")) {

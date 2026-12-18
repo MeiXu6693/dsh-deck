@@ -72,21 +72,17 @@ class AppineRuntimeTest {
     private val store = Files.createTempDirectory("appine-store").toFile()
 
     @Test
-    fun mixedLegacyTreesReachWebHostSpawnWithoutReadingLargeArtifacts(): Unit = runBlocking {
+    fun dshHomeModeUsesTheStoreWithoutMirroringHostFiles(): Unit = runBlocking {
         val temp = Files.createTempDirectory("upgrade").toFile()
         try {
             val dirs = SandboxDirs(temp.resolve("sandbox"), temp.resolve("tmp"), temp.resolve("lib"),
                 JVM_GATE, com.meixu6693.dshdeck.core.workspace.SandboxTree())
             dirs.rootfs.mkdirs()
-            val home = temp.resolve("home").apply { mkdirs() }
             val work = dirs.work.resolve("c-old").apply { mkdirs() }
             repeat(4097) { work.resolve("$it").writeText("file") }
-            for (dir in listOf(home, work)) {
-                val large = dir.resolve("archive")
-                java.io.RandomAccessFile(large, "rw").use { it.setLength((64L shl 20) + 1) }
-                Files.createSymbolicLink(dir.resolve("link").toPath(), large.toPath())
-            }
-            home.resolve("profile.json").writeText("{}")
+            val large = work.resolve("archive")
+            java.io.RandomAccessFile(large, "rw").use { it.setLength((64L shl 20) + 1) }
+            Files.createSymbolicLink(work.resolve("link").toPath(), large.toPath())
             val driver = FakeDriver().apply { stopBeforeNode = true }
             val notices = mutableListOf<Int>()
             val sandbox = AndroidSandbox(dirs, { com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready(false) },
@@ -95,14 +91,16 @@ class AppineRuntimeTest {
             assertThrows(java.io.IOException::class.java) {
                 runBlocking {
                     sandbox.openProcess("c:harness-host", listOf("/usr/bin/node", "bin.js"), "/workspace",
-                        emptyMap(), dirs.rootfs, harnessHome = home, sharedHarnessWorkspaces = true)
+                        emptyMap(), dirs.rootfs, dshHome = true, sharedHarnessWorkspaces = true)
                 }
             }
             assertTrue("/usr/bin/node" in driver.spawned.last().second)
-            assertEquals(listOf(1, 1), notices)
+            assertEquals(listOf(1), notices)
             assertTrue("/workspace/c-old/4096" in driver.storePaths)
-            assertTrue("/opt/deck-dsh-home/profile.json" in driver.storePaths)
+            assertFalse(driver.storePaths.any { it.startsWith("/opt/deck-dsh-home") })
             assertFalse(driver.storePaths.any { it.endsWith("/archive") || it.endsWith("/link") })
+            val env = driver.spawned.last().third
+            assertTrue(env.any { it == "HOME=/opt/deck-dsh-home" })
         } finally {
             temp.deleteRecursively()
         }

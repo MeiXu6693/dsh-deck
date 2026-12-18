@@ -332,7 +332,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
      * failed as well.
      */
     private fun teeHostStderr(process: HarnessHost.Process) {
-        val log = File(HarnessSkillLibrary.hostHome(context).apply { mkdirs() }, STDERR_LOG)
+        val log = File(File(context.noBackupFilesDir, STDERR_LOG_DIR).apply { mkdirs() }, STDERR_LOG)
         runCatching {
             if (log.length() > STDERR_ROTATE_BYTES) {
                 val previous = File(log.parentFile, STDERR_LOG_PREVIOUS)
@@ -684,6 +684,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
 
     companion object {
         private const val TAG = "HarnessHost"
+        private const val STDERR_LOG_DIR = "harness-logs"
         private const val STDERR_LOG = "host-stderr.log"
         private const val STDERR_LOG_PREVIOUS = "host-stderr.1.log"
         private const val STDERR_LOG_LIMIT = 512L * 1024

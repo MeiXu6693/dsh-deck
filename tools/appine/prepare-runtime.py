@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the pinned Appine JNI library. Alpine is installed on the device."""
+"""Verify the pinned Appine JNI library. Debian 13 is installed on the device."""
 import argparse
 import hashlib
 import json

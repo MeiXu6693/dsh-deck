@@ -180,9 +180,9 @@ class LocalPhoneMcp(
                 val takeover = UserTakeover.generation
                 val task = sessionId?.let { webTask?.invoke(it) }
                 val meta = params["_meta"] as? JsonObject
-                val androidUse = meta?.containsKey("androidUseVersion") == true || meta?.containsKey("androidUse") == true
-                if (androidUse && (meta?.get("androidUseVersion") != JsonPrimitive(1) ||
-                        PhoneRequestSignature.verify(authorization, req.body, req.header(PhoneRequestSignature.HEADER)) != true))
+                val androidUse = meta != null
+                if (androidUse &&
+                        PhoneRequestSignature.verify(authorization, req.body, req.header(PhoneRequestSignature.HEADER)) != true)
                     return phoneError(id, "invalid_arguments")
                 val selection = meta?.get("cuaApplicationId")
                 if (selection != null && (!androidUse || selection !is JsonPrimitive || !selection.isString ||
@@ -219,7 +219,8 @@ class LocalPhoneMcp(
                     targetMode = targetMode,
                 )
                 if (androidUse && !admission.valid()) return phoneError(id, "phone_permission_changed")
-                if (androidUse && expected == null && name !in setOf("phone_list_apps", "phone_launch_app", "phone_list_elements"))
+                if (androidUse && expected == null &&
+                    name !in setOf("phone_list_apps", "phone_launch_app", "phone_list_elements", "phone_observe"))
                     return phoneError(id, "phone_metadata_unavailable")
                 val args = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
                 if (name == null || tools.none { it.name == name } ||

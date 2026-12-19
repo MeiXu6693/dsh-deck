@@ -23,6 +23,8 @@ object PhoneErrorCodes {
     const val EXECUTION_UNCONFIRMED = "phone_execution_unconfirmed"
     const val RECOVERY_NEEDS_USER = "phone_recovery_needs_user"
     const val TARGET_CHANGED = "phone_target_changed"
+    /** Same-window snapshot/element reference is stale; re-read the tree, not the window. */
+    const val REF_EXPIRED = "phone_ref_expired"
     /** 同一个 callId 正在执行中。 */
     const val IN_FLIGHT = "phone_in_flight"
     const val IN_USE = "phone_in_use_by_other_session"
@@ -52,7 +54,9 @@ object PhoneErrorCodes {
 
     /** 工具层沿用的旧错误码 → 对外统一错误码，agent 只看到右边这一列。 */
     fun normalize(code: String?): String? = when (code) {
-        "ref_expired", "stale_ref", "snapshot_expired" -> SCREEN_CHANGED
+        // Stale element references mean the same window must be read again.
+        // They must not look like a window/target change that discards the window.
+        "ref_expired", "stale_ref", "snapshot_expired", "STALE_SNAPSHOT", "STALE_REFERENCE" -> REF_EXPIRED
         "duplicate_phone_request", "too_many_pending_user_requests" -> IN_FLIGHT
         "phone_in_use_by_other_session", "phone_waiting_for_user" -> IN_USE
         "phone_unavailable_for_session" -> SETUP_REQUIRED

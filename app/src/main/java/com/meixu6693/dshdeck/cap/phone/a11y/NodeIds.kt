@@ -43,11 +43,13 @@ internal class NodeIds(private val keep: Int = 4) {
 
     @Synchronized
     fun lookup(ref: String, snapshotId: String): Lookup {
-        val index = ref.removePrefix("@e").toIntOrNull()?.minus(1) ?: return Lookup.Unknown
         val i = history.indexOfFirst { it.id == snapshotId }
         if (i < 0) return Lookup.Unknown
         val snap = history[i]
-        val entry = snap.entries.getOrNull(index) ?: return Lookup.Unknown
+        // Stable refs are model-visible opaque ids: the number in @eN is not
+        // necessarily the element's position after refs are stabilized across
+        // reads, so resolve by the exact ref string stored in this snapshot.
+        val entry = snap.entries.firstOrNull { it.element.ref == ref } ?: return Lookup.Unknown
         return if (i == 0) Lookup.Current(entry, snap) else Lookup.Old(entry, snap)
     }
 }

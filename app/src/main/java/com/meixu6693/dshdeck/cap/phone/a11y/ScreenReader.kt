@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.meixu6693.dshdeck.core.cap.phone.WheelMath
+import com.meixu6693.dshdeck.core.screen.uistate.ElementIdentity
 import com.meixu6693.dshdeck.core.screen.uistate.ElementLocator
 import com.meixu6693.dshdeck.core.screen.uistate.UiElement
 import com.meixu6693.dshdeck.core.screen.uistate.UiStates
@@ -61,7 +62,13 @@ internal object ScreenReader {
         var lastLabel: String? = null
         val rect = Rect()
 
-        fun visit(n: AccessibilityNodeInfo, depth: Int, inList: Boolean): List<UiTreeNode> {
+        fun visit(
+            n: AccessibilityNodeInfo,
+            depth: Int,
+            inList: Boolean,
+            ancestors: List<String>,
+            recentLabels: MutableList<String>,
+        ): List<UiTreeNode> {
             if (depth > MAX_DEPTH) return emptyList()
             val visible = n.isVisibleToUser
             val editable = visible && canSetText(n)
@@ -73,6 +80,11 @@ internal object ScreenReader {
                     states(n))
                 if (n.isPassword) password = true
                 val own = if (n.isPassword) n.hintText?.toString()?.trim()?.ifEmpty { null } else ownLabel(n)
+                val priorLabels = recentLabels.toList()
+                if (own != null) {
+                    recentLabels += labelShape(own)
+                    while (recentLabels.size > 3) recentLabels.removeAt(0)
+                }
                 own?.let(texts::add)
                 clip(rect, width, height)
                 clippedBounds = listOf(normalize(rect.left, width), normalize(rect.top, height),
@@ -103,6 +115,11 @@ internal object ScreenReader {
                             // 安卓的搜索框控件(SearchView 里的输入框)按类名认
                             searchField = editable && n.className?.toString()?.contains("Search", ignoreCase = true) == true,
                             states = uiStates(n),
+                            identity = ElementIdentity(
+                                nameShape = labelShape(label),
+                                context = priorLabels,
+                                path = ancestors.takeLast(8),
+                            ),
                         )
                         val locator = ElementLocator(role, label, rid, rect.centerX(), rect.centerY(), lastLabel, element.hint, inList)
                         entries += NodeEntry(element, locator, n)
@@ -111,8 +128,14 @@ internal object ScreenReader {
                 }
             }
             val childrenInList = inList || isList(n)
+            val path = ancestors + (
+                (n.className?.toString() ?: "") +
+                    (n.viewIdResourceName?.let { "|$it" } ?: "")
+                )
             val children = buildList {
-                for (i in 0 until n.childCount) n.getChild(i)?.let { addAll(visit(it, depth + 1, childrenInList)) }
+                for (i in 0 until n.childCount) n.getChild(i)?.let {
+                    addAll(visit(it, depth + 1, childrenInList, path, recentLabels))
+                }
             }
             if (!visible) return children
             return listOf(UiTreeNode(
@@ -140,7 +163,7 @@ internal object ScreenReader {
                 },
                 layer = w.layer, title = w.title?.toString(), packageName = root?.packageName?.toString(),
                 active = w.isActive, focused = w.isFocused,
-                nodes = root?.let { visit(it, 0, false) }.orEmpty(),
+                nodes = root?.let { visit(it, 0, false, listOf("window"), mutableListOf()) }.orEmpty(),
             )
         }
         return ScreenRead(
@@ -154,6 +177,9 @@ internal object ScreenReader {
             windows = trees,
         )
     }
+
+    private fun labelShape(value: String): String =
+        value.trim().replace(Regex("\\d+"), "#").replace(Regex("\\s+"), " ")
 
     /** 单个节点当前的特征(不含上下文);节点不可见或太小时为 null。 */
     fun locatorOf(n: AccessibilityNodeInfo, width: Int, height: Int): ElementLocator? {

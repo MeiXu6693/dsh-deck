@@ -131,14 +131,30 @@ internal fun openedHint(o: OpenedElsewhere): String {
 internal suspend fun ToolContext.withPortRef(ref: Pair<String, String>?, act: suspend (Pair<String, String>?) -> ToolExecution): ToolExecution {
     val st = session.stabilizer
     if (st == null || ref == null) return act(ref)
-    val r = when (val resolved = st.resolve(ref.first, ref.second)) {
-        is Resolved.Current -> resolved
-        is Resolved.Stale -> return refExpired(Feedback["ref_expired"], resolved.cause.wire)
+    // Stable refs are identities, not stale nodes: resolve against a fresh read
+    // immediately before dispatch. One retry is allowed only for the port's
+    // pre-dispatch ref_expired refusal; it never replays a dispatched input.
+    suspend fun resolveFresh(): Resolved.Current? {
+        session.snapshot(internal = true)
+        return st.resolveActive(ref.first) as? Resolved.Current
     }
-    val e = act(r.portRef to r.portSnapshotId)
-    val content = if (r.relocated && e.content["ok"] == JsonPrimitive(true)) JsonObject(e.content + ("relocated" to JsonPrimitive(true))) else e.content
+    var current = resolveFresh()
+    if (current == null) return refExpired(Feedback["ref_expired"], "element_gone")
+    var e = act(current.portRef to current.portSnapshotId)
+    val code = (e.content["error"] as? JsonPrimitive)?.content
+    if (code == "ref_expired" || code == "phone_ref_expired") {
+        current = resolveFresh()
+        if (current == null) return refExpired(Feedback["ref_expired"], "element_gone")
+        e = act(current.portRef to current.portSnapshotId)
+    }
+    val content = if (e.content["ok"] == JsonPrimitive(true)) {
+        JsonObject(e.content + ("relocated" to JsonPrimitive(false)))
+    } else e.content
     return ToolExecution(content, changed = e.changed, outcome = e.outcome, frame = e.frame, images = e.images,
-        record = JsonObject(e.record + buildJsonObject { put("portRef", r.portRef); put("portSnapshotId", r.portSnapshotId) }))
+        record = JsonObject(e.record + buildJsonObject {
+            put("portRef", current.portRef)
+            put("portSnapshotId", current.portSnapshotId)
+        }))
 }
 
 /** 坐标换算用的一屏:最近一次读屏,还没读过就读一次。 */

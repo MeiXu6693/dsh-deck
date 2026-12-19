@@ -6,6 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -144,6 +145,6 @@ class TargetPolicyTest {
         val payload = PhoneCapabilities.payload(listOf("phone_list_elements"))
         assertEquals(1, (payload["targetValidationVersion"] as JsonPrimitive).content.toInt())
         assertEquals(1, (payload["schemaVersion"] as JsonPrimitive).content.toInt())
-        assertEquals(1, (payload["androidUseVersion"] as JsonPrimitive).content.toInt())
+        assertFalse(payload.containsKey("androidUseVersion"))
     }
 }

@@ -10,10 +10,12 @@ import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.screen.uistate.UiElement
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -168,5 +170,37 @@ class ToolDispatcherStableRefTest {
         val tap = events.filterIsInstance<RunEvent.ToolResult>().single { it.tool == "phone_tap" }
         val rec = Json.parseToJsonElement(tap.resultJson).jsonObject
         assertEquals("@e2", rec.s("portRef")); assertEquals("p2", rec.s("portSnapshotId"))
+    }
+
+    @Test fun v3ElementTapResolvesAgainstFreshSnapshot() = runTest {
+        val s = ScriptedScreen(
+            listOf("搜索", "返回"),
+            listOf("新的", "搜索", "返回"),
+        )
+        val d = toolDispatcher(s, stableRefs = true)
+        d.execute(call("phone_observe")) // p1: 搜索=@e1
+        val admission = PhoneCallAdmission("t", { true }, androidUse = true)
+        val r = withContext(admission) {
+            d.execute(call("phone_tap", """{"ref":"@e1","snapshotId":"p1"}"""))
+        }
+        assertEquals("true", r.content.s("ok"))
+        // Fresh p2 has 新的=@e1, 搜索=@e2; stable model id @e1 still names 搜索.
+        assertEquals("@e2", r.record.s("portRef"))
+        assertEquals(listOf("tapRef @e2 p2"), s.calls)
+    }
+
+    @Test fun v3GoneElementDoesNotDispatch() = runTest {
+        val s = ScriptedScreen(
+            listOf("搜索", "返回"),
+            listOf("新的"),
+        )
+        val d = toolDispatcher(s, stableRefs = true)
+        d.execute(call("phone_observe"))
+        val admission = PhoneCallAdmission("t", { true }, androidUse = true)
+        val r = withContext(admission) {
+            d.execute(call("phone_tap", """{"ref":"@e1","snapshotId":"p1"}"""))
+        }
+        assertEquals("ref_expired", r.content.s("error"))
+        assertTrue(s.calls.isEmpty())
     }
 }

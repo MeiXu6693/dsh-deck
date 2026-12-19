@@ -77,17 +77,59 @@ class RefStabilizer(private val prefix: String = "s") {
         val before = prev?.let { locators(it.screen) }.orEmpty()
         val after = locators(port)
         val still by lazy { stationary(before, after, shortSide * SAME_SPOT_SHIFT) }
-        val prevByKey = prev?.elements?.withIndex()?.groupBy { key(it.value) }.orEmpty()
+        val prevByKey = prev?.elements?.withIndex()
+            ?.filter { it.value.identity == null }
+            ?.groupBy { key(it.value) }.orEmpty()
         val newCount = port.elements.groupingBy(::key).eachCount()
+        val matchedPrev = IntArray(port.elements.size) { -1 }
+        val usedPrev = BooleanArray(prev?.elements?.size ?: 0)
+        if (prev != null) {
+            val pairs = ArrayList<Triple<Int, Int, Int>>() // score, new index, old index
+            for (i in port.elements.indices) {
+                val cur = port.elements[i]
+                if (cur.identity == null) continue
+                for (j in prev.elements.indices) {
+                    val old = prev.elements[j]
+                    if (old.identity == null) continue
+                    identityScore(old, cur, shortSide)?.let { pairs += Triple(it, i, j) }
+                }
+            }
+            fun uniqueBest(scores: List<Triple<Int, Int, Int>>, key: (Triple<Int, Int, Int>) -> Int): Map<Int, Int> {
+                val grouped = scores.groupBy(key)
+                val out = HashMap<Int, Int>()
+                for ((id, list) in grouped) {
+                    val sorted = list.sortedByDescending { it.first }
+                    val top = sorted.first()
+                    val second = sorted.getOrNull(1)
+                    if (second == null || top.first - second.first >= IDENTITY_MARGIN) {
+                        out[id] = if (key(top) == top.second) top.third else top.second
+                    }
+                }
+                return out
+            }
+            val bestOldForNew = uniqueBest(pairs) { it.second } // new -> old
+            val bestNewForOld = uniqueBest(pairs) { it.third } // old -> new
+            for ((i, j) in bestOldForNew) {
+                if (bestNewForOld[j] == i) {
+                    matchedPrev[i] = j
+                    usedPrev[j] = true
+                }
+            }
+        }
         val toPort = LinkedHashMap<String, String>()
         val bornNow = HashMap<String, Int>()
         val elements = port.elements.mapIndexed { i, e ->
             val k = key(e)
-            val old = prevByKey[k]?.singleOrNull()?.takeIf { (j, _) ->
-                identifiable(e) && newCount[k] == 1 && relocate(before[j], before, after, shortSide) == Relocation.Found(i) &&
-                    // 列表项会复用:只有页面没滚、它还在原地才算同一个
-                    (!(before[j].inList || after[i].inList) || (still && shift(before[j], after[i]) <= shortSide * SAME_SPOT_SHIFT))
-            }?.value
+            val old: UiElement? = when {
+                matchedPrev[i] >= 0 -> prev!!.elements[matchedPrev[i]]
+                e.identity != null -> null
+                else -> prevByKey[k]?.singleOrNull()?.takeIf { (j, prevEl) ->
+                    prevEl.identity == null && !usedPrev[j] && identifiable(e) && newCount[k] == 1 &&
+                        relocate(before[j], before, after, shortSide) == Relocation.Found(i) &&
+                        // 列表项会复用:只有页面没滚、它还在原地才算同一个
+                        (!(before[j].inList || after[i].inList) || (still && shift(before[j], after[i]) <= shortSide * SAME_SPOT_SHIFT))
+                }?.value
+            }
             val ref = old?.ref ?: "@e${nextRef++}"
             bornNow[ref] = born[ref] ?: n
             toPort[ref] = e.ref
@@ -97,6 +139,13 @@ class RefStabilizer(private val prefix: String = "s") {
         centers[n] = elements.associate { it.ref to (it.centerX to it.centerY) }
         while (centers.size > KEEP_CENTERS) centers.remove(centers.keys.first())
         return ModelSnapshot("$prefix$n", port, elements, toPort).also { latest = it }
+    }
+
+    /** Resolve a model ref against the latest snapshot without any old snapshot age/shift gate. */
+    fun resolveActive(ref: String): Resolved {
+        val cur = latest ?: return Resolved.Stale(StaleCause.SnapshotUnknown)
+        val portRef = cur.toPort[ref] ?: return Resolved.Stale(StaleCause.RefRetired)
+        return Resolved.Current(portRef, cur.port.snapshotId, relocated = false)
     }
 
     fun resolve(ref: String, snapshotId: String): Resolved {
@@ -122,10 +171,58 @@ class RefStabilizer(private val prefix: String = "s") {
 
     private fun identifiable(e: UiElement) = e.name.isNotBlank() || !e.resourceId.isNullOrBlank()
 
+    /**
+     * Describer-based matching for Android elements. Unnamed controls must have
+     * the same preceding-label context and structural path and stay close; named
+     * controls also reject a changed context so a new dialog's "确定" does not
+     * inherit the previous dialog's ref.
+     */
+    private fun identityScore(old: UiElement, cur: UiElement, shortSide: Int): Int? {
+        val a = old.identity ?: return null
+        val b = cur.identity ?: return null
+        if (old.role != cur.role) return null
+        val oldRid = old.resourceId?.trim().orEmpty()
+        val newRid = cur.resourceId?.trim().orEmpty()
+        if (oldRid.isNotEmpty() && newRid.isNotEmpty() && oldRid != newRid) return null
+        val oldName = old.name.trim()
+        val newName = cur.name.trim()
+        if (oldName.isNotEmpty() && newName.isNotEmpty() &&
+            oldName != newName && a.nameShape != b.nameShape
+        ) return null
+        if (a.context.isNotEmpty() && b.context.isNotEmpty() && a.context != b.context) return null
+        val path = when {
+            a.path.isNotEmpty() && a.path == b.path -> 30
+            a.path.isNotEmpty() && b.path.isNotEmpty() && a.path.last() == b.path.last() -> 10
+            else -> 0
+        }
+        val dist = hypot((old.centerX - cur.centerX).toDouble(), (old.centerY - cur.centerY).toDouble())
+        val unnamed = oldName.isEmpty() && newName.isEmpty() && oldRid.isEmpty() && newRid.isEmpty()
+        if (unnamed) {
+            if (a.context.isEmpty() || b.context.isEmpty() || a.path.isEmpty() || path < 30) return null
+            if (dist > shortSide * 0.15) return null
+            return 70 + if (dist <= shortSide * SAME_SPOT_SHIFT) 10 else 0
+        }
+        var score = 10
+        if (oldRid.isNotEmpty() && oldRid == newRid) score += 30
+        if (oldName.isNotEmpty() && oldName == newName) score += 30
+        else if (a.nameShape.isNotBlank() && a.nameShape == b.nameShape) score += 15
+        if (a.context.isNotEmpty() && a.context == b.context) score += 20
+        score += path
+        if (dist > shortSide * 0.35) return null
+        if (dist <= shortSide * SAME_SPOT_SHIFT) score += 15
+        else if (dist <= shortSide * 0.15) score += 8
+        return if (score >= IDENTITY_MATCH_MIN) score else null
+    }
+
     private fun key(e: UiElement) = e.role + "\u0000" + e.name + "\u0000" + (e.resourceId ?: "")
 
     private fun shift(a: ElementLocator, b: ElementLocator) =
         hypot((a.centerX - b.centerX).toDouble(), (a.centerY - b.centerY).toDouble())
+
+    private companion object {
+        const val IDENTITY_MATCH_MIN = 55
+        const val IDENTITY_MARGIN = 8
+    }
 
     /**
      * 和端口读屏时一样的特征:上下文是遍历顺序里前一个有名字的元素;

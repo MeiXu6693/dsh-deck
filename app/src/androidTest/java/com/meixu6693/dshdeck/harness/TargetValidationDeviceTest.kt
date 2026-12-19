@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +24,7 @@ class TargetValidationDeviceTest {
         val payload = PhoneCapabilities.payload(listOf("phone_list_elements", "phone_tap"))
         assertEquals(1, payload["targetValidationVersion"]!!.jsonPrimitive.content.toInt())
         assertEquals("1", payload["schemaVersion"]!!.jsonPrimitive.content)
-        assertEquals("1", payload["androidUseVersion"]!!.jsonPrimitive.content)
+        assertFalse(payload.containsKey("androidUseVersion"))
     }
 
     @Test

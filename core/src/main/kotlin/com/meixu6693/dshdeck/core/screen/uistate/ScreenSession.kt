@@ -191,7 +191,9 @@ internal class ScreenSession(
         if (current.protected || screen.isProtected()) return fail("protected_content", HINT_PROTECTED)
         if ((current.packageName ?: current.unreadableApp) != expected.packageName)
             return fail("phone_target_changed", "The foreground app changed.")
-        if (current.changedDuringRead || current.width != expected.displayWidth || current.height != expected.displayHeight)
+        // Dynamic content (animations, clocks) changes during a read; it does
+        // not change the captured window geometry or target identity.
+        if (current.width != expected.displayWidth || current.height != expected.displayHeight)
             return fail("phone_screen_changed", "Observe the current window again.")
         if (current.captureError != null || !admission.valid())
             return fail("phone_screenshot_unavailable", HINT_DISPLAY_CAPTURE)
@@ -248,6 +250,10 @@ internal class ScreenSession(
             else if (s.protected) { put("protected", true); put("hint", HINT_PROTECTED) }
             else if (unreadable(s) != null && ocr.isNullOrEmpty()) {
                 put("readable", false)
+                // v3 Android Use: a foreground app with only rootless windows
+                // still has a verified target; expose an empty tree so the model
+                // can use screenshot/coordinate fallback instead of looping.
+                if (s.hasWindow) put("rootless", true)
                 // 窗口不可读不等于画面不可用:有截图和视觉定位时,不能把它盖成只能 Back 或交用户。
                 put("hint", unreadableHint(s, tree, ocrStatus))
             }

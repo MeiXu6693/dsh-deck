@@ -39,6 +39,8 @@ android {
         recipeString("NODE_DIST_VERSION", nodeDist["version"])
         recipeString("NODE_MAJOR", recipe["node"])
         recipeString("ROOTFS_SHA", image["sha256"])
+        recipeString("ROOTFS_SWR_SHA", (image["swr"] as Map<*, *>)["sha256"])
+        recipeString("ROOTFS_PREVIOUS_SHA", image["previousSha256"])
         recipeString("APPINE_SHA", nativeLib["sha256"])
         buildConfigField("int", "NODE_ABI", recipe["nodeAbi"].toString())
         buildConfigField("long", "ROOTFS_BYTES", "${image["bytes"]}L")
@@ -48,8 +50,8 @@ android {
         minSdk = 29
         targetSdk = 35
         if (emulatorRuntime) ndk { abiFilters += "x86_64" }
-        versionCode = 105
-        versionName = "0.1.105"
+        versionCode = 106
+        versionName = "0.1.106"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false

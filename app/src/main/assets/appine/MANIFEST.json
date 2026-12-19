@@ -7,9 +7,19 @@
   "nodeAbi": 147,
   "activity": "debian13-node26-r1",
   "rootfs": {
-    "url": "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/e36653f9967231373aeba7cff2102fd004ac4f4a/trixie/oci/blobs/rootfs.tar.gz",
-    "sha256": "dfb68c024d5cdf4872bb7f0be8d63874aa6d0b7a0050f1b06169573e34ea543a",
-    "bytes": 49776179,
+    "url": "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/657d5664bd8e7d6833fa48225b8110774cc17666/trixie/oci/blobs/rootfs.tar.gz",
+    "sha256": "6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093",
+    "bytes": 49770086,
+    "previousSha256": "dfb68c024d5cdf4872bb7f0be8d63874aa6d0b7a0050f1b06169573e34ea543a",
+    "tarSha256": "ce12a7779f0f6797952f883bfbfb73bb97fd6f0bfba539360cd1115b9d4339d6",
+    "swr": {
+      "repository": "https://swr.cn-north-4.myhuaweicloud.com/v2/ddn-k8s/docker.io/debian",
+      "sha256": "d75017dde61b0edfe20d80d57540c7039931476d7721d127a7f5c5f5bfd343c3",
+      "bytes": 51179570
+    },
+    "registries": [
+      "https://docker.1ms.run"
+    ],
     "mirrorPrefixes": [
       "https://gh-proxy.com",
       "https://ghproxy.net"

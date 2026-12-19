@@ -13,9 +13,19 @@ class RuntimeRecipe private constructor(
     val packages: List<String>,
     val rootfsUrl: String,
     val nodeDist: NodeDist,
+    val upstream: Archive,
+    val swr: Archive,
+    val swrUrl: String,
     val rootfsUrls: List<String>,
     val nodeUrls: List<String>,
 ) {
+    data class Archive(val sha256: String, val bytes: Long)
+
+    fun rootfsArchive(url: String): Archive {
+        require(url in rootfsUrls)
+        return if (url == swrUrl) swr else upstream
+    }
+
     data class NodeDist(val url: String, val version: String, val sha256: String, val bytes: Long)
 
     companion object {
@@ -45,12 +55,21 @@ class RuntimeRecipe private constructor(
             val rootfs = document.objectValue("rootfs")
             val url = rootfs.string("url")
             require(DEBIAN_ROOTFS.matches(url)) { "Unexpected Debian rootfs source" }
+            val registries = rootfs.strings("registries")
+            require(registries == listOf("https://docker.1ms.run")) {
+                "Unapproved Debian registry"
+            }
             val prefixes = rootfs.strings("mirrorPrefixes")
             require(prefixes == listOf("https://gh-proxy.com", "https://ghproxy.net"))
-            val rootfsSha = rootfs.string("sha256")
-            require(SHA256.matches(rootfsSha)) { "Invalid rootfs digest" }
-            val rootfsBytes = rootfs.long("bytes")
-            require(rootfsBytes > 0 && rootfsBytes <= 128L shl 20) { "Invalid rootfs size" }
+            val upstream = rootfs.archive()
+            val swr = rootfs.objectValue("swr")
+            val repository = swr.string("repository")
+            require(repository == "https://swr.cn-north-4.myhuaweicloud.com/v2/ddn-k8s/docker.io/debian")
+            val mirror = swr.archive()
+            require(upstream.sha256 != mirror.sha256)
+            require(SHA256.matches(rootfs.string("tarSha256")))
+            require(rootfs.string("previousSha256") == "dfb68c024d5cdf4872bb7f0be8d63874aa6d0b7a0050f1b06169573e34ea543a")
+            val swrUrl = "$repository/blobs/sha256:${mirror.sha256}"
             val node = document.objectValue("nodeDist")
             val nodeUrl = node.string("url")
             val version = node.string("version")
@@ -80,10 +99,22 @@ class RuntimeRecipe private constructor(
                 mirrors = mirrors,
                 packages = packages,
                 rootfsUrl = url,
-                rootfsUrls = listOf(url) + prefixes.map { "$it/$url" },
+                upstream = upstream,
+                swr = mirror,
+                swrUrl = swrUrl,
+                rootfsUrls = listOf(swrUrl) + registries.map { "$it/v2/library/debian/blobs/sha256:${upstream.sha256}" } +
+                    url + prefixes.map { "$it/$url" },
                 nodeUrls = listOf(nodeUrl) + bases.map { it + nodeUrl.removePrefix("https://nodejs.org/dist") },
                 nodeDist = NodeDist(nodeUrl, version, nodeSha, nodeBytes),
             )
+        }
+
+        private fun JsonObject.archive(): Archive {
+            val sha = string("sha256")
+            val size = long("bytes")
+            require(SHA256.matches(sha)) { "Invalid rootfs digest" }
+            require(size in 1L..(128L shl 20)) { "Invalid rootfs size" }
+            return Archive(sha, size)
         }
 
         private fun JsonObject.string(key: String): String = getValue(key).jsonPrimitive.content

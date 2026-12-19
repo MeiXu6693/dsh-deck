@@ -66,6 +66,9 @@ class BundledRuntimeTest {
     fun generationCannotMixLegacyAndCurrentMarkers() {
         with(BundledRuntime) {
             assertTrue(compatible(VERSION, SHA256, LIBAPPINE_SHA256))
+            assertTrue(compatible(VERSION, "dfb68c024d5cdf4872bb7f0be8d63874aa6d0b7a0050f1b06169573e34ea543a", LIBAPPINE_SHA256))
+            assertTrue(compatible(VERSION, "d75017dde61b0edfe20d80d57540c7039931476d7721d127a7f5c5f5bfd343c3", LIBAPPINE_SHA256))
+            assertFalse(compatible("other", "dfb68c024d5cdf4872bb7f0be8d63874aa6d0b7a0050f1b06169573e34ea543a", LIBAPPINE_SHA256))
             assertFalse(compatible("alpine325-node26-r2", SHA256, LIBAPPINE_SHA256))
             assertFalse(compatible("debian13-node26-lab1", SHA256, LIBAPPINE_SHA256))
             assertFalse(compatible(VERSION, "bad", LIBAPPINE_SHA256))

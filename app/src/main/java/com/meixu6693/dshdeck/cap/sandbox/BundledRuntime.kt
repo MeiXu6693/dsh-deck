@@ -29,8 +29,11 @@ object BundledRuntime {
     const val LIBAPPINE_SHA256 = BuildConfig.APPINE_SHA
     const val LIBAPPINE_BYTES = BuildConfig.APPINE_BYTES
 
+    // The previous digest is valid only for an already installed r1 store.
+    private val installedHashes = setOf(SHA256, BuildConfig.ROOTFS_SWR_SHA, BuildConfig.ROOTFS_PREVIOUS_SHA)
+
     fun compatible(version: String, sha: String, lib: String): Boolean =
-        lib == LIBAPPINE_SHA256 && version == VERSION && sha == SHA256
+        lib == LIBAPPINE_SHA256 && version == VERSION && sha in installedHashes
 
     val arm64 = Variant(ABI, ASSET, VERSION, SHA256, BYTES)
     fun forAbis(abis: List<String>): Variant? = if (ABI in abis) arm64 else null

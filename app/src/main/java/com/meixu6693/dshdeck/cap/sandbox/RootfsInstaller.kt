@@ -66,6 +66,8 @@ class RootfsInstaller internal constructor(
     private val fresh get() = File(dirs.root, BundledRuntime.STORE_NAME + ".new")
     private val old get() = File(dirs.root, BundledRuntime.STORE_NAME + ".old")
     private val archive get() = File(dirs.root, "import-rootfs.tar.gz")
+    // Persists the verified compression across Extract → Configure → Done, including process death.
+    private val pendingHash get() = File(dirs.root, "import-rootfs.sha256")
     private val marker get() = File(dirs.root, "runtime-installed.json")
 
     suspend fun install(onProgress: (InstallStep, Int) -> Unit) = dirs.tree.exclusive {
@@ -87,6 +89,9 @@ class RootfsInstaller internal constructor(
             // A legacy or different build may have been interrupted at any step.
             // Its staging directory and progress cannot be reused for this bundle.
             if (!upToDate || state.completedStep() == InstallStep.Done) step = InstallStep.Check
+            if (runtime.alternate != null && STEPS.indexOf(step) > STEPS.indexOf(InstallStep.Extract) &&
+                pendingSource(runtime) == null
+            ) step = InstallStep.Check
             try {
                 for (s in STEPS.drop(STEPS.indexOf(step))) {
                     onProgress(s, PERCENT.getValue(s))
@@ -127,13 +132,23 @@ class RootfsInstaller internal constructor(
         }
     }
 
+    private fun pendingSource(runtime: RuntimeBundle): RuntimeBundle? {
+        val alternate = runtime.alternate ?: return runtime
+        if (!pendingHash.isFile || pendingHash.length() != 64L) return null
+        return when (pendingHash.readText()) {
+            runtime.sha256 -> runtime
+            alternate.sha256 -> runtime.copy(sha256 = alternate.sha256, bytes = alternate.bytes)
+            else -> null
+        }
+    }
+
     private suspend fun run(s: InstallStep, runtime: RuntimeBundle) {
         when (s) {
             InstallStep.Check -> check(runtime)
             InstallStep.Extract -> extractAndVerify(runtime)
-            InstallStep.Configure -> configure(runtime)
+            InstallStep.Configure -> configure(checkNotNull(pendingSource(runtime)))
             InstallStep.Skills -> syncSkillsIntoStore()
-            InstallStep.Done -> swap(runtime)
+            InstallStep.Done -> swap(checkNotNull(pendingSource(runtime)))
         }
     }
 
@@ -156,6 +171,7 @@ class RootfsInstaller internal constructor(
     private suspend fun extractAndVerify(runtime: RuntimeBundle) {
         deleteReachable(fresh)
         val digest = MessageDigest.getInstance("SHA-256")
+        val limit = maxOf(runtime.bytes, runtime.alternate?.bytes ?: 0L)
         var bytes = 0L
         try {
             DigestInputStream(BufferedInputStream(runtime.open(), 1 shl 16), digest).use { input ->
@@ -165,7 +181,7 @@ class RootfsInstaller internal constructor(
                         val n = input.read(buf)
                         if (n < 0) break
                         bytes += n
-                        if (bytes > runtime.bytes) throw IOException("rootfs asset is larger than recorded")
+                        if (bytes > limit) throw IOException("rootfs asset is larger than recorded")
                         output.write(buf, 0, n)
                     }
                 }
@@ -177,7 +193,9 @@ class RootfsInstaller internal constructor(
             throw IOException(tr(R.string.install_unpack_failed, e.message), e)
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        if (bytes != runtime.bytes || actual != runtime.sha256) {
+        val primary = bytes == runtime.bytes && actual == runtime.sha256
+        val secondary = runtime.alternate?.let { bytes == it.bytes && actual == it.sha256 } == true
+        if (!primary && !secondary) {
             archive.delete()
             throw IOException(tr(R.string.install_checksum))
         }
@@ -186,6 +204,7 @@ class RootfsInstaller internal constructor(
             driver.importRootfs(fresh.absolutePath, archive.absolutePath)
             runtime.initialize(fresh)
             verifyStore(fresh, driver)
+            if (runtime.alternate != null) pendingHash.writeText(actual)
         } catch (e: Exception) {
             archive.delete()
             deleteReachable(fresh)
@@ -327,6 +346,7 @@ class RootfsInstaller internal constructor(
             throw failure
         }
         writeHostMarker(runtime)
+        pendingHash.delete()
         deleteReachable(old)
     }
 

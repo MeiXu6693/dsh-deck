@@ -121,6 +121,31 @@ class RootfsInstallerTest {
     )
 
     @Test
+    fun alternateCompressionMustMatchItsOwnPinAndRecordTheActualDigest() = runBlocking {
+        val alternate = RuntimeRecipe.Archive(sha(bytes1), bytes1.size.toLong())
+        val primary = bundle(sha256 = "0".repeat(64), bytesDeclared = bytes1.size.toLong() - 1)
+        val bad = primary.copy(alternate = alternate.copy(bytes = alternate.bytes + 1))
+        val marker = File(dirs.root, "runtime-installed.json")
+        assertTrue(runCatching { installer(bad).install { _, _ -> } }.exceptionOrNull() is IOException)
+        assertFalse(marker.exists())
+        // Resume an interrupted reinstall on an existing generation.
+        installer(bundle(bytes = bytes2)).install { _, _ -> }
+        val previous = marker.readText()
+        state.markStep(InstallStep.Check)
+        val good = primary.copy(alternate = alternate)
+        val interrupted = runCatching {
+            installer(good).install { step, _ ->
+                if (step == InstallStep.Configure) throw IOException("interrupted")
+            }
+        }
+        assertEquals("interrupted", interrupted.exceptionOrNull()?.message)
+        assertEquals(previous, marker.readText())
+        installer(good.copy(open = { error("archive was already verified") })).install { _, _ -> }
+        assertTrue(marker.readText().contains(alternate.sha256))
+        assertFalse(marker.readText().contains(primary.sha256))
+    }
+
+    @Test
     fun bootstrapFailureCannotActivateOrReplacePreviousStore() = runBlocking {
         installer().install { _, _ -> }
         val marker = File(dirs.root, "runtime-installed.json")

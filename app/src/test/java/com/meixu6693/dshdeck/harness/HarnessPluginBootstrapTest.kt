@@ -9,6 +9,6 @@ class HarnessPluginBootstrapTest {
     fun bundleNameAndManifestAgree() {
         assertEquals("dsh-deck-bridge", HarnessPluginBootstrap.bundleName)
         val manifest = DshInstall.manifest("0.1.0", HarnessPluginBootstrap.bundleName).decodeToString()
-        assertTrue(manifest.contains("\"dsh-deck-bridge\":\"0.6.3\""))
+        assertTrue(manifest.contains("\"dsh-deck-bridge\":\"0.6.4\""))
     }
 }

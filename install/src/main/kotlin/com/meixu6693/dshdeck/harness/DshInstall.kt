@@ -15,7 +15,7 @@ object DshInstall {
             put("private", true)
             put("dependencies", buildJsonObject {
                 put("@deepseek-ai/dsh", selected)
-                put(bundleName, "0.6.3")
+                put(bundleName, "0.6.4")
                 put("pnpm", "11.29.0")
                 put("koffi", KOFFI_VERSION)
             })
@@ -63,7 +63,7 @@ object DshInstall {
             !Object.keys(require.cache).some(p => p.endsWith('/linux_arm64/koffi.node'))) process.exit(42)
         fs.accessSync('./node_modules/@deepseek-ai/dsh/lib/bin.js')
         const bridge = require('./node_modules/dsh-deck-bridge/package.json')
-        if (bridge.version !== "0.6.3" || bridge.name !== 'dsh-deck-bridge' || !bridge.dsh?.bundle?.patch) process.exit(43)
+        if (bridge.version !== "0.6.4" || bridge.name !== 'dsh-deck-bridge' || !bridge.dsh?.bundle?.patch) process.exit(43)
         fs.accessSync('./node_modules/.bin/pnpm', fs.constants.X_OK)
         fs.accessSync('./node_modules/dsh-deck-bridge/lib/index.js')
         fs.accessSync('./node_modules/dsh-deck-bridge/cordis.patch.yml')

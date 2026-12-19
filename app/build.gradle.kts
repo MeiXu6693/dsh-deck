@@ -1,6 +1,7 @@
 import groovy.json.JsonSlurper
 import java.security.KeyStore
 import java.security.MessageDigest
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
@@ -16,6 +17,34 @@ val gitHash: String = runCatching {
 }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
 
 val emulatorRuntime = providers.gradleProperty("x86Runtime").isPresent
+
+// Export one data-only recipe. Never register the npm tools directory as an asset root.
+abstract class StageInstallLock : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val lockFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun stage() {
+        files.sync {
+            from(lockFile) { into("harness") }
+            into(outputDirectory)
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val stage = tasks.register<StageInstallLock>("stage${variant.name.replaceFirstChar { it.uppercaseChar() }}InstallLock") {
+        lockFile.set(rootProject.layout.projectDirectory.file("tools/harness/package-lock.json"))
+    }
+    checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(stage, StageInstallLock::outputDirectory)
+}
 
 android {
     namespace = "com.meixu6693.dshdeck"
@@ -41,6 +70,7 @@ android {
         recipeString("ROOTFS_SHA", image["sha256"])
         recipeString("ROOTFS_SWR_SHA", (image["swr"] as Map<*, *>)["sha256"])
         recipeString("ROOTFS_PREVIOUS_SHA", image["previousSha256"])
+        recipeString("INSTALL_LOCK_SHA", (recipe["installLock"] as Map<*, *>)["sha256"])
         recipeString("APPINE_SHA", nativeLib["sha256"])
         buildConfigField("int", "NODE_ABI", recipe["nodeAbi"].toString())
         buildConfigField("long", "ROOTFS_BYTES", "${image["bytes"]}L")
@@ -62,7 +92,7 @@ android {
         buildConfigField("String", "HARNESS_RUNTIME_PUBLIC_KEY", "\"$harnessKey\"")
     }
 
-    // 沙箱程序只有 arm64 版本(jniLibs/arm64-v8a);APK 不限 ABI,别的设备照常安装、显示「此设备不支持沙箱」。
+    // Appine 仅面向 arm64。开发包可保留第三方 Android 库的其他 ABI。
     // 沙箱程序要从 nativeLibraryDir 直接执行,安装时必须解到磁盘
     packaging {
         jniLibs {
@@ -72,10 +102,7 @@ android {
         }
     }
 
-    // 发布用的包(perf、release)按架构再出一份:除了全架构包,另出只带 arm64-v8a 原生库的小包。
-    // 两个包代码、资源、版本号、签名都一样,只差 lib/ 下的其他架构;各自是完整 APK,不是一起安装的拆分包。
-    // 产物:app-universal-<类型>.apk、app-arm64-v8a-<类型>.apk。拆分对所有构建类型生效,
-    // 所以只在这次构建要出 perf/release 包时打开,单独构建调试包时产物仍是 app-debug.apk。
+    // 正式版与性能包只生成单一 arm64 APK。调试构建保留标准 app-debug.apk 名称。
     splits {
         abi {
             val requested = gradle.startParameter.taskNames

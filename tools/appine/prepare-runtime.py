@@ -2,14 +2,15 @@
 """Verify the pinned Appine JNI library. Debian 13 is installed on the device."""
 import argparse
 import hashlib
-import json
 import os
 import shutil
 import sys
 from pathlib import Path
 
+from runtime_contract import inputs as runtime_inputs
+
 ROOT = Path(__file__).resolve().parent
-MANIFEST = ROOT.parent.parent / "app/src/main/assets/appine/MANIFEST.json"
+
 
 
 def sha256(path: Path) -> str:
@@ -50,14 +51,9 @@ def main() -> int:
     parser.add_argument("--app", default=str(ROOT.parent.parent / "app"), help="app module directory")
     parser.add_argument("--check", action="store_true", help="only verify inputs and current targets")
     args = parser.parse_args()
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    inputs = Path(args.inputs)
     app = Path(args.app)
-    recipe = app / "src/main/assets/appine"
-    if {f.name for f in recipe.iterdir()} != {"MANIFEST.json", "init.sh"}:
-        raise SystemExit("Keep only MANIFEST.json and init.sh under assets/appine. Move old images out.")
-    if manifest["schema"] != 2 or manifest["abi"] != "arm64-v8a":
-        raise SystemExit("Unexpected runtime manifest")
+    inputs = Path(args.inputs)
+    manifest, _ = runtime_inputs(app)
     lib = manifest["libappine"]
     target = app / "src/main/jniLibs/arm64-v8a/libappine.so"
     source = inputs / "libappine.so"

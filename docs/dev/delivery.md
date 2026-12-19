@@ -50,15 +50,15 @@ git diff --check
 | 模块 | 接收 | 返回或负责 | 边界 |
 | --- | --- | --- | --- |
 | ChannelSetup 和界面 | 用户所选通道 | 就绪、需安装或不可达，安装进度与可恢复错误 | 不拼命令，不写版本记录 |
-| DshRegistry | 通道、当前网络配置 | 精确版本，校验过 SHA-512 的 npm 压缩包 | 只处理 HTTP 和镜像回退 |
-| DshInstall | 精确版本、registry | 包清单、参数数组、解包与自检命令 | 不访问设备，不持久化状态 |
+| DshRegistry | 通道、当前网络配置 | 精确版本、测速排序、校验过 SHA-512 的 npm 压缩包 | 只处理 HTTP 和镜像回退 |
+| DshInstall | 精确版本、registry、锁清单及预期摘要 | 匹配判定、包清单、参数数组、解包与自检命令 | 不访问设备，不持久化状态 |
 | AppineDshInstaller | 私有 store、新目录、DNS、代理、包与版本 | 进度、验证通过的锁文件摘要，失败抛错 | 只操作候选目录和运行时 DNS，不切换版本 |
-| HarnessNpmInstaller | 通道、版本、进度回调 | 串行安装，成功后返回版本 | 取消、摘要错误、自检失败均不得激活 |
+| HarnessNpmInstaller | 通道、版本、进度回调 | 仅预取可与基础环境准备并行，串行安装后返回版本 | 取消、摘要错误、自检失败均不得激活 |
 | HarnessRuntime 和 DshSelection | store 代次、目录 ID、版本、摘要、通道 | 当前有效选择，原子替换选择文件 | 不匹配的代次不得复用 |
 | Web 插件登记脚本 | 下载目录、Web profile | 首次以 npm 来源登记组合包，迁移旧的本地依赖并移开运行时种子 | 保留用户移除操作及自定义来源；插件更新归 DSH 插件页 |
 | appine 的 AppineWorkspace | 目录授权、快照与写回 | 变更集、冲突、撤权、配额和恢复 | 私有目录跳过的大文件不得被覆盖，外部目录保持严格限制 |
 
-更新通道时使用 latest 或 alpha 解析精确版本。不要以旧工具目录的锁文件代替设备实际安装结果。命令参数逐项传递，安装期间禁止依赖生命周期脚本。网络回退沿用 MirrorRoute，取消立即向上返回。运行环境的身份变化、缓存和工作区数据必须分开处理。
+更新通道时使用 latest 或 alpha 解析精确版本。锁清单只优化精确匹配的安装，不得固定通道。激活时读取设备实际安装结果，使用 npm ci 时还要核对安装前后摘要一致。命令参数逐项传递，安装期间禁止依赖生命周期脚本。网络回退沿用 MirrorRoute，取消立即向上返回。运行环境的身份变化、缓存和工作区数据必须分开处理。
 
 ## 文档范围
 
@@ -80,6 +80,7 @@ git diff --check
 ```bash
 set -eu
 python3 -m unittest discover -s tools/maintenance -v
+python3 -m unittest discover -s tools/appine -v
 node tools/harness/test-register-bundle.mjs
 ./gradlew --max-workers=1 --no-parallel :core:test :appine:test :install:test :web-contract:test :app:testDebugUnitTest
 ./gradlew -PdevInstall --max-workers=1 --no-parallel :app:assembleDebug :app:assembleDebugAndroidTest

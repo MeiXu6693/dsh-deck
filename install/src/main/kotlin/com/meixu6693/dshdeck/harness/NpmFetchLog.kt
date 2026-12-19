@@ -16,8 +16,19 @@ class NpmFetchLog(private val registry: String) {
     private val metadata = mutableSetOf<String>()
     private val archives = mutableSetOf<String>()
 
+    private val timers = mutableMapOf<String, Long>()
+
+    @Synchronized
+    fun timings() = timers.toMap()
+
     @Synchronized
     fun record(line: String): Boolean {
+        if (line.startsWith("npm timing ")) {
+            val result = TIMER.matchEntire(line) ?: return false
+            val (name, value) = result.destructured
+            timers[name] = value.toLongOrNull() ?: return false
+            return false
+        }
         val match = SUCCESS.find(line) ?: return false
         val url = match.groupValues[1].substringBefore('?').substringBefore('#')
         if (url.endsWith(".tgz", ignoreCase = true)) archives.add(url) else metadata.add(url)
@@ -29,6 +40,7 @@ class NpmFetchLog(private val registry: String) {
         NpmInstallProgress(registry, metadata.size, archives.size, unpacked, expected)
 
     private companion object {
+        val TIMER = Regex("""npm timing (idealTree|reify:loadTrees|reify:unpack|reify:build|reify|npm) Completed in ([0-9]+)ms""")
         val SUCCESS = Regex("""^npm http (?:fetch GET (?:2\d\d|304) |cache )(https?://\S+)""")
     }
 }

@@ -1,11 +1,8 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
+import com.meixu6693.dshdeck.core.net.DownloadMirror
 import java.io.IOException
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
@@ -72,6 +69,7 @@ object AptMirrorProbe {
         sample: AptPackageSample,
         budget: AptProbeBudget,
         userAgent: String = "Deck",
+        quick: Boolean = false,
     ): List<AptPackageProbe> {
         val sampleValid = sample.bytes >= DEB_MAGIC_BYTES.size && isTrustedPath(sample.path)
         val perSource = if (mirrors.isEmpty()) 0L else {
@@ -92,23 +90,16 @@ object AptMirrorProbe {
             .build()
         val started = System.nanoTime()
         val deadline = started + budget.timeoutMs * 1_000_000L
-        return coroutineScope {
-            mirrors.map { mirror ->
-                async(Dispatchers.IO) {
-                    val begin = System.nanoTime()
-                    val validMirror = validMirror(mirror)
-                    if (!validMirror) {
-                        return@async AptPackageProbe(mirror, 0, elapsed(begin), 0, "invalid mirror")
-                    }
-                    val remainingMs = (deadline - System.nanoTime()) / 1_000_000L
-                    if (remainingMs <= 0) {
-                        return@async AptPackageProbe(mirror, 0, elapsed(begin), 0, "timeout")
-                    }
-                    withTimeoutOrNull(remainingMs) {
-                        probeOne(probeClient, mirror, sample, perSource, userAgent)
-                    } ?: AptPackageProbe(mirror, 0, elapsed(begin), 0, "timeout")
-                }
-            }.awaitAll()
+        return DownloadMirror.collect(
+            mirrors,
+            enough = { result: AptPackageProbe -> quick && result.valid },
+            skipped = { AptPackageProbe(it, 0, elapsed(started), 0, "cancelled after selection") },
+        ) { mirror ->
+            if (!validMirror(mirror)) return@collect AptPackageProbe(mirror, 0, 0, 0, "invalid mirror")
+            val remainingMs = (deadline - System.nanoTime()) / 1_000_000L
+            withTimeoutOrNull(remainingMs) {
+                probeOne(probeClient, mirror, sample, perSource, userAgent)
+            } ?: AptPackageProbe(mirror, 0, elapsed(started), 0, "timeout")
         }
     }
 

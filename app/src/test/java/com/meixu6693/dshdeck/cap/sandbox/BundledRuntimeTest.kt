@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
@@ -40,6 +41,10 @@ class BundledRuntimeTest {
         assertEquals("npm-on-first-choice", field("dshInstall"))
         assertEquals("147", field("nodeAbi"))
         assertFalse("dsh" in m || "pnpm" in m)
+        val lock = File("../tools/harness/package-lock.json")
+        assertEquals(m.getValue("installLock").jsonObject.getValue("sha256").jsonPrimitive.content, sha(lock))
+        assertEquals(BuildConfig.INSTALL_LOCK_SHA, sha(lock))
+        assertFalse(File("src/main/assets/harness/package-lock.json").exists())
         val packages = m.getValue("packages").jsonArray.map { it.jsonPrimitive.content }
         assertTrue(packages.containsAll(listOf("ca-certificates", "git", "gh", "bash",
             "ripgrep", "python3", "python3-pil", "python3-pypdf", "bubblewrap")))

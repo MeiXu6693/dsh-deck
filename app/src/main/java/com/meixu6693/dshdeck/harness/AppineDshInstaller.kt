@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import android.util.Log
 import com.meixu6693.dshdeck.about.MirrorRoute
 import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
@@ -30,19 +31,32 @@ internal class AppineDshInstaller(
         guest.writeFile(store, "$root/package.json", DshInstall.manifest(version, DshInstall.BUNDLE_NAME))
     }
 
-    suspend fun installPackages(progressChanged: (NpmInstallProgress) -> Unit) {
+    suspend fun installPackages(
+        order: List<String>,
+        lock: ByteArray?,
+        progressChanged: (NpmInstallProgress) -> Unit,
+    ) {
+        require(order.size == MirrorRoute.npmRegistries().size && order.containsAll(MirrorRoute.npmRegistries()))
+        if (lock != null) guest.writeFile(store, "$root/package-lock.json", lock)
+        val command = if (lock != null) "ci" else "install"
         // npm verifies tarball integrity. Do not run dependency install scripts or
         // forward profile credentials. A failed attempt cannot select this directory.
-        MirrorRoute.first(MirrorRoute.npmRegistries()) { registry ->
+        MirrorRoute.first(order) { registry ->
             val progress = NpmFetchLog(registry)
             progressChanged(progress.snapshot(0))
             val npmEnv = AppineEnvironment.base(
                 home = "$root/.home", network = true, proxy = DshInstall.proxy(configuredProxy, registry),
                 extra = mapOf("npm_config_cache" to "/var/cache/deck-npm", "DSH_HOME" to "$root/.check"),
             )
-            val outcome = guest.run(store, DshInstall.npm(registry), root, npmEnv, 900_000) { line ->
+            val host = java.net.URI(registry).host
+            Log.i("DeckNpmRuntime", "npm start command=$command host=$host")
+            val outcome = guest.run(store, DshInstall.npm(registry, lock != null), root, npmEnv, 900_000) { line ->
                 if (progress.record(line)) progressChanged(progress.snapshot(0))
             }
+            val counts = progress.snapshot(0)
+            Log.i("DeckNpmRuntime", "npm end command=$command host=$host exit=${outcome.exitCode} " +
+                "elapsedMs=${outcome.durationMs} metadata=${counts.metadata} archives=${counts.archives} " +
+                "timersMs=${progress.timings()}")
             check(!outcome.timedOut && outcome.exitCode == 0) {
                 "npm install failed (exit " + outcome.exitCode + ", timeout=" + outcome.timedOut + ")"
             }

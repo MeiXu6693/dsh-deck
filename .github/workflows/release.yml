@@ -137,12 +137,13 @@ jobs:
           expected="${EXPECTED_CERT_SHA256:-d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec}"
           shopt -s nullglob
           apks=(app/build/outputs/apk/release/*.apk)
-          if [ ${#apks[@]} -eq 0 ]; then
-            echo "::error::the release build produced no APK"
+          if [ ${#apks[@]} -ne 1 ]; then
+            echo "::error::expected exactly one release APK"
             exit 1
           fi
           for apk in "${apks[@]}"; do
-            python3 tools/appine/verify-apk.py "$apk"
+            python3 tools/appine/verify-apk.py --release "$apk"
+            "$build_tools/zipalign" -c 4 "$apk"
             echo "== $apk ($(stat -c%s "$apk") bytes)"
             certs=$("$build_tools/apksigner" verify --print-certs "$apk" 2>&1) || {
               printf '%s\n' "$certs"
@@ -158,6 +159,10 @@ jobs:
               exit 1
             fi
             badging=$("$build_tools/aapt2" dump badging "$apk")
+            if grep -q '^application-debuggable' <<< "$badging"; then
+              echo "::error::release APK has debugging enabled"
+              exit 1
+            fi
             name=$(printf '%s\n' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
             if [ "$name" != "$VERSION" ]; then
               echo "::error::$apk has versionName '$name', expected $VERSION"
@@ -183,8 +188,8 @@ jobs:
           # as "无可用安装包" in the update dialog.
           shopt -s nullglob
           apks=(app/build/outputs/apk/release/*.apk)
-          if [ ${#apks[@]} -eq 0 ]; then
-            echo "::error::the release build produced no APK"
+          if [ ${#apks[@]} -ne 1 ]; then
+            echo "::error::expected exactly one release APK"
             exit 1
           fi
           for apk in "${apks[@]}"; do

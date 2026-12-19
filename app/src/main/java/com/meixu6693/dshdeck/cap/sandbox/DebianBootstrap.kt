@@ -127,7 +127,7 @@ internal class DebianBootstrap(private val context: Context) {
     private suspend fun probe(client: OkHttpClient, bases: List<String>, path: String, label: String) =
         DownloadMirror.probe(
             client.newBuilder().callTimeout(5, TimeUnit.SECONDS).build(),
-            bases, path, sampleBytes = 256 * 1024, timeoutMs = 5500, userAgent = userAgent,
+            bases, path, sampleBytes = 256 * 1024, timeoutMs = 5500, userAgent = userAgent, quick = path.isEmpty(),
         ).also { results ->
             results.forEach {
                 Log.i(TAG, "probe $label host=${hostOf(it.mirror)} bytes=${it.bytes} ms=${it.millis} code=${it.code}")
@@ -149,27 +149,20 @@ internal class DebianBootstrap(private val context: Context) {
         Log.i(TAG, "apt stage-start stage=INDEX action=probe attempt=1")
         RuntimePreparer.report(RuntimeProgress(stage = RuntimeStage.INDEX, attempt = 1))
         val begin = System.nanoTime()
-        val results = coroutineScope {
-            val main = async {
-                probe(client, mirrors, "debian/dists/trixie/main/binary-arm64/Packages.xz", "apt")
+        val scores = DownloadMirror.collect(
+            mirrors,
+            enough = { score: IndexScore -> score.valid },
+            skipped = { IndexScore(it, false, 0.0, mirrors.indexOf(it)) },
+        ) { mirror ->
+            coroutineScope {
+                val main = async { probe(client, listOf(mirror), "debian/dists/trixie/main/binary-arm64/Packages.xz", "apt").single() }
+                val release = probe(client, listOf(mirror), "debian-security/dists/trixie-security/InRelease", "security").single()
+                val packages = main.await()
+                val valid = packages.bytes == 256L * 1024 && release.bytes > 0 &&
+                    packages.error == null && release.error == null
+                val score = if (valid) minOf(packages.rate, release.rate * 6) else 0.0
+                IndexScore(mirror, valid, score, mirrors.indexOf(mirror))
             }
-            val security = async {
-                probe(client, mirrors, "debian-security/dists/trixie-security/InRelease", "security")
-            }
-            main.await().associateBy { it.mirror } to security.await().associateBy { it.mirror }
-        }
-        val main = results.first
-        val security = results.second
-        val scores = mirrors.mapIndexed { index, mirror ->
-            val packages = main[mirror]
-            val release = security[mirror]
-            val valid = packages != null && release != null &&
-                packages.bytes > 0 && release.bytes > 0 &&
-                packages.error == null && release.error == null &&
-                (packages.code == 200 || packages.code == 206) &&
-                (release.code == 200 || release.code == 206)
-            val score = if (valid) minOf(packages!!.rate, release!!.rate * 6) else 0.0
-            IndexScore(mirror, valid, score, index)
         }
         val ranked = scores.sortedWith(
             compareByDescending<IndexScore> { it.valid }
@@ -272,7 +265,7 @@ internal class DebianBootstrap(private val context: Context) {
         check(state.networkAllowed)
         RuntimePreparer.report(RuntimeProgress(stage = RuntimeStage.PROBE))
         val ranked = sample?.let {
-            val results = AptMirrorProbe.probePackages(probe, indexOrder, it, AptProbeBudget(), userAgent)
+            val results = AptMirrorProbe.probePackages(probe, indexOrder, it, AptProbeBudget(), userAgent, quick = true)
             AptDownloadPolicy.rank(results.map { result ->
                 Log.i(TAG, "apt probe host=${hostOf(result.mirror)} bytes=${result.bytes} ms=${result.millis} valid=${result.valid}")
                 AptMirrorSample(result.mirror, result.bytes, result.millis, result.valid)

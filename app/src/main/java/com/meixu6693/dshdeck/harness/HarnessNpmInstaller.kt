@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import android.util.Log
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
@@ -8,6 +10,8 @@ import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.settings.NetProxyStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -30,37 +34,66 @@ internal class HarnessNpmInstaller(private val context: Context) {
     ): String = installLock.withLock {
         require(DshInstall.version.matches(version))
         onPhase(Phase.Preparing, NpmInstallProgress())
-        RuntimePreparer.ensure(context, retryFailed = true, allowDownload = true)?.join()
         withContext(Dispatchers.IO) {
-            val dirs = SandboxDirs(context)
-            val runtime = HarnessRuntime(context)
-            val status = SandboxState.get(context).status.value
-            if (status is SandboxStatus.Broken) error(status.reason)
-            check(status is SandboxStatus.Ready && status.network) { "Appine requires network access for npm" }
-            dirs.tree.shared {
-                val generation = checkNotNull(runtime.generation()) { "Appine base is not ready" }
-                val active = runtime.activeIdentity
-                if (active?.version == version) {
-                    runtime.recordChannel(active, channel)
-                } else {
-                    installVerifiedRelease(generation, version, channel, runtime::activate) { root ->
-                        val installer = AppineDshInstaller(dirs.rootfs, root, NetProxyStore.get(context).get())
-                        installer.configureDns(AndroidSandbox(context, SandboxState.get(context)).harnessDns())
-                        onPhase(Phase.Installing, NpmInstallProgress())
-                        installer.bootstrap(registry.npmArchive(), version)
-                        installer.installPackages { onPhase(Phase.Installing, it) }
-                        onPhase(Phase.Preparing, NpmInstallProgress())
-                        val digest = installer.verifiedDigest(version)
-                        val store = DshHomeStores.get(context)
+            val preparation = RuntimePreparer.ensure(context, retryFailed = true, allowDownload = true)
+            // Only overlap HTTP with a permitted fresh preparation. Never write the guest before Ready.
+            supervisorScope {
+                val prefetch = preparation?.let { async { registry.prepareNpm() } }
+                preparation?.join()
+                installReady(channel, version, onPhase) { prefetch?.await() ?: registry.prepareNpm() }
+            }
+        }
+    }
+
+    private suspend fun installReady(
+        channel: HarnessChannel,
+        version: String,
+        onPhase: (Phase, NpmInstallProgress) -> Unit,
+        npm: suspend () -> NpmBootstrap,
+    ): String {
+        val dirs = SandboxDirs(context)
+        val runtime = HarnessRuntime(context)
+        val status = SandboxState.get(context).status.value
+        if (status is SandboxStatus.Broken) error(status.reason)
+        check(status is SandboxStatus.Ready && status.network) { "Appine requires network access for npm" }
+        return dirs.tree.shared {
+            val generation = checkNotNull(runtime.generation()) { "Appine base is not ready" }
+            val active = runtime.activeIdentity
+            if (active?.version == version) {
+                runtime.recordChannel(active, channel)
+            } else {
+                installVerifiedRelease(generation, version, channel, runtime::activate) { root ->
+                    val installer = AppineDshInstaller(dirs.rootfs, root, NetProxyStore.get(context).get())
+                    installer.configureDns(AndroidSandbox(context, SandboxState.get(context)).harnessDns())
+                    onPhase(Phase.Installing, NpmInstallProgress())
+                    val inputs = npm()
+                    val lock = context.assets.open(DshInstall.LOCK_ASSET).use { it.readBytes() }
+                        .takeIf { DshInstall.matchesLock(it, BuildConfig.INSTALL_LOCK_SHA, version) }
+                    timed("bootstrap") { installer.bootstrap(inputs.archive, version) }
+                    installer.installPackages(inputs.registries, lock) { onPhase(Phase.Installing, it) }
+                    onPhase(Phase.Preparing, NpmInstallProgress())
+                    val digest = timed("verify") { installer.verifiedDigest(version) }
+                    if (lock != null) check(digest == BuildConfig.INSTALL_LOCK_SHA) { "npm changed the lock" }
+                    val store = DshHomeStores.get(context)
+                    timed("profile") {
                         store.initializeProfile("web")
                         store.ensureDefaultBundle(root)
-                        digest
                     }
+                    digest
                 }
-                HarnessSettings(context).updateChannel = channel
-                onPhase(Phase.Done, NpmInstallProgress())
-                version
             }
+            HarnessSettings(context).updateChannel = channel
+            onPhase(Phase.Done, NpmInstallProgress())
+            version
+        }
+    }
+
+    private suspend fun <T> timed(stage: String, run: suspend () -> T): T {
+        val start = System.nanoTime()
+        try {
+            return run()
+        } finally {
+            Log.i("DeckNpmRuntime", "npm stage=$stage elapsedMs=${(System.nanoTime() - start) / 1_000_000}")
         }
     }
 

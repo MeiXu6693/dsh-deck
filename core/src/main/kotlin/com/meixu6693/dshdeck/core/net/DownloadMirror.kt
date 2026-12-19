@@ -1,9 +1,8 @@
 package com.meixu6693.dshdeck.core.net
 
 import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -33,12 +32,34 @@ object DownloadMirror {
     const val NPM_MIRROR = "https://registry.npmmirror.com"
     val NPM_REGISTRIES: List<String> = listOf(NPM_MIRROR, NPM_OFFICIAL)
 
-    /**
-     * Measure each mirror in parallel: read up to [sampleBytes] within the client's
-     * call timeout, so a slow mirror is ranked by what it actually delivers in that
-     * window instead of a short initial burst. A 256 KiB sample sat on cache/first
-     * burst and picked slow mirrors; 1 MiB plus the 5 s budget separates them.
-     */
+    /** Stop after two good samples or a short grace after the first. Keep all fallback URLs. */
+    suspend fun <T, R : Any> collect(
+        inputs: List<T>,
+        enough: (R) -> Boolean,
+        skipped: (T) -> R,
+        read: suspend (T) -> R,
+    ): List<R> = coroutineScope {
+        val queue = Channel<Pair<Int, R>>(inputs.size)
+        val results = MutableList<R?>(inputs.size) { null }
+        val jobs = inputs.mapIndexed { index, input ->
+            launch { queue.send(index to read(input)) }
+        }
+        suspend fun receiveGood(): Boolean {
+            while (true) {
+                if (results.all { it != null }) return false
+                val (index, result) = queue.receive()
+                results[index] = result
+                if (enough(result)) return true
+            }
+        }
+        try {
+            if (receiveGood()) withTimeoutOrNull(450L) { receiveGood() }
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
+        inputs.mapIndexed { index, input -> results[index] ?: skipped(input) }
+    }
+
     suspend fun probe(
         client: OkHttpClient,
         mirrors: List<String>,
@@ -46,16 +67,16 @@ object DownloadMirror {
         sampleBytes: Int = 1024 * 1024,
         timeoutMs: Long = 7_000,
         userAgent: String,
-    ): List<MirrorProbe> = coroutineScope {
-        mirrors.map { mirror ->
-            async(Dispatchers.IO) {
-                // withTimeoutOrNull guarantees the install never hangs in a blocked
-                // DNS/connect; cancelling calls call.cancel() through enqueue.
-                withTimeoutOrNull(timeoutMs) {
-                    probeOne(client, mirror, path, sampleBytes, userAgent)
-                } ?: MirrorProbe(mirror, 0, timeoutMs, 0, "probe timeout")
-            }
-        }.awaitAll()
+        quick: Boolean = false,
+        gzip: Boolean = false,
+    ): List<MirrorProbe> = collect(
+        mirrors,
+        enough = { it: MirrorProbe -> quick && it.error == null && it.bytes == sampleBytes.toLong() },
+        skipped = { MirrorProbe(it, 0, 0, error = "cancelled after selection") },
+    ) { mirror ->
+        withTimeoutOrNull(timeoutMs) {
+            probeOne(client, mirror, path, sampleBytes, userAgent, gzip)
+        } ?: MirrorProbe(mirror, 0, timeoutMs, 0, "probe timeout")
     }
 
     private suspend fun probeOne(
@@ -64,6 +85,7 @@ object DownloadMirror {
         path: String,
         sampleBytes: Int,
         userAgent: String,
+        gzip: Boolean,
     ): MirrorProbe = suspendCancellableCoroutine { continuation ->
         val started = System.nanoTime()
         var bytes = 0L
@@ -90,6 +112,10 @@ object DownloadMirror {
                     val code = r.code
                     if (code == 200 || code == 206) {
                         try {
+                            if (gzip && r.body?.source()?.rangeEquals(0, okio.ByteString.of(31, -117, 8)) != true) {
+                                finish(MirrorProbe(mirror, 0, elapsed(), code, "invalid gzip"))
+                                return
+                            }
                             r.body?.byteStream()?.use { input ->
                                 val buffer = ByteArray(64 * 1024)
                                 while (bytes < sampleBytes) {
@@ -113,6 +139,6 @@ object DownloadMirror {
 
     fun ranked(probes: List<MirrorProbe>): List<String> =
         probes.sortedWith(
-            compareByDescending<MirrorProbe> { it.bytes > 0 }.thenByDescending { it.rate },
+            compareByDescending<MirrorProbe> { it.error == null && it.bytes > 0 }.thenByDescending { it.rate },
         ).map { it.mirror }
 }

@@ -22,4 +22,15 @@ class NpmFetchLogTest {
         assertFalse(log.record("npm warn deprecated pkg@1.0.0: use another package"))
         assertFalse(log.snapshot(0).hasActivity)
     }
+
+    @Test fun recordsOnlyKnownNativeTimersAndNoArguments() {
+        val log = NpmFetchLog("https://registry.npmjs.org")
+        for (line in listOf("npm timing idealTree Completed in 485ms",
+            "npm timing reify:unpack Completed in 2700ms", "npm timing reify:loadTrees Completed in 140ms",
+            "npm timing reifyNode:node_modules/private Completed in 23ms",
+            "npm timing idealTree Completed in -1ms", "npm timing reify Completed in 9ms trailing")) {
+            assertFalse(log.record(line))
+        }
+        assertEquals(mapOf("idealTree" to 485L, "reify:unpack" to 2700L, "reify:loadTrees" to 140L), log.timings())
+    }
 }

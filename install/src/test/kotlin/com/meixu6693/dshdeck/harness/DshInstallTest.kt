@@ -83,4 +83,23 @@ class DshInstallTest {
             root.deleteRecursively()
         }
     }
+
+    @Test fun onlyTheMatchingValidatedLockEnablesCi() {
+        val version = "0.3.0-rc.4"
+        val bytes = java.io.File("../tools/harness/package-lock.json").readBytes()
+        val recipe = Json.parseToJsonElement(java.io.File("../app/src/main/assets/appine/MANIFEST.json").readText()).jsonObject
+        val pin = recipe.getValue("installLock").jsonObject.getValue("sha256").jsonPrimitive.content
+        val input = java.io.File("../tools/harness/package.json").readText()
+        assertEquals(Json.parseToJsonElement(input),
+            Json.parseToJsonElement(DshInstall.manifest(version, DshInstall.BUNDLE_NAME).decodeToString()))
+        assertTrue(DshInstall.matchesLock(bytes, pin, version))
+        assertFalse(DshInstall.matchesLock(bytes, pin, "0.3.0-alpha.1"))
+        assertThrows(IllegalArgumentException::class.java) { DshInstall.matchesLock(bytes + 32.toByte(), pin, version) }
+        for (locked in listOf(true, false)) {
+            val cmd = DshInstall.npm("https://registry.npmjs.org", locked)
+            assertEquals(if (locked) "ci" else "install", cmd[1])
+            for (arg in listOf("--ignore-scripts", "--include=optional", "--no-audit", "--timing",
+                "--prefer-offline", "--replace-registry-host=npmjs")) assertTrue(arg in cmd)
+        }
+    }
 }

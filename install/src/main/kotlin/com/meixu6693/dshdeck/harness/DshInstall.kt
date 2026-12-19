@@ -1,5 +1,9 @@
 package com.meixu6693.dshdeck.harness
 
+import java.security.MessageDigest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -14,6 +18,7 @@ object DshInstall {
     fun manifest(selected: String, bundleName: String): ByteArray {
         require(selected.matches(version))
         return buildJsonObject {
+            put("name", "deck-runtime")
             put("private", true)
             put("dependencies", buildJsonObject {
                 put("@deepseek-ai/dsh", selected)
@@ -21,8 +26,29 @@ object DshInstall {
                 put("pnpm", "11.29.0")
                 put("koffi", KOFFI_VERSION)
             })
-            put("overrides", buildJsonObject { put("koffi", KOFFI_VERSION) })
+            put("overrides", buildJsonObject {
+                put("koffi", KOFFI_VERSION)
+                // This bundled peer range excludes the rc.4 already provided by DSH.
+                if (selected == "0.3.0-rc.4") {
+                    put("dsh-deck-phone@0.2.0", buildJsonObject { put("@deepseek-ai/dsh-mcp-client", selected) })
+                }
+            })
         }.toString().encodeToByteArray()
+    }
+
+    const val LOCK_ASSET = "harness/package-lock.json"
+    const val LOCK_LIMIT = 1 shl 20
+
+    /** A different dist-tag uses normal resolution. Corrupt matching inputs must fail closed. */
+    fun matchesLock(bytes: ByteArray, pin: String, selected: String): Boolean {
+        require(bytes.size in 1..LOCK_LIMIT)
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        require(actual == pin) { "Install lock digest mismatch" }
+        val lock = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
+        require(lock.getValue("lockfileVersion").jsonPrimitive.content == "3")
+        val root = lock.getValue("packages").jsonObject.getValue("").jsonObject
+        val expected = Json.parseToJsonElement(manifest(selected, BUNDLE_NAME).decodeToString()).jsonObject
+        return root.getValue("dependencies") == expected.getValue("dependencies")
     }
 
     const val NPM_VERSION = "11.21.3"
@@ -48,10 +74,11 @@ object DshInstall {
         ./bin/npm --version
     """.trimIndent()
 
-    fun npm(registry: String) = listOf(
-        "./bin/npm", "install", "--registry", registry, "--ignore-scripts", "--include=optional",
+    fun npm(registry: String, locked: Boolean = false) = listOf(
+        "./bin/npm", if (locked) "ci" else "install", "--registry", registry, "--ignore-scripts", "--include=optional",
         "--no-audit", "--no-fund", "--no-progress", "--color=false", "--loglevel=http",
-        "--fetch-retries=1", "--fetch-timeout=60000", "--maxsockets=6", "--prefer-offline",
+        "--fetch-retries=1", "--fetch-timeout=60000", "--maxsockets=16", "--prefer-offline",
+        "--timing", "--no-update-notifier", "--replace-registry-host=npmjs",
     )
 
     // Run with the new directory as cwd. Never expose this installation until the

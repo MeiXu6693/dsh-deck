@@ -40,6 +40,9 @@
     "sha256": "8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319",
     "bytes": 11106912
   },
+  "installLock": {
+    "sha256": "517d21b342688268577dbf8f20c1fa1703e4921867a94cee955d2dd2f4f5fa33"
+  },
   "dshInstall": "npm-on-first-choice",
   "mirrors": [
     "https://deb.debian.org",

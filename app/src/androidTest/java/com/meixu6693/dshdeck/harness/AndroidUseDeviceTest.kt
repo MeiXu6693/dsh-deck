@@ -37,23 +37,25 @@ class AndroidUseDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = instrumentation.targetContext
 
+    private fun isIsolatedTarget(): Boolean =
+        target.packageName.endsWith(".dev.cua") || target.packageName.endsWith(".dev.v3")
+
     @Test
     fun onlyTheIsolatedCuaPackagesAreExercised() {
-        assumeTrue(target.packageName == "com.meixu6693.dshdeck.dev.cua")
-        assertEquals("com.meixu6693.dshdeck.dev.cua", target.packageName)
-        assertEquals("com.meixu6693.dshdeck.dev.cua.test", instrumentation.context.packageName)
+        assumeTrue(isIsolatedTarget())
+        assertEquals(target.packageName + ".test", instrumentation.context.packageName)
     }
 
     @Test
-    fun capabilitiesAdvertiseAndroidUseV1AndAllInputTools() {
-        assumeTrue(target.packageName.endsWith(".dev.cua"))
+    fun capabilitiesAdvertiseAndroidUseV3AndAllInputTools() {
+        assumeTrue(isIsolatedTarget())
         val tools = listOf(
             "phone_list_apps", "phone_launch_app", "phone_list_elements", "phone_screenshot",
             "phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back",
         )
         val payload = PhoneCapabilities.payload(tools)
         assertEquals(1, payload["schemaVersion"]!!.jsonPrimitive.int)
-        assertEquals(1, payload["androidUseVersion"]!!.jsonPrimitive.int)
+        assertEquals(3, payload["androidUseVersion"]!!.jsonPrimitive.int)
         val offered = payload["tools"]!!.let { it as kotlinx.serialization.json.JsonArray }
             .map { it.jsonPrimitive.content }.toSet()
         assertTrue(offered.containsAll(tools))
@@ -74,7 +76,7 @@ class AndroidUseDeviceTest {
 
     @Test
     fun controlledProbePageMarksAfterButtonClick() {
-        assumeTrue(target.packageName.endsWith(".dev.cua"))
+        assumeTrue(isIsolatedTarget())
         val context = instrumentation.context
         val automation = instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val component = context.packageName + "/" + HarnessScreenProbeActivity::class.java.name
@@ -105,11 +107,11 @@ class AndroidUseDeviceTest {
 
     @Test
     fun isolatedEndpointForHostModelE2E() = runBlocking {
-        assumeTrue(target.packageName == "com.meixu6693.dshdeck.dev.cua")
+        assumeTrue(isIsolatedTarget())
         assumeTrue(InstrumentationRegistry.getArguments().getString("androidUseE2e") == "1")
         val context = target.applicationContext
         val testPackage = "com.meixu6693.androiduse.probe"
-        check(instrumentation.context.packageName == "com.meixu6693.dshdeck.dev.cua.test")
+        check(instrumentation.context.packageName == target.packageName + ".test")
         val dirs = SandboxDirs(context)
         val key = WorkspaceKey.Conversation("android-use-" + java.util.UUID.randomUUID())
         dirs.workspace(key).mkdirs()
@@ -121,8 +123,6 @@ class AndroidUseDeviceTest {
         var launched = false
         var tapped = false
         var observed = false
-        var clickRef: String? = null
-        var snapshot: String? = null
         fun JsonObject.scalar(k: String) = (this[k] as? JsonPrimitive)?.content
         fun reject() = ToolExecution(buildJsonObject { put("ok", false); put("error", "outside_probe") })
         // Narrow the *real* Web turn before exposing it to a model. No fallback UI driver.
@@ -142,16 +142,19 @@ class AndroidUseDeviceTest {
                         }
                         "phone_launch_app" -> if (arguments.scalar("package") != testPackage ||
                             arguments.keys != setOf("package") || launched) return reject()
+                        "phone_observe" -> if (!launched || arguments.isNotEmpty()) return reject()
                         "phone_list_elements" -> if (!launched || arguments.isNotEmpty()) return reject()
                         "phone_tap" -> {
-                            if (!launched || tapped || clickRef == null || arguments.scalar("ref") != clickRef ||
-                                arguments.scalar("snapshotId") != snapshot || arguments.scalar("clicks") != "1" ||
+                            val ref = arguments.scalar("ref")
+                            if (!launched || tapped || ref == null || !ref.matches(Regex("@e\\d+")) ||
+                                arguments.scalar("snapshotId").isNullOrBlank() || arguments.scalar("clicks") != "1" ||
                                 arguments.keys != setOf("ref", "snapshotId", "clicks")) return reject()
                             tapped = true
                         }
                         else -> return reject()
                     }
-                    val result = actual.turn.call(name, arguments).content
+                    val callResult = actual.turn.call(name, arguments)
+                    val result = callResult.content
                     if (result["ok"] != JsonPrimitive(true)) return ToolExecution(buildJsonObject {
                         put("ok", false); put("error", result.scalar("error") ?: "probe_failed")
                     })
@@ -165,13 +168,16 @@ class AndroidUseDeviceTest {
                             it.scalar("name")?.lowercase() in setOf("mark probe", "harness probe ready", "harness probe marked")
                         }
                         val button = allowed.singleOrNull { it.scalar("name").equals("Mark probe", true) }
-                        clickRef = button?.scalar("ref")
-                        snapshot = result.scalar("snapshotId")
                         if (tapped && allowed.any { it.scalar("name") == "Harness probe marked" }) observed = true
                         return ToolExecution(JsonObject(result.filterKeys {
                             it in setOf("ok", "_androidUse", "snapshotId", "currentApp", "viewport", "protected",
                                 "screenChangedDuringRead", "readable")
                         } + ("elements" to JsonArray(allowed))))
+                    }
+                    if (name == "phone_observe") {
+                        return ToolExecution(JsonObject(result.filterKeys {
+                            it in setOf("ok", "_androidUse", "currentApp", "snapshotPreserved", "width", "height")
+                        }), images = callResult.images)
                     }
                     return ToolExecution(JsonObject(result.filterKeys { it in setOf("ok", "dispatched", "_androidUse") }))
                 }

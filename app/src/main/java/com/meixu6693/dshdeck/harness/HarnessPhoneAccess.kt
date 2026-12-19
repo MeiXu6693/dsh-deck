@@ -109,10 +109,22 @@ internal class HarnessPhoneAccess(
 
     private fun validateExpected(
         name: String, app: PhoneApp?, expected: AndroidUseMetadata?, current: AndroidUseMetadata?,
+        v3: Boolean = false,
     ): String? {
         if (expected == null) return null
         if (app == null) return "phone_target_changed"
         if (expected.packageName != app.packageName || expected.user != app.user) return "phone_target_changed"
+        if (v3) {
+            // v3 target ownership is the app/session, not a particular
+            // Accessibility window. Same-app window replacement is transparent.
+            if (current != null &&
+                (current.packageName != expected.packageName || current.user != expected.user)
+            ) return "phone_target_changed"
+            if (current == null && name !in observations && name != "phone_launch_app") {
+                return "phone_metadata_unavailable"
+            }
+            return null
+        }
         if (expected.displayInstance != null && current != null &&
             expected.displayInstance != current.displayInstance
         ) return "phone_target_changed"
@@ -179,9 +191,16 @@ internal class HarnessPhoneAccess(
             if (meta != null) out = withMeta(out, meta)
             return out
         }
+        val v3 = (currentCoroutineContext()[PhoneCallAdmission]?.androidUseVersion ?: 2) >= 3
         val meta = currentMeta(app)
-        if (meta == null || expected == null) return failure("phone_metadata_unavailable")
-        if (!meta.sameTarget(expected, requireWindow = true)) return failure("phone_screen_changed")
+        if (meta == null || (!v3 && expected == null)) return failure("phone_metadata_unavailable")
+        if (v3) {
+            if (expected != null &&
+                (expected.packageName != meta.packageName || expected.user != meta.user)
+            ) return failure("phone_target_changed")
+        } else if (!meta.sameTarget(expected!!, requireWindow = true)) {
+            return failure("phone_screen_changed")
+        }
         if (name == "phone_screenshot" || name == "phone_observe") {
             val cropped = cropScreenshot(result, meta) ?: return failure("phone_screenshot_unavailable")
             val content = JsonObject(cropped.content +
@@ -245,7 +264,7 @@ internal class HarnessPhoneAccess(
         val command = name == "phone_system_command"
         val observation = name in observations
         if (!android && command) return failure("unsupported")
-        val app = if (launch) {
+        var app = if (launch) {
             val pkg = arguments.string("package")?.takeIf { PACKAGE.matches(it) } ?: return failure("invalid_arguments")
             val user = (arguments["user"] as? JsonPrimitive)?.intOrNull ?: currentUser
             PhoneApp(pkg, user)
@@ -253,13 +272,19 @@ internal class HarnessPhoneAccess(
         // Only the signed, lease-bound Android Use channel delegates approval to DSH.
         // Raw tools, SDK, guest devices and scheduled tasks keep their own admission.
         val selected = admission?.cuaApplicationId
-        fun matchesSelection(): Boolean {
+        fun selectionMatches(candidate: PhoneApp?): Boolean {
             if (selected == null) return true
-            if (app == null || !AndroidUseConsent.interactive(admission, android, web, schedule != null)) return false
-            val actual = AndroidUseConsent.resolve(context.packageManager, currentUser, app.packageName, app.user)
+            if (candidate == null || !AndroidUseConsent.interactive(admission, android, web, schedule != null)) return false
+            val actual = AndroidUseConsent.resolve(context.packageManager, currentUser, candidate.packageName, candidate.user)
             return AndroidUseConsent.matches(name, selected, actual)
         }
-        if (!matchesSelection()) return failure("phone_permission_changed")
+        fun matchesSelection(): Boolean = selectionMatches(app)
+        // The CUA provider selects an app before any phone_launch_app call when the
+        // app is already open. The first observation may therefore discover the
+        // authorized app from the device foreground instead of requiring a launch.
+        val deferredSelection = app == null &&
+            (name == "phone_list_elements" || name == "phone_observe") && expected == null
+        if (!deferredSelection && !matchesSelection()) return failure("phone_permission_changed")
         if (command && deniedCommand) return failure("phone_permission_denied")
         // 有路就用：只有启动应用与系统命令必须走 shell，其余能力无障碍就够。
         // 能力矩阵先行：只有启动应用/系统命令真的缺通道，其余能力（观察/点击/输入/滑动/返回）照常放行。
@@ -430,13 +455,58 @@ internal class HarnessPhoneAccess(
                 return setupRequired("backend_not_ready:" + (if (observation) "observe" else if (launch) "launch" else if (command) "command" else "action"))
             }
             readyBudgetSpent = true
-            if (!observation && !launch && !command &&
-                (needsObservation || backend.generation != arrival || backend.generation != observedGeneration)
-            ) return failure("phone_screen_changed", "Observe the current screen before using coordinates or element references.")
-            val current = if (admission?.androidUse == true) normalizeMeta(backend.metadata) else null
-            if (admission?.androidUse == true && observation && current == null)
-                return failure("phone_metadata_unavailable")
-            validateExpected(name, app, expected, current)?.let { code ->
+            if (!observation && !launch && !command) {
+                // An unconfirmed previous action needs a fresh observation of
+                // the same window; that is not a window/target change.
+                if (needsObservation) {
+                    return failure(
+                        "phone_execution_unconfirmed",
+                        "Observe the current screen before input; the previous action may have executed.",
+                    )
+                }
+                if (backend.generation != arrival || backend.generation != observedGeneration) {
+                    return failure("phone_screen_changed", "Observe the current screen before using coordinates or element references.")
+                }
+            }
+            var metadata = backend.metadata
+            var deferredCandidate: PhoneApp? = null
+            if (deferredSelection && metadata == null) {
+                val fg = foreground()
+                if (fg != null) {
+                    val candidate = PhoneApp(fg, currentUser)
+                    if (selectionMatches(candidate)) {
+                        val observed = androidUseWindow(candidate)
+                        if (observed != null) {
+                            metadata = observed
+                            deferredCandidate = candidate
+                        }
+                    } else if (selected != null) return failure("phone_permission_changed")
+                }
+            }
+            val current = if (admission?.androidUse == true) normalizeMeta(metadata) else null
+            if (admission?.androidUse == true && observation && current == null) {
+                return if (expected == null) {
+                    failure(
+                        "phone_app_not_ready",
+                        "The authorized app has no ready window on the secondary display yet. " +
+                            "If the app is not open, call app.launch() once; then call app.getWindows() again.",
+                    )
+                } else {
+                    failure("phone_metadata_unavailable", "Call app.getWindows() once and read the authorized window again.")
+                }
+            }
+            if (deferredSelection) {
+                val candidate = deferredCandidate ?: current?.let { PhoneApp(it.packageName, it.user) }
+                if (candidate == null || current == null ||
+                    current.packageName != candidate.packageName || current.user != candidate.user ||
+                    !selectionMatches(candidate)
+                ) return failure("phone_permission_changed")
+                app = candidate
+                target = candidate
+            }
+            validateExpected(name, app, expected, current,
+                v3 = (admission?.androidUseVersion ?: 2) >= 3,
+            )?.let { code ->
                 return failure(code, "The device window or target no longer matches the trusted Android Use metadata.")
             }
             if (!valid()) return failure("phone_permission_changed")
@@ -692,8 +762,7 @@ internal class HarnessPhoneAccess(
 
     private fun ToolExecution.readable(): Boolean = content["ok"] == JsonPrimitive(true) &&
         content.string("currentApp") != null && content["readable"] != JsonPrimitive(false) &&
-        content["protected"] != JsonPrimitive(true) && content["screenChangedDuringRead"] != JsonPrimitive(true) &&
-        content["captureError"] == null
+        content["protected"] != JsonPrimitive(true) && content["captureError"] == null
 
     private fun pending() = failure("phone_execution_unconfirmed", context.getString(R.string.phone_execution_unconfirmed))
 

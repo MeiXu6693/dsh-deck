@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.core.screen.uistate
 import com.meixu6693.dshdeck.core.screen.visual.FrameGrid
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -17,6 +18,24 @@ const val DOUBLE_TAP_GAP_MS = 120L
 
 /** 滑动手势的默认时长。 */
 const val DEFAULT_SWIPE_MS = 400L
+
+/**
+ * Device-supplied structural identity for a phone element. The port only assigns
+ * temporary per-read refs; this descriptor lets the core keep a model ref stable
+ * across reads, including for unlabeled icon controls whose WebView nodes are
+ * recreated on every redraw.
+ *
+ * [nameShape] keeps the element name with digits masked as '#'. [context] holds
+ * the last preceding meaningful labels (also masked), and [path] is the
+ * role/resource-id chain from the window root to the parent. None of these
+ * values are sent to the model.
+ */
+data class ElementIdentity(
+    val nameShape: String = "",
+    val context: List<String> = emptyList(),
+    val path: List<String> = emptyList(),
+    val sourceId: String? = null,
+)
 
 /** 与 tap 的换算互逆:n = round(p*999/(size-1)),夹在 0–999。 */
 fun normalize(p: Int, size: Int): Int {
@@ -53,6 +72,8 @@ data class UiElement(
     val placeholder: String? = null,
     val searchField: Boolean = false,
     val states: Set<String> = emptySet(),
+    /** Android port identity evidence; transient and never serialized to the model. */
+    @Transient val identity: ElementIdentity? = null,
 ) {
     /** 无名字且不可交互的节点对模型没有信息量。 */
     val meaningful: Boolean get() = name.isNotBlank() || clickable || editable || scrollable

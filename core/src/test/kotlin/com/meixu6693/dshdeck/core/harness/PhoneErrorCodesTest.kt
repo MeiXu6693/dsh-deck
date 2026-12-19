@@ -15,9 +15,10 @@ class PhoneErrorCodesTest {
     }
 
     @Test
-    fun `legacy expiry codes map to the public screen-changed code`() {
-        assertEquals(PhoneErrorCodes.SCREEN_CHANGED, PhoneErrorCodes.normalize("ref_expired"))
-        assertEquals(PhoneErrorCodes.SCREEN_CHANGED, PhoneErrorCodes.normalize("snapshot_expired"))
+    fun `legacy expiry codes stay distinct from window changes`() {
+        assertEquals("phone_ref_expired", PhoneErrorCodes.normalize("ref_expired"))
+        assertEquals("phone_ref_expired", PhoneErrorCodes.normalize("snapshot_expired"))
+        assertEquals("phone_ref_expired", PhoneErrorCodes.normalize("STALE_SNAPSHOT"))
     }
 
     @Test
@@ -36,7 +37,7 @@ class PhoneErrorCodesTest {
     fun `content normalization rewrites the error and adds retryable`() {
         val raw = buildJsonObject { put("ok", false); put("error", "ref_expired") }
         val normalized = PhoneErrorCodes.normalizeContent(raw)
-        assertEquals("\"phone_screen_changed\"", normalized["error"].toString())
+        assertEquals("\"phone_ref_expired\"", normalized["error"].toString())
         assertEquals("false", normalized["retryable"].toString())
     }
 

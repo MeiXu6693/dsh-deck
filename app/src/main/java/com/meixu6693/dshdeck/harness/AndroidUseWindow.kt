@@ -22,15 +22,26 @@ internal object AndroidUseWindow {
         val content = ScreenReader.contentWindows(windows)
             .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
         val foreground = screen.foregroundTaskPackage()
-        if (foreground != app.packageName || ScreenReader.topPackage(windows) != app.packageName) return null
+        if (foreground != app.packageName) return null
         val task = runCatching { screen.shell.topTaskId(displayId) }.getOrDefault(-1)
         val taskUser = if (task >= 0) screen.userOf(task) else -1
         if (taskUser != app.user) return null
 
-        val matching = content.filter { it.root?.packageName?.toString() == app.packageName }
-        val window = matching.maxByOrNull {
-            it.layer * 10_000L + (if (it.isFocused) 100L else 0L) + (if (it.isActive) 50L else 0L)
-        } ?: return null
+        val rooted = content.filter { it.root?.packageName?.toString() == app.packageName }
+        val topRooted = ScreenReader.topPackage(windows)
+        if (topRooted != null && topRooted != app.packageName) return null
+        val window: AccessibilityWindowInfo? = if (rooted.isNotEmpty()) {
+            rooted.maxByOrNull {
+                it.layer * 10_000L + (if (it.isFocused) 100L else 0L) + (if (it.isActive) 50L else 0L)
+            }
+        } else {
+            // Rootless WebView/XRiver transitions are normal. Only trust a
+            // single visible application window whose task already belongs to
+            // the authorized app; with multiple unknown windows wait for a root.
+            if (content.size != 1) return null
+            content.single()
+        }
+        if (window == null) return null
 
         val rect = Rect().also { window.getBoundsInScreen(it) }
         if (!rect.intersect(0, 0, displayWidth, displayHeight)) return null

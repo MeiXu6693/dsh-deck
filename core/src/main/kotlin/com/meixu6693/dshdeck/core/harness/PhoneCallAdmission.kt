@@ -15,6 +15,8 @@ class PhoneCallAdmission(
     val captureOnly: Boolean = false,
     /** Application selected via the host CUA provider, never a model argument. */
     val cuaApplicationId: String? = null,
+    /** Android Use protocol version for this request; v3 resolves stable refs on fresh state. */
+    val androidUseVersion: Int = 2,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PhoneCallAdmission>
 }

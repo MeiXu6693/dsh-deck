@@ -38,13 +38,13 @@ class AndroidUseCaptureTest {
     }
 
     @Test fun neverReturnsPixelsOnProtectionTargetChangeOrRevocation() = runTest {
-        for (reason in listOf("protected", "app", "revoked", "unstable", "missing")) {
+        for (reason in listOf("protected", "app", "revoked", "missing")) {
             val fake = FakeScreen()
             var active = true
             val port = object : ScreenPort by fake {
                 override suspend fun peek() = fake.peek().copy(
                     packageName = if (reason == "app") "other.app" else "com.x",
-                    protected = reason == "protected", changedDuringRead = reason == "unstable",
+                    protected = reason == "protected",
                 )
                 override suspend fun screenshotPng(): ByteArray? {
                     if (reason == "revoked") active = false
@@ -56,5 +56,29 @@ class AndroidUseCaptureTest {
             assertTrue(reason, result.images.isEmpty())
             assertEquals(0, fake.snapshots)
         }
+    }
+    @Test fun rootlessForegroundObservationKeepsVerifiedAppForScreenshotFallback() = runTest {
+        val fake = FakeScreen()
+        val port = object : ScreenPort by fake {
+            override suspend fun snapshot() = fake.snapshot().copy(
+                packageName = null, elements = emptyList(), unreadableApp = "com.x", hasWindow = true,
+            )
+        }
+        val result = withContext(admission(false)) { session(port).observe(false) }
+        assertEquals(JsonPrimitive(false), result.content["readable"])
+        assertEquals(JsonPrimitive(true), result.content["rootless"])
+        assertEquals(JsonPrimitive("com.x"), result.content["currentApp"])
+        assertTrue(result.content["elements"]!!.jsonArray.isEmpty())
+    }
+
+    @Test fun dynamicContentDuringCaptureStillReturnsPixels() = runTest {
+        val fake = FakeScreen()
+        val port = object : ScreenPort by fake {
+            override suspend fun peek() = fake.peek().copy(changedDuringRead = true)
+        }
+        val result = withContext(admission()) { session(port).observe(false) }
+        assertEquals(JsonPrimitive(true), result.content["ok"])
+        assertEquals(JsonPrimitive(true), result.content["snapshotPreserved"])
+        assertArrayEquals(fake.png, result.images.single())
     }
 }

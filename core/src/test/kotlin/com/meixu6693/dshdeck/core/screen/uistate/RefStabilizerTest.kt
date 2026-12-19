@@ -215,4 +215,67 @@ class RefStabilizerTest {
         assertEquals(Resolved.Stale(StaleCause.ElementMoved), st.resolve(a.ref("确定"), "s1"))
         assertTrue(st.resolve(a.ref("确定"), "s3") is Resolved.Current)
     }
+
+    private fun idShot(vararg els: UiElement): ScreenSnapshot {
+        port++
+        return ScreenSnapshot("port$port", "com.x", els.toList(), 1000, 2000)
+    }
+
+    private fun identityElement(
+        portRef: String,
+        role: String = "android.widget.TextView",
+        name: String = "",
+        x: Int = 500,
+        y: Int = 500,
+        rid: String? = null,
+        context: List<String> = listOf("签到成功"),
+        path: List<String> = listOf("window", "FrameLayout", "WebView"),
+        shape: String = name,
+    ) = UiElement(
+        portRef, role, name, x, y, listOf(0, 0, 10, 10), rid, true, false, false,
+        identity = ElementIdentity(nameShape = shape, context = context, path = path),
+    )
+
+    @Test fun unnamedIconKeepsRefWithSameIdentityEvidence() {
+        val st = RefStabilizer()
+        val a = st.next(idShot(identityElement("@e1", context = listOf("签到成功"))))
+        // WebView redraws the whole page; the icon is still the close button in
+        // the same dialog context, same structural path and same spot.
+        val b = st.next(idShot(identityElement("@e1", context = listOf("签到成功"))))
+        assertEquals(a.elements.single().ref, b.elements.single().ref)
+        assertTrue(st.resolveActive(a.elements.single().ref) is Resolved.Current)
+    }
+
+    @Test fun unnamedIconWithNewContextGetsNewRef() {
+        val st = RefStabilizer()
+        val a = st.next(idShot(identityElement("@e1", context = listOf("签到成功"))))
+        val b = st.next(idShot(identityElement("@e1", context = listOf("退出登录?"))))
+        assertNotEquals(a.elements.single().ref, b.elements.single().ref)
+    }
+
+    @Test fun identityDialogTitleChangePreventsButtonReuse() {
+        val st = RefStabilizer()
+        val a = st.next(idShot(identityElement("@e1", name = "确定", context = listOf("删除这条记录?"))))
+        val b = st.next(idShot(identityElement("@e1", name = "确定", context = listOf("退出登录?"))))
+        assertNotEquals(a.elements.single().ref, b.elements.single().ref)
+    }
+
+    @Test fun identityUnnamedIconMovedFarGetsNewRef() {
+        val st = RefStabilizer()
+        val a = st.next(idShot(identityElement("@e1", y = 500)))
+        val b = st.next(idShot(identityElement("@e1", y = 900)))
+        assertNotEquals(a.elements.single().ref, b.elements.single().ref)
+    }
+
+    @Test fun activeRefCanBeResolvedAfterSeveralMoves() {
+        val st = RefStabilizer()
+        val a = st.next(idShot(identityElement("@e1", y = 500)))
+        st.next(idShot(identityElement("@e1", y = 560)))
+        st.next(idShot(identityElement("@e1", y = 620)))
+        val current = st.next(idShot(identityElement("@e1", y = 680)))
+        val ref = a.elements.single().ref
+        assertEquals(ref, current.elements.single().ref)
+        assertEquals(Resolved.Stale(StaleCause.ElementMoved), st.resolve(ref, "s1"))
+        assertTrue(st.resolveActive(ref) is Resolved.Current)
+    }
 }

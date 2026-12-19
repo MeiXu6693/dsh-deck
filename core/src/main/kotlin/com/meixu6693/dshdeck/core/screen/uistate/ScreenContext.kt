@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.FAILURE_MESSAGES
 import com.meixu6693.dshdeck.core.tool.HINT_NOT_SETTLED
@@ -14,6 +15,7 @@ import com.meixu6693.dshdeck.core.tool.okObj
 import com.meixu6693.dshdeck.core.tool.switchHint
 import com.meixu6693.dshdeck.core.screen.vision.LocateRegistry
 import com.meixu6693.dshdeck.core.screen.vision.Locator
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -131,24 +133,29 @@ internal fun openedHint(o: OpenedElsewhere): String {
 internal suspend fun ToolContext.withPortRef(ref: Pair<String, String>?, act: suspend (Pair<String, String>?) -> ToolExecution): ToolExecution {
     val st = session.stabilizer
     if (st == null || ref == null) return act(ref)
-    // Stable refs are identities, not stale nodes: resolve against a fresh read
-    // immediately before dispatch. One retry is allowed only for the port's
-    // pre-dispatch ref_expired refusal; it never replays a dispatched input.
+    // Android Use resolves a stable identity immediately before input. Other callers
+    // already own the snapshot for this step, including batch and web actions.
+    val androidUse = currentCoroutineContext()[PhoneCallAdmission]?.androidUse == true
     suspend fun resolveFresh(): Resolved.Current? {
         session.snapshot(internal = true)
         return st.resolveActive(ref.first) as? Resolved.Current
     }
-    var current = resolveFresh()
-    if (current == null) return refExpired(Feedback["ref_expired"], "element_gone")
+    var current = if (androidUse) {
+        resolveFresh() ?: return refExpired(Feedback["ref_expired"], "element_gone")
+    } else {
+        when (val resolved = st.resolve(ref.first, ref.second)) {
+            is Resolved.Current -> resolved
+            is Resolved.Stale -> return refExpired(Feedback["ref_expired"], resolved.cause.wire)
+        }
+    }
     var e = act(current.portRef to current.portSnapshotId)
     val code = (e.content["error"] as? JsonPrimitive)?.content
-    if (code == "ref_expired" || code == "phone_ref_expired") {
-        current = resolveFresh()
-        if (current == null) return refExpired(Feedback["ref_expired"], "element_gone")
+    if (androidUse && (code == "ref_expired" || code == "phone_ref_expired")) {
+        current = resolveFresh() ?: return refExpired(Feedback["ref_expired"], "element_gone")
         e = act(current.portRef to current.portSnapshotId)
     }
-    val content = if (e.content["ok"] == JsonPrimitive(true)) {
-        JsonObject(e.content + ("relocated" to JsonPrimitive(false)))
+    val content = if ((androidUse || current.relocated) && e.content["ok"] == JsonPrimitive(true)) {
+        JsonObject(e.content + ("relocated" to JsonPrimitive(current.relocated)))
     } else e.content
     return ToolExecution(content, changed = e.changed, outcome = e.outcome, frame = e.frame, images = e.images,
         record = JsonObject(e.record + buildJsonObject {

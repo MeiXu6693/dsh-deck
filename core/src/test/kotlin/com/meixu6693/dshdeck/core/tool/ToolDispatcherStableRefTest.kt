@@ -172,6 +172,17 @@ class ToolDispatcherStableRefTest {
         assertEquals("@e2", rec.s("portRef")); assertEquals("p2", rec.s("portSnapshotId"))
     }
 
+    @Test fun ordinaryAdmissionKeepsTheSnapshotForItsCurrentStep() = runTest {
+        val s = ScriptedScreen(listOf("搜索", "返回"), listOf("新的", "搜索", "返回"))
+        val d = toolDispatcher(s, stableRefs = true)
+        d.execute(call("phone_observe"))
+        val r = withContext(PhoneCallAdmission("t", { true }, androidUse = false)) {
+            d.execute(call("phone_tap", """{"ref":"@e1","snapshotId":"p1"}"""))
+        }
+        assertEquals("true", r.content.s("ok"))
+        assertEquals(listOf("tapRef @e1 p1"), s.calls)
+    }
+
     @Test fun v3ElementTapResolvesAgainstFreshSnapshot() = runTest {
         val s = ScriptedScreen(
             listOf("搜索", "返回"),

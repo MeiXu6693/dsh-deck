@@ -52,7 +52,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     fun previewOutsideChanges() = booleanChanges(PREVIEW_OUTSIDE, ::previewOutside)
 
     fun previewAutoHideChanges() = booleanChanges(PREVIEW_AUTO_HIDE, ::previewAutoHide)
-    fun previewAutoHide(): Boolean = prefs.getBoolean(PREVIEW_AUTO_HIDE, false)
+    fun previewAutoHide(): Boolean = prefs.getBoolean(PREVIEW_AUTO_HIDE, true)
 
     fun setPreviewAutoHide(on: Boolean) {
         prefs.edit().putBoolean(PREVIEW_AUTO_HIDE, on).apply()

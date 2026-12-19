@@ -105,7 +105,10 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         }
         fun scopedWindows(): Pair<List<AccessibilityWindowInfo>, AndroidUseWindows.ReadScope.Ok?> {
             val all = windows()
-            if (admission?.androidUse != true) return all to null
+            // Unified Android Use reads bind the app/user target, not one
+            // Accessibility window; strict per-window scope is only used when
+            // a target-validation extension explicitly asks for it.
+            if (admission?.androidUse != true || admission.targetMode == null) return all to null
             if (readTarget == null) refuse("phone_metadata_unavailable")
             return when (val scope = AndroidUseWindows.readScope(
                 all, readTarget, screen.displayId, screen.screenWidth, screen.screenHeight,

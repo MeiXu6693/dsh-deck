@@ -38,7 +38,7 @@ class DshInstallTest {
     }
 
     @Test fun installerChecksTheReleasedBundleAndProviderTogether() {
-        assertTrue(DshInstall.verify.contains("""bridge.version !== "0.6.4" """.trimEnd()))
+        assertTrue(DshInstall.verify.contains("""bridge.version !== "0.6.5" """.trimEnd()))
         assertTrue(DshInstall.verify.contains("""manifest.version !== "0.1.2" """.trimEnd()))
     }
 
@@ -49,7 +49,7 @@ class DshInstallTest {
             val manifest = Json.parseToJsonElement(DshInstall.manifest(version, "dsh-deck-bridge").decodeToString()).jsonObject
             val deps = manifest.getValue("dependencies").jsonObject
             assertEquals(version, deps.getValue("@deepseek-ai/dsh").jsonPrimitive.content)
-            assertEquals("0.6.4", deps.getValue("dsh-deck-bridge").jsonPrimitive.content)
+            assertEquals("0.6.5", deps.getValue("dsh-deck-bridge").jsonPrimitive.content)
             assertEquals("11.29.0", deps.getValue("pnpm").jsonPrimitive.content)
             assertEquals("3.1.3", deps.getValue("koffi").jsonPrimitive.content)
             val command = DshInstall.npm("https://registry.npmjs.org")

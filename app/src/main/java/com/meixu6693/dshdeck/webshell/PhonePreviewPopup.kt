@@ -658,20 +658,27 @@ object PhonePreviewPopup {
         }
     }
 
-    private fun holdBubble(): Boolean {
+    private fun holdBubble(x: Float? = null, y: Float? = null): Boolean {
         if (moving || mainInput != null) return false
         if (done || pipInput == null) {
             dismissPreview()
             return true
         }
         val session = (pipInput as? PreviewPhoneInput)?.sessionId ?: return false
-        return PreviewVoice.start(session)
+        return PreviewVoice.start(session, x = x, y = y)
     }
 
     private val hold = object : OverlayHold {
-        override fun start(rawX: Float, rawY: Float) { holdBubble() }
-        override fun move(rawX: Float, rawY: Float) = Unit
-        override fun end(rawX: Float, rawY: Float) { if (!PreviewVoice.fromCapsule) PreviewVoice.finish() }
+        override fun start(rawX: Float, rawY: Float) { holdBubble(rawX, rawY) }
+        override fun move(rawX: Float, rawY: Float) {
+            if (!PreviewVoice.fromCapsule) PreviewVoice.move(rawX, rawY)
+        }
+        override fun end(rawX: Float, rawY: Float) {
+            if (!PreviewVoice.fromCapsule) {
+                PreviewVoice.move(rawX, rawY)
+                PreviewVoice.finish()
+            }
+        }
         override fun cancel() { if (!PreviewVoice.fromCapsule) PreviewVoice.cancelRecording() }
     }
 

@@ -444,11 +444,16 @@ class CapsuleController(
         override fun start(rawX: Float, rawY: Float) {
             resetTaps()
             wake()
-            PreviewVoice.start(capsule = true)
+            PreviewVoice.start(capsule = true, x = rawX, y = rawY)
         }
-        override fun move(rawX: Float, rawY: Float) = Unit
+        override fun move(rawX: Float, rawY: Float) {
+            if (PreviewVoice.fromCapsule) PreviewVoice.move(rawX, rawY)
+        }
         override fun end(rawX: Float, rawY: Float) {
-            if (PreviewVoice.fromCapsule) PreviewVoice.finish()
+            if (PreviewVoice.fromCapsule) {
+                PreviewVoice.move(rawX, rawY)
+                PreviewVoice.finish()
+            }
         }
         override fun cancel() {
             if (PreviewVoice.fromCapsule) PreviewVoice.cancelRecording()

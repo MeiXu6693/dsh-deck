@@ -62,4 +62,24 @@
     <string name="capsule_voice_not_ready">Voice input isn’t ready · tap</string>
     <string name="capsule_voice_service_need_mic">Speech recognition can’t record yet · tap</string>
     <string name="capsule_voice_open">Open Deck</string>
+    <string name="overlay_voice_open">Open the target conversation. If already open, update Android Use to 0.6.5 or later in Plugins and restart Deck.</string>
+    <string name="overlay_voice_wrong">Open the conversation that owns this preview first.</string>
+    <string name="overlay_voice_preparing">Preparing…</string>
+    <string name="overlay_voice_record">Release to transcribe · Slide away to cancel</string>
+    <string name="overlay_voice_again">Hold again to transcribe</string>
+    <string name="overlay_voice_cancel">Release to cancel</string>
+    <string name="overlay_voice_early">Keep holding until recording starts.</string>
+    <string name="overlay_voice_install">Install and enable the official dsh-experimental-voice-input-bundle in DSH Plugins.</string>
+    <string name="overlay_voice_prepare">Select and prepare a recognition provider in DSH voice input settings.</string>
+    <string name="overlay_voice_signin">Sign in to the selected speech service in DSH and try again.</string>
+    <string name="overlay_voice_foreground">Return to Deck to grant microphone access, then hold again.</string>
+    <string name="overlay_voice_repress">After granting microphone access, hold again to record.</string>
+    <string name="overlay_voice_mic">No audio. Return to Deck and check whether the microphone is muted or busy.</string>
+    <string name="overlay_voice_closed">Conversation or speech provider changed. Recording cancelled.</string>
+    <string name="overlay_voice_timeout">Transcription timed out. Try again.</string>
+    <string name="overlay_voice_done">Added to the current draft. Nothing was sent.</string>
+    <string name="overlay_voice_conflict">The draft changed. Choose Insert text in the original conversation.</string>
+    <string name="overlay_voice_empty">No speech recognized.</string>
+    <string name="overlay_voice_limit">Recording exceeds the speech service limits. Try a shorter recording.</string>
+    <string name="overlay_voice_error">Speech unavailable. Check voice input settings in DSH.</string>
 </resources>

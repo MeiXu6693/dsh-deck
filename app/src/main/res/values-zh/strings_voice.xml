@@ -61,4 +61,24 @@
     <string name="capsule_voice_not_ready">还不能语音输入 · 点这里</string>
     <string name="capsule_voice_service_need_mic">语音识别还不能录音 · 点这里</string>
     <string name="capsule_voice_open">打开 Deck</string>
+    <string name="overlay_voice_open">请打开目标会话。若已打开，请在插件页更新 Android Use 到 0.6.5 或更高版本并重启 Deck。</string>
+    <string name="overlay_voice_wrong">请先切到这个副屏对应的会话</string>
+    <string name="overlay_voice_preparing">正在准备语音…</string>
+    <string name="overlay_voice_record">松手转写 · 滑开取消</string>
+    <string name="overlay_voice_again">再次长按转写</string>
+    <string name="overlay_voice_cancel">松手取消</string>
+    <string name="overlay_voice_early">请按住，等录音提示出现后再说话</string>
+    <string name="overlay_voice_install">请在 DSH 插件页安装并启用官方「语音输入」插件 dsh-experimental-voice-input-bundle</string>
+    <string name="overlay_voice_prepare">请在 DSH 的语音输入设置中选择并准备识别服务</string>
+    <string name="overlay_voice_signin">所选语音服务需要登录，请在 DSH 中登录后重试</string>
+    <string name="overlay_voice_foreground">请先回到 Deck 允许麦克风权限，再长按录音</string>
+    <string name="overlay_voice_repress">允许麦克风权限后，请重新长按录音</string>
+    <string name="overlay_voice_mic">未录到声音，请回到 Deck 检查麦克风是否被静音或占用</string>
+    <string name="overlay_voice_closed">会话或识别服务已变更，本次录音已取消</string>
+    <string name="overlay_voice_timeout">转写超时，请重试</string>
+    <string name="overlay_voice_done">已插入当前草稿，未发送</string>
+    <string name="overlay_voice_conflict">草稿已变化，请在原会话点「插入文字」</string>
+    <string name="overlay_voice_empty">未识别到语音</string>
+    <string name="overlay_voice_limit">录音不符合语音服务限制，请缩短后重试</string>
+    <string name="overlay_voice_error">语音识别暂不可用，请检查 DSH 语音输入设置</string>
 </resources>

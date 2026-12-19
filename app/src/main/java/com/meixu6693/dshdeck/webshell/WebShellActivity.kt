@@ -353,8 +353,18 @@ class WebShellActivity : ComponentActivity() {
     internal fun sendPreviewVoice(message: org.json.JSONObject): Boolean {
         val origin = endpoint?.origin ?: return false
         if (!::webView.isInitialized || rendererGone || !onLoopbackPage || isDestroyed) return false
-        webView.postWebMessage(android.webkit.WebMessage(message.toString()), Uri.parse(origin))
-        return true
+        return runCatching {
+            webView.postWebMessage(android.webkit.WebMessage(message.toString()), Uri.parse(origin))
+        }.isSuccess
+    }
+
+    internal fun requestPreviewMicrophone() {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || pendingMediaPermission != null) {
+            android.widget.Toast.makeText(this, R.string.overlay_voice_foreground, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        deckPermissionRequests.request(DeckPermission.Microphone)
+        android.widget.Toast.makeText(this, R.string.overlay_voice_repress, android.widget.Toast.LENGTH_LONG).show()
     }
 
     /** 校验 endpoint 并加载页面;不合法时整页报错,不静默打开空白页。 */
@@ -771,8 +781,7 @@ class WebShellActivity : ComponentActivity() {
                             for (i in 0 until ids.length()) add(ids.getString(i))
                         })
                     }
-                    if (update?.has("opened") == true) PreviewVoice.composer = update.getString("opened")
-                    if (update?.optString("closed") == PreviewVoice.composer) PreviewVoice.composer = null
+                    PreviewVoice.composerChanged(this, update?.optString("opened"), update?.optString("closed"))
                 }
             }
             WebViewCompat.removeWebMessageListener(webView, "DeckPreviewVoiceStatus")
@@ -1125,6 +1134,7 @@ class WebShellActivity : ComponentActivity() {
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             pageAccess.revoke()
+            PreviewVoice.reset(this@WebShellActivity)
             super.onPageStarted(view, url, favicon)
             val ep = endpoint ?: return
             val uri = runCatching { Uri.parse(url) }.getOrNull()
@@ -1207,6 +1217,7 @@ class WebShellActivity : ComponentActivity() {
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             pageAccess.revoke()
+            PreviewVoice.reset(this@WebShellActivity)
             rendererGone = true
             updateGestureEnabled()
             noticeState.value = ShellNotice(

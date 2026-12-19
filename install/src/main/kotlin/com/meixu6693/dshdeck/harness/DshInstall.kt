@@ -11,7 +11,7 @@ import kotlinx.serialization.json.put
 object DshInstall {
     const val KOFFI_VERSION = "3.1.3"
     const val BUNDLE_NAME = "dsh-deck-bridge"
-    const val BUNDLE_VERSION = "0.6.4"
+    const val BUNDLE_VERSION = "0.6.5"
     const val ANDROID_USE_VERSION = "0.1.2"
     val version = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?""")
 

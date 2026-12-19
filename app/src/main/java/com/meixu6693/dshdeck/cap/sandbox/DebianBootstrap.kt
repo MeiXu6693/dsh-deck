@@ -37,6 +37,9 @@ internal class DebianBootstrap(private val context: Context) {
     private val state = SandboxState.get(context)
     private val dirs = SandboxDirs(context)
     val alternate get() = recipe.swr
+    private val archives = listOf(recipe.upstream, recipe.swr).associateWith { pin ->
+        Download(File(dirs.root, "debian-${pin.sha256}.part"), pin.bytes, pin.sha256)
+    }
 
     private class Download(val file: File, val size: Long, sha256: String) {
         val archive = RuntimeArchive(file, size, sha256)
@@ -52,11 +55,8 @@ internal class DebianBootstrap(private val context: Context) {
         check(state.networkAllowed)
         dirs.root.mkdirs()
         // The two gzip streams contain the same tar. Never append a range from one to the other.
-        val files = listOf(recipe.upstream, recipe.swr).associateWith { pin ->
-            Download(File(dirs.root, "debian-${pin.sha256}.part"), pin.bytes, pin.sha256)
-        }
-        val selected = files.values.firstOrNull { it.archive.verified() } ?: downloadFixed(
-            recipe.rootfsUrls.associateWith { files.getValue(recipe.rootfsArchive(it)) }, "rootfs", 5, 10,
+        val selected = archives.values.firstOrNull { it.archive.verified() } ?: downloadFixed(
+            recipe.rootfsUrls.associateWith { archives.getValue(recipe.rootfsArchive(it)) }, "rootfs", 5, 10,
         )
         currentCoroutineContext().ensureActive()
         RuntimePreparer.report(RuntimeProgress(percent = 10))
@@ -232,7 +232,7 @@ internal class DebianBootstrap(private val context: Context) {
             if (result.exitCode == 0 && "DECK_DEBIAN_OK" in output && "DECK_BWRAP_OK" in output) {
                 RuntimePreparer.report(RuntimeProgress(percent = 80, mirror = hostOf(mirror)))
                 nodePart.delete()
-                part.delete()
+                archives.values.forEach { it.file.delete() }
                 android.util.Log.i("DeckStart", "debian init ok elapsedMs=$elapsed")
                 return
             }

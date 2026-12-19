@@ -7,6 +7,8 @@ import kotlinx.serialization.json.put
 object DshInstall {
     const val KOFFI_VERSION = "3.1.3"
     const val BUNDLE_NAME = "dsh-deck-bridge"
+    const val BUNDLE_VERSION = "0.6.4"
+    const val ANDROID_USE_VERSION = "0.1.2"
     val version = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?""")
 
     fun manifest(selected: String, bundleName: String): ByteArray {
@@ -15,7 +17,7 @@ object DshInstall {
             put("private", true)
             put("dependencies", buildJsonObject {
                 put("@deepseek-ai/dsh", selected)
-                put(bundleName, "0.6.4")
+                put(bundleName, BUNDLE_VERSION)
                 put("pnpm", "11.29.0")
                 put("koffi", KOFFI_VERSION)
             })
@@ -63,14 +65,14 @@ object DshInstall {
             !Object.keys(require.cache).some(p => p.endsWith('/linux_arm64/koffi.node'))) process.exit(42)
         fs.accessSync('./node_modules/@deepseek-ai/dsh/lib/bin.js')
         const bridge = require('./node_modules/dsh-deck-bridge/package.json')
-        if (bridge.version !== "0.6.4" || bridge.name !== 'dsh-deck-bridge' || !bridge.dsh?.bundle?.patch) process.exit(43)
+        if (bridge.version !== "$BUNDLE_VERSION" || bridge.name !== 'dsh-deck-bridge' || !bridge.dsh?.bundle?.patch) process.exit(43)
         fs.accessSync('./node_modules/.bin/pnpm', fs.constants.X_OK)
         fs.accessSync('./node_modules/dsh-deck-bridge/lib/index.js')
         fs.accessSync('./node_modules/dsh-deck-bridge/cordis.patch.yml')
         for (const child of ['dsh-cua-android', 'dsh-deck-touch', 'dsh-deck-phone']) {
           const base = './node_modules/dsh-deck-bridge/node_modules/' + child
           const manifest = require(base + '/package.json')
-          if (manifest.name !== child || (child === "dsh-cua-android" && manifest.version !== "0.1.1")) process.exit(44)
+          if (manifest.name !== child || (child === "dsh-cua-android" && manifest.version !== "$ANDROID_USE_VERSION")) process.exit(44)
           fs.accessSync(base + '/lib/index.js')
         }
         const patch = fs.readFileSync('./node_modules/dsh-deck-bridge/cordis.patch.yml', 'utf8')

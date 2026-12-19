@@ -37,6 +37,11 @@ class DshInstallTest {
         assertEquals(0, writes)
     }
 
+    @Test fun installerChecksTheReleasedBundleAndProviderTogether() {
+        assertTrue(DshInstall.verify.contains("""bridge.version !== "0.6.4" """.trimEnd()))
+        assertTrue(DshInstall.verify.contains("""manifest.version !== "0.1.2" """.trimEnd()))
+    }
+
     @Test fun selectedChannelUsesExactVersionAndNoScripts() {
         for ((tag, version) in listOf("latest" to "0.2.2", "alpha" to "0.3.0-alpha.1")) {
             val channel = checkNotNull(HarnessChannel.fromTag(tag))

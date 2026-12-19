@@ -18,14 +18,28 @@ import kotlinx.coroutines.launch
 
 /**
  * 首装运行环境的进度。percent 为 null 表示还不知道总量，界面用不确定进度条。
- * bytes count 是宿主 UID 收到的字节数，用于软件包下载阶段。
+ * 软件包下载阶段只使用 guest 计划内归档/partial 的字节总数；无法确认分母时
+ * receivedBytes/totalBytes 为空，percent 也为空。bytesPerSecond 是最近窗口速率。
  */
+enum class RuntimeStage {
+    INDEX,
+    PROBE,
+    FETCH,
+    UNPACK,
+    VERIFY,
+}
+
 data class RuntimeProgress(
     val percent: Int? = null,
     val mirror: String? = null,
     val receivedBytes: Long? = null,
     val packagesDone: Int? = null,
     val packagesTotal: Int? = null,
+    val stage: RuntimeStage? = null,
+    val totalBytes: Long? = null,
+    val bytesPerSecond: Long? = null,
+    val attempt: Int? = null,
+    val retryReason: String? = null,
 ) {
     val fraction: Float? get() = percent?.let { it.coerceIn(0, 100) / 100f }
 }

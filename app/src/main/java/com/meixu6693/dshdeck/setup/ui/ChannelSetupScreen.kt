@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
+import com.meixu6693.dshdeck.cap.sandbox.RuntimeStage
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.harness.HarnessChannel
 import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
@@ -275,22 +276,70 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
     val c = DeckTheme.colors
     val context = LocalContext.current
     val runtimeProgress by RuntimePreparer.progress.collectAsState()
+    val runtime = runtimeProgress
+    val switchingTitle = runtime?.takeIf {
+        it.stage == RuntimeStage.INDEX && (it.attempt ?: 1) > 1 && it.retryReason != null
+    }?.let {
+        tr(R.string.channel_setup_switching, retryReasonLabel(it.retryReason).orEmpty())
+    }
     val title = when (state.stage) {
         SetupStage.Checking -> tr(R.string.channel_setup_checking, state.channel.tag)
-        SetupStage.Preparing -> tr(if (runtimeProgress != null) R.string.channel_setup_debian else R.string.channel_setup_preparing_local)
+        SetupStage.Preparing -> when {
+            switchingTitle != null -> switchingTitle
+            runtime?.stage != null -> runtimeStageTitle(runtime.stage!!)
+            runtime != null -> tr(R.string.channel_setup_debian)
+            else -> tr(R.string.channel_setup_preparing_local)
+        }
         SetupStage.Installing -> tr(R.string.channel_setup_installing)
         SetupStage.Ready -> tr(R.string.channel_setup_ready)
         SetupStage.Problem -> tr(R.string.channel_setup_failed)
         SetupStage.Choosing -> ""
     }
-    val runtimeDetail = runtimeProgress?.let { p ->
+    val runtimeDetail = runtime?.let { p ->
         buildList {
             p.mirror?.let { add(tr(R.string.channel_setup_mirror, it)) }
-            p.packagesTotal?.takeIf { it > 0 }?.let { total ->
-                p.packagesDone?.let { done -> add(tr(R.string.channel_setup_packages, done, total)) }
+            if (p.stage == RuntimeStage.FETCH) {
+                p.packagesTotal?.takeIf { it > 0 }?.let { total ->
+                    p.packagesDone?.let { done -> add(tr(R.string.channel_setup_packages, done, total)) }
+                }
+                val totalBytes = p.totalBytes
+                val received = p.receivedBytes
+                if (totalBytes != null && totalBytes > 0 && received != null) {
+                    add(
+                        tr(
+                            R.string.channel_setup_downloaded_of,
+                            Formatter.formatShortFileSize(context, received),
+                            Formatter.formatShortFileSize(context, totalBytes),
+                        ),
+                    )
+                } else {
+                    received?.let {
+                        add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it)))
+                    }
+                }
+                p.bytesPerSecond?.takeIf { it >= 0 }?.let {
+                    add(tr(R.string.channel_setup_rate, Formatter.formatShortFileSize(context, it)))
+                }
+                p.percent?.takeIf { totalBytes != null && totalBytes > 0 }?.let {
+                    add(tr(R.string.channel_setup_download_percent, it))
+                }
+                if (p.retryReason == "slow") add(tr(R.string.channel_setup_low_speed))
+            } else {
+                p.packagesTotal?.takeIf { it > 0 }?.let { total ->
+                    p.packagesDone?.let { done -> add(tr(R.string.channel_setup_packages, done, total)) }
+                }
+                p.receivedBytes?.let {
+                    add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it)))
+                }
+                p.bytesPerSecond?.takeIf { it >= 0 && p.stage == RuntimeStage.PROBE }?.let {
+                    add(tr(R.string.channel_setup_rate, Formatter.formatShortFileSize(context, it)))
+                }
+                if (p.stage == null) p.percent?.let { add(tr(R.string.channel_setup_percent, it)) }
             }
-            p.receivedBytes?.let { add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it))) }
-            p.percent?.let { add(tr(R.string.channel_setup_percent, it)) }
+            p.attempt?.takeIf { it > 1 }?.let { add(tr(R.string.channel_setup_attempt, it)) }
+            if (p.stage != RuntimeStage.FETCH && switchingTitle == null) {
+                p.retryReason?.let { retryReasonLabel(it) }?.takeIf { it.isNotBlank() }?.let { add(it) }
+            }
         }.joinToString(" · ").ifBlank { null }
     }
     val detail = when (state.stage) {
@@ -305,7 +354,16 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         else -> null
     }
     val fraction = when (state.stage) {
-        SetupStage.Preparing -> runtimeProgress?.fraction
+        SetupStage.Preparing -> {
+            val p = runtimeProgress
+            when {
+                p == null -> null
+                p.stage == RuntimeStage.FETCH ->
+                    if (p.totalBytes != null && p.totalBytes > 0 && p.receivedBytes != null) p.fraction else null
+                p.stage != null -> null
+                else -> p.fraction
+            }
+        }
         SetupStage.Installing -> state.npmProgress.expected.takeIf { it > 0 }
             ?.let { (state.npmProgress.unpacked.toFloat() / it).coerceIn(0f, 1f) }
         else -> null
@@ -336,6 +394,27 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+private fun runtimeStageTitle(stage: RuntimeStage): String = when (stage) {
+    RuntimeStage.INDEX -> tr(R.string.channel_setup_runtime_index)
+    RuntimeStage.PROBE -> tr(R.string.channel_setup_runtime_probe)
+    RuntimeStage.FETCH -> tr(R.string.channel_setup_runtime_fetch)
+    RuntimeStage.UNPACK -> tr(R.string.channel_setup_runtime_unpack)
+    RuntimeStage.VERIFY -> tr(R.string.channel_setup_runtime_verify)
+}
+
+private fun retryReasonLabel(reason: String?): String? = when (reason) {
+    "slow" -> tr(R.string.channel_setup_reason_slow)
+    "stalled" -> tr(R.string.channel_setup_reason_stalled)
+    "network" -> tr(R.string.channel_setup_reason_network)
+    "integrity" -> tr(R.string.channel_setup_reason_integrity)
+    "signature" -> tr(R.string.channel_setup_reason_signature)
+    "index" -> tr(R.string.channel_setup_reason_index)
+    "config" -> tr(R.string.channel_setup_reason_config)
+    "install" -> tr(R.string.channel_setup_reason_install)
+    "disk" -> tr(R.string.channel_setup_reason_disk)
+    else -> reason
 }
 
 private val LogoShape = RoundedCornerShape(DeckRadius.Bubble)

@@ -8,7 +8,11 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,5 +63,64 @@ class MirrorProbeDeviceTest {
         status.sendStatus(2, info)
         assertTrue(DownloadMirror.ranked(probes).toSet() == mirrors.toSet())
         assertTrue("no mirror produced bytes", probes.any { it.bytes > 0 })
+    }
+
+    @Test
+    fun bundledInitScriptHasPhasedAptProtocol() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val script = context.assets.open(BundledRuntime.SCRIPT).bufferedReader().use { it.readText() }
+        for (token in listOf(
+            "plan|fetch|finish",
+            "DECK_APT_PLAN",
+            "DECK_APT_PROGRESS",
+            "DECK_APT_RETRY",
+            "DECK_APT_DOWNLOADED",
+            "DECK_APT_UNPACK",
+            "DECK_APT_INSTALLED",
+            "DECK_BWRAP_OK",
+            "DECK_DEBIAN_OK",
+        )) {
+            assertTrue("bundled init missing $token", script.contains(token))
+        }
+    }
+
+    @Test
+    fun aptPackageProbeRejectsHtmlAndAcceptsDebHeaderOnDevice() = runBlocking {
+        val server = MockWebServer()
+        val bodySize = 1024
+        val deb = ByteArray(bodySize).also { "!<arch>\n".encodeToByteArray().copyInto(it) }
+        server.enqueue(
+            MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-${bodySize - 1}/1024")
+                .setBody(Buffer().write(deb)),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "text/html")
+                .setBody("<html>not a package</html>"),
+        )
+        server.start()
+        try {
+            val base = server.url("/").toString().removeSuffix("/")
+            val client = OkHttpClient.Builder()
+                .protocols(listOf(Protocol.HTTP_1_1))
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build()
+            val sample = AptPackageSample("debian/pool/main/d/demo/demo_1_arm64.deb", 1024)
+            val results = AptMirrorProbe.probePackages(
+                client,
+                listOf("$base/ok", "$base/html"),
+                sample,
+                AptProbeBudget(),
+            )
+            assertEquals(2, results.size)
+            assertTrue(results[0].failure, results[0].valid)
+            assertEquals(1024L, results[0].bytes)
+            assertFalse(results[1].valid)
+            assertTrue(results[1].failure, results[1].failure?.contains("html") == true)
+        } finally {
+            server.shutdown()
+        }
     }
 }

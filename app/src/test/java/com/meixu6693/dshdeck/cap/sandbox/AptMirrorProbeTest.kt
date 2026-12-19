@@ -45,6 +45,8 @@ class AptMirrorProbeTest {
             "debian/pool/main/g/git/git_2.39.5-0+deb13u1_arm64.deb",
             "debian/pool/main/liba/libappine/libappine_1.0_all.deb",
             "debian/pool/main/a/a%3ab/a%3ab_1_arm64.deb",
+            "debian/pool/main/g/git/git_2.47.3-0%2bdeb13u1_arm64.deb",
+            "debian/pool/main/libe/libexpat/libexpat1_2.9.0-1%7edeb13u1_arm64.deb",
             "debian-security/pool/updates/main/o/openssl/openssl_3.0_arm64.deb",
         )
         for (path in valid) assertTrue(path, AptMirrorProbe.isTrustedPath(path))
@@ -60,6 +62,7 @@ class AptMirrorProbeTest {
             "debian/pool/main/g/git/git%5c2.39_arm64.deb",
             "debian/pool/main/g/git/git%002.39_arm64.deb",
             "debian/pool/main/g/git/git%zz_arm64.deb",
+            "debian/pool/main/g/git/git%412.39_arm64.deb",
             "debian/pool/main/g/git/git\\2.39_arm64.deb",
             "debian/pool/main/g/git/git_2.39_arm64.deb?x=1",
             "debian/pool/main/g/git/git_2.39_arm64.deb#fragment",
@@ -73,6 +76,17 @@ class AptMirrorProbeTest {
         for (path in invalid) assertFalse(path, AptMirrorProbe.isTrustedPath(path))
         assertFalse(AptMirrorProbe.isTrustedPath("debian/pool/main/g/git/file.deb\n"))
         assertFalse(AptMirrorProbe.isTrustedPath("debian/pool/main/g/git/file.deb\r"))
+    }
+
+    @Test
+    fun sampleMustBeOneRelativeGhArchiveFromSignedMetadata() {
+        val path = "pool/main/g/gh/gh_2.5+deb13u1_arm64.deb"
+        assertEquals(AptPackageSample("debian/$path", 1234567), AptMirrorProbe.sample("DECK_APT_SAMPLE 1234567 $path"))
+        for (invalid in listOf("0 $path", "-1 $path", "123 ../$path", "123 https://bad/$path",
+            "123 $path extra", "123 $path\n", "123 pool/main/../gh/gh_2_arm64.deb",
+            "123 pool/main/g/gh/gh_2_amd64.deb", "99999999999999999999 $path")) {
+            assertEquals(null, AptMirrorProbe.sample("DECK_APT_SAMPLE $invalid"))
+        }
     }
 
     @Test
@@ -282,40 +296,6 @@ class AptMirrorProbeTest {
         } finally {
             server.shutdown()
         }
-    }
-
-    @Test
-    fun choosesLargeGitOrGhArm64OrAllPackageFromPlan() {
-        val preferred = AptMirrorProbe.chooseSample(
-            listOf(
-                AptPlanEntry("bash_5.2_all.deb", "debian/pool/main/b/bash/bash_5.2_all.deb", 1_000_000),
-                AptPlanEntry("git_2.39_arm64.deb", "debian/pool/main/g/git/git_2.39_arm64.deb", 5_000_000),
-                AptPlanEntry("gh_2.45_arm64.deb", "debian/pool/main/g/gh/gh_2.45_arm64.deb", 6_000_000),
-                AptPlanEntry(
-                    "python3_3.11_armel.deb",
-                    "debian/pool/main/p/python3/python3_3.11_armel.deb",
-                    9_000_000,
-                ),
-            ),
-        )
-        assertNotNull(preferred)
-        assertEquals("gh_2.45_arm64.deb", preferred!!.path.substringAfterLast('/'))
-        assertEquals(6_000_000L, preferred.bytes)
-
-        val fallback = AptMirrorProbe.chooseSample(
-            listOf(
-                AptPlanEntry("big_armel.deb", "debian/pool/main/b/big/big_armel.deb", 9_000_000),
-                AptPlanEntry(
-                    "python3_3.11_arm64.deb",
-                    "debian/pool/main/p/python3/python3_3.11_arm64.deb",
-                    4_000_000,
-                ),
-                AptPlanEntry("bad_arm64.deb", "debian/pool/../bad_arm64.deb", 8_000_000),
-            ),
-        )
-        assertEquals("python3_3.11_arm64.deb", fallback?.path?.substringAfterLast('/'))
-        assertEquals(4_000_000L, fallback?.bytes)
-        assertEquals(null, AptMirrorProbe.chooseSample(emptyList()))
     }
 
     @Test

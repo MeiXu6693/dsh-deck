@@ -8,8 +8,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -70,9 +72,12 @@ class MirrorProbeDeviceTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val script = context.assets.open(BundledRuntime.SCRIPT).bufferedReader().use { it.readText() }
         for (token in listOf(
-            "plan|fetch|finish",
-            "DECK_APT_PLAN",
-            "DECK_APT_PROGRESS",
+            "index|fetch|finish",
+            "mirror+file:/etc/apt/deck-main.list",
+            "mirror+file:/etc/apt/deck-security.list",
+            "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp",
+            "DECK_APT_SAMPLE",
+            "APT::Status-Fd=3",
             "DECK_APT_RETRY",
             "DECK_APT_DOWNLOADED",
             "DECK_APT_UNPACK",
@@ -89,16 +94,18 @@ class MirrorProbeDeviceTest {
         val server = MockWebServer()
         val bodySize = 1024
         val deb = ByteArray(bodySize).also { "!<arch>\n".encodeToByteArray().copyInto(it) }
-        server.enqueue(
-            MockResponse().setResponseCode(206)
-                .setHeader("Content-Range", "bytes 0-${bodySize - 1}/1024")
-                .setBody(Buffer().write(deb)),
-        )
-        server.enqueue(
-            MockResponse().setResponseCode(200)
-                .setHeader("Content-Type", "text/html")
-                .setBody("<html>not a package</html>"),
-        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.path.orEmpty().startsWith("/ok/")) {
+                    MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 0-${bodySize - 1}/$bodySize")
+                        .setBody(Buffer().write(deb))
+                } else {
+                    MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "text/html")
+                        .setBody("<html>not a package</html>")
+                }
+        }
         server.start()
         try {
             val base = server.url("/").toString().removeSuffix("/")

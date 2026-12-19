@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.meixu6693.dshdeck.core.net.DownloadMirror
 import com.meixu6693.dshdeck.core.net.NetProxy
-import com.meixu6693.dshdeck.core.sandbox.AppineCommandOutcome
 import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
 import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
 import com.meixu6693.dshdeck.harness.DshInstall
@@ -30,16 +29,6 @@ internal class DebianBootstrap(private val context: Context) {
     private companion object {
         const val TAG = "DeckStart"
         const val APT_BUDGET_MS = 1_800_000L
-        val PLAN_NAME = Regex("[A-Za-z0-9+._~:%-]+\\.deb")
-        val PHASE_MARKERS = setOf(
-            "DECK_APT_START",
-            "DECK_APT_FETCH",
-            "DECK_APT_DOWNLOADED",
-            "DECK_APT_UNPACK",
-            "DECK_APT_INSTALLED",
-            "DECK_BWRAP_OK",
-            "DECK_DEBIAN_OK",
-        )
     }
 
     private val recipe = RuntimeRecipe.parse(
@@ -57,13 +46,6 @@ internal class DebianBootstrap(private val context: Context) {
     private class Download(val file: File, val size: Long, sha256: String) {
         val archive = RuntimeArchive(file, size, sha256)
     }
-
-    private data class PhaseResult(
-        val outcome: AppineCommandOutcome,
-        val progress: AptProgress.State,
-        val markers: Set<String>,
-        val planLines: List<String>,
-    )
 
     private val proxy get() = NetProxyStore.get(context).get()
     private val userAgent: String by lazy {
@@ -207,233 +189,6 @@ internal class DebianBootstrap(private val context: Context) {
         val index: Int,
     )
 
-    private fun runtimeFor(
-        snapshot: AptProgress.State,
-        host: String,
-        attempt: Int,
-        switchReason: String?,
-    ): RuntimeProgress {
-        val stage = snapshot.stage?.let { RuntimeStage.valueOf(it.name) }
-        val total = snapshot.totalBytes
-        val received = snapshot.receivedBytes
-        val percent = if (snapshot.stage == AptProgress.Stage.FETCH && total != null &&
-            total > 0 && received != null
-        ) {
-            ((received.toDouble() * 100.0) / total).toInt().coerceIn(0, 100)
-        } else {
-            null
-        }
-        val retry = snapshot.retryReason ?: if (stage == RuntimeStage.INDEX && attempt > 1) {
-            switchReason
-        } else {
-            null
-        }
-        return RuntimeProgress(
-            percent = percent,
-            mirror = host,
-            receivedBytes = received,
-            packagesDone = snapshot.packagesDone,
-            packagesTotal = snapshot.packagesTotal,
-            stage = stage,
-            totalBytes = total,
-            bytesPerSecond = snapshot.bytesPerSecond,
-            attempt = attempt,
-            retryReason = retry,
-        )
-    }
-
-    private suspend fun runPhase(
-        guest: AppineRuntime,
-        store: File,
-        argv: List<String>,
-        env: Map<String, String>,
-        timeoutMs: Long,
-        phase: String,
-        host: String,
-        attempt: Int,
-        switchReason: String?,
-    ): PhaseResult {
-        val lock = Any()
-        var progress = AptProgress.State()
-        val markers = mutableSetOf<String>()
-        val planLines = mutableListOf<String>()
-        var lastStage: AptProgress.Stage? = null
-        var stageStarted = 0L
-        var lastRateLog = 0L
-        var sawFetchStart = false
-        val outcome = guest.run(store, argv, "/", env, timeoutMs.coerceAtLeast(1L)) { raw ->
-            val line = raw.trimEnd('\r')
-            var snapshot: AptProgress.State? = null
-            synchronized(lock) {
-                if (line in PHASE_MARKERS) {
-                    markers += line
-                } else if (line.startsWith("DECK_APT_PLAN ")) {
-                    planLines += line
-                } else {
-                    val parsed = AptProgress.parseLine(line)
-                    if (parsed != null) {
-                        progress = AptProgress.reduce(progress, parsed)
-                        snapshot = progress
-                    }
-                }
-            }
-            val current = snapshot ?: return@run
-            RuntimePreparer.report(runtimeFor(current, host, attempt, switchReason))
-            val now = System.nanoTime()
-            val stage = current.stage
-            if (stage != null && stage != lastStage) {
-                if (lastStage != null) {
-                    val stageElapsed = maxOf(1L, (now - stageStarted) / 1_000_000)
-                    Log.i(
-                        TAG,
-                        "apt stage-end stage=${lastStage!!.name} host=$host attempt=$attempt " +
-                            "result=progress elapsedMs=$stageElapsed",
-                    )
-                }
-                lastStage = stage
-                stageStarted = now
-                Log.i(TAG, "apt stage-start stage=${stage.name} host=$host attempt=$attempt")
-            }
-            if (stage == AptProgress.Stage.FETCH && !sawFetchStart) {
-                sawFetchStart = true
-                Log.i(
-                    TAG,
-                    "apt fetch reuse host=$host attempt=$attempt bytes=${current.receivedBytes ?: -1} " +
-                        "packages=${current.packagesDone ?: -1}/${current.packagesTotal ?: -1}",
-                )
-            }
-            if (stage == AptProgress.Stage.FETCH && now - lastRateLog >= 10_000_000_000L) {
-                lastRateLog = now
-                Log.i(
-                    TAG,
-                    "apt rate host=$host attempt=$attempt bytes=${current.receivedBytes ?: -1}/" +
-                        "${current.totalBytes ?: -1} packages=${current.packagesDone ?: -1}/" +
-                        "${current.packagesTotal ?: -1} bytesPerSecond=${current.bytesPerSecond ?: -1}",
-                )
-            }
-        }
-        val elapsed = outcome.durationMs
-        val final = synchronized(lock) {
-            Triple(progress, markers.toSet(), planLines.toList())
-        }
-        val result = if (outcome.exitCode == 0 && !outcome.timedOut && final.first.failure == null) "ok" else "fail"
-        Log.i(
-            TAG,
-            "apt stage-end phase=$phase stage=${final.first.stage?.name ?: "NONE"} host=$host " +
-                "attempt=$attempt result=$result exit=${outcome.exitCode} timedOut=${outcome.timedOut} " +
-                "elapsedMs=$elapsed",
-        )
-        return PhaseResult(outcome, final.first, final.second, final.third)
-    }
-
-    private fun parsePlan(lines: List<String>): List<AptPlanEntry> {
-        if (lines.isEmpty()) throw IOException("Debian package plan is empty")
-        val entries = mutableListOf<AptPlanEntry>()
-        val names = mutableSetOf<String>()
-        for (raw in lines) {
-            val line = raw.trimEnd('\r')
-            val parts = line.split(' ')
-            if (parts.size != 4 || parts[0] != "DECK_APT_PLAN") {
-                throw IOException("Malformed Debian package plan line")
-            }
-            val size = parts[1].toLongOrNull()?.takeIf { it > 0 }
-                ?: throw IOException("Invalid Debian package size")
-            val name = parts[2]
-            val path = parts[3]
-            if (!PLAN_NAME.matches(name) || !AptMirrorProbe.isTrustedPath(path) ||
-                path.substringAfterLast('/') != name
-            ) {
-                throw IOException("Untrusted Debian package plan path")
-            }
-            if (!names.add(name)) throw IOException("Duplicate Debian package in plan")
-            entries += AptPlanEntry(name, path, size)
-        }
-        return entries
-    }
-
-    private fun attemptReason(name: String?): AptAttemptReason? = when (name) {
-        "slow" -> AptAttemptReason.SLOW
-        "stalled" -> AptAttemptReason.STALLED
-        "network" -> AptAttemptReason.NETWORK
-        "integrity" -> AptAttemptReason.INTEGRITY
-        "signature" -> AptAttemptReason.SIGNATURE
-        "index" -> AptAttemptReason.INDEX
-        "config", "disk", "install" -> AptAttemptReason.CONFIG
-        else -> null
-    }
-
-    private fun attemptWire(reason: AptAttemptReason): String = when (reason) {
-        AptAttemptReason.SLOW -> "slow"
-        AptAttemptReason.STALLED -> "stalled"
-        AptAttemptReason.NETWORK -> "network"
-        AptAttemptReason.INTEGRITY -> "integrity"
-        AptAttemptReason.SIGNATURE -> "signature"
-        AptAttemptReason.INDEX -> "index"
-        AptAttemptReason.CONFIG -> "config"
-    }
-
-    private fun planFailureReason(result: PhaseResult): AptAttemptReason {
-        result.progress.retryReason?.let { attemptReason(it) }?.let { return it }
-        result.progress.failure?.let { attemptReason(it) }?.let { return it }
-        return when (result.outcome.exitCode) {
-            75 -> AptAttemptReason.NETWORK
-            65 -> AptAttemptReason.INDEX
-            66, 67, 68, 69, 70, 71 -> AptAttemptReason.CONFIG
-            else -> AptAttemptReason.INDEX
-        }
-    }
-
-    private fun fetchFailureReason(result: PhaseResult): AptAttemptReason {
-        result.progress.retryReason?.let { attemptReason(it) }?.let { return it }
-        result.progress.failure?.let { attemptReason(it) }?.let { return it }
-        return when (result.outcome.exitCode) {
-            75 -> AptAttemptReason.NETWORK
-            65 -> AptAttemptReason.CONFIG
-            else -> AptAttemptReason.NETWORK
-        }
-    }
-
-    private fun failureFor(reason: AptAttemptReason?): IOException = when (reason) {
-        AptAttemptReason.SLOW ->
-            RuntimeDownloadFailure("Debian package download failed: slow source (all sources exhausted)")
-        AptAttemptReason.STALLED ->
-            RuntimeDownloadFailure("Debian package download stalled (all sources exhausted)")
-        AptAttemptReason.NETWORK ->
-            RuntimeDownloadFailure("Debian package download failed: network error (all sources exhausted)")
-        AptAttemptReason.INTEGRITY -> IOException("Debian package integrity verification failed")
-        AptAttemptReason.SIGNATURE -> IOException("Debian package index signature verification failed")
-        AptAttemptReason.INDEX -> IOException("Debian package index is unavailable")
-        AptAttemptReason.CONFIG -> IOException("Debian package configuration failed")
-        null -> IOException("Debian package installation failed")
-    }
-
-    private fun finishFailure(code: Int, reason: String?): IOException {
-        if (code == 64 || code in 66..71) return initFailure(code, timedOut = false)
-        val detail = when (reason) {
-            "integrity" -> "package integrity verification failed"
-            "signature" -> "package signature verification failed"
-            "disk" -> "not enough disk space"
-            "install" -> "offline package installation failed"
-            else -> "offline package configuration failed"
-        }
-        return IOException("Debian offline installation failed: $detail (exit $code)")
-    }
-
-    private fun initArgs(
-        phase: String,
-        canSwitch: Boolean,
-        guestNodePath: String,
-        node: RuntimeRecipe.NodeDist,
-        mirror: String,
-    ): List<String> = listOf(
-        "/bin/sh", "/opt/deck/init.sh", phase, if (canSwitch) "1" else "0",
-        guestNodePath, node.sha256, node.version, BundledRuntime.NODE_ABI.toString(),
-        "$mirror/debian", "$mirror/debian-security",
-    ) + packages
-
-    private fun networkEnv(mirror: String): Map<String, String> =
-        AppineEnvironment.base(network = true, proxy = DshInstall.proxy(proxy, mirror))
-
     private suspend fun initializeDebian(store: File, guest: AppineRuntime) {
         val node = recipe.nodeDist
         dirs.root.mkdirs()
@@ -456,299 +211,83 @@ internal class DebianBootstrap(private val context: Context) {
         val probe = probeClient()
         val indexOrder = probeIndexes(probe)
 
-        var currentPlan: List<AptPlanEntry>? = null
-        var planMirror: String? = null
-        val planFailures = linkedMapOf<String, AptAttemptReason>()
-        var lastPlanFailure: AptAttemptReason? = null
-
-        for (mirror in indexOrder) {
-            if (remaining() <= 0) throw RuntimeDownloadFailure("Debian package index preparation timed out")
+        var sample: AptPackageSample? = null
+        suspend fun runPhase(
+            phase: String,
+            stage: RuntimeStage,
+            order: List<String>,
+            attempt: Int = 1,
+            canSwitch: Boolean = false,
+            reason: String? = null,
+        ): String? {
             currentCoroutineContext().ensureActive()
-            check(state.networkAllowed)
-            val host = hostOf(mirror)
-            val begin = System.nanoTime()
-            RuntimePreparer.report(RuntimeProgress(stage = RuntimeStage.INDEX, mirror = host, attempt = 1))
-            Log.i(TAG, "apt stage-start stage=INDEX action=plan host=$host attempt=1")
-            val result = runPhase(
-                guest, store,
-                initArgs("plan", false, guestPath, node, mirror),
-                networkEnv(mirror), remaining(), "plan", host, 1, null,
-            )
-            val elapsed = (System.nanoTime() - begin) / 1_000_000
-            val timedOut = result.outcome.timedOut || remaining() <= 0
-            if (timedOut) {
-                if (remaining() <= 0) throw RuntimeDownloadFailure("Debian package index preparation timed out")
-                planFailures[mirror] = AptAttemptReason.NETWORK
-                lastPlanFailure = AptAttemptReason.NETWORK
-                Log.w(TAG, "apt plan fail host=$host attempt=1 reason=network exit=${result.outcome.exitCode} elapsedMs=$elapsed")
-                continue
+            val online = phase != "finish"
+            if (online) check(state.networkAllowed)
+            val env = if (online) AppineEnvironment.base(network = true, proxy = DshInstall.proxy(proxy, order.first()))
+                else AppineEnvironment.base(network = false)
+            val args = listOf(
+                "/bin/sh", "/opt/deck/init.sh", phase, if (canSwitch) "1" else "0",
+                guestPath, node.sha256, node.version, BundledRuntime.NODE_ABI.toString(), order.size.toString(),
+            ) + order + packages
+            val preferred = hostOf(order.first())
+            val progress = AptProgress(phase)
+            fun report() = RuntimePreparer.report(RuntimeProgress(
+                stage = if (progress.verifying) RuntimeStage.VERIFY else stage,
+                mirror = preferred.takeIf { online },
+                attempt = attempt.takeIf { online },
+                percent = progress.percent,
+                bytesPerSecond = progress.rate,
+                retryReason = reason.takeIf { progress.percent == null },
+            ))
+            val budget = remaining()
+            if (budget <= 0) throw RuntimeDownloadFailure("Debian initialization timed out")
+            report()
+            Log.i(TAG, "apt start phase=$phase preferred=$preferred attempt=$attempt")
+            val outcome = guest.run(store, args, "/", env, budget) { line ->
+                if (phase == "index" && line.startsWith("DECK_APT_SAMPLE ")) sample = AptMirrorProbe.sample(line)
+                progress.accept(line)
+                if (line.startsWith("DECK_APT_RATE ")) {
+                    Log.i(TAG, "apt rate preferred=$preferred attempt=$attempt estimatedBps=${progress.rate}")
+                }
+                report()
             }
-            val planOk = result.outcome.exitCode == 0 && result.progress.failure == null &&
-                "DECK_APT_START" in result.markers
-            if (!planOk) {
-                val reason = planFailureReason(result)
-                planFailures[mirror] = reason
-                lastPlanFailure = reason
-                Log.w(
-                    TAG,
-                    "apt plan fail host=$host attempt=1 reason=${attemptWire(reason)} " +
-                        "exit=${result.outcome.exitCode} elapsedMs=$elapsed",
-                )
-                continue
+            val code = outcome.exitCode
+            Log.i(TAG, "apt end phase=$phase exit=$code reason=${progress.failure ?: progress.retry} elapsedMs=${outcome.durationMs}")
+            if (outcome.timedOut) {
+                if (online) throw RuntimeDownloadFailure("Debian $phase timed out")
+                throw IOException("Debian offline installation timed out")
             }
-            val parsed = try {
-                parsePlan(result.planLines)
-            } catch (failure: IOException) {
-                throw IOException("Debian package plan is invalid: ${failure.message}", failure)
+            if (code == 0 && progress.complete) return null
+            if (code == 75 && canSwitch && progress.retry != null) return progress.retry
+            if (online && (progress.failure == "network" || progress.retry != null)) {
+                throw RuntimeDownloadFailure("Debian $phase failed: ${progress.failure ?: progress.retry}")
             }
-            currentPlan = parsed
-            planMirror = mirror
-            Log.i(
-                TAG,
-                "apt plan ok host=$host attempt=1 packages=${parsed.size} " +
-                    "bytes=${parsed.sumOf { it.bytes }} elapsedMs=$elapsed",
-            )
-            break
-        }
-        val initialPlan = currentPlan
-        if (initialPlan == null) {
-            val reason = lastPlanFailure
-            if (reason == AptAttemptReason.NETWORK) {
-                throw RuntimeDownloadFailure("Debian package index download failed on all mirrors")
-            }
-            throw failureFor(reason ?: AptAttemptReason.INDEX)
+            if (progress.failure != null) throw IOException("Debian $phase failed: ${progress.failure}")
+            if (code == 0) throw IOException("Incomplete Debian $phase")
+            throw initFailure(code, false)
         }
 
-        val sample = AptMirrorProbe.chooseSample(initialPlan)
-        val probeBegin = System.nanoTime()
-        RuntimePreparer.report(RuntimeProgress(stage = RuntimeStage.PROBE, attempt = 1))
-        Log.i(TAG, "apt stage-start stage=PROBE action=package attempt=1")
-        val probes = if (sample == null) {
-            Log.w(TAG, "apt probe downgrade reason=sample-unavailable")
-            emptyList()
-        } else {
-            AptMirrorProbe.probePackages(probe, recipe.mirrors, sample, AptProbeBudget(), userAgent)
-        }
-        for (result in probes) {
-            Log.i(
-                TAG,
-                "apt package probe host=${hostOf(result.mirror)} status=${result.status} " +
-                    "bytes=${result.bytes} elapsedMs=${result.millis} failure=${result.failure ?: "none"}",
-            )
-        }
-        val probeElapsed = (System.nanoTime() - probeBegin) / 1_000_000
-        Log.i(TAG, "apt stage-end stage=PROBE action=package result=ok elapsedMs=$probeElapsed")
-
-        val validProbes = probes.filter { it.valid }
-        if (validProbes.isEmpty()) Log.w(TAG, "apt probe downgrade reason=no-valid-sample")
-        val probeRanked = AptDownloadPolicy.rank(
-            probes.map { AptMirrorSample(it.mirror, it.bytes, it.millis, it.valid) },
-        )
-        val validRanked = probeRanked.filter { mirror ->
-            mirror !in planFailures && validProbes.any { it.mirror == mirror }
-        }
-        val fallback = indexOrder.filter { it !in planFailures && it !in validRanked }
-        val fetchOrder = (validRanked + fallback).distinct()
-        if (fetchOrder.isEmpty()) throw IOException("Debian package sources are unavailable")
-        Log.i(TAG, "apt fetch order hosts=${fetchOrder.joinToString(",") { hostOf(it) }}")
-
-        val attempts = mutableListOf<AptAttempt>()
-        var switched: String? = null
-        var slowContinueGuard = false
-        var decision: AptDecision = AptDownloadPolicy.nextMirror(attempts, fetchOrder, remaining())
-        while (decision is AptDecision.Try) {
-            val mirror = decision.mirror
-            val attempt = decision.attempt
-            val host = hostOf(mirror)
-            if (remaining() <= 0) throw RuntimeDownloadFailure("Debian package initialization timed out")
-            currentCoroutineContext().ensureActive()
-            check(state.networkAllowed)
-
-            if (mirror != planMirror) {
-                planMirror = null
-                val planBegin = System.nanoTime()
-                RuntimePreparer.report(
-                    RuntimeProgress(
-                        stage = RuntimeStage.INDEX, mirror = host, attempt = attempt,
-                        retryReason = if (attempt > 1) switched else null,
-                    ),
-                )
-                Log.i(TAG, "apt stage-start stage=INDEX action=plan host=$host attempt=$attempt")
-                val planResult = runPhase(
-                    guest, store,
-                    initArgs("plan", false, guestPath, node, mirror),
-                    networkEnv(mirror), remaining(), "plan", host, attempt,
-                    if (attempt > 1) switched else null,
-                )
-                val planElapsed = (System.nanoTime() - planBegin) / 1_000_000
-                val planOk = planResult.outcome.exitCode == 0 && !planResult.outcome.timedOut &&
-                    planResult.progress.failure == null && "DECK_APT_START" in planResult.markers
-                if (!planOk) {
-                    if (planResult.outcome.timedOut && remaining() <= 0) {
-                        throw RuntimeDownloadFailure("Debian package index preparation timed out")
-                    }
-                    val reason = planFailureReason(planResult)
-                    val failed = AptAttempt(mirror, reason, planElapsed)
-                    Log.w(
-                        TAG,
-                        "apt plan fail host=$host attempt=$attempt reason=${attemptWire(reason)} " +
-                            "exit=${planResult.outcome.exitCode} elapsedMs=$planElapsed",
-                    )
-                    val next = AptDownloadPolicy.nextMirror(attempts + failed, fetchOrder, remaining())
-                    if (next is AptDecision.Try && next.mirror == mirror) {
-                        // The same source has no replacement; do not loop on a failed plan.
-                        throw failureFor(reason)
-                    }
-                    attempts += failed
-                    switched = attemptWire(reason)
-                    when (next) {
-                        is AptDecision.Try -> {
-                            Log.i(
-                                TAG,
-                                "apt switch from=$host to=${hostOf(next.mirror)} attempt=${next.attempt} " +
-                                    "reason=${attemptWire(reason)}",
-                            )
-                            decision = next
-                            slowContinueGuard = false
-                        }
-                        is AptDecision.BudgetExhausted ->
-                            throw RuntimeDownloadFailure("Debian package initialization timed out")
-                        else -> throw failureFor(reason)
-                    }
-                    continue
-                }
-                val parsed = try {
-                    parsePlan(planResult.planLines)
-                } catch (failure: IOException) {
-                    throw IOException("Debian package plan is invalid: ${failure.message}", failure)
-                }
-                if (parsed != currentPlan) {
-                    Log.i(
-                        TAG,
-                        "apt plan changed host=$host attempt=$attempt packages=${parsed.size} " +
-                            "bytes=${parsed.sumOf { it.bytes }}",
-                    )
-                } else {
-                    Log.i(
-                        TAG,
-                        "apt plan ok host=$host attempt=$attempt packages=${parsed.size} " +
-                            "bytes=${parsed.sumOf { it.bytes }} elapsedMs=$planElapsed",
-                    )
-                }
-                currentPlan = parsed
-                planMirror = mirror
-            }
-            switched = null
-            val hypothetical = attempts + AptAttempt(mirror, AptAttemptReason.SLOW)
-            val canSwitch = !slowContinueGuard &&
-                AptDownloadPolicy.nextMirror(hypothetical, fetchOrder, remaining()) is AptDecision.Try
-            RuntimePreparer.report(
-                RuntimeProgress(stage = RuntimeStage.FETCH, mirror = host, attempt = attempt),
-            )
-            val fetchBegin = System.nanoTime()
-            val fetchResult = runPhase(
-                guest, store,
-                initArgs("fetch", canSwitch, guestPath, node, mirror),
-                networkEnv(mirror), remaining(), "fetch", host, attempt, null,
-            )
-            val fetchElapsed = (System.nanoTime() - fetchBegin) / 1_000_000
-            if (fetchResult.outcome.timedOut || remaining() <= 0) {
-                throw RuntimeDownloadFailure("Debian package download timed out")
-            }
-            val fetched = fetchResult.outcome.exitCode == 0 && fetchResult.progress.failure == null &&
-                "DECK_APT_DOWNLOADED" in fetchResult.markers
-            if (fetched) {
-                Log.i(
-                    TAG,
-                    "apt stage-end stage=FETCH host=$host attempt=$attempt result=ok elapsedMs=$fetchElapsed " +
-                        "bytes=${fetchResult.progress.receivedBytes ?: -1} " +
-                        "packages=${fetchResult.progress.packagesDone ?: -1}/${fetchResult.progress.packagesTotal ?: -1}",
-                )
-                val finishBegin = System.nanoTime()
-                RuntimePreparer.report(
-                    RuntimeProgress(stage = RuntimeStage.UNPACK, mirror = host, attempt = attempt),
-                )
-                Log.i(TAG, "apt stage-start stage=UNPACK host=$host attempt=$attempt")
-                val finishResult = runPhase(
-                    guest, store,
-                    initArgs("finish", false, guestPath, node, mirror),
-                    AppineEnvironment.base(network = false), remaining(), "finish", host, attempt, null,
-                )
-                val finishElapsed = (System.nanoTime() - finishBegin) / 1_000_000
-                if (finishResult.outcome.timedOut) {
-                    throw IOException("Debian offline installation timed out during unpack/self-check")
-                }
-                val installed = finishResult.outcome.exitCode == 0 &&
-                    finishResult.progress.failure == null &&
-                    "DECK_APT_UNPACK" in finishResult.markers &&
-                    "DECK_APT_INSTALLED" in finishResult.markers &&
-                    "DECK_BWRAP_OK" in finishResult.markers &&
-                    "DECK_DEBIAN_OK" in finishResult.markers
-                if (!installed) {
-                    val reason = finishResult.progress.failure ?: "install"
-                    Log.w(
-                        TAG,
-                        "apt stage-end stage=UNPACK/VERIFY host=$host attempt=$attempt result=fail " +
-                            "reason=$reason exit=${finishResult.outcome.exitCode} elapsedMs=$finishElapsed",
-                    )
-                    throw finishFailure(finishResult.outcome.exitCode, reason)
-                }
-                Log.i(
-                    TAG,
-                    "apt stage-end stage=UNPACK/VERIFY host=$host attempt=$attempt result=ok " +
-                        "elapsedMs=$finishElapsed",
-                )
-                RuntimePreparer.report(
-                    RuntimeProgress(
-                        stage = RuntimeStage.VERIFY, mirror = host, attempt = attempt,
-                        packagesDone = finishResult.progress.packagesDone,
-                        packagesTotal = finishResult.progress.packagesTotal,
-                    ),
-                )
+        runPhase("index", RuntimeStage.INDEX, indexOrder)
+        currentCoroutineContext().ensureActive()
+        check(state.networkAllowed)
+        RuntimePreparer.report(RuntimeProgress(stage = RuntimeStage.PROBE))
+        val ranked = sample?.let {
+            val results = AptMirrorProbe.probePackages(probe, indexOrder, it, AptProbeBudget(), userAgent)
+            AptDownloadPolicy.rank(results.map { result ->
+                Log.i(TAG, "apt probe host=${hostOf(result.mirror)} bytes=${result.bytes} ms=${result.millis} valid=${result.valid}")
+                AptMirrorSample(result.mirror, result.bytes, result.millis, result.valid)
+            })
+        } ?: indexOrder
+        val rounds = AptDownloadPolicy.rounds(ranked)
+        var reason: String? = null
+        for ((index, order) in rounds.withIndex()) {
+            reason = runPhase("fetch", RuntimeStage.FETCH, order, index + 1, index < rounds.lastIndex, reason)
+            if (reason == null) {
+                runPhase("finish", RuntimeStage.UNPACK, order)
                 return
             }
-
-            val reason = fetchFailureReason(fetchResult)
-            val failed = AptAttempt(mirror, reason, fetchElapsed)
-            val next = AptDownloadPolicy.nextMirror(attempts + failed, fetchOrder, remaining())
-            if (next is AptDecision.ContinueSlow && !slowContinueGuard) {
-                Log.w(
-                    TAG,
-                    "apt stage-end stage=FETCH host=$host attempt=$attempt result=slow elapsedMs=$fetchElapsed",
-                )
-                Log.i(TAG, "apt fetch continue-slow host=$host attempt=$attempt reason=${attemptWire(reason)}")
-                slowContinueGuard = true
-                switched = attemptWire(reason)
-                decision = AptDecision.Try(mirror, attempt)
-                continue
-            }
-            Log.w(
-                TAG,
-                "apt stage-end stage=FETCH host=$host attempt=$attempt result=fail " +
-                    "reason=${attemptWire(reason)} exit=${fetchResult.outcome.exitCode} elapsedMs=$fetchElapsed",
-            )
-            when (next) {
-                is AptDecision.Try -> {
-                    attempts += failed
-                    switched = attemptWire(reason)
-                    slowContinueGuard = false
-                    Log.i(
-                        TAG,
-                        "apt switch from=$host to=${hostOf(next.mirror)} attempt=${next.attempt} " +
-                            "reason=${attemptWire(reason)}",
-                    )
-                    decision = next
-                }
-                is AptDecision.ContinueSlow -> throw failureFor(AptAttemptReason.SLOW)
-                is AptDecision.BudgetExhausted ->
-                    throw RuntimeDownloadFailure("Debian package download timed out")
-                is AptDecision.Exhausted -> throw failureFor(reason)
-            }
         }
-        if (decision is AptDecision.BudgetExhausted) {
-            throw RuntimeDownloadFailure("Debian package initialization timed out")
-        }
-        throw failureFor(AptAttemptReason.NETWORK)
+        throw RuntimeDownloadFailure("Debian download sources exhausted")
     }
 
     private fun reportFixed(host: String, received: Long, total: Long, start: Int, end: Int) {

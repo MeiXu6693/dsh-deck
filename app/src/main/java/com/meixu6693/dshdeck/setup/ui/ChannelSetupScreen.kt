@@ -278,7 +278,7 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
     val runtimeProgress by RuntimePreparer.progress.collectAsState()
     val runtime = runtimeProgress
     val switchingTitle = runtime?.takeIf {
-        it.stage == RuntimeStage.INDEX && (it.attempt ?: 1) > 1 && it.retryReason != null
+        it.stage == RuntimeStage.FETCH && (it.attempt ?: 1) > 1 && it.retryReason != null
     }?.let {
         tr(R.string.channel_setup_switching, retryReasonLabel(it.retryReason).orEmpty())
     }
@@ -297,49 +297,15 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
     }
     val runtimeDetail = runtime?.let { p ->
         buildList {
-            p.mirror?.let { add(tr(R.string.channel_setup_mirror, it)) }
-            if (p.stage == RuntimeStage.FETCH) {
-                p.packagesTotal?.takeIf { it > 0 }?.let { total ->
-                    p.packagesDone?.let { done -> add(tr(R.string.channel_setup_packages, done, total)) }
-                }
-                val totalBytes = p.totalBytes
-                val received = p.receivedBytes
-                if (totalBytes != null && totalBytes > 0 && received != null) {
-                    add(
-                        tr(
-                            R.string.channel_setup_downloaded_of,
-                            Formatter.formatShortFileSize(context, received),
-                            Formatter.formatShortFileSize(context, totalBytes),
-                        ),
-                    )
-                } else {
-                    received?.let {
-                        add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it)))
-                    }
-                }
-                p.bytesPerSecond?.takeIf { it >= 0 }?.let {
-                    add(tr(R.string.channel_setup_rate, Formatter.formatShortFileSize(context, it)))
-                }
-                p.percent?.takeIf { totalBytes != null && totalBytes > 0 }?.let {
-                    add(tr(R.string.channel_setup_download_percent, it))
-                }
-                if (p.retryReason == "slow") add(tr(R.string.channel_setup_low_speed))
-            } else {
-                p.packagesTotal?.takeIf { it > 0 }?.let { total ->
-                    p.packagesDone?.let { done -> add(tr(R.string.channel_setup_packages, done, total)) }
-                }
-                p.receivedBytes?.let {
-                    add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it)))
-                }
-                p.bytesPerSecond?.takeIf { it >= 0 && p.stage == RuntimeStage.PROBE }?.let {
-                    add(tr(R.string.channel_setup_rate, Formatter.formatShortFileSize(context, it)))
-                }
-                if (p.stage == null) p.percent?.let { add(tr(R.string.channel_setup_percent, it)) }
+            p.mirror?.let {
+                add(tr(if (p.stage == null) R.string.channel_setup_mirror else R.string.channel_setup_preferred, it))
+            }
+            p.receivedBytes?.let { add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it))) }
+            p.bytesPerSecond?.let { add(tr(R.string.channel_setup_rate, Formatter.formatShortFileSize(context, it))) }
+            p.percent?.let {
+                add(tr(if (p.stage == RuntimeStage.FETCH) R.string.channel_setup_download_percent else R.string.channel_setup_percent, it))
             }
             p.attempt?.takeIf { it > 1 }?.let { add(tr(R.string.channel_setup_attempt, it)) }
-            if (p.stage != RuntimeStage.FETCH && switchingTitle == null) {
-                p.retryReason?.let { retryReasonLabel(it) }?.takeIf { it.isNotBlank() }?.let { add(it) }
-            }
         }.joinToString(" · ").ifBlank { null }
     }
     val detail = when (state.stage) {
@@ -354,16 +320,7 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         else -> null
     }
     val fraction = when (state.stage) {
-        SetupStage.Preparing -> {
-            val p = runtimeProgress
-            when {
-                p == null -> null
-                p.stage == RuntimeStage.FETCH ->
-                    if (p.totalBytes != null && p.totalBytes > 0 && p.receivedBytes != null) p.fraction else null
-                p.stage != null -> null
-                else -> p.fraction
-            }
-        }
+        SetupStage.Preparing -> runtimeProgress?.fraction
         SetupStage.Installing -> state.npmProgress.expected.takeIf { it > 0 }
             ?.let { (state.npmProgress.unpacked.toFloat() / it).coerceIn(0f, 1f) }
         else -> null

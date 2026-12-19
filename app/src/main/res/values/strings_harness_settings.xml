@@ -255,6 +255,7 @@
     <string name="setup_permission_phone_recovery">When the phone helper connects, Deck can enable accessibility, battery exemption and automatic recovery based on its recovery settings.</string>
     <string name="channel_setup_npm_progress_unknown">Resolving npm dependencies…</string>
     <string name="channel_setup_preparing_local">Preparing the local runtime…</string>
+    <string name="channel_setup_preferred">Preferred mirror %1$s</string>
     <string name="channel_setup_mirror">Mirror %1$s</string>
     <string name="channel_setup_received">Received %1$s</string>
     <string name="channel_setup_packages">Packages %1$d/%2$d</string>
@@ -277,7 +278,7 @@
     <string name="channel_setup_attempt">Attempt %1$d</string>
     <string name="channel_setup_download_percent">Package download %1$d%%</string>
     <string name="channel_setup_downloaded_of">Downloaded %1$s / %2$s</string>
-    <string name="channel_setup_rate">%1$s/s</string>
+    <string name="channel_setup_rate">≈ %1$s/s</string>
     <string name="channel_setup_low_speed">Current source is slow; continuing the download.</string>
     <string name="channel_setup_npm_counts">%1$d metadata entries · %2$d packages fetched · %3$d unpacked</string>
     <string name="channel_setup_npm_source">Source %1$s</string>

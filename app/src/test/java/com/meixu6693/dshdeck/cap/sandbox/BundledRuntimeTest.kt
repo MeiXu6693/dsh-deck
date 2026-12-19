@@ -103,13 +103,16 @@ class BundledRuntimeTest {
     }
 
     @Test
-    fun initScriptSplitsPlanFetchFinishAndSupervisesDownloadOnly() {
+    fun nativeMirrorsKeepOneSignedIndexAndSuperviseOnlyDownloads() {
         val initFile = File("src/main/assets/appine/init.sh")
         val init = initFile.readText()
         for (token in listOf(
-            "plan|fetch|finish",
-            "DECK_APT_PLAN",
-            "DECK_APT_PROGRESS",
+            "index|fetch|finish",
+            "mirror+file:/etc/apt/deck-main.list",
+            "mirror+file:/etc/apt/deck-security.list",
+            "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp",
+            "DECK_APT_SAMPLE",
+            "APT::Status-Fd=3",
             "DECK_APT_RETRY",
             "DECK_APT_FAIL",
             "DECK_APT_DOWNLOADED",
@@ -123,11 +126,11 @@ class BundledRuntimeTest {
             "wait \"\$child\"",
             "low_windows=0",
             "\"\$low_windows\" -ge 2",
-            "slow_notified=0",
             "-ge 30",
             "last_progress",
-            "main_prefix=\"\$apt_main/pool/\"",
-            "sec_prefix=\"\$apt_security/pool/\"",
+            "du -sb",
+            "apt-cache --no-all-versions show gh:arm64",
+            "priority:",
             "Acquire::https::Timeout=20",
             "Acquire::Retries=1",
             "--download-only",
@@ -135,6 +138,9 @@ class BundledRuntimeTest {
         )) {
             assertTrue("init.sh missing $token", init.contains(token))
         }
+        assertFalse(init.contains("--print-uris"))
+        assertFalse(init.contains("stat -c"))
+        assertTrue(init.indexOf("wait \"\$child\"") < init.indexOf("--no-download"))
         assertFalse("never eval plan output", init.contains("eval "))
         assertFalse("fixed 45% progress must be gone", init.contains("45%"))
 

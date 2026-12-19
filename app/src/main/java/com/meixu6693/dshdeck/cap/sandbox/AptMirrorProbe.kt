@@ -38,18 +38,16 @@ data class AptPackageProbe(
     val rate: Double get() = if (valid) bytes * 1000.0 / maxOf(millis, 1L) else 0.0
 }
 
-data class AptPlanEntry(
-    val name: String,
-    val path: String,
-    val bytes: Long,
-)
-
-/**
- * Probes the real .deb selected from apt-get --print-uris. Requests are bounded
- * Range reads with identity encoding, validation of the Debian archive header,
- * status/range/length checks and a shared wall-clock budget.
- */
+/** A bounded, disposable sample. APT alone downloads and verifies archives for installation. */
 object AptMirrorProbe {
+    private val sampleLine = Regex("""DECK_APT_SAMPLE ([1-9][0-9]*) (pool/main/g/gh/gh_[a-zA-Z0-9.+:~-]+_arm64\.deb)""")
+
+    fun sample(line: String): AptPackageSample? {
+        val (_, bytes, path) = sampleLine.matchEntire(line)?.groupValues ?: return null
+        val size = bytes.toLongOrNull() ?: return null
+        return AptPackageSample("debian/$path", size).takeIf { isTrustedPath(it.path) }
+    }
+
     private const val DEB_MAGIC = "!<arch>\n"
     private val DEB_MAGIC_BYTES = DEB_MAGIC.encodeToByteArray()
     private val CONTENT_RANGE = Regex("""bytes (\d+)-(\d+)/(\d+)""")
@@ -65,38 +63,7 @@ object AptMirrorProbe {
         val parts = path.split('/')
         if (parts.size < 5) return false
         if (parts.any { it.isEmpty() || it == "." || it == ".." }) return false
-        var index = 0
-        while (index < path.length) {
-            if (path[index] == '%') {
-                if (index + 2 >= path.length) return false
-                val hi = hex(path[index + 1]) ?: return false
-                val lo = hex(path[index + 2]) ?: return false
-                val decoded = (hi shl 4) or lo
-                if (decoded == 0x00 || decoded == 0x2f || decoded == 0x5c ||
-                    decoded == 0x2e || decoded == 0x25
-                ) return false
-                index += 3
-            } else {
-                index++
-            }
-        }
-        return true
-    }
-
-    fun chooseSample(entries: List<AptPlanEntry>): AptPackageSample? {
-        val eligible = entries.filter { entry ->
-            entry.bytes >= DEB_MAGIC_BYTES.size &&
-                (entry.name.endsWith("_arm64.deb") || entry.name.endsWith("_all.deb")) &&
-                isTrustedPath(entry.path)
-        }
-        if (eligible.isEmpty()) return null
-        val preferred = eligible.filter {
-            val packageName = it.name.substringBefore('_')
-            (packageName == "git" || packageName == "gh") && it.bytes >= 256L * 1024
-        }
-        val pool = preferred.ifEmpty { eligible }
-        val pick = pool.maxByOrNull { it.bytes } ?: return null
-        return AptPackageSample(pick.path, pick.bytes)
+        return !Regex("%(?!2[bB]|7[eE]|3[aA])").containsMatchIn(path)
     }
 
     suspend fun probePackages(
@@ -200,85 +167,24 @@ object AptMirrorProbe {
                         return
                     }
 
-                    var limit = readLimit
-                    if (code == 206) {
-                        val match = CONTENT_RANGE.matchEntire(r.header("Content-Range")?.trim().orEmpty())
-                        if (match == null) {
-                            fail(code, "range")
-                            return
-                        }
-                        val start = match.groupValues[1].toLongOrNull()
-                        val end = match.groupValues[2].toLongOrNull()
-                        val total = match.groupValues[3].toLongOrNull()
-                        val requestedEnd = readLimit - 1
-                        if (start != 0L || end == null || end < 0L || total == null) {
-                            fail(code, "range")
-                            return
-                        }
-                        if (total != sample.bytes) {
-                            fail(code, "length")
-                            return
-                        }
-                        if (end > requestedEnd) {
-                            fail(code, "range")
-                            return
-                        }
-                        val rangeLength = end + 1
-                        val declared = r.header("Content-Length")?.toLongOrNull()
-                        if (declared != null && declared != rangeLength) {
-                            fail(code, "length")
-                            return
-                        }
-                        limit = minOf(limit, rangeLength)
-                    } else {
-                        val declared = r.header("Content-Length")?.toLongOrNull()
-                        if (declared != null && declared != sample.bytes) {
-                            fail(code, "length")
-                            return
-                        }
-                    }
-                    if (limit < DEB_MAGIC_BYTES.size) {
-                        fail(code, "length")
-                        return
-                    }
-
-                    val stream = r.body?.byteStream()
-                    if (stream == null) {
-                        fail(code, "body")
-                        return
-                    }
-                    val prefix = ByteArray(DEB_MAGIC_BYTES.size)
-                    var prefixRead = 0
-                    var read = 0L
+                    val length = if (code == 206) {
+                        val match = CONTENT_RANGE.matchEntire(r.header("Content-Range").orEmpty())
+                        if (match == null || match.groupValues[1] != "0" ||
+                            match.groupValues[3].toLongOrNull() != sample.bytes ||
+                            match.groupValues[2].toLongOrNull() != readLimit - 1
+                        ) return fail(code, "range")
+                        readLimit
+                    } else sample.bytes
+                    val declared = r.header("Content-Length")
+                    if (declared != null && declared.toLongOrNull() != length) return fail(code, "length")
+                    val source = r.body?.source() ?: return fail(code, "body")
                     try {
-                        stream.use { input ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (read < limit) {
-                                val want = minOf(buffer.size.toLong(), limit - read).toInt()
-                                val count = input.read(buffer, 0, want)
-                                if (count < 0) break
-                                if (count == 0) continue
-                                if (prefixRead < prefix.size) {
-                                    val copy = minOf(count, prefix.size - prefixRead)
-                                    System.arraycopy(buffer, 0, prefix, prefixRead, copy)
-                                    prefixRead += copy
-                                }
-                                read += count
-                            }
-                        }
-                    } catch (failure: IOException) {
-                        fail(code, "network:${failure.javaClass.simpleName}")
-                        return
+                        if (!source.rangeEquals(0, okio.ByteString.of(*DEB_MAGIC_BYTES))) return fail(code, "magic")
+                        source.skip(readLimit)
+                    } catch (e: IOException) {
+                        return fail(code, "network")
                     }
-                    if (read != limit || prefixRead != prefix.size) {
-                        fail(code, "length")
-                        return
-                    }
-                    if (!prefix.contentEquals(DEB_MAGIC_BYTES)) {
-                        fail(code, "magic")
-                        return
-                    }
-                    finish(AptPackageProbe(mirror, read, elapsed(), code, null))
+                    finish(AptPackageProbe(mirror, readLimit, elapsed(), code))
                 }
             }
         })
@@ -292,11 +198,4 @@ object AptMirrorProbe {
     }
 
     private fun elapsed(started: Long): Long = maxOf(1L, (System.nanoTime() - started) / 1_000_000L)
-
-    private fun hex(c: Char): Int? = when (c) {
-        in '0'..'9' -> c - '0'
-        in 'a'..'f' -> c - 'a' + 10
-        in 'A'..'F' -> c - 'A' + 10
-        else -> null
-    }
 }

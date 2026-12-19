@@ -255,6 +255,7 @@
     <string name="setup_permission_phone_recovery">手机助手连接后，Deck 可能按恢复设置自动开启无障碍、电池豁免、开机恢复和无线调试恢复。</string>
     <string name="channel_setup_npm_progress_unknown">正在解析 npm 依赖…</string>
     <string name="channel_setup_preparing_local">正在准备本地运行环境…</string>
+    <string name="channel_setup_preferred">首选源 %1$s</string>
     <string name="channel_setup_mirror">镜像 %1$s</string>
     <string name="channel_setup_received">已接收 %1$s</string>
     <string name="channel_setup_packages">软件包 %1$d/%2$d</string>
@@ -277,7 +278,7 @@
     <string name="channel_setup_attempt">第 %1$d 次尝试</string>
     <string name="channel_setup_download_percent">软件包下载 %1$d%%</string>
     <string name="channel_setup_downloaded_of">已下载 %1$s / %2$s</string>
-    <string name="channel_setup_rate">%1$s/s</string>
+    <string name="channel_setup_rate">约 %1$s/s</string>
     <string name="channel_setup_low_speed">当前源较慢，继续下载。</string>
     <string name="channel_setup_npm_counts">已获取 %1$d 项元数据 · 已获取 %2$d 个包 · 已解包 %3$d 个</string>
     <string name="channel_setup_npm_source">下载源 %1$s</string>

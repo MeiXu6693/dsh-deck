@@ -384,7 +384,9 @@ class LocalPhoneMcp(
     private fun toolResult(execution: ToolExecution) = buildJsonObject {
         val normalized = PhoneErrorCodes.normalizeContent(execution.content)
         val androidUse = normalized["_androidUse"] as? JsonObject
-        val content = if (androidUse != null) JsonObject(normalized - "_androidUse") else normalized
+        val content = PhoneErrorCatalog.enrich(
+            if (androidUse != null) JsonObject(normalized - "_androidUse") else normalized,
+        )
         put("isError", content["ok"] == JsonPrimitive(false))
         putJsonArray("content") {
             add(buildJsonObject { put("type", "text"); put("text", content.toString()) })
@@ -404,7 +406,9 @@ class LocalPhoneMcp(
         putJsonArray("content") {
             add(buildJsonObject {
                 put("type", "text")
-                put("text", buildJsonObject { put("ok", false); put("error", error) }.toString())
+                put("text", PhoneErrorCatalog.enrich(
+                    buildJsonObject { put("ok", false); put("error", error) },
+                ).toString())
             })
         }
     })

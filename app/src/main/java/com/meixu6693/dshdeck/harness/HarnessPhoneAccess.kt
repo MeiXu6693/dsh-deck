@@ -201,13 +201,40 @@ internal class HarnessPhoneAccess(
             when (name) {
                 "phone_list_apps" -> {
                     val result = turn.call(name, arguments)
-                    if (!web) result
-                    else result.with(content = AndroidUseConsent.apps(result.content, context.packageManager, currentUser))
+                    val marked = if (web) markForegroundApp(result) else result
+                    if (!web) marked
+                    else marked.with(content = AndroidUseConsent.apps(marked.content, context.packageManager, currentUser))
                 }
                 "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
                 else -> runPhone(name, arguments, admission, epoch, grants, arrival, valid)
             }
         }
+    }
+
+    /**
+     * `phone_list_apps` tells DSH which app is already on Deck's authorized display,
+     * so cua.getApp does not launch an app the user has already opened.
+     */
+    private suspend fun markForegroundApp(result: ToolExecution): ToolExecution {
+        if (result.content["ok"] != JsonPrimitive(true)) return result
+        val foreground = try {
+            foreground()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return result
+        val apps = result.content["apps"] as? JsonArray ?: return result
+        val updated = apps.map { entry ->
+            val row = entry as? JsonObject ?: return@map entry
+            val packageName = (row["package"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (packageName == foreground && row["user"] == null) {
+                JsonObject(row + ("isRunning" to JsonPrimitive(true)))
+            } else {
+                row
+            }
+        }
+        return result.with(content = JsonObject(result.content + ("apps" to JsonArray(updated))))
     }
 
     private suspend fun runPhone(

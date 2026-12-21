@@ -94,18 +94,37 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.DECK_DEV_KEYSTORE_B64 }}
         run: |
+          set -euo pipefail
           if [ -z "$KEYSTORE_B64" ]; then
             echo "::error::the dev environment has no DECK_DEV_KEYSTORE_B64 secret"
             exit 1
           fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/deck-dev.keystore"
+          chmod 600 "$RUNNER_TEMP/deck-dev.keystore"
+          cat > "$RUNNER_TEMP/dev-signing.init.gradle" <<'GRADLE'
+          gradle.beforeProject { project ->
+              if (project.path == ':app') {
+                  project.pluginManager.withPlugin('com.android.application') {
+                      project.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+                          def debug = dsl.signingConfigs.getByName('debug')
+                          debug.storeFile = project.file(System.getenv('DECK_DEV_KEYSTORE'))
+                          debug.storePassword = System.getenv('DECK_DEV_STORE_PASSWORD')
+                          debug.keyAlias = System.getenv('DECK_DEV_KEY_ALIAS')
+                          debug.keyPassword = System.getenv('DECK_DEV_KEY_PASSWORD')
+                      }
+                  }
+              }
+          }
+          GRADLE
       - name: Build the signed development APK
         shell: bash
         env:
           SUFFIX: ${{ needs.validate.outputs.suffix }}
-        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -PdevInstall -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
+          DECK_DEV_KEYSTORE: ${{ runner.temp }}/deck-dev.keystore
+          DECK_DEV_STORE_PASSWORD: ${{ secrets.DECK_DEV_STORE_PASSWORD }}
+          DECK_DEV_KEY_ALIAS: ${{ secrets.DECK_DEV_KEY_ALIAS }}
+          DECK_DEV_KEY_PASSWORD: ${{ secrets.DECK_DEV_KEY_PASSWORD }}
+        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -I "$RUNNER_TEMP/dev-signing.init.gradle" -PdevInstall -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
       - name: Verify package, version and signature
         shell: bash
         env:
@@ -188,3 +207,7 @@ jobs:
               --verify-tag --prerelease --latest=false \
               --title "DSH Deck $TAG (dev)" --notes "$notes"
           fi
+      - name: Remove the development signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/deck-dev.keystore" "$RUNNER_TEMP/dev-signing.init.gradle"

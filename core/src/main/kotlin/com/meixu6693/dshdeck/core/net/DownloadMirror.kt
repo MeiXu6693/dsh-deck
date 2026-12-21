@@ -1,0 +1,144 @@
+package com.meixu6693.dshdeck.core.net
+
+import java.io.IOException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+
+data class MirrorProbe(
+    val mirror: String,
+    val bytes: Long,
+    val millis: Long,
+    val code: Int = 0,
+    val error: String? = null,
+) {
+    val rate: Double get() = bytes * 1000.0 / maxOf(millis, 1L)
+}
+
+/**
+ * Mirror endpoints used only while Deck downloads a runtime or installs its
+ * initial packages. They are never exported into the user's normal guest
+ * sessions, so npm/pnpm keep the user's own registry and proxy configuration.
+ */
+object DownloadMirror {
+    const val NPM_OFFICIAL = "https://registry.npmjs.org"
+    const val NPM_MIRROR = "https://registry.npmmirror.com"
+    val NPM_REGISTRIES: List<String> = listOf(NPM_MIRROR, NPM_OFFICIAL)
+
+    /** Stop after two good samples or a short grace after the first. Keep all fallback URLs. */
+    suspend fun <T, R : Any> collect(
+        inputs: List<T>,
+        enough: (R) -> Boolean,
+        skipped: (T) -> R,
+        read: suspend (T) -> R,
+    ): List<R> = coroutineScope {
+        val queue = Channel<Pair<Int, R>>(inputs.size)
+        val results = MutableList<R?>(inputs.size) { null }
+        val jobs = inputs.mapIndexed { index, input ->
+            launch { queue.send(index to read(input)) }
+        }
+        suspend fun receiveGood(): Boolean {
+            while (true) {
+                if (results.all { it != null }) return false
+                val (index, result) = queue.receive()
+                results[index] = result
+                if (enough(result)) return true
+            }
+        }
+        try {
+            if (receiveGood()) withTimeoutOrNull(450L) { receiveGood() }
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
+        inputs.mapIndexed { index, input -> results[index] ?: skipped(input) }
+    }
+
+    suspend fun probe(
+        client: OkHttpClient,
+        mirrors: List<String>,
+        path: String,
+        sampleBytes: Int = 1024 * 1024,
+        timeoutMs: Long = 7_000,
+        userAgent: String,
+        quick: Boolean = false,
+        gzip: Boolean = false,
+    ): List<MirrorProbe> = collect(
+        mirrors,
+        enough = { it: MirrorProbe -> quick && it.error == null && it.bytes == sampleBytes.toLong() },
+        skipped = { MirrorProbe(it, 0, 0, error = "cancelled after selection") },
+    ) { mirror ->
+        withTimeoutOrNull(timeoutMs) {
+            probeOne(client, mirror, path, sampleBytes, userAgent, gzip)
+        } ?: MirrorProbe(mirror, 0, timeoutMs, 0, "probe timeout")
+    }
+
+    private suspend fun probeOne(
+        client: OkHttpClient,
+        mirror: String,
+        path: String,
+        sampleBytes: Int,
+        userAgent: String,
+        gzip: Boolean,
+    ): MirrorProbe = suspendCancellableCoroutine { continuation ->
+        val started = System.nanoTime()
+        var bytes = 0L
+        fun elapsed(): Long = maxOf(1L, (System.nanoTime() - started) / 1_000_000)
+        fun finish(probe: MirrorProbe) {
+            if (continuation.isActive) runCatching { continuation.resumeWith(Result.success(probe)) }
+        }
+        val request = Request.Builder()
+            // A pinned blob and a tarball can have different paths for identical bytes.
+            .url(if (path.isEmpty()) mirror else "$mirror/$path")
+            .header("User-Agent", userAgent)
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=0-${sampleBytes - 1}")
+            .build()
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                finish(MirrorProbe(mirror, bytes, elapsed(), 0, e.javaClass.simpleName))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { r ->
+                    val code = r.code
+                    if (code == 200 || code == 206) {
+                        try {
+                            if (gzip && r.body?.source()?.rangeEquals(0, okio.ByteString.of(31, -117, 8)) != true) {
+                                finish(MirrorProbe(mirror, 0, elapsed(), code, "invalid gzip"))
+                                return
+                            }
+                            r.body?.byteStream()?.use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (bytes < sampleBytes) {
+                                    val want = minOf(buffer.size.toLong(), sampleBytes - bytes).toInt()
+                                    val n = input.read(buffer, 0, want)
+                                    if (n < 0) break
+                                    bytes += n
+                                }
+                            }
+                            finish(MirrorProbe(mirror, bytes, elapsed(), code, null))
+                        } catch (e: IOException) {
+                            finish(MirrorProbe(mirror, bytes, elapsed(), code, e.javaClass.simpleName))
+                        }
+                    } else {
+                        finish(MirrorProbe(mirror, 0, elapsed(), code, "http $code"))
+                    }
+                }
+            }
+        })
+    }
+
+    fun ranked(probes: List<MirrorProbe>): List<String> =
+        probes.sortedWith(
+            compareByDescending<MirrorProbe> { it.error == null && it.bytes > 0 }.thenByDescending { it.rate },
+        ).map { it.mirror }
+}

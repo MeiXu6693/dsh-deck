@@ -1,0 +1,144 @@
+// Only mounted by the isolated test host. DSH itself supplies the policy,
+// file tools, permission middleware, shell executor and session state.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { appendFile, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { connect } from 'node:net'
+
+export const name = 'deck-sandbox-fixture'
+export const inject = ['agents', 'agentPresets', 'sessions', 'sandboxPolicy', 'tools', 'subprocess']
+
+const report = process.env.DECK_TEST_REPORT
+const record = message => appendFile(report, message + '\n')
+
+async function checkControl() {
+  const { control } = JSON.parse(await readFile(join(process.env.DSH_HOME, 'fixture.json')))
+  const request = async (authorization, operation = 'session/catalog') => {
+    const socket = connect('\0' + control.url.slice(1))
+    socket.setTimeout(3000, () => socket.destroy(new Error('Control did not reply')))
+    try {
+      socket.write(JSON.stringify({ authorization, operation }) + '\n')
+      let reply = ''
+      for await (const chunk of socket) reply += chunk
+      return JSON.parse(reply)
+    } finally {
+      socket.destroy()
+    }
+  }
+  for (const authorization of [undefined, randomUUID()]) {
+    assert.equal((await request(authorization)).error?.code, 'unauthorized')
+  }
+  assert.ok(Array.isArray((await request(control.authorization)).result))
+  assert.equal((await request(control.authorization, 'credentials/list')).error?.code, 'unsupported_operation')
+}
+
+async function test(ctx) {
+  if (process.env.DECK_TEST_PROVIDER === '1') {
+    await checkControl()
+    assert.equal(ctx.get('cuaEnabled'), true, 'CUA preferences')
+    assert.ok(ctx.get('deckPhoneBridge'), 'Deck phone transport')
+    assert.equal(ctx.get('computerUse')?.providerName, 'dsh-cua', 'Computer Use provider')
+  }
+  const id = randomUUID()
+  const base = process.env.DECK_WORK_ROOT
+  const cwd = join(base, 'dsh-deck', 'docs')
+  const other = join(base, 'other')
+  await mkdir(cwd, { recursive: true })
+  await mkdir(other, { recursive: true })
+  await record(`stage session (cwd=${cwd} real=${await realpath(cwd)})`)
+  const handle = await ctx.agents.create({
+    sessionId: id,
+    meta: { cwd, agentPreset: 'standard' },
+    setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'standard') },
+  })
+  const agent = handle.agent
+  const approvals = []
+  let answer = 'rejected'
+  let number = 0
+  const approval = agent.ctx.get('approval')
+  const original = approval.request
+  const policy = () => ctx.sandboxPolicy.resolve({ session: agent.session })
+  const outside = join(other, id + '.txt')
+  const grant = { sandbox_permissions: 'danger-full-access', justification: 'Export this fixture once to ' + outside }
+  const bash = command => ({ description: 'fixture', command })
+  const call = async (name, args, expectedError) => {
+    const { results } = await agent.ctx.tools.execute({
+      calls: [{ type: 'tool-call', id: 'check-' + (++number), name, arguments: JSON.stringify(args) }],
+      signal: AbortSignal.timeout(12_000), agent,
+    })
+    const result = results[0].result
+    const text = result.content.map(item => item.text ?? '').join('')
+    if (name === 'bash' && result.isError && text.includes('no sandbox backend is usable')) {
+      assert.match(text, /refusing to run the command unconfined/)
+      await record('bash backend unavailable, command refused')
+      return { unavailable: true }
+    }
+    if (expectedError) {
+      assert.equal(result.isError, true, name + ' unexpectedly succeeded')
+      assert.match(text, expectedError, name + ' denied: ' + text.slice(0, 450))
+    } else assert.equal(result.isError, false, name + ': ' + text.slice(0, 380))
+    await record(`ok ${number} ${name}${expectedError ? ' denied' : ''}`)
+    return { text, value: result.value }
+  }
+  try {
+    await ctx.sessions.flush(agent.session)
+    assert.equal(policy().workspaceRoot, cwd)
+    assert.equal(policy().mode, 'workspace-write')
+    approval.request = async request => {
+      approvals.push(request.reason)
+      assert.equal(request.toolName, 'write')
+      assert.ok(request.reason.includes(grant.justification))
+      assert.ok(request.reason.includes(grant.sandbox_permissions))
+      assert.equal(await readFile(outside, 'utf8'), 'original')
+      return answer
+    }
+    const marker = 'deck-fixture-' + id
+    await writeFile(outside, 'original')
+    await symlink(outside, join(cwd, id + '.link'))
+    await call('write', { file_path: 'local.txt', content: marker })
+    assert.ok((await call('read', { file_path: 'local.txt' })).text.includes(marker))
+    // The upstream workspace-write policy confines changes. Check both direct and
+    // symlinked writes in the disposable fixture, including the persisted bytes.
+    await call('write', { file_path: id + '.link', content: marker }, /outside|sandbox|symlink|denied/i)
+    assert.equal(await readFile(outside, 'utf8'), 'original')
+    assert.match((await call('glob', { pattern: '*.txt' })).text, /local\.txt/)
+    const echo = await call('bash', bash('pwd && cat local.txt'))
+    if (!echo.unavailable) {
+      assert.ok(echo.text.includes(cwd), echo.text)
+      assert.ok(echo.text.includes(marker), echo.text)
+      await record('bash confined to session workspace')
+    }
+    const write = { file_path: outside, content: 'written once' }
+    await call('write', write, /sandbox/)
+    await call('write', { ...write, sandbox_permissions: grant.sandbox_permissions }, /justification/)
+    assert.equal(approvals.length, 0)
+    await call('write', { ...write, ...grant }, /denied|reject|cancel|declin|refus/i)
+    assert.equal(await readFile(outside, 'utf8'), 'original')
+    answer = 'allowed-once'
+    await call('write', { ...write, ...grant })
+    assert.equal(await readFile(outside, 'utf8'), 'written once')
+    await call('write', { ...write, content: 'must stay denied' }, /sandbox/)
+    assert.equal(await readFile(outside, 'utf8'), 'written once')
+    assert.equal(approvals.length, 2)
+    assert.equal(policy().mode, 'workspace-write')
+  } finally {
+    approval.request = original
+    await handle.dispose()
+  }
+}
+
+export function apply(ctx) {
+  if (!report || !process.env.DECK_WORK_ROOT) throw new Error('Missing test configuration')
+  const timer = setTimeout(async () => {
+    try {
+      await test(ctx)
+      await record('PASS')
+      process.exit(0)
+    } catch (error) {
+      await record('FAIL ' + String(error.stack).slice(0, 820))
+      process.exit(1)
+    }
+  }, 600)
+  ctx.on('dispose', () => clearTimeout(timer))
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">Служба DSH</string>
+    <string name="webshell_service_running">Служба работает</string>
+    <string name="webshell_service_starting">Служба запускается</string>
+    <string name="webshell_service_running_detail">DSH работает на этом телефоне. Нажмите, чтобы продолжить.</string>
+</resources>

@@ -1,0 +1,35 @@
+# 发布与核验
+
+## 分支与渠道
+
+- `main`：稳定分支，默认分支。只接收从 `dev` 合入的发布提交和热修；稳定标签只在这里产生。
+- `dev`：开发集成分支。功能、修复、依赖更新和内部联调先进入这里。
+- 稳定版：标签 `vX.Y.Z`（只在 `main`）。App 走[稳定发布工作流](../../.github/workflows/release.yml)，使用 `release` environment 的正式签名密钥，发布到 GitHub `Latest`。
+- 开发版：标签 `vX.Y.Z-dev.N`（只在 `dev`）。App 走[开发版发布工作流](../../.github/workflows/dev-release.yml)，公开为 GitHub pre-release；包名 `com.meixu6693.dshdeck.dev`，使用 `dev` environment 的开发签名，不读取正式发布密钥，不进入 `Latest`。插件开发版发布到 npm `dev` dist-tag 和 GitHub pre-release，不更新 npm `latest`。
+
+开发进度的正常提交只进入 `dev`；稳定发布、Tag 和 GitHub Release 只在用户明确授权后进行。
+
+## 准备与稳定发布
+
+1. 在 `dev` 上准备版本：更新 `app/build.gradle.kts` 的 `versionCode`/`versionName` 和更新说明 `## v<version>` 段，提交并推送。若要交付 Android Use 组件变更，先按各组件的发布流程生成对应稳定版或开发版。更新组合包的精确依赖，再更新 Deck 的[安装锁](../../tools/appine/README.md)。验证已发布的组合包和首次登记结果。未发布的本地归档仅供联调。
+2. 从 `dev` 向 `main` 提交发布 PR；`main` 的 CI 通过后再合并。稳定分支的 `package.json`/锁文件不得包含 Deck 自己插件的 `-dev` 版本。
+3. 在 `main` 上先用[发布助手](../../.dsh/skills/deck-release/scripts/release.sh)的 `--dry-run` 预检，再正式执行：脚本只检查已合并的版本和更新说明，创建并推送 `vX.Y.Z` 标签，等待工作流并核验附件。Git 使用已有认证，GitHub CLI 读取工作流状态。
+
+## 开发版公开发布
+
+1. 在 `dev` 上保持 `versionName` 为下一个稳定版本号（例如 `0.1.118`），准备开发构建；无需为每个开发标签再改版本号。
+2. 在 `dev` 上创建并推送 `vX.Y.Z-dev.N` 标签（例如 `v0.1.118-dev.1`）。`dev-release.yml` 校验标签在 `dev` 历史内后，用 `-PdevInstall -PdevVersionSuffix=-dev.N` 构建 `.dev` 包；`dev` environment 只保存开发签名密钥，仓库变量 `DECK_DEV_CERT_SHA256` 固定开发证书。
+3. 开发版 APK 以 `DSH-Deck-<tag>-dev-arm64.apk` 和 `SHA256SUMS` 发布为 GitHub pre-release。正式版更新检查读取 `/releases/latest`，不会把 pre-release 当作稳定更新。
+4. 插件在 `dev` 上推送 `vX.Y.Z-dev.N` 标签即可发布到 npm `dev` 和 GitHub pre-release；稳定版仍只从 `main` 上的 `vX.Y.Z` 标签发布到 `latest`。
+
+## 签名与核验
+
+稳定工作流要求标签对应的提交在 `main` 历史内且 CI 成功，标签严格为 `vX.Y.Z`。签名输入只在 `release` environment 配置，不能写入源码、日志、说明或测试数据。由发布工作流核对签名证书、对齐、包名、版本、调试标志、运行时内容与 ABI，再生成构建证明和发布附件。
+
+同一稳定标签交付一个 `Deck-Harness-<tag>-arm64.apk` 和 `SHA256SUMS`。用[发布检查脚本](../../.dsh/skills/deck-release/scripts/verify-release.sh)对照 GitHub 的附件摘要，使用 `--download` 可另行复核下载的字节。下载摘要、构建证明、签名证书和系统安装结果各自提供不同证据。
+
+## 保留与失败处理
+
+每个仓库的 GitHub Releases 只保留最新一个稳定版；发布新的稳定版后清理旧稳定 Release 和 Tag。追溯旧源码使用 commit SHA，文档不再链接会被清理的 Tag。npm 历史版本保持不可变。构建输入相关的 `runtime-*` 预发布不属于可清理的版本，构建清单仍依赖它。
+
+查看失败阶段和公开状态。可修复的基础设施故障可以重跑相同提交的工作流。已公开的代码或版本有误时，用递增版本发布更正，保留既有标签和变更记录。升级、手机控制和已有工作区是否可用仍需[设备验证](../../tools/device-probes/README.md)。

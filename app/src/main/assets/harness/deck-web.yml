@@ -1,0 +1,38 @@
+# The Web app owns presets, planning, search, jobs and scheduling.
+# Android capability guidance is supplied by the installed Computer Use provider.
+- insert:
+    - id: deck-host-control
+      name: __DECK_CONFIG__/deck-host-control.mjs
+    - id: deck-sandbox-context
+      name: __DECK_CONFIG__/deck-sandbox-context.mjs
+- id: workspace-controller
+  config:
+    documentsDirectory: !!js "process.env.DECK_WORK_ROOT || '/workspace'"
+# A network change must not disconnect a loopback WebView.
+- id: connection
+  config:
+    recovery:
+      followBrowserNetwork: false
+
+# Appine can change inode metadata without changing a bundle. Reload on host restart.
+- id: client-hmr
+  disabled: true
+# 宿主 HMR 也会在插件更新时热替换 profile 模块。Android 上模块内的手机
+# 通道状态由进程启动时注入，热替换会丢失它，导致 DSH 插件更新失败并把
+# 新版本回滚。Android 的插件更新统一采用 save + restart，不启用宿主 HMR。
+- id: hmr
+  disabled: true
+
+# The profile keeps DSH's consent preferences. Desktop helpers do not run on Android.
+- id: ui-cua
+  disabled: true
+# Keep upstream's cuaEnabled lifecycle and single provider registry.
+- id: frame-forwarding
+  disabled: true
+- id: app-cast
+  disabled: true
+- id: cua-animations
+  disabled: true
+# The provider starts only after both the DSH registry and Deck's private transport exist.
+- id: dsh-cua-android
+  inject: [cuaEnabled, deckPhoneBridge, computerUse]

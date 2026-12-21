@@ -1,0 +1,136 @@
+package com.meixu6693.dshdeck.setup.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
+import com.meixu6693.dshdeck.core.device.shell.ShizukuPlatformState
+import com.meixu6693.dshdeck.i18n.tr
+import com.meixu6693.dshdeck.settings.Prerequisites
+import com.meixu6693.dshdeck.settings.SystemStatus
+import com.meixu6693.dshdeck.settings.ui.Fix
+import com.meixu6693.dshdeck.settings.ui.PhoneSetupScreen
+import com.meixu6693.dshdeck.ui.components.DeckButton
+import com.meixu6693.dshdeck.ui.components.DeckLogo
+import com.meixu6693.dshdeck.ui.components.FooterNote
+import com.meixu6693.dshdeck.ui.components.GroupCard
+import com.meixu6693.dshdeck.ui.components.ListRow
+import com.meixu6693.dshdeck.ui.components.PageBackground
+import com.meixu6693.dshdeck.ui.components.RowChevron
+import com.meixu6693.dshdeck.ui.openInBrowser
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import com.meixu6693.dshdeck.ui.theme.DeckType
+
+internal enum class ShizukuAction { Install, Start, Grant, Connect }
+
+internal fun shizukuAction(state: ShizukuPlatformState) = when {
+    !state.installed -> ShizukuAction.Install
+    !state.running -> ShizukuAction.Start
+    !state.permissionGranted -> ShizukuAction.Grant
+    else -> ShizukuAction.Connect
+}
+
+@Composable
+internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (Fix) -> Unit, onEnter: () -> Unit) {
+    if (status.sdkInt < Prerequisites.MIN_SDK) {
+        LaunchedEffect(Unit) { onEnter() }
+        return
+    }
+    val context = LocalContext.current
+    val phone = PhoneServices.of(context)
+    val helper by phone.hub.shell.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val enter by rememberUpdatedState(onEnter)
+    var wireless by rememberSaveable { mutableStateOf(false) }
+
+    // 配对码和 Shizuku 授权都可能在后台完成。回到前台，确认助手真的可用再进入。
+    LaunchedEffect(helper, lifecycle, status.builtinShell) {
+        val shell = helper ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (phone.shellManager.isResponsive(shell)) enter()
+        }
+    }
+    if (wireless) {
+        PhoneSetupScreen(status, repair = false, onFix = onFix, wirelessOnly = true) { wireless = false }
+        return
+    }
+    FirstRunPhoneChoices(status, version, onEnter, onAdb = {
+        wireless = true
+        if (phone.shellControl.paired) onFix(Fix.RetryPhoneHelper)
+    }, onShizuku = {
+        val service = phone.shellManager.shizuku
+        if (service.state.value.ready) onFix(Fix.RetryPhoneHelper)
+        else if (!service.openGrantPermissionOrApp(context)) {
+            openInBrowser(context, "https://shizuku.rikka.app/guide/setup/")
+        }
+    })
+}
+
+@Composable
+internal fun FirstRunPhoneChoices(
+    status: SystemStatus, version: String?, onEnter: () -> Unit, onAdb: () -> Unit, onShizuku: () -> Unit,
+) {
+    val shizukuHint = when (shizukuAction(status.shizuku)) {
+        ShizukuAction.Install -> R.string.phone_shizuku_action_install_sub
+        ShizukuAction.Start -> R.string.phone_shizuku_action_start_sub
+        ShizukuAction.Grant -> R.string.phone_shizuku_setup_authorize
+        ShizukuAction.Connect -> R.string.first_run_phone_granted
+    }
+    val colors = DeckTheme.colors
+    PageBackground {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                DeckLogo(60.dp, Modifier.padding(top = 32.dp))
+                Text(tr(R.string.channel_setup_ready) + version?.let { " · " + tr(R.string.channel_setup_ready_help, it) }.orEmpty(),
+                    Modifier.padding(top = 12.dp), style = DeckType.Caption, color = colors.ok, textAlign = TextAlign.Center)
+                Text(tr(R.string.first_run_phone_title), Modifier.padding(top = 12.dp),
+                    style = DeckType.LargeTitle, color = colors.ink, textAlign = TextAlign.Center)
+                Text(tr(R.string.first_run_phone_intro), Modifier.padding(top = 8.dp),
+                    style = DeckType.Value, color = colors.ink2, textAlign = TextAlign.Center)
+                GroupCard(Modifier.padding(top = 22.dp)) {
+                    ListRow(DeckIcons.Link, tr(R.string.phone_wireless_status),
+                        subtitle = tr(if (status.wirelessPaired == true) R.string.first_run_phone_paired else R.string.first_run_phone_adb),
+                        first = true, onClick = onAdb, modifier = Modifier.testTag("first-run-adb")) { RowChevron() }
+                    ListRow(DeckIcons.Shield, tr(R.string.phone_shizuku_group), subtitle = tr(shizukuHint),
+                        onClick = onShizuku, modifier = Modifier.testTag("first-run-shizuku")) { RowChevron() }
+                }
+                if (status.builtinShell == BuiltinShellStatus.Connecting) {
+                    FooterNote(tr(R.string.setup_permission_phone_connecting), Modifier.padding(top = 12.dp))
+                }
+                FooterNote(tr(R.string.setup_permission_phone_recovery), Modifier.padding(vertical = 12.dp))
+            }
+            DeckButton(tr(R.string.first_run_phone_later), onEnter,
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("channel-setup-enter"))
+        }
+    }
+}

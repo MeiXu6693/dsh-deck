@@ -1,0 +1,44 @@
+package com.meixu6693.dshdeck.setup
+
+import com.meixu6693.dshdeck.cap.phone.setup.BootRestoreHandler
+import android.content.Context
+import android.content.Intent
+import android.app.AlarmManager
+import com.meixu6693.dshdeck.harness.HarnessAlarm
+import com.meixu6693.dshdeck.harness.HarnessWakeService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** 开机广播的入口:清单里登记的是这个全名;实现在手机能力里。 */
+class BootRestoreReceiver : BootRestoreHandler() {
+    override suspend fun onBoot(context: Context) {
+        HarnessAlarm.reload(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
+            intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        ) {
+            val pending = goAsync()
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    HarnessAlarm.reload(context)
+                } finally {
+                    pending?.finish()
+                }
+            }
+        }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            HarnessWakeService.restoreResident(context)
+        }
+        // 开机时局域网那种电脑连接开着就重新监听(USB 那种不跨重启:换了开机编号,这里已按关着算,上次的连接信息也清掉)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) (context.applicationContext as com.meixu6693.dshdeck.DeckApp).mcp.ensureRunning()
+        // AI 电话之前设置过:把通话运行时拉起来,内置助手恢复连接后它会自动重做开机后丢掉的那一步
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED &&
+            com.meixu6693.dshdeck.calls.CallTelecomAccess(context.applicationContext).preparedOnEarlierBoot()
+        ) (context.applicationContext as com.meixu6693.dshdeck.DeckApp).calls
+    }
+}

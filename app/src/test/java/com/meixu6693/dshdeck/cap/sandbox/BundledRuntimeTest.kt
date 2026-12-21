@@ -1,0 +1,80 @@
+package com.meixu6693.dshdeck.cap.sandbox
+
+import com.meixu6693.dshdeck.BuildConfig
+import java.io.File
+import java.security.MessageDigest
+import org.junit.Assert.*
+import org.junit.Test
+
+class BundledRuntimeTest {
+    private val recipe = RuntimeRecipe.parse(File("src/main/assets", BundledRuntime.ASSET).readText())
+
+    @Test fun generatedBuildInputsMatchTheVerifiedRecipe() {
+        assertEquals(recipe.upstream.sha256, BundledRuntime.SHA256)
+        assertEquals(recipe.upstream.bytes, BundledRuntime.BYTES)
+        assertEquals(recipe.nodeDist.version, BundledRuntime.NODE_DIST_VERSION)
+        val lock = File("../tools/harness/package-lock.json")
+        val actual = MessageDigest.getInstance("SHA-256").digest(lock.readBytes())
+        assertEquals(BuildConfig.INSTALL_LOCK_SHA, actual.joinToString("") { "%02x".format(it) })
+        assertNotNull(BundledRuntime.forAbis(listOf(BundledRuntime.ABI)))
+        assertNull(BundledRuntime.forAbis(listOf("x86_64")))
+    }
+
+    @Test fun onlyVerifiedArchivesOfTheCurrentGenerationAreReady() {
+        with(BundledRuntime) {
+            val root = java.nio.file.Files.createTempDirectory("runtime-marker").toFile()
+            try {
+                File(root, STORE_NAME).mkdirs()
+                val marker = File(root, "runtime-installed.json")
+                fun write(version: String = VERSION, hash: String = SHA256, lib: String = LIBAPPINE_SHA256) {
+                    marker.writeText("""{"version":"$version","sha256":"$hash","libappineSha256":"$lib","installedAt":123}""")
+                }
+                assertNull(generation(root))
+                for (url in recipe.rootfsUrls) {
+                    val hash = recipe.rootfsArchive(url).sha256
+                    write(hash = hash)
+                    assertEquals("$hash-123", generation(root))
+                }
+                write(version = "older")
+                assertNull(generation(root))
+                write(hash = "0".repeat(64))
+                assertNull(generation(root))
+                write(lib = "unexpected")
+                assertNull(generation(root))
+                marker.writeText("{")
+                assertNull(generation(root))
+            } finally { root.deleteRecursively() }
+        }
+    }
+
+    @Test
+    fun runtimeProgressDistinguishesIndeterminateAndMeasuredStages() {
+        val progress = RuntimeProgress(percent = 25)
+        assertNull(progress.stage)
+        assertNull(progress.totalBytes)
+        assertNull(progress.bytesPerSecond)
+        assertNull(progress.attempt)
+        assertNull(progress.retryReason)
+        assertEquals(0.25f, progress.fraction!!, 0.0001f)
+
+        val fetch = RuntimeProgress(
+            percent = 25,
+            mirror = "mirrors.example",
+            receivedBytes = 256,
+            packagesDone = 3,
+            packagesTotal = 12,
+            stage = RuntimeStage.FETCH,
+            totalBytes = 1024,
+            bytesPerSecond = 65_536,
+            attempt = 2,
+            retryReason = "slow",
+        )
+        assertEquals(RuntimeStage.FETCH, fetch.stage)
+        assertEquals(1024L, fetch.totalBytes)
+        assertEquals(65_536L, fetch.bytesPerSecond)
+        assertEquals(2, fetch.attempt)
+        assertEquals("slow", fetch.retryReason)
+        assertEquals(0.25f, fetch.fraction!!, 0.0001f)
+        assertNull(RuntimeProgress(stage = RuntimeStage.PROBE).fraction)
+    }
+}

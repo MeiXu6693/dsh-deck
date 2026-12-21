@@ -1,0 +1,32 @@
+<resources>
+    <string name="harness_phone_recovery_title">核对上一次手机操作</string>
+    <string name="harness_phone_recovery_confirm">请先查看应用并核对上一次操作的结果。只有确认操作尚未完成时，才允许任务再次尝试。</string>
+    <string name="harness_phone_recovery_takeover">上一次手机操作可能已经完成。请打开应用查看实际状态，核对后再决定是否重新操作。</string>
+    <string name="harness_phone_recovery_prompt">上一次手机操作可能已经生效。先查看当前页面，再决定是否需要操作。页面显示成功时直接结束，状态不明确时请用户核对。</string>
+    <string name="harness_schedule_title">定时任务</string>
+    <string name="harness_schedule_refresh">刷新</string>
+    <string name="harness_schedule_loading">正在读取定时任务…</string>
+    <string name="harness_schedule_empty">可以在对话中请 Harness 设置定时任务。</string>
+    <string name="harness_schedule_active">运行中</string>
+    <string name="harness_schedule_paused">已暂停</string>
+    <string name="harness_schedule_ended">已结束</string>
+    <string name="harness_schedule_next">下次运行 %1$s</string>
+    <string name="harness_schedule_pause">暂停</string>
+    <string name="harness_schedule_resume">恢复</string>
+    <string name="harness_schedule_exact_needed">允许精确闹钟</string>
+    <string name="harness_schedule_load_failed">读取 Harness 定时任务失败。</string>
+    <string name="harness_schedule_conflict">任务已变更，已读取最新状态。</string>
+    <string name="harness_schedule_in_progress">这项任务已有一次待处理的投递。</string>
+    <string name="harness_schedule_missing">找不到这项定时任务。</string>
+    <string name="harness_schedule_runtime_needed">请在设置中安装签名的 Harness 运行时。</string>
+    <string name="harness_schedule_provider_needed">请在设置中配置 Harness 模型供应商。</string>
+    <string name="harness_schedule_network_needed">请为本机 ARM64 环境启用联网。</string>
+    <string name="harness_schedule_chat_unavailable">目标对话当前不可用。</string>
+    <string name="harness_schedule_delivered">任务已投递给 Harness</string>
+    <string name="harness_schedule_result_complete">定时会话已完成本轮</string>
+    <string name="harness_schedule_result_interrupted">定时会话需要查看</string>
+    <string name="harness_schedule_background">正在核对定时任务结果…</string>
+    <string name="harness_schedule_resident">后台常驻</string>
+    <string name="harness_schedule_resident_summary">让 Harness 在后台保持可用。关闭后，Android 会在任务到期时唤醒 Harness。</string>
+    <string name="harness_schedule_resident_active">Harness 正在后台等待定时任务</string>
+</resources>

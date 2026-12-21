@@ -1,0 +1,35 @@
+package com.meixu6693.dshdeck.harness
+
+import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
+import java.io.File
+
+/** The device provisions the Appine base on channel selection. DSH is selected only after a verified npm install. */
+internal class HarnessRuntime(private val context: Context) {
+    private val bundledStore get() = File(context.filesDir, "sandbox/" + BundledRuntime.STORE_NAME)
+    private val selectionFile get() = File(context.filesDir, "sandbox/dsh-selection.json")
+
+    internal fun generation(): String? = BundledRuntime.generation(File(context.filesDir, "sandbox"))
+
+    val selection: DshSelection? get() = generation()?.let { DshSelection.load(selectionFile, it) }
+    val installed: Boolean get() = selection != null
+    val activeVersion: String? get() = activeIdentity?.version
+    val activeIdentity: HarnessRuntimeIdentity? get() = selection?.identity
+
+    fun activate(candidate: DshSelection) = synchronized(selectionLock) {
+        check(candidate.generation == generation()) { "Appine store changed during installation" }
+        candidate.save(selectionFile)
+    }
+
+    fun active(): File? = bundledStore.takeIf { installed }
+
+    fun recordChannel(runtime: HarnessRuntimeIdentity, channel: HarnessChannel) = synchronized(selectionLock) {
+        val active = checkNotNull(selection)
+        check(active.identity == runtime)
+        activate(active.copy(identity = runtime.copy(channel = channel)))
+    }
+
+    private companion object {
+        val selectionLock = Any()
+    }
+}

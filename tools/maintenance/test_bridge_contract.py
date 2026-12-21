@@ -1,0 +1,39 @@
+"""Keep the JS surface guarded even when Android code adds another method."""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SHELL = ROOT / 'app/src/main/java/com/meixu6693/dshdeck/webshell'
+
+
+class BridgeContract(unittest.TestCase):
+    def test_bridge_entry_points_require_current_page(self):
+        total = 0
+        annotation = r'@(?:android\.webkit\.)?JavascriptInterface\b'
+        for file in SHELL.glob('*.kt'):
+            source = file.read_text()
+            methods = re.findall(annotation + r'\s+fun (\w+)\(proof: String\?[^)]*\)\s*(?:: [^={\n]+)?\s*[={]\s*([^\n]+)', source)
+            self.assertEqual(len(methods), len(re.findall(annotation, source)), file.name)
+            for name, first in methods:
+                self.assertIn('authorized(proof)', first, name)
+            total += len(methods)
+        self.assertGreater(total, 0)
+        activity = (SHELL / 'WebShellActivity.kt').read_text()
+        self.assertIn('authorized = pageAccess::authorized', activity)
+
+    def test_debug_switches_do_not_enable_process_wide_access_in_release(self):
+        # A second WebView can affect the process that hosts the DSH page.
+        for path in SHELL.parent.rglob('*.kt'):
+            for argument in re.findall(r'\bsetWebContentsDebuggingEnabled\(([^)]*)\)', path.read_text()):
+                self.assertIn(argument, {'BuildConfig.DEBUG', 'false'}, path.name)
+
+    def test_connect_never_grants_phone_control(self):
+        source = (SHELL / 'DeckShellBridge.kt').read_text()
+        self.assertNotIn('.setEnabled(true)', source)
+        self.assertEqual(source.count('.setEnabled(enabled)'), 1)
+
+    def test_mirror_probe_uses_the_signed_recipe(self):
+        source = next((ROOT / 'app/src/androidTest').rglob('MirrorProbeDeviceTest.kt')).read_text()
+        self.assertIn('RuntimeRecipe.parse', source)
+        self.assertNotIn('minirootfs-', source)

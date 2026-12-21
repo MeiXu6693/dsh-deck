@@ -1,0 +1,183 @@
+package com.meixu6693.dshdeck.harness
+
+import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
+import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
+import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
+import com.meixu6693.dshdeck.task.WebPhoneTurns
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Launches the selected DSH host inside the shared Appine store. */
+internal class HarnessHost(
+    private val context: Context,
+    private val sandbox: AndroidSandbox,
+) {
+    suspend fun open(
+        workspace: String,
+        cwd: String,
+        environment: Map<String, String>,
+        profile: Profile = Profile.Acp,
+        sharedWorkspaces: Boolean = false,
+        protectedChannels: Map<String, Any?> = emptyMap(),
+    ): Process {
+        val selection = withContext(Dispatchers.IO) {
+            checkNotNull(HarnessRuntime(context).selection) { "Choose and install a DSH channel first." }
+        }
+        val guestRuntime = selection.root
+        val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
+        var webPhones: WebPhoneBridge? = null
+        try {
+            if (profile == Profile.Web) {
+                webPhones = WebPhoneBridge.open(
+                    WorkspaceKey.parse(workspace),
+                    cwd.ifBlank { "/workspace" },
+                    WebPhoneTurns.producer(context),
+                    PhoneControlSettings.get(context),
+                )
+            }
+            val configPath = AndroidSandbox.HARNESS_CONFIG
+            profile.forEachConfig(context, configPath) { name, bytes ->
+                File(config, name).writeBytes(bytes)
+            }
+            val hasHome = profile.hasHome
+            if (hasHome) {
+                HarnessSkillLibrary(context).recoverForHost()
+                val store = DshHomeStores.get(context)
+                store.initializeProfile(profile.id)
+                if (profile == Profile.Web) store.seedCuaPreferences(profile.id, configPath)
+                store.ensureDefaultBundle(guestRuntime)
+            }
+            val controlName = "deck-control-" + UUID.randomUUID()
+            val controlAuthorization = UUID.randomUUID().toString()
+            val channels = linkedMapOf<String, Any?>().apply {
+                putAll(protectedChannels)
+                put("version", 1)
+                put("profile", profile.id)
+                if (hasHome) {
+                    put("control", mapOf("url" to "@$controlName", "authorization" to controlAuthorization))
+                }
+                webPhones?.let {
+                    put("hostId", it.hostId)
+                    put("phone", mapOf("url" to it.phoneUrl, "authorization" to it.phoneAuthorization))
+                }
+            }
+            val hostEnvironment = profile.environment(guestRuntime, sharedWorkspaces, environment)
+            val argv = profile.arguments(guestRuntime)
+            val startupFiles = mapOf(
+                "/tmp/.deck-phone-secret-${profile.id}.json" to encodeChannels(channels),
+            )
+            val process = sandbox.openProcess(
+                workspace, argv, cwd, hostEnvironment, config, dshHome = hasHome,
+                sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
+            )
+            val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
+            return Process(process, config, control, sandbox, webPhones)
+        } catch (failure: Throwable) {
+            webPhones?.close()
+            com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
+            throw failure
+        }
+    }
+
+    class Process(
+        private val process: SandboxProcess,
+        private val config: File,
+        val control: HarnessHostControl?,
+        private val sandbox: AndroidSandbox,
+        val webPhones: WebPhoneBridge? = null,
+    ) : SandboxProcess by process {
+        val webHostId: String? get() = webPhones?.hostId
+
+        fun bashReady() = isAlive() && sandbox.status() is com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready
+
+        override fun close() {
+            try {
+                process.close()
+            } finally {
+                webPhones?.close()
+                com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
+            }
+        }
+    }
+
+    enum class Profile(val id: String, val patch: String) {
+        Acp("acp", "deck-acp.yml"),
+        Sdk("sdk", "deck-sdk.yml"),
+        Web("web", "deck-web.yml");
+
+        val hasHome get() = this != Acp
+
+        fun environment(root: String, shared: Boolean, extra: Map<String, String>): Map<String, String> {
+            require(this != Web || extra.isEmpty()) { "Web uses DSH provider configuration" }
+            val ca = "${AndroidSandbox.HARNESS_CONFIG}/ca-certificates.pem"
+            return buildMap {
+                putAll(extra)
+                put("DECK_SHARED_WORKSPACES", if (shared) "1" else "0")
+                if (this@Profile == Web) {
+                    put("HOME", "/workspace")
+                    put("DECK_SESSION_CONTROLLER_SHIM", "0")
+                }
+                put("DSH_HOME", if (hasHome) "/opt/deck-dsh-home" else "/workspace/.dsh")
+                if (hasHome) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
+                put("DECK_HARNESS_RUNTIME", root)
+                put("DECK_WORK_ROOT", "/workspace")
+                put("NODE_EXTRA_CA_CERTS", ca)
+                put("SSL_CERT_FILE", ca)
+            }
+        }
+
+        fun arguments(root: String): List<String> = buildList {
+            val config = AndroidSandbox.HARNESS_CONFIG
+            add("/usr/bin/node")
+            add("--require")
+            add("$config/android-session-publish.cjs")
+            add("$root/node_modules/@deepseek-ai/dsh/lib/bin.js")
+            add("--profile")
+            add(id)
+            add("--patch")
+            add("$config/$patch")
+            if (this@Profile == Web) addAll(listOf("--host", "127.0.0.1", "--port", "0", "--no-open"))
+        }
+
+        fun forEachConfig(context: Context, guestPath: String, write: (String, ByteArray) -> Unit) {
+            val assets = buildList {
+                addAll(listOf(
+                    patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs",
+                    "deck-host-control.mjs", "deck-settings-sessions.mjs", "deck-phone-channel.cjs",
+                ))
+                if (this@Profile == Web) {
+                    add("deck-sandbox-context.mjs")
+                    add("deck-cua-preferences.mjs")
+                }
+            }
+            for (name in assets) {
+                context.assets.open("harness/$name").use { input ->
+                    val bytes = if (name == patch) {
+                        input.bufferedReader().readText().replace("__DECK_CONFIG__", guestPath).toByteArray()
+                    } else input.readBytes()
+                    write(name, bytes)
+                }
+            }
+        }
+    }
+}
+
+private fun channelJsonValue(value: Any?): Any? = when (value) {
+    is Map<*, *> -> JSONObject().also { obj ->
+        value.forEach { (key, item) -> obj.put(key.toString(), channelJsonValue(item)) }
+    }
+    is Iterable<*> -> JSONArray().also { array ->
+        value.forEach { array.put(channelJsonValue(it)) }
+    }
+    else -> value
+}
+
+private fun encodeChannels(channels: Map<String, Any?>): ByteArray =
+    JSONObject().also { root ->
+        channels.forEach { (key, value) -> root.put(key, channelJsonValue(value)) }
+    }.toString().toByteArray(Charsets.UTF_8)

@@ -1,0 +1,67 @@
+name: Build Deck Dev
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Test and build unsigned Deck Dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: Prepare verified Appine inputs
+        run: python3 tools/appine/prepare_runtime.py
+      - name: Unit tests and unsigned Dev APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PdevInstall -PunsignedDevBuild --stacktrace
+      - name: Audit runtime assets
+        run: python3 tools/appine/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned.apk
+      - name: Prepare download
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/test-apk
+          task_apk_name="Deck-Dev-unsigned-${GITHUB_SHA::7}.apk"
+          cp app/build/outputs/apk/debug/app-debug-unsigned.apk "dist/test-apk/${task_apk_name}"
+          (cd dist/test-apk && sha256sum *.apk > SHA256SUMS.txt)
+          {
+            printf '%s\n' '## Unsigned Deck Dev APK'
+            printf '%s\n' 'This artifact is unsigned. For device tests build the development APK with bash tools/maintenance/verify.sh app.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload unsigned Dev APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Deck-Dev-unsigned-${{ github.sha }}
+          path: dist/test-apk/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Deck-Dev-test-results-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7

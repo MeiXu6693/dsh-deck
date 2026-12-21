@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webshell_channel_name">DSH hizmeti</string>
+    <string name="webshell_service_running">Hizmet çalışıyor</string>
+    <string name="webshell_service_starting">Hizmet başlatılıyor</string>
+    <string name="webshell_service_running_detail">DSH bu telefonda çalışıyor. Devam etmek için dokunun.</string>
+</resources>

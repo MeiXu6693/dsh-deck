@@ -1,0 +1,32 @@
+<resources>
+    <string name="harness_phone_recovery_title">Check the previous phone action</string>
+    <string name="harness_phone_recovery_confirm">Confirm only if you checked the app and found that the previous action did not complete. Your confirmation allows the task to try again.</string>
+    <string name="harness_phone_recovery_takeover">The previous phone action may already have completed. Open the app and check its actual status before doing it again.</string>
+    <string name="harness_phone_recovery_prompt">The previous phone action may already have happened. Observe the phone before making any change. If the page shows success, finish. If its status is unclear, ask the user to check.</string>
+    <string name="harness_schedule_title">Scheduled tasks</string>
+    <string name="harness_schedule_refresh">Refresh</string>
+    <string name="harness_schedule_loading">Loading schedules…</string>
+    <string name="harness_schedule_empty">Ask in chat to schedule a task.</string>
+    <string name="harness_schedule_active">Active</string>
+    <string name="harness_schedule_paused">Paused</string>
+    <string name="harness_schedule_ended">Ended</string>
+    <string name="harness_schedule_next">Next run %1$s</string>
+    <string name="harness_schedule_pause">Pause</string>
+    <string name="harness_schedule_resume">Resume</string>
+    <string name="harness_schedule_exact_needed">Allow exact alarms</string>
+    <string name="harness_schedule_load_failed">Could not load Harness schedules.</string>
+    <string name="harness_schedule_conflict">This task changed. Its latest state has been loaded.</string>
+    <string name="harness_schedule_in_progress">This task already has a pending delivery.</string>
+    <string name="harness_schedule_missing">This task is no longer available.</string>
+    <string name="harness_schedule_runtime_needed">Install a signed Harness runtime in Settings.</string>
+    <string name="harness_schedule_provider_needed">Configure a Harness model provider in Settings.</string>
+    <string name="harness_schedule_network_needed">Enable networking for the local ARM64 environment.</string>
+    <string name="harness_schedule_chat_unavailable">The destination conversation is unavailable.</string>
+    <string name="harness_schedule_delivered">Task delivered to Harness</string>
+    <string name="harness_schedule_result_complete">Scheduled turn completed</string>
+    <string name="harness_schedule_result_interrupted">Scheduled turn needs attention</string>
+    <string name="harness_schedule_background">Checking scheduled task results…</string>
+    <string name="harness_schedule_resident">Keep Harness running</string>
+    <string name="harness_schedule_resident_summary">Keep the scheduler available in the background. With this off, Android wakes Harness when a task is due.</string>
+    <string name="harness_schedule_resident_active">Harness is available for scheduled tasks</string>
+</resources>

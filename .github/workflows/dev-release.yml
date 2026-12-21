@@ -1,0 +1,190 @@
+name: Build development APK
+
+# 开发版公开发布：只接受 dev 分支上的 vX.Y.Z-dev.N 标签。
+# 使用独立的 .dev 包名和 dev 签名密钥，不读取正式发布密钥，不更新 Latest。
+on:
+  push:
+    tags: ['v*-dev.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing development tag on dev (for example v0.1.118-dev.1)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: validate development tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.channel.outputs.tag }}
+      version: ${{ steps.channel.outputs.version }}
+      suffix: ${{ steps.channel.outputs.suffix }}
+    steps:
+      - name: Validate development tag format
+        id: channel
+        shell: bash
+        env:
+          tag: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if ! [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-dev\.([0-9]+)$ ]]; then
+            echo "::error::development release requires tag vX.Y.Z-dev.N (got '$tag')"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "suffix=-dev.${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require the tag on dev
+        shell: bash
+        env:
+          tag: ${{ steps.channel.outputs.tag }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/dev:refs/remotes/origin/dev" "+refs/tags/$tag:refs/tags/$tag"
+          sha=$(git rev-parse "refs/tags/$tag^{commit}")
+          if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/dev; then
+            echo "::error::development tag $tag must be on dev history"
+            exit 1
+          fi
+
+  apk:
+    name: signed development APK
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+      - name: Check the tag matches the base build version
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          version=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          if [ "$version" != "$VERSION" ]; then
+            echo "::error::tag $TAG requires base versionName $VERSION, found $version"
+            exit 1
+          fi
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: Prepare verified Appine inputs
+        run: python3 tools/appine/prepare_runtime.py
+      - name: Install the development signing key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.DECK_DEV_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::the dev environment has no DECK_DEV_KEYSTORE_B64 secret"
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+      - name: Build the signed development APK
+        shell: bash
+        env:
+          SUFFIX: ${{ needs.validate.outputs.suffix }}
+        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -PdevInstall -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
+      - name: Verify package, version and signature
+        shell: bash
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          EXPECTED_CERT_SHA256: ${{ vars.DECK_DEV_CERT_SHA256 }}
+        run: |
+          set -eu
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/perf/*.apk)
+          if [ ${#apks[@]} -ne 1 ]; then
+            echo "::error::expected exactly one development APK"
+            exit 1
+          fi
+          apk="${apks[0]}"
+          badging=$("$build_tools/aapt2" dump badging "$apk")
+          if grep -q '^application-debuggable' <<< "$badging"; then
+            echo "::error::development APK must not have debugging enabled"
+            exit 1
+          fi
+          name=$(printf '%s\n' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          if [ "$name" != "${TAG#v}" ]; then
+            echo "::error::development APK versionName '$name' does not match tag $TAG"
+            exit 1
+          fi
+          if ! printf '%s\n' "$badging" | grep -Fq "package: name='com.meixu6693.dshdeck.dev'"; then
+            echo "::error::development APK does not use com.meixu6693.dshdeck.dev"
+            exit 1
+          fi
+          certs=$("$build_tools/apksigner" verify --print-certs "$apk" 2>&1) || {
+            printf '%s\n' "$certs"
+            echo "::error::apksigner could not verify $apk"
+            exit 1
+          }
+          signer=$(printf '%s\n' "$certs" |
+            grep -oiEm1 'sha-256 digest: *[0-9a-f]{64}' |
+            sed -E 's/^[^:]*: *//' | tr 'A-F' 'a-f')
+          if [ -z "${EXPECTED_CERT_SHA256:-}" ]; then
+            echo "::error::repository variable DECK_DEV_CERT_SHA256 is missing"
+            exit 1
+          fi
+          if [ "$signer" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::development APK signer '$signer' does not match DECK_DEV_CERT_SHA256"
+            exit 1
+          fi
+          if [ "$signer" = "d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec" ]; then
+            echo "::error::development APK must not use the stable release signing key"
+            exit 1
+          fi
+      - name: Collect the assets
+        shell: bash
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -eu
+          mkdir -p dist
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/perf/*.apk)
+          if [ ${#apks[@]} -ne 1 ]; then
+            echo "::error::expected exactly one development APK"
+            exit 1
+          fi
+          cp "${apks[0]}" "dist/DSH-Deck-$TAG-dev-arm64.apk"
+          (cd dist && sha256sum ./*.apk > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Publish the development pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -eu
+          notes="DSH Deck development build $TAG (package com.meixu6693.dshdeck.dev). Install side-by-side with DSH Deck; this is a pre-release and is not the stable Latest release."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS --clobber
+            gh release edit "$TAG" --title "DSH Deck $TAG (dev)" --notes "$notes"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -F prerelease=true >/dev/null
+          else
+            gh release create "$TAG" dist/*.apk dist/SHA256SUMS \
+              --verify-tag --prerelease --latest=false \
+              --title "DSH Deck $TAG (dev)" --notes "$notes"
+          fi

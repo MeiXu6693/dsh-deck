@@ -1,0 +1,75 @@
+{
+  "schema": 2,
+  "abi": "arm64-v8a",
+  "libc": "glibc",
+  "distro": "debian-13-trixie",
+  "node": "26",
+  "nodeAbi": 147,
+  "activity": "debian13-node26-r1",
+  "rootfs": {
+    "url": "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/657d5664bd8e7d6833fa48225b8110774cc17666/trixie/oci/blobs/rootfs.tar.gz",
+    "sha256": "6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093",
+    "bytes": 49770086,
+    "tarSha256": "ce12a7779f0f6797952f883bfbfb73bb97fd6f0bfba539360cd1115b9d4339d6",
+    "swr": {
+      "repository": "https://swr.cn-north-4.myhuaweicloud.com/v2/ddn-k8s/docker.io/debian",
+      "sha256": "d75017dde61b0edfe20d80d57540c7039931476d7721d127a7f5c5f5bfd343c3",
+      "bytes": 51179570
+    },
+    "registries": [
+      "https://docker.1ms.run"
+    ],
+    "mirrorPrefixes": [
+      "https://gh-proxy.com",
+      "https://ghproxy.net"
+    ]
+  },
+  "nodeDist": {
+    "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.xz",
+    "version": "26.15.0",
+    "sha256": "9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af",
+    "bytes": 33372680,
+    "mirrorBases": [
+      "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release",
+      "https://mirrors.ustc.edu.cn/node"
+    ]
+  },
+  "libappine": {
+    "file": "libappine.so",
+    "url": "https://github.com/MeiXu6693/dsh-deck/releases/download/runtime-5a5e5a04d12e/libappine.so",
+    "sha256": "8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319",
+    "bytes": 11106912
+  },
+  "installLock": {
+    "sha256": "4a0736b9fa3388bb026a06251ed8dde413fa787ec721beb33ca92993fa55c782"
+  },
+  "dshInstall": "npm-on-first-choice",
+  "mirrors": [
+    "https://deb.debian.org",
+    "https://mirrors.tuna.tsinghua.edu.cn",
+    "https://mirrors.ustc.edu.cn",
+    "https://mirrors.aliyun.com"
+  ],
+  "packages": [
+    "bash",
+    "ca-certificates",
+    "curl",
+    "git",
+    "gh",
+    "ripgrep",
+    "jq",
+    "python3",
+    "python3-pil",
+    "python3-pypdf",
+    "xz-utils",
+    "tar",
+    "gzip",
+    "coreutils",
+    "findutils",
+    "grep",
+    "bubblewrap",
+    "unzip",
+    "zip",
+    "libstdc++6"
+  ]
+}

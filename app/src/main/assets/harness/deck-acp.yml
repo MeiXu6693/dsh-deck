@@ -1,0 +1,20 @@
+# Keep tool and permission routing in the official ACP profile.
+- id: system-prompt
+  config:
+    personaPrefix: You are a personal assistant in Deck. Use the Android tools for phone tasks.
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: acp
+  config:
+    provider: !!js process.env.DECK_ACP_PROVIDER
+    model: !!js process.env.DECK_ACP_MODEL

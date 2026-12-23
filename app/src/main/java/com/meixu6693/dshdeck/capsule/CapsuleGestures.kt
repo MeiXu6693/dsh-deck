@@ -20,15 +20,14 @@ internal fun CapsuleController.tapCapsule() {
     capsuleTouch = null
     val age = touch?.let { SystemClock.uptimeMillis() - it.at }
     if (touch == null || age == null || age !in 0..taps.timeoutMs) {
-        // 读屏直接执行 onClick,没有 MotionEvent:它是一次明确的单击,直接回到 Deck
+        // 读屏直接执行 onClick，没有 MotionEvent；单击现在不执行动作，只清掉待定点击。
         resetTaps()
-        open(null)
         return
     }
     tap(touch)
 }
 
-/** 真实触摸点一颗或胶囊:两下要在系统时限内、同一位置附近且来源相同;单击等双击时限过去后回到 Deck。 */
+/** 真实触摸点一颗或胶囊:两下要在系统时限内、同一位置附近且来源相同;单击不执行动作。 */
 internal fun CapsuleController.tap(touch: Touch) {
     if (capturing) return
     when (taps.tap(touch.at, touch.x, touch.y, touch.source)) {
@@ -40,7 +39,7 @@ internal fun CapsuleController.tap(touch: Touch) {
             tapJob?.cancel()
             tapJob = scope.launch {
                 delay(taps.timeoutMs)
-                if (taps.settle(SystemClock.uptimeMillis())) open(null)
+                taps.settle(SystemClock.uptimeMillis())
             }
         }
     }
@@ -49,7 +48,7 @@ internal fun CapsuleController.tap(touch: Touch) {
 /** 展开卡片(空闲图标是空闲卡片)。每次展开都按用户此刻在哪个对话重读一次空闲卡片,不拿上次那份。 */
 internal fun CapsuleController.expand() {
     val v = view ?: return
-    // 值得提醒:单击把挑出来的几条通知写进今天的提醒对话(Deck 的一条消息,不调模型),那个对话成为当前对话;
+    // 值得提醒:展开通知卡片时把挑出来的几条通知写进今天的提醒对话(Deck 的一条消息,不调模型),那个对话成为当前对话;
     // 再和空闲时一样展开卡片,卡片接着的就是它。没写成(出了错)也照常展开。双击发屏幕、长按说话和空闲时一样
     if (v.kind == CapsuleKind.Notice) {
         scope.launch {

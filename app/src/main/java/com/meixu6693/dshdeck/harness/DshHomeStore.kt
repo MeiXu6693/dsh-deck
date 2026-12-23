@@ -174,6 +174,17 @@ private class AppineDshHomeStore(
                 else -> throw IOException("The DSH profile manifest is not a regular file")
             }
         }
+        if (profile == "web" || profile == "sdk") {
+            when (val current = readConfigUnder(store, profile)) {
+                is DshConfigRead.Present -> {
+                    val cleaned = removeLegacyCuaPreferences(current.text)
+                    if (cleaned != current.text) {
+                        writeAtomic(store, configPath(profile), cleaned.toByteArray(), previousPath(profile))
+                    }
+                }
+                DshConfigRead.Missing, is DshConfigRead.Empty, is DshConfigRead.Failed -> Unit
+            }
+        }
     }
 
     override suspend fun seedCuaPreferences(profile: String, configPath: String) = withStore { store ->
@@ -360,3 +371,19 @@ private class AppineDshHomeStore(
                 "  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n"
     }
 }
+
+/**
+ * Earlier builds seeded a host plugin that loaded the official CUA module through
+ * a second profile patch. Keeping that entry after official `ui-cua` is enabled
+ * makes the stale plugin fail to register `cuaEnabled` and hides the official
+ * plugin from the profile. Remove only the exact old patch block; leave all
+ * other user/profile configuration untouched.
+ */
+internal fun removeLegacyCuaPreferences(text: String): String {
+    val cleaned = LEGACY_CUA_PREFERENCES.replace(text, "")
+    return if (cleaned.isBlank() && text.isNotBlank()) "[]\n" else cleaned
+}
+
+private val LEGACY_CUA_PREFERENCES = Regex(
+    """(?m)^- insert:[ \t]*\r?\n[ \t]+- id: deck-cua-preferences[ \t]*\r?\n[ \t]+name: file://[^\r\n]*/deck-cua-preferences\.mjs[ \t]*\r?\n[ \t]+disabled: false[ \t]*(?:\r?\n)?""",
+)

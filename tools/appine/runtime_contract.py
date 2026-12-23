@@ -37,6 +37,15 @@ def unique(pairs):
     return obj
 
 
+def shared_dsh_graph(packages, version):
+    # Boot registers profile state in a module-local WeakMap used by settings writes.
+    names = [path.rsplit("node_modules/", 1)[-1] for path in packages]
+    return names.count("@deepseek-ai/dsh-app-boot") == 1 and all(
+        entry["version"] == version for path, entry in packages.items()
+        if path.rsplit("node_modules/", 1)[-1].startswith("@deepseek-ai/dsh-")
+    )
+
+
 def validate_lock(data):
     require(0 < len(data) <= 2 << 20, "Unexpected lock size")
     lock = json.loads(data, object_pairs_hook=unique)
@@ -52,6 +61,7 @@ def validate_lock(data):
     require(packages[""] == {"name": "deck-runtime", "dependencies": deps}, "Lock input mismatch")
     for name, version in deps.items():
         require(packages["node_modules/" + name]["version"] == version, "Locked version mismatch")
+    require(shared_dsh_graph(packages, deps["@deepseek-ai/dsh"]), "Mixed DSH versions or missing/duplicate app-boot")
     parent = "node_modules/" + BUNDLE
     children = packages[parent]["bundleDependencies"]
     require(isinstance(children, list) and len(children) == len(set(children))

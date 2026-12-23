@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import java.io.File
 
@@ -15,6 +16,12 @@ internal class HarnessRuntime(private val context: Context) {
     val installed: Boolean get() = selection != null
     val activeVersion: String? get() = activeIdentity?.version
     val activeIdentity: HarnessRuntimeIdentity? get() = selection?.identity
+
+    // A corrected lock can replace a broken graph at the same CLI version.
+    // Unpinned channels have their own resolved graph and keep their identity.
+    val reusableIdentity: HarnessRuntimeIdentity? get() = activeIdentity?.takeIf {
+        it.version != BuildConfig.INSTALL_DSH_VERSION || it.payloadSha256 == BuildConfig.INSTALL_LOCK_SHA
+    }
 
     fun activate(candidate: DshSelection) = synchronized(selectionLock) {
         check(candidate.generation == generation()) { "Appine store changed during installation" }

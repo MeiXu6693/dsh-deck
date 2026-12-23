@@ -8,6 +8,9 @@ import org.junit.Test
 
 class DeckUpdateTest {
     @Test fun oneClickRequiresIndependentActivation() {
+        assertTrue(DeckUpdateCoordinator.request("all", Phase.Verify, Phase.Current, Phase.Current).isEmpty())
+        assertEquals(setOf(Item.Runtime),
+            DeckUpdateCoordinator.request("runtime", Phase.Verify, Phase.Current, Phase.Current))
         val runtime = Phase.Available
         assertEquals(
             emptySet<Item>(),

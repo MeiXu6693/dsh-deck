@@ -66,7 +66,7 @@ function declaration(profile, runtime, candidate) {
     const seed = path.join(runtime, 'node_modules', '.deck-profile-seed-' + bridge)
     const original = path.join(seed, 'node_modules', provider)
     if (!fs.existsSync(path.join(child, declarationPath))) throw Error('unsupported manifest')
-    requireThat(json(seed).version === bundle.version &&
+    requireThat(fs.existsSync(path.join(original, declarationPath)) && json(seed).version === bundle.version &&
       fs.readFileSync(regular(original, declarationPath)).equals(fs.readFileSync(regular(child, declarationPath))),
       'unverified seed')
   } else {
@@ -84,12 +84,12 @@ function declaration(profile, runtime, candidate) {
   return { manifest, child, bundle, android }
 }
 
-function build(dir, key, rule) {
+function build(dir, key, rule, edits) {
   const file = regular(dir, 'lib/' + key + '.js')
   const bytes = fs.readFileSync(file)
   requireThat(sha(bytes) === rule.before, 'unexpected original ' + key)
   let text = bytes.toString('utf8')
-  for (const [from, to] of rule.edits) {
+  for (const [from, to] of edits) {
     requireThat(typeof from === 'string' && from && typeof to === 'string' &&
       text.split(from).length === 2, 'non-unique edit ' + key)
     text = text.replace(from, () => to)
@@ -153,6 +153,42 @@ function sharedServices(runtime, roots) {
   }
 }
 
+// Only an explicit, unambiguous opt-in can extend a reviewed baseline.
+// A range makes the release eligible for inspection, never for activation by itself.
+function equivalentBaseline(support, version, load) {
+  const matches = Object.keys(support).filter(key => {
+    const range = support[key]?.equivalent?.range
+    return typeof range === 'string' && load('semver').satisfies(version, range, { includePrerelease: true })
+  })
+  requireThat(matches.length === 1, 'unsupported manifest')
+  return matches[0]
+}
+
+function verifyFiles(files, roots, runtime, profile) {
+  for (const key of ['dsh-cua/lib/index.js', 'dsh-cua/lib/client.js', 'dsh-client-modules/lib/index.js',
+    'dsh-computer-use/lib/index.js', 'dsh-plugin-manager/lib/index.js']) {
+    requireThat(typeof files?.[key] === 'string', 'unsupported manifest')
+  }
+  for (const [key, expected] of Object.entries(files)) {
+    requireThat(/^dsh-[a-z0-9-]+\/lib\/[a-z0-9-]+\.js$/.test(key) && /^[a-f0-9]{64}$/.test(expected),
+      'unsupported manifest')
+    const [name, , file] = key.split('/')
+    const found = new Set()
+    for (const root of roots) {
+      const pkg = path.join(root, 'node_modules/@deepseek-ai', name)
+      if (!fs.existsSync(pkg)) continue
+      const dir = fs.realpathSync(pkg)
+      if (found.has(dir)) continue
+      requireThat((inside(runtime, dir) || inside(profile, dir)) && json(dir).name === '@deepseek-ai/' + name,
+        'invalid package path')
+      requireThat(fs.existsSync(path.join(dir, 'lib', file)) &&
+        sha(fs.readFileSync(regular(dir, 'lib/' + file))) === expected, 'contract changed')
+      found.add(dir)
+    }
+    requireThat(found.size > 0, 'contract changed')
+  }
+}
+
 function inspect(runtime, request, activate) {
   const dsh = path.join(runtime, 'node_modules/@deepseek-ai/dsh')
   const cli = json(dsh)
@@ -198,10 +234,12 @@ function inspect(runtime, request, activate) {
   engine(bundle)
   engine(android)
   const support = manifest?.runtime?.dsh
-  requireThat(manifest?.schema === 1 && manifest.target === target && support && Object.hasOwn(support, version),
-    'unsupported manifest')
+  requireThat(manifest?.schema === 1 && manifest.target === target && support, 'unsupported manifest')
+  const exact = Object.hasOwn(support, version)
+  const baseline = exact ? version : equivalentBaseline(support, version, load)
+  const rule = support[baseline]
   const capabilities = new Set(['phoneBridge', 'clientAssets'])
-  const requires = support[version]?.requires
+  const requires = rule?.requires
   requireThat(Array.isArray(requires), 'unsupported manifest')
   for (const key of requires) {
     if (!capabilities.has(key)) {
@@ -210,10 +248,11 @@ function inspect(runtime, request, activate) {
       throw failure
     }
   }
-  if (request.preview && version !== cli.version) return true
+  if (request.preview && version !== cli.version) return exact ? true : 'verify'
   const web = '@deepseek-ai/dsh-web-app'
   const roots = [runtime, dsh, child, path.dirname(path.dirname(child)), profile,
     path.join(runtime, 'node_modules', web), path.join(dsh, 'node_modules', web)]
+  if (!exact) verifyFiles(rule.equivalent.files, roots, runtime, profile)
   const dirs = new Set()
   const readers = new Set()
   for (const root of roots) {
@@ -232,16 +271,18 @@ function inspect(runtime, request, activate) {
   const clients = new Map()
   for (const dir of dirs) {
     const pkg = json(dir)
-    const version = pkg.version
-    requireThat(typeof version === 'string' && Object.hasOwn(manifest.versions, version), 'unsupported CUA version')
-    const id = manifest.versions[version]
+    const moduleVersion = !exact && pkg.version === version ? baseline : pkg.version
+    requireThat(typeof moduleVersion === 'string' && Object.hasOwn(manifest.versions, moduleVersion), 'unsupported CUA version')
+    const id = manifest.versions[moduleVersion]
     if (id === null) continue
     requireThat(typeof id === 'string' && Object.hasOwn(manifest.patches, id), 'unknown patch')
     requireThat(pkg.exports?.['.']?.default === './lib/index.js' &&
       pkg.exports?.['./client']?.default === './lib/client.js', 'unsupported CUA exports')
     const plan = manifest.patches[id]
-    const host = build(dir, 'index', plan.index)
-    const client = build(dir, 'client', plan.client)
+    const template = plan.editsFrom === undefined ? plan : manifest.patches[plan.editsFrom]
+    requireThat(Array.isArray(template?.index?.edits) && Array.isArray(template?.client?.edits), 'unknown patch')
+    const host = build(dir, 'index', plan.index, template.index.edits)
+    const client = build(dir, 'client', plan.client, template.client.edits)
     hosts.set(url(host.file), host.text)
     clients.set(client.file, { bytes: Buffer.from(client.text), revision: parseInt(plan.client.after.slice(0, 12), 16) })
   }
@@ -293,14 +334,22 @@ if (process.argv[1] === 'deck-check-runtime' && process.execArgv[0] === '-e') {
   let result
   try {
     if (request.archive) request.candidate = readCandidate(runtime, request)
-    result = { status: inspect(runtime, request, false) ? 'ready' : 'disabled' }
+    const status = inspect(runtime, request, false)
+    result = { status: status === 'verify' ? 'verify' : status ? 'ready' : 'disabled' }
   } catch (error) {
     const reasons = {
       'unsupported manifest': 'pending', 'unsupported CUA version': 'pending', 'unknown patch': 'pending',
+      'unverified seed': 'seed', 'unverified registry installation': 'registry', 'non-registry path': 'registry',
+      'untrusted bundle': 'registry', 'unexpected provider': 'registry', 'contract changed': 'pending',
+      'missing CUA': 'module', 'unsupported CUA exports': 'module', 'missing client resource reader': 'reader',
+      'unsupported resource reader': 'reader', 'unexpected original index': 'patch', 'unexpected original client': 'patch',
+      'invalid result index': 'patch', 'invalid result client': 'patch', 'non-unique edit index': 'patch',
+      'non-unique edit client': 'patch',
       'unsupported node': 'node', 'missing capability': 'host', 'split service': 'split',
       'selection changed': 'changed', 'artifact changed': 'changed', 'invalid archive': 'archive',
     }
-    result = { status: Object.hasOwn(reasons, error.message) ? reasons[error.message] : 'invalid',
+    result = { status: Object.hasOwn(reasons, error.message) ? reasons[error.message] :
+      error.code === 'ENOENT' ? 'missing' : error.code === 'MODULE_NOT_FOUND' ? 'dependency' : 'invalid',
       capability: error.capability }
   } finally {
     if (request.archive && /^\/tmp\/deck-[a-f0-9-]{36}\.tgz$/.test(request.archive)) fs.rmSync(request.archive, { force: true })

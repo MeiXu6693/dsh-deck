@@ -9,8 +9,10 @@ import org.json.JSONObject
 
 /** Run the Web preloader's read-only checks without entering the Web app or applying hooks. */
 internal class RuntimeCompatibility(private val context: Context) {
+    class Rejected(val verdict: Verdict) : IllegalStateException(verdict.message)
+
     data class Verdict(val status: String, val message: String) {
-        val allowed get() = status == "ready" || status == "disabled"
+        val allowed get() = status == "ready" || status == "disabled" || status == "verify"
     }
 
     suspend fun inspect(
@@ -43,6 +45,14 @@ internal class RuntimeCompatibility(private val context: Context) {
         val status = response.getString("status")
         val detail = when (status) {
             "ready", "disabled" -> ""
+            "verify" -> "需下载候选环境核对关键文件，通过后才会切换"
+            "seed" -> "候选环境的默认组合包清单缺失或与当前插件不一致"
+            "registry" -> "无法核对组合包来源或版本，请检查 DSH 插件页"
+            "patch" -> "CUA 原文或补丁结果与声明不符"
+            "reader" -> "客户端资源加载方式未适配"
+            "module" -> "未找到匹配的 CUA 模块入口"
+            "missing" -> "缺少运行环境或插件文件"
+            "dependency" -> "运行环境缺少检查所需的依赖"
             "pending" -> "等待 Android Use 适配 DSH " + version
             "host" -> "Deck 缺少宿主能力 " + response.optString("capability")
             "node" -> "当前 Node.js 不满足组件要求"
@@ -51,6 +61,8 @@ internal class RuntimeCompatibility(private val context: Context) {
             "archive" -> "组合包内容与发布声明不符"
             else -> "无法验证插件来源、依赖或补丁目标"
         }
-        Verdict(status, detail)
+        val verdict = Verdict(status, detail)
+        if (staged && (!verdict.allowed || status == "verify")) throw Rejected(verdict)
+        verdict
     }
 }

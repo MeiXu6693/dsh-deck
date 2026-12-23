@@ -35,7 +35,7 @@ internal object DeckUpdateCoordinator {
     }
 
     enum class Phase {
-        Idle, Checking, CheckFailed, Pending, Unsupported, Current, Unavailable, Available, Downloading,
+        Idle, Checking, CheckFailed, Verify, Pending, Unsupported, Current, Unavailable, Available, Downloading,
         Applying, Done, Failed, Waiting, Permission, Opening, Install;
 
         val live get() = this == Checking || this == Downloading || this == Applying
@@ -89,7 +89,8 @@ internal object DeckUpdateCoordinator {
         // updateBundle writes the live profile. Two independent writes cannot form one activation.
         if (key == "all" && runtime.downloadable && plugin.downloadable) return emptySet()
         return buildSet {
-            if ((key == "all" || key == Item.Runtime.key) && runtime.downloadable) add(Item.Runtime)
+            if ((key == "all" || key == Item.Runtime.key) && runtime.downloadable ||
+                key == Item.Runtime.key && runtime == Phase.Verify) add(Item.Runtime)
             if ((key == "all" || key == Item.Plugin.key) && plugin.downloadable) add(Item.Plugin)
             if (key == Item.Apk.key && (apk.downloadable || apk.pendingInstall) ||
                 key == "all" && apk.downloadable) add(Item.Apk)
@@ -124,9 +125,10 @@ internal object DeckUpdateCoordinator {
     }
 
     private fun checked(row: Row, verdict: RuntimeCompatibility.Verdict): Row {
+        if (verdict.status == "verify") return row.copy(phase = Phase.Verify, message = verdict.message)
         if (verdict.allowed) return row
         val phase = when (verdict.status) {
-            "pending" -> Phase.Pending
+            "pending", "patch", "reader", "module" -> Phase.Pending
             "host", "node" -> Phase.Unsupported
             else -> Phase.CheckFailed
         }
@@ -320,7 +322,8 @@ internal object DeckUpdateCoordinator {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            change(item, Phase.Failed, errorText(app, failure))
+            if (failure is RuntimeCompatibility.Rejected) save(item, checked(previous, failure.verdict))
+            else change(item, Phase.CheckFailed, errorText(app, failure))
         }
         tryOpenInstaller(app)
     }
@@ -404,7 +407,7 @@ internal object DeckUpdateCoordinator {
                     change(Item.Apk, Phase.Waiting, "APK 已下载，等待运行时更新完成")
                     return@synchronized null
                 }
-                if (row(Item.Runtime).phase == Phase.Failed && !userRequested) {
+                if (row(Item.Runtime).phase in setOf(Phase.Failed, Phase.CheckFailed) && !userRequested) {
                     change(Item.Apk, Phase.Permission, "运行时更新失败，重试或单独继续安装 APK")
                     return@synchronized null
                 }

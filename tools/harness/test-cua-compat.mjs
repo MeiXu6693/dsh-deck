@@ -26,6 +26,7 @@ test('preload presents both CUA copies and both client read paths together witho
   for (const name of ['@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-typert-registry']) {
     write(join(modules, name, 'package.json'), { name, version: '1.0.0' })
   }
+  cpSync(join(runtime, 'node_modules/semver'), join(modules, 'semver'), { recursive: true })
   const profile = join(root, 'profiles/web')
   const bridge = join(profile, 'node_modules', name)
   const seed = join(modules, '.deck-profile-seed-' + name)
@@ -75,6 +76,29 @@ test('preload presents both CUA copies and both client read paths together witho
   }
   assert.equal(check('1.0.0'), 'ready')
   assert.equal(check('2.0.0'), 'pending')
+  const files = {
+    'dsh-cua/lib/index.js': rule.before, 'dsh-cua/lib/client.js': rule.before,
+    'dsh-client-modules/lib/index.js': sha(readFileSync(entry)),
+  }
+  for (const name of ['dsh-computer-use', 'dsh-plugin-manager']) {
+    const key = name + '/lib/index.js'
+    write(join(modules, '@deepseek-ai', name, 'package.json'), { name: '@deepseek-ai/' + name })
+    write(join(modules, '@deepseek-ai', key), 'source')
+    files[key] = sha('source')
+  }
+  support.equivalent = { range: '>=1.0.0 <1.1.0-0', files }
+  for (const dir of [bridge, seed]) write(join(dir, declaration), manifest)
+  assert.equal(check('1.0.1'), 'verify')
+  assert.equal(check('1.1.0'), 'pending')
+  const cli = join(modules, '@deepseek-ai/dsh/package.json')
+  write(cli, { name: '@deepseek-ai/dsh', version: '1.0.1' })
+  assert.equal(check('1.0.1'), 'ready')
+  run(2)
+  write(join(modules, '@deepseek-ai/dsh-plugin-manager/lib/index.js'), 'changed')
+  assert.equal(check('1.0.1'), 'pending')
+  run(1)
+  write(cli, { name: '@deepseek-ai/dsh', version: '1.0.0' })
+  delete support.equivalent
   support.requires.push('newCapability')
   for (const dir of [bridge, seed]) write(join(dir, declaration), manifest)
   assert.equal(check('1.0.0'), 'host')

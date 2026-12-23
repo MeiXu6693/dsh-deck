@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,8 +12,10 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Build
+import android.os.Process
 import android.os.UserManager
 import android.provider.Settings
+import android.util.Log
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.device.shell.A11yLossRecord
 import com.meixu6693.dshdeck.core.device.shell.A11yObservation
@@ -31,7 +34,9 @@ import com.meixu6693.dshdeck.core.device.shell.RecoveryPolicy
 import com.meixu6693.dshdeck.core.device.shell.RestoreOutcome
 import com.meixu6693.dshdeck.core.device.shell.ShellCommandRunner
 import com.meixu6693.dshdeck.core.device.shell.ShellTransport
+import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.settings.NotificationPermission
 import com.meixu6693.dshdeck.settings.RecoverySettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +99,38 @@ class BuiltinShellRecovery(
         if (permissions.grantShizuku() == PermissionResult.Done) shizukuGranted = true
     }
 
+    private suspend fun initializeDisplayPermissions() {
+        val user = Process.myUid() / 100_000
+        val pkg = PermissionCommands.quote(app.packageName)
+        suspend fun initialize(permission: String, command: String, granted: () -> Boolean) {
+            if (settings.initialized(permission) || FeatureFlags.get(app).quitRequested()) return
+            try {
+                if (!granted()) {
+                    val result = runner.exec(PermissionCommands.checked(command))
+                    if (PermissionCommands.exitCode(result) != 0 || !granted()) {
+                        Log.w("DeckRecovery", "Permission not applied: $permission")
+                        return
+                    }
+                }
+                settings.markInitialized(permission)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("DeckRecovery", "Permission unavailable: $permission (${e.javaClass.simpleName})")
+            }
+        }
+
+        initialize(Manifest.permission.SYSTEM_ALERT_WINDOW, "cmd appops set --user $user $pkg SYSTEM_ALERT_WINDOW allow") {
+            Settings.canDrawOverlays(app)
+        }
+        if (NotificationPermission.canRequest(app)) {
+            val notifications = Manifest.permission.POST_NOTIFICATIONS
+            initialize(notifications, "pm grant --user $user $pkg $notifications") {
+                DeckPermissions.granted(app, notifications)
+            }
+        }
+    }
+
     /** 和 [RecoveryPermissions.restartAccessibility] 同样的步骤,只是由 App 自己写系统设置:没有就加上,有却没绑定就去掉再加回。 */
     private suspend fun restartDirectly(gapMs: Long): PermissionResult = withContext(Dispatchers.IO) {
         val cr = app.contentResolver
@@ -141,7 +178,12 @@ class BuiltinShellRecovery(
         scope.launch { permissions.applyWhenRunning(control.status, active) }
         // Shizuku 的运行时权限由 shell 一次授予:之后用 Shizuku 不再弹对话框;已授予时什么都不做
         scope.launch {
-            control.status.collect { if (it == BuiltinShellStatus.Running) grantShizukuOnce() }
+            combine(control.status, active, ::Pair).collect { (status, allowed) ->
+                if (allowed && status == BuiltinShellStatus.Running) {
+                    initializeDisplayPermissions()
+                    grantShizukuOnce()
+                }
+            }
         }
         val service = accessibility
         // 启动时看一眼:被强行停止后系统会把服务从列表里拿掉,或者在列表里却迟迟不绑定;记下来给诊断信息

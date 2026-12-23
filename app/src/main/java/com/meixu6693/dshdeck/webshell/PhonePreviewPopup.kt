@@ -122,9 +122,8 @@ object PhonePreviewPopup {
     }
 
     private fun syncVisibility() {
-        // A Web session has no passive live window. Its only surfaces are explicit handoff
-        // and the return control while the task is on the main display.
-        val visible = if (previewRun?.webPhoneWire != null) expanded else previewVisible
+        // Explicit Web handoff stays visible even when passive previews are disabled.
+        val visible = previewVisible || (expanded && previewRun?.webPhoneWire != null)
         val show = !suppressed && captureDepth == 0 && (mainInput != null || visible)
         panel?.setVisible(show && expanded)
         bubble?.setVisible(show && !expanded)
@@ -256,7 +255,7 @@ object PhonePreviewPopup {
         if (suppressed) return
         val app = context.applicationContext
         fun showFrame() {
-            if (run?.webPhoneWire != null && manualRun !== run) return
+            if (!previewVisible && run?.webPhoneWire != null && manualRun !== run) return
             render(app, bitmap, needsYou, done, run)
         }
         if (Looper.myLooper() == main.looper) showFrame() else main.post { showFrame() }

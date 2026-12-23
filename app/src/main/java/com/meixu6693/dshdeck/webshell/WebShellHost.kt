@@ -7,7 +7,6 @@ import android.util.Log
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.harness.HarnessAccess
 import com.meixu6693.dshdeck.harness.HarnessHost
-import com.meixu6693.dshdeck.harness.HarnessHostControl
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -37,6 +36,7 @@ internal class WebShellHost private constructor(
     /** dsh web 打印的带 token 地址;只交给 WebView,不写日志以外的地方。 */
     val endpoint: String,
     initialLog: List<String>,
+    val cuaCompatible: Boolean,
 ) : AutoCloseable {
 
     /** 就绪时刻：用来区分「起来就跑」和「正常跑了一阵才被环境打死」。 */
@@ -70,8 +70,7 @@ internal class WebShellHost private constructor(
 
     val webPhoneHostId: String? get() = process.webHostId
 
-    /** The Web profile's host control channel; plugin updates use its DSH plugin manager service. */
-    val control: HarnessHostControl? get() = process.control
+
 
     fun isAlive(): Boolean = process.isAlive() && !exit.isCompleted
 
@@ -211,15 +210,17 @@ internal class WebShellHost private constructor(
             onProgress(Stage.Host, 1f)
             onProgress(Stage.Endpoint, 0f)
             val tail = ArrayDeque<String>()
+            var compatible = true
             val onLine: (String) -> Unit = { line ->
                 synchronized(tail) {
+                    if (line.trim() == "[deck-cua-compat] unavailable") compatible = false
                     tail.addLast(line)
                     while (tail.size > LOG_TAIL_LINES) tail.removeFirst()
                 }
             }
             val host = try {
                 val endpoint = stage(Stage.Endpoint) { awaitEndpoint(process, onLine) }
-                WebShellHost(process, endpoint, synchronized(tail) { tail.toList() })
+                synchronized(tail) { WebShellHost(process, endpoint, tail.toList(), compatible) }
             } catch (failure: Throwable) {
                 process.close()
                 val staged = failure as? StartFailure

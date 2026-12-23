@@ -2,6 +2,12 @@
 
 [启动加载器](../../app/src/main/assets/harness/deck-cua-compat.cjs)与[授权边界](app-access.md)各自独立。兼容性决定提供方能否连接，操作仍需 DSH 审批、Android 系统权限和当前回合持有控制权。
 
+## Android 设备与权限
+
+Bridge 通过上游 plugins.detail.section 扩展点，仅在 ui-cua 的插件详情页附加设备状态、无障碍服务和手机助手入口。它和 Deck 设置共用同一个手机连接面板，不重复保存授权。DSH 管理自动电脑操作的启用、系统输入偏好、已保存的应用权限和会话审批。Deck 的手机控制总开关限制本机所有调用方，包括 SDK 和定时任务。
+
+Android 不注册实时预览或虚拟指针动画。Web 会话自动操作时不显示被控副屏。用户主动接管时保留操作面板和交还入口。模型请求截图、读取界面和获得输入授权仍走各自的原有流程。
+
 ## 运行环境兼容性
 
 组合包在 Android Use 的 `lib/deck-compat.json` 中维护唯一的适配声明。`runtime.dsh` 以 DSH 精确版本为键。每项的 `requires` 数组列出需要的宿主能力。当前加载器提供 `phoneBridge` 和 `clientAssets`，分别对应手机控制通道和进程内客户端资源适配。宿主能力不代表已获控制授权。Node.js 约束读取包的 `engines.node`。

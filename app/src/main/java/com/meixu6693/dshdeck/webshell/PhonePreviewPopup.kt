@@ -117,12 +117,15 @@ object PhonePreviewPopup {
     internal fun setPreviewVisible(visible: Boolean) {
         if (previewVisible == visible) return
         previewVisible = visible
-        if (!visible && expanded && mainInput == null) panelClosed()
+        if (!visible && expanded && mainInput == null && previewRun?.webPhoneWire == null) panelClosed()
         syncVisibility()
     }
 
     private fun syncVisibility() {
-        val show = !suppressed && captureDepth == 0 && (previewVisible || mainInput != null)
+        // A Web session has no passive live window. Its only surfaces are explicit handoff
+        // and the return control while the task is on the main display.
+        val visible = if (previewRun?.webPhoneWire != null) expanded else previewVisible
+        val show = !suppressed && captureDepth == 0 && (mainInput != null || visible)
         panel?.setVisible(show && expanded)
         bubble?.setVisible(show && !expanded)
     }
@@ -252,8 +255,11 @@ object PhonePreviewPopup {
     fun show(context: Context, bitmap: Bitmap, needsYou: Boolean, done: Boolean, run: TaskRun? = null) {
         if (suppressed) return
         val app = context.applicationContext
-        if (Looper.myLooper() == main.looper) render(app, bitmap, needsYou, done, run)
-        else main.post { render(app, bitmap, needsYou, done, run) }
+        fun showFrame() {
+            if (run?.webPhoneWire != null && manualRun !== run) return
+            render(app, bitmap, needsYou, done, run)
+        }
+        if (Looper.myLooper() == main.looper) showFrame() else main.post { showFrame() }
     }
 
     /**
@@ -265,7 +271,8 @@ object PhonePreviewPopup {
         if (run.job?.isActive != true || !isWaiting(run, waitKey)) return false
         if (manualRun === run && manualWaitKey == waitKey && takingOver) return true
         val bitmap = run.phoneFrames.value ?: return false
-        if (!previewVisible || suppressed || manualRun?.let { it !== run } == true) return false
+        if (suppressed || manualRun?.let { it !== run } == true) return false
+        if (!previewVisible && run.webPhoneWire == null) return false
         dismissed = false
         render(context.applicationContext, bitmap, needs = true, finished = false, run = run)
         expand()
@@ -389,7 +396,7 @@ object PhonePreviewPopup {
 
     private fun render(context: Context, bitmap: Bitmap, needs: Boolean, finished: Boolean, run: TaskRun?) {
         val input = run?.pipInput?.value
-        if (suppressed || (!previewVisible && mainInput == null)) return
+        if (suppressed || (!previewVisible && mainInput == null && run?.webPhoneWire == null)) return
         // 已经交到主屏的 App 不再重画预览小窗；等「处理好了」把 App 挪回副屏后再恢复。
         if (run?.takeover?.stage?.value == Takeover.Stage.HandedOver) {
             if (previewRun === run) hide()

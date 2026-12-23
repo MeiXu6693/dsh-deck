@@ -49,7 +49,6 @@ internal class HarnessHost(
                 HarnessSkillLibrary(context).recoverForHost()
                 val store = DshHomeStores.get(context)
                 store.initializeProfile(profile.id)
-                if (profile == Profile.Web) store.seedCuaPreferences(profile.id, configPath)
                 store.ensureDefaultBundle(guestRuntime)
             }
             val controlName = "deck-control-" + UUID.randomUUID()
@@ -152,7 +151,6 @@ internal class HarnessHost(
                 ))
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
-                    add("deck-cua-preferences.mjs")
                 }
             }
             for (name in assets) {

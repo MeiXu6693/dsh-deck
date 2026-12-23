@@ -23,9 +23,9 @@
 - id: hmr
   disabled: true
 
-# The profile keeps DSH's consent preferences. Desktop helpers do not run on Android.
+# Official Computer Use page is the only CUA settings entry.
 - id: ui-cua
-  disabled: true
+  disabled: false
 # Keep upstream's cuaEnabled lifecycle and single provider registry.
 - id: frame-forwarding
   disabled: true

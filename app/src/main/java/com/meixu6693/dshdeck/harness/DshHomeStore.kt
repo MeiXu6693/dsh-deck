@@ -49,6 +49,7 @@ internal data class DshSkillContent(
  */
 internal interface DshHomeStore {
     suspend fun initializeProfile(profile: String)
+    /** Legacy fixture helper; production no longer injects the old CUA settings plugin. */
     suspend fun seedCuaPreferences(profile: String, configPath: String)
     suspend fun ensureDefaultBundle(runtimeRoot: String)
     suspend fun readConfig(profile: String): DshConfigRead

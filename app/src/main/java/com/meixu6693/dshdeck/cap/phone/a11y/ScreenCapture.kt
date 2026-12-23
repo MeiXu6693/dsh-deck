@@ -175,6 +175,17 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
     }
 
     /**
+     * 当前 Agent 屏上可读应用窗口的最上层包名；没有可用窗口时为 null。
+     *
+     * CUA 的 `isRunning` 必须用它来判断：仅剩一个 EXITING 的任务、进程已退出或窗口已移除时，
+     * [foregroundTaskPackage] 仍可能返回包名，但 App 其实已经不能在屏上操作，不能因此跳过启动。
+     */
+    internal fun foregroundWindowPackage(): String? {
+        if (!screen.hasDisplay) return null
+        return runCatching { ScreenReader.topPackage(screen.windows()) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /**
      * Deck 屏上最上面的那个 App(包名、任务、所属用户),每换一个给一次:订阅时先给一次,之后窗口一变(开了新页面、
      * 从别的 App 里点开了另一个 App、另一份顶上来)就重读。屏还没建、没有任务时不给。在调用方的线程上问内置助手。
      */

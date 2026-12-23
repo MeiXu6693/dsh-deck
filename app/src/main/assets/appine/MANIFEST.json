@@ -41,7 +41,7 @@
     "bytes": 11106912
   },
   "installLock": {
-    "sha256": "bd4f62e884ec82fbb2e7beffd6b4ae14dce4b81f87191a8e89b7a9868f00b1aa"
+    "sha256": "34c890f75348ffb9e43587266049c1e9ede3d4c60d21b421300e06fbe839b8d5"
   },
   "dshInstall": "npm-on-first-choice",
   "mirrors": [

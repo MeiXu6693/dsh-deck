@@ -60,6 +60,8 @@ internal class HarnessPhoneAccess(
     /** 只要 shell 通道（Shizuku / 无线 ADB）：启动应用与系统命令离不开它。 */
     private val shellReady: suspend () -> Boolean = { true },
     private val foreground: suspend () -> String?,
+    /** 当前授权屏上有可用应用窗口的最上层包名；仅供 CUA 的 `phone_list_apps.isRunning` 使用。 */
+    private val foregroundWindow: suspend () -> String? = foreground,
     private val scopeDescription: (PhoneApp) -> String,
     private val prepare: suspend (PhoneApp?, Boolean, Boolean, () -> Boolean) -> PhoneDisplay,
     private val stillConnected: () -> Boolean,
@@ -214,27 +216,22 @@ internal class HarnessPhoneAccess(
     /**
      * `phone_list_apps` tells DSH which app is already on Deck's authorized display,
      * so cua.getApp does not launch an app the user has already opened.
+     *
+     * Only an application window that is actually on that display counts as running.
+     * A stale/exiting task from an app that was killed (for example, by its own VPN
+     * protection) has no usable window and must not suppress the next launch.
      */
     private suspend fun markForegroundApp(result: ToolExecution): ToolExecution {
         if (result.content["ok"] != JsonPrimitive(true)) return result
         val foreground = try {
-            foreground()
+            foregroundWindow()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         } ?: return result
         val apps = result.content["apps"] as? JsonArray ?: return result
-        val updated = apps.map { entry ->
-            val row = entry as? JsonObject ?: return@map entry
-            val packageName = (row["package"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            if (packageName == foreground && row["user"] == null) {
-                JsonObject(row + ("isRunning" to JsonPrimitive(true)))
-            } else {
-                row
-            }
-        }
-        return result.with(content = JsonObject(result.content + ("apps" to JsonArray(updated))))
+        return result.with(content = JsonObject(result.content + ("apps" to markRunningApp(apps, foreground))))
     }
 
     private suspend fun runPhone(
@@ -760,3 +757,17 @@ internal fun canClearLaunchJournal(
     androidUse: Boolean,
     hasWindow: Boolean,
 ): Boolean = journalTool == "phone_launch_app" && observation && androidUse && !hasWindow
+
+/** Marks the app that currently has a usable window on the authorized display. */
+internal fun markRunningApp(apps: JsonArray, foreground: String?): JsonArray {
+    if (foreground == null) return apps
+    return JsonArray(apps.map { entry ->
+        val row = entry as? JsonObject ?: return@map entry
+        val packageName = (row["package"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (packageName == foreground && row["user"] == null) {
+            JsonObject(row + ("isRunning" to JsonPrimitive(true)))
+        } else {
+            row
+        }
+    })
+}

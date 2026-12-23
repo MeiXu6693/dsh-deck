@@ -730,6 +730,10 @@ class TaskRun(
                             if (ph.guest != null) ph.guest.peek().packageName
                             else withContext(Dispatchers.IO) { phone?.screen?.foregroundTaskPackage() }
                         },
+                        foregroundWindow = {
+                            if (ph.guest != null) ph.guest.peek().packageName
+                            else withContext(Dispatchers.IO) { phone?.screen?.foregroundWindowPackage() }
+                        },
                         scopeDescription = { app ->
                             val appName = ConfirmationNotifier.appLabel(service, app.packageName)
                             service.getString(if (ph.guest == null) R.string.phone_permission_app_scope

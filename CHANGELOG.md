@@ -3,7 +3,9 @@
 ## v0.1.118 — 2026-12-21
 
 - Android Use 错误信息改由 Deck App 生成完整可执行说明，经插件固定 `agentMessage` 透传给模型；支付/下单被拒绝时明确说明未执行并引导 `hand_to_user(reason="payment")`，不再只显示错误码。
-- 更新 Android Use 组合包至 0.6.10-dev.2（Android Use 0.1.5-dev.1）：`getApp`/`listApps`/`findApps` 使用真实运行状态，避免重复启动已在受管屏前台的 App；窗口确认不再因任务列表延迟或缺少任务行而误判。
+- 官方 `ui-cua` 页面统一承接 Computer Use 设置、已保存应用权限和总开关；Deck 不再注入旧 CUA 设置插件，Bridge 只把预览偏好同步到 Deck 原生副屏。
+- 更新 Android Use 组合包至 0.6.10-dev.3（Android Use 0.1.5-dev.2）：`getApp`/`listApps`/`findApps` 使用真实运行状态，避免重复启动已在受管屏前台的 App；窗口确认不再因任务列表延迟或缺少任务行而误判；显式系统输入按宿主策略允许。
+- 修复应用启动失败或自行退出后，手机控制一直认为 App 仍在运行而不再重试的问题：只有当前副屏上存在可用应用窗口才计为运行，陈旧 EXITING 任务不再阻塞重新启动；补充状态说明与 JVM 回归测试。
 - 将共享工作根注册为默认工作区，使会话内的 `HOME` 配置写入落在可写工作区。
 
 ## v0.1.117 — 2026-12-20

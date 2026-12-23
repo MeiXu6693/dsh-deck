@@ -83,6 +83,7 @@ if (process.argv[1] === 'verify-install') {
   fs.accessSync('node_modules/.bin/pnpm', fs.constants.X_OK)
   if (load('koffi').version !== pins.dependencies.koffi ||
       !Object.keys(require.cache).some(p => p.endsWith('/linux_arm64/koffi.node'))) throw Error('Invalid Koffi binary')
+  fs.renameSync(source, seed)
   fs.writeFileSync('verified.sha256', crypto.createHash('sha256').update(bytes).digest('hex'), { flag: 'wx' })
   process.exit(0)
 }

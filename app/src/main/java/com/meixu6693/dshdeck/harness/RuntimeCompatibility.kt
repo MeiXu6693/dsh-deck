@@ -1,0 +1,56 @@
+package com.meixu6693.dshdeck.harness
+
+import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
+import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
+import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import java.util.UUID
+import org.json.JSONObject
+
+/** Run the Web preloader's read-only checks without entering the Web app or applying hooks. */
+internal class RuntimeCompatibility(private val context: Context) {
+    data class Verdict(val status: String, val message: String) {
+        val allowed get() = status == "ready" || status == "disabled"
+    }
+
+    suspend fun inspect(
+        root: String,
+        version: String,
+        preview: Boolean = false,
+        staged: Boolean = false,
+        integrity: String? = null,
+        from: String? = null,
+        target: String? = null,
+        artifact: DshRegistry.Artifact? = null,
+    ): Verdict = SandboxDirs(context).tree.shared {
+        val store = SandboxDirs(context).rootfs
+        val script = context.assets.open("harness/deck-cua-compat.cjs").bufferedReader().use { it.readText() }
+        val request = JSONObject().put("version", version).put("preview", preview).put("integrity", integrity)
+            .put("staged", staged)
+        if (artifact != null && target != null) {
+            val path = "/tmp/deck-" + UUID.randomUUID() + ".tgz"
+            SharedAppineRuntime.writeFile(store, path, artifact.bytes, overwrite = false)
+            request.put("archive", path).put("digest", artifact.digest).put("from", from).put("target", target)
+        }
+        val result = SharedAppineRuntime.run(
+            store, listOf("/usr/bin/node", "-e", script, "deck-check-runtime", request.toString()), root,
+            AppineEnvironment.base(network = false, extra = mapOf("DSH_HOME" to "/opt/deck-dsh-home")), 30_000,
+        )
+        check(!result.timedOut && result.exitCode == 0) { "运行环境检查进程失败" }
+        val line = result.output.decodeToString().lineSequence().lastOrNull { it.startsWith("DECK_CHECK ") }
+            ?: error("未收到运行环境检查结果")
+        val response = JSONObject(line.removePrefix("DECK_CHECK "))
+        val status = response.getString("status")
+        val detail = when (status) {
+            "ready", "disabled" -> ""
+            "pending" -> "等待 Android Use 适配 DSH " + version
+            "host" -> "Deck 缺少宿主能力 " + response.optString("capability")
+            "node" -> "当前 Node.js 不满足组件要求"
+            "split" -> "共享服务解析到不同实例或缺失，需重新准备环境"
+            "changed" -> "组件已变化，请重新检查"
+            "archive" -> "组合包内容与发布声明不符"
+            else -> "无法验证插件来源、依赖或补丁目标"
+        }
+        Verdict(status, detail)
+    }
+}

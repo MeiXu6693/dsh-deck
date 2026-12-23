@@ -7,6 +7,7 @@ import android.util.Log
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.harness.HarnessAccess
 import com.meixu6693.dshdeck.harness.HarnessHost
+import com.meixu6693.dshdeck.harness.HarnessHostControl
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -68,6 +69,9 @@ internal class WebShellHost private constructor(
     }
 
     val webPhoneHostId: String? get() = process.webHostId
+
+    /** The Web profile's host control channel; plugin updates use its DSH plugin manager service. */
+    val control: HarnessHostControl? get() = process.control
 
     fun isAlive(): Boolean = process.isAlive() && !exit.isCompleted
 

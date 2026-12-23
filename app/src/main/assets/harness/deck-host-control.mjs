@@ -1,4 +1,5 @@
 import { dshModule } from './deck-runtime.mjs'
+import { bridgePluginStatus, updateBridgePlugin } from './deck-plugin-update.mjs'
 import { mkdir, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
@@ -512,6 +513,10 @@ async function execute(ctx, request, signal) {
       return sessionSandboxMode(ctx, request)
     case 'provider/catalog':
       return providerCatalog(ctx)
+    case 'plugin/status':
+      return bridgePluginStatus(service(ctx, 'pluginManager'), refuse)
+    case 'plugin/update':
+      return updateBridgePlugin(service(ctx, 'pluginManager'), request, refuse)
     case 'bash/limits':
       return ctx.get('deckBashLimits') ?? globalThis.__deckBashLimits ?? null
     case 'skill/draft':
@@ -598,6 +603,7 @@ async function serve(ctx, socket, requestText) {
   try {
     const request = JSON.parse(requestText)
     if (request?.authorization !== control.authorization) refuse('unauthorized', 'Host authorization required')
+    if (request.operation === 'plugin/status' || request.operation === 'plugin/update') socket.setTimeout(0)
     const result = await execute(ctx, request, lifetime.signal)
     const response = JSON.stringify({ result })
     if (Buffer.byteLength(response) > responseLimit) throw new Error('Response exceeds limit')

@@ -29,6 +29,18 @@ internal class HarnessHostControl(
     private val socketName: String,
     private val authorization: String,
 ) {
+    internal data class PluginUpdateStatus(
+        val installed: String,
+        val target: String,
+        val available: Boolean,
+    )
+
+    internal data class PluginUpdateResult(
+        val version: String,
+        val application: String,
+        val changed: Boolean,
+    )
+
     suspend fun schedules(): List<JsonObject> = request("schedule/catalog").jsonArray.map { it.jsonObject }
 
     suspend fun setScheduleActive(id: String, active: Boolean, expectedUpdatedAt: String?): JsonObject =
@@ -162,6 +174,26 @@ internal class HarnessHostControl(
 
     suspend fun providerCatalog(): JsonObject = request("provider/catalog").jsonObject
 
+    suspend fun pluginUpdateStatus(): PluginUpdateStatus {
+        val result = request("plugin/status", PLUGIN_STATUS_TIMEOUT_MS).jsonObject
+        return PluginUpdateStatus(
+            installed = result["installed"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            target = result["target"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            available = result["available"]?.jsonPrimitive?.boolean == true,
+        )
+    }
+
+    suspend fun updatePlugin(version: String): PluginUpdateResult {
+        val result = request("plugin/update", PLUGIN_UPDATE_TIMEOUT_MS) {
+            put("version", version)
+        }.jsonObject
+        return PluginUpdateResult(
+            version = result["version"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            application = result["application"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            changed = result["changed"]?.jsonPrimitive?.boolean == true,
+        )
+    }
+
     // The plugin may still be starting. Once connected, even a lost reply can mean
     // a schedule ran or a model was called. Never replay a request after writing.
     private suspend fun connect(): LocalSocket {
@@ -182,6 +214,7 @@ internal class HarnessHostControl(
 
     private suspend fun request(
         operation: String,
+        timeoutMs: Int = 60_000,
         fields: JsonObjectBuilder.() -> Unit = {},
     ): JsonElement = withContext(Dispatchers.IO) {
         val body = buildJsonObject {
@@ -193,7 +226,7 @@ internal class HarnessHostControl(
         connect().use { socket ->
             ensureActive()
             check(socket.peerCredentials.uid == android.os.Process.myUid()) { "Unexpected control peer" }
-            socket.soTimeout = 60_000
+            socket.soTimeout = timeoutMs
             socket.outputStream.write(body)
             val response = ByteArrayOutputStream()
             val input = socket.inputStream.buffered()
@@ -207,6 +240,11 @@ internal class HarnessHostControl(
             val frame = Json.parseToJsonElement(response.toByteArray().decodeToString()).jsonObject
             frame["result"] ?: throw HarnessControlException.of(frame["error"])
         }
+    }
+
+    private companion object {
+        const val PLUGIN_STATUS_TIMEOUT_MS = 180_000
+        const val PLUGIN_UPDATE_TIMEOUT_MS = 900_000
     }
 }
 

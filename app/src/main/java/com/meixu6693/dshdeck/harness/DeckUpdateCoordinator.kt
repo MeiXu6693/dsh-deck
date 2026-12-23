@@ -22,12 +22,13 @@ import org.json.JSONObject
 /**
  * The local runtime and the APK can download concurrently. Wait for activation before opening Android’s installer.
  *
- * Deck plugins are installed and updated by DSH's plugin page; the app only seeds the
- * Deck bundle on first start and never tracks individual plugin versions.
+ * The Android Use bridge is updated through DSH's plugin manager, not by reinstalling
+ * the DSH runtime. Without HMR, it takes effect after the host restarts.
  */
 internal object DeckUpdateCoordinator {
     enum class Item(val key: String) {
         Runtime("runtime"),
+        Plugin("plugin"),
         Apk("apk"),
     }
 
@@ -71,16 +72,18 @@ internal object DeckUpdateCoordinator {
             }
         })
 
-    private fun busy(runtime: Phase, apk: Phase) =
-        runtime.live || apk.live || apk == Phase.Opening || apk == Phase.Install
+    private fun busy(runtime: Phase, plugin: Phase, apk: Phase) =
+        runtime.live || plugin.live || apk.live || apk == Phase.Opening || apk == Phase.Install
 
     /** Decide from the current rows under the same lock that starts the jobs. */
-    internal fun request(key: String, runtime: Phase, apk: Phase): Set<Item> {
-        if (busy(runtime, apk)) return emptySet()
-        if (key == "all" && (runtime == Phase.CheckFailed || apk == Phase.CheckFailed ||
-                runtime == Phase.Idle || apk == Phase.Idle)) return emptySet()
+    internal fun request(key: String, runtime: Phase, plugin: Phase, apk: Phase): Set<Item> {
+        if (busy(runtime, plugin, apk)) return emptySet()
+        if (key == "all" && listOf(runtime, plugin, apk).any {
+                it == Phase.CheckFailed || it == Phase.Idle
+            }) return emptySet()
         return buildSet {
             if ((key == "all" || key == Item.Runtime.key) && runtime.downloadable) add(Item.Runtime)
+            if ((key == "all" || key == Item.Plugin.key) && plugin.downloadable) add(Item.Plugin)
             if (key == Item.Apk.key && (apk.downloadable || apk.pendingInstall) ||
                 key == "all" && apk.downloadable) add(Item.Apk)
         }
@@ -88,7 +91,7 @@ internal object DeckUpdateCoordinator {
 
     @Synchronized
     fun check(app: DeckApp, selectedChannel: HarnessChannel): Boolean {
-        if (busy(row(Item.Runtime).phase, row(Item.Apk).phase)) return false
+        if (busy(row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)) return false
         channel = selectedChannel
         val npm = HarnessNpmInstaller(app)
         val runtime = HarnessRuntime(app)
@@ -104,6 +107,20 @@ internal object DeckUpdateCoordinator {
                             val latest = npm.resolveVersion(selectedChannel)
                             val current = active?.version == latest && active.channel == selectedChannel
                             Row(active?.version.orEmpty(), latest, if (current) Phase.Current else Phase.Available)
+                        }
+                        Item.Plugin -> {
+                            val control = WebShellHostKeeper.current()?.control
+                                ?: error("DSH 宿主未运行")
+                            val status = control.pluginUpdateStatus()
+                            Row(
+                                current = status.installed,
+                                version = status.target.ifEmpty { status.installed },
+                                phase = when {
+                                    status.installed.isEmpty() -> Phase.Unavailable
+                                    status.available -> Phase.Available
+                                    else -> Phase.Current
+                                },
+                            )
                         }
                         Item.Apk -> {
                             app.updates.check(manual = true)
@@ -136,9 +153,15 @@ internal object DeckUpdateCoordinator {
     @Synchronized
     fun start(app: DeckApp, key: String): Boolean {
         val selectedChannel = channel ?: return false
-        val requested = request(key, row(Item.Runtime).phase, row(Item.Apk).phase)
+        val requested = request(
+            key,
+            row(Item.Runtime).phase,
+            row(Item.Plugin).phase,
+            row(Item.Apk).phase,
+        )
         if (requested.isEmpty()) return false
-        if (Item.Apk in requested && row(Item.Apk).phase.pendingInstall) {
+        if (Item.Apk in requested && row(Item.Apk).phase.pendingInstall &&
+            Item.Plugin !in requested && Item.Runtime !in requested) {
             scope.launch { tryOpenInstaller(app, userRequested = true) }
             return true
         }
@@ -148,6 +171,15 @@ internal object DeckUpdateCoordinator {
             val current = row(item)
             rows[item] = current.copy(phase = Phase.Downloading, received = 0, total = 0, message = "")
             scope.launch { installRuntime(app, selectedChannel, current) }
+        }
+        if (Item.Plugin in requested) {
+            val item = Item.Plugin
+            val waitForRuntime = Item.Runtime in requested
+            rows[item] = row(item).copy(
+                phase = Phase.Downloading,
+                message = if (waitForRuntime) "等待运行时更新完成" else "正在更新 Android Use 插件",
+            )
+            scope.launch { installPlugin(app, waitForRuntime) }
         }
         if (release != null) {
             rows[Item.Apk] = row(Item.Apk).copy(phase = Phase.Downloading, received = 0, total = 0, message = "")
@@ -220,6 +252,45 @@ internal object DeckUpdateCoordinator {
         }
     }
 
+    private suspend fun installPlugin(app: DeckApp, waitForRuntime: Boolean) {
+        val item = Item.Plugin
+        try {
+            if (waitForRuntime) {
+                while (true) {
+                    val live = synchronized(this@DeckUpdateCoordinator) { row(Item.Runtime).phase.live }
+                    if (!live) break
+                    delay(500)
+                }
+            }
+            val target = synchronized(this@DeckUpdateCoordinator) { row(item).version }
+            check(target.isNotEmpty()) { "没有可更新的 Android Use 插件版本" }
+            val control = runningControl()
+            change(item, Phase.Downloading, "正在更新 Android Use 插件")
+            val result = control.updatePlugin(target)
+            val version = result.version.ifEmpty { target }
+            save(item, Row(current = version, version = version, phase = Phase.Done))
+            // DSH applies the plugin files without HMR; its restart-required result
+            // means the new Bridge takes effect only after the Android host restarts.
+            runCatching { WebShellHostKeeper.restart(app) }
+                .onFailure { android.util.Log.w("DeckUpdates", "Could not restart DSH", it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            change(item, Phase.Failed, pluginErrorText(failure.message))
+        }
+        tryOpenInstaller(app)
+    }
+
+    private suspend fun runningControl(maxWaitMs: Long = 60_000): HarnessHostControl {
+        var waited = 0L
+        while (waited <= maxWaitMs) {
+            WebShellHostKeeper.current()?.control?.let { return it }
+            delay(500)
+            waited += 500
+        }
+        error("DSH 宿主未就绪，无法更新 Android Use 插件")
+    }
+
     /** 还有没有在跑的更新步骤；前台服务据此决定停不停。 */
     @Synchronized
     fun active(): Boolean = rows.values.any { it.phase.live }
@@ -231,6 +302,7 @@ internal object DeckUpdateCoordinator {
         val state = row(item)
         val title = when (item) {
             Item.Runtime -> "正在更新 DSH 运行时"
+            Item.Plugin -> "正在更新 Android Use 插件"
             Item.Apk -> "正在下载 Deck 安装包"
         }
         val percent = if (state.total > 0) ((state.received * 100) / state.total).toInt().coerceIn(0, 100) else -1
@@ -272,6 +344,14 @@ internal object DeckUpdateCoordinator {
                     change(Item.Apk, Phase.Permission, "运行时更新失败，重试或单独继续安装 APK")
                     return@synchronized null
                 }
+                if (row(Item.Plugin).phase.live) {
+                    change(Item.Apk, Phase.Waiting, "APK 已下载，等待 Android Use 插件更新完成")
+                    return@synchronized null
+                }
+                if (row(Item.Plugin).phase == Phase.Failed && !userRequested) {
+                    change(Item.Apk, Phase.Permission, "Android Use 插件更新失败，重试或单独继续安装 APK")
+                    return@synchronized null
+                }
                 val host = activity.get() ?: return@synchronized null
                 if (!app.packageManager.canRequestPackageInstalls()) {
                     try {
@@ -293,7 +373,7 @@ internal object DeckUpdateCoordinator {
             withContext(Dispatchers.Main) {
                 synchronized(this@DeckUpdateCoordinator) {
                     val host = activity.get()
-                    if (host == null || row(Item.Runtime).phase.live) {
+                    if (host == null || row(Item.Runtime).phase.live || row(Item.Plugin).phase.live) {
                         change(Item.Apk, Phase.Waiting, "APK 已下载，请返回 Deck 继续安装")
                         return@synchronized
                     }

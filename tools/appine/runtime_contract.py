@@ -39,10 +39,10 @@ def unique(pairs):
 
 def shared_dsh_graph(packages, version):
     # Boot registers profile state in a module-local WeakMap used by settings writes.
+    cli = "@deepseek-ai/dsh"
     names = [path.rsplit("node_modules/", 1)[-1] for path in packages]
-    return names.count("@deepseek-ai/dsh-app-boot") == 1 and all(
-        entry["version"] == version for path, entry in packages.items()
-        if path.rsplit("node_modules/", 1)[-1].startswith("@deepseek-ai/dsh-")
+    return packages.get("node_modules/" + cli, {}).get("version") == version and all(
+        names.count(cli + "-" + service) == 1 for service in ("app-boot", "typert-registry")
     )
 
 
@@ -61,7 +61,7 @@ def validate_lock(data):
     require(packages[""] == {"name": "deck-runtime", "dependencies": deps}, "Lock input mismatch")
     for name, version in deps.items():
         require(packages["node_modules/" + name]["version"] == version, "Locked version mismatch")
-    require(shared_dsh_graph(packages, deps["@deepseek-ai/dsh"]), "Mixed DSH versions or missing/duplicate app-boot")
+    require(shared_dsh_graph(packages, deps["@deepseek-ai/dsh"]), "CLI mismatch or missing/duplicate shared DSH service")
     parent = "node_modules/" + BUNDLE
     children = packages[parent]["bundleDependencies"]
     require(isinstance(children, list) and len(children) == len(set(children))

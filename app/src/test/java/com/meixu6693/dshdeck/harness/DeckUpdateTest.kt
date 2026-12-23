@@ -7,12 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeckUpdateTest {
-    @Test fun oneClickIncludesPluginAfterEveryTargetIsChecked() {
+    @Test fun oneClickRequiresIndependentActivation() {
         val runtime = Phase.Available
         assertEquals(
-            setOf(Item.Runtime, Item.Plugin, Item.Apk),
+            emptySet<Item>(),
             DeckUpdateCoordinator.request("all", runtime, Phase.Available, Phase.Failed),
         )
+        assertEquals(setOf(Item.Plugin, Item.Apk),
+            DeckUpdateCoordinator.request("all", Phase.Current, Phase.Available, Phase.Available))
+        for (blocked in listOf(Phase.Unsupported, Phase.Pending)) {
+            assertTrue(DeckUpdateCoordinator.request("plugin", Phase.Current, blocked, Phase.Current).isEmpty())
+            assertTrue(DeckUpdateCoordinator.request("runtime", blocked, Phase.Current, Phase.Current).isEmpty())
+        }
         assertEquals(setOf(Item.Runtime), DeckUpdateCoordinator.request("all", runtime, Phase.Current, Phase.Current))
         assertEquals(
             setOf(Item.Plugin),

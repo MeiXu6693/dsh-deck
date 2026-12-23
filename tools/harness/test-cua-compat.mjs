@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -22,10 +23,14 @@ test('preload presents both CUA copies and both client read paths together witho
   }
   const modules = join(root, 'node_modules')
   cpSync(join(runtime, 'node_modules/yaml'), join(modules, 'yaml'), { recursive: true })
+  for (const name of ['@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-typert-registry']) {
+    write(join(modules, name, 'package.json'), { name, version: '1.0.0' })
+  }
   const profile = join(root, 'profiles/web')
   const bridge = join(profile, 'node_modules', name)
   const seed = join(modules, '.deck-profile-seed-' + name)
-  const manifest = { schema: 1, target, versions: { a: 'fix', b: 'fix' }, patches: { fix: { index: rule, client: rule } } }
+  const support = { requires: ['phoneBridge', 'clientAssets'] }
+  const manifest = { schema: 1, target, runtime: { dsh: { '1.0.0': support } }, versions: { a: 'fix', b: 'fix' }, patches: { fix: { index: rule, client: rule } } }
   write(join(profile, 'package.json'), { dependencies: { [name]: 'latest' }, dsh: { profile: { bundles: [name] } } })
   write(join(bridge, 'package.json'), { name, version: '1.0.0', dependencies: { [provider]: '1' },
     bundleDependencies: [provider], dsh: { bundle: { patch: './cordis.patch.yml' } } })
@@ -63,6 +68,24 @@ test('preload presents both CUA copies and both client read paths together witho
   }
   run(2)
   run(2)
+  function check(version) {
+    const output = execFileSync(process.execPath, ['-e', readFileSync(preload, 'utf8'), 'deck-check-runtime',
+      JSON.stringify({ version, preview: true })], { cwd: root, env: { ...process.env, DSH_HOME: root }, encoding: 'utf8' })
+    return JSON.parse(output.trim().replace(/^DECK_CHECK /, '')).status
+  }
+  assert.equal(check('1.0.0'), 'ready')
+  assert.equal(check('2.0.0'), 'pending')
+  support.requires.push('newCapability')
+  for (const dir of [bridge, seed]) write(join(dir, declaration), manifest)
+  assert.equal(check('1.0.0'), 'host')
+  run(1)
+  support.requires.pop()
+  for (const dir of [bridge, seed]) write(join(dir, declaration), manifest)
+  const nested = join(modules, '@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-app-boot')
+  write(join(nested, 'package.json'), { name: '@deepseek-ai/dsh-app-boot', version: '1.0.0' })
+  assert.equal(check('1.0.0'), 'split')
+  run(1)
+  rmSync(nested, { recursive: true })
   write(join(bridge, declaration), { ...manifest, schema: 2 })
   run(1)
   delete manifest.versions.b

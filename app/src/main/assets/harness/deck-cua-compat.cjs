@@ -23,10 +23,18 @@ function regular(dir, relative) {
 }
 const json = (dir, relative = 'package.json') => JSON.parse(fs.readFileSync(regular(dir, relative), 'utf8'))
 
-function declaration(profile, runtime) {
+function declaration(profile, runtime, candidate) {
   const pkg = json(profile)
   const bundles = pkg.dsh?.profile?.bundles
   if (!Array.isArray(bundles) || !bundles.includes(bridge)) return
+  const yaml = createRequire(path.join(runtime, 'package.json'))('yaml')
+  const overrides = path.join(profile, 'cordis.patch.yml')
+  const rules = fs.existsSync(overrides) ? yaml.parse(fs.readFileSync(regular(profile, 'cordis.patch.yml'), 'utf8')) : []
+  requireThat(Array.isArray(rules ?? []), 'invalid profile overrides')
+  for (const row of rules ?? []) {
+    if ([bridge, provider].includes(row.id) &&
+      (row.disabled || row.remove || row.name && row.name !== row.id || row.config?.enabled === false)) return
+  }
   const modules = fs.realpathSync(path.join(profile, 'node_modules'))
   const dir = fs.realpathSync(path.join(modules, bridge))
   const child = path.join(dir, 'node_modules', provider)
@@ -44,13 +52,20 @@ function declaration(profile, runtime) {
   const android = json(child)
   requireThat(android.name === provider && android.version && bundle.dependencies?.[provider] === android.version,
     'unexpected provider')
-  const yaml = createRequire(path.join(runtime, 'package.json'))('yaml')
+  const patch = yaml.parse(fs.readFileSync(regular(dir, 'cordis.patch.yml'), 'utf8'))
+  for (const id of [bridge, provider]) {
+    const rows = patch[0]?.insert?.filter(row => row.id === id && row.name === id)
+    requireThat(rows?.length === 1 && !rows[0].disabled, 'disabled bundle member')
+  }
   // A registry spec alone is not provenance. The initial seed comes from
   // the integrity-checked runtime. DSH saves subsequent updates with pnpm.
   const declarationPath = 'lib/deck-compat.json'
-  if (spec === 'latest') {
+  if (candidate) {
+    requireThat(bundle.version === candidate.from, 'selection changed')
+  } else if (spec === 'latest') {
     const seed = path.join(runtime, 'node_modules', '.deck-profile-seed-' + bridge)
     const original = path.join(seed, 'node_modules', provider)
+    if (!fs.existsSync(path.join(child, declarationPath))) throw Error('unsupported manifest')
     requireThat(json(seed).version === bundle.version &&
       fs.readFileSync(regular(original, declarationPath)).equals(fs.readFileSync(regular(child, declarationPath))),
       'unverified seed')
@@ -62,20 +77,11 @@ function declaration(profile, runtime) {
       /^sha512-[A-Za-z0-9+/]+=*$/.test(resolution?.integrity) && !resolution.tarball && !resolution.directory,
       'unverified registry installation')
   }
-  const patch = yaml.parse(fs.readFileSync(regular(dir, 'cordis.patch.yml'), 'utf8'))
-  const overrides = path.join(profile, 'cordis.patch.yml')
-  const rules = fs.existsSync(overrides) ? yaml.parse(fs.readFileSync(regular(profile, 'cordis.patch.yml'), 'utf8')) : []
-  requireThat(Array.isArray(rules ?? []), 'invalid profile overrides')
-  for (const id of [bridge, provider]) {
-    const rows = patch[0]?.insert?.filter(row => row.id === id && row.name === id)
-    requireThat(rows?.length === 1 && !rows[0].disabled, 'disabled bundle member')
-    for (const row of rules ?? []) {
-      if (row.id === id && (row.disabled || row.remove || row.name && row.name !== id || row.config?.enabled === false)) return
-    }
-  }
+  if (candidate) return { ...candidate, child, installed: bundle.version }
+  requireThat(fs.existsSync(path.join(child, declarationPath)), 'unsupported manifest')
   const manifest = json(child, declarationPath)
   requireThat(manifest.schema === 1 && manifest.target === target, 'unsupported manifest')
-  return { manifest, child }
+  return { manifest, child, bundle, android }
 }
 
 function build(dir, key, rule) {
@@ -129,13 +135,82 @@ function install(hosts, clients, readers) {
   })
 }
 
-function preload() {
-  const runtime = fs.realpathSync(process.env.DECK_HARNESS_RUNTIME)
-  const profile = fs.realpathSync(path.join(process.env.DSH_HOME, 'profiles/web'))
-  const selected = declaration(profile, runtime)
-  if (!selected) return false
-  const { child, manifest } = selected
+// The CLI, editor and Web host must resolve the same module-local registries.
+// Ordinary transitive packages may have independent versions.
+function sharedServices(runtime, roots) {
+  for (const suffix of ['app-boot', 'typert-registry']) {
+    const name = '@deepseek-ai/dsh-' + suffix
+    const instances = new Set()
+    for (const root of roots) {
+      const lookup = createRequire(path.join(root, 'package.json')).resolve.paths(name)
+      const parent = lookup.find(dir => fs.existsSync(path.join(dir, name, 'package.json')))
+      if (!parent) continue
+      const dir = fs.realpathSync(path.join(parent, name))
+      requireThat(inside(runtime, dir) && json(dir).name === name, 'split service')
+      instances.add(dir)
+    }
+    requireThat(instances.size === 1, 'split service')
+  }
+}
+
+function inspect(runtime, request, activate) {
   const dsh = path.join(runtime, 'node_modules/@deepseek-ai/dsh')
+  const cli = json(dsh)
+  if (request.integrity) {
+    const locked = json(runtime, 'package-lock.json').packages['node_modules/@deepseek-ai/dsh']
+    requireThat(locked?.integrity === request.integrity, 'artifact changed')
+  }
+  const version = request.version || cli.version
+  requireThat(cli.name === '@deepseek-ai/dsh' && (request.preview || cli.version === version), 'selection changed')
+  const profile = path.join(process.env.DSH_HOME, 'profiles/web')
+  const exists = fs.existsSync(profile)
+  requireThat(exists ? fs.realpathSync(profile) === profile : request.staged, 'unsafe path')
+  const load = createRequire(path.join(runtime, 'package.json'))
+  const engine = pkg => {
+    if (pkg.engines?.node) requireThat(load('semver').satisfies(process.version, pkg.engines.node), 'unsupported node')
+  }
+  engine(cli)
+  const services = [runtime, dsh, profile]
+  for (const root of [runtime, dsh]) {
+    for (const name of ['base', 'web-app', 'config-editor', 'settings']) {
+      const dir = path.join(root, 'node_modules/@deepseek-ai/dsh-' + name)
+      if (!fs.existsSync(dir)) continue
+      services.push(dir, path.join(dir, 'node_modules/@deepseek-ai/dsh-config-editor'))
+    }
+  }
+  const registered = fs.existsSync(path.join(profile, 'package.json'))
+  let selected = registered && declaration(profile, runtime, request.candidate)
+  if (request.staged && !selected && !fs.existsSync(path.join(profile, '.deck-default-plugins', bridge)) &&
+      (!registered || !json(profile).dependencies?.[bridge])) {
+    // First install. Inspect the verified default without writing the user's profile.
+    const seed = path.join(runtime, 'node_modules', '.deck-profile-seed-' + bridge)
+    const child = path.join(seed, 'node_modules', provider)
+    requireThat(fs.existsSync(path.join(child, 'lib/deck-compat.json')), 'unsupported manifest')
+    selected = { child, bundle: json(seed), android: json(child), manifest: json(child, 'lib/deck-compat.json') }
+  }
+  if (!selected) {
+    sharedServices(runtime, services)
+    requireThat(!request.candidate, 'selection changed')
+    return false
+  }
+  const { child, manifest, bundle, android } = selected
+  sharedServices(runtime, [...services, child, path.dirname(path.dirname(child))])
+  engine(bundle)
+  engine(android)
+  const support = manifest?.runtime?.dsh
+  requireThat(manifest?.schema === 1 && manifest.target === target && support && Object.hasOwn(support, version),
+    'unsupported manifest')
+  const capabilities = new Set(['phoneBridge', 'clientAssets'])
+  const requires = support[version]?.requires
+  requireThat(Array.isArray(requires), 'unsupported manifest')
+  for (const key of requires) {
+    if (!capabilities.has(key)) {
+      const failure = Error('missing capability')
+      if (typeof key === 'string' && /^[a-zA-Z][a-zA-Z0-9]{0,47}$/.test(key)) failure.capability = key
+      throw failure
+    }
+  }
+  if (request.preview && version !== cli.version) return true
   const web = '@deepseek-ai/dsh-web-app'
   const roots = [runtime, dsh, child, path.dirname(path.dirname(child)), profile,
     path.join(runtime, 'node_modules', web), path.join(dsh, 'node_modules', web)]
@@ -177,16 +252,68 @@ function preload() {
       requireThat(['node:fs', 'node:fs/promises', 'readFileSync(clientPath)', 'readFile(clientPath)',
         'statSync(clientPath)'].every(token => code.includes(token)), 'unsupported resource reader')
     }
-    install(hosts, clients, readers)
+    if (activate) install(hosts, clients, readers)
   }
   return true
+}
+
+// Read registry data only. Do not extract paths or import candidate code.
+function readCandidate(runtime, request) {
+  const load = createRequire(path.join(runtime, 'package.json'))
+  const prefix = 'package/node_modules/' + provider + '/'
+  const files = new Map()
+  const wanted = ['package/package.json', prefix + 'package.json', prefix + 'lib/deck-compat.json',
+    'package/node_modules/dsh-deck-touch/package.json']
+  const bytes = fs.readFileSync(request.archive)
+  requireThat(createHash('sha512').update(bytes).digest('base64') === request.digest, 'artifact changed')
+  const tar = load('tar')
+  const parser = tar.t({ sync: true, strict: true, onReadEntry(entry) {
+    if (!wanted.includes(entry.path)) return entry.resume()
+    requireThat(entry.type === 'File' && entry.size < 256 * 1024 && !files.has(entry.path), 'invalid archive')
+    const chunks = []
+    files.set(entry.path, chunks)
+    entry.on('data', data => chunks.push(data))
+    entry.resume()
+  } })
+  parser.end(require('node:zlib').gunzipSync(bytes, { maxOutputLength: 16 * 1024 * 1024 }))
+  const [bundle, android, manifest, touch] = wanted.map(key =>
+    files.has(key) ? JSON.parse(Buffer.concat(files.get(key)).toString('utf8')) : null)
+  requireThat(bundle?.name === bridge && bundle.version === request.target &&
+    bundle.dsh?.bundle?.patch === './cordis.patch.yml', 'invalid archive')
+  for (const [name, pkg] of [[provider, android], ['dsh-deck-touch', touch]]) {
+    requireThat(pkg?.name === name && pkg.version && bundle.bundleDependencies?.includes(name) &&
+      bundle.dependencies?.[name] === pkg.version, 'invalid archive')
+  }
+  return { from: request.from, bundle, android, manifest }
+}
+
+if (process.argv[1] === 'deck-check-runtime' && process.execArgv[0] === '-e') {
+  const request = JSON.parse(process.argv[2])
+  const runtime = fs.realpathSync(process.cwd())
+  let result
+  try {
+    if (request.archive) request.candidate = readCandidate(runtime, request)
+    result = { status: inspect(runtime, request, false) ? 'ready' : 'disabled' }
+  } catch (error) {
+    const reasons = {
+      'unsupported manifest': 'pending', 'unsupported CUA version': 'pending', 'unknown patch': 'pending',
+      'unsupported node': 'node', 'missing capability': 'host', 'split service': 'split',
+      'selection changed': 'changed', 'artifact changed': 'changed', 'invalid archive': 'archive',
+    }
+    result = { status: Object.hasOwn(reasons, error.message) ? reasons[error.message] : 'invalid',
+      capability: error.capability }
+  } finally {
+    if (request.archive && /^\/tmp\/deck-[a-f0-9-]{36}\.tgz$/.test(request.archive)) fs.rmSync(request.archive, { force: true })
+  }
+  console.log('DECK_CHECK ' + JSON.stringify(result))
 }
 
 exports.ready = false
 const profileArg = process.argv.indexOf('--profile')
 if (isMainThread && profileArg > 0 && process.argv[profileArg + 1] === 'web') {
   try {
-    exports.ready = preload()
+    const runtime = fs.realpathSync(process.env.DECK_HARNESS_RUNTIME)
+    exports.ready = inspect(runtime, {}, true)
   } catch (error) {
     // Never forward filesystem paths, YAML excerpts or raw module errors.
     const reason = error.name === 'Error' && !error.code && /^[A-Za-z -]+$/.test(error.message) ? error.message : 'invalid installation'

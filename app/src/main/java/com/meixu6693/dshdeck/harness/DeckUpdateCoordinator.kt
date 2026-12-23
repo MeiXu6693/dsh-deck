@@ -35,7 +35,7 @@ internal object DeckUpdateCoordinator {
     }
 
     enum class Phase {
-        Idle, Checking, CheckFailed, Current, Unavailable, Available, Downloading,
+        Idle, Checking, CheckFailed, Pending, Unsupported, Current, Unavailable, Available, Downloading,
         Applying, Done, Failed, Waiting, Permission, Opening, Install;
 
         val live get() = this == Checking || this == Downloading || this == Applying
@@ -50,11 +50,14 @@ internal object DeckUpdateCoordinator {
         val message: String = "",
         val received: Long = 0,
         val total: Long = 0,
+        val digest: String = "",
+        val selection: String = "",
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rows = Item.entries.associateWith { Row() }.toMutableMap()
     private var channel: HarnessChannel? = null
+    private var originalChannel: HarnessChannel? = null
     private var apkRelease: ReleaseInfo? = null
     private var activity = WeakReference<WebShellActivity>(null)
 
@@ -83,6 +86,8 @@ internal object DeckUpdateCoordinator {
         if (key == "all" && listOf(runtime, plugin, apk).any {
                 it == Phase.CheckFailed || it == Phase.Idle
             }) return emptySet()
+        // updateBundle writes the live profile. Two independent writes cannot form one activation.
+        if (key == "all" && runtime.downloadable && plugin.downloadable) return emptySet()
         return buildSet {
             if ((key == "all" || key == Item.Runtime.key) && runtime.downloadable) add(Item.Runtime)
             if ((key == "all" || key == Item.Plugin.key) && plugin.downloadable) add(Item.Plugin)
@@ -93,8 +98,9 @@ internal object DeckUpdateCoordinator {
 
     // Bridge calls the same pluginManager Remote as DSH's plugin page. A page
     // can claim a job only once. A late reply cannot complete a newer request.
-    private class PluginJob(val target: String) {
+    private class PluginJob(val target: String, val from: String = "") {
         val id = java.util.UUID.randomUUID().toString()
+        var ready = target.isEmpty()
         var claimed = false
         val reply = CompletableDeferred<JSONObject>()
     }
@@ -104,8 +110,9 @@ internal object DeckUpdateCoordinator {
     fun takePluginJob(): String? {
         val job = pluginJob ?: return null
         if (job.claimed) return null
+        if (!job.ready) return JSONObject().put("waiting", true).toString()
         job.claimed = true
-        return JSONObject().put("id", job.id).put("target", job.target).toString()
+        return JSONObject().put("id", job.id).put("target", job.target).put("from", job.from).toString()
     }
 
     @Synchronized
@@ -114,6 +121,26 @@ internal object DeckUpdateCoordinator {
         if (!job.claimed || id != job.id || json.length > 4096) return false
         val result = runCatching { JSONObject(json) }.getOrNull() ?: return false
         return job.reply.complete(result)
+    }
+
+    private fun checked(row: Row, verdict: RuntimeCompatibility.Verdict): Row {
+        if (verdict.allowed) return row
+        val phase = when (verdict.status) {
+            "pending" -> Phase.Pending
+            "host", "node" -> Phase.Unsupported
+            else -> Phase.CheckFailed
+        }
+        return row.copy(phase = phase, message = verdict.message)
+    }
+
+    private suspend fun checkPlugin(app: DeckApp, row: Row): Row {
+        val active = checkNotNull(HarnessRuntime(app).selection)
+        val artifact = if (row.current != row.version) DshRegistry(app).bridgeArtifact(row.version) else null
+        val verdict = RuntimeCompatibility(app).inspect(active.root, active.identity.version,
+            from = row.current, target = row.version, artifact = artifact)
+        check(HarnessRuntime(app).selection == active) { "运行环境已变化，请重新检查" }
+        if (verdict.status == "disabled") return row.copy(phase = Phase.Unavailable, message = "Android Use 已停用")
+        return checked(row.copy(digest = artifact?.digest.orEmpty(), selection = active.id), verdict)
     }
 
     private suspend fun awaitPlugin(job: PluginJob): Row {
@@ -133,6 +160,7 @@ internal object DeckUpdateCoordinator {
             return Row(phase = Phase.Unavailable, message = "DSH 插件管理器尚未就绪，请稍后重新检查")
         }
         check(response.optBoolean("ok")) { pluginErrorText(response.optString("error")) }
+        if (response.optBoolean("disabled")) return Row(phase = Phase.Unavailable, message = "Android Use 已停用或卸载")
         val installed = response.getString("installed")
         val target = response.optString("target", installed)
         if (job.target.isNotEmpty()) {
@@ -150,6 +178,7 @@ internal object DeckUpdateCoordinator {
     fun check(app: DeckApp, selectedChannel: HarnessChannel): Boolean {
         if (busy(row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)) return false
         val checkJob = PluginJob("").also { pluginJob = it }
+        originalChannel = HarnessSettings(app).updateChannel
         channel = selectedChannel
         val npm = HarnessNpmInstaller(app)
         val runtime = HarnessRuntime(app)
@@ -161,12 +190,19 @@ internal object DeckUpdateCoordinator {
                 val result = try {
                     when (item) {
                         Item.Runtime -> {
-                            val active = runtime.activeIdentity
+                            val selection = checkNotNull(runtime.selection)
+                            val active = selection.identity
                             val latest = npm.resolveVersion(selectedChannel)
-                            val current = active?.version == latest && active.channel == selectedChannel && runtime.reusableIdentity != null
-                            Row(active?.version.orEmpty(), latest, if (current) Phase.Current else Phase.Available)
+                            val current = active.version == latest && active.channel == selectedChannel && runtime.reusableIdentity != null
+                            val verdict = RuntimeCompatibility(app).inspect(selection.root, latest, preview = true)
+                            check(runtime.selection == selection) { "运行环境已变化，请重新检查" }
+                            val digest = if (!current && verdict.allowed) DshRegistry(app).dshIntegrity(latest) else ""
+                            checked(Row(active.version, latest, if (current) Phase.Current else Phase.Available,
+                                digest = digest, selection = selection.id), verdict)
                         }
-                        Item.Plugin -> awaitPlugin(checkJob)
+                        Item.Plugin -> awaitPlugin(checkJob).let {
+                            if (it.phase == Phase.Unavailable) it else checkPlugin(app, it)
+                        }
                         Item.Apk -> {
                             app.updates.check(manual = true)
                             val result = app.updates.state.value
@@ -213,32 +249,36 @@ internal object DeckUpdateCoordinator {
         val release = if (Item.Apk in requested) apkRelease ?: return false else null
         val previous = row(Item.Runtime)
         val runtime = Item.Runtime in requested
-        if (runtime) rows[Item.Runtime] = previous.copy(phase = Phase.Downloading, received = 0, total = 0,
-            message = if (Item.Plugin in requested) "等待插件更新完成" else "")
+        if (runtime) rows[Item.Runtime] = previous.copy(phase = Phase.Downloading, received = 0, total = 0)
+        val plugin = row(Item.Plugin)
         val job = if (Item.Plugin in requested) {
-            val plugin = row(Item.Plugin)
-            rows[Item.Plugin] = plugin.copy(phase = Phase.Downloading, message = "正在更新 Android Use 插件")
-            PluginJob(plugin.version).also { pluginJob = it }
+            rows[Item.Plugin] = plugin.copy(phase = Phase.Downloading, message = "正在复核 Android Use 组合包")
+            PluginJob(plugin.version, plugin.current).also { pluginJob = it }
         } else null
-        // Finish the Remote request before replacing the process that owns it.
         scope.launch {
             if (job != null) {
                 try {
-                    save(Item.Plugin, awaitPlugin(job))
+                    val confirmed = checkPlugin(app, plugin)
+                    check(confirmed == plugin && HarnessSettings(app).updateChannel == originalChannel) {
+                        confirmed.message.ifBlank { "组件或通道已变化，请重新检查" }
+                    }
+                    synchronized(this@DeckUpdateCoordinator) { job.ready = true }
+                    val installed = awaitPlugin(job)
+                    try {
+                        save(Item.Plugin, checkPlugin(app, installed))
+                    } finally {
+                        restartHost(app)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    change(Item.Plugin, Phase.Failed, pluginErrorText(failure.message))
-                    if (runtime) change(Item.Runtime, Phase.Failed, "插件更新未完成，运行时尚未更新")
-                    tryOpenInstaller(app)
-                    return@launch
+                    // The manager may have committed before its reply was lost. Require a new listing.
+                    change(Item.Plugin, Phase.CheckFailed, pluginErrorText(failure.message))
+                } finally {
+                    synchronized(this@DeckUpdateCoordinator) { if (pluginJob === job) pluginJob = null }
                 }
-            }
-            if (runtime) installRuntime(app, selectedChannel, previous, job != null)
-            else if (job != null) {
-                restartHost(app)
                 tryOpenInstaller(app)
-            }
+            } else if (runtime) installRuntime(app, selectedChannel, previous)
         }
         if (release != null) {
             rows[Item.Apk] = row(Item.Apk).copy(phase = Phase.Downloading, received = 0, total = 0, message = "")
@@ -248,7 +288,7 @@ internal object DeckUpdateCoordinator {
         return true
     }
 
-    private suspend fun installRuntime(app: DeckApp, selectedChannel: HarnessChannel, previous: Row, pluginChanged: Boolean) {
+    private suspend fun installRuntime(app: DeckApp, selectedChannel: HarnessChannel, previous: Row) {
         val item = Item.Runtime
         try {
             val progress: (HarnessNpmInstaller.Phase, NpmInstallProgress) -> Unit = { phase, counts ->
@@ -271,14 +311,15 @@ internal object DeckUpdateCoordinator {
                     total = if (sized) counts.expected.toLong() else 0,
                 )
             }
+            check(HarnessRuntime(app).selection?.id == previous.selection &&
+                HarnessSettings(app).updateChannel == originalChannel) { "运行环境或通道已变化，请重新检查" }
             val replacingLock = HarnessRuntime(app).reusableIdentity == null
-            val version = HarnessNpmInstaller(app).install(selectedChannel, previous.version, progress)
-            if (pluginChanged || replacingLock || previous.current != version) restartHost(app)
+            val version = HarnessNpmInstaller(app).install(selectedChannel, previous.version, previous.digest, progress)
+            if (replacingLock || previous.current != version) restartHost(app)
             save(item, Row(current = version, version = version, phase = Phase.Done))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            if (pluginChanged) restartHost(app)
             change(item, Phase.Failed, errorText(app, failure))
         }
         tryOpenInstaller(app)
@@ -371,7 +412,7 @@ internal object DeckUpdateCoordinator {
                     change(Item.Apk, Phase.Waiting, "APK 已下载，等待 Android Use 插件更新完成")
                     return@synchronized null
                 }
-                if (row(Item.Plugin).phase == Phase.Failed && !userRequested) {
+                if (row(Item.Plugin).phase in setOf(Phase.Failed, Phase.CheckFailed) && !userRequested) {
                     change(Item.Apk, Phase.Permission, "Android Use 插件更新失败，重试或单独继续安装 APK")
                     return@synchronized null
                 }

@@ -58,7 +58,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
         check(status is SandboxStatus.Ready && status.network) { "Appine requires network access for npm" }
         return dirs.tree.shared {
             val generation = checkNotNull(runtime.generation()) { "Appine base is not ready" }
-            val active = runtime.activeIdentity
+            val active = runtime.reusableIdentity
             if (active?.version == version) {
                 runtime.recordChannel(active, channel)
             } else {

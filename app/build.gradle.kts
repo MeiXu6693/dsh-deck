@@ -65,6 +65,8 @@ android {
         recipeString("NODE_MAJOR", recipe["node"])
         recipeString("ROOTFS_SHA", image["sha256"])
         recipeString("ROOTFS_SWR_SHA", (image["swr"] as Map<*, *>)["sha256"])
+        val installManifest = JsonSlurper().parse(rootProject.file("tools/harness/package.json")) as Map<*, *>
+        recipeString("INSTALL_DSH_VERSION", (installManifest["dependencies"] as Map<*, *>)["@deepseek-ai/dsh"])
         recipeString("INSTALL_LOCK_SHA", (recipe["installLock"] as Map<*, *>)["sha256"])
         recipeString("APPINE_SHA", nativeLib["sha256"])
         buildConfigField("int", "NODE_ABI", recipe["nodeAbi"].toString())

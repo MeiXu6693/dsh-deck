@@ -163,7 +163,7 @@ internal object DeckUpdateCoordinator {
                         Item.Runtime -> {
                             val active = runtime.activeIdentity
                             val latest = npm.resolveVersion(selectedChannel)
-                            val current = active?.version == latest && active.channel == selectedChannel
+                            val current = active?.version == latest && active.channel == selectedChannel && runtime.reusableIdentity != null
                             Row(active?.version.orEmpty(), latest, if (current) Phase.Current else Phase.Available)
                         }
                         Item.Plugin -> awaitPlugin(checkJob)
@@ -271,8 +271,9 @@ internal object DeckUpdateCoordinator {
                     total = if (sized) counts.expected.toLong() else 0,
                 )
             }
+            val replacingLock = HarnessRuntime(app).reusableIdentity == null
             val version = HarnessNpmInstaller(app).install(selectedChannel, previous.version, progress)
-            if (pluginChanged || previous.current != version) restartHost(app)
+            if (pluginChanged || replacingLock || previous.current != version) restartHost(app)
             save(item, Row(current = version, version = version, phase = Phase.Done))
         } catch (cancelled: CancellationException) {
             throw cancelled

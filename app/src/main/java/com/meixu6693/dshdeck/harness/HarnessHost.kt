@@ -149,7 +149,7 @@ internal class HarnessHost(
             val assets = buildList {
                 addAll(listOf(
                     patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs",
-                    "deck-plugin-update.mjs", "deck-host-control.mjs", "deck-settings-sessions.mjs",
+                    "deck-host-control.mjs", "deck-settings-sessions.mjs",
                     "deck-phone-channel.cjs",
                     "deck-cua-compat.cjs",
                 ))

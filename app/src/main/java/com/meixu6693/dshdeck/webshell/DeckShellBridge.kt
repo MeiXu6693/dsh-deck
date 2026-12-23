@@ -267,7 +267,8 @@ internal class DeckShellBridge(
         })
         val phoneService = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
         val phoneEnabled = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).enabled.value
-        val phoneReady = phoneEnabled &&
+        val compatible = WebShellHostKeeper.current()?.cuaCompatible == true
+        val phoneReady = compatible && phoneEnabled &&
             com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null &&
             phoneService.hub.shell.value?.asBinder()?.isBinderAlive == true
         val phoneText = resources.getString(when {
@@ -308,7 +309,7 @@ internal class DeckShellBridge(
             .put("shizuku", shizukuText)
             .put("wireless", wirelessText)
             .put("phoneAuth", true)
-            .put("phoneControl", org.json.JSONObject().put("enabled", phoneEnabled).put("ready", phoneReady))
+            .put("phoneControl", org.json.JSONObject().put("enabled", phoneEnabled).put("ready", phoneReady).put("compatible", compatible))
             .put("version", BuildConfig.VERSION_NAME)
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
@@ -336,5 +337,17 @@ internal class DeckShellBridge(
     fun downloadDeckUpdate(proof: String?, item: String): Boolean {
         if (!authorized(proof)) return false
         return com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.start(activity.application as DeckApp, item)
+    }
+
+    @JavascriptInterface
+    fun takeDeckPluginJob(proof: String?): String? {
+        if (!authorized(proof)) return null
+        return com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.takePluginJob()
+    }
+
+    @JavascriptInterface
+    fun finishDeckPluginJob(proof: String?, id: String, result: String): Boolean {
+        if (!authorized(proof)) return false
+        return com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.finishPluginJob(id, result)
     }
 }

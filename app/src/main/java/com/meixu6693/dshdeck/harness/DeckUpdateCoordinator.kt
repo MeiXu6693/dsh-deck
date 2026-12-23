@@ -9,8 +9,9 @@ import com.meixu6693.dshdeck.about.DownloadPhase
 import com.meixu6693.dshdeck.about.ReleaseInfo
 import com.meixu6693.dshdeck.webshell.WebShellActivity
 import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
-import java.io.IOException
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,9 +91,65 @@ internal object DeckUpdateCoordinator {
         }
     }
 
+    // Bridge calls the same pluginManager Remote as DSH's plugin page. A page
+    // can claim a job only once. A late reply cannot complete a newer request.
+    private class PluginJob(val target: String) {
+        val id = java.util.UUID.randomUUID().toString()
+        var claimed = false
+        val reply = CompletableDeferred<JSONObject>()
+    }
+    private var pluginJob: PluginJob? = null
+
+    @Synchronized
+    fun takePluginJob(): String? {
+        val job = pluginJob ?: return null
+        if (job.claimed) return null
+        job.claimed = true
+        return JSONObject().put("id", job.id).put("target", job.target).toString()
+    }
+
+    @Synchronized
+    fun finishPluginJob(id: String, json: String): Boolean {
+        val job = pluginJob ?: return false
+        if (!job.claimed || id != job.id || json.length > 4096) return false
+        val result = runCatching { JSONObject(json) }.getOrNull() ?: return false
+        return job.reply.complete(result)
+    }
+
+    private suspend fun awaitPlugin(job: PluginJob): Row {
+        val timeout = if (job.target.isEmpty()) 180_000L else 900_000L
+        val response = try {
+            withTimeoutOrNull(5_000L) { job.reply.await() } ?: run {
+                if (!synchronized(this) { job.claimed }) {
+                    check(job.target.isEmpty()) { "插件请求未被接收，请先更新 Android Use 组合包" }
+                    return Row(phase = Phase.Unavailable, message = "请先在 DSH 插件页更新 Android Use 组合包并重启")
+                }
+                withTimeoutOrNull(timeout) { job.reply.await() } ?: error("插件请求超时，请在插件页确认结果")
+            }
+        } finally {
+            synchronized(this) { if (pluginJob === job) pluginJob = null }
+        }
+        if (job.target.isEmpty() && response.optBoolean("unavailable")) {
+            return Row(phase = Phase.Unavailable, message = "DSH 插件管理器尚未就绪，请稍后重新检查")
+        }
+        check(response.optBoolean("ok")) { pluginErrorText(response.optString("error")) }
+        val installed = response.getString("installed")
+        val target = response.optString("target", installed)
+        if (job.target.isNotEmpty()) {
+            check(installed == job.target) { "插件版本未确认，请重新检查" }
+            return Row(installed, installed, Phase.Done)
+        }
+        return Row(installed, target, when {
+            installed.isEmpty() -> Phase.Unavailable
+            target != installed -> Phase.Available
+            else -> Phase.Current
+        })
+    }
+
     @Synchronized
     fun check(app: DeckApp, selectedChannel: HarnessChannel): Boolean {
         if (busy(row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)) return false
+        val checkJob = PluginJob("").also { pluginJob = it }
         channel = selectedChannel
         val npm = HarnessNpmInstaller(app)
         val runtime = HarnessRuntime(app)
@@ -109,30 +166,7 @@ internal object DeckUpdateCoordinator {
                             val current = active?.version == latest && active.channel == selectedChannel
                             Row(active?.version.orEmpty(), latest, if (current) Phase.Current else Phase.Available)
                         }
-                        Item.Plugin -> {
-                            val control = awaitPluginControl()
-                            if (control == null) {
-                                unavailablePlugin("DSH 宿主未运行，暂不能检查 Android Use 插件更新")
-                            } else {
-                                try {
-                                    val status = control.pluginUpdateStatus()
-                                    Row(
-                                        current = status.installed,
-                                        version = status.target.ifEmpty { status.installed },
-                                        phase = when {
-                                            status.installed.isEmpty() -> Phase.Unavailable
-                                            status.available -> Phase.Available
-                                            else -> Phase.Current
-                                        },
-                                    )
-                                } catch (failure: IOException) {
-                                    // The web page can outlive a host that just exited or is
-                                    // restarting. Do not turn that into a plugin failure; the
-                                    // runtime and APK rows can still be checked and updated.
-                                    unavailablePlugin("DSH 宿主未就绪，暂不能检查 Android Use 插件更新")
-                                }
-                            }
-                        }
+                        Item.Plugin -> awaitPlugin(checkJob)
                         Item.Apk -> {
                             app.updates.check(manual = true)
                             val result = app.updates.state.value
@@ -177,20 +211,34 @@ internal object DeckUpdateCoordinator {
             return true
         }
         val release = if (Item.Apk in requested) apkRelease ?: return false else null
-        if (Item.Runtime in requested) {
-            val item = Item.Runtime
-            val current = row(item)
-            rows[item] = current.copy(phase = Phase.Downloading, received = 0, total = 0, message = "")
-            scope.launch { installRuntime(app, selectedChannel, current) }
-        }
-        if (Item.Plugin in requested) {
-            val item = Item.Plugin
-            val waitForRuntime = Item.Runtime in requested
-            rows[item] = row(item).copy(
-                phase = Phase.Downloading,
-                message = if (waitForRuntime) "等待运行时更新完成" else "正在更新 Android Use 插件",
-            )
-            scope.launch { installPlugin(app, waitForRuntime) }
+        val previous = row(Item.Runtime)
+        val runtime = Item.Runtime in requested
+        if (runtime) rows[Item.Runtime] = previous.copy(phase = Phase.Downloading, received = 0, total = 0,
+            message = if (Item.Plugin in requested) "等待插件更新完成" else "")
+        val job = if (Item.Plugin in requested) {
+            val plugin = row(Item.Plugin)
+            rows[Item.Plugin] = plugin.copy(phase = Phase.Downloading, message = "正在更新 Android Use 插件")
+            PluginJob(plugin.version).also { pluginJob = it }
+        } else null
+        // Finish the Remote request before replacing the process that owns it.
+        scope.launch {
+            if (job != null) {
+                try {
+                    save(Item.Plugin, awaitPlugin(job))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    change(Item.Plugin, Phase.Failed, pluginErrorText(failure.message))
+                    if (runtime) change(Item.Runtime, Phase.Failed, "插件更新未完成，运行时尚未更新")
+                    tryOpenInstaller(app)
+                    return@launch
+                }
+            }
+            if (runtime) installRuntime(app, selectedChannel, previous, job != null)
+            else if (job != null) {
+                restartHost(app)
+                tryOpenInstaller(app)
+            }
         }
         if (release != null) {
             rows[Item.Apk] = row(Item.Apk).copy(phase = Phase.Downloading, received = 0, total = 0, message = "")
@@ -200,7 +248,7 @@ internal object DeckUpdateCoordinator {
         return true
     }
 
-    private suspend fun installRuntime(app: DeckApp, selectedChannel: HarnessChannel, previous: Row) {
+    private suspend fun installRuntime(app: DeckApp, selectedChannel: HarnessChannel, previous: Row, pluginChanged: Boolean) {
         val item = Item.Runtime
         try {
             val progress: (HarnessNpmInstaller.Phase, NpmInstallProgress) -> Unit = { phase, counts ->
@@ -224,15 +272,12 @@ internal object DeckUpdateCoordinator {
                 )
             }
             val version = HarnessNpmInstaller(app).install(selectedChannel, previous.version, progress)
-            if (previous.current != version) {
-                // A host restart failure does not roll back a verified, active release.
-                runCatching { WebShellHostKeeper.restart(app) }
-                    .onFailure { android.util.Log.w("DeckUpdates", "Could not restart DSH", it) }
-            }
+            if (pluginChanged || previous.current != version) restartHost(app)
             save(item, Row(current = version, version = version, phase = Phase.Done))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            if (pluginChanged) restartHost(app)
             change(item, Phase.Failed, errorText(app, failure))
         }
         tryOpenInstaller(app)
@@ -263,60 +308,10 @@ internal object DeckUpdateCoordinator {
         }
     }
 
-    private suspend fun installPlugin(app: DeckApp, waitForRuntime: Boolean) {
-        val item = Item.Plugin
-        try {
-            if (waitForRuntime) {
-                while (true) {
-                    val live = synchronized(this@DeckUpdateCoordinator) { row(Item.Runtime).phase.live }
-                    if (!live) break
-                    delay(500)
-                }
-            }
-            val target = synchronized(this@DeckUpdateCoordinator) { row(item).version }
-            check(target.isNotEmpty()) { "没有可更新的 Android Use 插件版本" }
-            val control = runningControl()
-            change(item, Phase.Downloading, "正在更新 Android Use 插件")
-            val result = control.updatePlugin(target)
-            val version = result.version.ifEmpty { target }
-            save(item, Row(current = version, version = version, phase = Phase.Done))
-            // DSH applies the plugin files without HMR; its restart-required result
-            // means the new Bridge takes effect only after the Android host restarts.
-            runCatching { WebShellHostKeeper.restart(app) }
-                .onFailure { android.util.Log.w("DeckUpdates", "Could not restart DSH", it) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            change(item, Phase.Failed, pluginErrorText(failure.message))
-        }
-        tryOpenInstaller(app)
+    private suspend fun restartHost(app: DeckApp) {
+        runCatching { WebShellHostKeeper.restart(app) }
+            .onFailure { android.util.Log.w("DeckUpdates", "Could not restart DSH", it) }
     }
-
-    private suspend fun runningControl(maxWaitMs: Long = 60_000): HarnessHostControl {
-        var waited = 0L
-        while (waited <= maxWaitMs) {
-            WebShellHostKeeper.current()?.control?.let { return it }
-            delay(500)
-            waited += 500
-        }
-        error("DSH 宿主未就绪，无法更新 Android Use 插件")
-    }
-
-    /** The Android Use row needs the running host's plugin manager; give a
-     * restarting host a short grace period, then report it as unavailable
-     * rather than failing the whole update check. */
-    private suspend fun awaitPluginControl(maxWaitMs: Long = 10_000): HarnessHostControl? {
-        var waited = 0L
-        while (waited <= maxWaitMs) {
-            WebShellHostKeeper.current()?.takeIf { it.isAlive() }?.control?.let { return it }
-            delay(500)
-            waited += 500
-        }
-        return null
-    }
-
-    private fun unavailablePlugin(message: String): Row =
-        Row(current = row(Item.Plugin).current, phase = Phase.Unavailable, message = message)
 
     /** 还有没有在跑的更新步骤；前台服务据此决定停不停。 */
     @Synchronized

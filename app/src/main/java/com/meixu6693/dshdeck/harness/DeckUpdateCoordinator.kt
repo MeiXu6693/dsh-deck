@@ -9,6 +9,7 @@ import com.meixu6693.dshdeck.about.DownloadPhase
 import com.meixu6693.dshdeck.about.ReleaseInfo
 import com.meixu6693.dshdeck.webshell.WebShellActivity
 import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
+import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -109,18 +110,28 @@ internal object DeckUpdateCoordinator {
                             Row(active?.version.orEmpty(), latest, if (current) Phase.Current else Phase.Available)
                         }
                         Item.Plugin -> {
-                            val control = WebShellHostKeeper.current()?.control
-                                ?: error("DSH 宿主未运行")
-                            val status = control.pluginUpdateStatus()
-                            Row(
-                                current = status.installed,
-                                version = status.target.ifEmpty { status.installed },
-                                phase = when {
-                                    status.installed.isEmpty() -> Phase.Unavailable
-                                    status.available -> Phase.Available
-                                    else -> Phase.Current
-                                },
-                            )
+                            val control = awaitPluginControl()
+                            if (control == null) {
+                                unavailablePlugin("DSH 宿主未运行，暂不能检查 Android Use 插件更新")
+                            } else {
+                                try {
+                                    val status = control.pluginUpdateStatus()
+                                    Row(
+                                        current = status.installed,
+                                        version = status.target.ifEmpty { status.installed },
+                                        phase = when {
+                                            status.installed.isEmpty() -> Phase.Unavailable
+                                            status.available -> Phase.Available
+                                            else -> Phase.Current
+                                        },
+                                    )
+                                } catch (failure: IOException) {
+                                    // The web page can outlive a host that just exited or is
+                                    // restarting. Do not turn that into a plugin failure; the
+                                    // runtime and APK rows can still be checked and updated.
+                                    unavailablePlugin("DSH 宿主未就绪，暂不能检查 Android Use 插件更新")
+                                }
+                            }
                         }
                         Item.Apk -> {
                             app.updates.check(manual = true)
@@ -290,6 +301,22 @@ internal object DeckUpdateCoordinator {
         }
         error("DSH 宿主未就绪，无法更新 Android Use 插件")
     }
+
+    /** The Android Use row needs the running host's plugin manager; give a
+     * restarting host a short grace period, then report it as unavailable
+     * rather than failing the whole update check. */
+    private suspend fun awaitPluginControl(maxWaitMs: Long = 10_000): HarnessHostControl? {
+        var waited = 0L
+        while (waited <= maxWaitMs) {
+            WebShellHostKeeper.current()?.takeIf { it.isAlive() }?.control?.let { return it }
+            delay(500)
+            waited += 500
+        }
+        return null
+    }
+
+    private fun unavailablePlugin(message: String): Row =
+        Row(current = row(Item.Plugin).current, phase = Phase.Unavailable, message = message)
 
     /** 还有没有在跑的更新步骤；前台服务据此决定停不停。 */
     @Synchronized

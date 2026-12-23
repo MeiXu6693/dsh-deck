@@ -14,7 +14,7 @@ object DshInstall {
     private const val DSH = "@deepseek-ai/dsh"
     const val LOCK_ASSET = "harness/package-lock.json"
     const val REGISTER_ASSET = "harness/deck-register-bundle.cjs"
-    const val LOCK_LIMIT = 1 shl 20
+    const val LOCK_LIMIT = 2 shl 20
     val version = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?""")
 
     class Plan(val manifest: ByteArray, val lock: ByteArray?, val pins: String)

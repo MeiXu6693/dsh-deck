@@ -2,12 +2,13 @@
 // Apply Deck's compatibility patch to the installed official
 // @deepseek-ai/dsh-cua before the DSH host loads it. Runs on every host start;
 // the marker makes it idempotent until npm replaces the package again.
+// No package version is pinned: the exact source snippets below are the
+// compatibility condition. If they changed, skip the whole patch.
 const fs = require('node:fs')
 const path = require('node:path')
 const { createRequire } = require('node:module')
 
 const MARK = '/* deck-cua-external-compat */\n'
-const VERSION = '0.3.0-rc.4'
 
 function main() {
   const root = process.env.DECK_HARNESS_RUNTIME
@@ -22,15 +23,11 @@ function main() {
       return
     }
   }
-  let version
+  let version = ''
   try {
     version = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version
   } catch {
-    return
-  }
-  if (version !== VERSION) {
-    console.warn(`[deck-cua-compat] unsupported @deepseek-ai/dsh-cua ${version}; external permissions patch skipped`)
-    return
+    // The package manifest is only used for diagnostics; source content decides.
   }
   const hostFile = path.join(dir, 'lib', 'index.js')
   const clientFile = path.join(dir, 'lib', 'client.js')
@@ -42,7 +39,8 @@ function main() {
     if (host !== hostText) write(hostFile, host)
     if (client !== clientText) write(clientFile, client)
   } catch (error) {
-    console.warn(`[deck-cua-compat] patch failed: ${error.message}`)
+    const label = version ? `@deepseek-ai/dsh-cua ${version}` : '@deepseek-ai/dsh-cua'
+    console.warn(`[deck-cua-compat] ${label}: target source changed; external permissions patch skipped (${error.message})`)
   }
 }
 

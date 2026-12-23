@@ -38,7 +38,7 @@ def unique(pairs):
 
 
 def validate_lock(data):
-    require(0 < len(data) <= 1 << 20, "Unexpected lock size")
+    require(0 < len(data) <= 2 << 20, "Unexpected lock size")
     lock = json.loads(data, object_pairs_hook=unique)
     manifest = json.loads((TOOLS / "package.json").read_bytes(), object_pairs_hook=unique)
     require(set(manifest) == {"name", "private", "dependencies", "overrides"}

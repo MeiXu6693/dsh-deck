@@ -10,6 +10,7 @@
 - 每次启动 DSH 宿主前，幂等应用 Deck 的兼容补丁到已安装的官方 `@deepseek-ai/dsh-cua@0.3.0-rc.4`，使其适配 external 系统权限模式；补丁随 APK 发布，不修改上游 npm 包，对不匹配的版本跳过。
 - 修复旧版 profile 里残留的 `deck-cua-preferences` 注入项：启动时只清理这段旧配置，避免它和新版官方 `ui-cua` 争用 `cuaEnabled`，导致官方 Android Use/CUA 插件从插件列表消失。
 - 应用注入的 profile overlay 顶部明确标注自动生成、每次启动覆盖；用户配置继续写入 DSH 自己的 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`。
+- 悬浮胶囊单击改成直接回到 Deck App，不再展开额外的悬浮卡片弹窗；双击截屏和长按说话保留。
 - 将共享工作根注册为默认工作区，使会话内的 `HOME` 配置写入落在可写工作区。
 
 ## v0.1.117 — 2026-12-20

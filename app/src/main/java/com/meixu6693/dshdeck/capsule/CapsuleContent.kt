@@ -103,6 +103,7 @@ object CapsuleCopy {
     val STOP: String get() = tr(R.string.capsule_stop)
     val EXPAND: String get() = tr(R.string.capsule_expand)
     val TALK: String get() = tr(R.string.capsule_talk)
+    val BACK_TO_DECK: String get() = tr(R.string.card_back_to_deck)
     val SWAP_SIDE: String get() = tr(R.string.capsule_swap_side)
     const val IDLE = "Deck"
 
@@ -123,7 +124,7 @@ object CapsuleCopy {
  * [CapsuleView.Shown.pill] 时展开成一行字的胶囊(要你处理、刚办完),宽度慢慢变,图标贴着停靠的那一边([side])不动;
  * App 交到你手上时是顶部那一条「你来处理 · 不做了 · 处理好了」。
  * 胶囊只一行字,最宽到屏幕的 60%,超出截断;同一个 [CapsuleView.Shown.widthEpoch] 里只变宽不变窄。
- * 点一颗或胶囊交给 [onTap](展开卡片),读屏时这一下的说法是 [tapLabel];那一条上的两个按钮交给 [onStop]、[onHandBack]。
+ * 点一颗或胶囊交给 [onTap](回到 Deck),读屏时这一下的说法是 [tapLabel];那一条上的两个按钮交给 [onStop]、[onHandBack]。
  * [onSwapSide] 给了时读屏软件多一个「移到屏幕另一边」,代替拖动。[alpha] 只淡底和图标,外圈和角标保持实色。
  * 双击由调用方从两次 [onTap] 认出来;读屏软件的双击就是点按,所以 [onSendScreen] 给了时另有一个截屏操作。
  * 两种截屏入口都只把屏幕放进卡片预览,明确按发送后才进对话。

@@ -20,15 +20,15 @@ internal fun CapsuleController.tapCapsule() {
     capsuleTouch = null
     val age = touch?.let { SystemClock.uptimeMillis() - it.at }
     if (touch == null || age == null || age !in 0..taps.timeoutMs) {
-        // 读屏直接执行 onClick,没有 MotionEvent:它是一次明确的单击,不和之前摸过胶囊拼成双击
+        // 读屏直接执行 onClick,没有 MotionEvent:它是一次明确的单击,直接回到 Deck
         resetTaps()
-        expand()
+        open(null)
         return
     }
     tap(touch)
 }
 
-/** 真实触摸点一颗或胶囊:两下要在系统时限内、同一位置附近且来源相同;单击仍等双击时限过去再展开。 */
+/** 真实触摸点一颗或胶囊:两下要在系统时限内、同一位置附近且来源相同;单击等双击时限过去后回到 Deck。 */
 internal fun CapsuleController.tap(touch: Touch) {
     if (capturing) return
     when (taps.tap(touch.at, touch.x, touch.y, touch.source)) {
@@ -40,7 +40,7 @@ internal fun CapsuleController.tap(touch: Touch) {
             tapJob?.cancel()
             tapJob = scope.launch {
                 delay(taps.timeoutMs)
-                if (taps.settle(SystemClock.uptimeMillis())) expand()
+                if (taps.settle(SystemClock.uptimeMillis())) open(null)
             }
         }
     }

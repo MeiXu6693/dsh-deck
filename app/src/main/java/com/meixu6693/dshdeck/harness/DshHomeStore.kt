@@ -174,7 +174,7 @@ private class AppineDshHomeStore(
                 else -> throw IOException("The DSH profile manifest is not a regular file")
             }
         }
-        if (profile == "web" || profile == "sdk") {
+        if (profile == "web") {
             when (val current = readConfigUnder(store, profile)) {
                 is DshConfigRead.Present -> {
                     val cleaned = removeLegacyCuaPreferences(current.text)

@@ -44,13 +44,20 @@ class UpdateCheckerTest {
     @After
     fun stop() = server.shutdown()
 
-    private fun checker(current: String = "0.1.0", mirrors: MirrorSettings = MirrorSettings.OFF, abis: List<String> = listOf("arm64-v8a")) = UpdateChecker(
+    private fun checker(
+        current: String = "0.1.0",
+        mirrors: MirrorSettings = MirrorSettings.OFF,
+        abis: List<String> = listOf("arm64-v8a"),
+        dev: Boolean = false,
+    ) = UpdateChecker(
         tmp.root.resolve("update.json"), current,
         releaseApi = server.url("/api").toString(),
         releasesUrl = server.url("/releases").toString(),
         mirrorSettings = { mirrors },
         now = { clock },
         deviceAbis = abis,
+        devChannel = dev,
+        devReleaseApi = server.url("/api").toString(),
     )
 
     private fun release(tag: String, notes: String = "- 新东西") =
@@ -70,6 +77,23 @@ class UpdateCheckerTest {
         val req = server.takeRequest()
         assertEquals("application/vnd.github+json", req.getHeader("Accept"))
         assertTrue(req.getHeader("User-Agent")!!.startsWith("Deck/"))
+    }
+
+    @Test
+    fun devBuildSeesNewerDevReleaseFromReleaseList() = runTest {
+        val tag = "v0.1.118-dev.2"
+        val name = "DSH-Deck-$tag-dev-arm64.apk"
+        github = MockResponse().setBody(
+            """[{"tag_name":"$tag","name":"DSH Deck $tag (dev)","body":"- 新东西","draft":false,"prerelease":true,
+                 "assets":[{"name":"$name","browser_download_url":"${DeckLinks.RELEASES}/download/$tag/$name",
+                 "size":10,"digest":"sha256:${"a".repeat(64)}"}]}]""",
+        )
+        val c = checker(current = "0.1.118-dev.1", dev = true)
+        c.check(manual = true)
+        assertEquals(CheckStatus.Done, c.state.value.status)
+        assertEquals("0.1.118-dev.2", c.state.value.update?.version)
+        assertTrue(c.state.value.hasUpdate)
+        assertEquals(listOf("/api"), hits)
     }
 
     @Test

@@ -70,14 +70,17 @@ internal object ApkIntegrity {
         installedPackage: String,
         archiveVersionCode: Long,
         installedVersionCode: Long,
+        allowSameVersionCode: Boolean = false,
     ) {
         if (archivePackage != installedPackage) throw ApkRejected(ApkRejected.Reason.DifferentPackage)
-        if (archiveVersionCode <= installedVersionCode) throw ApkRejected(ApkRejected.Reason.NotNewer)
+        if (archiveVersionCode < installedVersionCode ||
+            (!allowSameVersionCode && archiveVersionCode == installedVersionCode)
+        ) throw ApkRejected(ApkRejected.Reason.NotNewer)
     }
 
-    /** 只有正式发布包才能应用内覆盖自己;开发/测试包换包名或换签名都无法这么更新。 */
-    fun canSelfUpdate(packageName: String, buildType: String): Boolean =
-        buildType == "release" && packageName == OFFICIAL_PACKAGE
+    /** 正式发布包和 dev 预发布包各自在自己的通道更新;debug 测试包不能自更新。 */
+    fun canSelfUpdate(packageName: String, buildType: String, versionName: String): Boolean =
+        AppUpdateChannelRule.of(packageName, buildType, versionName) != AppUpdateChannel.None
 
     /**
      * 新包的签名证书(各证书 SHA-256)要和已装的一致;新包轮换过签名时,已装的证书要在它的签名历史里。

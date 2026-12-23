@@ -161,13 +161,20 @@ class ApkUpdater(
         ApkIntegrity.verify(target, release.apkSize, release.apkDigest)
         val archive = archiveInfo(target, SIGNING_FLAGS) ?: throw ApkRejected(ApkRejected.Reason.Corrupt)
         val installed = installedInfo(SIGNING_FLAGS)
-        ApkIntegrity.requireUpdateTarget(archive.packageName, context.packageName, archive.longVersionCode, installed.longVersionCode)
+        val devChannel = AppUpdateChannelRule.of(context.packageName, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME) ==
+            AppUpdateChannel.Dev
+        ApkIntegrity.requireUpdateTarget(
+            archive.packageName, context.packageName, archive.longVersionCode, installed.longVersionCode,
+            allowSameVersionCode = devChannel,
+        )
         ApkIntegrity.requireReleaseVersion(archive.versionName, release.version)
         ApkIntegrity.requireSameSigner(installed.signers(), archive.signers(), archive.signerHistory())
     }
 
-    /** 开发/测试构建不能把正式版 APK 当成自身更新来下载或安装。 */
-    fun canSelfUpdate(): Boolean = ApkIntegrity.canSelfUpdate(context.packageName, BuildConfig.BUILD_TYPE)
+    /** 正式包和 dev 预发布包走各自的通道;调试/测试构建不能应用内覆盖自己。 */
+    fun canSelfUpdate(): Boolean = ApkIntegrity.canSelfUpdate(
+        context.packageName, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME,
+    )
 
     @Suppress("DEPRECATION")
     private fun archiveInfo(target: File, flags: Int): PackageInfo? =

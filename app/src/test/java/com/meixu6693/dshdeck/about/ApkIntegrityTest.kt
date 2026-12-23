@@ -83,11 +83,31 @@ class ApkIntegrityTest {
     }
 
     @Test fun onlyOfficialReleasePackageCanSelfUpdate() {
-        assertTrue(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "release"))
-        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "debug"))
-        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "debug"))
-        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "perf"))
-        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "release"))
+        assertTrue(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "release", "0.1.118"))
+        assertTrue(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "perf", "0.1.118-dev.2"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "perf", "0.1.118"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "debug", "0.1.118-dev.2"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "debug", "0.1.118"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck", "perf", "0.1.118"))
+        assertFalse(ApkIntegrity.canSelfUpdate("com.meixu6693.dshdeck.dev", "release", "0.1.118-dev.2"))
+    }
+
+    @Test fun devBuildsMayReplaceTheSameVersionCodeWhenDevVersionIsNewer() {
+        ApkIntegrity.requireUpdateTarget(
+            "com.meixu6693.dshdeck.dev", "com.meixu6693.dshdeck.dev", 118, 118,
+            allowSameVersionCode = true,
+        )
+        rejectsAs(ApkRejected.Reason.NotNewer) {
+            ApkIntegrity.requireUpdateTarget(
+                "com.meixu6693.dshdeck.dev", "com.meixu6693.dshdeck.dev", 118, 118,
+            )
+        }
+        rejectsAs(ApkRejected.Reason.NotNewer) {
+            ApkIntegrity.requireUpdateTarget(
+                "com.meixu6693.dshdeck.dev", "com.meixu6693.dshdeck.dev", 117, 118,
+                allowSameVersionCode = true,
+            )
+        }
     }
 
     @Test fun signerMustMatchInstalledOrCarryItInHistory() {

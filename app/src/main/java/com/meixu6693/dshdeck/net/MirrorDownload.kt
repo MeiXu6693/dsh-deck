@@ -19,7 +19,12 @@ internal object MirrorDownload {
 
     suspend fun rank(http: OkHttpClient, sources: List<String>, agent: String): List<String> {
         if (sources.size < 2) return sources
-        val probes = DownloadMirror.probe(
+        return DownloadMirror.ranked(probe(http, sources, agent))
+    }
+
+    private const val SAMPLE = 128 * 1024
+    private suspend fun probe(http: OkHttpClient, sources: List<String>, agent: String, offset: Long = 0) =
+        DownloadMirror.probe(
             http.newBuilder().callTimeout(5, TimeUnit.SECONDS)
                 .addInterceptor { chain ->
                     // A Wi-Fi-only proxy selector can reject SOCKS on redirects. Async calls need IOException.
@@ -29,10 +34,9 @@ internal object MirrorDownload {
                         throw IOException("Probe route unavailable", failure)
                     }
                 }.build(), sources, "",
-            sampleBytes = 256 * 1024, timeoutMs = 5500, userAgent = agent, quick = true,
+            sampleBytes = if (offset == 0L) 256 * 1024 else SAMPLE,
+            timeoutMs = 5500, userAgent = agent, quick = true, offset = offset,
         )
-        return DownloadMirror.ranked(probes)
-    }
 
     suspend fun transfer(
         http: OkHttpClient, ordered: List<String>, agent: String,
@@ -40,12 +44,28 @@ internal object MirrorDownload {
         allowed: () -> Unit = {}, onCall: (Call) -> Unit = {}, progress: (Progress) -> Unit,
     ): String {
         val context = currentCoroutineContext()
-        val attempts = if (target(ordered.first()).pinnedSize != null) ordered + ordered.first() else ordered
+        val attempts = ArrayDeque(ordered)
+        if (target(ordered.first()).pinnedSize != null) attempts.addLast(ordered.first())
+        // Only promote each alternative once. Keep the working route as a fallback.
+        val promoted = mutableSetOf<String>()
+        suspend fun fasterSource(url: String, current: Target, done: Long, rate: Long): String? {
+            val size = current.pinnedSize ?: return null
+            if (size - done < 4 * SAMPLE) return null
+            val peers = ordered.filter { it != url && it !in promoted && target(it) == current }
+            if (peers.isEmpty()) return null
+            allowed()
+            return probe(http, peers, agent, done)
+                .filter { it.error == null && it.bytes == SAMPLE.toLong() && it.rate >= rate * 1.5 }
+                .maxByOrNull { it.rate }?.mirror
+        }
+
         val fast = http.newBuilder().readTimeout(15, TimeUnit.SECONDS).build()
-        for ((index, url) in attempts.withIndex()) {
+        while (attempts.isNotEmpty()) {
+            val url = attempts.removeFirst()
             context.ensureActive()
             allowed()
-            val (part, size) = target(url)
+            val current = target(url)
+            val (part, size) = current
             if ((size == null || part.length() >= size) && part.exists() && !part.delete()) {
                 throw IOException("Cannot reset partial file")
             }
@@ -53,7 +73,7 @@ internal object MirrorDownload {
             val request = Request.Builder().url(url).header("User-Agent", agent)
                 .header("Accept-Encoding", "identity")
                 .apply { if (initial > 0) header("Range", "bytes=$initial-") }.build()
-            val last = index == attempts.lastIndex
+            val last = attempts.isEmpty()
             val call = (if (last) http else fast).newCall(request)
             onCall(call)
             context.ensureActive()
@@ -67,6 +87,7 @@ internal object MirrorDownload {
                     val total = size ?: body.contentLength().takeIf { it >= 0 }
                     var windowBytes = if (response.code == 206) initial else 0L
                     var windowAt = System.nanoTime()
+                    var nextProbe = windowAt
                     var reported = windowAt
                     var previous = windowBytes
                     progress(Progress(host, previous, total ?: -1, 0))
@@ -74,10 +95,22 @@ internal object MirrorDownload {
                         context.ensureActive()
                         val now = System.nanoTime()
                         val elapsed = (now - windowAt) / 1_000_000
-                        if (!last && elapsed >= 15_000 && done != total) {
-                            if ((done - windowBytes) * 1000 < 64 * 1024 * elapsed) throw IOException("Slow mirror")
+                        if (elapsed >= 15_000 && done != total) {
+                            val rate = (done - windowBytes) * 1000 / elapsed
+                            if (rate < 64 * 1024 && now >= nextProbe) {
+                                if (size == null && !last) throw IOException("Slow mirror")
+                                val better = fasterSource(url, current, done, rate)
+                                if (better != null) {
+                                    promoted.add(better)
+                                    attempts.remove(better)
+                                    attempts.addFirst(better)
+                                    if (url !in attempts) attempts.addLast(url)
+                                    throw IOException("Faster mirror available")
+                                }
+                                nextProbe = System.nanoTime() + TimeUnit.MINUTES.toNanos(1)
+                            }
                             windowBytes = done
-                            windowAt = now
+                            windowAt = System.nanoTime()
                         }
                         val interval = (now - reported) / 1_000_000
                         if (interval >= 1000 || done == total) {
@@ -101,7 +134,7 @@ internal object MirrorDownload {
             } catch (failure: Exception) {
                 context.ensureActive()
                 if (size == null) part.delete()
-                if (last) throw failure
+                if (attempts.isEmpty()) throw failure
             }
         }
         error("No download sources")

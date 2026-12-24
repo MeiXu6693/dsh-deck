@@ -25,7 +25,7 @@ data class UpdateMirror(val id: String, val name: String, val prefix: String)
 
 /** 更新走的镜像设置:总开关和按顺序尝试的列表。 */
 @Serializable
-data class MirrorSettings(val enabled: Boolean = false, val mirrors: List<UpdateMirror> = emptyList()) {
+data class MirrorSettings(val enabled: Boolean = false, val mirrors: List<UpdateMirror> = emptyList(), val schema: Int = 2) {
     companion object {
         val OFF = MirrorSettings()
     }
@@ -63,8 +63,8 @@ class UpdateMirrorStore(
             Read.Missing -> {
                 val seeded = presets()
                 // 写不进去也先把预设放进内存:下载和检查更新照样能用,下次改动再写。
-                write(false, seeded)
-                publish(false, seeded)
+                write(true, seeded)
+                publish(true, seeded)
             }
             is Read.Ok -> publish(read.enabled, read.mirrors)
             Read.Failed -> {
@@ -172,7 +172,12 @@ class UpdateMirrorStore(
                 val prefix = text(m, "prefix")?.let(UpdateMirrors::normalizePrefix) ?: return@mapNotNull null
                 UpdateMirror(id, name, prefix)
             }.distinctBy { it.id }
-            Read.Ok(enabled, mirrors)
+            // v1 seeded the stock list with acceleration disabled. Preserve edited lists and v2 opt-outs.
+            val stock = mirrors.map { it.name to it.prefix } == UpdateMirrors.PRESETS.map { it.name to it.prefix }
+            if ("schema" !in o && !enabled && stock && array.size == mirrors.size) {
+                write(true, mirrors)
+                Read.Ok(true, mirrors)
+            } else Read.Ok(enabled, mirrors)
         } catch (_: SerializationException) {
             Read.Failed
         } catch (_: IOException) {

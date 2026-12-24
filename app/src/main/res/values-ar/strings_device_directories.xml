@@ -3,6 +3,7 @@
     <string name="device_dirs_title">مجلدات الجهاز</string>
     <string name="device_dirs_explanation">تساعد تلميحات المجلدات Deck في العثور على الملفات. لا تمنح إضافة تلميح إذن الوصول؛ اسمح بالوصول لكل مجلد محفوظ بشكل منفصل.</string>
     <string name="device_dirs_authorize">السماح بقراءة هذا المجلد</string>
+    <string name="device_dirs_write">السماح للوكيل بتعديل الملفات الأصلية وحذفها</string>
     <string name="device_dirs_recursive">تضمين المجلدات الفرعية</string>
     <string name="device_dirs_not_synced">لم تتم مزامنة الإذن</string>
     <string name="device_dirs_synced">تمت مزامنة الإذن</string>

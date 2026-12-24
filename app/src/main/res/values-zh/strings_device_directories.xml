@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">手机目录</string>
-    <string name="device_dirs_explanation">目录线索帮助 Deck 查找文件。添加线索不会授予访问权限；请单独授权已保存的目录。</string>
+    <string name="device_dirs_explanation">通过 ADB 或 Shizuku 连接后，所有会话均可在 /workspace/手机存储 访问已授权的目录。默认只读。开启写入后，修改和删除直接作用于手机原文件。开启包含子目录后需重新允许写入。</string>
     <string name="device_dirs_authorize">允许读取此目录</string>
+    <string name="device_dirs_write">允许 Agent 修改和删除原文件</string>
     <string name="device_dirs_recursive">包含子目录</string>
     <string name="device_dirs_not_synced">授权尚未同步</string>
     <string name="device_dirs_synced">授权已同步</string>

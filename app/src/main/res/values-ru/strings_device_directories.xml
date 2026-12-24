@@ -3,6 +3,7 @@
     <string name="device_dirs_title">Папки устройства</string>
     <string name="device_dirs_explanation">Подсказки помогают Deck находить файлы. Добавление подсказки не даёт доступа; разрешите доступ к каждой сохранённой папке отдельно.</string>
     <string name="device_dirs_authorize">Разрешить чтение этой папки</string>
+    <string name="device_dirs_write">Разрешить агенту изменять и удалять исходные файлы</string>
     <string name="device_dirs_recursive">Включая вложенные папки</string>
     <string name="device_dirs_not_synced">Разрешение не синхронизировано</string>
     <string name="device_dirs_synced">Разрешение синхронизировано</string>

@@ -209,7 +209,10 @@
             android:theme="@style/Theme.Deck"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- App 内网页页:DSH 页面里的 http(s) 链接(包括账号登录的授权页)都在这里打开。
+        <activity android:name=".files.ui.DeviceDirectoriesActivity"
+            android:exported="false" android:theme="@style/Theme.Deck" />
+
+        <!-- DSH 登录专用页。
              不导出;只显示网页,不装任何原生桥。 -->
         <activity
             android:name=".webshell.WebPageActivity"

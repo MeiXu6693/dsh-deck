@@ -98,6 +98,14 @@ internal class DeckShellBridge(
     }
 
     @JavascriptInterface
+    fun openDeviceDirectories(proof: String?) {
+        if (!authorized(proof)) return
+        bridgeOnShell {
+            activity.startActivity(android.content.Intent(activity, com.meixu6693.dshdeck.files.ui.DeviceDirectoriesActivity::class.java))
+        }
+    }
+
+    @JavascriptInterface
     fun openSystemSettings(proof: String?) {
         if (!authorized(proof)) return
         // 必须显式指到外层:不写 activity 会解析成这个桥方法自身,

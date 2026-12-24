@@ -3,6 +3,7 @@
     <string name="device_dirs_title">手機目錄</string>
     <string name="device_dirs_explanation">目錄線索幫助 Deck 尋找檔案。新增線索不會授予存取權限；請個別授權已儲存的目錄。</string>
     <string name="device_dirs_authorize">允許讀取此目錄</string>
+    <string name="device_dirs_write">允許 Agent 修改及刪除原始檔案</string>
     <string name="device_dirs_recursive">包含子目錄</string>
     <string name="device_dirs_not_synced">授權尚未同步</string>
     <string name="device_dirs_synced">授權已同步</string>

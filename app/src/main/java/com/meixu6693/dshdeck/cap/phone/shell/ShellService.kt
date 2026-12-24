@@ -842,6 +842,18 @@ class ShellService(
 
     override fun openFile(path: String?): Bundle = deviceFileCall { ShellFiles.open(path, myUser, it) }
 
+    override fun workspaceFile(session: String?, revision: Long, writable: BooleanArray?, request: String?): Bundle =
+        asCallAudioShell {
+            synchronized(filePolicyLock) {
+                val state = filePolicy
+                val answer = if (state == null || state.session != session || state.revision != revision ||
+                    writable == null || writable.size != state.roots.size || request == null) {
+                    """{"error":13}"""
+                } else WorkspaceFiles(state.policy, writable, myUser).execute(request)
+                Bundle().apply { putString("response", answer) }
+            }
+        }
+
     override fun probeCallAudio(mode: Int): Bundle = asCallAudioShell { callAudio.probe(mode) }
 
     override fun openCallAudio(mode: Int, owner: IBinder): Bundle = asCallAudioShell {

@@ -3,6 +3,7 @@
     <string name="device_dirs_title">پوشه‌های دستگاه</string>
     <string name="device_dirs_explanation">راهنماهای پوشه به میکا در یافتن فایل‌ها کمک می‌کنند. افزودن راهنما مجوز دسترسی نمی‌دهد؛ هر پوشه ذخیره‌شده را جداگانه مجاز کنید.</string>
     <string name="device_dirs_authorize">اجازهٔ خواندن این پوشه</string>
+    <string name="device_dirs_write">اجازهٔ ویرایش و حذف فایل‌های اصلی به عامل</string>
     <string name="device_dirs_recursive">شامل زیرپوشه‌ها</string>
     <string name="device_dirs_not_synced">مجوز همگام‌سازی نشده است</string>
     <string name="device_dirs_synced">مجوز همگام‌سازی شده است</string>

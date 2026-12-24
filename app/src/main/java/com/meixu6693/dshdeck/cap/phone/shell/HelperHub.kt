@@ -94,7 +94,7 @@ class HelperHub internal constructor(
     private fun syncDeviceFilesLocked(sh: IDeckShell, snapshot: com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot): Boolean {
         return try {
             val result = sh.setDeviceFilePolicy(1, deviceFilesSession, snapshot.revision, snapshot.directories.map { it.path }.toTypedArray(),
-                snapshot.directories.map { it.includeSubdirectories }.toBooleanArray())
+                BooleanArray(snapshot.directories.size) { true })
             val ok = result?.getString("status") == "ok" && result.getInt("protocol") == 1 &&
                 result.getString("session") == deviceFilesSession && result.getLong("revision", -1) == snapshot.revision &&
                 shell.value === sh && directoryStore.acknowledgeSynced(snapshot.revision)

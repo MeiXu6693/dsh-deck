@@ -26,6 +26,15 @@ internal class ShareInbox {
     fun pending(): Batch? = batches.firstOrNull()?.takeIf { it.manifest != null }
 
     @Synchronized
+    fun review(token: String): Batch? =
+        batches.firstOrNull { it.token == token && it.manifest != null && !it.confirmed }
+
+    @Synchronized
+    fun discard(batch: Batch) {
+        if (!batch.confirmed && batches.remove(batch)) batch.directory.deleteRecursively()
+    }
+
+    @Synchronized
     fun finish(token: String): Boolean {
         val batch = pending() ?: return false
         if (batch.token != token) return false
@@ -38,12 +47,30 @@ internal class ShareInbox {
         val token = UUID.randomUUID().toString()
         val directory = File(root, token)
         private val files = mutableListOf<File>()
-        private val entries = mutableListOf<JsonObject>()
+        data class Attachment(val name: String, val mime: String, val bytes: Long)
+        private val entries = mutableListOf<Attachment>()
+        val attachments: List<Attachment> get() = entries
+        val omitted get() = failures.size
         private val failures = mutableListOf<JsonObject>()
 
         @Volatile
         var manifest: String? = null
             private set
+
+        @Volatile
+        var confirmed = false
+            private set
+
+        fun confirm(target: String) {
+            check(!confirmed && manifest != null && target.isNotBlank())
+            manifest = description(target)
+            confirmed = true
+        }
+
+        var text = ""
+            private set
+
+        fun file(index: Int) = files[index]
 
         fun reject(name: String, reason: String) {
             failures += buildJsonObject {
@@ -84,21 +111,29 @@ internal class ShareInbox {
             val length = target.length()
             remaining -= length
             files += target
-            entries += buildJsonObject {
-                put("name", name)
-                put("mime", mime.orEmpty())
-                put("bytes", length)
-            }
+            entries += Attachment(name, mime.orEmpty(), length)
         }
 
         fun complete(text: String) {
-            manifest = buildJsonObject {
-                put("token", token)
-                put("text", text)
-                putJsonArray("files") { entries.forEach { add(it) } }
-                putJsonArray("failures") { failures.forEach { add(it) } }
-            }.toString()
+            this.text = text
+            manifest = description(null)
         }
+
+        private fun description(target: String?) = buildJsonObject {
+            if (target != null) put("target", target)
+            put("token", token)
+            put("text", text)
+            putJsonArray("files") {
+                entries.forEach { file ->
+                    add(buildJsonObject {
+                        put("name", file.name)
+                        put("mime", file.mime)
+                        put("bytes", file.bytes)
+                    })
+                }
+            }
+            putJsonArray("failures") { failures.forEach { add(it) } }
+        }.toString()
 
         fun read(token: String, index: Int, offset: Long, length: Int): ByteArray? {
             if (token != this.token || offset < 0 || length !in 1..(256 * 1024)) return null

@@ -6,6 +6,7 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
+import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.settings.NetProxyStore
@@ -77,14 +78,18 @@ internal class HarnessNpmInstaller(private val context: Context) {
                     check(runtime.selection == before && HarnessSettings(context).updateChannel == settingsChannel) {
                         "运行环境或更新通道已变化，请重新检查"
                     }
-                    runtime.activate(candidate)
+                    runtime.activate(candidate.copy(recipeSha256 = BuildConfig.INSTALL_LOCK_SHA))
                 }) { root ->
                     val installer = AppineDshInstaller(dirs.rootfs, root, NetProxyStore.get(context).get())
                     installer.configureDns(AndroidSandbox(context, SandboxState.get(context)).harnessDns())
                     onPhase(Phase.Installing, NpmInstallProgress())
                     val inputs = npm()
+                    val seed = if (before == null) registry.initialBundle() else {
+                        val lock = checkNotNull(SharedAppineRuntime.readFile(dirs.rootfs, "${before.root}/package-lock.json"))
+                        DshInstall.installedBundle(lock, before.identity.payloadSha256)
+                    }
                     val plan = context.assets.open(DshInstall.LOCK_ASSET).use {
-                        DshInstall.plan(version, it.readBytes(), BuildConfig.INSTALL_LOCK_SHA)
+                        DshInstall.plan(version, it.readBytes(), BuildConfig.INSTALL_LOCK_SHA, seed)
                     }
                     timed("bootstrap") { installer.bootstrap(inputs.archive, plan.manifest) }
                     installer.installPackages(inputs.registries, plan.lock) { onPhase(Phase.Installing, it) }

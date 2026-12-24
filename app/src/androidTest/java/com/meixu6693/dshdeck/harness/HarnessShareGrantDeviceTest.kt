@@ -8,6 +8,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.meixu6693.dshdeck.cap.sandbox.DevRuntimeTest
 import com.meixu6693.dshdeck.share.ShareIntake
+import com.meixu6693.dshdeck.share.ShareEntryActivity
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -43,7 +46,19 @@ class HarnessShareGrantDeviceTest : DevRuntimeTest() {
         try {
             send(false)
             val deadline = SystemClock.elapsedRealtime() + 30_000
-            while (!ShareIntake.hasPending() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
+            while (!ShareIntake.hasPending() && SystemClock.elapsedRealtime() < deadline) {
+                instrumentation.runOnMainSync {
+                    val activity = ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(Stage.RESUMED).filterIsInstance<ShareEntryActivity>().singleOrNull()
+                    val staged = activity?.reviewBatch
+                    if (staged?.manifest?.contains(key) == true) {
+                        assertNull(ShareIntake.pendingJson())
+                        ShareIntake.confirm(staged, "new")
+                        activity?.finish()
+                    }
+                }
+                SystemClock.sleep(100)
+            }
             val received = checkNotNull(ShareIntake.pendingJson())
             check(key in received) { "Unexpected share, leaving it untouched" }
             val batch = Json.parseToJsonElement(received).jsonObject

@@ -18,6 +18,7 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 - 发布一个 arm64 APK。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 Debian 和 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。
 - [环境清单](../../app/src/main/assets/appine/MANIFEST.json) 记录下载校验信息。[安装计划](../../install/src/main/kotlin/com/meixu6693/dshdeck/harness/DshInstall.kt) 从校验过的[依赖锁](../../tools/harness/package-lock.json)读取固定包。通道决定 DSH 的精确版本。匹配时复用完整依赖锁，其他版本重新解析并核对实际安装结果。
 - 在新目录完成下载、原生模块和 Web 配置自检，再原子切换选择记录。取消或失败时保留已选版本。升级运行环境与清空用户数据必须是两个独立操作。
+- 首装时按 APK 通道从 npm 解析 Android Use 组合包，dev 包用 `dev`，正式包用 `latest`。DSH 的 latest / alpha 单独选择。安装时校验组合包精确版本、完整性和内部组件，切换 DSH 时沿用已验证的初始组合包。仓库安装锁用于构建基线与 CI，组件发布无需改 APK。
 - DSH 在 `DSH_HOME` 中维护用户配置、会话和插件。首次[登记组合包](../../app/src/main/assets/harness/deck-register-bundle.cjs)后，尊重用户删除、禁用和更换来源的决定。应用更新不能覆盖插件页里的选择。
 - 对外部目录使用明确授权、工作副本和受控写回。记录读取时的基线，写回前重查授权、路径、冲突和配额。多个同时运行的进程共享工作副本，最后一个退出时再检查写回。普通目录列表里缺少某个文件不足以证明用户想删除它。无法确认目标未变时保留用户文件和可恢复结果。
 

@@ -1,10 +1,9 @@
 package com.meixu6693.dshdeck.capsule
 
-import android.content.Intent
 import android.util.Log
 import android.widget.Toast
 import com.meixu6693.dshdeck.share.ShareIntake
-import com.meixu6693.dshdeck.share.shareDestination
+import com.meixu6693.dshdeck.share.ShareEntryActivity
 import com.meixu6693.dshdeck.webshell.PhonePreviewOverlay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -139,9 +138,9 @@ internal fun CapsuleController.previewScreen() {
     scope.launch {
         val shot = captureScreen() ?: return@launch
         val jpeg = shot.jpeg ?: return@launch failed()
-        val queued = ShareIntake.screenshot(app, jpeg) {
-            runCatching { app.startActivity(shareDestination(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                .onFailure { failed() }
+        val queued = ShareIntake.screenshot(app, jpeg) { batch ->
+            runCatching { app.startActivity(ShareEntryActivity.screenshot(app, batch.token)) }
+                .onFailure { ShareIntake.discard(batch); failed() }
         }
         if (!queued) failed()
     }

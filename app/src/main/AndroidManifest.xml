@@ -156,12 +156,7 @@
             android:enableOnBackInvokedCallback="true"
             android:theme="@style/Theme.Deck" />
 
-        <!-- 分享和「用其他应用打开」的入口:半透明、不画界面的中转站,只在 Harness 版启用。
-             它收下内容后只启动一次 WebShell,用户只会看到 WebShell 那一次滑入。
-             以前这些 intent 落在 MainActivity 上:MainActivity 自己是一层可见窗口,启动后立刻再
-             启动 WebShell 并 finish(),两次滑入叠在一起,看起来就是「进来一半闪一下」。
-             主题是透明的,没有窗口内容;noHistory/excludeFromRecents 让它不在返回栈和最近任务里留痕。
-             收下的文件先复制进私有目录,复制完才 finish,所以发送方的读授权不会中途失效。 -->
+        <!-- The transparent share entry reviews local files above the sender before opening Deck. -->
         <activity
             android:name=".share.ShareEntryActivity"
             android:excludeFromRecents="true"

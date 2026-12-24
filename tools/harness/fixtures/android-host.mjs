@@ -2,12 +2,13 @@
 // file tools, permission middleware, shell executor and session state.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { appendFile, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { access, appendFile, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connect } from 'node:net'
 
 export const name = 'deck-sandbox-fixture'
-export const inject = ['agents', 'agentPresets', 'sessions', 'sandboxPolicy', 'tools', 'subprocess']
+export const inject = ['agents', 'agentPresets', 'sessions', 'sandboxPolicy', 'tools', 'subprocess',
+  'workspaceRegistry', 'workspaceController']
 
 const report = process.env.DECK_TEST_REPORT
 const record = message => appendFile(report, message + '\n')
@@ -40,6 +41,14 @@ async function test(ctx) {
     assert.ok(ctx.get('deckPhoneBridge'), 'Deck phone transport')
     assert.equal(ctx.get('computerUse')?.providerName, 'dsh-cua', 'Computer Use provider')
   }
+  const root = await realpath(process.env.DECK_WORK_ROOT)
+  const registry = ctx.get('workspaceRegistry')
+  const workspace = registry?.list().find(row => row.path === root)
+  assert.ok(workspace, 'Deck must register the shared work root as a Workspace')
+  assert.equal(workspace.title, 'default-workspace')
+  await ctx.workspaceController?.initializeDefault(AbortSignal.timeout(4000))
+  await assert.rejects(access(join(root, 'deepseek-harness', 'default-workspace')))
+  await record('default workspace is the shared work root')
   const id = randomUUID()
   const base = process.env.DECK_WORK_ROOT
   const cwd = join(base, 'dsh-deck', 'docs')
@@ -125,6 +134,42 @@ async function test(ctx) {
   } finally {
     approval.request = original
     await handle.dispose()
+  }
+  const homeId = randomUUID()
+  const home = await ctx.agents.create({
+    sessionId: homeId,
+    meta: { cwd: root, agentPreset: 'standard' },
+    setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'standard') },
+  })
+  try {
+    await ctx.sessions.flush(home.agent.session)
+    const policy = ctx.sandboxPolicy.resolve({ session: home.agent.session })
+    assert.equal(policy.workspaceRoot, root)
+    const { results } = await home.agent.ctx.tools.execute({
+      calls: [{
+        type: 'tool-call',
+        id: 'home-' + randomUUID(),
+        name: 'bash',
+        arguments: JSON.stringify({
+          description: 'fixture',
+          command: 'mkdir -p "$HOME/.config/gh" && printf ok > "$HOME/.config/gh/hosts.yml" && cat "$HOME/.config/gh/hosts.yml"',
+        }),
+      }],
+      signal: AbortSignal.timeout(12_000),
+      agent: home.agent,
+    })
+    const result = results[0].result
+    const text = result.content.map(item => item.text ?? '').join('')
+    if (result.isError && text.includes('no sandbox backend is usable')) {
+      await record('HOME write backend unavailable')
+    } else {
+      assert.equal(result.isError, false, 'write HOME: ' + text.slice(0, 400))
+      assert.ok(text.includes('ok'), text)
+      assert.equal(await readFile(join(root, '.config', 'gh', 'hosts.yml'), 'utf8'), 'ok')
+      await record('bash writes HOME under the shared work root')
+    }
+  } finally {
+    await home.dispose()
   }
 }
 

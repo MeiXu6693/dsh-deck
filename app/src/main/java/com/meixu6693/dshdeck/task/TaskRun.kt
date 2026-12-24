@@ -704,7 +704,7 @@ class TaskRun(
                         service, webPhone?.let { "web:${workspaceKey.wire}:${it.substringAfter('.')}" } ?: sdkSession,
                         turn, receipt, webPhone, ph.guest == null,
                         com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader.myUser,
-                        { manualControl.version },
+                        manualControl,
                         { manualControl.state.value == com.meixu6693.dshdeck.core.run.ManualControl.State.Automatic &&
                             handoverRef?.handedOver != true },
                         phoneDisplayGeneration::get,
@@ -729,6 +729,10 @@ class TaskRun(
                         foreground = {
                             if (ph.guest != null) ph.guest.peek().packageName
                             else withContext(Dispatchers.IO) { phone?.screen?.foregroundTaskPackage() }
+                        },
+                        foregroundWindow = {
+                            if (ph.guest != null) ph.guest.peek().packageName
+                            else withContext(Dispatchers.IO) { phone?.screen?.foregroundWindowPackage() }
                         },
                         scopeDescription = { app ->
                             val appName = ConfirmationNotifier.appLabel(service, app.packageName)

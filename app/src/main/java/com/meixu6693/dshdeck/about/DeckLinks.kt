@@ -15,6 +15,8 @@ object DeckLinks {
     const val X_HANDLE = "@MeiXu6693"
     /** 检查更新只问 GitHub 发布页(不登录,每小时有次数限制)。 */
     const val LATEST_RELEASE_API = "https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest"
+    /** 开发版检查更新:官方发布列表里只挑 dev 预发布。 */
+    const val DEV_RELEASES_API = "https://api.github.com/repos/MeiXu6693/dsh-deck/releases?per_page=30"
 
     /** 反馈时预先填进问题模板的设备与版本信息。 */
     data class Device(

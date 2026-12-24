@@ -72,7 +72,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
     val scope = rememberCoroutineScope()
     val runtime = remember(context) { HarnessRuntime(context) }
     val state = remember {
-        val installedVersion = runCatching { runtime.activeVersion }.getOrNull()
+        val installedVersion = runCatching { runtime.reusableIdentity?.version }.getOrNull()
         MutableStateFlow(
             if (installedVersion == null) SetupState(setup.channel)
             else SetupState(setup.channel, SetupStage.Ready, version = installedVersion),

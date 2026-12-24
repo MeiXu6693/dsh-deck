@@ -69,6 +69,21 @@ class DshInstallTest {
         }
     }
 
+    @Test fun firstInstallFollowsRegistrySeedIndependentlyOfDsh() {
+        val original = DshInstall.installedBundle(bytes, pin)
+        val dsh = dependencies.getValue("@deepseek-ai/dsh").jsonPrimitive.content
+        for (release in listOf("88.0.0-dev.12", "88.0.0")) {
+            val seed = original.copy(release = release, integrity = "sha512-" + "A".repeat(86) + "==")
+            val plan = DshInstall.plan(dsh, bytes, pin, seed)
+            val pins = Json.parseToJsonElement(plan.pins).jsonObject
+            assertEquals(release, pins.getValue("dependencies").jsonObject.getValue(DshInstall.BUNDLE_NAME).jsonPrimitive.content)
+            assertEquals(seed.integrity, pins.getValue("integrity").jsonObject.getValue(DshInstall.BUNDLE_NAME).jsonPrimitive.content)
+            assertNull(plan.lock)
+        }
+        assertThrows(IllegalArgumentException::class.java) { original.copy(integrity = "") }
+        assertThrows(IllegalArgumentException::class.java) { original.copy(children = emptyMap()) }
+    }
+
     @Test fun selectionRequiresSuccessfulInstallForThisStore() {
         val root = Files.createTempDirectory("dsh-select").toFile()
         try {

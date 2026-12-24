@@ -49,7 +49,6 @@ internal class HarnessHost(
                 HarnessSkillLibrary(context).recoverForHost()
                 val store = DshHomeStores.get(context)
                 store.initializeProfile(profile.id)
-                if (profile == Profile.Web) store.seedCuaPreferences(profile.id, configPath)
                 store.ensureDefaultBundle(guestRuntime)
             }
             val controlName = "deck-control-" + UUID.randomUUID()
@@ -135,6 +134,8 @@ internal class HarnessHost(
             val config = AndroidSandbox.HARNESS_CONFIG
             add("/usr/bin/node")
             add("--require")
+            add("$config/deck-cua-compat.cjs")
+            add("--require")
             add("$config/android-session-publish.cjs")
             add("$root/node_modules/@deepseek-ai/dsh/lib/bin.js")
             add("--profile")
@@ -148,11 +149,12 @@ internal class HarnessHost(
             val assets = buildList {
                 addAll(listOf(
                     patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs",
-                    "deck-host-control.mjs", "deck-settings-sessions.mjs", "deck-phone-channel.cjs",
+                    "deck-host-control.mjs", "deck-settings-sessions.mjs",
+                    "deck-phone-channel.cjs",
+                    "deck-cua-compat.cjs",
                 ))
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
-                    add("deck-cua-preferences.mjs")
                 }
             }
             for (name in assets) {

@@ -68,6 +68,9 @@ class UnavailableApprovalTest {
         assertEquals(refusal.content, reported)
         assertEquals("approval_unavailable", reported!!["error"]!!.jsonPrimitive.content)
         assertEquals("false", reported!!["executed"]!!.jsonPrimitive.content)
+        val message = reported!!["message"]!!.jsonPrimitive.content
+        assertTrue(message.contains("hand_to_user"))
+        assertTrue(message.contains("payment"))
         assertEquals(0, screen.taps)
         assertEquals(1, events.filterIsInstance<RunEvent.Approval>().size)
         assertEquals(1, events.filterIsInstance<RunEvent.ToolResult>().size)

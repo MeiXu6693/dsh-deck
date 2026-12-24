@@ -66,6 +66,9 @@ class UpdateChecker(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** 设备未报告 arm64 时，只显示发布页。 */
     private val deviceAbis: List<String> = emptyList(),
+    /** dev 包看 GitHub 预发布里的开发通道;正式包仍只问稳定版。 */
+    private val devChannel: Boolean = false,
+    private val devReleaseApi: String = DeckLinks.DEV_RELEASES_API,
 ) {
     private val _state = MutableStateFlow(UpdateState())
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -145,7 +148,12 @@ class UpdateChecker(
             launch(Dispatchers.IO) {
                 val found = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
                     try {
-                        UpdateProbe.fetch(client, source, releaseApi, releasesUrl, deviceAbis, "Deck/$currentVersion")
+                        UpdateProbe.fetch(
+                            client, source,
+                            if (devChannel) devReleaseApi else releaseApi,
+                            releasesUrl, deviceAbis, "Deck/$currentVersion",
+                            dev = devChannel,
+                        )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

@@ -46,8 +46,6 @@ try {
     execFileSync(process.execPath, ['-e', await readFile(join(config, 'deck-register-bundle.cjs'), 'utf8')], {
       cwd: release, env: { DSH_HOME: home, NODE_PATH: join(runtime, 'node_modules') },
     })
-    await writeFile(join(home, 'profiles/web/cordis.patch.yml'),
-      '\n- insert:\n    - id: deck-cua-preferences\n      name: file://' + config + '/deck-cua-preferences.mjs\n')
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     await writeFile(join(home, 'fixture.json'), JSON.stringify({

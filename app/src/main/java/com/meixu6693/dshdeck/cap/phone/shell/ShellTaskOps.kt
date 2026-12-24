@@ -60,7 +60,14 @@ internal fun ShellService.allTasks(): List<Any> {
 
 internal fun ShellService.task(taskId: Int): Any? {
     val idField = TASK_INFO.getField("taskId")
-    return allTasks().firstOrNull { idField.getInt(it) == taskId }
+    allTasks().firstOrNull { idField.getInt(it) == taskId }?.let { return it }
+    // Tasks created directly on a secondary display can be missing from the
+    // cross-display getTasks(INVALID_DISPLAY) result on some ROMs. Look them up
+    // on the displays this shell owns before giving up.
+    for (displayId in displays.keys.toList()) {
+        tasksOn(displayId).firstOrNull { idField.getInt(it) == taskId }?.let { return it }
+    }
+    return null
 }
 
 internal fun ShellService.sortAndMove(displayId: Int, keep: Array<String>?, close: Array<String>?): Sorting {

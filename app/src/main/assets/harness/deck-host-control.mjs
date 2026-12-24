@@ -1,5 +1,5 @@
 import { dshModule } from './deck-runtime.mjs'
-import { realpath, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { isAbsolute, join, relative } from 'node:path'
@@ -7,7 +7,7 @@ const { BlockAssembler, createUserMessage } = await dshModule('dsh-llm')
 const { setSandboxMode } = await dshModule('dsh-sandbox-policy')
 
 export const name = 'deck-host-control'
-export const inject = ['agents', 'sessions', 'schedule', 'sessionPersistence', 'sessionQuery', 'llm']
+export const inject = ['agents', 'sessions', 'schedule', 'sessionPersistence', 'sessionQuery', 'llm', 'workspaceRegistry']
 
 const requestLimit = 64 * 1024
 const responseLimit = 8 * 1024 * 1024
@@ -616,6 +616,22 @@ async function serve(ctx, socket, requestText) {
 }
 
 export async function apply(ctx) {
+  // Register the app's shared work root before the Web client creates its
+  // first-use Workspace. DSH's built-in default would otherwise append
+  // `deepseek-harness/default-workspace`, leaving the shared root `/workspace`
+  // outside the session's writable workspace boundary.
+  const root = process.env.DECK_WORK_ROOT || '/workspace'
+  const registry = ctx.workspaceRegistry
+  const target = await registry.resolveByPath(root).catch(() => undefined)
+  if (target === undefined) {
+    await mkdir(root, { recursive: true })
+    await registry.create(root, 'default-workspace')
+  }
+  const legacyPath = root.replace(/\/+$/, '') + '/deepseek-harness/default-workspace'
+  const legacy = await registry.resolveByPath(legacyPath).catch(() => undefined)
+  if (legacy !== undefined && legacy.title === 'default-workspace') {
+    await legacy.setTitle('默认工作区（旧）')
+  }
   // The SDK owns session activation and the selected model. Its profile lacks
   // the Web controller that Schedule uses to persist a reserved session.
   if (process.env.DECK_SESSION_CONTROLLER_SHIM !== '0' && ctx.get('sessionController') === undefined) {

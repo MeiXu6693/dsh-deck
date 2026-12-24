@@ -14,9 +14,11 @@ data class DshSelection(
     val generation: String,
     val id: String,
     val identity: HarnessRuntimeIdentity,
+    val recipeSha256: String? = null,
 ) {
     init {
         rootFor(id)
+        require(recipeSha256 == null || recipeSha256.matches(Regex("[a-f0-9]{64}")))
         require(identity.payloadSha256.matches(Regex("[a-f0-9]{64}")))
         require(identity.version.matches(DshInstall.version))
     }
@@ -29,6 +31,7 @@ data class DshSelection(
             put("id", id)
             put("version", identity.version)
             put("sha256", identity.payloadSha256)
+            recipeSha256?.let { put("recipe", it) }
             put("channel", identity.channel.tag)
         }
         val tmp = Files.createTempFile(file.parentFile.toPath(), "dsh-", ".tmp")
@@ -56,7 +59,7 @@ data class DshSelection(
             if (generation != field("generation")) return null
             DshSelection(generation, field("id"), HarnessRuntimeIdentity(
                 field("version"), field("sha256"), checkNotNull(HarnessChannel.fromTag(field("channel"))),
-            ))
+            ), row["recipe"]?.jsonPrimitive?.content)
         }.getOrNull()
     }
 }

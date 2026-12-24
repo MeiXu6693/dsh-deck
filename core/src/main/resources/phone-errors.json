@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "aliases": {
+    "ref_expired": "phone_ref_expired",
+    "stale_ref": "phone_ref_expired",
+    "snapshot_expired": "phone_ref_expired",
+    "phone_waiting_for_user": "phone_in_use_by_other_session",
+    "duplicate_phone_request": "phone_in_flight",
+    "too_many_pending_user_requests": "phone_in_flight"
+  },
+  "errors": {
+    "approval_unavailable": {
+      "category": "policy",
+      "executed": false,
+      "retry": "never",
+      "handoff": "payment",
+      "message": "Deck refused this step before execution: it requires the user's approval for a payment, order or other irreversible action, but this run cannot obtain it. The action was NOT executed. Do not retry or try another route. For a payment or order, call hand_to_user with reason=\"payment\" so the user can complete it; otherwise stop and explain the limitation to the user."
+    },
+    "confirmation_required": {
+      "category": "policy",
+      "executed": false,
+      "retry": "never",
+      "handoff": "payment",
+      "message": "This step spends money and needs the user's approval first. The action was not executed. Request confirmation with the exact action and amount; for an actual payment, call hand_to_user with reason=\"payment\" instead."
+    },
+    "confirmation_mismatch": {
+      "category": "policy",
+      "executed": false,
+      "retry": "never",
+      "handoff": "payment",
+      "message": "This step does not match the action the user approved, so the approval is void and the action was NOT executed. Request confirmation again only if it still needs doing, with the exact action and amount."
+    },
+    "confirmation_declined": {
+      "category": "policy",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "The user declined this step. The action was not executed. Do not retry it; report the current state and stop."
+    },
+    "guard_stopped": {
+      "category": "policy",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "A Deck operation guard stopped this task before the action ran. Stop and explain the situation to the user; do not retry this action in this run."
+    },
+    "guard_warning": {
+      "category": "policy",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "A Deck operation guard flagged this action, so it was NOT executed. Do not retry blindly; observe the current screen and ask the user before continuing if needed."
+    },
+    "own_app": {
+      "category": "policy",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "This action targets Deck itself, and Deck never operates its own UI. The action was not run. Explain to the user and do not retry."
+    },
+    "target_unresolved": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The target could not be resolved uniquely from the current screen. The action was not run. Read the current window accessibility tree again and use a fresh element id; if using coordinates, take a fresh screenshot before retrying."
+    },
+    "screen_changed_during_lock": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The phone locked and unlocked while the task was running, so this pending action was NOT executed. Observe the current screen and verify whether the previous action completed before deciding anything; do not replay the old action."
+    },
+    "no_app_open": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "There is no foreground app on the managed display. Select or open the target app first, then observe the window before acting."
+    },
+    "phone_app_unreachable": {
+      "category": "connection",
+      "executed": false,
+      "retry": "safe",
+      "handoff": "none",
+      "message": "Deck could not reach the app service, so the action was not delivered. Retry the same call later; do not switch tools."
+    },
+    "phone_app_not_ready": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "No usable window is available for the authorized app. Check app.getWindows() once. If a window exists, read its current state. If empty and no input is uncertain, reselect with cua.getApp(id) once. Stop if the app exits again. Never replay input."
+    },
+    "phone_plugin_disabled": {
+      "category": "permission",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "Phone control is disabled. Stop and tell the user to enable phone control; do not retry this action."
+    },
+    "phone_setup_required": {
+      "category": "setup",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "Phone control is not ready. Explain the setup problem to the user and complete phone control setup before retrying; do not repeat app launches or clicks in a loop.",
+      "reasons": {
+        "not_connected": "Phone control is not connected. Ask the user to complete phone control connection (Settings > Phone) and then retry.",
+        "backend_not_ready": "The phone display is still starting after the automatic wait. Retry later; do not repeat app launches or clicks.",
+        "phone_screen_missing": "No usable phone display window is available. Ask the user to light and unlock the phone screen, then retry; do not repeat app launches or clicks.",
+        "retried_no_app_open": "The phone display is still not ready. Retry only read-only observation later; do not repeat app launches or clicks.",
+        "retried_disconnected": "The phone display is still not ready. Retry only read-only observation later; do not repeat app launches or clicks."
+      }
+    },
+    "phone_permission_denied": {
+      "category": "permission",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "The user denied or revoked phone access for this action. The action was not run. Stop and ask the user before trying again."
+    },
+    "phone_permission_changed": {
+      "category": "permission",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "Phone access or the authorized application changed. The action was not run. Stop; the user must authorize or select the application again before continuing."
+    },
+    "phone_permission_required": {
+      "category": "permission",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "This action needs the user to approve phone access. The action was not run. Ask the user to approve and retry the same call after approval."
+    },
+    "manual_control_changed": {
+      "category": "state",
+      "executed": "unknown",
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The user operated the phone and returned control. Observe the current window again before continuing. Retry only steps still needed. Do not repeat a possibly dispatched input without verifying its outcome."
+    },
+    "phone_screen_changed": {
+      "category": "state",
+      "executed": "unknown",
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The verified target is no longer the authorized application foreground. Read win.getAccessibilityTree() once; do not call getWindows in a loop or replay the previous input."
+    },
+    "phone_execution_unconfirmed": {
+      "category": "state",
+      "executed": "unknown",
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The previous input may have already executed. Observe the current screen with win.getAccessibilityTree() before deciding anything; do not replay it."
+    },
+    "phone_recovery_needs_user": {
+      "category": "state",
+      "executed": "unknown",
+      "retry": "never",
+      "handoff": "user",
+      "message": "The previous action may have executed and recovery needs the user to verify the current state. Stop and ask the user to check, then observe again; do not replay the action."
+    },
+    "phone_target_changed": {
+      "category": "state",
+      "executed": "unknown",
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The authorized app is no longer foreground. Do not continue automatic input; observe once if needed, or stop and report. Do not replay the previous input."
+    },
+    "phone_ref_expired": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The element is no longer uniquely identifiable on the current screen. Read the window with win.getAccessibilityTree() once and choose a fresh element; do not guess a coordinate from the old reference and do not replay the failed input."
+    },
+    "phone_in_flight": {
+      "category": "state",
+      "executed": "unknown",
+      "retry": "safe",
+      "handoff": "none",
+      "message": "A phone action with the same call id is already running. Wait for it to finish and check the result; do not start a duplicate request."
+    },
+    "phone_in_use_by_other_session": {
+      "category": "permission",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "Another session is using the phone. Stop phone operations and tell the user. Do not retry or switch tools until the user asks again."
+    },
+    "unsupported": {
+      "category": "capability",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "This operation is not supported by the phone backend. The action was not run. Do not retry the same call; choose a supported alternative or report to the user."
+    },
+    "invalid_arguments": {
+      "category": "input",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "The arguments are invalid for this phone action. The action was not run. Correct the arguments before retrying."
+    },
+    "phone_metadata_unavailable": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "No usable window is available for the authorized app. Check app.getWindows() once. If a window exists, read its current state. If empty and no input is uncertain, reselect with cua.getApp(id) once. Stop if the app exits again. Never replay input."
+    },
+    "phone_connection_lost": {
+      "category": "connection",
+      "executed": "unknown",
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The phone control connection was lost. The action may or may not have reached the device. Reconnect and observe the current state before deciding; do not blindly replay the action."
+    },
+    "phone_screenshot_unavailable": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "A screenshot of the authorized window is unavailable. Use the accessibility tree or take a fresh observation; do not assume the action failed."
+    },
+    "deck_mcp_internal_error": {
+      "category": "internal",
+      "executed": "unknown",
+      "retry": "never",
+      "handoff": "user",
+      "message": "An internal error occurred inside Deck's phone request. The action may not have run. Report this failure to the user; do not retry the same call blindly."
+    },
+    "handoff_already_pending": {
+      "category": "state",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "A handoff to the user is already pending. Wait for the user to finish and return control; do not start another handoff."
+    },
+    "invalid_handoff_id": {
+      "category": "input",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "The handoff request id is invalid. The handoff was not started."
+    },
+    "phone_unavailable_for_session": {
+      "category": "permission",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "Phone tools are not available for this session. Stop and tell the user; do not retry."
+    },
+    "task_paused": {
+      "category": "state",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "The task was paused by the user or stopped. Stop sending input and wait for the next user message."
+    },
+    "app_in_use_by_other_task": {
+      "category": "state",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "Another task is using that app. Wait or tell the user; do not force it open."
+    },
+    "app_in_use_by_user": {
+      "category": "state",
+      "executed": false,
+      "retry": "never",
+      "handoff": "user",
+      "message": "The user is currently using that app or phone. Stop and wait; do not take over."
+    },
+    "app_not_found": {
+      "category": "input",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "The target app was not found on this phone. Do not retry until the app is available."
+    },
+    "invalid_link": {
+      "category": "input",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "The link or URI is invalid; nothing was opened."
+    },
+    "link_unresolved": {
+      "category": "input",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "No app on this phone can open that link or settings page. Do not retry; choose another route or report."
+    },
+    "unknown_tool": {
+      "category": "input",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "The requested tool is not available. Do not retry the same tool; use an offered tool or report."
+    },
+    "batch_stopped": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The batch of actions was stopped before completing. Observe the current state before continuing."
+    },
+    "SCOPE_CHANGED": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The verified target window changed. Call app.getWindows() once, use the unique authorized window, then read its tree."
+    },
+    "WINDOW_MISMATCH": {
+      "category": "state",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "The requested window does not match the verified target. Call app.getWindows() once, then use the unique authorized window."
+    },
+    "TARGET_MISMATCH": {
+      "category": "state",
+      "executed": false,
+      "retry": "never",
+      "handoff": "none",
+      "message": "The device metadata no longer matches the authorized target. Call app.getWindows() once and read the unique authorized window again."
+    },
+    "STALE_GENERATION": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The window geometry belongs to an older generation. Call app.getWindows() once and read the window again."
+    },
+    "STALE_SNAPSHOT": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The tree snapshot is stale. Read the same window tree again with win.getAccessibilityTree() and use the new snapshotId and @e ids; do not replay the previous input."
+    },
+    "STALE_REFERENCE": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The element reference is stale. Read the same window tree again with win.getAccessibilityTree() and use the new @e ids; do not replay the previous input."
+    },
+    "NEEDS_OBSERVATION": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "Observe the current window with win.getAccessibilityTree() (or take a screenshot) before sending input."
+    },
+    "NEEDS_SCREENSHOT": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "Take a fresh window screenshot before using coordinate input."
+    },
+    "NEEDS_WINDOW_LISTING": {
+      "category": "state",
+      "executed": false,
+      "retry": "observe",
+      "handoff": "none",
+      "message": "Call app.getWindows() and select the authorized window with app.getWindow(windowId) before reading or input."
+    }
+  }
+}

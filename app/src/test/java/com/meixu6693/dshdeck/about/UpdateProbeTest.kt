@@ -130,6 +130,51 @@ class UpdateProbeTest {
         assertTrue(found.pageUrl.endsWith("/tag/v0.3.0"))
     }
 
+    @Test fun readsNewestDevReleaseFromGitHubReleaseList() = runTest {
+        val tag = "v0.1.118-dev.2"
+        val name = "DSH-Deck-$tag-dev-arm64.apk"
+        val body = """[
+          {"tag_name":"v0.1.118-dev.1","draft":false,"prerelease":true,"assets":[]},
+          {"tag_name":"$tag","name":"DSH Deck $tag (dev)","body":"- 新东西","published_at":"2026-12-23T07:17:38Z",
+           "draft":false,"prerelease":true,
+           "assets":[{"name":"$name","browser_download_url":"${DeckLinks.RELEASES}/download/$tag/$name","size":10,"digest":"$digest"}]}
+        ]"""
+        server.dispatcher = dispatcher { path ->
+            if (path.endsWith("/api")) MockResponse().setBody(body) else MockResponse().setResponseCode(404)
+        }
+        val found = UpdateProbe.fetch(
+            UpdateChecker.defaultClient(), "", api, releases, listOf("arm64-v8a"), "Deck/test", dev = true,
+        )
+        assertNotNull(found)
+        assertEquals("0.1.118-dev.2", found!!.version)
+        assertTrue(found.apkUrl!!.endsWith("/$tag/$name"))
+        assertEquals(digest, found.apkDigest)
+    }
+
+    @Test fun mirrorDevFallbackReadsNewestDevTagFromReleaseListPage() = runTest {
+        val tag = "v0.1.118-dev.2"
+        val name = "DSH-Deck-$tag-dev-arm64.apk"
+        val releasesPage = """<a href="/MeiXu6693/dsh-deck/releases/tag/v0.1.117">stable</a>
+            <a href="/MeiXu6693/dsh-deck/releases/tag/v0.1.118-dev.1">old dev</a>
+            <a href="/MeiXu6693/dsh-deck/releases/tag/$tag">new dev</a>"""
+        server.dispatcher = dispatcher { path ->
+            when {
+                path.endsWith("/api") -> MockResponse().setResponseCode(403)
+                path.endsWith("/releases") -> MockResponse().setBody(releasesPage)
+                path.endsWith("/expanded_assets/$tag") ->
+                    MockResponse().setBody(assetsPage(name to "b".repeat(64), tag = tag))
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val found = UpdateProbe.fetch(
+            UpdateChecker.defaultClient(), mirror, api, releases, listOf("arm64-v8a"), "Deck/test", dev = true,
+        )
+        assertNotNull(found)
+        assertEquals("0.1.118-dev.2", found!!.version)
+        assertEquals(releases.trimEnd('/') + "/download/$tag/$name", found.apkUrl)
+        assertEquals("sha256:" + "b".repeat(64), found.apkDigest)
+    }
+
     /** 有的镜像自己跟到底:`/releases/latest` 直接返回 200 的发布页。 */
     @Test fun mirrorServingLatestPageDirectlyIsRead() = runTest {
         server.dispatcher = dispatcher { path ->

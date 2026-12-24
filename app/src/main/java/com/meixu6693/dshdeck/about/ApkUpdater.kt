@@ -22,7 +22,17 @@ data class ApkDownloadState(
     val phase: DownloadPhase = DownloadPhase.Idle,
     val bytes: Long = 0,
     val total: Long = -1,
+    val source: String = "",
+    val bytesPerSecond: Long = 0,
 ) {
+    val detail: String get() = buildList {
+        if (source.isNotEmpty()) add(source)
+        if (bytesPerSecond > 0) {
+            add("${bytesPerSecond / 1024} KiB/s")
+            if (total > bytes) add("预计剩余 ${1 + (total - bytes - 1) / bytesPerSecond} 秒")
+        }
+    }.joinToString(" · ")
+
     val percent: Int? get() = if (total > 0) ((bytes.toDouble() / total) * 100).toInt().coerceIn(0, 100) else null
 }
 
@@ -82,17 +92,24 @@ class ApkUpdater(
         // 「暂停」不算在途:系统下载器有时会卡在暂停不自动恢复,再点下载就取消重下,给用户一个手动续上的口子。
         if (prefs.getString("url", null) == official && state(release).phase in
             listOf(DownloadPhase.Downloading, DownloadPhase.Ready)) return
-        cancel()
+        val inApp = wifi != null || proxy != null || sources.size > 1
+        val pinnedSize = release.apkSize?.takeIf {
+            it > 0 && release.apkDigest?.matches(Regex("sha256:[0-9a-fA-F]{64}")) == true
+        }
+        val resume = file?.takeIf {
+            inApp && viaApp && pinnedSize != null && prefs.getString("url", null) == official &&
+                prefs.getString("digest", null) == release.apkDigest && prefs.getLong("size", -1) == pinnedSize
+        }
+        if (resume == null) cancel()
         val folder = directory
         check(folder.mkdirs() || folder.isDirectory)
-        // 进程被杀、记录丢了时留下的旧文件也一并清掉,目录里只留这一次的。
-        folder.listFiles()?.forEach { it.delete() }
-        // remove 的后台清理可能晚于下一次下载,不能复用旧任务的文件名。
-        val target = File(folder, "update-${UUID.randomUUID()}.apk")
-        // 镜像可能不止一个,要在一次任务里逐个换;系统下载器做不到,所以开了镜像就由 Deck 自己下。
-        if (wifi != null || proxy != null || sources.size > 1) {
-            check(prefs.edit().putBoolean("viaApp", true).putString("url", official).putString("file", target.name).commit()) { "could not save download" }
-            proxied.start(sources, target, wifi) {
+        val target = resume ?: File(folder, "update-${UUID.randomUUID()}.apk")
+        val keep = resume?.let { ProxiedApkDownload.partial(it) }
+        folder.listFiles()?.filterNot { it == keep }?.forEach { it.delete() }
+        if (inApp) {
+            check(prefs.edit().putBoolean("viaApp", true).putString("url", official).putString("file", target.name)
+                .putString("digest", release.apkDigest).putLong("size", pinnedSize ?: -1).commit()) { "could not save download" }
+            proxied.start(sources, target, wifi, pinnedSize) {
                 verifyApk(it, release)
             }
             return
@@ -113,7 +130,10 @@ class ApkUpdater(
 
     @Synchronized
     fun cancel() {
-        if (viaApp) proxied.cancel()
+        if (viaApp) {
+            proxied.cancel()
+            file?.let { ProxiedApkDownload.partial(it).delete() }
+        }
         val id = prefs.getLong("id", -1)
         if (id != -1L) manager.remove(id)
         val target = file
@@ -161,13 +181,20 @@ class ApkUpdater(
         ApkIntegrity.verify(target, release.apkSize, release.apkDigest)
         val archive = archiveInfo(target, SIGNING_FLAGS) ?: throw ApkRejected(ApkRejected.Reason.Corrupt)
         val installed = installedInfo(SIGNING_FLAGS)
-        ApkIntegrity.requireUpdateTarget(archive.packageName, context.packageName, archive.longVersionCode, installed.longVersionCode)
+        val devChannel = AppUpdateChannelRule.of(context.packageName, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME) ==
+            AppUpdateChannel.Dev
+        ApkIntegrity.requireUpdateTarget(
+            archive.packageName, context.packageName, archive.longVersionCode, installed.longVersionCode,
+            allowSameVersionCode = devChannel,
+        )
         ApkIntegrity.requireReleaseVersion(archive.versionName, release.version)
         ApkIntegrity.requireSameSigner(installed.signers(), archive.signers(), archive.signerHistory())
     }
 
-    /** 开发/测试构建不能把正式版 APK 当成自身更新来下载或安装。 */
-    fun canSelfUpdate(): Boolean = ApkIntegrity.canSelfUpdate(context.packageName, BuildConfig.BUILD_TYPE)
+    /** 正式包和 dev 预发布包走各自的通道;调试/测试构建不能应用内覆盖自己。 */
+    fun canSelfUpdate(): Boolean = ApkIntegrity.canSelfUpdate(
+        context.packageName, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME,
+    )
 
     @Suppress("DEPRECATION")
     private fun archiveInfo(target: File, flags: Int): PackageInfo? =

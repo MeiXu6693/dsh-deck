@@ -140,6 +140,7 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         logRead("ok")
         ScreenSnapshot(
             snapshotId = snap.id,
+            androidUseWindow = readTarget,
             packageName = r.topPackage,
             elements = r.entries.map { entry ->
                 if (fullResourceIds) entry.element.copy(resourceId = entry.locator.resourceId) else entry.element
@@ -171,6 +172,17 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         }
         // 任务栈正在重建（App 刚被拉起）时 topTaskId 可能查不到或包名为空：
         // 退回看无障碍读到的最上层窗口，避免把「正在启动」误判成「没启动」。
+        return runCatching { ScreenReader.topPackage(screen.windows()) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * 当前 Agent 屏上可读应用窗口的最上层包名；没有可用窗口时为 null。
+     *
+     * CUA 的 `isRunning` 必须用它来判断：仅剩一个 EXITING 的任务、进程已退出或窗口已移除时，
+     * [foregroundTaskPackage] 仍可能返回包名，但 App 其实已经不能在屏上操作，不能因此跳过启动。
+     */
+    internal fun foregroundWindowPackage(): String? {
+        if (!screen.hasDisplay) return null
         return runCatching { ScreenReader.topPackage(screen.windows()) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 

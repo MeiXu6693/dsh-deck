@@ -58,4 +58,31 @@ class ReleasesTest {
         val info = Releases.fromGitHub("""{"tag_name":"v1.2.3","html_url":"https://other.invalid"}""", listOf("arm64-v8a"))
         assertEquals("${DeckLinks.RELEASES}/tag/v1.2.3", info.pageUrl)
     }
+
+    @Test fun devChannelUsesTheDevApkName() {
+        val tag = "v0.1.118-dev.2"
+        val name = "DSH-Deck-$tag-dev-arm64.apk"
+        val url = "$base/download/$tag/$name"
+        val info = Releases.fromPage(
+            tag, listOf(Releases.ReleaseAsset(name, url)), listOf("arm64-v8a"), base, dev = true,
+        )
+        assertEquals("0.1.118-dev.2", info.version)
+        assertEquals(url, info.apkUrl)
+        assertNull(Releases.fromPage(
+            tag,
+            listOf(Releases.ReleaseAsset("Deck-Harness-$tag-arm64.apk", "$base/download/$tag/Deck-Harness-$tag-arm64.apk")),
+            listOf("arm64-v8a"), base, dev = true,
+        ).apkUrl)
+    }
+
+    @Test fun devReleaseListPicksNewestPreReleaseOnly() {
+        fun release(tag: String, dev: Boolean = false): String {
+            val name = if (dev) "DSH-Deck-$tag-dev-arm64.apk" else "Deck-Harness-$tag-arm64.apk"
+            return """{"tag_name":"$tag","name":"$tag","body":"notes","draft":false,"prerelease":$dev,"assets":[{"name":"$name","browser_download_url":"${DeckLinks.RELEASES}/download/$tag/$name","size":10,"digest":"sha256:${"a".repeat(64)}"}]}"""
+        }
+        val list = "[${release("v0.1.118-dev.1", true)},${release("v0.1.118-dev.2", true)},${release("v0.1.118")},{\"tag_name\":\"v0.1.118-dev.3\",\"draft\":true,\"assets\":[]}]"
+        val info = Releases.fromGitHubList(list, listOf("arm64-v8a"))
+        assertEquals("0.1.118-dev.2", info?.version)
+        assertEquals("DSH-Deck-v0.1.118-dev.2-dev-arm64.apk", info?.apkUrl?.substringAfterLast('/'))
+    }
 }

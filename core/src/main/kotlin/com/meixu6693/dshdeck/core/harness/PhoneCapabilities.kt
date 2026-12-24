@@ -17,6 +17,7 @@ object PhoneCapabilities {
 
     fun payload(tools: List<String>, appVersion: String = ""): JsonObject = buildJsonObject {
         put("schemaVersion", SCHEMA_VERSION)
+        put("errorCatalogVersion", PhoneErrorCatalog.version)
         putJsonArray("tools") { tools.sorted().forEach { add(JsonPrimitive(it)) } }
         if (appVersion.isNotBlank()) put("appVersion", appVersion)
     }

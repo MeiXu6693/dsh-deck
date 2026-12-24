@@ -11,6 +11,7 @@ import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneSource
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneTarget
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneToolCatalog
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
+import com.meixu6693.dshdeck.core.run.ManualControl
 import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
 import com.meixu6693.dshdeck.core.harness.AndroidUseWindowGate
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
@@ -53,18 +54,21 @@ internal class HarnessPhoneAccess(
     private val webSession: String?,
     private val android: Boolean,
     private val currentUser: Int,
-    private val manualVersion: () -> Long,
+    private val manualControl: ManualControl,
     private val automatic: () -> Boolean,
     private val displayGeneration: () -> Long,
     private val checkConnection: suspend () -> Boolean,
     /** 只要 shell 通道（Shizuku / 无线 ADB）：启动应用与系统命令离不开它。 */
     private val shellReady: suspend () -> Boolean = { true },
     private val foreground: suspend () -> String?,
+    /** 当前授权屏上有可用应用窗口的最上层包名；仅供 CUA 的 `phone_list_apps.isRunning` 使用。 */
+    private val foregroundWindow: suspend () -> String? = foreground,
     private val scopeDescription: (PhoneApp) -> String,
     private val prepare: suspend (PhoneApp?, Boolean, Boolean, () -> Boolean) -> PhoneDisplay,
     private val stillConnected: () -> Boolean,
     private val androidUseWindow: suspend (PhoneApp?) -> AndroidUseMetadata? = { null },
 ) : ExternalTurn by turn {
+    private val webObserver = ManualControl.Observer()
     private val web get() = webSession != null
     private val settings = PhoneControlSettings.get(context)
     private val journal = context.getSharedPreferences(JOURNAL, Context.MODE_PRIVATE)
@@ -167,7 +171,13 @@ internal class HarnessPhoneAccess(
 
     override suspend fun call(name: String, arguments: JsonObject): ToolExecution {
         val started = System.currentTimeMillis()
-        val result = callLocked(name, arguments)
+        val result = if (web && name !in setOf("ask_user", "hand_to_user", "request_confirmation")) {
+            try {
+                manualControl.webRequest(webObserver) { callLocked(name, arguments) }
+            } catch (_: ManualControl.Interrupted) {
+                failure(ManualControl.CHANGED)
+            }
+        } else callLocked(name, arguments)
         val code = (result.content["error"] as? JsonPrimitive)?.content ?: "ok"
         DeckLog.phone(
             "call " + name + " web=" + web +
@@ -180,12 +190,12 @@ internal class HarnessPhoneAccess(
         val epoch = settings.generation() ?: return failure("phone_plugin_disabled")
         val admission = currentCoroutineContext()[PhoneCallAdmission]
         val takeover = UserTakeover.generation
-        val manual = manualVersion()
+        val manual = manualControl.version
         val arrival = displayGeneration()
         val valid = {
             settings.generation() == epoch && admission?.valid?.invoke() != false &&
                 takeover == UserTakeover.generation && !UserTakeover.isActive() &&
-                manual == manualVersion() && automatic()
+                manual == manualControl.version && automatic()
         }
         return lock.withLock {
             if (!valid()) return@withLock failure("phone_permission_changed")
@@ -201,13 +211,35 @@ internal class HarnessPhoneAccess(
             when (name) {
                 "phone_list_apps" -> {
                     val result = turn.call(name, arguments)
-                    if (!web) result
-                    else result.with(content = AndroidUseConsent.apps(result.content, context.packageManager, currentUser))
+                    val marked = if (web) markForegroundApp(result) else result
+                    if (!web) marked
+                    else marked.with(content = AndroidUseConsent.apps(marked.content, context.packageManager, currentUser))
                 }
                 "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
                 else -> runPhone(name, arguments, admission, epoch, grants, arrival, valid)
             }
         }
+    }
+
+    /**
+     * `phone_list_apps` tells DSH which app is already on Deck's authorized display,
+     * so cua.getApp does not launch an app the user has already opened.
+     *
+     * Only an application window that is actually on that display counts as running.
+     * A stale/exiting task from an app that was killed (for example, by its own VPN
+     * protection) has no usable window and must not suppress the next launch.
+     */
+    private suspend fun markForegroundApp(result: ToolExecution): ToolExecution {
+        if (result.content["ok"] != JsonPrimitive(true)) return result
+        val foreground = try {
+            foregroundWindow()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return result
+        val apps = result.content["apps"] as? JsonArray ?: return result
+        return result.with(content = JsonObject(result.content + ("apps" to markRunningApp(apps, foreground))))
     }
 
     private suspend fun runPhone(
@@ -429,6 +461,16 @@ internal class HarnessPhoneAccess(
             if (!valid()) return failure("phone_permission_changed")
 
             if (!matchesSelection()) return failure("phone_permission_changed")
+            // A live window listing needs the same signed selection and display checks as a
+            // tree read, but must not register a snapshot or acknowledge a previous input.
+            if (admission?.windowOnly == true) {
+                if (!web || name != "phone_list_elements" || current == null) return failure("invalid_arguments")
+                if (!stillConnected() || !valid()) return failure("phone_permission_changed")
+                return withMeta(ToolExecution(buildJsonObject {
+                    put("ok", true)
+                    put("currentApp", current.packageName)
+                }), current)
+            }
             val fixed = if (!launch && !command && admission != null && current != null) {
                 PhoneReadTarget(admission, current)
             } else null
@@ -444,7 +486,7 @@ internal class HarnessPhoneAccess(
             }
             val selectedApp = app
             val permit = if (launch && selected != null && admission != null && selectedApp != null) {
-                dispatch + PhoneLaunchRecovery(admission, selectedApp.packageName, selectedApp.user, name, manualVersion())
+                dispatch + PhoneLaunchRecovery(admission, selectedApp.packageName, selectedApp.user, name, manualControl.version)
             } else dispatch
             val result = try {
                 withContext(permit) { turn.call(name, arguments) }
@@ -733,3 +775,17 @@ internal fun canClearLaunchJournal(
     androidUse: Boolean,
     hasWindow: Boolean,
 ): Boolean = journalTool == "phone_launch_app" && observation && androidUse && !hasWindow
+
+/** Marks the app that currently has a usable window on the authorized display. */
+internal fun markRunningApp(apps: JsonArray, foreground: String?): JsonArray {
+    if (foreground == null) return apps
+    return JsonArray(apps.map { entry ->
+        val row = entry as? JsonObject ?: return@map entry
+        val packageName = (row["package"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (packageName == foreground && row["user"] == null) {
+            JsonObject(row + ("isRunning" to JsonPrimitive(true)))
+        } else {
+            row
+        }
+    })
+}

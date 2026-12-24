@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.core.action
 
+import com.meixu6693.dshdeck.core.harness.PhoneErrorCatalog
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.safety.guard.GuardVerdict
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
@@ -59,7 +60,8 @@ internal object Refusals {
     fun content(code: String, style: RefusalStyle, before: List<GuardVerdict>, hit: Irreversible?, reason: String?): JsonObject = when (style) {
         // 模型单步被守卫叫停时任务就此结束,用不到说明
         RefusalStyle.Model -> if (code == "approval_unavailable") notRun(code,
-            "This step spends money, but this run cannot collect the user's approval. The action was not run. " +
+            PhoneErrorCatalog.message("approval_unavailable")
+                ?: "This step spends money, but this run cannot collect the user's approval. The action was not run. " +
                 "Do not retry this action in this run; explain the limitation to the user.") {
             hit?.let { put("action", it.action.name); put("matched", it.matched) }
             put("counts_as_failure", false)
@@ -73,7 +75,8 @@ internal object Refusals {
                 "guard_warning" -> "Deck's operation guard flagged this action; it was not run."
                 "confirmation_required" -> "this step spends money (${hit?.matched})"
                 "confirmation_mismatch" -> "this payment step (${hit?.matched}) does not match what the user approved ($reason)"
-                "approval_unavailable" -> "this step spends money and this run cannot get the user's approval; the action was not run"
+                "approval_unavailable" -> PhoneErrorCatalog.message("approval_unavailable")
+                    ?: "this step spends money and this run cannot get the user's approval; the action was not run"
                 "target_unresolved" -> "that ref is not on the latest snapshot; call deck.snapshot() again"
                 OWN_APP -> Feedback["own_app"]
                 else -> error("unknown refusal $code")
@@ -85,7 +88,8 @@ internal object Refusals {
 
     /** 要用户同意的一步(不在屏上、工具声明要问的),这次运行却问不到人。 */
     fun unavailable(): JsonObject = buildJsonObject {
-        put("ok", false); put("error", "approval_unavailable"); put("message", Feedback["approval.unavailable"])
+        put("ok", false); put("error", "approval_unavailable")
+        put("message", PhoneErrorCatalog.message("approval_unavailable") ?: Feedback["approval.unavailable"])
         put("executed", false); put("recoverable", false); put("counts_as_failure", false)
     }
 

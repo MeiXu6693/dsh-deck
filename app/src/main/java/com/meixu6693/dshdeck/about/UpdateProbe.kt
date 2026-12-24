@@ -40,6 +40,7 @@ internal object UpdateProbe {
         releasesUrl: String,
         deviceAbis: List<String>,
         userAgent: String,
+        dev: Boolean = false,
     ): ReleaseInfo? {
         var apiFailure: Throwable? = null
         val api = try {
@@ -54,7 +55,8 @@ internal object UpdateProbe {
         }
         if (api != null) {
             try {
-                Releases.fromGitHub(api, deviceAbis)
+                if (dev) Releases.fromGitHubList(api, deviceAbis)
+                else Releases.fromGitHub(api, deviceAbis)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -66,6 +68,7 @@ internal object UpdateProbe {
         if (source.isEmpty() && apiFailure is HttpFailure) return null
 
         val base = releasesUrl.trimEnd('/')
+        if (dev) return devFromPage(client, source, base, deviceAbis, userAgent)
         val tag = try {
             latestTag(client, source + base + "/latest", userAgent)
         } catch (e: CancellationException) {
@@ -86,6 +89,41 @@ internal object UpdateProbe {
         return Releases.fromPage(tag, assets, deviceAbis, base)
     }
 
+    /** dev 通道没有 `/latest`,镜像兜底时从发布列表里挑版本最高的 dev 标签。 */
+    private suspend fun devFromPage(
+        client: OkHttpClient,
+        source: String,
+        base: String,
+        deviceAbis: List<String>,
+        userAgent: String,
+    ): ReleaseInfo? {
+        val page = try {
+            get(client, source + base, userAgent, json = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: MetadataTooLarge) {
+            return null
+        } catch (_: Exception) {
+            return null
+        }
+        val tag = TAG.findAll(page).map { it.groupValues[1] }
+            .filter(Releases::validDevTag)
+            .distinct()
+            .maxWithOrNull(java.util.Comparator { a, b -> AppVersion.compare(a, b) })
+            ?: return null
+        val assetsPage = try {
+            get(client, source + base + "/expanded_assets/$tag", userAgent, json = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: MetadataTooLarge) {
+            return null
+        } catch (_: Exception) {
+            null
+        }
+        val assets = assetsPage?.takeIf(String::isNotBlank)?.let { parseAssets(it, tag, base) }
+        return Releases.fromPage(tag, assets, deviceAbis, base, dev = true)
+    }
+
     private val testClient by lazy { UpdateChecker.defaultClient() }
 
     /** 给「测试镜像」用:整次测试限时,并复用客户端。 */
@@ -95,9 +133,10 @@ internal object UpdateProbe {
         apiUrl: String = DeckLinks.LATEST_RELEASE_API,
         releasesUrl: String = DeckLinks.RELEASES,
         timeoutMs: Long = 12_000L,
+        dev: Boolean = false,
     ): ReleaseInfo? = withTimeoutOrNull(timeoutMs) {
         try {
-            fetch(client, prefix, apiUrl, releasesUrl, emptyList(), "Deck")
+            fetch(client, prefix, apiUrl, releasesUrl, emptyList(), "Deck", dev)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

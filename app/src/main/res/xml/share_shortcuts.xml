@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 分享面板的“直接分享”目标:任何类型都能在面板首屏看到 Deck;
-     点开后由 DSH 页面里的导入框选择新建会话或已有会话。 -->
+     在原应用上方新建会话或选择最近活跃的五个会话之一。 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <share-target android:targetClass="com.meixu6693.dshdeck.share.ShareEntryActivity">
         <data android:mimeType="*/*" />

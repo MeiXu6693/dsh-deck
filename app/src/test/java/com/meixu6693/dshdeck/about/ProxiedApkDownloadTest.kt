@@ -37,22 +37,22 @@ class ProxiedApkDownloadTest {
         proxy.enqueue(MockResponse().setBody(okio.Buffer().write(body)))
         val target = File(dir, "update.apk")
         val seen = mutableListOf<Pair<Long, Long>>()
-        ProxiedApkDownload.fetch(client(), "http://releases.example.test/deck.apk", target) { done, total -> seen += done to total }
+        ProxiedApkDownload.fetch(client(), listOf("http://releases.example.test/deck.apk"), target) { seen += it.bytes to it.total }
         assertTrue(target.readBytes().contentEquals(body))
         assertEquals("GET http://releases.example.test/deck.apk HTTP/1.1", proxy.takeRequest().requestLine)
         assertEquals(body.size.toLong() to body.size.toLong(), seen.last())
-        assertFalse(File(dir, "update.apk.part").exists())
+        assertFalse(File(dir, "update.apk.part.apk").exists())
     }
 
     @Test fun failedDownloadLeavesNoFile() = runTest {
         proxy.enqueue(MockResponse().setResponseCode(404))
         val target = File(dir, "update.apk")
         try {
-            ProxiedApkDownload.fetch(client(), "http://releases.example.test/deck.apk", target) { _, _ -> }
+            ProxiedApkDownload.fetch(client(), listOf("http://releases.example.test/deck.apk"), target) {}
             fail("expected an error")
         } catch (e: IOException) {
             assertFalse(target.exists())
-            assertFalse(File(dir, "update.apk.part").exists())
+            assertFalse(File(dir, "update.apk.part.apk").exists())
         }
     }
 
@@ -64,7 +64,7 @@ class ProxiedApkDownloadTest {
             local.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://remote.test/final"))
             proxy.enqueue(MockResponse().setBody("good"))
             val target = File(dir, "redirect.apk")
-            ProxiedApkDownload.fetch(http, "http://remote.test/start", target) { _, _ -> }
+            ProxiedApkDownload.fetch(http, listOf("http://remote.test/start"), target) {}
             assertEquals("good", target.readText())
             assertEquals("GET http://remote.test/start HTTP/1.1", proxy.takeRequest().requestLine)
             assertEquals("/local", local.takeRequest().path)
@@ -81,7 +81,7 @@ class ProxiedApkDownloadTest {
             val http = ProxiedApkDownload.wifiBoundClient(socks, SocketFactory.getDefault(), Dns.SYSTEM)
             local.enqueue(MockResponse().setBody("good"))
             val target = File(dir, "socks-fallback.apk")
-            val download = ProxiedApkDownload(http, this)
+            val download = ProxiedApkDownload(http, this) { _, urls -> urls }
             download.start(listOf("http://remote.test/apk", local.url("/apk").toString()), target)
             advanceUntilIdle()
             assertEquals(DownloadPhase.Ready, download.state(target).phase)
@@ -100,7 +100,7 @@ class ProxiedApkDownloadTest {
             local.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://remote.test/apk"))
             val target = File(dir, "socks-redirect.apk")
             try {
-                ProxiedApkDownload.fetch(http, local.url("/start").toString(), target) { _, _ -> }
+                ProxiedApkDownload.fetch(http, listOf(local.url("/start").toString()), target) {}
                 fail("expected SOCKS to be rejected")
             } catch (e: IllegalStateException) {
                 assertTrue(e.message.orEmpty().contains("SOCKS"))
@@ -109,6 +109,35 @@ class ProxiedApkDownloadTest {
         } finally {
             local.shutdown()
         }
+    }
+
+    @Test fun pinnedDownloadResumesOnAnotherMirrorAfterTruncation() = runTest {
+        proxy.enqueue(MockResponse().setBody("go"))
+        proxy.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 2-3/4").setBody("od"))
+        val target = File(dir, "resume.apk")
+        val download = ProxiedApkDownload(client(), this) { _, urls -> urls.reversed() }
+        download.start(listOf("http://official.test/app.apk", "http://fast.test/app.apk"), target, pinnedSize = 4) {
+            assertFalse(target.exists())
+            ApkIntegrity.verify(it, 4, "sha256:" + ApkIntegrity.sha256("good".toByteArray()))
+        }
+        advanceUntilIdle()
+        assertEquals("GET http://fast.test/app.apk HTTP/1.1", proxy.takeRequest().requestLine)
+        assertEquals("bytes=2-", proxy.takeRequest().getHeader("Range"))
+        assertEquals("good", target.readText())
+        assertFalse(ProxiedApkDownload.partial(target).exists())
+    }
+
+    @Test fun invalidRangeCannotAppendAndFullResponseReplacesPartial() = runTest {
+        val target = File(dir, "retry.apk")
+        ProxiedApkDownload.partial(target).writeText("go")
+        proxy.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-1/4").setBody("od"))
+        proxy.enqueue(MockResponse().setBody("good"))
+        val download = ProxiedApkDownload(client(), this) { _, urls -> urls }
+        download.start(listOf("http://a.test/app.apk", "http://b.test/app.apk"), target, pinnedSize = 4)
+        advanceUntilIdle()
+        assertEquals(2, proxy.requestCount)
+        repeat(2) { assertEquals("bytes=2-", proxy.takeRequest().getHeader("Range")) }
+        assertEquals("good", target.readText())
     }
 
     @Test fun stateFollowsTheFile() {
@@ -124,7 +153,7 @@ class ProxiedApkDownloadTest {
         proxy.enqueue(MockResponse().setResponseCode(404))
         proxy.enqueue(MockResponse().setBody("good"))
         val target = File(dir, "fallback.apk")
-        val d = ProxiedApkDownload(client(), this)
+        val d = ProxiedApkDownload(client(), this) { _, urls -> urls }
         d.start(listOf("http://mirror.test/deck.apk", "http://releases.example.test/deck.apk"), target)
         advanceUntilIdle()
         assertEquals(DownloadPhase.Ready, d.state(target).phase)
@@ -137,7 +166,7 @@ class ProxiedApkDownloadTest {
         proxy.enqueue(MockResponse().setBody("corrupt"))
         proxy.enqueue(MockResponse().setBody("good"))
         val target = File(dir, "verified.apk")
-        val d = ProxiedApkDownload(client(), this)
+        val d = ProxiedApkDownload(client(), this) { _, urls -> urls }
         d.start(listOf("http://mirror.test/deck.apk", "http://releases.example.test/deck.apk"), target) { file ->
             if (file.readText() != "good") throw IOException("digest mismatch")
         }
@@ -151,7 +180,7 @@ class ProxiedApkDownloadTest {
             proxy.enqueue(MockResponse().setBody("bad!"))
             proxy.enqueue(MockResponse().setBody("good"))
             val target = File(dir, "identity-$reason.apk")
-            val d = ProxiedApkDownload(client(), this)
+            val d = ProxiedApkDownload(client(), this) { _, urls -> urls }
             d.start(listOf("http://mirror.test/deck.apk", "http://releases.example.test/deck.apk"), target) { file ->
                 // 两个文件大小相同,缺少摘要时大小校验无法识别错误包。
                 ApkIntegrity.verify(file, size, null)
@@ -168,7 +197,7 @@ class ProxiedApkDownloadTest {
         proxy.enqueue(MockResponse().setBody("bad"))
         proxy.enqueue(MockResponse().setBody("good"))
         val target = File(dir, "cancelled.apk")
-        val d = ProxiedApkDownload(client(), this)
+        val d = ProxiedApkDownload(client(), this) { _, urls -> urls }
         d.start(listOf("http://mirror.test/deck.apk", "http://releases.example.test/deck.apk"), target) {
             d.cancel()
             throw IOException("cancelled while verifying")
@@ -185,9 +214,9 @@ class ProxiedApkDownloadTest {
         val task = launch {
             val context = currentCoroutineContext()
             try {
-                ProxiedApkDownload.fetch(client(), "http://mirror.test/deck.apk", target, onCall = {
+                ProxiedApkDownload.fetch(client(), listOf("http://mirror.test/deck.apk"), target, onCall = {
                     context.cancel()
-                }) { _, _ -> }
+                }) {}
             } catch (_: CancellationException) {
                 cancelled = true
             }
@@ -203,11 +232,11 @@ class ProxiedApkDownloadTest {
         proxy.enqueue(MockResponse().setResponseCode(404))
         proxy.enqueue(MockResponse().setResponseCode(404))
         val target = File(dir, "failed.apk")
-        val d = ProxiedApkDownload(client(), this)
+        val d = ProxiedApkDownload(client(), this) { _, urls -> urls }
         d.start(listOf("http://mirror.test/deck.apk", "http://releases.example.test/deck.apk"), target)
         advanceUntilIdle()
         assertEquals(DownloadPhase.Failed, d.state(target).phase)
         assertFalse(target.exists())
-        assertFalse(File(dir, "failed.apk.part").exists())
+        assertFalse(File(dir, "failed.apk.part.apk").exists())
     }
 }

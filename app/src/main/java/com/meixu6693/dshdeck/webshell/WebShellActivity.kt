@@ -823,6 +823,9 @@ class WebShellActivity : ComponentActivity() {
             listen("DeckPhoneHandoffBridge") { raw, _, _ -> openPhoneHandoff(raw) }
             listen("DeckPreviewSessions") { raw, _, _ ->
                 val update = runCatching { org.json.JSONObject(raw) }.getOrNull()
+                update?.optJSONArray("recent")?.let {
+                    com.meixu6693.dshdeck.share.ShareEntryActivity.rememberTargets(this, it)
+                }
                 update?.optJSONArray("active")?.let { ids ->
                     PhonePreviewPopup.runningChanged(buildSet {
                         for (i in 0 until ids.length()) (ids.opt(i) as? String)?.let(::add)

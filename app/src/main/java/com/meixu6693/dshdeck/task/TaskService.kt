@@ -345,7 +345,14 @@ class TaskService : Service() {
             PendingApprovals.update(run.key, shown)
             if (run.webPhoneWire != null) {
                 val nm = getSystemService(NotificationManager::class.java)
-                val notice = (shown as? TaskState.WaitingConfirmation)?.let { attentionNotification(run, it) }
+                // 接管后任务仍停在 WaitingTakeover，用户操作期间撤掉接管提醒。
+                val notice = when (shown) {
+                    is TaskState.WaitingConfirmation -> attentionNotification(run, shown)
+                    is TaskState.WaitingTakeover -> if (run.takeover?.stage?.value == Takeover.Stage.Waiting) {
+                        attentionNotification(run, shown)
+                    } else null
+                    else -> null
+                }
                 if (notice != null) nm.notify(run.key, ID_ATTENTION, notice) else nm.cancel(run.key, ID_ATTENTION)
                 return
             }

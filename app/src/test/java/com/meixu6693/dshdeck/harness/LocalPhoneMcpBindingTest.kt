@@ -29,6 +29,7 @@ class LocalPhoneMcpBindingTest {
         try {
             val reply = call(endpoint.url, endpoint.authorization)
             assertTrue("expected a structured phone error, got: $reply", reply.contains("phone_setup_required"))
+            assertTrue("expected a fixed agent message, got: $reply", reply.contains("agentMessage"))
             assertEquals("binding must be attempted exactly once", 1, attempts.get())
         } finally {
             endpoint.close()

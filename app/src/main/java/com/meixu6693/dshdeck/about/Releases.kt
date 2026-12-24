@@ -26,19 +26,39 @@ data class ReleaseInfo(
 /** API 与网页共用同一条发布规则。只接受当前标签下唯一的正式 arm64 附件。 */
 object Releases {
     private val tags = Regex("""v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?""")
+    private val devTags = Regex("""v[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+""")
     internal fun validTag(tag: String): Boolean = tags.matches(tag)
+    internal fun validDevTag(tag: String): Boolean = devTags.matches(tag)
 
     internal data class ReleaseAsset(val name: String, val url: String, val size: Long? = null, val digest: String? = null)
 
-    fun fromGitHub(text: String, deviceAbis: List<String>): ReleaseInfo {
+    fun fromGitHub(text: String, deviceAbis: List<String>, dev: Boolean = false): ReleaseInfo {
         val o = Json.parseToJsonElement(text) as JsonObject
+        return fromGitHubObject(o, deviceAbis, dev)
+    }
+
+    /** GitHub 的发布列表;只取 dev 预发布里版本最高的那个。 */
+    fun fromGitHubList(text: String, deviceAbis: List<String>): ReleaseInfo? {
+        val list = Json.parseToJsonElement(text) as? JsonArray ?: return null
+        return list.mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            if ((o["draft"] as? JsonPrimitive)?.content == "true") return@mapNotNull null
+            try {
+                fromGitHubObject(o, deviceAbis, dev = true)
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        }.maxWithOrNull(Comparator { a, b -> AppVersion.compare(a.version, b.version) })
+    }
+
+    private fun fromGitHubObject(o: JsonObject, deviceAbis: List<String>, dev: Boolean): ReleaseInfo {
         val tag = requireNotNull(o.str("tag_name"))
         val assets = (o["assets"] as? JsonArray)?.mapNotNull {
             val asset = it as? JsonObject ?: return@mapNotNull null
             val name = asset.str("name") ?: return@mapNotNull null
             ReleaseAsset(name, asset.str("browser_download_url").orEmpty(), asset.strOrNumber("size")?.toLongOrNull(), asset.str("digest"))
         }
-        val release = fromPage(tag, assets, deviceAbis, DeckLinks.RELEASES)
+        val release = fromPage(tag, assets, deviceAbis, DeckLinks.RELEASES, dev)
         return release.copy(
             name = o.str("name")?.takeIf(String::isNotBlank) ?: release.version,
             notes = o.str("body").orEmpty().trim(),
@@ -46,10 +66,16 @@ object Releases {
         )
     }
 
-    internal fun fromPage(tag: String, assets: List<ReleaseAsset>?, deviceAbis: List<String>, releasesUrl: String): ReleaseInfo {
-        require(validTag(tag))
+    internal fun fromPage(
+        tag: String,
+        assets: List<ReleaseAsset>?,
+        deviceAbis: List<String>,
+        releasesUrl: String,
+        dev: Boolean = false,
+    ): ReleaseInfo {
+        require(if (dev) validDevTag(tag) else validTag(tag))
         val base = releasesUrl.trimEnd('/')
-        val name = "Deck-Harness-$tag-arm64.apk"
+        val name = if (dev) "DSH-Deck-$tag-dev-arm64.apk" else "Deck-Harness-$tag-arm64.apk"
         val apk = assets?.singleOrNull { it.name == name }
             ?.takeIf { "arm64-v8a" in deviceAbis && it.url == "$base/download/$tag/$name" }
         val version = AppVersion.normalize(tag)

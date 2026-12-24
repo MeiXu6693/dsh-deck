@@ -65,8 +65,5 @@
     <string name="guest_save_code">保存配对文件</string>
     <string name="guest_load_code">导入配对文件</string>
     <string name="guest_host_notification">正在等待这台手机上已配对的安卓容器</string>
-    <string name="harness_share_new_session">新会话</string>
-    <string name="harness_share_workspace">工作区</string>
-    <string name="harness_share_default_workspace">默认工作区</string>
-    <string name="harness_share_no_recent">这个工作区还没有最近会话。</string>
+    <string name="harness_share_new_session">新建会话</string>
 </resources>

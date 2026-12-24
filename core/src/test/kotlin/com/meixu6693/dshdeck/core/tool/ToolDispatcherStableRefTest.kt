@@ -234,6 +234,54 @@ class ToolDispatcherStableRefTest {
         assertEquals(listOf("tapRef @e1 p2"), s.calls)
     }
 
+    @Test fun lowerScreenScrollAvoidsBottomInsetWithoutReadingOrRetrying() = runTest {
+        val screen = ScriptedScreen(listOf("List"))
+        val d = toolDispatcher(screen)
+        val window = AndroidUseMetadata("com.x", 0, 3, 1, "a", 1080, 2400, AndroidUseBounds(0, 0, 1080, 2400), "display:3:gen:1")
+        withContext(PhoneCallAdmission("turn", { true }, window)) {
+            for (y in listOf(666, 750)) {
+                val result = d.execute(call("phone_scroll", """{"x":500,"y":$y,"direction":"down","amount":10}"""))
+                assertNull(result.content["changed"])
+                assertNull(result.content["effect"])
+            }
+        }
+        assertEquals(2, screen.gestures.size)
+        for ((x1, y1, x2, y2) in screen.gestures) {
+            assertEquals(x1, x2)
+            assertTrue(y1 in 1500..2159 && y2 in 240 until y1)
+        }
+        assertEquals(0, screen.reads)
+    }
+
+    @Test fun scrollUsesInnermostMatchingViewportOnlyUntilInputOrWindowChange() = runTest {
+        val window = AndroidUseMetadata("com.x", 0, 3, 1, "a", 1080, 2400, AndroidUseBounds(0, 0, 1080, 2400), "display:3:gen:1")
+        val screen = ScriptedScreen(listOf("List"))
+        val port = object : ScreenPort by screen {
+            override suspend fun snapshot(): ScreenSnapshot {
+                val tree = screen.snapshot()
+                val outer = tree.elements.single().copy(role = "ScrollView", scrollable = true, bounds = listOf(0, 0, 999, 999))
+                val inner = outer.copy(ref = "@e2", name = "Inner", bounds = listOf(100, 300, 800, 800))
+                return tree.copy(androidUseWindow = window, elements = listOf(outer, inner))
+            }
+        }
+        val d = toolDispatcher(port)
+        val request = call("phone_scroll", """{"x":500,"y":750,"direction":"down","amount":10}""")
+        withContext(PhoneCallAdmission("turn", { true }, window)) {
+            d.execute(call("phone_list_elements"))
+            d.execute(request)
+            d.execute(request)
+            d.execute(call("phone_list_elements"))
+        }
+        withContext(PhoneCallAdmission("turn", { true }, window.copy(generation = 2))) {
+            d.execute(request)
+        }
+        assertEquals(2, screen.reads)
+        assertEquals(3, screen.gestures.size)
+        val (_, from, _, to) = screen.gestures.first()
+        assertTrue(from in 1500..1810 && to in 830 until from)
+        for (gesture in screen.gestures.drop(1)) assertTrue(gesture[3] in 240..500)
+    }
+
     @Test fun scrollStaysInsideTheSelectedDialogAndKeepsItsAxis() = runTest {
         val s = ScriptedScreen(listOf("List"))
         val d = toolDispatcher(s)

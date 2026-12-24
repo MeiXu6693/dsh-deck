@@ -24,7 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 更新期间的前台服务：DSH 运行时和 APK 下载都在 Deck 进程里跑，
+ * 更新期间的前台服务：DSH 运行时、Android Use 插件和 APK 更新都在 Deck 进程里跑，
  * 用户关掉更新弹窗甚至切到后台时，靠这条常驻通知既说明在做什么，也降低进程被回收的概率。
  *
  * 只读 [DeckUpdateCoordinator] 的快照，不发起、不取消任何更新；没有在跑就停自己。

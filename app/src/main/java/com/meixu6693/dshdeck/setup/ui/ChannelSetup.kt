@@ -11,15 +11,14 @@ import kotlinx.coroutines.CancellationException
 /**
  * 首次打开时选择 DSH 更新通道并准备运行环境。
  *
- * 选完就按这个通道准备运行环境:npm 上的版本和已装的一致就直接返回 [Plan.Ready];
- * 没装或版本不同时返回 [Plan.Install],由界面下载并显示进度。
+ * 版本和适用的依赖锁均匹配时返回 [Plan.Ready]，否则由界面准备运行环境。
  */
 internal class ChannelSetup(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** 用户完成首次引导后，下次直接进入 DSH。 */
-    val completed: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false) && HarnessRuntime(app).installed
+    val completed: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false) && HarnessRuntime(app).reusableIdentity != null
 
     /** 当前选中的通道;还没选过时沿用设置里的通道(默认 latest)。 */
     var channel: HarnessChannel
@@ -40,7 +39,11 @@ internal class ChannelSetup(context: Context) {
     /** 这次进入 DSH 之前要不要先下载运行环境。只问 npm:目录那条通路已退役。 */
     suspend fun plan(): Plan {
         val runtime = HarnessRuntime(app)
-        val active = runtime.activeIdentity
+        val active = runtime.reusableIdentity
+        if (active == null) {
+            // Repair the selected version even when the registry tag has moved.
+            runtime.activeIdentity?.takeIf { it.channel == channel }?.let { return Plan.Install(it.version) }
+        }
         val installer = HarnessNpmInstaller(app)
         val plan = try {
             kotlinx.coroutines.withTimeoutOrNull(50_000) {

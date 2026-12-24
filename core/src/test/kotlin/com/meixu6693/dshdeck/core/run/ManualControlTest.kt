@@ -12,6 +12,49 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ManualControlTest {
+    @Test fun webRequestWaitsForHandbackAndDoesNotDispatchStaleInput() = runTest {
+        val control = ManualControl()
+        val observer = ManualControl.Observer()
+        assertTrue(control.begin())
+        val pending = async {
+            runCatching { control.webRequest(observer) { error("stale input") } }.exceptionOrNull()
+        }
+        runCurrent()
+        assertFalse(pending.isCompleted)
+        control.end()
+        assertTrue(pending.await() is ManualControl.Interrupted)
+        assertEquals("fresh", control.webRequest(observer) { "fresh" })
+    }
+
+    @Test fun webRequestDoesNotReturnAPreTakeoverResultOrReplayTheAction() = runTest {
+        val control = ManualControl()
+        val observer = ManualControl.Observer()
+        val response = CompletableDeferred<Unit>()
+        var calls = 0
+        val pending = async {
+            runCatching { control.webRequest(observer) { calls++; response.await() } }.exceptionOrNull()
+        }
+        runCurrent()
+        assertTrue(control.begin())
+        response.complete(Unit)
+        runCurrent()
+        assertFalse(pending.isCompleted)
+        control.end()
+        assertTrue(pending.await() is ManualControl.Interrupted)
+        assertEquals(1, calls)
+    }
+
+    @Test fun firstRequestAfterAnIdleHandbackIsInterruptedButAResizeAloneIsNot() = runTest {
+        val control = ManualControl()
+        val observer = ManualControl.Observer()
+        assertTrue(control.reconfigure { true })
+        assertTrue(control.webRequest(observer) { true })
+        assertTrue(control.begin())
+        control.end()
+        val error = runCatching { control.webRequest(observer) { false } }.exceptionOrNull()
+        assertTrue(error is ManualControl.Interrupted)
+    }
+
     @Test fun waitsForActionAndNestedScriptStepsBeforeGivingControl() = runTest {
         val control = ManualControl()
         val finish = CompletableDeferred<Unit>()

@@ -14,7 +14,7 @@ RUNTIME_ASSETS = {
     "appine": {"MANIFEST.json", "init.sh"},
     "sandbox": {"deck"},
     "harness": set("""android-session-publish.cjs ca-certificates.pem deck-acp.yml
-        deck-cua-preferences.mjs deck-host-control.mjs
+        deck-host-control.mjs deck-cua-compat.cjs
         deck-phone-channel.cjs deck-register-bundle.cjs deck-runtime.mjs deck-sandbox-context.mjs
         deck-sdk.yml deck-settings-sessions.mjs deck-store-fs.cjs deck-web.yml""".split()),
 }
@@ -37,8 +37,17 @@ def unique(pairs):
     return obj
 
 
+def shared_dsh_graph(packages, version):
+    # Boot registers profile state in a module-local WeakMap used by settings writes.
+    cli = "@deepseek-ai/dsh"
+    names = [path.rsplit("node_modules/", 1)[-1] for path in packages]
+    return packages.get("node_modules/" + cli, {}).get("version") == version and all(
+        names.count(cli + "-" + service) == 1 for service in ("app-boot", "typert-registry")
+    )
+
+
 def validate_lock(data):
-    require(0 < len(data) <= 1 << 20, "Unexpected lock size")
+    require(0 < len(data) <= 2 << 20, "Unexpected lock size")
     lock = json.loads(data, object_pairs_hook=unique)
     manifest = json.loads((TOOLS / "package.json").read_bytes(), object_pairs_hook=unique)
     require(set(manifest) == {"name", "private", "dependencies", "overrides"}
@@ -52,6 +61,7 @@ def validate_lock(data):
     require(packages[""] == {"name": "deck-runtime", "dependencies": deps}, "Lock input mismatch")
     for name, version in deps.items():
         require(packages["node_modules/" + name]["version"] == version, "Locked version mismatch")
+    require(shared_dsh_graph(packages, deps["@deepseek-ai/dsh"]), "CLI mismatch or missing/duplicate shared DSH service")
     parent = "node_modules/" + BUNDLE
     children = packages[parent]["bundleDependencies"]
     require(isinstance(children, list) and len(children) == len(set(children))

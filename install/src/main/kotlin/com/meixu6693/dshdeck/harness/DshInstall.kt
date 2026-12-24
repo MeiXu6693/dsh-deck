@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.harness
 
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,35 +15,63 @@ object DshInstall {
     private const val DSH = "@deepseek-ai/dsh"
     const val LOCK_ASSET = "harness/package-lock.json"
     const val REGISTER_ASSET = "harness/deck-register-bundle.cjs"
-    const val LOCK_LIMIT = 1 shl 20
+    const val LOCK_LIMIT = 2 shl 20
     val version = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?""")
 
     class Plan(val manifest: ByteArray, val lock: ByteArray?, val pins: String)
 
-    /** Take the package set from the APK's verified lock. Only DSH follows the chosen tag. */
-    fun plan(selected: String, bytes: ByteArray, pin: String): Plan {
-        require(selected.matches(version) && bytes.size in 1..LOCK_LIMIT)
+    data class Bundle(val release: String, val integrity: String, val children: Map<String, String>) {
+        init {
+            require(version.matches(release) && integrity.matches(Regex("sha512-[A-Za-z0-9+/]{86}==")))
+            require(children.keys - "dsh-deck-phone" == setOf("dsh-cua-android", "dsh-deck-touch"))
+            require(children.values.all(version::matches)) { "Android Use must declare exact component versions" }
+        }
+    }
+
+    private fun verifiedPackages(bytes: ByteArray, pin: String): JsonObject {
+        require(bytes.size in 1..LOCK_LIMIT)
         val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         require(actual == pin) { "Install lock digest mismatch" }
         val lock = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
         require(lock.getValue("lockfileVersion").jsonPrimitive.content == "3")
-        val packages = lock.getValue("packages").jsonObject
+        return lock.getValue("packages").jsonObject
+    }
+
+    /** Retain the verified seed on DSH changes. The profile owns subsequent plugin updates. */
+    fun installedBundle(bytes: ByteArray, digest: String): Bundle = bundle(verifiedPackages(bytes, digest))
+
+    private fun bundle(packages: JsonObject): Bundle {
+        val path = "node_modules/$BUNDLE_NAME"
+        val pkg = packages.getValue(path).jsonObject
+        return Bundle(pkg.getValue("version").jsonPrimitive.content, pkg.getValue("integrity").jsonPrimitive.content,
+            pkg.getValue("bundleDependencies").jsonArray.associate {
+                val child = it.jsonPrimitive.content
+                child to packages.getValue("$path/node_modules/$child").jsonObject.getValue("version").jsonPrimitive.content
+            })
+    }
+
+    /** The build lock is a baseline. The installer supplies a registry or previously verified seed. */
+    fun plan(selected: String, bytes: ByteArray, pin: String, seed: Bundle? = null): Plan {
+        require(selected.matches(version))
+        val packages = verifiedPackages(bytes, pin)
         val root = packages.getValue("").jsonObject.getValue("dependencies").jsonObject
         require(root.keys == setOf(DSH, BUNDLE_NAME, "pnpm", "koffi"))
-        val locked = root.getValue(DSH).jsonPrimitive.content == selected
+        val sameDsh = root.getValue(DSH).jsonPrimitive.content == selected
+        val baseline = bundle(packages)
+        val chosen = seed ?: baseline
+        val locked = sameDsh && chosen == baseline
         val dependencies = buildJsonObject {
             root.forEach { (name, value) ->
                 require(value.jsonPrimitive.content.matches(version))
-                put(name, if (name == DSH) selected else value.jsonPrimitive.content)
+                put(name, when (name) {
+                    DSH -> selected
+                    BUNDLE_NAME -> chosen.release
+                    else -> value.jsonPrimitive.content
+                })
             }
         }
-        val bundle = "node_modules/$BUNDLE_NAME"
         val children = buildJsonObject {
-            for (child in packages.getValue(bundle).jsonObject.getValue("bundleDependencies").jsonArray) {
-                val name = child.jsonPrimitive.content
-                val entry = packages.getValue("$bundle/node_modules/$name").jsonObject
-                put(name, entry.getValue("version"))
-            }
+            chosen.children.forEach { (name, release) -> put(name, release) }
         }
         val manifest = buildJsonObject {
             put("name", "deck-runtime")
@@ -62,7 +91,8 @@ object DshInstall {
             put("children", children)
             put("integrity", buildJsonObject {
                 for (name in root.keys) {
-                    if (locked || name != DSH) put(name, packages.getValue("node_modules/$name").jsonObject.getValue("integrity"))
+                    if (name == BUNDLE_NAME) put(name, chosen.integrity)
+                    else if (sameDsh || name != DSH) put(name, packages.getValue("node_modules/$name").jsonObject.getValue("integrity"))
                 }
             })
         }

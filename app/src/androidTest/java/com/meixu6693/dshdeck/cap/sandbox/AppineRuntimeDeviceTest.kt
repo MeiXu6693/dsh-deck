@@ -723,7 +723,9 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
         requireReady()
         val selected = checkNotNull(HarnessRuntime(context).selection)
         val lock = context.assets.open(DshInstall.LOCK_ASSET).use { it.readBytes() }
-        val plan = DshInstall.plan(selected.identity.version, lock, BuildConfig.INSTALL_LOCK_SHA)
+        val installed = checkNotNull(SharedAppineRuntime.readFile(SandboxDirs(context).rootfs, "${selected.root}/package-lock.json"))
+        val seed = DshInstall.installedBundle(installed, selected.identity.payloadSha256)
+        val plan = DshInstall.plan(selected.identity.version, lock, BuildConfig.INSTALL_LOCK_SHA, seed)
         val audit = context.assets.open(DshInstall.REGISTER_ASSET).bufferedReader().use { it.readText() }
         val result = SharedAppineRuntime.run(
             SandboxDirs(context).rootfs,
@@ -734,7 +736,7 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
         assertFalse(result.timedOut)
         assertEquals(0, result.exitCode)
         val marker = result.output.decodeToString().trim()
-        assertEquals("DECK_BUNDLE_OK ${pinnedPackage(DshInstall.BUNDLE_NAME)}", marker)
+        assertEquals("DECK_BUNDLE_OK ${seed.release}", marker)
         InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply { putString("deckStage", marker) })
     }
 

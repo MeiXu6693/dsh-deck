@@ -7,7 +7,6 @@ const crypto = require('node:crypto')
 const name = 'dsh-deck-bridge'
 // A registry spec keeps the bundle updatable from DSH's plugin page. The
 // installed copy stays local until DSH replaces it through pnpm.
-const registrySpec = 'latest'
 const runtime = process.cwd()
 const source = path.join(runtime, 'node_modules', name)
 const seed = path.join(runtime, 'node_modules', '.deck-profile-seed-' + name)
@@ -17,6 +16,9 @@ const marker = path.join(profile, '.deck-default-plugins', name)
 const pending = marker + '.pending'
 const manifest = path.join(profile, 'package.json')
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'))
+const runtimeManifest = path.join(runtime, 'package.json')
+const initialVersion = fs.existsSync(runtimeManifest) ? read(runtimeManifest).dependencies?.[name] : undefined
+const registrySpec = /^\d+\.\d+\.\d+-dev\.\d+$/.test(initialVersion) ? 'dev' : 'latest'
 const temp = file => file + '.' + crypto.randomUUID()
 const exists = file => fs.existsSync(file)
 const write = (file, text) => {
@@ -83,6 +85,7 @@ if (process.argv[1] === 'verify-install') {
   fs.accessSync('node_modules/.bin/pnpm', fs.constants.X_OK)
   if (load('koffi').version !== pins.dependencies.koffi ||
       !Object.keys(require.cache).some(p => p.endsWith('/linux_arm64/koffi.node'))) throw Error('Invalid Koffi binary')
+  fs.renameSync(source, seed)
   fs.writeFileSync('verified.sha256', crypto.createHash('sha256').update(bytes).digest('hex'), { flag: 'wx' })
   process.exit(0)
 }

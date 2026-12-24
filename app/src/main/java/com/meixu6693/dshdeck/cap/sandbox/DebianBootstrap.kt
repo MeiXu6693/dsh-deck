@@ -16,11 +16,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
+import com.meixu6693.dshdeck.net.MirrorDownload
 import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
-import okhttp3.Request
 
 internal class RuntimeDownloadFailure(message: String, cause: Throwable? = null) : IOException(message, cause)
 
@@ -81,47 +80,20 @@ internal class DebianBootstrap(private val context: Context) {
             .callTimeout(600, TimeUnit.SECONDS)
         val base = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
         val client = if (label == "rootfs") DebianRegistry.client(base, recipe) else base
-        val ordered = DownloadMirror.ranked(probe(client, sources.keys.toList(), "", label))
-        var last: IOException? = null
-        for ((index, url) in (ordered + ordered.first()).withIndex()) {
-            val download = sources.getValue(url)
-            val target = download.file
-            val attempt = index + 1
-            val host = hostOf(url)
-            currentCoroutineContext().ensureActive()
-            check(state.networkAllowed)
-            val request = Request.Builder().url(url)
-                .header("User-Agent", userAgent)
-                .header("Accept-Encoding", "identity")
-            if (target.length() > 0) request.header("Range", "bytes=${target.length()}-")
-            val initial = target.length()
-            val begin = System.nanoTime()
-            try {
-                Log.i(TAG, "debian $label download start host=$host attempt=$attempt partial=${target.length()}")
-                reportFixed(host, target.length(), download.size, percentStart, percentEnd)
-                client.newCall(request.build()).execute().use { response ->
-                    val offset = if (response.code == 206) initial else 0L
-                    download.archive.receive(response.code, response.header("Content-Range"),
-                        checkNotNull(response.body).byteStream()) { received ->
-                        val elapsed = (System.nanoTime() - begin) / 1_000_000
-                        if (received < download.size && index < ordered.size && elapsed > 15_000 &&
-                            (received - offset) * 1000 < 64 * 1024 * elapsed
-                        ) throw IOException("Mirror too slow")
-                        reportFixed(host, received, download.size, percentStart, percentEnd)
-                    }
-                }
-                val elapsed = (System.nanoTime() - begin) / 1_000_000
-                Log.i(TAG, "debian $label downloaded bytes=${target.length()} elapsedMs=$elapsed")
-                return download
-            } catch (failure: IOException) {
-                last = failure
-                Log.w(TAG, "debian $label download attempt=$attempt failed: ${failure.javaClass.simpleName}")
-                if (index == ordered.size) break
-                delay(200)
-            }
+        check(state.networkAllowed)
+        try {
+            val ordered = MirrorDownload.rank(client, sources.keys.toList(), userAgent)
+            val selected = MirrorDownload.transfer(
+                client, ordered, userAgent,
+                target = { sources.getValue(it).let { d -> MirrorDownload.Target(d.file, d.size) } },
+                verify = { if (!sources.getValue(it).archive.verified()) throw IOException("Archive SHA-256 mismatch") },
+                allowed = { check(state.networkAllowed) },
+            ) { reportFixed(it, percentStart, percentEnd) }
+            return sources.getValue(selected)
+        } catch (failure: IOException) {
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+            throw RuntimeDownloadFailure("Debian $label download failed after retries (${elapsed}ms)", failure)
         }
-        val elapsed = (System.nanoTime() - started) / 1_000_000
-        throw RuntimeDownloadFailure("Debian $label download failed after retries (${elapsed}ms)", last)
     }
 
     private suspend fun probe(client: OkHttpClient, bases: List<String>, path: String, label: String) =
@@ -283,10 +255,11 @@ internal class DebianBootstrap(private val context: Context) {
         throw RuntimeDownloadFailure("Debian download sources exhausted")
     }
 
-    private fun reportFixed(host: String, received: Long, total: Long, start: Int, end: Int) {
+    private fun reportFixed(progress: MirrorDownload.Progress, start: Int, end: Int) {
+        val (host, received, total, speed) = progress
         val percent = start + ((received.coerceIn(0, total).toDouble() / total) * (end - start)).toInt()
         RuntimePreparer.report(
-            RuntimeProgress(percent = percent, mirror = host, receivedBytes = received),
+            RuntimeProgress(percent = percent, mirror = host, receivedBytes = received, totalBytes = total, bytesPerSecond = speed),
         )
     }
 

@@ -165,6 +165,7 @@ class AndroidScreen(
     override suspend fun peek(): ScreenSnapshot = capture.peek()
     internal suspend fun smsSnapshot(register: Boolean): ScreenSnapshot = capture.smsSnapshot(register)
     internal fun foregroundTaskPackage(): String? = capture.foregroundTaskPackage()
+    internal fun foregroundWindowPackage(): String? = capture.foregroundWindowPackage()
     fun foregroundApps(): Flow<TargetApp> = capture.foregroundApps()
     override suspend fun screenshotPng(): ByteArray? = capture.screenshotPng()
     internal fun frameServable(): Boolean = capture.frameServable()

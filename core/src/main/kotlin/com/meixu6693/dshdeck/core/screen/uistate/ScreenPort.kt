@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
+import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
 import com.meixu6693.dshdeck.core.screen.visual.FrameGrid
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
@@ -116,6 +117,8 @@ data class ScreenSnapshot(
     val opened: OpenedElsewhere? = null,
     /** 画面不可用但不是已证实的防截屏;见上方 [captureError] 说明。 */
     val captureError: String? = null,
+    /** Device scope for reusing geometry. Never sent to the model. */
+    val androidUseWindow: AndroidUseMetadata? = null,
 )
 
 /**

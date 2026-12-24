@@ -113,11 +113,23 @@ G1/G2/G3/G4 短路时不清。run 结束随 run 清理。
 | TARGET | App 崩溃/回桌面 | — | 无主动检测 | INVALID（下次调用发现） | 未实现 |
 | INVALID | 下次 launch/observe | — | 重设或清空 | TARGET 或 NONE | 现状 |
 
-补充（0.1.87 起）：
+补充：
 
 - 没有「受保护应用」：是否可操作只由权限控制决定，不按包名拦截任何 App。
-- launch 判定为 LAUNCHING：发出后最多等 5 秒前台切换；没等到就自动再 launch 一次（启动幂等），仍没切换才返回 phone_target_unavailable（可重试），不再返回 execution_unconfirmed。
-- 前台判据：topTaskId → packageOfTask；任务栈重建期间查不到时，回退到无障碍窗口的最上层包名。
+- launch 发出后最多等 5 秒前台切换；没等到时记录 uncertain 并返回 pending（phone_execution_unconfirmed），不自动重放 launch。随后的一次观察若证明 Android Use 侧没有目标窗口，可清掉 launch 的 uncertain 栅栏（canClearLaunchJournal）；有窗口时必须先在当前窗口观察后再行动。
+- 前台判据（A / 目标漂移）：topTaskId → packageOfTask；任务栈重建期间查不到时，回退到无障碍窗口的最上层包名。这个判据只表示“任务在前台”，不等同于 CUA 的 `phone_list_apps.isRunning`：后者要求当前授权屏存在可用的应用窗口，见 §3.4.1。
+
+### 3.4.1 CUA 启动前状态：`phone_list_apps.isRunning`
+
+`isRunning` 不属于 A 维度（A 是已经选中的受控目标），但它是外部 CUA 决定是否调用 `launchApp` 的输入。它只应表示：目标 App 当前在 deck-agent 授权屏上有可用的应用窗口。
+
+| 当前设备状态 | isRunning | CUA 行为 |
+|---|---|---|
+| 当前屏存在目标包的应用窗口 | true | 视为已打开，不重复 launch |
+| 无窗口，但 topTaskId/packageOfTask 仍指向目标（EXITING、进程已死、窗口刚移除） | false | 走 launchApp 重新打开 |
+| 当前屏没有目标包窗口 | false | 走 launchApp |
+
+实现：`HarnessPhoneAccess.markForegroundApp` 使用 `ScreenCapture.foregroundWindowPackage()`（无障碍应用窗口的 topPackage）；不再用可回退到陈旧任务的 `foregroundTaskPackage()` 作为 `isRunning` 依据。这样 §11 的“App 崩溃/回桌面”缺口不会在 CUA 启动入口被当成“应用仍在运行”，从而阻止重试。
 
 ### 3.5 O 观察
 
@@ -272,7 +284,7 @@ no_app_open 且 backend 未 ready -> 写诊断日志 -> G.SETUP(phone_screen_mis
 | 目标恢复失败 | phone_target_unavailable | A -> NONE | CLEAN | 否 |
 | prepare 权限失效 | phone_permission_changed | 无 | CLEAN | 否 |
 
-补充：launch 不发 pending；launch 的 pending 只剩「断连 / 取消」两种情况。审批卡片重复点击或卡片晚到时，按「已答复」幂等处理（不报错）。
+补充：launch 未在 5 秒内确认会记录 uncertain 并返回 pending；断连或取消也会 pending（见 §3.4）。审批卡片重复点击或卡片晚到时，按「已答复」幂等处理（不报错）。
 
 决策：Refused 抛出时应清 journal，令 U -> CLEAN，避免下一次误判为 UNCERTAIN（目标，待实现）。
 
@@ -326,7 +338,7 @@ no_app_open 且 backend 未 ready -> 写诊断日志 -> G.SETUP(phone_screen_mis
 |---|---|---|---|
 | 1 | 执行中/确认中没有独立状态，仅靠 journal 等价 | §3.6 | 记录，暂不改 |
 | 2 | 动作失败无上下文（次数、参数、前后屏） | §3.6 | 记录，暂不改 |
-| 3 | App 崩溃/回桌面无主动检测 | §3.4 | 记录，暂不改 |
+| 3 | App 崩溃/回桌面无主动检测（A 维度）；CUA 启动前的 `isRunning` 已改为可用窗口判定 | §3.4、§3.4.1 | A 维度记录，暂不改；启动入口已修复 |
 | 4 | 无单动作超时 | §7 | 记录，暂不改 |
 | 5 | A=INVALID 无自动降级 | §3.4 | 记录，暂不改 |
 | 6 | 恢复确认由用户点卡完成，不是 agent 自行判断 | §3.6 | 目标：改为自动（§12） |
@@ -402,3 +414,4 @@ no_app_open 且 backend 未 ready -> 写诊断日志 -> G.SETUP(phone_screen_mis
 | v4 | 合并为完整文档；arrival 更正为调用入口快照；补附录 |
 | v5 | 补 H 绑定失败来源；拆建屏失败与重装失败；补 journal 例外；守卫顺序补 arrival；I1b 细化 |
 | v6 | 并入五项决策：自动读回替代用户确认、Refused 清 journal、R 回 IDLE 清 A/O、第二块屏不超时；G.WAITING 超时边删除 |
+| v7 | 新增 §3.4.1：CUA `phone_list_apps.isRunning` 只认可授权屏上的可用应用窗口；同步 launch 未确认时返回 pending 的现状 | 

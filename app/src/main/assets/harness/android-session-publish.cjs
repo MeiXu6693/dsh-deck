@@ -77,7 +77,9 @@ if (payload !== null) {
   } catch {
     // Missing helper only disables the host-managed channel; DSH still starts.
   }
-  try {
+  // Suppress only the Android Use provider on incompatibility. The settings
+  // client and the official DSH plugin manager remain available for recovery.
+  if (profile === 'web' && require('./deck-cua-compat.cjs').ready) try {
     const home = process.env.DSH_HOME || '/workspace/.dsh'
     const profileDir = path.join(home, 'profiles', profile)
     const fromProfile = createRequire(path.join(profileDir, 'package.json'))

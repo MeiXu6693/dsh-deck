@@ -26,6 +26,28 @@ class ManualControl {
         private set
     class Observer { @Volatile internal var version = 0L }
     private val defaultObserver = Observer()
+    @Volatile private var handbacks = 0L
+
+    /**
+     * A Web request may span a manual takeover, including while waiting for an
+     * app or confirmation. Do not hold an action lease across those waits.
+     * Reject stale requests after handback, even if no request arrived during it.
+     */
+    suspend fun <T> webRequest(observer: Observer, block: suspend () -> T): T {
+        val seen = observer.version
+        suspend fun checkControl() {
+            awaitAutomatic()
+            val current = handbacks
+            if (current != seen) {
+                observer.version = current
+                throw Interrupted()
+            }
+        }
+        checkControl()
+        val result = block()
+        checkControl()
+        return result
+    }
 
     private class Lease(val owner: ManualControl) : AbstractCoroutineContextElement(Key) {
         var active = true
@@ -122,6 +144,7 @@ class ManualControl {
         // 旧通知和失败的主屏接管请求不应交出当前虚拟屏的控制权。
         if (accepted() && _state.value == State.Manual) {
             version++
+            handbacks++
             _state.value = State.Automatic
         }
     }

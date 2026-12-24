@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.webshell
 
 import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.task.WebPhoneTurns
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.meixu6693.dshdeck.DeckApp
@@ -19,18 +20,19 @@ object PhonePreview {
             enabled, outside, inside -> enabled && (inside || outside)
         }.distinctUntilChanged()
         scope.launch {
-            combine(visibility, flags.previewAutoHideChanges(), app.taskState.phonePreview) { visible, autoHide, preview ->
-                Triple(visible, autoHide, preview)
+            combine(visibility, flags.previewAutoHideChanges(), app.taskState.phonePreview, WebPhoneTurns.previewOwner) {
+                visible, autoHide, preview, owner ->
+                val wire = preview?.run?.webPhoneWire
+                val live = preview?.takeUnless { it.done || (wire != null && wire != owner) }
+                Triple(visible, autoHide, live)
             }.collect { (visible, autoHide, preview) ->
                 PhonePreviewPopup.setPreviewVisible(visible)
-                if (preview == null || (autoHide && preview.done)) {
+                if (preview == null) {
                     PhonePreviewPopup.clearEndedControl()
-                    if (autoHide) {
-                        PhonePreviewOverlay.hide()
-                    }
-                    return@collect
+                    PhonePreviewPopup.finishPreview(autoHide)
+                } else {
+                    PhonePreviewPopup.show(app, preview.bitmap, preview.needsYou, false, preview.run)
                 }
-                PhonePreviewPopup.show(app, preview.bitmap, preview.needsYou, preview.done, preview.run)
             }
         }
     }

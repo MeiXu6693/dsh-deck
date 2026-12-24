@@ -442,7 +442,10 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         val cache = "harness-app-update-v1.json"
         com.meixu6693.dshdeck.about.UpdateChecker(java.io.File(filesDir, cache), BuildConfig.VERSION_NAME,
             mirrorSettings = updateMirrors::snapshot,
-            deviceAbis = android.os.Build.SUPPORTED_ABIS.toList())
+            deviceAbis = android.os.Build.SUPPORTED_ABIS.toList(),
+            devChannel = com.meixu6693.dshdeck.about.AppUpdateChannelRule.of(
+                packageName, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME,
+            ) == com.meixu6693.dshdeck.about.AppUpdateChannel.Dev)
     }
 
     internal val apkUpdater by lazy {

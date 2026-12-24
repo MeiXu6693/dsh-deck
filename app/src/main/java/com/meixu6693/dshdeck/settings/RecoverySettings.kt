@@ -35,6 +35,13 @@ class RecoverySettings(private val prefs: SharedPreferences) : RecoveryConsentSt
         get() = prefs.getBoolean(A11Y_SEEN, false)
         set(v) { if (v != accessibilitySeen) prefs.edit().putBoolean(A11Y_SEEN, v).apply() }
 
+    // Remember successful initialization across reconnects. Later changes belong to the user.
+    internal fun initialized(permission: String) = prefs.getBoolean("initialized:$permission", false)
+
+    internal fun markInitialized(permission: String) {
+        prefs.edit().putBoolean("initialized:$permission", true).apply()
+    }
+
     fun recordA11yLoss(record: A11yLossRecord) {
         prefs.edit().putString(A11Y_LOSS, record.loss.name).putLong(A11Y_LOSS_AT, record.atMs).apply()
         _lastA11yLoss.value = record

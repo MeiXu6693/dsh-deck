@@ -15,6 +15,8 @@ class PhoneCallAdmission(
     val captureOnly: Boolean = false,
     /** Application selected via the host CUA provider, never a model argument. */
     val cuaApplicationId: String? = null,
+    /** Signed CUA window listing. Never registers a tree or admits input. */
+    val windowOnly: Boolean = false,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PhoneCallAdmission>
 }

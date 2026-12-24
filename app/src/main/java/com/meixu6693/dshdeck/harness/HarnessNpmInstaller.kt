@@ -6,6 +6,7 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
+import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.settings.NetProxyStore
@@ -30,6 +31,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
     suspend fun install(
         channel: HarnessChannel,
         version: String,
+        integrity: String? = null,
         onPhase: (Phase, NpmInstallProgress) -> Unit,
     ): String = installLock.withLock {
         require(DshInstall.version.matches(version))
@@ -40,7 +42,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
             supervisorScope {
                 val prefetch = preparation?.let { async { registry.prepareNpm() } }
                 preparation?.join()
-                installReady(channel, version, onPhase) { prefetch?.await() ?: registry.prepareNpm() }
+                installReady(channel, version, integrity, onPhase) { prefetch?.await() ?: registry.prepareNpm() }
             }
         }
     }
@@ -48,6 +50,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
     private suspend fun installReady(
         channel: HarnessChannel,
         version: String,
+        integrity: String?,
         onPhase: (Phase, NpmInstallProgress) -> Unit,
         npm: suspend () -> NpmBootstrap,
     ): String {
@@ -58,17 +61,35 @@ internal class HarnessNpmInstaller(private val context: Context) {
         check(status is SandboxStatus.Ready && status.network) { "Appine requires network access for npm" }
         return dirs.tree.shared {
             val generation = checkNotNull(runtime.generation()) { "Appine base is not ready" }
-            val active = runtime.activeIdentity
+            val before = runtime.selection
+            val settingsChannel = HarnessSettings(context).updateChannel
+            val compatibility = RuntimeCompatibility(context)
+            val active = runtime.reusableIdentity
             if (active?.version == version) {
+                val result = compatibility.inspect(checkNotNull(before).root, version, integrity = integrity)
+                check(result.allowed) { result.message }
                 runtime.recordChannel(active, channel)
             } else {
-                installVerifiedRelease(generation, version, channel, runtime::activate) { root ->
+                if (before != null && before.identity.version != version) {
+                    val preview = compatibility.inspect(before.root, version, preview = true)
+                    check(preview.allowed) { preview.message }
+                }
+                installVerifiedRelease(generation, version, channel, { candidate ->
+                    check(runtime.selection == before && HarnessSettings(context).updateChannel == settingsChannel) {
+                        "运行环境或更新通道已变化，请重新检查"
+                    }
+                    runtime.activate(candidate.copy(recipeSha256 = BuildConfig.INSTALL_LOCK_SHA))
+                }) { root ->
                     val installer = AppineDshInstaller(dirs.rootfs, root, NetProxyStore.get(context).get())
                     installer.configureDns(AndroidSandbox(context, SandboxState.get(context)).harnessDns())
                     onPhase(Phase.Installing, NpmInstallProgress())
                     val inputs = npm()
+                    val seed = if (before == null) registry.initialBundle() else {
+                        val lock = checkNotNull(SharedAppineRuntime.readFile(dirs.rootfs, "${before.root}/package-lock.json"))
+                        DshInstall.installedBundle(lock, before.identity.payloadSha256)
+                    }
                     val plan = context.assets.open(DshInstall.LOCK_ASSET).use {
-                        DshInstall.plan(version, it.readBytes(), BuildConfig.INSTALL_LOCK_SHA)
+                        DshInstall.plan(version, it.readBytes(), BuildConfig.INSTALL_LOCK_SHA, seed)
                     }
                     timed("bootstrap") { installer.bootstrap(inputs.archive, plan.manifest) }
                     installer.installPackages(inputs.registries, plan.lock) { onPhase(Phase.Installing, it) }
@@ -76,11 +97,9 @@ internal class HarnessNpmInstaller(private val context: Context) {
                     val script = context.assets.open(DshInstall.REGISTER_ASSET).bufferedReader().use { it.readText() }
                     val digest = timed("verify") { installer.verifiedDigest(script, plan.pins) }
                     if (plan.lock != null) check(digest == BuildConfig.INSTALL_LOCK_SHA) { "npm changed the lock" }
-                    val store = DshHomeStores.get(context)
-                    timed("profile") {
-                        store.initializeProfile("web")
-                        store.ensureDefaultBundle(root)
-                    }
+                    // The verified seed stays hidden. HarnessHost registers it after activation.
+                    val result = compatibility.inspect(root, version, integrity = integrity, staged = true)
+                    check(result.allowed) { result.message }
                     digest
                 }
             }

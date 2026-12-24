@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from runtime_contract import ROOT, TOOLS, require, unique, validate_lock
+from runtime_contract import ROOT, TOOLS, require, shared_dsh_graph, unique, validate_lock
 
 LOCK = TOOLS / "package-lock.json"
 RECIPE = ROOT / "app/src/main/assets/appine/MANIFEST.json"
@@ -17,7 +17,13 @@ def generate():
         temp = Path(work)
         (temp / "package.json").write_bytes((TOOLS / "package.json").read_bytes())
         lock = temp / LOCK.name
-        lock.write_bytes(LOCK.read_bytes())
+        # Seeding npm with the previous release can retain old peers at the
+        # root and duplicate the host services inside every new consumer.
+        previous = LOCK.read_bytes()
+        graph = json.loads(previous, object_pairs_hook=unique)["packages"]
+        selected = json.loads((temp / "package.json").read_bytes())["dependencies"]["@deepseek-ai/dsh"]
+        if shared_dsh_graph(graph, selected):
+            lock.write_bytes(previous)
         flags = ["--ignore-scripts", "--include=optional", "--no-audit", "--no-fund",
                  "--os=linux", "--cpu=arm64", "--libc=glibc", "--registry=https://registry.npmjs.org"]
         subprocess.run(["npm", "install", "--package-lock-only", *flags], cwd=temp, check=True)

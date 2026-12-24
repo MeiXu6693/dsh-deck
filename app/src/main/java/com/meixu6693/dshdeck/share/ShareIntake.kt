@@ -33,11 +33,26 @@ internal object ShareIntake {
         listeners -= listener
     }
 
-    fun hasPending(): Boolean = inbox.pending() != null
+    private fun ready() = inbox.pending()?.takeIf { it.confirmed }
 
-    fun pendingJson(): String? = inbox.pending()?.manifest
+    fun hasPending(): Boolean = ready() != null
 
-    fun consume(activity: Activity, intent: Intent?, onReady: () -> Unit): Boolean {
+    fun review(token: String) = inbox.review(token)
+
+    fun discard(batch: ShareInbox.Batch) {
+        inbox.discard(batch)
+        if (hasPending()) notifyPage()
+    }
+
+    fun confirm(batch: ShareInbox.Batch, target: String) {
+        check(review(batch.token) === batch)
+        batch.confirm(target)
+        notifyPage()
+    }
+
+    fun pendingJson(): String? = ready()?.manifest
+
+    fun consume(activity: Activity, intent: Intent?, onReady: (ShareInbox.Batch) -> Unit): Boolean {
         if (intent == null) return false
         val content = runCatching { readShare(intent) }.getOrNull() ?: return false
         val text = when (content) {
@@ -50,6 +65,33 @@ internal object ShareIntake {
             files.uris.filter { activity.shareCanRead(intent, it, files.clipUris) }
         }.orEmpty()
         val context = activity.applicationContext
+        return enqueue(context, text, onReady) { batch ->
+            if (source != null) {
+                for ((index, uri) in source.uris.withIndex()) {
+                    val fallback = "file-" + (index + 1)
+                    if (uri !in allowed) {
+                        batch.reject(fallback, "no_permission")
+                        continue
+                    }
+                    val resolver = context.contentResolver
+                    val name = Attachments.safeName(displayName(context, uri) ?: fallback)
+                    val mime = runCatching { resolver.getType(uri) }.getOrNull()
+                        ?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() } ?: source.type
+                    batch.copy(name, mime) { resolver.openInputStream(uri) }
+                }
+                if (source.overLimit > 0) batch.reject("+" + source.overLimit, "over_limit")
+            }
+        }
+    }
+
+    fun screenshot(context: Context, jpeg: ByteArray, onReady: (ShareInbox.Batch) -> Unit): Boolean =
+        enqueue(context, "", onReady) { batch ->
+            batch.copy("screenshot.jpg", "image/jpeg") { jpeg.inputStream() }
+        }
+
+    private fun enqueue(
+        context: Context, text: String, onReady: (ShareInbox.Batch) -> Unit, fill: (ShareInbox.Batch) -> Unit,
+    ): Boolean {
         val root = File(context.noBackupFilesDir, "share-inbox")
         val batch = inbox.reserve(root) ?: return false
         io.execute {
@@ -59,42 +101,25 @@ internal object ShareIntake {
                     pruned = true
                     root.listFiles()?.forEach { it.deleteRecursively() }
                 }
-                if (source != null) {
-                    for ((index, uri) in source.uris.withIndex()) {
-                        val fallback = "file-" + (index + 1)
-                        if (uri !in allowed) {
-                            batch.reject(fallback, "no_permission")
-                            continue
-                        }
-                        val resolver = context.contentResolver
-                        val name = Attachments.safeName(displayName(context, uri) ?: fallback)
-                        val mime = runCatching { resolver.getType(uri) }.getOrNull()
-                            ?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() } ?: source.type
-                        batch.copy(name, mime) { resolver.openInputStream(uri) }
-                    }
-                    if (source.overLimit > 0) batch.reject("+" + source.overLimit, "over_limit")
-                }
+                fill(batch)
             } catch (_: Exception) {
                 batch.reject("file", "unreadable")
             } finally {
                 batch.complete(text)
-                main.post {
-                    notifyPage()
-                    onReady()
-                }
+                main.post { onReady(batch) }
             }
         }
         return true
     }
 
     fun readChunk(token: String, index: Int, offset: Long, length: Int): String? {
-        val batch = inbox.pending() ?: return null
+        val batch = ready() ?: return null
         val bytes = batch.read(token, index, offset, length) ?: return null
         return if (inbox.pending() === batch) Base64.encodeToString(bytes, Base64.NO_WRAP) else null
     }
 
     fun finish(token: String, done: Boolean) {
-        if (done && inbox.finish(token) && hasPending()) main.post { notifyPage() }
+        if (done && ready()?.token == token && inbox.finish(token) && hasPending()) main.post { notifyPage() }
     }
 
     private fun notifyPage() {

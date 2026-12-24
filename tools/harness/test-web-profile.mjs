@@ -48,7 +48,8 @@ test('Deck uses the installed DSH presets and appends only host services', t => 
   for (const id of ['frame-forwarding', 'app-cast', 'cua-animations']) {
     assert.equal(group.config.find(row => row.id === id)?.disabled, true, id)
   }
-  for (const id of ['ui-cua', 'client-hmr', 'hmr']) {
+  assert.notEqual(deck.find(row => row.id === 'ui-cua')?.disabled, true, 'official ui-cua must stay enabled')
+  for (const id of ['client-hmr', 'hmr']) {
     assert.equal(deck.find(row => row.id === id)?.disabled, true, id)
   }
   assert.equal(deck.find(row => row.id === 'connection').config.recovery.followBrowserNetwork, false)

@@ -65,6 +65,8 @@ android {
         recipeString("NODE_MAJOR", recipe["node"])
         recipeString("ROOTFS_SHA", image["sha256"])
         recipeString("ROOTFS_SWR_SHA", (image["swr"] as Map<*, *>)["sha256"])
+        val installManifest = JsonSlurper().parse(rootProject.file("tools/harness/package.json")) as Map<*, *>
+        recipeString("INSTALL_DSH_VERSION", (installManifest["dependencies"] as Map<*, *>)["@deepseek-ai/dsh"])
         recipeString("INSTALL_LOCK_SHA", (recipe["installLock"] as Map<*, *>)["sha256"])
         recipeString("APPINE_SHA", nativeLib["sha256"])
         buildConfigField("int", "NODE_ABI", recipe["nodeAbi"].toString())
@@ -74,8 +76,8 @@ android {
         minSdk = 29
         targetSdk = 35
         ndk { abiFilters += recipe["abi"] as String }
-        versionCode = 117
-        versionName = "0.1.117"
+        versionCode = 118
+        versionName = "0.1.118"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false

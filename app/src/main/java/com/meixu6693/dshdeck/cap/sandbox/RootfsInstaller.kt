@@ -74,6 +74,12 @@ class RootfsInstaller internal constructor(
         withContext(Dispatchers.IO) {
             val runtime = bundle ?: throw unsupported()
             recoverInterruptedSwap()
+            // A first install can stop between moving the verified candidate and writing its receipt.
+            val interruptedFirstInstall = !marker.exists() && pendingSource(runtime) != null
+            // Migration itself opens the old store. Reject unknown writers before importing anything.
+            if (Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+                !interruptedFirstInstall && BundledRuntime.compatibleReceipt(dirs.root) == null
+            ) throw IOException(tr(R.string.install_cannot_start, "Appine store compatibility unverified"))
             val priorVersion = state.installedVersion
             val completed = state.completedStep()
             val priorReady = state.status.value is SandboxStatus.Ready && completed == InstallStep.Done

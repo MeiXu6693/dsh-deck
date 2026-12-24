@@ -366,6 +366,22 @@ class RootfsInstallerTest {
     }
 
     @Test
+    fun unknownAppineWriterPreservesTheStoreBeforeImport() = runBlocking {
+        installer().install { _, _ -> }
+        val marker = File(dirs.root, "runtime-installed.json")
+        val unknown = marker.readText().replace(BundledRuntime.LIBAPPINE_SHA256, "a".repeat(64))
+        marker.writeText(unknown)
+        val imports = driver.imports.size
+        val file = File(dirs.rootfs, "user-file").apply { writeText("original") }
+        assertThrows(IOException::class.java) {
+            runBlocking { installer().install { _, _ -> error("Unexpected install step") } }
+        }
+        assertEquals(imports, driver.imports.size)
+        assertEquals(unknown, marker.readText())
+        assertEquals("original", file.readText())
+    }
+
+    @Test
     fun installWhenReadyDoesNothing() = runBlocking {
         installer().install { _, _ -> }
         val imports = driver.imports.size

@@ -91,7 +91,7 @@
       "executed": false,
       "retry": "observe",
       "handoff": "none",
-      "message": "The authorized app has no ready window on the managed display yet. Wait briefly and read the window with win.getAccessibilityTree() once. Do not call getWindows repeatedly or launch an already-open app. Do not send input until observed."
+      "message": "No usable window is available for the authorized app. Check app.getWindows() once. If a window exists, read its current state. If empty and no input is uncertain, reselect with cua.getApp(id) once. Stop if the app exits again. Never replay input."
     },
     "phone_plugin_disabled": {
       "category": "permission",
@@ -210,7 +210,7 @@
       "executed": false,
       "retry": "observe",
       "handoff": "none",
-      "message": "The app has not produced a usable window yet. Wait briefly and read the window with win.getAccessibilityTree() once; do not call getWindows in a loop or replay input."
+      "message": "No usable window is available for the authorized app. Check app.getWindows() once. If a window exists, read its current state. If empty and no input is uncertain, reselect with cua.getApp(id) once. Stop if the app exits again. Never replay input."
     },
     "phone_connection_lost": {
       "category": "connection",

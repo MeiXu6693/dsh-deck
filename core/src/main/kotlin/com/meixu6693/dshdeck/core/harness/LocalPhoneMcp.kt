@@ -196,11 +196,15 @@ class LocalPhoneMcp(
                 if (meta != null && "captureOnly" in meta &&
                     (!captureWindow || expected == null || meta["captureOnly"] != JsonPrimitive(true)))
                     return phoneError(id, "invalid_arguments")
+                val windowOnly = meta?.get("windowOnly")
+                if (windowOnly != null && (!web || selection == null || name != "phone_list_elements" ||
+                        windowOnly != JsonPrimitive(true))) return phoneError(id, "invalid_arguments")
                 val admission = PhoneCallAdmission(owner?.token, {
                     ownsActive() && (phoneGeneration == null || phoneGeneration.invoke() == epoch) &&
                         (!gateTakeover || (UserTakeover.generation == takeover && !UserTakeover.isActive()))
                 }, expected, androidUse, captureWindow,
                     cuaApplicationId = (selection as? JsonPrimitive)?.content,
+                    windowOnly = windowOnly != null,
                     captureOnly = captureWindow && expected != null && (name == "phone_screenshot" || meta?.get("captureOnly") == JsonPrimitive(true)),
                 )
                 if (androidUse && !admission.valid()) return phoneError(id, "phone_permission_changed")

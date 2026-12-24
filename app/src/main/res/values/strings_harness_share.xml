@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="harness_share_title">Import into Deck</string>
-    <string name="harness_share_project">New chat</string>
-    <string name="harness_share_conversation">Existing chat</string>
     <string name="harness_share_instructions">Add instructions (optional)</string>
     <string name="harness_share_add">Add to draft</string>
     <string name="harness_share_omitted">Attachments that couldn’t be included: %1$d</string>

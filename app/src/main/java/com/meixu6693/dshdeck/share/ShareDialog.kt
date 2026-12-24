@@ -34,7 +34,7 @@ internal fun ShareDialog(
     confirm: (ShareInbox.Batch, String) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf("new") }
-    val choices = mapOf("new" to stringResource(R.string.harness_share_project)) + targets
+    val choices = mapOf("new" to stringResource(R.string.harness_share_new_session)) + targets
     val available = batch != null && (batch.text.isNotBlank() || batch.attachments.isNotEmpty())
     AlertDialog(
         onDismissRequest = cancel,

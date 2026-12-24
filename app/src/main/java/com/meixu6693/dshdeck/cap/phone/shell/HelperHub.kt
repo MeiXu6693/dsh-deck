@@ -103,13 +103,13 @@ class HelperHub internal constructor(
         } catch (_: Exception) { directoryStore.clearSync(); false }
     }
 
-    private inline fun deviceFileCall(block: (IDeckShell) -> Bundle): Bundle = synchronized(deviceFilesLock) {
+    private inline fun deviceFileCall(block: (IDeckShell, com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot) -> Bundle): Bundle = synchronized(deviceFilesLock) {
         val sh = shell.value ?: return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         val snapshot = try { directoryStore.authorizationSnapshot() } catch (_: Exception) {
             directoryStore.clearSync(); return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         }
         if (!syncDeviceFilesLocked(sh, snapshot)) return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
-        val response = block(sh)
+        val response = block(sh, snapshot)
         val revision = try { directoryStore.authorizationSnapshot().revision } catch (_: Exception) { null }
         if (shell.value !== sh || revision != snapshot.revision) {
             response.getParcelable<ParcelFileDescriptor>("fd")?.close()
@@ -119,16 +119,21 @@ class HelperHub internal constructor(
     }
 
     /** 以助手的 shell 权限列目录;字段及错误见 IDeckShell.listFiles。 */
-    fun listFiles(path: String, afterName: String?, limit: Int): Bundle = deviceFileCall { it.listFiles(path, afterName, limit) }
+    fun listFiles(path: String, afterName: String?, limit: Int): Bundle = deviceFileCall { sh, _ -> sh.listFiles(path, afterName, limit) }
 
     fun searchFiles(path: String, name: String?, extension: String?, after: Long, before: Long, depth: Int, entries: Int, timeout: Int): Bundle =
-        deviceFileCall { it.searchFiles(path, name, extension, after, before, depth, entries, timeout) }
+        deviceFileCall { sh, _ -> sh.searchFiles(path, name, extension, after, before, depth, entries, timeout) }
 
     /** 成功时调用方须关闭返回的 fd。 */
-    fun openFile(path: String): Bundle = deviceFileCall { it.openFile(path) }
+    fun openFile(path: String): Bundle = deviceFileCall { sh, _ -> sh.openFile(path) }
 
     /** 交给助手的本进程令牌:Deck 进程一死,助手就从它的死亡通知得知,撤掉 Deck 留下的改动。 */
     private val token = Binder()
+
+    internal fun workspaceFile(request: String): String = deviceFileCall { sh, snapshot ->
+        // Write grants come only from the native settings, never from the guest.
+        sh.workspaceFile(deviceFilesSession, snapshot.revision, snapshot.directories.map { it.writable }.toBooleanArray(), request)
+    }.getString("response") ?: """{"error":5}"""
     private val nonces: HandoffNonces by lazy { HandoffNonces(PrefsNonceStore(app), SystemClock::elapsedRealtime, System::currentTimeMillis) }
 
     /** 经 adbd 起新助手前调:这个一次性口令经 exec 流的标准输入交给助手。 */

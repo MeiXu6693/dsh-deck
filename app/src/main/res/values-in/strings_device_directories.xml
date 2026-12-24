@@ -3,6 +3,7 @@
     <string name="device_dirs_title">Folder perangkat</string>
     <string name="device_dirs_explanation">Petunjuk folder membantu Deck menemukan file. Menambahkan petunjuk tidak memberikan akses; izinkan setiap folder yang disimpan secara terpisah.</string>
     <string name="device_dirs_authorize">Izinkan membaca folder ini</string>
+    <string name="device_dirs_write">Izinkan agen mengedit dan menghapus file asli</string>
     <string name="device_dirs_recursive">Sertakan subfolder</string>
     <string name="device_dirs_not_synced">Izin belum disinkronkan</string>
     <string name="device_dirs_synced">Izin telah disinkronkan</string>

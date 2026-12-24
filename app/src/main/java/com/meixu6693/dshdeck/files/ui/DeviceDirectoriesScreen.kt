@@ -1,5 +1,9 @@
 package com.meixu6693.dshdeck.files.ui
 
+import androidx.activity.compose.setContent
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import com.meixu6693.dshdeck.ui.theme.animationsOff
+import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.meixu6693.dshdeck.ui.components.DeckTextField
@@ -18,6 +22,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.withContext
 
+class DeviceDirectoriesActivity : androidx.activity.ComponentActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        val store = DeviceDirectoryStore.get(this)
+        val hub = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this).hub
+        setContent {
+            DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this)) {
+                DeviceDirectoriesScreen(store, hub, ::finish)
+            }
+        }
+    }
+}
+
 @Composable
 fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack: () -> Unit) {
     val initialDirectories = remember(store) { try { store.directories() } catch (_: IllegalStateException) { null } }
@@ -33,9 +50,9 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     val shell by hub.shell.collectAsState()
     val currentRevision = try { store.authorizationSnapshot().revision } catch (_: IllegalStateException) { null }
     val synced = syncedRevision != null && syncedRevision == currentRevision
-    fun updateAuthorization(directory: DeviceDirectory, allowed: Boolean, includeSubdirectories: Boolean) {
+    fun updateAuthorization(directory: DeviceDirectory, allowed: Boolean, includeSubdirectories: Boolean, writable: Boolean = false) {
         try {
-            store.setAuthorization(directory.path, allowed, includeSubdirectories)
+            store.setAuthorization(directory.path, allowed, includeSubdirectories, writable)
             writeError = false
             authorizationInvalid = false
         } catch (_: IllegalStateException) { writeError = true }
@@ -59,7 +76,6 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
         }
     }
     PageScaffold(stringResource(R.string.device_dirs_title), onBack) {
-        GrantedFoldersSection()
         FooterNote(stringResource(R.string.device_dirs_explanation))
         if (writeError) FooterNote(stringResource(R.string.device_dirs_write_failed))
         if (authorizationInvalid) FooterNote(stringResource(R.string.device_dirs_invalid) + " " + stringResource(R.string.device_dirs_edit_path))
@@ -86,9 +102,14 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
                     })
                 }
                 if (directory.allowed) {
+                    ListRow(null, stringResource(R.string.device_dirs_write)) {
+                        DeckSwitch(directory.writable, { write ->
+                            updateAuthorization(directory, true, directory.includeSubdirectories, write)
+                        })
+                    }
                     ListRow(null, stringResource(R.string.device_dirs_recursive)) {
                         DeckSwitch(directory.includeSubdirectories, { include ->
-                            updateAuthorization(directory, true, include)
+                            updateAuthorization(directory, true, include, directory.writable && !include)
                         })
                     }
                 }

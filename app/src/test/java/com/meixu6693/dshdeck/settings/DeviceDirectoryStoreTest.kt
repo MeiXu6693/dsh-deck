@@ -4,6 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeviceDirectoryStoreTest {
+    @Test fun writesRequireExplicitAuthorizationAndNeverFollowAPathChange() {
+        val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
+        val store = DeviceDirectoryStore(prefs)
+        val root = "/sdcard/Download"
+        store.setAuthorization(root, true, true)
+        assertFalse(store.authorizationSnapshot().directories.single().writable)
+        store.setAuthorization(root, true, true, writable = true)
+        assertTrue(DeviceDirectoryStore(prefs).authorizationSnapshot().directories.single().writable)
+        store.setAuthorization(root, false, true)
+        store.setAuthorization(root, true, false)
+        assertFalse(store.authorizationSnapshot().directories.single().writable)
+        store.setAuthorization(root, true, true, writable = true)
+        store.save(DeviceDirectory("/sdcard/Other", "Other", "", "user"), root)
+        assertTrue(store.authorizationSnapshot().directories.isEmpty())
+    }
+
     @Test fun presetsAndUserChangesPersist() {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
         val store = DeviceDirectoryStore(prefs)

@@ -33,8 +33,10 @@ internal class HarnessHost(
         val guestRuntime = selection.root
         val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
         var webPhones: WebPhoneBridge? = null
+        var storage: PhoneStorage? = null
         try {
             if (profile == Profile.Web) {
+                storage = PhoneStorage(com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub)
                 webPhones = WebPhoneBridge.open(
                     WorkspaceKey.parse(workspace),
                     cwd.ifBlank { "/workspace" },
@@ -62,6 +64,7 @@ internal class HarnessHost(
                 if (hasHome) {
                     put("control", mapOf("url" to "@$controlName", "authorization" to controlAuthorization))
                 }
+                storage?.let { put("storage", it.channel) }
                 webPhones?.let {
                     put("hostId", it.hostId)
                     put("phone", mapOf("url" to it.phoneUrl, "authorization" to it.phoneAuthorization))
@@ -77,8 +80,9 @@ internal class HarnessHost(
                 sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
             )
             val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
-            return Process(process, config, control, sandbox, webPhones)
+            return Process(process, config, control, sandbox, webPhones, storage)
         } catch (failure: Throwable) {
+            storage?.close()
             webPhones?.close()
             com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             throw failure
@@ -91,6 +95,7 @@ internal class HarnessHost(
         val control: HarnessHostControl?,
         private val sandbox: AndroidSandbox,
         val webPhones: WebPhoneBridge? = null,
+        private val storage: PhoneStorage? = null,
     ) : SandboxProcess by process {
         val webHostId: String? get() = webPhones?.hostId
 
@@ -100,6 +105,7 @@ internal class HarnessHost(
             try {
                 process.close()
             } finally {
+                storage?.close()
                 webPhones?.close()
                 com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             }
@@ -160,6 +166,7 @@ internal class HarnessHost(
                 ))
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
+                    add("deck-storage.py")
                 }
             }
             for (name in assets) {

@@ -3,6 +3,7 @@
     <string name="device_dirs_title">기기 폴더</string>
     <string name="device_dirs_explanation">폴더 힌트는 Deck가 파일을 찾는 데 도움이 돼요. 힌트를 추가해도 접근 권한이 부여되지 않으므로 저장한 폴더마다 별도로 허용해 주세요.</string>
     <string name="device_dirs_authorize">이 폴더 읽기 허용</string>
+    <string name="device_dirs_write">에이전트의 원본 파일 수정 및 삭제 허용</string>
     <string name="device_dirs_recursive">하위 폴더 포함</string>
     <string name="device_dirs_not_synced">권한이 동기화되지 않음</string>
     <string name="device_dirs_synced">권한이 동기화됨</string>

@@ -3,6 +3,7 @@
     <string name="device_dirs_title">Thư mục trên thiết bị</string>
     <string name="device_dirs_explanation">Gợi ý thư mục giúp Deck tìm tệp. Thêm gợi ý không cấp quyền truy cập; hãy cấp phép riêng cho từng thư mục đã lưu.</string>
     <string name="device_dirs_authorize">Cho phép đọc thư mục này</string>
+    <string name="device_dirs_write">Cho phép tác nhân sửa và xóa tệp gốc</string>
     <string name="device_dirs_recursive">Bao gồm thư mục con</string>
     <string name="device_dirs_not_synced">Quyền chưa được đồng bộ</string>
     <string name="device_dirs_synced">Quyền đã được đồng bộ</string>

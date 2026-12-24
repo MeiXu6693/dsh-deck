@@ -196,8 +196,8 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
     suspend fun listStore(store: File, root: String): StoreListing {
         // NUL framing preserves spaces and lets us reject embedded control characters.
         val script = "set -e; cd \"\$1\"; printf 'FILES\\000'; " +
-            "find . -type f -print0; printf 'OTHER\\000'; " +
-            "find . ! -type f ! -type d -print0; printf 'END\\000'"
+            "find . -xdev -type f -print0; printf 'OTHER\\000'; " +
+            "find . -xdev ! -type f ! -type d -print0; printf 'END\\000'"
         val result = run(store, listOf("/bin/sh", "-c", script, "sh", root),
             "/", AppineEnvironment.base(network = false), timeoutMs = 30_000, outputLimit = 8 shl 20)
         if (result.exitCode != 0 || result.timedOut || result.droppedBytes != 0L) {

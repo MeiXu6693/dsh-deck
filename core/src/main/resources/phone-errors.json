@@ -135,6 +135,13 @@
       "handoff": "user",
       "message": "This action needs the user to approve phone access. The action was not run. Ask the user to approve and retry the same call after approval."
     },
+    "manual_control_changed": {
+      "category": "state",
+      "executed": "unknown",
+      "retry": "observe",
+      "handoff": "none",
+      "message": "The user operated the phone and returned control. Observe the current window again before continuing. Retry only steps still needed. Do not repeat a possibly dispatched input without verifying its outcome."
+    },
     "phone_screen_changed": {
       "category": "state",
       "executed": "unknown",

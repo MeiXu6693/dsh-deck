@@ -15,6 +15,8 @@ import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneControl
 import com.meixu6693.dshdeck.harness.WebSessionRegistry
 import com.meixu6693.dshdeck.takeover.Takeover
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -58,6 +60,16 @@ internal object WebPhoneTurns {
     private val control = PhoneControl(
         alive = { wire -> pending[wire]?.run?.job?.isActive == true || sdkAlive(wire) },
     )
+
+    // Web TaskRuns can outlive a prompt. The phone lease ends with the actual turn.
+    private val activeWire = MutableStateFlow<String?>(null)
+    internal val previewOwner = activeWire.asStateFlow()
+
+    init {
+        control.onChange { snapshot ->
+            activeWire.value = snapshot.lease.owner.takeIf { snapshot.lease.turn != null }
+        }
+    }
 
     /** Watchers share the lifetime of this exact turn, including on cancellation. */
     internal suspend fun serve(wire: String, run: TaskRun, turn: ExternalTurn): TaskState {

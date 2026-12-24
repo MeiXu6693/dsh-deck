@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
-const { createRequire, registerHooks } = require('node:module')
+const { createRequire, registerHooks, enableCompileCache, flushCompileCache, constants } = require('node:module')
 const { pathToFileURL } = require('node:url')
 const { isMainThread } = require('node:worker_threads')
 
@@ -361,6 +361,22 @@ if (process.argv[1] === 'deck-check-runtime' && process.execArgv[0] === '-e') {
 exports.ready = false
 const profileArg = process.argv.indexOf('--profile')
 if (isMainThread && profileArg > 0 && process.argv[profileArg + 1] === 'web') {
+  const cache = process.env.DECK_WEB_COMPILE_CACHE
+  delete process.env.DECK_WEB_COMPILE_CACHE
+  const started = performance.now()
+  let enabled = false
+  if (cache && typeof enableCompileCache === 'function') {
+    // This process only. Keep the cache outside profiles, workspaces and signed inputs.
+    const status = enableCompileCache(cache).status
+    enabled = status === constants.compileCacheStatus.ENABLED
+    // Android may kill a background host without letting Node flush on exit.
+    if (enabled) setTimeout(() => {
+      const writing = performance.now()
+      flushCompileCache()
+      console.log('[deck-start] cacheFlushMs=' + Math.round(performance.now() - writing))
+    }, 15000).unref()
+  }
+  const checking = performance.now()
   try {
     const runtime = fs.realpathSync(process.env.DECK_HARNESS_RUNTIME)
     exports.ready = inspect(runtime, {}, true)
@@ -368,6 +384,11 @@ if (isMainThread && profileArg > 0 && process.argv[profileArg + 1] === 'web') {
     // Never forward filesystem paths, YAML excerpts or raw module errors.
     const reason = error.name === 'Error' && !error.code && /^[A-Za-z -]+$/.test(error.message) ? error.message : 'invalid installation'
     console.warn('[deck-cua-compat] ' + reason)
+  }
+  if (cache) {
+    const ms = value => Math.round(value)
+    console.log('[deck-start] nodeMs=' + ms(started) + ' cacheMs=' + ms(checking - started) +
+      ' compatMs=' + ms(performance.now() - checking) + ' cacheEnabled=' + enabled)
   }
   if (!exports.ready) console.log('[deck-cua-compat] unavailable')
 }

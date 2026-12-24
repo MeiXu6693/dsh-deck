@@ -11,6 +11,7 @@ import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneSource
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneTarget
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneToolCatalog
 import com.meixu6693.dshdeck.core.agent.ExternalTurn
+import com.meixu6693.dshdeck.core.run.ManualControl
 import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
 import com.meixu6693.dshdeck.core.harness.AndroidUseWindowGate
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
@@ -53,7 +54,7 @@ internal class HarnessPhoneAccess(
     private val webSession: String?,
     private val android: Boolean,
     private val currentUser: Int,
-    private val manualVersion: () -> Long,
+    private val manualControl: ManualControl,
     private val automatic: () -> Boolean,
     private val displayGeneration: () -> Long,
     private val checkConnection: suspend () -> Boolean,
@@ -67,6 +68,7 @@ internal class HarnessPhoneAccess(
     private val stillConnected: () -> Boolean,
     private val androidUseWindow: suspend (PhoneApp?) -> AndroidUseMetadata? = { null },
 ) : ExternalTurn by turn {
+    private val webObserver = ManualControl.Observer()
     private val web get() = webSession != null
     private val settings = PhoneControlSettings.get(context)
     private val journal = context.getSharedPreferences(JOURNAL, Context.MODE_PRIVATE)
@@ -169,7 +171,13 @@ internal class HarnessPhoneAccess(
 
     override suspend fun call(name: String, arguments: JsonObject): ToolExecution {
         val started = System.currentTimeMillis()
-        val result = callLocked(name, arguments)
+        val result = if (web && name !in setOf("ask_user", "hand_to_user", "request_confirmation")) {
+            try {
+                manualControl.webRequest(webObserver) { callLocked(name, arguments) }
+            } catch (_: ManualControl.Interrupted) {
+                failure(ManualControl.CHANGED)
+            }
+        } else callLocked(name, arguments)
         val code = (result.content["error"] as? JsonPrimitive)?.content ?: "ok"
         DeckLog.phone(
             "call " + name + " web=" + web +
@@ -182,12 +190,12 @@ internal class HarnessPhoneAccess(
         val epoch = settings.generation() ?: return failure("phone_plugin_disabled")
         val admission = currentCoroutineContext()[PhoneCallAdmission]
         val takeover = UserTakeover.generation
-        val manual = manualVersion()
+        val manual = manualControl.version
         val arrival = displayGeneration()
         val valid = {
             settings.generation() == epoch && admission?.valid?.invoke() != false &&
                 takeover == UserTakeover.generation && !UserTakeover.isActive() &&
-                manual == manualVersion() && automatic()
+                manual == manualControl.version && automatic()
         }
         return lock.withLock {
             if (!valid()) return@withLock failure("phone_permission_changed")
@@ -468,7 +476,7 @@ internal class HarnessPhoneAccess(
             }
             val selectedApp = app
             val permit = if (launch && selected != null && admission != null && selectedApp != null) {
-                dispatch + PhoneLaunchRecovery(admission, selectedApp.packageName, selectedApp.user, name, manualVersion())
+                dispatch + PhoneLaunchRecovery(admission, selectedApp.packageName, selectedApp.user, name, manualControl.version)
             } else dispatch
             val result = try {
                 withContext(permit) { turn.call(name, arguments) }

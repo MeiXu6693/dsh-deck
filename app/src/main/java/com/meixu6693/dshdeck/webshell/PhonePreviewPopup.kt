@@ -7,7 +7,6 @@ import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
-import com.meixu6693.dshdeck.webshell.PreviewVoiceGate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.height
@@ -139,7 +138,16 @@ object PhonePreviewPopup {
         val session = (pipInput as? PreviewPhoneInput)?.sessionId
         if (session in active && activeSessions?.contains(session) == false) dismissed = false
         activeSessions = active
-        if (session != null && session !in active && appContext?.let { FeatureFlags.get(it).previewAutoHide() } == true) hide()
+        if (session != null && session !in active && appContext?.let { FeatureFlags.get(it).previewAutoHide() } == true) {
+            // Keep late frames from reopening the finished session before lease release.
+            dismissed = true
+            hide()
+        }
+    }
+
+    internal fun finishPreview(autoHide: Boolean) {
+        displayFinished = true
+        if (autoHide) hide()
     }
 
     private fun dismissPreview() {
@@ -450,7 +458,7 @@ object PhonePreviewPopup {
             DeckTheme(reduceMotion = animationsOff(content)) { Bubble() }
         } ?: return false
         bubble?.draggable(drag)
-        bubble?.holdable(hold, PreviewVoiceGate.HOLD_MS)
+        bubble?.holdable(hold, android.view.ViewConfiguration.getLongPressTimeout().toLong())
         bubble?.onResize { placeBubble(context) }
         return true
     }
@@ -501,7 +509,6 @@ object PhonePreviewPopup {
     }
 
     private fun closeWindows() {
-        if (!PreviewVoice.fromCapsule) PreviewVoice.cancelRecording()
         endInlineControl()
         panelOpen = false
         expanded = false
@@ -755,28 +762,11 @@ object PhonePreviewPopup {
         }
     }
 
-    private fun holdBubble(x: Float? = null, y: Float? = null): Boolean {
-        if (moving || mainInput != null) return false
-        if (done || pipInput == null) {
-            dismissPreview()
-            return true
-        }
-        val session = (pipInput as? PreviewPhoneInput)?.sessionId ?: return false
-        return PreviewVoice.start(session, x = x, y = y)
-    }
-
     private val hold = object : OverlayHold {
-        override fun start(rawX: Float, rawY: Float) { holdBubble(rawX, rawY) }
-        override fun move(rawX: Float, rawY: Float) {
-            if (!PreviewVoice.fromCapsule) PreviewVoice.move(rawX, rawY)
-        }
-        override fun end(rawX: Float, rawY: Float) {
-            if (!PreviewVoice.fromCapsule) {
-                PreviewVoice.move(rawX, rawY)
-                PreviewVoice.finish()
-            }
-        }
-        override fun cancel() { if (!PreviewVoice.fromCapsule) PreviewVoice.cancelRecording() }
+        override fun start(rawX: Float, rawY: Float) { if (done) dismissPreview() }
+        override fun move(rawX: Float, rawY: Float) = Unit
+        override fun end(rawX: Float, rawY: Float) = Unit
+        override fun cancel() = Unit
     }
 
     // 界面
@@ -831,7 +821,7 @@ object PhonePreviewPopup {
         val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
         val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
         val colors = DeckTheme.colors
-        val voiceInput = stringResource(if (done) R.string.preview_hide else R.string.preview_voice_input)
+        val hideLabel = stringResource(R.string.preview_hide)
         if (mainInput != null) {
             Row(
                 Modifier.height(40.dp).floatShadow(colors, DeckShapes.Pill)
@@ -856,19 +846,11 @@ object PhonePreviewPopup {
                 }, DeckShapes.Card)
                 .clip(DeckShapes.Card).clickable { if (!moving) expand() }
                 .semantics {
-                    onLongClick(label = voiceInput) {
-                        if (PreviewVoice.recording && !PreviewVoice.fromCapsule) { PreviewVoice.finish(); true }
-                        else holdBubble()
-                    }
+                    if (done) onLongClick(label = hideLabel) { dismissPreview(); true }
                 }.padding(3.dp),
         ) {
             FrameCanvas(Modifier.fillMaxSize().clip(DeckShapes.Chip))
             DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
-            PreviewVoice.label?.takeUnless { PreviewVoice.fromCapsule }?.let { label ->
-                Text(label, Modifier.align(Alignment.BottomCenter).padding(4.dp)
-                    .background(colors.glass, DeckShapes.Pill).padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = DeckType.Hint, color = colors.ink)
-            }
         }
     }
 

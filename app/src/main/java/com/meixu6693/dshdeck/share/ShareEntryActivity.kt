@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.share
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -34,12 +35,11 @@ class ShareEntryActivity : Activity() {
     /** 收完分享后只启动一次页面;首启还没选更新通道时先走 MainActivity 的那一步。 */
     private fun enter() {
         if (isFinishing || isDestroyed) return
-        if (!ChannelSetup(this).completed) {
-            startActivity(Intent(this, MainActivity::class.java))
-            finish()
-            return
-        }
-        startActivity(WebShellActivity.intent(this))
+        startActivity(shareDestination(this))
         finish()
     }
 }
+
+internal fun shareDestination(context: Context): Intent =
+    if (ChannelSetup(context).completed) WebShellActivity.intent(context)
+    else Intent(context, MainActivity::class.java)

@@ -1,6 +1,11 @@
 package com.meixu6693.dshdeck.capsule
 
+import android.content.Intent
 import android.util.Log
+import android.widget.Toast
+import com.meixu6693.dshdeck.share.ShareIntake
+import com.meixu6693.dshdeck.share.shareDestination
+import com.meixu6693.dshdeck.webshell.PhonePreviewOverlay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.meixu6693.dshdeck.R
@@ -126,28 +131,19 @@ internal fun CapsuleController.deliver(c: CardView, kind: CardInputKind, shot: C
     }
 }
 
-/**
- * 双击或读屏的截屏操作:展开卡片,把此刻的屏幕挂到现有输入框的预览上。
- * 这里只截屏和填 [PendingScreen],不保存进对话、不提交;用户检查预览后按现有发送键,才由 [send] 调 [deliver]。
- * 那张卡片没有输入框(要你接管、同意)时没有地方预览,只展开卡片。
- */
+/** Double-tap and the accessibility action use the same unsent DSH draft as Android shares. */
 internal fun CapsuleController.previewScreen() {
-    val v = view ?: return
     if (capturing) return
+    val app = context.applicationContext
+    fun failed() = Toast.makeText(app, R.string.share_draft_failed, Toast.LENGTH_SHORT).show()
     scope.launch {
-        if (v.kind == CapsuleKind.Idle || v.kind == CapsuleKind.Notice) idle = loadIdle()
-        val target = CapsuleCards.of(model.cardRuns(), follow, idle)
-        val kind = target?.let(CapsuleCards::input)?.kind
-        if (target == null || kind == null) {
-            expand()
-            return@launch
-        }
-        CapsuleCards.conversationOf(target)?.let { follow = it }
-        open()
-        refresh()
         val shot = captureScreen() ?: return@launch
-        val thumb = withContext(Dispatchers.Default) { shot.jpeg?.let(::screenThumbnail) }
-        if (expanded) inputUi = inputUi.copy(screen = PendingScreen(shot, thumb))
+        val jpeg = shot.jpeg ?: return@launch failed()
+        val queued = ShareIntake.screenshot(app, jpeg) {
+            runCatching { app.startActivity(shareDestination(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .onFailure { failed() }
+        }
+        if (!queued) failed()
     }
 }
 
@@ -184,8 +180,11 @@ internal suspend fun CapsuleController.captureScreen(): CapturedScreen? {
             if (!store.current().canShare(pkg) && !com.meixu6693.dshdeck.cap.phone.a11y.requestScreenShare(service, store, pkg, appLabel(pkg))) return null
         }
         val capture = w.hidden { c.hidden {
-            if (MainScreenCapture.sourcePackages(service) != sources || sources.any { !store.current().canShare(it) }) null
-            else MainScreenCapture.shoot(service)
+            PhonePreviewOverlay.hiddenWhile {
+                if (MainScreenCapture.sourcePackages(service) == sources && sources.all { store.current().canShare(it) })
+                    MainScreenCapture.shoot(service)
+                else null
+            }
         } } ?: return null
         val (shot, read) = capture
         if (MainScreenCapture.sourcePackages(service) != sources || sources.any { !store.current().canShare(it) }) {

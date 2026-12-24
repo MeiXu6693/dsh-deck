@@ -45,8 +45,9 @@ function declaration(profile, runtime, candidate) {
       dir.endsWith('/node_modules/' + bridge)), 'non-registry path')
   const bundle = json(dir)
   const spec = pkg.dependencies?.[bridge]
+  const seeded = spec === 'latest' || (spec === 'dev' && /^\d+\.\d+\.\d+-dev\.\d+$/.test(bundle.version))
   requireThat(bundle.name === bridge && /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(bundle.version) &&
-    (spec === 'latest' || spec === bundle.version) &&
+    (seeded || spec === bundle.version) &&
     bundle.bundleDependencies?.includes(provider) && bundle.dsh?.bundle?.patch === './cordis.patch.yml',
     'untrusted bundle')
   const android = json(child)
@@ -62,7 +63,7 @@ function declaration(profile, runtime, candidate) {
   const declarationPath = 'lib/deck-compat.json'
   if (candidate) {
     requireThat(bundle.version === candidate.from, 'selection changed')
-  } else if (spec === 'latest') {
+  } else if (seeded) {
     const seed = path.join(runtime, 'node_modules', '.deck-profile-seed-' + bridge)
     const original = path.join(seed, 'node_modules', provider)
     if (!fs.existsSync(path.join(child, declarationPath))) throw Error('unsupported manifest')

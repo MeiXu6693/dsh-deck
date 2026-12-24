@@ -91,6 +91,16 @@ try {
     assert.ok(markerHas(f, '0.6.0'))
   }
 
+  {
+    const f = fixture()
+    const version = '0.9.0-dev.2'
+    fs.writeFileSync(join(f.root, 'package.json'), JSON.stringify({ dependencies: { [name]: version } }))
+    writeBundle(f.source, version)
+    f.run()
+    assert.equal(readJson(f.manifest).dependencies[name], 'dev')
+    assert.equal(readJson(join(f.target, 'package.json')).version, version)
+  }
+
   // 首次登记：profile 是 npm registry 来源，运行时的种子移走避免遮蔽 profile 更新。
   {
     const f = fixture()

@@ -1,45 +1,105 @@
 package com.meixu6693.dshdeck.share
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 import com.meixu6693.dshdeck.ui.MainActivity
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.webshell.WebShellActivity
+import org.json.JSONArray
 
-/**
- * 分享和「用其他应用打开」的入口:半透明、不画界面的中转站。
- *
- * manifest 里这个界面的主题是 Theme.Translucent.NoTitleBar,窗口是透明的,用户看不到它的内容;
- * 它只做两件事:把收到的内容交给 [ShareIntake] 收下,然后启动一次 [WebShellActivity]。
- * 从分享面板进 Deck 时,用户只会看到 WebShell 那一次滑入。
- *
- * 以前这些 intent 直接落在 MainActivity 上:MainActivity 自己是一层可见窗口,启动后立刻再启动
- * WebShell 并 finish(),两次滑入叠在一起,看起来就是「进来一半闪一下」。
- *
- * 分享内容复制进私有目录是在后台线程做的,复制完之前不能 finish(发送方的读授权到期后就读不到了),
- * 所以在 [onCreate] 里等 [ShareIntake.consume] 的回调再往下走。
- */
-class ShareEntryActivity : Activity() {
+/** Stay over the sender until the user has reviewed the local copy. */
+class ShareEntryActivity : ComponentActivity() {
+    private val review by viewModels<Review>()
+
+    internal val reviewBatch get() = review.batch
+
+    class Review : androidx.lifecycle.ViewModel() {
+        internal var batch by mutableStateOf<ShareInbox.Batch?>(null)
+        internal var started = false
+        private var closed = false
+
+        internal fun ready(value: ShareInbox.Batch) {
+            if (closed) ShareIntake.discard(value) else batch = value
+        }
+
+        override fun onCleared() {
+            closed = true
+            batch?.takeUnless { it.confirmed }?.let(ShareIntake::discard)
+        }
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        // 分享内容先在后台线程复制进私有目录;回调回到主线程后才继续启动页面。
-        if (ShareIntake.consume(this, intent) { enter() }) return
-        Toast.makeText(this, R.string.share_draft_failed, Toast.LENGTH_SHORT).show()
-        enter()
+        if (!review.started) {
+            review.started = true
+            if (intent.action == SCREENSHOT) {
+                val value = intent.getStringExtra(TOKEN)?.let(ShareIntake::review)
+                if (value == null) return fail()
+                review.ready(value)
+            } else if (!ShareIntake.consume(this, intent, review::ready)) return fail()
+        }
+        val targets = getSharedPreferences(PREFS, MODE_PRIVATE).getString(RECENT, null)
+            ?.let { runCatching { targets(JSONArray(it)) }.getOrNull() }.orEmpty()
+        setContent {
+            DeckTheme {
+                ShareDialog(reviewBatch, targets, { finish() }) { batch, id ->
+                    if (!batch.confirmed && !isFinishing) {
+                        val destination = if (ChannelSetup(this).completed) WebShellActivity.intent(this)
+                            else Intent(this, MainActivity::class.java)
+                        try {
+                            startActivity(destination)
+                        } catch (_: RuntimeException) {
+                            fail()
+                            return@ShareDialog
+                        }
+                        ShareIntake.confirm(batch, id)
+                        finish()
+                    }
+                }
+            }
+        }
     }
 
-    /** 收完分享后只启动一次页面;首启还没选更新通道时先走 MainActivity 的那一步。 */
-    private fun enter() {
-        if (isFinishing || isDestroyed) return
-        startActivity(shareDestination(this))
+    private fun fail() {
+        Toast.makeText(this, R.string.share_draft_failed, Toast.LENGTH_SHORT).show()
         finish()
     }
-}
 
-internal fun shareDestination(context: Context): Intent =
-    if (ChannelSetup(context).completed) WebShellActivity.intent(context)
-    else Intent(context, MainActivity::class.java)
+    companion object {
+        private const val SCREENSHOT = "com.meixu6693.dshdeck.REVIEW_SCREENSHOT"
+        private const val TOKEN = "token"
+        private const val PREFS = "share-targets"
+        private const val RECENT = "recent"
+
+        internal fun screenshot(context: Context, token: String) =
+            Intent(context, ShareEntryActivity::class.java).setAction(SCREENSHOT)
+                .putExtra(TOKEN, token).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        // Only the authenticated WebShell can populate this short list. The plugin
+        // checks membership again before touching a draft, including after a cold start.
+        internal fun rememberTargets(context: Context, rows: JSONArray) {
+            if (rows.length() > 5 || targets(rows).size != rows.length()) return
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(RECENT, rows.toString()).apply()
+        }
+
+        private fun targets(rows: JSONArray) = buildMap {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val id = row.opt("id") as? String ?: continue
+                val label = row.opt("label") as? String ?: continue
+                if (id.length in 1..512 && id != "new" && label.length in 1..128) put(id, label)
+            }
+        }
+    }
+}

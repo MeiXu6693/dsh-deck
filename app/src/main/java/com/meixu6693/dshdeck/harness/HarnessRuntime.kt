@@ -19,8 +19,11 @@ internal class HarnessRuntime(private val context: Context) {
 
     // A corrected lock can replace a broken graph at the same CLI version.
     // Unpinned channels have their own resolved graph and keep their identity.
-    val reusableIdentity: HarnessRuntimeIdentity? get() = activeIdentity?.takeIf {
-        it.version != BuildConfig.INSTALL_DSH_VERSION || it.payloadSha256 == BuildConfig.INSTALL_LOCK_SHA
+    val reusableIdentity: HarnessRuntimeIdentity? get() = selection?.let { selected ->
+        selected.identity.takeIf {
+            it.version != BuildConfig.INSTALL_DSH_VERSION ||
+                (selected.recipeSha256 ?: it.payloadSha256) == BuildConfig.INSTALL_LOCK_SHA
+        }
     }
 
     fun activate(candidate: DshSelection) = synchronized(selectionLock) {

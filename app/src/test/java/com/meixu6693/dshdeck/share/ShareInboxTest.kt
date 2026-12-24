@@ -14,6 +14,23 @@ import org.junit.rules.TemporaryFolder
 class ShareInboxTest {
     @get:Rule val root = TemporaryFolder()
 
+    @Test fun cancelledReviewDoesNotBlockTheChosenSession() {
+        val inbox = ShareInbox()
+        val first = inbox.reserve(root.root)!!
+        val next = inbox.reserve(root.root)!!
+        first.copy("photo", "image/jpeg") { "image".byteInputStream() }
+        first.complete("")
+        next.complete("note")
+        assertSame(first, inbox.review(first.token))
+        assertFalse(first.confirmed)
+        next.confirm("s2")
+        inbox.discard(first)
+        assertFalse(first.directory.exists())
+        assertNull(inbox.review(next.token))
+        assertSame(next, inbox.pending())
+        assertEquals("s2", Json.parseToJsonElement(next.manifest!!).jsonObject.getValue("target").jsonPrimitive.content)
+    }
+
     @Test fun concurrentSharesStayInOrderUntilTheirOwnAcknowledgement() {
         val inbox = ShareInbox()
         val first = inbox.reserve(root.root)!!

@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.harness
 import android.content.Context
 import android.util.Log
 import com.meixu6693.dshdeck.core.net.DownloadMirror
+import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.about.MirrorRoute
 import com.meixu6693.dshdeck.core.net.NetProxy
 import com.meixu6693.dshdeck.settings.NetProxyStore
@@ -85,6 +86,27 @@ internal class DshRegistry(private val context: Context) {
             val pkg = JSONObject(source.readByteArray().decodeToString())
             check(pkg.getString("name") == "@deepseek-ai/dsh" && pkg.getString("version") == version)
             pkg.getJSONObject("dist").getString("integrity").also { check(it.startsWith("sha512-")) }
+        }
+    }
+
+    /** Resolve the app channel at first install, independently of the DSH channel. */
+    fun initialBundle(): DshInstall.Bundle {
+        val dev = context.packageName == AppUpdateChannelRule.DEV_PACKAGE
+        val tag = if (dev) "dev" else "latest"
+        val name = DshInstall.BUNDLE_NAME
+        val base = MirrorRoute.NPM_OFFICIAL + "/" + name
+        return openSmall("$base/$tag").use { response ->
+            check(response.isSuccessful) { "无法查询 Android Use 通道 $tag，HTTP ${response.code}" }
+            val source = checkNotNull(response.body).source()
+            check(!source.request(512L * 1024 + 1))
+            val pkg = JSONObject(source.readByteArray().decodeToString())
+            val release = pkg.getString("version")
+            val dist = pkg.getJSONObject("dist")
+            check(pkg.getString("name") == name && dist.getString("tarball") == "$base/-/$name-$release.tgz")
+            check(if (dev) AppUpdateChannelRule.isDevVersion(release)
+                else DshInstall.version.matches(release) && '-' !in release) { "Android Use 版本与通道不符" }
+            val deps = pkg.getJSONObject("dependencies")
+            DshInstall.Bundle(release, dist.getString("integrity"), deps.keys().asSequence().associateWith { deps.getString(it) })
         }
     }
 

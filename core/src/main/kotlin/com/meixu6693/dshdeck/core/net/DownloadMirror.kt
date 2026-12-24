@@ -69,13 +69,14 @@ object DownloadMirror {
         userAgent: String,
         quick: Boolean = false,
         gzip: Boolean = false,
+        offset: Long = 0,
     ): List<MirrorProbe> = collect(
         mirrors,
         enough = { it: MirrorProbe -> quick && it.error == null && it.bytes == sampleBytes.toLong() },
         skipped = { MirrorProbe(it, 0, 0, error = "cancelled after selection") },
     ) { mirror ->
         withTimeoutOrNull(timeoutMs) {
-            probeOne(client, mirror, path, sampleBytes, userAgent, gzip)
+            probeOne(client, mirror, path, sampleBytes, userAgent, gzip, offset)
         } ?: MirrorProbe(mirror, 0, timeoutMs, 0, "probe timeout")
     }
 
@@ -86,6 +87,7 @@ object DownloadMirror {
         sampleBytes: Int,
         userAgent: String,
         gzip: Boolean,
+        offset: Long,
     ): MirrorProbe = suspendCancellableCoroutine { continuation ->
         val started = System.nanoTime()
         var bytes = 0L
@@ -98,7 +100,7 @@ object DownloadMirror {
             .url(if (path.isEmpty()) mirror else "$mirror/$path")
             .header("User-Agent", userAgent)
             .header("Accept-Encoding", "identity")
-            .header("Range", "bytes=0-${sampleBytes - 1}")
+            .header("Range", "bytes=$offset-${offset + sampleBytes - 1}")
             .build()
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
@@ -110,6 +112,11 @@ object DownloadMirror {
             override fun onResponse(call: Call, response: Response) {
                 response.use { r ->
                     val code = r.code
+                    if (offset > 0 && (code != 206 ||
+                            r.header("Content-Range")?.startsWith("bytes $offset-${offset + sampleBytes - 1}/") != true)) {
+                        finish(MirrorProbe(mirror, 0, elapsed(), code, "range unavailable"))
+                        return
+                    }
                     if (code == 200 || code == 206) {
                         try {
                             if (gzip && r.body?.source()?.rangeEquals(0, okio.ByteString.of(31, -117, 8)) != true) {

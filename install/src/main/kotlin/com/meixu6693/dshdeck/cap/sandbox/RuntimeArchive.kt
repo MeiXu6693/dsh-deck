@@ -32,7 +32,7 @@ class RuntimeArchive(private val part: File, private val size: Long, private val
 }
 
 /** Only append when the server confirms the entire remaining range of the pinned file. */
-fun receiveBytes(
+inline fun receiveBytes(
     part: File, size: Long?, code: Int, range: String?, input: InputStream, onProgress: (Long) -> Unit,
 ) {
     val offset = if (code == 206) part.length() else 0L

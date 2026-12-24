@@ -1,6 +1,10 @@
 package com.meixu6693.dshdeck.files.ui
 
+import android.content.ActivityNotFoundException
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import com.meixu6693.dshdeck.ui.theme.appearanceDark
@@ -39,7 +43,7 @@ class DeviceDirectoriesActivity : androidx.activity.ComponentActivity() {
 fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack: () -> Unit) {
     val initialDirectories = remember(store) { try { store.directories() } catch (_: IllegalStateException) { null } }
     var writeError by remember(store) { mutableStateOf(initialDirectories == null) }
-    var authorizationInvalid by remember(store) { mutableStateOf(false) }
+    var pickerError by remember(store) { mutableStateOf(false) }
     var syncAttempt by remember(store) { mutableIntStateOf(0) }
     val directories by remember(store) {
         store.changes().catch { error ->
@@ -50,16 +54,31 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     val shell by hub.shell.collectAsState()
     val currentRevision = try { store.authorizationSnapshot().revision } catch (_: IllegalStateException) { null }
     val synced = syncedRevision != null && syncedRevision == currentRevision
-    fun updateAuthorization(directory: DeviceDirectory, allowed: Boolean, includeSubdirectories: Boolean, writable: Boolean = false) {
+    fun updateAuthorization(directory: DeviceDirectory, allowed: Boolean, writable: Boolean = false) {
         try {
-            store.setAuthorization(directory.path, allowed, includeSubdirectories, writable)
+            store.setAuthorization(directory.path, allowed, writable)
             writeError = false
-            authorizationInvalid = false
+            pickerError = false
         } catch (_: IllegalStateException) { writeError = true }
-        catch (_: IllegalArgumentException) { authorizationInvalid = true }
+        catch (_: IllegalArgumentException) { pickerError = true }
     }
     var editing by remember { mutableStateOf<DeviceDirectory?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            // Only the primary external-storage provider has a path in the helper's shared root.
+            require(uri.scheme == "content" && uri.authority == "com.android.externalstorage.documents")
+            val id = DocumentsContract.getTreeDocumentId(uri)
+            require(id.startsWith("primary:"))
+            val relative = id.removePrefix("primary:")
+            require(relative.isNotBlank() && !relative.endsWith('/'))
+            val name = relative.substringAfterLast('/').trim().take(100)
+            store.save(DeviceDirectory("/sdcard/$relative", name, "", "user"))
+            writeError = false
+            pickerError = false
+        } catch (_: IllegalArgumentException) { pickerError = true }
+        catch (_: IllegalStateException) { writeError = true }
+    }
     var statuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(hub, shell, currentRevision, syncAttempt) {
         if (currentRevision != null) withContext(Dispatchers.IO) {
@@ -70,77 +89,75 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     }
     LaunchedEffect(hub, shell, directories, syncedRevision) {
         statuses = withContext(Dispatchers.IO) {
-            directories.associate { d -> d.path to try {
+            directories.filter { it.allowed }.associate { d -> d.path to try {
                 hub.listFiles(d.path, null, 1).getString("status").orEmpty()
             } catch (_: Exception) { "helper_unavailable" } }
         }
     }
     PageScaffold(stringResource(R.string.device_dirs_title), onBack) {
         FooterNote(stringResource(R.string.device_dirs_explanation))
-        if (writeError) FooterNote(stringResource(R.string.device_dirs_write_failed))
-        if (authorizationInvalid) FooterNote(stringResource(R.string.device_dirs_invalid) + " " + stringResource(R.string.device_dirs_edit_path))
-        GroupCard {
-            if (!synced) ListRow(null, stringResource(R.string.device_dirs_retry_sync), first = true, onClick = { syncAttempt++ }) { RowChevron() }
-            directories.forEachIndexed { index, directory ->
-                val status = if (!directory.allowed) stringResource(R.string.device_dirs_not_authorized) else when (statuses[directory.path]) {
-                    "ok" -> stringResource(R.string.device_dirs_available)
-                    "not_found" -> stringResource(R.string.device_dirs_missing)
-                    "denied" -> stringResource(R.string.device_dirs_denied)
-                    else -> stringResource(R.string.device_dirs_unknown)
-                }
-                val source = when (directory.source) {
-                    "preset" -> stringResource(R.string.device_dirs_source_preset)
-                    "deck" -> stringResource(R.string.device_dirs_source_deck)
-                    else -> stringResource(R.string.device_dirs_source_user)
-                }
-                ListRow(null, directory.name, "${directory.path}\n${directory.description}\n$status · $source", first = index == 0 && synced,
+        if (!synced && directories.any { it.allowed }) {
+            GroupCard {
+                ListRow(null, stringResource(R.string.device_dirs_retry_sync),
+                    stringResource(R.string.device_dirs_not_synced), first = true,
+                    onClick = { syncAttempt++ }) { RowChevron() }
+            }
+        }
+        for (directory in directories) key(directory.path) {
+            GroupCard {
+                ListRow(null, directory.name, directory.path, first = true,
                     onClick = { editing = directory }) { RowChevron() }
-                ListRow(null, stringResource(R.string.device_dirs_authorize),
-                    stringResource(if (synced) R.string.device_dirs_synced else R.string.device_dirs_not_synced)) {
-                    DeckSwitch(directory.allowed, { allowed ->
-                        updateAuthorization(directory, allowed, directory.includeSubdirectories)
-                    })
+                val status = when {
+                    !directory.allowed -> null
+                    !synced -> R.string.device_dirs_not_synced
+                    else -> when (statuses[directory.path]) {
+                        "ok" -> null
+                        "not_found" -> R.string.device_dirs_missing
+                        "denied" -> R.string.device_dirs_denied
+                        else -> R.string.device_dirs_unknown
+                    }
+                }
+                ListRow(null, stringResource(R.string.device_dirs_authorize), status?.let { stringResource(it) }) {
+                    DeckSwitch(directory.allowed, { allowed -> updateAuthorization(directory, allowed) })
                 }
                 if (directory.allowed) {
                     ListRow(null, stringResource(R.string.device_dirs_write)) {
-                        DeckSwitch(directory.writable, { write ->
-                            updateAuthorization(directory, true, directory.includeSubdirectories, write)
-                        })
-                    }
-                    ListRow(null, stringResource(R.string.device_dirs_recursive)) {
-                        DeckSwitch(directory.includeSubdirectories, { include ->
-                            updateAuthorization(directory, true, include, directory.writable && !include)
-                        })
+                        DeckSwitch(directory.writable, { write -> updateAuthorization(directory, true, write) })
                     }
                 }
             }
-            ListRow(null, stringResource(R.string.device_dirs_add), first = directories.isEmpty() && synced, onClick = { adding = true }) { RowChevron() }
         }
+        if (writeError) FooterNote(stringResource(R.string.device_dirs_write_failed))
+        if (pickerError) FooterNote(stringResource(R.string.device_dirs_invalid))
+        DeckButton(stringResource(R.string.device_dirs_add), onClick = {
+            pickerError = false
+            try { picker.launch(null) }
+            catch (_: ActivityNotFoundException) { pickerError = true }
+        }, modifier = Modifier.fillMaxWidth())
     }
-    if (adding || editing != null) {
-        val original = editing
-        var name by remember(original, adding) { mutableStateOf(original?.name.orEmpty()) }
-        var path by remember(original, adding) { mutableStateOf(original?.path.orEmpty()) }
-        var description by remember(original, adding) { mutableStateOf(original?.description.orEmpty()) }
-        var error by remember(original, adding) { mutableStateOf(false) }
-        fun close() { adding = false; editing = null }
+    editing?.let { original ->
+        var name by remember(original) { mutableStateOf(original.name) }
+        var description by remember(original) { mutableStateOf(original.description) }
+        fun close() { editing = null }
         DeckDialog(onDismissRequest = ::close, title = { Text(stringResource(R.string.device_dirs_edit)) }, text = {
             Column {
+                Text(original.path)
                 DeckTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.device_dirs_name)) }, modifier = Modifier.fillMaxWidth())
-                DeckTextField(path, { path = it.take(1024) }, label = { Text(stringResource(R.string.device_dirs_path)) }, modifier = Modifier.fillMaxWidth())
                 DeckTextField(description, { description = it.take(1000) }, label = { Text(stringResource(R.string.device_dirs_description)) }, modifier = Modifier.fillMaxWidth())
-                if (error) Text(stringResource(R.string.device_dirs_invalid))
                 if (writeError) Text(stringResource(R.string.device_dirs_write_failed))
-                if (original != null) TextButton(onClick = {
+                TextButton(onClick = {
                     try { store.remove(original.path); writeError = false; close() }
                     catch (_: IllegalStateException) { writeError = true }
                 }) { Text(stringResource(R.string.device_dirs_delete)) }
             }
         }, confirmButton = {
-            TextButton(onClick = {
-                try { store.save(DeviceDirectory(path, name, description, "user"), original?.path); writeError = false; authorizationInvalid = false; close() }
-                catch (_: IllegalArgumentException) { error = true }
-                catch (_: IllegalStateException) { error = false; writeError = true }
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                try {
+                    store.save(original.copy(name = name, description = description), original.path)
+                    writeError = false
+                    close()
+                } catch (_: IllegalArgumentException) { writeError = true }
+                catch (_: IllegalStateException) { writeError = true }
             }) { Text(stringResource(R.string.device_dirs_save)) }
         }, dismissButton = { TextButton(onClick = ::close) { Text(stringResource(R.string.device_dirs_cancel)) } })
     }

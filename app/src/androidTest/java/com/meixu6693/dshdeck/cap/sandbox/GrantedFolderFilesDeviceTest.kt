@@ -20,12 +20,10 @@ import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.run.*
 import com.meixu6693.dshdeck.runAction
 import com.meixu6693.dshdeck.core.workspace.SandboxError
-import com.meixu6693.dshdeck.files.ui.DeviceDirectoriesScreen
+import com.meixu6693.dshdeck.files.ui.GrantedFoldersSection
 import com.meixu6693.dshdeck.files.ui.FolderGrantPicker
-import com.meixu6693.dshdeck.settings.DeviceDirectoryStore
 import com.meixu6693.dshdeck.task.DeviceImportStore
 import com.meixu6693.dshdeck.task.DeviceWorkspaceImports
-import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -67,8 +65,7 @@ class GrantedFolderFilesDeviceTest {
         assertFalse(folders.grants().any { it.name == testName })
         val preferences = context.getSharedPreferences("folder-device-test", 0)
         preferences.edit().clear().commit()
-        val store = DeviceDirectoryStore(preferences)
-        compose.setContent { DeviceDirectoriesScreen(store, PhoneServices.of(context).hub) {} }
+        compose.setContent { GrantedFoldersSection() }
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("选择可读写的文件夹") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("选择可读写的文件夹").performClick()
         // The system picker grants the real target application's UID; shell appops are not used.

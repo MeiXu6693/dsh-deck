@@ -287,7 +287,11 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
                 dirs.rootfs, listOf("/bin/mkdir", "-p", "/opt/deck-dsh-home/skills/.deck-skill-stage-phase2-probe"),
                 "/", AppineEnvironment.base(network = false), 20_000,
             ).exitCode)
-            store.recoverSkills()
+            store.initializeProfile("web")
+            assertEquals(0, SharedAppineRuntime.run(
+                dirs.rootfs, listOf("/bin/sh", "-c", "test ! -e /opt/deck-dsh-home/skills/.deck-skill-stage-phase2-probe"),
+                "/", AppineEnvironment.base(network = false), 20_000,
+            ).exitCode)
             assertTrue(String(checkNotNull(store.readSkill("phase2-probe")).files["SKILL.md"]!!).contains("Updated"))
 
             SharedAppineRuntime.writeFile(

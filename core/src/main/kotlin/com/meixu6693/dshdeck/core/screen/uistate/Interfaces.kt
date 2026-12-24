@@ -153,7 +153,11 @@ internal class Interfaces(
         // DSH explicitly requests the next tree or screenshot. Never attach an implicit
         // capture to an Android input response after the foreground window may have changed.
         if (tool.writesScreen && kotlinx.coroutines.currentCoroutineContext()[PhoneCallAdmission]?.androidUse == true) {
-            return try { body(false) } finally { session.clearLocated() }
+            return try { body(false) } finally {
+                session.clearLocated()
+                // A screenshot alone cannot refresh scroll container bounds after input.
+                session.movedByDeck()
+            }
         }
         // 按目标启动可离开受限应用;此时不采集旧页面,只在启动后附上允许的页面。
         if (tool.verb in APP_TARGET_VERBS) {

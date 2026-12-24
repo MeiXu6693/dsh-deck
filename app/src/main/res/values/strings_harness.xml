@@ -67,7 +67,4 @@
     <string name="guest_load_code">Import pairing file</string>
     <string name="guest_host_notification">Listening for the Android container paired on this phone</string>
     <string name="harness_share_new_session">New chat</string>
-    <string name="harness_share_workspace">Workspace</string>
-    <string name="harness_share_default_workspace">Default workspace</string>
-    <string name="harness_share_no_recent">No recent conversations in this workspace.</string>
 </resources>

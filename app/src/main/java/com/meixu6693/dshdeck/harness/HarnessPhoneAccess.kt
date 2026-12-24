@@ -461,6 +461,16 @@ internal class HarnessPhoneAccess(
             if (!valid()) return failure("phone_permission_changed")
 
             if (!matchesSelection()) return failure("phone_permission_changed")
+            // A live window listing needs the same signed selection and display checks as a
+            // tree read, but must not register a snapshot or acknowledge a previous input.
+            if (admission?.windowOnly == true) {
+                if (!web || name != "phone_list_elements" || current == null) return failure("invalid_arguments")
+                if (!stillConnected() || !valid()) return failure("phone_permission_changed")
+                return withMeta(ToolExecution(buildJsonObject {
+                    put("ok", true)
+                    put("currentApp", current.packageName)
+                }), current)
+            }
             val fixed = if (!launch && !command && admission != null && current != null) {
                 PhoneReadTarget(admission, current)
             } else null

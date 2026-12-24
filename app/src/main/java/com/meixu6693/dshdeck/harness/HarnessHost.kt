@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
@@ -120,6 +122,9 @@ internal class HarnessHost(
                 if (this@Profile == Web) {
                     put("HOME", "/workspace")
                     put("DECK_SESSION_CONTROLLER_SHIM", "0")
+                    if (BuildConfig.APPLICATION_ID == AppUpdateChannelRule.DEV_PACKAGE) {
+                        put("DECK_WEB_COMPILE_CACHE", "/var/cache/deck-web")
+                    }
                 }
                 put("DSH_HOME", if (hasHome) "/opt/deck-dsh-home" else "/workspace/.dsh")
                 if (hasHome) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")

@@ -2,9 +2,20 @@ name: CI
 
 # 只做 CI：单元测试、Android 打包、CLI 契约和网关集成。发布（CD）仍是手工流程。
 on:
+  # 只更新首页文案或动图时跳过；混合提交仍运行全部检查。
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'README.en.md'
+      - 'docs/readme/README.zh-CN.md'
+      - 'docs/readme/**.gif'
   push:
     branches: [main, dev]
+    paths-ignore:
+      - 'README.md'
+      - 'README.en.md'
+      - 'docs/readme/README.zh-CN.md'
+      - 'docs/readme/**.gif'
   workflow_dispatch:
 
 permissions:

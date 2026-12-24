@@ -1065,24 +1065,16 @@ class WebShellActivity : ComponentActivity() {
         // DSH preopens about:blank during the click, then navigates to the authorization URL.
         // This placeholder belongs to WebView and must never reach Android's activity resolver.
         if (uri.scheme.equals("about", ignoreCase = true)) return
-        when (uri.scheme) {
-            "intent" -> {
-                openIntentUri(uri.toString())
-                return
-            }
-            "http", "https" -> {
-                openWebPage(uri)
-                return
-            }
+        if (uri.scheme == "intent") {
+            openIntentUri(uri.toString())
+            return
         }
-        if (startSafely(Intent(Intent.ACTION_VIEW, uri))) return
-        toast("没有可以打开这个链接的应用")
-    }
-
-    /** 网页一律在 App 内打开:不再交给系统浏览器,也就不会弹「选择浏览器」。 */
-    private fun openWebPage(uri: Uri) {
-        val port = endpoint?.port ?: return
-        startActivity(WebPageActivity.intent(this, uri.toString(), port))
+        val port = endpoint?.port
+        if (port != null && WebPageLinks.requiresSignInView(uri.toString(), port)) {
+            startActivity(WebPageActivity.intent(this, uri.toString(), port))
+            return
+        }
+        if (!startSafely(Intent(Intent.ACTION_VIEW, uri))) toast("没有可以打开这个链接的应用")
     }
 
     private fun openIntentUri(raw: String) {

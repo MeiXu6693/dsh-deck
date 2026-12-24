@@ -49,10 +49,7 @@ import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import com.meixu6693.dshdeck.ui.theme.systemBarsFor
 
 /**
- * App 内的网页页:DSH 页面里点到的 http(s) 链接(包括账号登录的授权页)都在这里打开,
- * 不再交给系统浏览器,所以也不会弹「选择浏览器」。
- *
- * 规则只有两条:
+ * DSH 登录专用页。授权过程中的重定向共用这个 WebView 和登录会话。
  * - http(s) 放行;别的 scheme 一律不执行,别让远端页面借这个页面启动任意 intent。
  * - 登录流程的终点是本机 DSH 的 /oauth/callback:这一页必须真的加载(服务端要靠它换令牌),
  *   送达后就关掉网页页回到 DSH。

@@ -140,6 +140,7 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         logRead("ok")
         ScreenSnapshot(
             snapshotId = snap.id,
+            androidUseWindow = readTarget,
             packageName = r.topPackage,
             elements = r.entries.map { entry ->
                 if (fullResourceIds) entry.element.copy(resourceId = entry.locator.resourceId) else entry.element

@@ -342,7 +342,7 @@ internal object DeckUpdateCoordinator {
                     }
                     DownloadPhase.Failed, DownloadPhase.Idle -> error("APK 下载失败")
                     DownloadPhase.Paused -> change(Item.Apk, Phase.Downloading, "系统已暂停下载，等待网络")
-                    DownloadPhase.Downloading -> change(Item.Apk, Phase.Downloading)
+                    DownloadPhase.Downloading -> change(Item.Apk, Phase.Downloading, progress.detail)
                 }
                 delay(700)
             }

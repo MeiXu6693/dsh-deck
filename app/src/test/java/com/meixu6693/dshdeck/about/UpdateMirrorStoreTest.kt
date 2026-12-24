@@ -24,13 +24,25 @@ class UpdateMirrorStoreTest {
     @Test fun missingFileIsSeededWithPresetsOnce() {
         val store = loaded(store())
         assertEquals(UpdateMirrors.PRESETS.map { it.prefix }, store.mirrors.value.map { it.prefix })
-        assertFalse(store.enabled.value)
+        assertTrue(store.enabled.value)
+        assertNull(store.setEnabled(false))
         assertTrue(file().isFile)
 
         // 用户改过之后再次启动,不会被预设覆盖。
         store.delete(store.mirrors.value.first().id)
         val again = loaded(UpdateMirrorStore(file()))
+        assertFalse(again.enabled.value)
         assertEquals(UpdateMirrors.PRESETS.size - 1, again.mirrors.value.size)
+    }
+
+    @Test fun legacyStockListMigratesOnceAndKeepsLaterOptOut() {
+        val stock = loaded(store())
+        assertNull(stock.setEnabled(false))
+        file().writeText(file().readText().replace(",\"schema\":2", ""))
+        val migrated = loaded(UpdateMirrorStore(file()))
+        assertTrue(migrated.enabled.value)
+        assertNull(migrated.setEnabled(false))
+        assertFalse(loaded(UpdateMirrorStore(file())).enabled.value)
     }
 
     @Test fun addNormalizesPrefixAndFallsBackToHostForName() {

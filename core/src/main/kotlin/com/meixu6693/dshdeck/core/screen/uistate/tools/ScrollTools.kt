@@ -68,6 +68,10 @@ internal class Scroll(f: ScreenFamily) : ScreenTool(f, "scroll") {
             val box = window.bounds
             val px = x?.let { toPx(it, window.displayWidth) } ?: (box.x + box.width / 2)
             val py = y?.let { toPx(it, window.displayHeight) } ?: (box.y + box.height / 2)
+            // Validate the requested point before shifting a gesture inside the viewport.
+            if (px !in box.x until (box.x + box.width) || py !in box.y until (box.y + box.height)) {
+                throw ArgError("x", "outside the selected window")
+            }
             val snapshot = ctx.session.run { lastSnapshot.takeUnless { stale } }
             val path = windowScroll(window, snapshot, px, py, dx, dy)
             ctx.action(ctx.screen.swipe(path.x1, path.y1, path.x2, path.y2))

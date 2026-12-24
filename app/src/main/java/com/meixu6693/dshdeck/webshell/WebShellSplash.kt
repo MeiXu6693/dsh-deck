@@ -50,8 +50,8 @@ internal sealed interface SplashState {
 internal class SplashGate(private val minVisibleMs: Long = 400L) {
     private var shownAtMs: Long? = null
 
-    fun markShown(nowMs: Long) {
-        if (shownAtMs == null) shownAtMs = nowMs
+    fun markShown(nowMs: Long, hostReady: Boolean = false) {
+        if (!hostReady && shownAtMs == null) shownAtMs = nowMs
     }
 
     /** 首帧到了、且已经显示够久，才可以撤；否则等下一轮。 */

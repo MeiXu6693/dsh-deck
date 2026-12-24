@@ -672,7 +672,7 @@ class WebShellActivity : ComponentActivity() {
             splash,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
         )
-        splashGate.markShown(SystemClock.elapsedRealtime())
+        splashGate.markShown(SystemClock.elapsedRealtime(), WebShellHostKeeper.state.value is HostState.Ready)
         noticeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
             setContent {
@@ -695,7 +695,7 @@ class WebShellActivity : ComponentActivity() {
         applySurfaceColor(null)
     }
 
-    /** 页面首帧到了：启动页至少显示够久再淡出，之后不再盖住页面。 */
+    /** 宿主已运行时，首帧提交后即可淡出启动页。 */
     private val createdAt = SystemClock.elapsedRealtime()
 
     private fun hideSplash() {

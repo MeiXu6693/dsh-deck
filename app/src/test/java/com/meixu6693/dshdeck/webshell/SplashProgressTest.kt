@@ -74,6 +74,13 @@ class StartupProgressTest {
 class SplashGateTest {
 
     @Test
+    fun warmHostDoesNotDelayTheFirstVisibleFrame() {
+        val gate = SplashGate()
+        gate.markShown(1_000L, hostReady = true)
+        assertTrue(gate.canHide(1_010L))
+    }
+
+    @Test
     fun hidingIsAllowedOnlyAfterTheMinimum() {
         val gate = SplashGate(minVisibleMs = 400L)
         gate.markShown(1_000L)

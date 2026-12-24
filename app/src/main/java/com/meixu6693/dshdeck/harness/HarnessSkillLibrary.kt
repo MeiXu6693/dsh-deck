@@ -182,9 +182,8 @@ internal class HarnessSkillLibrary(
         }
     }
 
-    /** Roll back a publication interrupted by process death before opening the DSH host. */
+    /** Recover workspace skills here. Shared home skills are recovered during profile initialization. */
     suspend fun recoverForHost() = withContext(Dispatchers.IO) {
-        DshHomeStores.get(context).recoverSkills()
         synchronized(publication) {
             for ((name, kind) in gate.entries(workRoot, workPath)) {
                 if (kind != FdStat.Kind.DIR) continue

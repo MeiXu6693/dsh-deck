@@ -216,6 +216,14 @@ class ShizukuShellUserService : IDeckShell.Stub {
     override fun workspaceFile(session: String?, revision: Long, writable: BooleanArray?, request: String?): Bundle =
         delegate.workspaceFile(session, revision, writable, request)
 
+    override fun workspaceIo(session: String?, revision: Long, writable: BooleanArray?, op: Int, handle: Long,
+                             offset: Long, size: Int, data: ByteArray?): Bundle =
+        delegate.workspaceIo(session, revision, writable, op, handle, offset, size, data)
+
+    override fun releaseFiles(session: String?) = delegate.releaseFiles(session)
+
+    override fun releaseSession(session: String?) = delegate.releaseSession(session)
+
     override fun setDeviceFilePolicy(
         protocol: Int,
         session: String?,

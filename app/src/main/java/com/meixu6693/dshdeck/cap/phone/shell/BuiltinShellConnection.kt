@@ -18,7 +18,7 @@ class BuiltinShellConnection(hub: HelperHub, need: () -> Unit) : ShellBinding {
     private val link = HelperLink(
         hub.shell,
         CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
-        release = { it.releaseAll() },
+        release = { hub.releaseSession(it) },
         need = need,
     )
 

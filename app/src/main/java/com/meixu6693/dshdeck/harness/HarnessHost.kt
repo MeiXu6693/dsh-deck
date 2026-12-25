@@ -164,7 +164,6 @@ internal class HarnessHost(
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
                     add("deck-storage.py")
-                    if (BuildConfig.APPLICATION_ID == AppUpdateChannelRule.DEV_PACKAGE) add("deck-startup.cjs")
                 }
             }
             for (name in assets) {

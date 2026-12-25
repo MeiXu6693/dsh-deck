@@ -231,6 +231,9 @@ class OverlayHost internal constructor(private val service: ScreenAccessibility)
      */
     suspend fun <T> passInjectedGesturesThrough(block: suspend () -> T): T = injectedGestures.passThrough(block)
 
+    /** A Deck gesture can also generate ACTION_OUTSIDE on our own overlays. */
+    internal val sendingGesture: Boolean get() = injectedGestures.isolated
+
     /** 拆掉全部浮层(服务断开时)。 */
     fun closeAll() {
         windows.toList().forEach(OverlayWindow::close)
@@ -254,7 +257,7 @@ class OverlayWindow internal constructor(
     private val frame: OverlayFrame,
     private val params: WindowManager.LayoutParams,
     private val owners: OverlayOwners,
-    private val touchable: Boolean,
+    private var touchable: Boolean,
 ) {
     var isOpen = true
         private set
@@ -312,7 +315,12 @@ class OverlayWindow internal constructor(
         if (isOpen) frame.onTouch = onTouch
     }
 
-    /** 注入手势期间临时不接触摸;结束时按这个窗口创建时的 [touchable] 恢复。 */
+    internal fun allowTouch(enabled: Boolean) {
+        touchable = enabled
+        isolateInjectedGestures(host.sendingGesture)
+    }
+
+    /** 注入手势期间临时不接触摸;结束时按 [touchable] 恢复。 */
     internal fun isolateInjectedGestures(isolate: Boolean) {
         if (!isOpen) return
         val flags = if (touchable && !isolate) params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()

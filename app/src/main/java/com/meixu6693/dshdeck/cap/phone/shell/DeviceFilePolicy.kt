@@ -3,7 +3,7 @@ package com.meixu6693.dshdeck.cap.phone.shell
 import java.io.File
 
 /** The helper keeps canonical approved roots, independent of the paths supplied on each call. */
-internal class DeviceFilePolicy internal constructor(private val roots: List<Root>) {
+internal class DeviceFilePolicy internal constructor(val roots: List<Root>) {
     internal data class Root(val path: String, val recursive: Boolean)
 
     fun allowsDirectory(actual: String): Boolean = roots.any { root ->

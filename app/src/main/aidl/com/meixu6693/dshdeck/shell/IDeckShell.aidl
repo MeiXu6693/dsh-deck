@@ -175,6 +175,9 @@ interface IDeckShell {
     // Read-only check that this assistant owns the requested virtual display.
     boolean ownsDisplay(int displayId) = 68;
 
+    Bundle workspaceFile(String session, long revision, in boolean[] writable, String request) = 70;
+
     // 沿用早先定下的销毁事务号;AIDL 要求要么全部方法编号要么都不编号
+    ParcelFileDescriptor openTerminal() = 71;
     void destroy() = 16777114;
 }

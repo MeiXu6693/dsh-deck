@@ -120,13 +120,18 @@ class AndroidScreen(
      */
     internal val awaitApp: suspend (packageName: String, user: Int?, timeoutMs: Long, free: suspend () -> Boolean) -> AppWait =
         { _, _, _, _ -> AppWait.Unsupported },
+    internal val mainScreen: Boolean = false,
 ) : ScreenPort {
     /** 屏还没建时为 -1;只在确认屏已建好之后用。 */
-    internal val displayId get() = display.current?.displayId ?: -1
+    internal val displayId get() = if (mainScreen) android.view.Display.DEFAULT_DISPLAY else display.current?.displayId ?: -1
     /** 屏已经建好(不等于打开过 App)。 */
-    internal val hasDisplay get() = display.current != null
-    internal val screenWidth get() = display.current?.width ?: display.width
-    internal val screenHeight get() = display.current?.height ?: display.height
+    internal val hasDisplay get() = mainScreen || display.current != null
+    private fun mainSize() = android.graphics.Point().also {
+        a11y.getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.getRealSize(it)
+    }
+    internal val screenWidth get() = if (mainScreen) mainSize().x else display.current?.width ?: display.width
+    internal val screenHeight get() = if (mainScreen) mainSize().y else display.current?.height ?: display.height
     internal val ids = NodeIds()
 
     /** 最近一次 launch_app 成功打开的包,用于判断是否被切走。 */
@@ -921,6 +926,10 @@ class AndroidScreen(
         if (dispatch != null) {
             val stroke = pacing.stroke(points.map { it.first.toDouble() to it.second.toDouble() },
                 durationMs, bow && dispatch.readTarget == null, screenWidth to screenHeight)
+            if (mainScreen) {
+                checkStroke(stroke.points)
+                return a11y.gesture(displayId, pathOf(stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }), stroke.durationMs)
+            }
             return injectStroke(stroke.points)
         }
         if (!pacing.paced) return a11y.gesture(displayId, pathOf(points), durationMs)
@@ -930,11 +939,16 @@ class AndroidScreen(
         return a11y.gesture(displayId, pathOf(stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }), stroke.durationMs)
     }
 
-    internal fun injectStroke(points: List<GesturePacing.Point>): Boolean {
+    private fun checkStroke(points: List<GesturePacing.Point>) {
         PhoneDispatch.currentOnThread()?.let { dispatch ->
             for (p in points) dispatch.checkPoint(p.x.roundToInt(), p.y.roundToInt())
         }
         harnessInput()
+    }
+
+    internal fun injectStroke(points: List<GesturePacing.Point>): Boolean {
+        if (mainScreen) return false
+        checkStroke(points)
         return runCatching { shell.injectStroke(
             displayId,
             IntArray(points.size) { points[it].x.roundToInt() },

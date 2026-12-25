@@ -38,7 +38,7 @@ try {
 
 function installRedaction(value) {
   const secrets = []
-  for (const section of [value.phone, value.settings, value.control]) {
+  for (const section of [value.phone, value.settings, value.control, value.storage, value.terminal]) {
     if (section === null || typeof section !== 'object') continue
     for (const field of ['authorization', 'url']) {
       if (typeof section[field] === 'string' && section[field].length >= 8) secrets.push(section[field])
@@ -72,6 +72,28 @@ function installRedaction(value) {
 
 if (payload !== null) {
   installRedaction(payload)
+  if (profile === 'web' && payload.storage) {
+    // The child watches stdin for host exit. Nothing sensitive in argv or env.
+    const storage = payload.storage
+    delete payload.storage
+    setImmediate(() => {
+      const timing = require('./deck-cua-compat.cjs').startup
+      timing?.mark('mountSpawn')
+      try {
+        const child = require('node:child_process').spawn('/usr/bin/python3',
+          ['-I', '-B', path.join(__dirname, 'deck-storage.py')], { stdio: ['pipe', 'ignore', 'ignore'] })
+        child.on('error', () => console.warn('Deck storage helper unavailable'))
+        child.on('exit', code => { if (code) console.warn('Deck storage mount stopped') })
+        child.stdin.on('error', () => {})
+        child.stdin.write(JSON.stringify(storage) + '\n')
+        child.stdin.unref()
+        child.unref()
+        timing?.mark('mountDispatched')
+      } catch {
+        console.warn('Deck storage mount unavailable')
+      }
+    })
+  }
   try {
     require(path.join(__dirname, 'deck-phone-channel.cjs')).install(payload)
   } catch {
@@ -90,3 +112,4 @@ if (payload !== null) {
   }
 }
 payload = null
+if (profile === 'web') require('./deck-cua-compat.cjs').startup?.mark('channelsReady')

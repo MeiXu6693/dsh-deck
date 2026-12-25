@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Device availability for all callers and native grants for the SDK and scheduled tasks. */
+/** DSH owns Web activation. The persisted enabled flag applies only to SDK and scheduled tasks. */
 internal class PhoneControlSettings private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("deck-phone-control", Context.MODE_PRIVATE)
 
@@ -20,12 +20,35 @@ internal class PhoneControlSettings private constructor(context: Context) {
     private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled = _enabled.asStateFlow()
     @Volatile private var version = 0L
+    private var webVersion = 0L
+    @get:Synchronized val operationScreen get() = if (prefs.getBoolean("mainScreen", false)) "main" else "secondary"
+
+    @Synchronized fun setOperationScreen(value: String): Boolean {
+        if (value != "main" && value != "secondary") return false
+        val previous = operationScreen
+        if (previous == value) return true
+        webVersion++
+        val saved = prefs.edit().putBoolean("mainScreen", value == "main").commit()
+        if (!saved) prefs.edit().putBoolean("mainScreen", previous == "main").apply()
+        return saved
+    }
+
+    @Synchronized fun webGeneration(): Long = webVersion
     val sessions = ConcurrentHashMap<String, Session>()
 
     class Session {
         val targets = mutableSetOf<String>()
         var commands = false
         var denied = false
+    }
+
+    private val _terminal = MutableStateFlow(prefs.getString("terminalMode", null) ?: "off")
+    val terminal = _terminal.asStateFlow()
+
+    @Synchronized fun setTerminal(mode: String): Boolean {
+        if (mode !in listOf("off", "helper", "root")) return false
+        _terminal.value = mode
+        return prefs.edit().putString("terminalMode", mode).commit()
     }
 
     @Synchronized fun generation(): Long? = version.takeIf { _enabled.value }
@@ -41,8 +64,10 @@ internal class PhoneControlSettings private constructor(context: Context) {
     }
 
     @Synchronized fun revoke() {
+        webVersion++
         version++
         sessions.clear()
+        setTerminal("off")
         grants.revokeAll()
         saveGrants()
         prefs.edit().apply {

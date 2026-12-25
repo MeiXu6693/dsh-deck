@@ -71,20 +71,26 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
     var wireless by rememberSaveable { mutableStateOf(false) }
 
     // 配对码和 Shizuku 授权都可能在后台完成。回到前台，确认助手真的可用再进入。
-    LaunchedEffect(helper, lifecycle, status.builtinShell) {
+    LaunchedEffect(helper, lifecycle, status.builtinShell, wireless, status.wirelessPaired) {
         val shell = helper ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (phone.shellManager.isResponsive(shell)) enter()
+            if ((!wireless || phone.shellControl.paired) && phone.shellManager.isResponsive(shell)) enter()
         }
     }
     if (wireless) {
         PhoneSetupScreen(status, repair = false, onFix = onFix, wirelessOnly = true) { wireless = false }
         return
     }
-    FirstRunPhoneChoices(status, version, onEnter, onAdb = {
+    val root by phone.shellManager.root.state.collectAsState()
+    FirstRunPhoneChoices(status, version, onEnter, rootHint = root.startHint, onRoot = {
+        if (root.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Granted) onFix(Fix.RetryPhoneHelper)
+        else phone.shellManager.root.requestStart()
+    }, onAdb = {
+        phone.shellManager.setSourceEnabled(com.meixu6693.dshdeck.core.device.shell.HelperSource.WirelessDebugging, true)
         wireless = true
         if (phone.shellControl.paired) onFix(Fix.RetryPhoneHelper)
     }, onShizuku = {
+        phone.shellManager.setSourceEnabled(com.meixu6693.dshdeck.core.device.shell.HelperSource.Shizuku, true)
         val service = phone.shellManager.shizuku
         if (service.state.value.ready) onFix(Fix.RetryPhoneHelper)
         else if (!service.openGrantPermissionOrApp(context)) {
@@ -96,6 +102,7 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
 @Composable
 internal fun FirstRunPhoneChoices(
     status: SystemStatus, version: String?, onEnter: () -> Unit, onAdb: () -> Unit, onShizuku: () -> Unit,
+    rootHint: Int? = null, onRoot: () -> Unit = {},
 ) {
     val shizukuHint = when (shizukuAction(status.shizuku)) {
         ShizukuAction.Install -> R.string.phone_shizuku_action_install_sub
@@ -123,6 +130,10 @@ internal fun FirstRunPhoneChoices(
                         first = true, onClick = onAdb, modifier = Modifier.testTag("first-run-adb")) { RowChevron() }
                     ListRow(DeckIcons.Shield, tr(R.string.phone_shizuku_group), subtitle = tr(shizukuHint),
                         onClick = onShizuku, modifier = Modifier.testTag("first-run-shizuku")) { RowChevron() }
+                    if (rootHint != null) {
+                        ListRow(DeckIcons.Shield, tr(R.string.phone_root_group), subtitle = tr(rootHint),
+                            onClick = onRoot, modifier = Modifier.testTag("first-run-root")) { RowChevron() }
+                    }
                 }
                 if (status.builtinShell == BuiltinShellStatus.Connecting) {
                     FooterNote(tr(R.string.setup_permission_phone_connecting), Modifier.padding(top = 12.dp))

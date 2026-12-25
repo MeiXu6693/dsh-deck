@@ -167,24 +167,6 @@ class AndroidSandbox internal constructor(
         SandboxDns.write(appine, dirs.rootfs, content)
     }
 
-    private fun syncHostDirToStore(host: File, guest: String, mode: Int = 420) {
-        if (!host.isDirectory) return
-        val base = host.toPath()
-        Files.walk(base).use { paths ->
-            for (path in paths) {
-                if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) continue
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue
-                val rel = base.relativize(path).joinToString("/") { it.fileName.toString() }
-                val safe = WorkspacePaths.normalize(rel)
-                val bytes = dirs.gate.openRead(host, safe).use { g ->
-                    if (g.size > 32L shl 20) throw IOException("file too large to import into the store")
-                    g.read(0, g.size.toInt())
-                }
-                appine.writeFile(dirs.rootfs, WorkspacePaths.join(guest, safe), bytes, mode, true)
-            }
-        }
-    }
-
     override suspend fun awaitReady(timeoutMs: Long): SandboxStatus {
         val s = status()
         if (s is SandboxStatus.Ready || s is SandboxStatus.Unsupported) return s
@@ -269,7 +251,7 @@ class AndroidSandbox internal constructor(
 
     internal suspend fun openProcess(
         workspace: String, argv: List<String>, cwd: String?, environment: Map<String, String>,
-        harnessConfig: File?, dshHome: Boolean = false,
+        harnessConfig: Map<String, ByteArray>?, dshHome: Boolean = false,
         sharedHarnessWorkspaces: Boolean = false,
         startupFiles: Map<String, ByteArray> = emptyMap(),
     ): SandboxProcess {
@@ -319,7 +301,7 @@ class AndroidSandbox internal constructor(
     private suspend fun <T : AppineConsoleProcess> openGuest(
         workspace: String,
         network: Boolean,
-        config: File? = null,
+        config: Map<String, ByteArray>? = null,
         startup: Map<String, ByteArray> = emptyMap(),
         start: suspend () -> T,
     ): T {
@@ -343,7 +325,11 @@ class AndroidSandbox internal constructor(
                         dirs.ensureWorkspace(dir(workspace))
                         work.begin()
                         entered = true
-                        if (config != null) syncHostDirToStore(config, HARNESS_CONFIG)
+                        for ((name, bytes) in config.orEmpty()) {
+                            val safe = WorkspacePaths.normalize(name)
+                            require(safe == name && '/' !in safe && bytes.size <= (32 shl 20))
+                            appine.writeFile(dirs.rootfs, WorkspacePaths.join(HARNESS_CONFIG, safe), bytes, 420, true)
+                        }
                         syncClientScript()
                         applyNetwork(network)
                     }

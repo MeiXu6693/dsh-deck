@@ -81,7 +81,7 @@ class BuiltinHelperDeviceTest {
             hintStore.save(com.meixu6693.dshdeck.settings.DeviceDirectory(dir, "Test", "Files", "user"))
             assertTrue(testHub.syncDeviceFiles())
             assertEquals("denied", shell.listFiles(dir, null, 128).getString("status"))
-            hintStore.setAuthorization(dir, true, true)
+            hintStore.setAuthorization(dir, true)
             assertTrue(testHub.syncDeviceFiles())
             assertEquals("denied", shell.listFiles("/sdcard/Download", null, 128).getString("status"))
             val listing = shell.listFiles(dir, null, 128)
@@ -162,18 +162,18 @@ class BuiltinHelperDeviceTest {
             assertEquals("max_entries", bounded.getString("reason"))
             assertEquals(1, bounded.getInt("visited"))
             assertEquals("denied", shell.searchFiles("/data/local/tmp", null, null, -1, -1, 2, 10, 1000).getString("status"))
-            hintStore.setAuthorization(dir, true, false)
-            assertTrue(testHub.syncDeviceFiles())
+            // Only the low-level helper protocol still accepts a nonrecursive policy.
+            assertEquals("ok", shell.setDeviceFilePolicy(1, "test-shallow", 1, arrayOf(dir), booleanArrayOf(false)).getString("status"))
             assertEquals("denied", shell.openFile("$dir/subdir/Report.PDF").getString("status"))
             assertEquals("ok", shell.openFile("$dir/sample.txt").also { it.getParcelable<android.os.ParcelFileDescriptor>("fd")?.close() }.getString("status"))
-            hintStore.setAuthorization(dir, false, false)
+            hintStore.setAuthorization(dir, false)
             assertTrue(testHub.syncDeviceFiles())
             assertEquals("denied", shell.openFile("$dir/sample.txt").getString("status"))
             assertEquals("ok", shell.setDeviceFilePolicy(1, "test-revision", 2, arrayOf(dir), booleanArrayOf(true)).getString("status"))
             assertEquals("stale_policy", shell.setDeviceFilePolicy(1, "test-revision", 1, emptyArray(), booleanArrayOf()).getString("status"))
             assertEquals("stale_policy", shell.setDeviceFilePolicy(1, "test-revision", 2, emptyArray(), booleanArrayOf()).getString("status"))
         } finally {
-            runCatching { hintStore.setAuthorization(dir, false, false); testHub.syncDeviceFiles() }
+            runCatching { hintStore.setAuthorization(dir, false); testHub.syncDeviceFiles() }
             hintPrefs.edit().clear().commit()
             command("rm -rf $dir")
         }

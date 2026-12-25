@@ -340,6 +340,13 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Direct links and process restoration can bypass MainActivity.
+        WebShellHostKeeper.startForEntry(this)
+        lifecycleScope.launch {
+            val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
+            kotlinx.coroutines.flow.combine(phone.shellManager.root.state, phone.shellManager.shizuku.state,
+                phone.hub.shell, phone.shellControl.status) { _, _, _, _ -> Unit }.collect { publishPermissionChange() }
+        }
         val listener = { runOnUiThread { dispatchPendingShare() } }
         shareListener = listener
         ShareIntake.addListener(listener)
@@ -351,15 +358,6 @@ class WebShellActivity : ComponentActivity() {
         root.post {
             if (!isFinishing && !isDestroyed && endpoint == null && !::webView.isInitialized) {
                 attachWebView()
-            }
-        }
-        when (val state = WebShellHostKeeper.state.value) {
-            is HostState.Ready -> onHostReady(state)
-            is HostState.Starting -> onHostStarting()
-            is HostState.Failed -> onHostFailed(state)
-            is HostState.Exited, HostState.Stopped -> {
-                splashState.value = SplashState.Starting
-                WebShellHostKeeper.ensureStarted(this)
             }
         }
     }
@@ -452,6 +450,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun onHostState(state: HostState) {
+        if (state !is HostState.Ready) healthJob?.cancel()
         when (state) {
             HostState.Stopped -> Unit
             is HostState.Starting -> onHostStarting()
@@ -621,7 +620,7 @@ class WebShellActivity : ComponentActivity() {
                 val reachable = ShellProbe.reachable(parsed)
                 if (health.onProbe(reachable)) {
                     // 已有更具体的提示（宿主退出、启动失败）时不覆盖
-                    if (noticeState.value != null) return@launch
+                    if (noticeState.value != null) continue
                     val notice = ShellNotice(
                         message = "连接已断开",
                         hint = "DSH 服务没有响应",
@@ -630,7 +629,6 @@ class WebShellActivity : ComponentActivity() {
                     )
                     probeNotice = notice
                     noticeState.value = notice
-                    return@launch
                 }
                 if (reachable && probeNotice != null && noticeState.value === probeNotice) {
                     probeNotice = null
@@ -672,7 +670,7 @@ class WebShellActivity : ComponentActivity() {
             splash,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
         )
-        splashGate.markShown(SystemClock.elapsedRealtime())
+        splashGate.markShown(SystemClock.elapsedRealtime(), WebShellHostKeeper.state.value is HostState.Ready)
         noticeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
             setContent {
@@ -695,7 +693,7 @@ class WebShellActivity : ComponentActivity() {
         applySurfaceColor(null)
     }
 
-    /** 页面首帧到了：启动页至少显示够久再淡出，之后不再盖住页面。 */
+    /** 宿主已运行时，首帧提交后即可淡出启动页。 */
     private val createdAt = SystemClock.elapsedRealtime()
 
     private fun hideSplash() {
@@ -1065,24 +1063,16 @@ class WebShellActivity : ComponentActivity() {
         // DSH preopens about:blank during the click, then navigates to the authorization URL.
         // This placeholder belongs to WebView and must never reach Android's activity resolver.
         if (uri.scheme.equals("about", ignoreCase = true)) return
-        when (uri.scheme) {
-            "intent" -> {
-                openIntentUri(uri.toString())
-                return
-            }
-            "http", "https" -> {
-                openWebPage(uri)
-                return
-            }
+        if (uri.scheme == "intent") {
+            openIntentUri(uri.toString())
+            return
         }
-        if (startSafely(Intent(Intent.ACTION_VIEW, uri))) return
-        toast("没有可以打开这个链接的应用")
-    }
-
-    /** 网页一律在 App 内打开:不再交给系统浏览器,也就不会弹「选择浏览器」。 */
-    private fun openWebPage(uri: Uri) {
-        val port = endpoint?.port ?: return
-        startActivity(WebPageActivity.intent(this, uri.toString(), port))
+        val port = endpoint?.port
+        if (port != null && WebPageLinks.requiresSignInView(uri.toString(), port)) {
+            startActivity(WebPageActivity.intent(this, uri.toString(), port))
+            return
+        }
+        if (!startSafely(Intent(Intent.ACTION_VIEW, uri))) toast("没有可以打开这个链接的应用")
     }
 
     private fun openIntentUri(raw: String) {
@@ -1145,7 +1135,7 @@ class WebShellActivity : ComponentActivity() {
         val ticket = pageAccess.ticket ?: return
         lifecycleScope.launch {
             if (!pageAccess.accepts(ticket) || wire != phoneWire()) return@launch
-            val problem = WebPhoneTurns.openHandoff(this@WebShellActivity, wire, call) ?: return@launch
+            val problem = WebPhoneTurns.openHandoff(this@WebShellActivity, wire, call, parsed.opt("mainDone") == true) ?: return@launch
             android.widget.Toast.makeText(this@WebShellActivity, problem, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
@@ -1392,7 +1382,7 @@ class WebShellActivity : ComponentActivity() {
         voicePage.foreground = true
         PreviewVoice.attach(this)
         // 回到前台立刻补一次探活：后台期间暂停，恢复后不该还挂着旧提示。
-        probeNow.trySend(Unit)
+        if (healthJob?.isActive == true) probeNow.trySend(Unit)
         if (WebShellHostKeeper.state.value is HostState.Ready && NotificationPermission.isBackported(this)) {
             WebShellKeepAliveService.start(this)
         }

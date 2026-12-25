@@ -40,6 +40,10 @@ test('Deck uses the installed DSH presets and appends only host services', t => 
   for (const id of ['deck-host-control', 'deck-sandbox-context']) {
     assert.equal(deck.filter(row => row.id === id && !row.disabled).length, 1, id)
   }
+  const terminals = deck.find(row => row.id === 'optional-persistent-terminals')
+  assert.equal(Boolean(terminals), upstream.some(row => row.id === 'optional-persistent-terminals'))
+  assert.equal(deck.some(row => row.id === 'deck-android-terminal'), false)
+  if (terminals) assert.equal(terminals.config.filter(row => row.id === 'deck-android-terminal').length, 1)
   const group = deck.find(row => row.id === 'cua-runtime')
   assert.ok(group && !group.disabled, 'DSH must own the Computer Use registry')
   const registry = rows => rows.find(row => row.id === 'cua-runtime').config.find(row => row.id === 'cua-provider-registry')
@@ -53,4 +57,20 @@ test('Deck uses the installed DSH presets and appends only host services', t => 
     assert.equal(deck.find(row => row.id === id)?.disabled, true, id)
   }
   assert.equal(deck.find(row => row.id === 'connection').config.recovery.followBrowserNetwork, false)
+})
+
+test('Android backend uses the DSH session policy before opening a device connection', async () => {
+  const { apply } = await import('../../app/src/main/assets/harness/deck-android-terminal.mjs')
+  let backend
+  const owner = { session: { header: { origin: 'subagent' } } }
+  let mode = 'workspace-write'
+  apply({
+    terminals: { registerBackend(value) { backend = value } },
+    systemPrompt: { getSectionOrder: () => 0, section() {} },
+    sandboxPolicy: { resolve({ session }) { assert.equal(session, owner.session); return { mode } } },
+  })
+  assert.equal(backend.type, 'android')
+  await assert.rejects(backend.spawn({ owner }), /restricted DSH sandbox/)
+  mode = 'danger-full-access'
+  await assert.rejects(backend.spawn({ owner }), /terminal unavailable/)
 })

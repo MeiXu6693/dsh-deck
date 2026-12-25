@@ -109,6 +109,30 @@ internal class HarnessNpmInstaller(private val context: Context) {
         }
     }
 
+    /** Run only after the replacement Web host answers its readiness probe. */
+    suspend fun pruneReleases(ready: DshSelection) = installLock.withLock {
+        val dirs = SandboxDirs(context)
+        dirs.tree.shared {
+            val keep = HarnessRuntime(context).protectedReleases(ready) ?: return@shared
+            val script = """
+                const fs = require('node:fs')
+                const dir = '/opt/deck-releases'
+                const keep = new Set(process.argv.slice(1))
+                if (fs.realpathSync(dir) !== dir || process.cwd() !== dir + '/' + process.argv[1]) process.exit(1)
+                for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+                  if (!entry.isDirectory() || !/^[a-f0-9]{32}$/.test(entry.name) || keep.has(entry.name)) continue
+                  fs.rmSync(dir + '/' + entry.name, {recursive: true, force: true})
+                }
+            """.trimIndent()
+            val result = SharedAppineRuntime.run(
+                dirs.rootfs, listOf("/usr/bin/node", "-e", script, ready.id) + (keep - ready.id), ready.root,
+                com.meixu6693.dshdeck.core.sandbox.AppineEnvironment.base(home = "/tmp", network = false),
+                120_000,
+            )
+            check(!result.timedOut && result.exitCode == 0) { "DSH release cleanup deferred" }
+        }
+    }
+
     private suspend fun <T> timed(stage: String, run: suspend () -> T): T {
         val start = System.nanoTime()
         try {

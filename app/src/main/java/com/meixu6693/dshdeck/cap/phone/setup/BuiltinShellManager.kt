@@ -86,7 +86,29 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
 
     val transport: StateFlow<ShellTransport> = MutableStateFlow(ShellTransport.Auto).asStateFlow()
 
-    init { hub.selectedTransport = { transport.value } }
+    private val routes = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val wirelessPaired get() = routes.getBoolean("paired", false)
+    fun sourceEnabled(source: HelperSource): Boolean = when (source) {
+        HelperSource.Root -> root.state.value.enabled
+        HelperSource.Legacy -> true // USB handoff uses its own one-time authorization.
+        else -> routes.getBoolean(source.name, true)
+    }
+
+    init {
+        hub.selectedTransport = { transport.value }
+        hub.sourceEnabled = ::sourceEnabled
+    }
+
+    fun setSourceEnabled(source: HelperSource, enabled: Boolean) {
+        if (source == HelperSource.Root) {
+            if (enabled) return root.requestStart()
+            root.turnOffStart()
+        } else {
+            routes.edit().putBoolean(source.name, enabled).apply()
+        }
+        if (!enabled && hub.currentSource() == source) platform.stopHelper()
+        engine.rootChanged()
+    }
 
     private val platform: AndroidPlatform by lazy {
         AndroidPlatform(
@@ -136,6 +158,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
     private fun responds(shell: IDeckShell): Boolean {
         if (!shell.asBinder().isBinderAlive) return false
         val source = hub.sourceOf(shell) ?: return false
+        if (!sourceEnabled(source)) return false
         if (source == HelperSource.Shizuku && !shizuku.refresh().ready) return false
         if (source == HelperSource.WirelessDebugging && !platform.paired()) return false
         return runCatching { shell.identity().size >= 2 }.getOrDefault(false) && hub.shell.value === shell
@@ -191,6 +214,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
             } else if (engine.transport == ShellTransport.Shizuku) {
                 throw IOException("Shizuku helper is not running")
             } else {
+                check(platform.paired()) { "Wireless debugging is not enabled" }
                 platform.connect().use { it.exec(command).readText() }
             }
         }
@@ -229,7 +253,6 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
         if (started || Build.VERSION.SDK_INT < MIN_SDK) return
         started = true
         usbScript.start()
-        root.refresh()
         refreshShizukuAsync()
         val e = engine
         // 无线调试一打开就试着连回去;关掉时状态马上变成「无线调试已关」
@@ -273,7 +296,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
             override fun save(port: Int) { prefs.edit().putInt("port", port).apply() }
         }
 
-        override fun paired() = Build.VERSION.SDK_INT >= MIN_SDK && prefs.getBoolean("paired", false)
+        override fun paired() = Build.VERSION.SDK_INT >= MIN_SDK && hub.sourceEnabled(HelperSource.WirelessDebugging) && prefs.getBoolean("paired", false)
 
         override fun setPaired(paired: Boolean) {
             prefs.edit().putBoolean("paired", paired).apply()
@@ -284,8 +307,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
         override fun setRootAnswer(answer: SuAnswer?) = root.setStartAnswer(answer)
 
         override fun requestRootStart(): Boolean {
-            root.requestStart()
-            return true
+            return false
         }
 
         override fun lastWorkingSource(): HelperSource? =
@@ -297,9 +319,11 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
 
         override fun stopShizukuAttempt() = shizuku.stopHelper()
 
-        override fun shizukuState(): ShizukuPlatformState = shizuku.state.value
+        override fun shizukuState(): ShizukuPlatformState =
+            if (hub.sourceEnabled(HelperSource.Shizuku)) shizuku.state.value else ShizukuPlatformState.Unavailable
 
-        override suspend fun launchHelperViaShizuku(): BuiltinShellFailure? = shizuku.launchHelper()
+        override suspend fun launchHelperViaShizuku(): BuiltinShellFailure? =
+            if (shizukuState().ready) shizuku.launchHelper() else BuiltinShellFailure.ShizukuBindFailed
 
         /**
          * 经 su 以 shell 身份起同一个助手:`su 2000 -c '<id -u; 和无线调试同样的命令>'`。先读到 2000(su 答应了、也切到了 shell)
@@ -307,6 +331,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
          * 交接到了(或超时)再关标准输入,sh 读到结尾就退出;助手在 setsid 另起的会话里,不受影响。
          */
         override suspend fun launchHelperAsRoot(): SuAnswer? {
+            if (!root.state.value.enabled) return null
             val su = RootShell.su() ?: return null.also { root.suGone() }
             val command = HelperHandoff.rootCommand(app.applicationInfo.sourceDir, app.packageName, Process.myUid(), ownCertPin(app))
             val p = RootShell.start(SuProbe.shellArgs(su, command))
@@ -325,7 +350,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
                     else -> return SuAnswer.WrongUid
                 }
                 p.outputStream.apply {
-                    write(HelperHandoff.stdinLine(hub.issueLaunchNonce()))
+                    write(HelperHandoff.stdinLine(hub.issueLaunchNonce(HelperSource.Root)))
                     flush()
                 }
                 withTimeoutOrNull(HANDOFF_WAIT_MS) { hub.shell.first { s -> s != null && s !== before } }
@@ -361,6 +386,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
         }
 
         override suspend fun launchHelper() {
+            check(paired())
             launchStage("preparing")
             val tls = AndroidAdb.tls(AndroidAdb.identity(app))
             // 助手每次交接前都核对 Deck 的签名

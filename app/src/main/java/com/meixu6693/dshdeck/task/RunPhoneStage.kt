@@ -101,6 +101,8 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
     if (a.externalAgent != null) a.reconnectPhone = prepare@{ target, reading, opensDisplay, valid ->
         val manager = phoneServices.shellManager
         val dm = service.getSystemService(DisplayManager::class.java)
+        val main = useMainScreen()
+        if (phone?.screen?.mainScreen?.let { it != main } == true) discardHarnessPhone(a)
         val old = phone
         val oldDisplay = old?.display?.current
         val oldWorks = old != null && phoneServices.hub.shell.value === old.shell && old.shell.asBinder().isBinderAlive &&
@@ -128,12 +130,11 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
             }
             try {
                 screen.ensureDisplay()
-                val display = checkNotNull(phone?.display?.current)
                 val accessible = withContext(Dispatchers.IO) {
-                    dm.getDisplay(display.displayId)?.isValid == true &&
-                        shell.ownsDisplay(display.displayId)
+                    screen.mainScreen == main && dm.getDisplay(screen.displayId)?.isValid == true &&
+                        (if (main) screen.displayId == android.view.Display.DEFAULT_DISPLAY else shell.ownsDisplay(screen.displayId))
                 }
-                check(accessible) { "Secondary display is unavailable" }
+                check(accessible) { "Selected display is unavailable" }
                 manager.recordWorking(shell)
                 phoneServices.setupPrompt.clear()
                 // Only an explicit CUA launch may open an app. An observation must stay read-only.
@@ -281,7 +282,9 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
             }
         }
     }
+    val main = harness && useMainScreen()
     val agentDisplay = LazyAgentDisplay(metrics.widthPixels, metrics.heightPixels, sizeOf = { it.width to it.height }) {
+        check(!main) { "A main screen session cannot create a virtual display" }
         suspend fun create() = resources.acquire(Dispatchers.IO, AgentDisplay::release) { AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java)) }
         try {
             create()
@@ -341,15 +344,21 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
         // 打字一段一段出来;限制浏览快慢的 App(设置里像人/覆盖)打得更慢
         typing = { pkg -> pace.of(pkg).typing() },
         // 启动前就静上,开头几秒也没声;启动被拒就还原
-        beforeOpen = muter::beforeOpen,
-        notOpened = muter::notOpened,
+        mainScreen = main,
+        beforeOpen = { pkg, user -> if (!main) muter.beforeOpen(pkg, user) },
+        notOpened = { pkg, user -> if (!main) muter.notOpened(pkg, user) },
         appAccess = appAccess,
         shareAudioFile = { path -> phoneRuntime.shareWorkspaceAudio(path) },
         shareImageFile = { path -> shareWorkspaceImage(path) },
     )
     val side0 = PhoneSide(shell, a11y, screen, agentDisplay, muter)
     phone = side0
-    phoneRuntime.watchTarget(side0, states, side)
+    if (main) {
+        phoneDisplayGeneration.incrementAndGet()
+        side.launch(Dispatchers.Main.immediate) {
+            com.meixu6693.dshdeck.webshell.PhonePreviewPopup.watchMainControl(this@connectPhone)
+        }
+    } else phoneRuntime.watchTarget(side0, states, side)
     return screen
 }
 
@@ -370,6 +379,15 @@ private suspend fun TaskRun.discardHarnessPhone(a: RunAssembly) {
         a.mute?.restoreAll()
     }
     a.mute = null
+}
+
+internal val TaskRun.mainScreenSelected: Boolean
+    get() = webPhoneWire != null && com.meixu6693.dshdeck.harness.PhoneControlSettings.get(service).operationScreen == "main"
+
+private suspend fun TaskRun.useMainScreen(): Boolean {
+    if (!mainScreenSelected) return false
+    if (currentCoroutineContext()[PhoneCallAdmission]?.androidUse != true) throw PhoneDispatch.Refused("phone_permission_changed")
+    return true
 }
 
 internal const val HARNESS_RECOVERY_MS = 55_000L

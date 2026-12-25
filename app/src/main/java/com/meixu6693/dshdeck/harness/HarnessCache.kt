@@ -5,22 +5,11 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 
-/** One app process owns all Deck hosts. Sweep once, before its first host is created.
- * Normal shutdown removes directories immediately. A process death can leave them behind. */
+/** Sweep legacy staging directories left by earlier releases. */
 internal object HarnessCache {
-    private var swept = false
     private const val DAY = 24 * 60 * 60 * 1000L
     private val host = Regex("deck-harness-[0-9]+")
     private val state = Regex("(?:run|probe)-[0-9]+")
-
-    @Synchronized
-    fun create(cache: File): File {
-        if (!swept) {
-            swept = true
-            collect(cache, System.currentTimeMillis())
-        }
-        return Files.createTempDirectory(cache.toPath(), "deck-harness-").toFile()
-    }
 
     internal fun collect(cache: File, now: Long) {
         fun sweep(parent: File, pattern: Regex, marker: String) {

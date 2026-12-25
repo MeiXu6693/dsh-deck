@@ -9,6 +9,21 @@ class WebPageLinksTest {
     private val port = 43199
 
     @Test
+    fun onlyDshSignInStaysInsideDeck() {
+        fun inside(url: String) = WebPageLinks.requiresSignInView(url, port)
+        assertTrue(inside("https://platform.deepseek.com/dsh/authorize?id=test"))
+        assertTrue(inside("http://localhost:$port/oauth/callback?code=test"))
+        assertFalse(inside("http://localhost:1/oauth/callback"))
+        assertFalse(inside("https://accounts.feishu.cn/login"))
+        assertFalse(inside("feishu://applink/"))
+        assertFalse(inside("https://platform.deepseek.com/docs"))
+        assertFalse(inside("https://platform.deepseek.com.example.org/dsh/authorize"))
+        assertFalse(inside("https://platform.deepseek.com:8443/dsh/authorize"))
+        assertFalse(inside("https://user@platform.deepseek.com/dsh/authorize"))
+        assertFalse(inside("http://platform.deepseek.com/dsh/authorize"))
+    }
+
+    @Test
     fun httpAndHttpsAreWebPages() {
         assertTrue(WebPageLinks.isWeb("https://example.com/docs?x=1"))
         assertTrue(WebPageLinks.isWeb("http://127.0.0.1:8080/"))

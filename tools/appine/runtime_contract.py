@@ -15,8 +15,8 @@ RUNTIME_ASSETS = {
     "sandbox": {"deck"},
     "harness": set("""android-session-publish.cjs ca-certificates.pem deck-acp.yml
         deck-host-control.mjs deck-cua-compat.cjs
-        deck-phone-channel.cjs deck-register-bundle.cjs deck-runtime.mjs deck-sandbox-context.mjs
-        deck-sdk.yml deck-settings-sessions.mjs deck-store-fs.cjs deck-web.yml""".split()),
+        deck-android-terminal.mjs deck-phone-channel.cjs deck-register-bundle.cjs deck-runtime.mjs deck-sandbox-context.mjs
+        deck-sdk.yml deck-settings-sessions.mjs deck-storage.py deck-store-fs.cjs deck-web.yml""".split()),
 }
 BUNDLE = "dsh-deck-bridge"
 CHILDREN = {"dsh-cua-android", "dsh-deck-touch"}

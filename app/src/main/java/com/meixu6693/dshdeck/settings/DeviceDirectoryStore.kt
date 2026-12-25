@@ -13,10 +13,10 @@ import kotlinx.serialization.json.*
 /** Directory hints are search guidance, not access permissions. */
 data class DeviceDirectory(
     val path: String, val name: String, val description: String, val source: String,
-    val allowed: Boolean = false, val includeSubdirectories: Boolean = false,
+    val allowed: Boolean = false, val writable: Boolean = false,
 )
 
-data class AuthorizedDeviceDirectory(val path: String, val includeSubdirectories: Boolean)
+data class AuthorizedDeviceDirectory(val path: String, val writable: Boolean = false)
 data class DeviceDirectoryAuthorizationSnapshot(val revision: Long, val directories: List<AuthorizedDeviceDirectory>)
 
 class DeviceDirectoryStore(private val prefs: SharedPreferences, private val userId: Int = 0) {
@@ -28,7 +28,7 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
     fun authorizationSnapshot(): DeviceDirectoryAuthorizationSnapshot = synchronized(lock) {
         val (items, revision) = read()
         DeviceDirectoryAuthorizationSnapshot(revision, items.filter { it.allowed }.map {
-            AuthorizedDeviceDirectory(it.path, it.includeSubdirectories)
+            AuthorizedDeviceDirectory(it.path, it.writable)
         })
     }
 
@@ -56,25 +56,27 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
 
     /** Only the user can add or change paths. A changed path needs a fresh authorization. */
     fun save(directory: DeviceDirectory, originalPath: String? = null) = synchronized(lock) {
-        val path = directory.path.trim().trimEnd('/')
+        val path = directory.path.trimEnd('/')
         require(validPath(path))
         require(directory.name.isNotBlank() && directory.name.length <= 100 && directory.description.length <= 1000)
         val (current, revision) = read()
         require(originalPath != null || current.size < 32)
-        require(current.none { it.path == path && it.path != originalPath })
+        fun relative(p: String) = p.removePrefix(if (p.startsWith("/sdcard")) "/sdcard" else "/storage/emulated/$userId")
+        require(current.none { it.path != originalPath && relative(it.path) == relative(path) })
         val existing = originalPath?.let { original -> current.firstOrNull { it.path == original } ?: throw IllegalArgumentException("Directory not found") }
         val item = DeviceDirectory(path, directory.name.trim(), directory.description.trim(), "user",
             allowed = existing?.allowed == true && existing.path == path,
-            includeSubdirectories = existing?.includeSubdirectories == true && existing.path == path)
+            writable = existing?.writable == true && existing.path == path)
         val next = if (existing == null) current + item else current.map { if (it.path == originalPath) item else it }
         writeIfChanged(current, next, revision)
     }
 
-    fun setAuthorization(path: String, allowed: Boolean, includeSubdirectories: Boolean) = synchronized(lock) {
+    fun setAuthorization(path: String, allowed: Boolean, writable: Boolean = false) = synchronized(lock) {
         val (current, revision) = read()
         require(current.any { it.path == path }) { "Directory not found" }
         require(!allowed || validPath(path)) { "Invalid directory path" }
-        val next = current.map { if (it.path == path) it.copy(allowed = allowed, includeSubdirectories = allowed && includeSubdirectories) else it }
+        val next = current.map { if (it.path == path) it.copy(allowed = allowed,
+            writable = allowed && writable) else it }
         writeIfChanged(current, next, revision)
     }
 
@@ -114,10 +116,12 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
         require(revision >= 0)
         return entries.map {
             val o = it.jsonObject
+            // An old top-level-only permission cannot authorize the whole tree.
+            val allowed = root !is JsonArray && o["allowed"]?.jsonPrimitive?.boolean == true &&
+                o["includeSubdirectories"]?.jsonPrimitive?.boolean == true
             DeviceDirectory(o.getValue("path").jsonPrimitive.content, o.getValue("name").jsonPrimitive.content,
                 o.getValue("description").jsonPrimitive.content, o.getValue("source").jsonPrimitive.content,
-                root !is JsonArray && (o["allowed"]?.jsonPrimitive?.boolean ?: false),
-                root !is JsonArray && (o["includeSubdirectories"]?.jsonPrimitive?.boolean ?: false))
+                allowed, allowed && o["writable"]?.jsonPrimitive?.boolean == true)
         } to revision
     }
 
@@ -130,7 +134,7 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
             put("directories", buildJsonArray {
                 next.forEach { d -> add(buildJsonObject {
                     put("path", d.path); put("name", d.name); put("description", d.description); put("source", d.source)
-                    put("allowed", d.allowed); put("includeSubdirectories", d.includeSubdirectories)
+                    put("writable", d.writable); put("allowed", d.allowed); put("includeSubdirectories", d.allowed)
                 }) }
             })
         }

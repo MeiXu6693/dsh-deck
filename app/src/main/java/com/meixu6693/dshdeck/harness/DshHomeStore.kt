@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -59,7 +60,6 @@ internal interface DshHomeStore {
     suspend fun listSkills(): List<String>
     suspend fun readSkill(name: String): DshSkillContent?
     suspend fun publishSkill(name: String, files: Map<String, ByteArray>, modes: Map<String, Int>, directories: Map<String, Int>)
-    suspend fun recoverSkills()
 }
 
 internal object DshHomeStores {
@@ -127,16 +127,16 @@ private class AppineDshHomeStore(
     private fun configPath(profile: String) = "${profileDir(profile)}/cordis.patch.yml"
     private fun previousPath(profile: String) = "${profileDir(profile)}/.deck-previous-cordis.patch.yml"
 
-    private suspend fun readText(store: File, path: String, max: Int): ByteArray? {
-        val stat = runCatching {
-            fs.run(store, "read-stat", path).output.decodeToString().replace("\r", "").trim()
-        }.getOrNull()
-        val type = stat?.let { runCatching { Json.parseToJsonElement(it).jsonObject["type"]?.jsonPrimitive?.content }.getOrNull() }
-        if (type == "missing") return null
-        if (type != null && type != "file") throw IOException("Not a regular file: $path")
-        if (stat != null) {
-            val size = runCatching { Json.parseToJsonElement(stat).jsonObject["size"]?.jsonPrimitive?.long }.getOrNull()
-            if (size != null && size > max) throw IOException("File is too large: $path")
+    private suspend fun readText(store: File, path: String, max: Int, known: JsonObject? = null): ByteArray? {
+        val stat = known ?: Json.parseToJsonElement(
+            fs.run(store, "read-stat", path).output.decodeToString().trim(),
+        ).jsonObject
+        when (stat["type"]?.jsonPrimitive?.content) {
+            "missing" -> return null
+            "file" -> if ((stat["size"]?.jsonPrimitive?.longOrNull ?: -1L) !in 0L..max.toLong()) {
+                throw IOException("Invalid file size: $path")
+            }
+            else -> throw IOException("Not a regular file: $path")
         }
         return fs.read(store, path)
     }
@@ -144,10 +144,10 @@ private class AppineDshHomeStore(
     private fun revision(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    private suspend fun readConfigUnder(store: File, profile: String): DshConfigRead {
+    private suspend fun readConfigUnder(store: File, profile: String, stat: JsonObject? = null): DshConfigRead {
         val path = configPath(profile)
         return try {
-            val bytes = readText(store, path, MAX_CONFIG_BYTES) ?: return DshConfigRead.Missing
+            val bytes = readText(store, path, MAX_CONFIG_BYTES, stat) ?: return DshConfigRead.Missing
             if (bytes.isEmpty()) return DshConfigRead.Empty(revision(bytes))
             DshConfigRead.Present(bytes.decodeToString(), revision(bytes))
         } catch (failure: IOException) {
@@ -162,20 +162,17 @@ private class AppineDshHomeStore(
     }
 
     override suspend fun initializeProfile(profile: String) = withStore { store ->
-        val dir = profileDir(profile)
-        fs.run(store, "mkdir", dir)
+        // One guest process per startup. Never reuse a stat across store operations.
+        val state = fs.run(store, "prepare-profile", profileName(profile), timeoutMs = 60_000)
         if (profile == "web") {
-            val manifest = "$dir/package.json"
-            val state = fs.run(store, "read-stat", manifest).output.decodeToString().replace("\r", "").trim()
-            val type = runCatching { Json.parseToJsonElement(state).jsonObject["type"]?.jsonPrimitive?.content }.getOrNull()
-            when (type) {
+            val info = Json.parseToJsonElement(state.output.decodeToString()).jsonObject
+            val manifest = "${profileDir(profile)}/package.json"
+            when (info["manifest"]?.jsonPrimitive?.content) {
                 "missing" -> writeAtomic(store, manifest, DEFAULT_PROFILE_MANIFEST.toByteArray())
                 "file" -> Unit
                 else -> throw IOException("The DSH profile manifest is not a regular file")
             }
-        }
-        if (profile == "web") {
-            when (val current = readConfigUnder(store, profile)) {
+            when (val current = readConfigUnder(store, profile, info.getValue("config").jsonObject)) {
                 is DshConfigRead.Present -> {
                     val cleaned = removeLegacyCuaPreferences(current.text)
                     if (cleaned != current.text) {
@@ -350,11 +347,6 @@ private class AppineDshHomeStore(
             if (failure is IOException) throw failure
             throw IOException("Skill publication failed: ${failure.message}", failure)
         }
-    }
-
-    override suspend fun recoverSkills(): Unit = withStore { store ->
-        fs.run(store, "skill-recover", timeoutMs = 60_000)
-        Unit
     }
 
     private companion object {

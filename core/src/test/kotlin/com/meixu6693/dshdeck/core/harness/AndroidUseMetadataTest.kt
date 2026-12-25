@@ -26,7 +26,15 @@ class AndroidUseMetadataTest {
     }
 
     @Test
-    fun rejectsMalformedOrMainDisplayRequests() {
+    fun mainWindowCannotReuseSecondaryScreenOrPreviousInstance() {
+        val main = meta.copy(displayId = 0, windowId = "display:0:user:0:window:42", displayInstance = "main:0:gen:7")
+        assertEquals(main, AndroidUseMetadata.parseRequest(main.toJson()))
+        assertFalse(main.sameReadTarget(meta))
+        assertFalse(main.sameReadTarget(main.copy(displayInstance = "main:0:gen:6")))
+    }
+
+    @Test
+    fun rejectsMalformedOrUnmarkedMainDisplayRequests() {
         assertNull(AndroidUseMetadata.parseRequest(null))
         assertNull(AndroidUseMetadata.parseRequest(JsonObject(meta.toJson() - "displayInstance")))
         assertNull(AndroidUseMetadata.parseRequest(buildJsonObject { put("displayId", 3) }))

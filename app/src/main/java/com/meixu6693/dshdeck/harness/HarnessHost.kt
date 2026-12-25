@@ -135,8 +135,9 @@ internal class HarnessHost(
                 if (this@Profile == Web) {
                     put("HOME", "/workspace")
                     put("DECK_SESSION_CONTROLLER_SHIM", "0")
+                    put("DECK_WEB_COMPILE_CACHE", "/var/cache/deck-web")
                     if (BuildConfig.APPLICATION_ID == AppUpdateChannelRule.DEV_PACKAGE) {
-                        put("DECK_WEB_COMPILE_CACHE", "/var/cache/deck-web")
+                        put("DECK_WEB_STARTUP_TIMING", "1")
                     }
                 }
                 put("DSH_HOME", if (hasHome) "/opt/deck-dsh-home" else "/workspace/.dsh")

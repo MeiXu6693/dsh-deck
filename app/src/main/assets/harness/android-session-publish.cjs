@@ -77,6 +77,8 @@ if (payload !== null) {
     const storage = payload.storage
     delete payload.storage
     setImmediate(() => {
+      const timing = require('./deck-cua-compat.cjs').startup
+      timing?.mark('mountSpawn')
       try {
         const child = require('node:child_process').spawn('/usr/bin/python3',
           ['-I', '-B', path.join(__dirname, 'deck-storage.py')], { stdio: ['pipe', 'ignore', 'ignore'] })
@@ -86,6 +88,7 @@ if (payload !== null) {
         child.stdin.write(JSON.stringify(storage) + '\n')
         child.stdin.unref()
         child.unref()
+        timing?.mark('mountDispatched')
       } catch {
         console.warn('Deck storage mount unavailable')
       }
@@ -109,3 +112,4 @@ if (payload !== null) {
   }
 }
 payload = null
+if (profile === 'web') require('./deck-cua-compat.cjs').startup?.mark('channelsReady')

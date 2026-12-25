@@ -386,6 +386,9 @@ if (isMainThread && profileArg > 0 && process.argv[profileArg + 1] === 'web') {
     console.warn('[deck-cua-compat] ' + reason)
   }
   if (cache) {
+    try { exports.startup = require('./deck-startup.cjs').begin() } catch {
+      console.warn('[deck-timing] unavailable=1')
+    }
     const ms = value => Math.round(value)
     console.log('[deck-start] nodeMs=' + ms(started) + ' cacheMs=' + ms(checking - started) +
       ' compatMs=' + ms(performance.now() - checking) + ' cacheEnabled=' + enabled)

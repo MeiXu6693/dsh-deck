@@ -10,10 +10,9 @@ import kotlin.concurrent.thread
 
 /** One duplex stream. The caller checks the first line against the approved uid before forwarding any input. */
 internal class ShellTerminal : AutoCloseable {
-    private var active: ParcelFileDescriptor? = null
+    private val active = mutableSetOf<ParcelFileDescriptor>()
 
     @Synchronized fun open(su: String? = null): ParcelFileDescriptor {
-        close()
         val command = "cd / && /system/bin/id -u && exec /system/bin/sh"
         val args = if (su == null) listOf("/system/bin/sh", "-c", command) else SuProbe.rootArgs(su, command)
         val pair = ParcelFileDescriptor.createSocketPair()
@@ -24,8 +23,8 @@ internal class ShellTerminal : AutoCloseable {
             throw e
         }
         val io = pair[0]
-        active = io
-        fun stop() = synchronized(this) { if (active === io) close() }
+        active.add(io)
+        fun stop() = synchronized(this) { if (active.remove(io)) disconnect(io) }
         thread(isDaemon = true, name = "Deck terminal input") {
             try {
                 val input = FileInputStream(io.fileDescriptor)
@@ -56,8 +55,11 @@ internal class ShellTerminal : AutoCloseable {
     }
 
     @Synchronized override fun close() {
-        val io = active ?: return
-        active = null
+        active.forEach(::disconnect)
+        active.clear()
+    }
+
+    private fun disconnect(io: ParcelFileDescriptor) {
         runCatching { Os.shutdown(io.fileDescriptor, OsConstants.SHUT_RDWR) }
         io.close()
     }

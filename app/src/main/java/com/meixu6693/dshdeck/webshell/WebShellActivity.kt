@@ -181,8 +181,6 @@ class WebShellActivity : ComponentActivity() {
     /** The native bridge is only trusted after a loopback page has committed. */
     private val pageAccess = ShellPageAccess()
     private val composer = MutableStateFlow<String?>(null)
-    internal var terminalEpoch = 0L
-        private set
     internal val activeComposer get() = composer.value
     internal fun phoneWire(session: String? = activeComposer): String? {
         if (!onLoopbackPage || session == null || session != activeComposer) return null
@@ -373,7 +371,6 @@ class WebShellActivity : ComponentActivity() {
 
     private fun revokePageAccess() {
         pageAccess.revoke()
-        terminalEpoch++
         composer.value = null
         PreviewVoice.reset(this)
     }
@@ -838,7 +835,6 @@ class WebShellActivity : ComponentActivity() {
                     else -> activeComposer
                 }
                 if (next != activeComposer) {
-                    terminalEpoch++
                     composer.value = next
                     PreviewVoice.composerChanged(this)
                 }
@@ -1372,8 +1368,6 @@ class WebShellActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        terminalEpoch++
-        com.meixu6693.dshdeck.harness.AndroidTerminals.background(this)
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.pause(this)
         voicePage.foreground = false
         if (::webView.isInitialized && !rendererGone && !voicePage.active) webView.onPause()
@@ -1382,7 +1376,6 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        com.meixu6693.dshdeck.harness.AndroidTerminals.foreground = this
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.resume(this)
         voicePage.foreground = true
         PreviewVoice.attach(this)

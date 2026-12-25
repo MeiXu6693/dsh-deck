@@ -72,7 +72,9 @@ internal class WorkspaceFiles(
             .put("write", writableDirectory(if (dir) p else p.substringBeforeLast('/')))
     }
 
-    private inner class Directory(override val path: String) : WorkspaceDirectories.Source {
+    private inner class Directory(override val path: String, private val expected: String?) : WorkspaceDirectories.Source {
+        // A virtual ancestor lists at most the next components of 32 grants.
+        // Never open shared storage just to show the mount picker.
         private val virtual = roots.mapNotNull { root ->
             root.path.takeIf { it.startsWith("$path/") }?.removePrefix("$path/")?.substringBefore('/')
         }.toSet()
@@ -83,11 +85,15 @@ internal class WorkspaceFiles(
         private var stream: DirectoryStream<Path>? = null
 
         override fun stamp(): String {
-            val dir = pinned ?: return "virtual"
+            val dir = pinned ?: run {
+                if (expected != null) throw ErrnoException("directory", ESTALE)
+                return "virtual"
+            }
             require(File("/proc/self/fd/${dir.fd}").canonicalPath == path)
             val st = Os.fstat(dir.fileDescriptor)
             val current = Os.lstat(path)
-            if (!S_ISDIR(st.st_mode) || st.st_dev != current.st_dev || st.st_ino != current.st_ino) {
+            if (!S_ISDIR(st.st_mode) || (expected != null && st.st_ino.toString() != expected) ||
+                st.st_dev != current.st_dev || st.st_ino != current.st_ino) {
                 throw ErrnoException("directory", ESTALE)
             }
             return "${st.st_dev}:${st.st_ino}:${st.st_mtim.tv_sec}:${st.st_mtim.tv_nsec}"
@@ -100,6 +106,9 @@ internal class WorkspaceFiles(
                 val dir = pinned ?: return@iterator
                 val opened = Files.newDirectoryStream(Paths.get("/proc/self/fd/${dir.fd}"))
                 stream = opened
+                // The pinned parent is itself authorized. Immediate regular files
+                // always belong to it, and a recursive grant covers every subdir.
+                val recursive = policy.allowsDescendants(path)
                 for (entry in opened) {
                     val name = entry.fileName.toString()
                     if (name in virtual) continue
@@ -107,8 +116,8 @@ internal class WorkspaceFiles(
                         if (e.errno == ENOENT) continue else throw e
                     }
                     when {
-                        S_ISREG(mode) && policy.allowsFile("$path/$name") -> yield(name to 8)
-                        S_ISDIR(mode) && policy.allowsDirectory("$path/$name") -> yield(name to 4)
+                        S_ISREG(mode) -> yield(name to 8)
+                        S_ISDIR(mode) && (recursive || policy.allowsDirectory("$path/$name")) -> yield(name to 4)
                     }
                 }
                 opened.close()
@@ -130,10 +139,8 @@ internal class WorkspaceFiles(
             "opendir", "readdir" -> {
                 require(p == base || ancestor(p) || policy.allowsDirectory(p))
                 if (op == "opendir") {
-                    if (q.has("ino") && Os.lstat(p).st_ino.toString() != q.getString("ino")) {
-                        throw ErrnoException(op, ESTALE)
-                    }
-                    return JSONObject().put("handle", directories.open(Directory(p)))
+                    val expected = if (q.has("ino")) q.getString("ino") else null
+                    return JSONObject().put("handle", directories.open(Directory(p, expected)))
                 }
                 val data = directories.read(q.getString("handle"), p, q.getLong("offset"), q.getInt("size"))
                     ?: throw ErrnoException(op, ESTALE)

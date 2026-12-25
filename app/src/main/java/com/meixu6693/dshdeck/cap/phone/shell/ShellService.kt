@@ -63,6 +63,7 @@ class ShellService(
     // 否则客户端关掉管道时，音频线程永远收不到 EOF。
     internal val returnedCallPipes = ThreadLocal<List<ParcelFileDescriptor>>()
     internal data class FilePolicyState(val session: String, val revision: Long, val roots: List<String>, val recursive: List<Boolean>, val policy: DeviceFilePolicy)
+    private val directories = WorkspaceDirectories { android.os.SystemClock.elapsedRealtime() }
     internal val filePolicyLock = Any()
     @Volatile internal var filePolicy: FilePolicyState? = null
     /** Deck 所在的用户:本来那份 App 装在这里;别的用户里的是另一份(分身、工作资料)。 */
@@ -829,6 +830,7 @@ class ShellService(
             }
             if (previous != null && revision == previous.revision) return@synchronized reply("ok")
             val policy = try { DeviceFilePolicy.create(roots, recursive, myUser) } catch (_: Exception) { return@synchronized reply("invalid") }
+            directories.clear()
             filePolicy = FilePolicyState(session, revision, paths, flags, policy)
             reply("ok")
         }
@@ -849,7 +851,7 @@ class ShellService(
                 val answer = if (state == null || state.session != session || state.revision != revision ||
                     writable == null || writable.size != state.roots.size || request == null) {
                     """{"error":13}"""
-                } else WorkspaceFiles(state.policy, writable, myUser).execute(request)
+                } else WorkspaceFiles(state.policy, writable, myUser, directories).execute(request)
                 Bundle().apply { putString("response", answer) }
             }
         }
@@ -973,7 +975,7 @@ class ShellService(
 
     override fun releaseAll() {
         restoreDisplayOnRelease()
-        synchronized(filePolicyLock) { filePolicy = null }
+        synchronized(filePolicyLock) { directories.clear(); filePolicy = null }
         asCallAudioShell { callAudio.stopAll() }
         restoreClip()
         synchronized(muted) { muted.packages() }.forEach { key ->

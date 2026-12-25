@@ -340,6 +340,11 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Start IO before building the UI. The StateFlow collector alone handles Ready.
+        when (WebShellHostKeeper.state.value) {
+            HostState.Stopped, is HostState.Exited -> WebShellHostKeeper.ensureStarted(this)
+            else -> Unit
+        }
         val listener = { runOnUiThread { dispatchPendingShare() } }
         shareListener = listener
         ShareIntake.addListener(listener)
@@ -351,15 +356,6 @@ class WebShellActivity : ComponentActivity() {
         root.post {
             if (!isFinishing && !isDestroyed && endpoint == null && !::webView.isInitialized) {
                 attachWebView()
-            }
-        }
-        when (val state = WebShellHostKeeper.state.value) {
-            is HostState.Ready -> onHostReady(state)
-            is HostState.Starting -> onHostStarting()
-            is HostState.Failed -> onHostFailed(state)
-            is HostState.Exited, HostState.Stopped -> {
-                splashState.value = SplashState.Starting
-                WebShellHostKeeper.ensureStarted(this)
             }
         }
     }
@@ -621,7 +617,7 @@ class WebShellActivity : ComponentActivity() {
                 val reachable = ShellProbe.reachable(parsed)
                 if (health.onProbe(reachable)) {
                     // 已有更具体的提示（宿主退出、启动失败）时不覆盖
-                    if (noticeState.value != null) return@launch
+                    if (noticeState.value != null) continue
                     val notice = ShellNotice(
                         message = "连接已断开",
                         hint = "DSH 服务没有响应",
@@ -630,7 +626,6 @@ class WebShellActivity : ComponentActivity() {
                     )
                     probeNotice = notice
                     noticeState.value = notice
-                    return@launch
                 }
                 if (reachable && probeNotice != null && noticeState.value === probeNotice) {
                     probeNotice = null

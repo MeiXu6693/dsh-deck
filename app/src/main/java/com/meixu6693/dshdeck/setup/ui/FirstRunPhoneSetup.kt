@@ -82,13 +82,15 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
         return
     }
     val root by phone.shellManager.root.state.collectAsState()
-    FirstRunPhoneChoices(status, version, onEnter, rootHint = root.startHint.takeIf { root.suPresent }, onRoot = {
+    FirstRunPhoneChoices(status, version, onEnter, rootHint = root.startHint, onRoot = {
         if (root.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Granted) onFix(Fix.RetryPhoneHelper)
         else phone.shellManager.root.requestStart()
     }, onAdb = {
+        phone.shellManager.setSourceEnabled(com.meixu6693.dshdeck.core.device.shell.HelperSource.WirelessDebugging, true)
         wireless = true
         if (phone.shellControl.paired) onFix(Fix.RetryPhoneHelper)
     }, onShizuku = {
+        phone.shellManager.setSourceEnabled(com.meixu6693.dshdeck.core.device.shell.HelperSource.Shizuku, true)
         val service = phone.shellManager.shizuku
         if (service.state.value.ready) onFix(Fix.RetryPhoneHelper)
         else if (!service.openGrantPermissionOrApp(context)) {

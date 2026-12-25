@@ -364,7 +364,7 @@ class BuiltinShellEngine(
         val shizuku = platform.shizukuState()
         val candidates = buildList {
             if (selected != ShellTransport.WirelessDebugging && shizuku.ready) add(HelperSource.Shizuku)
-            if (rootStart) add(HelperSource.Legacy)
+            if (rootStart) add(HelperSource.Root)
             if (selected != ShellTransport.Shizuku && platform.paired()) add(HelperSource.WirelessDebugging)
         }.filter { it != excluding }
         // Try a reachable authorized route before one that would change Android settings.
@@ -381,7 +381,8 @@ class BuiltinShellEngine(
             if (helper.value != null) return@withLock
             val result = when (source) {
                 HelperSource.Shizuku -> attemptSource(::attemptShizuku)
-                HelperSource.Legacy -> attemptSource(::attemptRoot)
+                HelperSource.Root -> attemptSource(::attemptRoot)
+                HelperSource.Legacy -> continue
                 HelperSource.WirelessDebugging -> {
                     if (platform.wirelessDebugging() == false && !turnOnWirelessDebugging()) {
                         wirelessOff = offStatus()

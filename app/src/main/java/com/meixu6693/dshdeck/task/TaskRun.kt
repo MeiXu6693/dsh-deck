@@ -124,6 +124,8 @@ class TaskRun(
     override suspend fun beginScreenControl(): Boolean {
         if (stopPressed || job?.isActive != true || !manualControl.begin()) return false
         return try {
+            // A physical screen needs no preview frame or coordinate mapping for manual input.
+            if (phone?.screen?.mainScreen == true && mainScreenSelected) return true
             val target = manualTargetNow?.invoke()
             if (target == null) { manualControl.end(); false }
             else { manualTarget = target; loop?.state?.value?.let(::publish); true }

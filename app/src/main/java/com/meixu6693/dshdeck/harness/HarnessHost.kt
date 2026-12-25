@@ -26,10 +26,8 @@ internal class HarnessHost(
         sharedWorkspaces: Boolean = false,
         protectedChannels: Map<String, Any?> = emptyMap(),
     ): Process {
-        val selection = withContext(Dispatchers.IO) {
-            checkNotNull(HarnessRuntime(context).selection) { "Choose and install a DSH channel first." }
-        }
-        val guestRuntime = selection.root
+        val release = HarnessRuntime(context).acquireHost()
+        val guestRuntime = release.selection.root
         var webPhones: WebPhoneBridge? = null
         var terminals: AndroidTerminals? = null
         var storage: PhoneStorage? = null
@@ -83,8 +81,9 @@ internal class HarnessHost(
                 sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
             )
             val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
-            return Process(process, control, sandbox, webPhones, storage, terminals)
+            return Process(process, control, sandbox, release, webPhones, storage, terminals)
         } catch (failure: Throwable) {
+            release.close()
             terminals?.close()
             storage?.close()
             webPhones?.close()
@@ -96,17 +95,22 @@ internal class HarnessHost(
         private val process: SandboxProcess,
         val control: HarnessHostControl?,
         private val sandbox: AndroidSandbox,
+        private val release: HarnessRuntime.HostRelease,
         val webPhones: WebPhoneBridge? = null,
         private val storage: PhoneStorage? = null,
         private val terminals: AndroidTerminals? = null,
     ) : SandboxProcess by process {
+        val selection get() = release.selection
         val webHostId: String? get() = webPhones?.hostId
 
         fun bashReady() = isAlive() && sandbox.status() is com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready
 
+        override fun awaitExit(): Int = process.awaitExit().also { release.close() }
+
         override fun close() {
             try {
                 process.close()
+                release.close()
             } finally {
                 terminals?.close()
                 storage?.close()

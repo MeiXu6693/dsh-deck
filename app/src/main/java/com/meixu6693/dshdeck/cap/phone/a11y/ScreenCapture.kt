@@ -56,7 +56,7 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
     internal fun treeHash() = ScreenReader.hash(windows())
 
     /** 显式使用系统命令或事件工具时按需建屏;普通任务等到第一次打开 App 才建。 */
-    suspend fun ensureDisplay() { screen.display.get() }
+    suspend fun ensureDisplay() { if (!screen.mainScreen) screen.display.get() }
 
     // ---------- 读屏 ----------
 
@@ -202,6 +202,26 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
     }.distinctUntilChanged { a, b -> a.packageName == b.packageName && a.userId == b.userId }
 
     suspend fun screenshotPng(): ByteArray? = withContext(Dispatchers.IO) {
+        if (screen.mainScreen) {
+            val dispatch = currentCoroutineContext()[PhoneDispatch] ?: return@withContext null
+            val target = dispatch.readTarget?.metadata ?: return@withContext null
+            val scope = AndroidUseWindows.readScope(windows(), target, screen.displayId, screen.screenWidth, screen.screenHeight)
+            val id = when (scope) {
+                is AndroidUseWindows.ReadScope.Ok -> scope.target.id
+                is AndroidUseWindows.ReadScope.Refused -> {
+                    dispatch.check(scope.code)
+                    return@withContext null
+                }
+            }
+            dispatch.check()
+            val bitmap = (screen.a11y.takeAppScreenshot(id) as? ScreenAccessibility.MainShot.Ok)?.bitmap
+                ?: return@withContext null
+            try {
+                val bytes = java.io.ByteArrayOutputStream()
+                if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)) return@withContext null
+                return@withContext bytes.toByteArray()
+            } finally { bitmap.recycle() }
+        }
         // 黑图没有可用画面信息,也不能凭它区分安全窗口和合成失败;不要交给模型或 OCR。
         if (!frameServable() || screen.frameBlack() == true) return@withContext null
         screen.display.current?.latestFramePng()
@@ -217,6 +237,7 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
 
     /** 等这次画面变化之后的首帧;等不到也继续保持保护,不能把旧帧放行。 */
     internal suspend fun awaitFrameAfter(startedAt: Long) {
+        if (screen.mainScreen) return
         screen.frameGuardSince = startedAt
         if (FrameFreshness.awaitNewFrame(
                 { SystemClock.uptimeMillis() },

@@ -227,7 +227,10 @@ open class ScreenAccessibility : AccessibilityService() {
         }
     }
 
-    private suspend fun screenshotOnce(): MainShot = suspendCancellableCoroutine { cont ->
+    /** Never substitute a display screenshot for a window screenshot. */
+    internal suspend fun takeAppScreenshot(windowId: Int): MainShot = screenshotOnce(windowId)
+
+    private suspend fun screenshotOnce(windowId: Int? = null): MainShot = suspendCancellableCoroutine { cont ->
         val service = instance.value
         if (service == null) {
             cont.resume(MainShot.Failed(ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS))
@@ -238,7 +241,7 @@ open class ScreenAccessibility : AccessibilityService() {
             cont.resume(MainShot.Failed(ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR))
             return@suspendCancellableCoroutine
         }
-        service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : TakeScreenshotCallback {
+        val callback = object : TakeScreenshotCallback {
             override fun onSuccess(result: ScreenshotResult) {
                 val shot = runCatching {
                     result.hardwareBuffer.use { buffer ->
@@ -247,6 +250,7 @@ open class ScreenAccessibility : AccessibilityService() {
                     }
                 }.getOrNull()
                 if (cont.isActive) cont.resume(shot?.let(MainShot::Ok) ?: MainShot.Failed(ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR))
+                else shot?.recycle()
             }
 
             override fun onFailure(errorCode: Int) {
@@ -254,7 +258,11 @@ open class ScreenAccessibility : AccessibilityService() {
                 val secure = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && errorCode == ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
                 if (cont.isActive) cont.resume(if (secure) MainShot.Secure else MainShot.Failed(errorCode))
             }
-        })
+        }
+        if (windowId == null) service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, callback)
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            service.takeScreenshotOfWindow(windowId, service.mainExecutor, callback)
+        } else cont.resume(MainShot.Failed(ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR))
     }
 
     /**

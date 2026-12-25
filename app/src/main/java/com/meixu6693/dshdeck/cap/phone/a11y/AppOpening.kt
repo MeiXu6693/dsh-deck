@@ -43,7 +43,7 @@ internal class AppOpening(private val screen: AndroidScreen) {
     /** 这个包([user] 那份)此刻开在 Deck 的另一块屏上(别的任务手里)。 */
     internal fun onOtherDisplay(packageName: String, user: Int?): Boolean {
         val other = runCatching { if (user == null) screen.shell.displayOfPackage(packageName) else screen.shell.displayOfPackageInUser(packageName, user) }.getOrDefault(-1)
-        return other >= 0 && other != screen.display.current?.displayId
+        return other >= 0 && other != screen.displayId
     }
 
     /** [openApp] / [openAppCopy] 的共同部分;[user] 为空是本来那份。 */
@@ -55,7 +55,8 @@ internal class AppOpening(private val screen: AndroidScreen) {
         }
         // 打开前最上面的窗口:之后冒出来的才可能是这次打开引起的选择框(上次没选、又打开一次时还是同一个选择框)
         val before = if (screen.hasDisplay) screen.topWindowPackage().takeIf { it != screen.chooserPackage } else null
-        val id = screen.display.get().displayId
+        screen.ensureDisplay()
+        val id = screen.displayId
         // 画面新鲜度从这次启动开始算:之后的截图、认字只认这之后到的帧(见 FrameFreshness)
         val startedAt = System.nanoTime()
         val dispatch = PhoneDispatch.current()
@@ -64,6 +65,16 @@ internal class AppOpening(private val screen: AndroidScreen) {
         fun launch(): Int {
             dispatch?.mark()
             return when {
+                screen.mainScreen -> {
+                    if (user != null && user != AndroidScreen.myUser) return ShellService.START_USER_NOT_ALLOWED
+                    val intent = screen.a11y.packageManager.getLaunchIntentForPackage(packageName)
+                        ?: return ShellService.START_ERROR
+                    val options = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(id)
+                    runCatching {
+                        screen.a11y.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options.toBundle())
+                        ShellService.START_OK
+                    }.getOrDefault(ShellService.START_ERROR)
+                }
                 user != null -> screen.shell.startAppInUser(id, packageName, user, cold)
                 cold -> screen.shell.restartApp(id, packageName)
                 else -> screen.shell.startApp(id, packageName)

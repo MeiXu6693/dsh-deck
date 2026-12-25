@@ -1138,7 +1138,7 @@ class WebShellActivity : ComponentActivity() {
         val ticket = pageAccess.ticket ?: return
         lifecycleScope.launch {
             if (!pageAccess.accepts(ticket) || wire != phoneWire()) return@launch
-            val problem = WebPhoneTurns.openHandoff(this@WebShellActivity, wire, call) ?: return@launch
+            val problem = WebPhoneTurns.openHandoff(this@WebShellActivity, wire, call, parsed.opt("mainDone") == true) ?: return@launch
             android.widget.Toast.makeText(this@WebShellActivity, problem, android.widget.Toast.LENGTH_SHORT).show()
         }
     }

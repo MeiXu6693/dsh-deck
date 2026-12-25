@@ -220,6 +220,10 @@ internal class DeckShellBridge(
     }
 
     @JavascriptInterface
+    fun setOperationScreen(proof: String?, value: String): Boolean =
+        authorized(proof) && com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).setOperationScreen(value)
+
+    @JavascriptInterface
     fun setPhoneSource(proof: String?, key: String, on: Boolean): String {
         if (!authorized(proof)) return phoneActionResult(false, "forbidden")
         val source = when (key) {
@@ -339,6 +343,7 @@ internal class DeckShellBridge(
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
             .put("phone", phoneText)
             .put("androidTerminal", com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).terminal.value)
+            .put("operationScreen", com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).operationScreen)
             .put("phoneSources", org.json.JSONObject()
                 .put("wireless", phoneService.shellControl.paired)
                 .put("shizuku", phoneService.shellManager.sourceEnabled(HelperSource.Shizuku) && phoneService.shellManager.shizuku.state.value.permissionGranted)

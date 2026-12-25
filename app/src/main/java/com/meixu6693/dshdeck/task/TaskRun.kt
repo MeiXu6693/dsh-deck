@@ -732,7 +732,7 @@ class TaskRun(
                         },
                         foregroundWindow = {
                             if (ph.guest != null) ph.guest.peek().packageName
-                            else withContext(Dispatchers.IO) { phone?.screen?.foregroundWindowPackage() }
+                            else withContext(Dispatchers.IO) { phone?.screen?.takeIf { it.mainScreen == mainScreenSelected }?.foregroundWindowPackage() }
                         },
                         scopeDescription = { app ->
                             val appName = ConfirmationNotifier.appLabel(service, app.packageName)

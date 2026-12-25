@@ -10,7 +10,7 @@ on:
       - 'docs/readme/README.zh-CN.md'
       - 'docs/readme/**.gif'
   push:
-    branches: [main, dev]
+    branches: [main]
     # release.yml 等待标签指向的提交通过 CI。标签推送不受路径过滤限制。
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
     paths-ignore:

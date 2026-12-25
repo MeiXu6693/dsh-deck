@@ -1,6 +1,6 @@
 name: Build development APK
 
-# 开发版公开发布：只接受 dev 分支上的 vX.Y.Z-dev.N 标签。
+# 开发版公开发布：只接受 main 历史内的 vX.Y.Z-dev.N 标签。
 # 使用独立的 .dev 包名和 dev 签名密钥，不读取正式发布密钥，不更新 Latest。
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing development tag on dev (for example v0.1.118-dev.1)"
+        description: "Existing development tag on main (for example v0.1.118-dev.1)"
         required: true
 
 permissions:
@@ -43,15 +43,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Require the tag on dev
+      - name: Require the tag on main
         shell: bash
         env:
           tag: ${{ steps.channel.outputs.tag }}
         run: |
-          git fetch --no-tags origin "+refs/heads/dev:refs/remotes/origin/dev" "+refs/tags/$tag:refs/tags/$tag"
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main" "+refs/tags/$tag:refs/tags/$tag"
           sha=$(git rev-parse "refs/tags/$tag^{commit}")
-          if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/dev; then
-            echo "::error::development tag $tag must be on dev history"
+          if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
+            echo "::error::development tag $tag must be on main history"
             exit 1
           fi
 

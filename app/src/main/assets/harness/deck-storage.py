@@ -34,6 +34,7 @@ class Storage:
         self.ids = itertools.count(2)
         self.paths = {1: '/'}
         self.keys = {}
+        self.nodes = {}
         self.refs = {}
         self.directories = {}
 
@@ -72,18 +73,24 @@ class Storage:
 
     def entry(self, path, info):
         key = info.get('ino')
-        node = next((i for i, p in self.paths.items() if p == path and self.keys.get(i) == key), None)
+        node = self.nodes.get((path, key))
         if node is None:
             node = next(self.ids)
             self.paths[node], self.keys[node] = path, key
+            self.nodes[path, key] = node
         self.refs[node] = self.refs.get(node, 0) + 1
-        # Zero entry and attribute lifetimes. Re-open always observes phone-side edits.
-        return pack('<4Q2I', node, 1, 0, 0, 0, 0) + self.attr(node, info)
+        # Reuse only directory names during a walk. File names and all attributes
+        # stay uncached. The helper revalidates the path and grants on every operation.
+        entry_ns = 250_000_000 if info['dir'] and key is not None else 0
+        return pack('<4Q2I', node, 1, 0, 0, entry_ns, 0) + self.attr(node, info)
 
     def forget(self, node, n):
         if node in self.refs:
             self.refs[node] -= n
             if self.refs[node] <= 0:
+                index = (self.paths[node], self.keys[node])
+                if self.nodes.get(index) == node:
+                    del self.nodes[index]
                 del self.refs[node], self.paths[node], self.keys[node]
 
     def handle(self, op, node, body):
@@ -183,7 +190,9 @@ class Storage:
             self.request('rename', old, ino=meta.get('ino'), to=new)
             for i, p in self.paths.items():
                 if p == old or p.startswith(old + '/'):
+                    self.nodes.pop((p, self.keys[i]), None)
                     self.paths[i] = new + p[len(old):]
+                    self.nodes[self.paths[i], self.keys[i]] = i
             return b''
         error(errno.ENOSYS)
 

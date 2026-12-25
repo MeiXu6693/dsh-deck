@@ -15,6 +15,7 @@ ROOT = '/workspace/手机存储'
 CHUNK = 65536
 # linux/fuse.h, enum fuse_opcode
 LOOKUP, FORGET, GETATTR, SETATTR = 1, 2, 3, 4
+READLINK = 5
 MKNOD, MKDIR, UNLINK, RMDIR, RENAME = 8, 9, 10, 11, 12
 OPEN, READ, WRITE, STATFS, RELEASE, FSYNC = 14, 15, 16, 17, 18, 20
 FLUSH, INIT, OPENDIR, READDIR, RELEASEDIR, FSYNCDIR = range(25, 31)
@@ -110,6 +111,11 @@ class Storage:
         if not path:
             error(errno.ESTALE)
         key = self.keys.get(node)
+        if op == READLINK:
+            # Only directories and regular files are exposed. Appine returns the daemon's
+            # error directly from readlinkat, so ENOSYS would break realpath on this mount;
+            # Linux answers readlink on a non-symlink with EINVAL.
+            error(errno.EINVAL)
         if op in (LOOKUP, MKDIR, CREATE, MKNOD, RMDIR, UNLINK):
             skip = {MKDIR: 8, MKNOD: 16, CREATE: 16}.get(op, 0)
             child = os.path.join(path, body[skip:].split(b'\0')[0].decode())

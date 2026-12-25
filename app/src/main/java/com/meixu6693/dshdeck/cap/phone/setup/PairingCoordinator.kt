@@ -31,12 +31,17 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** 自动模式下未授权的 Shizuku 不应挡住用户主动选择的无线配对。 */
+/** Running 只表示已有助手。无线配对是否完成以 ADB 配对记录为准。 */
 internal fun BuiltinShellStatus.forWirelessPairing(paired: Boolean): BuiltinShellStatus {
-    if (paired || this !is BuiltinShellStatus.Failed) return this
+    if (paired) return this
+    if (this == BuiltinShellStatus.Running) return BuiltinShellStatus.NotPaired
+    if (this !is BuiltinShellStatus.Failed) return this
     return when (reason) {
         BuiltinShellFailure.ShizukuNotInstalled, BuiltinShellFailure.ShizukuNotRunning,
-        BuiltinShellFailure.ShizukuPermissionNeeded, BuiltinShellFailure.ShizukuBindFailed ->
+        BuiltinShellFailure.ShizukuPermissionNeeded, BuiltinShellFailure.ShizukuBindFailed,
+        BuiltinShellFailure.RootDenied, BuiltinShellFailure.RootNoAnswer,
+        BuiltinShellFailure.RootUnavailable, BuiltinShellFailure.RootNoShellUid,
+        BuiltinShellFailure.UsbHelperStopped ->
             BuiltinShellStatus.NotPaired
         else -> this
     }

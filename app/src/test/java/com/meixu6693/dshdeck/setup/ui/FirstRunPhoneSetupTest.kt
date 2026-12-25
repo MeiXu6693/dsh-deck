@@ -41,11 +41,21 @@ class FirstRunPhoneSetupTest {
         assertFalse(view.autoRead)
     }
 
+    @Test fun runningHelperDoesNotCompleteUnpairedWirelessSetup() {
+        val running = BuiltinShellStatus.Running
+        val shell = running.forWirelessPairing(paired = false)
+        assertEquals(BuiltinShellStatus.NotPaired, shell)
+        assertEquals(PairingNotice.EnterCode(37120), PairingNotice.of(shell, PairingDiscovery.Found(37120)))
+        val inputs = status.copy(builtinShell = shell).setupInputs(PairingDiscovery.Idle, repair = false, accessibilitySkipped = true)
+        assertEquals(SetupStep.PairingCode, PhoneSetupFlow.view(inputs).current)
+        assertEquals(running, running.forWirelessPairing(paired = true))
+    }
+
     @Test fun wirelessDoesNotLoseItsOwnProgressOrFailure() {
         listOf(
             BuiltinShellStatus.Failed(BuiltinShellFailure.WrongCode),
             BuiltinShellStatus.Failed(BuiltinShellFailure.ConnectFailed),
-            BuiltinShellStatus.Connecting, BuiltinShellStatus.Running,
+            BuiltinShellStatus.Connecting,
         ).forEach { shell ->
             assertEquals(shell, shell.forWirelessPairing(paired = false))
         }

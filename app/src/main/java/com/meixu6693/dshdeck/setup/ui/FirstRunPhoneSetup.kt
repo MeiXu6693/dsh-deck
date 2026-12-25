@@ -71,10 +71,10 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
     var wireless by rememberSaveable { mutableStateOf(false) }
 
     // 配对码和 Shizuku 授权都可能在后台完成。回到前台，确认助手真的可用再进入。
-    LaunchedEffect(helper, lifecycle, status.builtinShell) {
+    LaunchedEffect(helper, lifecycle, status.builtinShell, wireless, status.wirelessPaired) {
         val shell = helper ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (phone.shellManager.isResponsive(shell)) enter()
+            if ((!wireless || phone.shellControl.paired) && phone.shellManager.isResponsive(shell)) enter()
         }
     }
     if (wireless) {

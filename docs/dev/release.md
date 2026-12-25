@@ -2,25 +2,24 @@
 
 ## 分支与渠道
 
-- `main`：稳定分支，默认分支。只接收从 `dev` 合入的发布提交和热修；稳定标签只在这里产生。
-- `dev`：开发集成分支。功能、修复、依赖更新和内部联调先进入这里。
-- 稳定版：标签 `vX.Y.Z`（只在 `main`）。App 走[稳定发布工作流](../../.github/workflows/release.yml)，使用 `release` environment 的正式签名密钥，发布到 GitHub `Latest`。
-- 开发版：标签 `vX.Y.Z-dev.N`（只在 `dev`）。App 走[开发版发布工作流](../../.github/workflows/dev-release.yml)，公开为 GitHub pre-release；包名 `com.meixu6693.dshdeck.dev`，使用 `dev` environment 的开发签名，不读取正式发布密钥，不进入 `Latest`。插件开发版发布到 npm `dev` dist-tag 和 GitHub pre-release，不更新 npm `latest`。
+- `main`：唯一的开发和发布分支，也是默认分支。功能、修复、依赖更新和内部联调直接提交到 `main`，不再维护 `dev` 分支。
+- 稳定版：标签 `vX.Y.Z`（在 `main` 历史内）。App 走[稳定发布工作流](../../.github/workflows/release.yml)，使用 `release` environment 的正式签名密钥，发布到 GitHub `Latest`。
+- 开发版：标签 `vX.Y.Z-dev.N`（在 `main` 历史内）。App 走[开发版发布工作流](../../.github/workflows/dev-release.yml)，公开为 GitHub pre-release；包名 `com.meixu6693.dshdeck.dev`，使用 `dev` environment 的开发签名，不读取正式发布密钥，不进入 `Latest`。插件开发版发布到 npm `dev` dist-tag 和 GitHub pre-release，不更新 npm `latest`。
 
-开发进度的正常提交只进入 `dev`；稳定发布、Tag 和 GitHub Release 只在用户明确授权后进行。
+开发进度的正常提交直接进入 `main`；开发版和稳定版都从 `main` 上的标签发布，渠道只由标签区分。Tag 和 GitHub Release 只在用户明确授权后进行。
 
 ## 准备与稳定发布
 
-1. 在 `dev` 上准备版本：更新 `app/build.gradle.kts` 的 `versionCode`/`versionName` 和更新说明 `## v<version>` 段，提交并推送。若要交付 Android Use 组件变更，先按各组件的发布流程生成对应稳定版或开发版。组合包锁定组件版本。App 首装按 APK 通道获取最新组合包，单独发布插件无需更新 App。正式发布 App 时检查[构建基线](../../tools/appine/README.md)不含 Deck 开发依赖。验证已发布的组合包和首次登记结果。未发布的本地归档仅供联调。
-2. 从 `dev` 向 `main` 提交发布 PR；`main` 的 CI 通过后再合并。稳定分支的 `package.json`/锁文件不得包含 Deck 自己插件的 `-dev` 版本。
-3. 在 `main` 上先用[发布助手](../../.dsh/skills/deck-release/scripts/release.sh)的 `--dry-run` 预检，再正式执行：脚本只检查已合并的版本和更新说明，创建并推送 `vX.Y.Z` 标签，等待工作流并核验附件。Git 使用已有认证，GitHub CLI 读取工作流状态。
+1. 在 `main` 上准备版本：更新 `app/build.gradle.kts` 的 `versionCode`/`versionName` 和更新说明 `## v<version>` 段，提交并推送；`main` 的 CI 通过后再发版。若要交付 Android Use 组件变更，先按各组件的发布流程生成对应稳定版或开发版。组合包锁定组件版本。App 首装按 APK 通道获取最新组合包，单独发布插件无需更新 App。正式发布 App 时检查[构建基线](../../tools/appine/README.md)不含 Deck 开发依赖。验证已发布的组合包和首次登记结果。未发布的本地归档仅供联调。
+2. 稳定版标签对应的 `package.json`/锁文件不得包含 Deck 自己插件的 `-dev` 版本。
+3. 在 `main` 上先用[发布助手](../../.dsh/skills/deck-release/scripts/release.sh)的 `--dry-run` 预检，再正式执行：脚本只检查已提交的版本和更新说明，创建并推送 `vX.Y.Z` 标签，等待工作流并核验附件。Git 使用已有认证，GitHub CLI 读取工作流状态。
 
 ## 开发版公开发布
 
-1. 在 `dev` 上保持 `versionName` 为下一个稳定版本号（例如 `0.1.118`），准备开发构建；无需为每个开发标签再改版本号。
-2. 在 `dev` 上创建并推送 `vX.Y.Z-dev.N` 标签（例如 `v0.1.118-dev.1`）。`dev-release.yml` 校验标签在 `dev` 历史内后，用 `-PdevInstall -PdevVersionSuffix=-dev.N` 构建 `.dev` 包；`dev` environment 只保存开发签名密钥，仓库变量 `DECK_DEV_CERT_SHA256` 固定开发证书。
+1. 在 `main` 上保持 `versionName` 为下一个稳定版本号（例如 `0.1.118`），准备开发构建；无需为每个开发标签再改版本号。
+2. 在 `main` 上创建并推送 `vX.Y.Z-dev.N` 标签（例如 `v0.1.118-dev.1`）。`dev-release.yml` 校验标签在 `main` 历史内后，用 `-PdevInstall -PdevVersionSuffix=-dev.N` 构建 `.dev` 包；`dev` environment 只保存开发签名密钥，仓库变量 `DECK_DEV_CERT_SHA256` 固定开发证书。
 3. 开发版 APK 以 `DSH-Deck-<tag>-dev-arm64.apk` 和 `SHA256SUMS` 发布为 GitHub pre-release。正式版更新检查读取 `/releases/latest`，不会把 pre-release 当作稳定更新。
-4. 插件在 `dev` 上推送 `vX.Y.Z-dev.N` 标签即可发布到 npm `dev` 和 GitHub pre-release；稳定版仍只从 `main` 上的 `vX.Y.Z` 标签发布到 `latest`。
+4. 插件在 `main` 上推送 `vX.Y.Z-dev.N` 标签即可发布到 npm `dev` 和 GitHub pre-release；稳定版从 `main` 上的 `vX.Y.Z` 标签发布到 `latest`。
 
 ## 签名与核验
 

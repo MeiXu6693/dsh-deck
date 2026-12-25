@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # DSH Deck 稳定发布：预检 -> 创建并推送 v<version> 标签 -> 等发布 -> 校验资产。
 #
-# 版本号、versionCode 和更新说明先在 dev 上准备好并合入 main；本脚本不再修改文件。
+# 版本号、versionCode 和更新说明先在 main 上准备好；本脚本不再修改文件。
 # 用法:
 #   scripts/release.sh <版本>              例如 scripts/release.sh 0.1.118
 #   scripts/release.sh <版本> --dry-run    只做预检，不打标签、不推送
@@ -70,7 +70,7 @@ code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' "$gradle" | 
 name=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' "$gradle" | head -1)
 [ -n "$code" ] && [ -n "$name" ] || die "cannot read versionCode/versionName from $gradle"
 [ "$name" = "$version" ] ||
-  die "app/build.gradle.kts versionName is $name; prepare version $version on dev and merge it to main first"
+  die "app/build.gradle.kts versionName is $name; prepare version $version on main first"
 
 awk -v wanted="$tag" '$1 == "##" && $2 == wanted { hits++ } END { exit hits != 1 }' "$changelog" ||
   die "$changelog has no single '## v$version' section (write the release notes first)"

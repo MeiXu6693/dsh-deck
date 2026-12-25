@@ -19,6 +19,7 @@ internal class WorkspaceFiles(
     private val writable: BooleanArray,
     private val user: Int,
     private val directories: WorkspaceDirectories,
+    private val handles: WorkspaceHandles,
 ) {
     private val base = "/storage/emulated/$user"
     private val roots = policy.roots
@@ -70,6 +71,58 @@ internal class WorkspaceFiles(
         return JSONObject().put("dir", dir).put("ino", st.st_ino.toString())
             .put("size", st.st_size).put("time", st.st_mtime)
             .put("write", writableDirectory(if (dir) p else p.substringBeforeLast('/')))
+    }
+
+    /** Open or create one regular file and retain its descriptor for this policy session. */
+    private fun open(q: JSONObject): JSONObject {
+        val p = path(q.getString("path"))
+        val create = q.optBoolean("create", false)
+        val flags = q.optInt("flags", 0)
+        val access = flags and O_ACCMODE
+        require(p != base)
+        require(policy.allowsFile(p))
+        val parent = p.substringBeforeLast('/')
+        if (create || access != O_RDONLY) {
+            if (!writableDirectory(parent) || protected(p)) throw ErrnoException("open", EROFS)
+        }
+        if (create) directories.invalidate(p)
+        return inParent(p) { name ->
+            val openFlags = (if (create) access or O_CREAT or O_EXCL else access) or
+                O_NOFOLLOW or O_NONBLOCK or O_CLOEXEC
+            val fd = Os.open(name, openFlags, 384)
+            try {
+                val st = Os.fstat(fd)
+                require(S_ISREG(st.st_mode))
+                val meta = attr(p, st)
+                if (!create && q.optString("ino", "").isNotEmpty() && q.getString("ino") != meta.getString("ino")) {
+                    throw ErrnoException("open", ESTALE)
+                }
+                meta.put("handle", handles.open(fd, access == O_RDONLY || access == O_RDWR,
+                    access == O_WRONLY || access == O_RDWR, writable))
+            } catch (e: Throwable) {
+                Os.close(fd)
+                throw e
+            }
+        }
+    }
+
+    /** Read one bounded chunk from an open session handle. */
+    fun readHandle(handle: Long, offset: Long, size: Int): ByteArray {
+        if (offset < 0 || size !in 0..65536) throw ErrnoException("read", EINVAL)
+        val h = handles.get(handle) ?: throw ErrnoException("read", EBADF)
+        if (!h.readable) throw ErrnoException("read", EBADF)
+        val data = ByteArray(size)
+        val count = Os.pread(h.fd, data, 0, size, offset)
+        return data.copyOf(count)
+    }
+
+    /** Write one bounded chunk to an open session handle. */
+    fun writeHandle(handle: Long, offset: Long, data: ByteArray): Int {
+        if (offset < 0 || data.size > 65536) throw ErrnoException("write", EINVAL)
+        val h = handles.get(handle) ?: throw ErrnoException("write", EBADF)
+        if (!h.writable) throw ErrnoException("write", EBADF)
+        if (!h.grants.contentEquals(writable)) throw ErrnoException("write", EACCES)
+        return Os.pwrite(h.fd, data, 0, data.size, offset)
     }
 
     private inner class Directory(override val path: String, private val expected: String?) : WorkspaceDirectories.Source {
@@ -131,10 +184,16 @@ internal class WorkspaceFiles(
     }
 
     private fun call(q: JSONObject): JSONObject {
-        val p = path(q.getString("path"))
         val op = q.getString("op")
+        if (op == "capabilities") return JSONObject().put("io", 1)
+        if (op == "release") {
+            q.optLong("handle", 0).takeIf { it != 0L }?.let { handles.close(it) }
+            return JSONObject()
+        }
+        if (op == "open") return open(q)
+        val p = path(q.getString("path"))
         when (op) {
-            "resetdirs" -> { directories.clear(); return JSONObject() }
+            "resetdirs" -> { directories.clear(); handles.clear(); return JSONObject() }
             "closedir" -> { directories.close(q.getString("handle")); return JSONObject() }
             "opendir", "readdir" -> {
                 require(p == base || ancestor(p) || policy.allowsDirectory(p))

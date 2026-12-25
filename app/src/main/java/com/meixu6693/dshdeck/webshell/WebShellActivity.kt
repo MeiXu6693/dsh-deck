@@ -340,15 +340,12 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Direct links and process restoration can bypass MainActivity.
+        WebShellHostKeeper.startForEntry(this)
         lifecycleScope.launch {
             val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
             kotlinx.coroutines.flow.combine(phone.shellManager.root.state, phone.shellManager.shizuku.state,
                 phone.hub.shell, phone.shellControl.status) { _, _, _, _ -> Unit }.collect { publishPermissionChange() }
-        }
-        // Start IO before building the UI. The StateFlow collector alone handles Ready.
-        when (WebShellHostKeeper.state.value) {
-            HostState.Stopped, is HostState.Exited -> WebShellHostKeeper.ensureStarted(this)
-            else -> Unit
         }
         val listener = { runOnUiThread { dispatchPendingShare() } }
         shareListener = listener

@@ -16,8 +16,10 @@ class HarnessProfileTest {
         val sdkEnv = sdk.environment("/runtime", true, native)
         assertEquals("fixture", sdkEnv["NATIVE_TEST_PROVIDER"])
         assertFalse(sdkEnv.containsKey("DECK_WEB_COMPILE_CACHE"))
+        assertFalse(sdkEnv.containsKey("DECK_WEB_STARTUP_TIMING"))
+        assertEquals("/var/cache/deck-web", webEnv.getValue("DECK_WEB_COMPILE_CACHE"))
         assertEquals(com.meixu6693.dshdeck.BuildConfig.APPLICATION_ID == com.meixu6693.dshdeck.about.AppUpdateChannelRule.DEV_PACKAGE,
-            webEnv.containsKey("DECK_WEB_COMPILE_CACHE"))
+            webEnv.containsKey("DECK_WEB_STARTUP_TIMING"))
         assertEquals(webEnv.getValue("DSH_HOME"), sdkEnv.getValue("DSH_HOME"))
         val args = web.arguments("/runtime")
         fun option(key: String) = args[args.indexOf(key).also { require(it >= 0) } + 1]

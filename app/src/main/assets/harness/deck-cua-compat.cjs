@@ -362,6 +362,8 @@ exports.ready = false
 const profileArg = process.argv.indexOf('--profile')
 if (isMainThread && profileArg > 0 && process.argv[profileArg + 1] === 'web') {
   const cache = process.env.DECK_WEB_COMPILE_CACHE
+  const timing = process.env.DECK_WEB_STARTUP_TIMING === '1'
+  delete process.env.DECK_WEB_STARTUP_TIMING
   delete process.env.DECK_WEB_COMPILE_CACHE
   const started = performance.now()
   let enabled = false
@@ -373,7 +375,7 @@ if (isMainThread && profileArg > 0 && process.argv[profileArg + 1] === 'web') {
     if (enabled) setTimeout(() => {
       const writing = performance.now()
       flushCompileCache()
-      console.log('[deck-start] cacheFlushMs=' + Math.round(performance.now() - writing))
+      if (timing) console.log('[deck-start] cacheFlushMs=' + Math.round(performance.now() - writing))
     }, 15000).unref()
   }
   const checking = performance.now()
@@ -385,7 +387,7 @@ if (isMainThread && profileArg > 0 && process.argv[profileArg + 1] === 'web') {
     const reason = error.name === 'Error' && !error.code && /^[A-Za-z -]+$/.test(error.message) ? error.message : 'invalid installation'
     console.warn('[deck-cua-compat] ' + reason)
   }
-  if (cache) {
+  if (timing) {
     const ms = value => Math.round(value)
     console.log('[deck-start] nodeMs=' + ms(started) + ' cacheMs=' + ms(checking - started) +
       ' compatMs=' + ms(performance.now() - checking) + ' cacheEnabled=' + enabled)

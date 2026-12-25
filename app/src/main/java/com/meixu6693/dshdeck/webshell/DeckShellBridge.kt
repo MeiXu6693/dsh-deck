@@ -114,13 +114,6 @@ internal class DeckShellBridge(
         bridgeOnShell { showSettings() }
     }
 
-    @JavascriptInterface
-    fun setPhoneControlEnabled(proof: String?, enabled: Boolean): Boolean {
-        if (!authorized(proof)) return false
-        com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).setEnabled(enabled)
-        return true
-    }
-
     /** 设置页的「去开启」：只跳系统页（运行时权限走系统弹窗），不打开任何 App 页面。 */
     @JavascriptInterface
     fun openPermissionTarget(proof: String?, kind: String): Boolean {
@@ -307,13 +300,11 @@ internal class DeckShellBridge(
                 }))
         })
         val phoneService = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-        val phoneEnabled = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).enabled.value
         val compatible = WebShellHostKeeper.current()?.cuaCompatible == true
-        val phoneReady = compatible && phoneEnabled &&
+        val phoneReady = compatible &&
             com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null &&
             phoneService.hub.shell.value?.asBinder()?.isBinderAlive == true
         val phoneText = resources.getString(when {
-            !phoneEnabled -> R.string.phone_control_disabled
             phoneReady -> R.string.phone_control_available
             else -> R.string.phone_control_setup_required
         })
@@ -357,7 +348,7 @@ internal class DeckShellBridge(
             .put("shizuku", shizukuText)
             .put("wireless", wirelessText)
             .put("phoneAuth", true)
-            .put("phoneControl", org.json.JSONObject().put("enabled", phoneEnabled).put("ready", phoneReady).put("compatible", compatible))
+            .put("phoneControl", org.json.JSONObject().put("ready", phoneReady).put("compatible", compatible))
             .put("version", BuildConfig.VERSION_NAME)
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())

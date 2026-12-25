@@ -53,7 +53,7 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
         for (c in authorization + "\n") if (input.read() != c.code) return@coroutineScope
         socket.soTimeout = 0
         val mode = settings.terminal.value
-        if (!settings.enabled.value || mode == "off") return@coroutineScope reply("Android terminal disabled")
+        if (mode == "off") return@coroutineScope reply("Android terminal disabled")
         val helper = if (mode == "helper") phone.shellManager.readyHelper() else null
         val label: String
         val uid: Int

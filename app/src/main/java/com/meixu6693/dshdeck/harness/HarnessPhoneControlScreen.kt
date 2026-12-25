@@ -46,6 +46,7 @@ internal fun HarnessPhoneControlScreen(
     val enabled by settings.enabled.collectAsState()
     val helper by phone.hub.shell.collectAsState()
     val accessibility by ScreenAccessibility.instance.collectAsState()
+    val root by phone.shellManager.root.state.collectAsState()
     val shizuku by phone.shellManager.shizuku.state.collectAsState()
     val scope = rememberCoroutineScope()
     var responsive by remember(helper) { mutableStateOf(false) }
@@ -120,6 +121,10 @@ internal fun HarnessPhoneControlScreen(
                     RowValue(stringResource(shizukuValue))
                 }
                 ListRow(DeckIcons.Shield, stringResource(R.string.phone_open_shizuku_permissions), onClick = openShizuku) { RowChevron() }
+                if (root.suPresent && enabled) {
+                    ListRow(DeckIcons.Shield, stringResource(R.string.phone_root_group),
+                        subtitle = stringResource(root.startHint), onClick = phone.shellManager.root::requestStart) { RowChevron() }
+                }
                 val wirelessValue = when {
                     responsive && source == com.meixu6693.dshdeck.core.device.shell.HelperSource.WirelessDebugging -> R.string.phone_connection_live
                     !phone.shellControl.paired -> R.string.phone_wireless_unpaired

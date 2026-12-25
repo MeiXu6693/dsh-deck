@@ -167,6 +167,7 @@ internal class DeckShellBridge(
         if (!authorized(proof)) return
         Log.i("DeckShellBridge", "refreshPhoneStatus")
         val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity) ?: return
+        phone.shellManager.root.refresh()
         runCatching { phone.shellManager.refreshShizukuAsync() }
     }
 
@@ -223,6 +224,25 @@ internal class DeckShellBridge(
         }
         return startWirelessPairing(phone)
     }
+
+    @JavascriptInterface
+    fun grantRoot(proof: String?): String {
+        if (!authorized(proof) || !com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).enabled.value)
+            return phoneActionResult(false, "forbidden")
+        val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
+        val root = phone.shellManager.root
+        if (!root.state.value.suPresent) return phoneActionResult(false, "unavailable")
+        bridgeOnShell {
+            if (root.state.value.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Granted) {
+                phone.pairing.scope.launch { runCatching { phone.shellControl.retry() } }
+            } else root.requestStart()
+        }
+        return phoneActionResult(true, "root")
+    }
+
+    @JavascriptInterface
+    fun setAndroidTerminalEnabled(proof: String?, enabled: Boolean): Boolean =
+        authorized(proof) && com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).setTerminalEnabled(enabled)
 
     /** Shizuku 授权：已运行未授权时请求授权，未运行时打开 Shizuku；不打开 Deck 页面。 */
     @JavascriptInterface
@@ -314,6 +334,8 @@ internal class DeckShellBridge(
             .put("previewAutoHide", flags.previewAutoHide())
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
             .put("phone", phoneText)
+            .put("androidTerminal", com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).terminalEnabled)
+            .put("rootHint", phoneService.shellManager.root.state.value.let { if (it.suPresent) resources.getString(it.startHint) else null })
             .put("shizuku", shizukuText)
             .put("wireless", wirelessText)
             .put("phoneAuth", true)

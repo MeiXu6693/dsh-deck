@@ -38,7 +38,7 @@ try {
 
 function installRedaction(value) {
   const secrets = []
-  for (const section of [value.phone, value.settings, value.control, value.storage]) {
+  for (const section of [value.phone, value.settings, value.control, value.storage, value.terminal]) {
     if (section === null || typeof section !== 'object') continue
     for (const field of ['authorization', 'url']) {
       if (typeof section[field] === 'string' && section[field].length >= 8) secrets.push(section[field])

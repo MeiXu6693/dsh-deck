@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.cap.phone.setup
 
 import android.content.Context
+import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.device.shell.HelperHandoff
 import com.meixu6693.dshdeck.core.device.shell.RootGrant
 import com.meixu6693.dshdeck.core.device.shell.RootStart
@@ -30,7 +31,16 @@ class RootControl(context: Context, private val scope: CoroutineScope, private v
         val startGrant: RootGrant = RootGrant.Unknown,
         val commands: Boolean = false,
         val commandsGrant: RootGrant = RootGrant.Unknown,
-    )
+    ) {
+        internal val startHint get() = when (startGrant) {
+            RootGrant.Pending -> R.string.phone_root_pending
+            RootGrant.Granted -> R.string.phone_root_authorized
+            RootGrant.Denied -> R.string.phone_root_denied_sub
+            RootGrant.NoAnswer -> R.string.phone_root_no_answer_sub
+            RootGrant.NoShellUid -> R.string.phone_root_no_shell_sub
+            RootGrant.Unknown -> R.string.phone_root_unauthorized
+        }
+    }
 
     private val _state = MutableStateFlow(
         State(

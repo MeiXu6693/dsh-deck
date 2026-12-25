@@ -932,6 +932,9 @@ class ShellService(
         return exec(command, displayId)
     }
 
+    private val terminal = ShellTerminal()
+    override fun openTerminal(): ParcelFileDescriptor = terminal.open()
+
     override fun runCommand(command: String): Bundle = exec(command, null)
 
     /** 助手进程看 Deck 交来的心愿(见 [setRestoreWish]);Deck 死后据此决定要不要把它拉起来。 */
@@ -974,6 +977,7 @@ class ShellService(
     }
 
     override fun releaseAll() {
+        terminal.close()
         restoreDisplayOnRelease()
         synchronized(filePolicyLock) { directories.clear(); filePolicy = null }
         asCallAudioShell { callAudio.stopAll() }

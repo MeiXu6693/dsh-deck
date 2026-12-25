@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Device availability for all callers and native grants for the SDK and scheduled tasks. */
+/** DSH owns Web activation. The persisted enabled flag applies only to SDK and scheduled tasks. */
 internal class PhoneControlSettings private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("deck-phone-control", Context.MODE_PRIVATE)
 
@@ -20,6 +20,8 @@ internal class PhoneControlSettings private constructor(context: Context) {
     private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled = _enabled.asStateFlow()
     @Volatile private var version = 0L
+    @Volatile private var webVersion = 0L
+    fun webGeneration(): Long = webVersion
     val sessions = ConcurrentHashMap<String, Session>()
 
     class Session {
@@ -32,7 +34,7 @@ internal class PhoneControlSettings private constructor(context: Context) {
     val terminal = _terminal.asStateFlow()
 
     @Synchronized fun setTerminal(mode: String): Boolean {
-        if (mode !in listOf("off", "helper", "root") || mode != "off" && !_enabled.value) return false
+        if (mode !in listOf("off", "helper", "root")) return false
         _terminal.value = mode
         return prefs.edit().putString("terminalMode", mode).commit()
     }
@@ -43,7 +45,6 @@ internal class PhoneControlSettings private constructor(context: Context) {
         if (_enabled.value == enabled) return
         if (!enabled) {
             _enabled.value = false
-            setTerminal("off")
             version++
             sessions.clear()
         }
@@ -51,6 +52,7 @@ internal class PhoneControlSettings private constructor(context: Context) {
     }
 
     @Synchronized fun revoke() {
+        webVersion++
         version++
         sessions.clear()
         setTerminal("off")

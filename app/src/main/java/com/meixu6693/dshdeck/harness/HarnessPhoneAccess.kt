@@ -187,13 +187,14 @@ internal class HarnessPhoneAccess(
     }
 
     private suspend fun callLocked(name: String, arguments: JsonObject): ToolExecution {
-        val epoch = settings.generation() ?: return failure("phone_plugin_disabled")
+        fun generation() = if (web) settings.webGeneration() else settings.generation()
+        val epoch = generation() ?: return failure("phone_plugin_disabled")
         val admission = currentCoroutineContext()[PhoneCallAdmission]
         val takeover = UserTakeover.generation
         val manual = manualControl.version
         val arrival = displayGeneration()
         val valid = {
-            settings.generation() == epoch && admission?.valid?.invoke() != false &&
+            generation() == epoch && admission?.valid?.invoke() != false &&
                 takeover == UserTakeover.generation && !UserTakeover.isActive() &&
                 manual == manualControl.version && automatic()
         }

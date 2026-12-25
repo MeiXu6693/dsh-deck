@@ -164,11 +164,9 @@ internal object HarnessSettingCatalog {
             "helper 手机控制 连接", SettingGroup.Phone,
             SettingBinding.Status { context ->
                 val phone = PhoneServices.of(context)
-                val enabled = PhoneControlSettings.get(context).enabled.value
-                val available = enabled && ScreenAccessibility.instance.value != null &&
+                val available = ScreenAccessibility.instance.value != null &&
                     phone.hub.shell.value?.asBinder()?.isBinderAlive == true
                 SettingState(JsonPrimitive(when {
-                    !enabled -> "disabled"
                     available -> "ready"
                     else -> "setup_required"
                 }), configured = available)

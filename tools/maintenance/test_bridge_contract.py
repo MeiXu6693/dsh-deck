@@ -30,8 +30,9 @@ class BridgeContract(unittest.TestCase):
 
     def test_connect_never_grants_phone_control(self):
         source = (SHELL / 'DeckShellBridge.kt').read_text()
-        self.assertNotIn('.setEnabled(true)', source)
-        self.assertEqual(source.count('.setEnabled(enabled)'), 1)
+        self.assertNotIn('.setEnabled(', source)
+        self.assertNotIn('setPhoneControlEnabled', source)
+        self.assertNotIn('PhoneControlSettings.get(activity).enabled', source)
 
     def test_mirror_probe_uses_the_signed_recipe(self):
         source = next((ROOT / 'app/src/androidTest').rglob('MirrorProbeDeviceTest.kt')).read_text()

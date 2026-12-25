@@ -31,16 +31,22 @@ internal class PhoneStorage(private val hub: HelperHub) : AutoCloseable {
                         input.readFully(token)
                         if (token.decodeToString() != authorization) return@use
                         socket.soTimeout = 0
-                        while (!server.isClosed) {
-                            val message = ByteArray(input.readInt().also { require(it in 1..131072) })
-                            input.readFully(message)
-                            val answer = try {
-                                hub.workspaceFile(message.decodeToString(throwOnInvalidSequence = true))
-                            } catch (_: Exception) {
-                                """{"error":5}"""
-                            }.toByteArray()
-                            output.writeInt(answer.size)
-                            output.write(answer)
+                        var used = false
+                        try {
+                            while (!server.isClosed) {
+                                val message = ByteArray(input.readInt().also { require(it in 1..131072) })
+                                input.readFully(message)
+                                used = true
+                                val answer = try {
+                                    hub.workspaceFile(message.decodeToString(throwOnInvalidSequence = true))
+                                } catch (_: Exception) {
+                                    """{"error":5}"""
+                                }.toByteArray()
+                                output.writeInt(answer.size)
+                                output.write(answer)
+                            }
+                        } finally {
+                            if (used) runCatching { hub.workspaceFile("""{"op":"resetdirs","path":"/"}""") }
                         }
                     }
                 } catch (_: Exception) {

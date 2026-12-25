@@ -85,17 +85,6 @@ class Storage:
             if self.refs[node] <= 0:
                 del self.refs[node], self.paths[node], self.keys[node]
 
-    def entries(self, path):
-        after = ''
-        names = {}
-        while True:
-            page = self.request('list', path, after=after)
-            names.update(page['names'])
-            after = page.get('next')
-            if not after:
-                break
-        return list(names.items())
-
     def handle(self, op, node, body):
         if op == INIT:
             return pack('<IIIIHHIIHHI7I', 7, 31, 0, 1 << 5, 0, 0, CHUNK, 1, 0, 0, 0, *([0]*7))
@@ -111,7 +100,9 @@ class Storage:
         if op in (RELEASE, FLUSH, FSYNCDIR, DESTROY):
             return b''
         if op == RELEASEDIR:
-            self.directories.pop(unpack_from('<Q', body)[0], None)
+            handle = self.directories.pop(unpack_from('<Q', body)[0], None)
+            if handle:
+                self.request('closedir', '/', handle=handle)
             return b''
         if op == STATFS:
             return pack('<5Q10I', 0, 0, 0, 0, 0, 4096, 255, 4096, *([0]*7))
@@ -131,12 +122,15 @@ class Storage:
             kind = {LOOKUP: 'stat', MKDIR: 'mkdir'}.get(op, 'create')
             result = self.entry(child, self.request(kind, child))
             return result + (pack('<QII', 0, DIRECT_IO, 0) if op == CREATE else b'')
-        if op in (GETATTR, SETATTR, OPEN, ACCESS, OPENDIR):
-            info = {'dir': True} if node == 1 and op in (GETATTR, OPENDIR) else self.request('stat', path)
+        if op == OPENDIR:
+            fh = next(self.ids)
+            fields = {} if key is None else {'ino': key}
+            self.directories[fh] = self.request('opendir', path, **fields)['handle']
+            return pack('<QII', fh, 0, 0)
+        if op in (GETATTR, SETATTR, OPEN, ACCESS):
+            info = {'dir': True} if node == 1 and op == GETATTR else self.request('stat', path)
             if key != info.get('ino') and node != 1:
                 error(errno.ESTALE)
-            if op == OPENDIR:
-                return pack('<QII', next(self.ids), 0, 0)
             if op in (OPEN, ACCESS):
                 flags = unpack_from('<I', body)[0]
                 write = flags & (os.O_ACCMODE if op == OPEN else os.W_OK)
@@ -152,19 +146,15 @@ class Storage:
             return bytes(16) + self.attr(node, info)
         if op == READDIR:
             fh, off, size = unpack_from('<QQI', body)
-            if off == 0:
-                self.directories[fh] = self.entries(path)
-            result = bytearray()
-            names = self.directories.get(fh, [])
-            for i in range(off, len(names)):
-                entry, kind = names[i]
-                name = entry.encode()
-                record = pack('<QQII', (1 << 64) - 1, i+1, len(name), kind) + name
-                record += bytes(-len(record) % 8)
-                if len(result) + len(record) > size:
-                    break
-                result.extend(record)
-            return result
+            handle = self.directories.get(fh)
+            if handle is None:
+                error(errno.ESTALE)
+            limit = min(size, CHUNK)
+            page = self.request('readdir', path, handle=handle, offset=off, size=limit)
+            records = base64.b64decode(page['data'], validate=True)
+            if len(records) > limit:
+                error(errno.EIO)
+            return records
         if op in (READ, WRITE):
             _, off, size = unpack_from('<QQI', body)
             if op == READ:

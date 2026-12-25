@@ -76,18 +76,20 @@ if (payload !== null) {
     // The child watches stdin for host exit. Nothing sensitive in argv or env.
     const storage = payload.storage
     delete payload.storage
-    try {
-      const child = require('node:child_process').spawn('/usr/bin/python3',
-        ['-I', '-B', path.join(__dirname, 'deck-storage.py')], { stdio: ['pipe', 'ignore', 'ignore'] })
-      child.on('error', () => console.warn('Deck storage helper unavailable'))
-      child.on('exit', code => { if (code) console.warn('Deck storage mount stopped') })
-      child.stdin.on('error', () => {})
-      child.stdin.write(JSON.stringify(storage) + '\n')
-      child.stdin.unref()
-      child.unref()
-    } catch {
-      console.warn('Deck storage mount unavailable')
-    }
+    setImmediate(() => {
+      try {
+        const child = require('node:child_process').spawn('/usr/bin/python3',
+          ['-I', '-B', path.join(__dirname, 'deck-storage.py')], { stdio: ['pipe', 'ignore', 'ignore'] })
+        child.on('error', () => console.warn('Deck storage helper unavailable'))
+        child.on('exit', code => { if (code) console.warn('Deck storage mount stopped') })
+        child.stdin.on('error', () => {})
+        child.stdin.write(JSON.stringify(storage) + '\n')
+        child.stdin.unref()
+        child.unref()
+      } catch {
+        console.warn('Deck storage mount unavailable')
+      }
+    })
   }
   try {
     require(path.join(__dirname, 'deck-phone-channel.cjs')).install(payload)

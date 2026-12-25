@@ -8,12 +8,17 @@ import android.system.StructStat
 import android.util.Base64
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.DirectoryStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
 
 /** One bounded operation under the helper's current session and directory grants. */
 internal class WorkspaceFiles(
     private val policy: DeviceFilePolicy,
     private val writable: BooleanArray,
     private val user: Int,
+    private val directories: WorkspaceDirectories,
 ) {
     private val base = "/storage/emulated/$user"
     private val roots = policy.roots
@@ -67,30 +72,74 @@ internal class WorkspaceFiles(
             .put("write", writableDirectory(if (dir) p else p.substringBeforeLast('/')))
     }
 
-    private fun list(p: String, request: JSONObject): JSONObject {
-        val names = JSONObject()
-        val result = JSONObject().put("names", names)
-        val after = request.optString("after")
-        if (after.isEmpty()) roots.mapNotNull { root ->
-            root.path.takeIf { it.startsWith("$p/") }?.removePrefix("$p/")?.substringBefore('/')
-        }.distinct().forEach { names.put(it, 4) }
-        if (!policy.allowsDirectory(p)) {
-            require(p == base || ancestor(p))
-            return result
+    private inner class Directory(override val path: String) : WorkspaceDirectories.Source {
+        private val virtual = roots.mapNotNull { root ->
+            root.path.takeIf { it.startsWith("$path/") }?.removePrefix("$path/")?.substringBefore('/')
+        }.toSet()
+        private val pinned = if (policy.allowsDirectory(path)) {
+            val fd = Os.open(path, O_RDONLY or O_NONBLOCK or O_NOFOLLOW or O_CLOEXEC, 0)
+            try { ParcelFileDescriptor.dup(fd) } finally { Os.close(fd) }
+        } else null
+        private var stream: DirectoryStream<Path>? = null
+
+        override fun stamp(): String {
+            val dir = pinned ?: return "virtual"
+            require(File("/proc/self/fd/${dir.fd}").canonicalPath == path)
+            val st = Os.fstat(dir.fileDescriptor)
+            val current = Os.lstat(path)
+            if (!S_ISDIR(st.st_mode) || st.st_dev != current.st_dev || st.st_ino != current.st_ino) {
+                throw ErrnoException("directory", ESTALE)
+            }
+            return "${st.st_dev}:${st.st_ino}:${st.st_mtim.tv_sec}:${st.st_mtim.tv_nsec}"
         }
-        val entries = ShellFiles.list(p, after.ifEmpty { null }, 128, user, policy)
-        if (entries.getString("status") != "ok") throw ErrnoException("list", EIO)
-        val types = entries.getIntArray("types")!!
-        entries.getStringArrayList("names")!!.forEachIndexed { i, name ->
-            if (types[i] == 1 || (types[i] == 2 && policy.allowsDirectory("$p/$name"))) names.put(name, if (types[i] == 2) 4 else 8)
+
+        override fun entries(): Iterator<Pair<String, Int>> {
+            stream?.close()
+            return iterator {
+                for (name in virtual) yield(name to 4)
+                val dir = pinned ?: return@iterator
+                val opened = Files.newDirectoryStream(Paths.get("/proc/self/fd/${dir.fd}"))
+                stream = opened
+                for (entry in opened) {
+                    val name = entry.fileName.toString()
+                    if (name in virtual) continue
+                    val mode = try { Os.lstat(entry.toString()).st_mode } catch (e: ErrnoException) {
+                        if (e.errno == ENOENT) continue else throw e
+                    }
+                    when {
+                        S_ISREG(mode) && policy.allowsFile("$path/$name") -> yield(name to 8)
+                        S_ISDIR(mode) && policy.allowsDirectory("$path/$name") -> yield(name to 4)
+                    }
+                }
+                opened.close()
+                stream = null
+            }
         }
-        return result.put("next", entries.getString("next"))
+
+        override fun close() {
+            try { stream?.close() } finally { pinned?.close() }
+        }
     }
 
     private fun call(q: JSONObject): JSONObject {
         val p = path(q.getString("path"))
         val op = q.getString("op")
-        if (op == "list") return list(p, q)
+        when (op) {
+            "resetdirs" -> { directories.clear(); return JSONObject() }
+            "closedir" -> { directories.close(q.getString("handle")); return JSONObject() }
+            "opendir", "readdir" -> {
+                require(p == base || ancestor(p) || policy.allowsDirectory(p))
+                if (op == "opendir") {
+                    if (q.has("ino") && Os.lstat(p).st_ino.toString() != q.getString("ino")) {
+                        throw ErrnoException(op, ESTALE)
+                    }
+                    return JSONObject().put("handle", directories.open(Directory(p)))
+                }
+                val data = directories.read(q.getString("handle"), p, q.getLong("offset"), q.getInt("size"))
+                    ?: throw ErrnoException(op, ESTALE)
+                return JSONObject().put("data", Base64.encodeToString(data, Base64.NO_WRAP))
+            }
+        }
         if (op == "stat" && (p == base || ancestor(p) && !policy.allowsDirectory(p))) {
             return JSONObject().put("dir", true).put("write", writableDirectory(p))
         }
@@ -99,6 +148,8 @@ internal class WorkspaceFiles(
         if (op != "stat" && op != "read") {
             if (!writableDirectory(parent) || protected(p)) throw ErrnoException(op, EROFS)
         }
+        // Invalidate before the syscall so partial writes and failed post-write stats are covered.
+        if (op != "stat" && op != "read" && op != "sync") directories.invalidate(p)
         return inParent(p) { name ->
             val result = JSONObject()
             if (op == "mkdir") {
@@ -118,6 +169,7 @@ internal class WorkspaceFiles(
                         val to = path(q.getString("to"))
                         require(!protected(to) && writableDirectory(to.substringBeforeLast('/')))
                         require(if (S_ISDIR(st.st_mode)) policy.allowsDirectory(to) else policy.allowsFile(to))
+                        directories.invalidate(to)
                         inParent(to) { dest -> Os.rename(name, dest) }
                         return@inParent result
                     }

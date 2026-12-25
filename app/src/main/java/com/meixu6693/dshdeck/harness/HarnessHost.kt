@@ -7,7 +7,6 @@ import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
 import com.meixu6693.dshdeck.task.WebPhoneTurns
-import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,7 +30,6 @@ internal class HarnessHost(
             checkNotNull(HarnessRuntime(context).selection) { "Choose and install a DSH channel first." }
         }
         val guestRuntime = selection.root
-        val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
         var webPhones: WebPhoneBridge? = null
         var storage: PhoneStorage? = null
         try {
@@ -45,8 +43,10 @@ internal class HarnessHost(
                 )
             }
             val configPath = AndroidSandbox.HARNESS_CONFIG
-            profile.forEachConfig(context, configPath) { name, bytes ->
-                File(config, name).writeBytes(bytes)
+            val config = withContext(Dispatchers.IO) {
+                buildMap<String, ByteArray> {
+                    profile.forEachConfig(context, configPath) { name, bytes -> put(name, bytes) }
+                }
             }
             val hasHome = profile.hasHome
             if (hasHome) {
@@ -80,18 +80,16 @@ internal class HarnessHost(
                 sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
             )
             val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
-            return Process(process, config, control, sandbox, webPhones, storage)
+            return Process(process, control, sandbox, webPhones, storage)
         } catch (failure: Throwable) {
             storage?.close()
             webPhones?.close()
-            com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             throw failure
         }
     }
 
     class Process(
         private val process: SandboxProcess,
-        private val config: File,
         val control: HarnessHostControl?,
         private val sandbox: AndroidSandbox,
         val webPhones: WebPhoneBridge? = null,
@@ -107,7 +105,6 @@ internal class HarnessHost(
             } finally {
                 storage?.close()
                 webPhones?.close()
-                com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             }
         }
     }

@@ -79,7 +79,7 @@ class HelperHub internal constructor(
     }
 
     private val deviceFilesLock = Any()
-    private val deviceFilesSession = java.util.UUID.randomUUID().toString()
+    private var deviceFilesSession = java.util.UUID.randomUUID().toString()
     private val detachScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     /** Synchronize on every call, including after helper reconnection; never fall back to an old policy. */
@@ -210,6 +210,7 @@ class HelperHub internal constructor(
             if (!selectedTransport().accepts(offeredSource)) return reject(callingUid, HelperHandoff.Reject.WrongTransport)
             directoryStore.clearSync()
             source = offeredSource
+            deviceFilesSession = java.util.UUID.randomUUID().toString()
             _shell.value = shell
         }
         if (extras?.containsKey(HelperHandoff.KEY_RESTORED_AT) == true) {
@@ -255,6 +256,7 @@ class HelperHub internal constructor(
             if (!selectedTransport().accepts(HelperSource.Shizuku)) return null
             directoryStore.clearSync()
             source = HelperSource.Shizuku
+            deviceFilesSession = java.util.UUID.randomUUID().toString()
             _shell.value = shell
         }
         Log.i(TAG, "shizuku helper pid ${ids[1]} uid ${ids[0]} attached")

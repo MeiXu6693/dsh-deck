@@ -42,7 +42,7 @@ internal class HarnessHost(
                     WebPhoneTurns.producer(context),
                     PhoneControlSettings.get(context),
                 )
-                terminals = AndroidTerminals(context, webPhones.hostId)
+                terminals = AndroidTerminals(context)
             }
             val configPath = AndroidSandbox.HARNESS_CONFIG
             val config = withContext(Dispatchers.IO) {

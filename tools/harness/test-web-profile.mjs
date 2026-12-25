@@ -59,20 +59,18 @@ test('Deck uses the installed DSH presets and appends only host services', t => 
   assert.equal(deck.find(row => row.id === 'connection').config.recovery.followBrowserNetwork, false)
 })
 
-test('Android backend accepts only primary chat owners and requires the native channel', async () => {
+test('Android backend uses the DSH session policy before opening a device connection', async () => {
   const { apply } = await import('../../app/src/main/assets/harness/deck-android-terminal.mjs')
   let backend
-  let section
+  const owner = { session: { header: { origin: 'subagent' } } }
+  let mode = 'workspace-write'
   apply({
     terminals: { registerBackend(value) { backend = value } },
-    systemPrompt: { getSectionOrder: () => 0, section(value) { section = value } },
+    systemPrompt: { getSectionOrder: () => 0, section() {} },
+    sandboxPolicy: { resolve({ session }) { assert.equal(session, owner.session); return { mode } } },
   })
   assert.equal(backend.type, 'android')
-  assert.match(section.text, /terminal_open.*android/)
-  const open = (origin, id = 'chat-a') => backend.spawn({ owner: { session: { id, header: { origin } } } })
-  for (const origin of ['subagent', 'side', 'rewind', 'scheduled']) {
-    await assert.rejects(open(origin), /primary conversation/)
-  }
-  await assert.rejects(open(undefined, 'a\nb'), /primary conversation/)
-  await assert.rejects(open(undefined), /terminal unavailable/)
+  await assert.rejects(backend.spawn({ owner }), /restricted DSH sandbox/)
+  mode = 'danger-full-access'
+  await assert.rejects(backend.spawn({ owner }), /terminal unavailable/)
 })

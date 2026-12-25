@@ -28,15 +28,13 @@ internal class PhoneControlSettings private constructor(context: Context) {
         var denied = false
     }
 
-    val terminalEnabled get() = prefs.getBoolean("terminal", false)
-    private var terminalVersion = 0L
+    private val _terminal = MutableStateFlow(prefs.getString("terminalMode", null) ?: "off")
+    val terminal = _terminal.asStateFlow()
 
-    @Synchronized fun terminalGeneration() = generation()?.takeIf { terminalEnabled }?.let { it to terminalVersion }
-
-    @Synchronized fun setTerminalEnabled(on: Boolean): Boolean {
-        if (on && !_enabled.value) return false
-        terminalVersion++
-        return prefs.edit().putBoolean("terminal", on).commit()
+    @Synchronized fun setTerminal(mode: String): Boolean {
+        if (mode !in listOf("off", "helper", "root") || mode != "off" && !_enabled.value) return false
+        _terminal.value = mode
+        return prefs.edit().putString("terminalMode", mode).commit()
     }
 
     @Synchronized fun generation(): Long? = version.takeIf { _enabled.value }
@@ -45,6 +43,7 @@ internal class PhoneControlSettings private constructor(context: Context) {
         if (_enabled.value == enabled) return
         if (!enabled) {
             _enabled.value = false
+            setTerminal("off")
             version++
             sessions.clear()
         }
@@ -54,7 +53,7 @@ internal class PhoneControlSettings private constructor(context: Context) {
     @Synchronized fun revoke() {
         version++
         sessions.clear()
-        setTerminalEnabled(false)
+        setTerminal("off")
         grants.revokeAll()
         saveGrants()
         prefs.edit().apply {

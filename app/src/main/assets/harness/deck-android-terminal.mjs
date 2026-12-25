@@ -2,22 +2,29 @@ import { createConnection } from 'node:net'
 import channel from './deck-phone-channel.cjs'
 
 export const name = 'deck-android-terminal'
-export const inject = ['terminals', 'systemPrompt']
+export const inject = ['terminals', 'systemPrompt', 'sandboxPolicy']
 
 export function apply(ctx) {
-  ctx.terminals.registerBackend({ type: 'android', spawn })
+  ctx.terminals.registerBackend({ type: 'android', spawn: spec => spawn(ctx, spec) })
   ctx.systemPrompt.section({
     name: 'tool:deck-android',
     order: ctx.systemPrompt.getSectionOrder('TOOL_PTY'),
-    text: 'Only for explicit Android command requests, terminal_open({type:"android"}) asks the foreground phone user to choose ADB, Shizuku or Root and authenticate. Report the actual route and uid from motd. This is Android sh at / outside Appine, line input only, no PTY, signals or panel takeover. Close promptly. Never use it for UI automation, to bypass a denial or to request higher privileges. If unavailable or denied, stop.',
+    text: 'Use terminal_open({type:"android"}) for Android shell commands. The device selects the transport. Check motd for its actual identity. Android sh starts at / outside Appine and requires unrestricted sandbox mode. Line input only, no PTY, signals or sidebar takeover.',
     retirement: 'The Android terminal is no longer available.',
   })
 }
 
-async function spawn({ owner, signal }) {
-  const session = owner?.session
-  if (!session?.header || session.header.origin != null || !/^[\w-]{1,128}$/.test(session.id ?? '')) {
-    throw Error('Android terminals require a primary conversation')
+async function spawn(ctx, { owner, signal }) {
+  // Match terminal-panel: resolve the owner policy at launch and before writing.
+  const policy = () => ctx.sandboxPolicy.resolve({ session: owner.session })
+  const initial = policy()
+  if (initial.mode !== 'danger-full-access') throw Error('Android sh cannot enforce a restricted DSH sandbox')
+  const roots = p => JSON.stringify([...(p.additionalWritableRoots ?? [])].sort())
+  const checkPolicy = () => {
+    const current = policy()
+    if (current.mode !== initial.mode || current.workspaceRoot !== initial.workspaceRoot || roots(current) !== roots(initial)) {
+      throw Error('Session sandbox settings changed. Open a new terminal.')
+    }
   }
   const endpoint = channel.read()?.terminal
   if (!endpoint) throw Error('Android terminal unavailable')
@@ -34,7 +41,7 @@ async function spawn({ owner, signal }) {
       socket.on('error', abort)
       socket.once('close', () => {
         if (backend) backend.exited()
-        else reject(Error('Android terminal not opened. Check connection, approval and foreground chat.'))
+        else reject(Error('Android terminal not opened. Check the selected device connection.'))
       })
       socket.on('data', chunk => {
         if (backend) return backend.append(chunk)
@@ -46,12 +53,12 @@ async function spawn({ owner, signal }) {
           return abort()
         }
         socket.setTimeout(0)
-        backend = terminal(socket, header.slice(3, end))
+        backend = terminal(socket, header.slice(3, end), checkPolicy)
         backend.append(header.slice(end + 1))
         header = ''
         resolve(backend)
       })
-      socket.write(endpoint.authorization + '\n' + session.id + '\n')
+      socket.write(endpoint.authorization + '\n')
     })
   } finally {
     signal?.removeEventListener('abort', abort)
@@ -60,14 +67,14 @@ async function spawn({ owner, signal }) {
 
 const limit = 65536
 
-function terminal(socket, route) {
+function terminal(socket, route, checkPolicy) {
   let history = ''
   let truncated = false
   let active
   const status = () => socket.destroyed
     ? { kind: 'exited', exitCode: null, signal: null } : { kind: 'running' }
   return {
-    motd: 'Android sh · ' + route + ' · cwd / · line mode, no PTY. Keep this chat foreground. Max 5 min, 2 min input idle.',
+    motd: 'Android sh · ' + route + ' · cwd / · line mode, no PTY.',
     status,
     append(text) {
       history += text
@@ -78,6 +85,7 @@ function terminal(socket, route) {
     exited() { active?.finish('session_exit') },
     startSend({ text, submit, signal }) {
       signal?.throwIfAborted()
+      checkPolicy()
       if (active || socket.destroyed || socket.writableNeedDrain) throw Error('Android terminal not ready')
       if (Buffer.byteLength(text) > 16384 || text.includes('\0')) throw Error('Invalid Android input')
       let delta = ''

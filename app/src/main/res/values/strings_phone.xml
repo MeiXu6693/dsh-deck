@@ -219,6 +219,4 @@
     <string name="phone_transport_auto">Auto</string>
     <string name="phone_transport_wireless">Wireless debugging</string>
     <string name="phone_transport_shizuku">Shizuku</string>
-    <string name="android_terminal_title">Allow an Android terminal?</string>
-    <string name="android_terminal_warning">The agent in this chat can run unrestricted commands as %1$s until the terminal closes. Commands can change or delete phone data.</string>
 </resources>

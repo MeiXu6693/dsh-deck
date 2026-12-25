@@ -90,6 +90,14 @@ internal object WebShellHostKeeper {
         WebShellKeepAliveService.stop(app)
     }
 
+    /** Entering via either Activity may start an idle host, but must preserve an explicit failure. */
+    fun startForEntry(context: Context) {
+        when (state.value) {
+            HostState.Stopped, is HostState.Exited -> ensureStarted(context)
+            else -> Unit
+        }
+    }
+
     /** 确保宿主已经起来；已经在跑、正在起都不重复启动。 */
     fun ensureStarted(context: Context) {
         val app = context.applicationContext
@@ -97,14 +105,14 @@ internal object WebShellHostKeeper {
             if (_state.value is HostState.Ready) {
                 true
             } else if (job?.isActive == true) {
-                true
+                false
             } else {
                 autoRecovered = false
                 job = scope.launch { runHost(app) }
                 false
             }
         }
-        // 宿主已经在跑（或正在起）：顺手把常驻通知补回来，服务被系统收掉过也不影响。
+        // 宿主已经就绪：顺手把常驻通知补回来，服务被系统收掉过也不影响。
         if (running) WebShellKeepAliveService.start(app)
     }
 

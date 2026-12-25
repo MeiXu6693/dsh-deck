@@ -208,12 +208,15 @@ function skillTree(name) {
 }
 
 function recoverSkillsInternal() {
-  if (!lstatSafe(SKILLS)) return
   const rootStat = lstatSafe(SKILLS)
+  if (!rootStat) return
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) fail('unsafe skills directory')
-  for (const item of fs.readdirSync(SKILLS)) {
+  const entries = fs.readdirSync(SKILLS)
+  let changed = false
+  for (const item of entries) {
     const previous = item.startsWith('.deck-skill-previous-') ? item.slice('.deck-skill-previous-'.length) : null
     if (previous && NAME.test(previous) && previous.length <= 64) {
+      changed = true
       const stored = path.join(SKILLS, item)
       const target = path.join(SKILLS, previous)
       const storedStat = lstatSafe(stored)
@@ -227,13 +230,14 @@ function recoverSkillsInternal() {
       }
     }
   }
-  for (const item of fs.readdirSync(SKILLS)) {
+  for (const item of entries) {
     const staged = item.startsWith('.deck-skill-stage-') ? item.slice('.deck-skill-stage-'.length) : null
     if (staged && NAME.test(staged) && staged.length <= 64) {
+      changed = true
       fs.rmSync(path.join(SKILLS, item), { recursive: true, force: true })
     }
   }
-  fsyncDir(SKILLS)
+  if (changed) fsyncDir(SKILLS)
 }
 
 function listSkills() {
@@ -365,6 +369,18 @@ function main() {
   const command = process.argv[2]
   const args = process.argv.slice(3)
   switch (command) {
+    case 'prepare-profile': {
+      const profile = args[0]
+      if (profile !== 'web' && profile !== 'sdk') fail('invalid profile')
+      const dir = ensureDir(path.join(ROOT, 'profiles', profile))
+      recoverSkillsInternal()
+      const state = profile === 'web' ? {
+        manifest: readStat(path.join(dir, 'package.json')).type,
+        config: readStat(path.join(dir, 'cordis.patch.yml')),
+      } : {}
+      process.stdout.write(JSON.stringify(state) + '\n')
+      break
+    }
     case 'mkdir':
       ensureDir(homePath(args[0]), args[1] === undefined ? 0o755 : Number(args[1]))
       process.stdout.write('OK\n')

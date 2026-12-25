@@ -78,6 +78,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import com.meixu6693.dshdeck.task.WebPhoneTurns
+import com.meixu6693.dshdeck.task.mainScreenSelected
+import com.meixu6693.dshdeck.core.run.ManualControl
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -625,6 +633,74 @@ object PhonePreviewPopup {
         }
     }
 
+    /** Only the owning Web turn watches for physical touches. Never consume or store the tap. */
+    internal suspend fun watchMainControl(run: TaskRun) {
+        val wire = run.webPhoneWire ?: return
+        WebPhoneTurns.previewOwner.collectLatest { owner ->
+            if (owner != wire) return@collectLatest
+            try {
+                coroutineScope {
+                    // The notification or chat card can also complete an explicit handoff.
+                    launch {
+                        run.manualControl.state.collectLatest control@{ state ->
+                            if (state != ManualControl.State.Manual) return@control
+                            val waiting = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return@control
+                            waiting.stage.first { it != Takeover.Stage.Waiting }
+                            run.finishScreenControl(null)
+                        }
+                    }
+                    ScreenAccessibility.instance.collectLatest service@{ service ->
+                        if (service != null) mainControlWindow(run, service)
+                    }
+                }
+            } finally {
+                if (run.manualControl.state.value == ManualControl.State.Manual) {
+                    withContext(NonCancellable) { run.endScreenControl() }
+                }
+            }
+        }
+    }
+
+    private suspend fun mainControlWindow(run: TaskRun, service: ScreenAccessibility) = coroutineScope {
+        val overlays = service.overlays()
+        val area = overlays.area()
+        var manual by mutableStateOf(false)
+        val placement = OverlayPlacement(Gravity.TOP or Gravity.RIGHT, area.insetRight,
+            area.insetTop + (48 * service.resources.displayMetrics.density).roundToInt())
+        val window = overlays.open(placement, touchable = false, onOutside = {
+            if (!overlays.sendingGesture && run.manualControl.state.value == ManualControl.State.Automatic &&
+                WebPhoneTurns.previewOwner.value == run.webPhoneWire && run.mainScreenSelected
+            ) launch { run.beginScreenControl() }
+        }) {
+            if (manual) {
+                DeckTheme(reduceMotion = animationsOff(service)) {
+                    DoneButton(false) { launch { run.continueAfterScreenControl() } }
+                }
+            } else Box(Modifier.size(1.dp))
+        } ?: return@coroutineScope
+        // The indicator must stay touch-through even when the Done button becomes clickable.
+        var flowing by mutableStateOf(false)
+        val edge = overlays.open(OverlayPlacement(Gravity.TOP or Gravity.LEFT), touchable = false) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                modifier = Modifier.fillMaxSize(), factory = ::ControlRim,
+                update = { it.flowing = flowing },
+            )
+        }
+        try {
+            edge?.setFullScreen(true)
+            val motion = !animationsOff(service)
+            combine(run.manualControl.state, run.takeoverStage) { state, stage -> state to stage }
+                .collect { (state, stage) ->
+                    manual = state == ManualControl.State.Manual
+                    window.allowTouch(manual)
+                    flowing = motion && state == ManualControl.State.Automatic && stage == Takeover.Stage.None
+                }
+        } finally {
+            edge?.close()
+            window.close()
+        }
+    }
+
     private suspend fun startControl(run: TaskRun, waitKey: Int?): Boolean {
         if (!panelOpen || previewRun !== run || changingControl) return false
         if (manualRun != null) return manualRun === run && manualWaitKey == waitKey
@@ -771,6 +847,60 @@ object PhonePreviewPopup {
 
     // 界面
 
+    /** Rotate only the gradient. Pausing keeps the last angle and stops scheduling frames. */
+    private class ControlRim(context: Context) : android.view.View(context) {
+        private val density = resources.displayMetrics.density
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+        }
+        private val transform = android.graphics.Matrix()
+        private val bounds = android.graphics.RectF()
+        private var radius = 0f
+        private var angle = 0f
+        private var previous = 0L
+        var flowing = false
+            set(value) {
+                if (field == value) return
+                field = value
+                previous = 0L
+                invalidate()
+            }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            val inset = density
+            bounds.set(inset, inset, w - inset, h - inset)
+            val corner = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius
+            } else null
+            radius = ((corner?.toFloat() ?: 16f * density) - inset).coerceAtLeast(0f)
+            paint.shader = android.graphics.SweepGradient(w / 2f, h / 2f,
+                intArrayOf(0xffe2ffff.toInt(), 0xff42ebda.toInt(), 0xff378bf7.toInt(),
+                    0xff856aff.toInt(), 0xffe2ffff.toInt(), 0xff4ecbff.toInt(),
+                    0xff566bff.toInt(), 0xff2ec6bf.toInt(), 0xffe2ffff.toInt()),
+                floatArrayOf(0f, .04f, .20f, .42f, .50f, .54f, .74f, .94f, 1f))
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            if (flowing) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (previous != 0L) angle = (angle + (now - previous) * .06f) % 360f
+                previous = now
+                postInvalidateDelayed(32L)
+            }
+            transform.setRotate(angle, bounds.centerX(), bounds.centerY())
+            paint.shader?.setLocalMatrix(transform)
+            fun stroke(dp: Float, opacity: Int) {
+                paint.strokeWidth = dp * density
+                paint.alpha = opacity
+                canvas.drawRoundRect(bounds, radius, radius, paint)
+            }
+            stroke(15f, 18)
+            stroke(9f, 32)
+            stroke(5f, 52)
+            stroke(2f, 235)
+        }
+    }
+
     /**
      * 画面用自绘 View 画:每帧只 [invalidate],不走 Compose 的重组和布局。
      * 和薄荷小窗一样按长宽比塞满、不裁不拉伸。
@@ -812,6 +942,22 @@ object PhonePreviewPopup {
     }
 
     @Composable
+    private fun DoneButton(moving: Boolean, onDone: () -> Unit) {
+        val colors = DeckTheme.colors
+        Row(
+            Modifier.height(40.dp).floatShadow(colors, DeckShapes.Pill)
+                .background(colors.glass, DeckShapes.Pill).border(0.5.dp, colors.glassEdge, DeckShapes.Pill)
+                .clip(DeckShapes.Pill).clickable(enabled = !moving, onClick = onDone)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(DeckIcons.Check, null, Modifier.size(16.dp), tint = colors.accent)
+            Text(if (moving) "交还中…" else "完成", color = colors.ink, style = DeckType.Label)
+        }
+    }
+
+    @Composable
     private fun Bubble() {
         val bitmap = frame ?: return
         val context = LocalContext.current
@@ -823,17 +969,7 @@ object PhonePreviewPopup {
         val colors = DeckTheme.colors
         val hideLabel = stringResource(R.string.preview_hide)
         if (mainInput != null) {
-            Row(
-                Modifier.height(40.dp).floatShadow(colors, DeckShapes.Pill)
-                    .background(colors.glass, DeckShapes.Pill).border(0.5.dp, colors.glassEdge, DeckShapes.Pill)
-                    .clip(DeckShapes.Pill).clickable(enabled = !moving, onClick = ::switchDisplay)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(DeckIcons.Check, null, Modifier.size(16.dp), tint = colors.accent)
-                Text(if (moving) "交还中…" else "完成", color = colors.ink, style = DeckType.Label)
-            }
+            DoneButton(moving, ::switchDisplay)
             return
         }
         Box(

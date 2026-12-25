@@ -4,18 +4,16 @@ import com.meixu6693.dshdeck.harness.DeckLog
 
 import android.content.Context
 import android.util.Log
-import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.harness.HarnessAccess
 import com.meixu6693.dshdeck.harness.HarnessHost
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URI
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -90,29 +88,6 @@ internal class WebShellHost private constructor(
         synchronized(logLock) {
             logTail.addLast(line)
             while (logTail.size > LOG_TAIL_LINES) logTail.removeFirst()
-        }
-    }
-
-    /**
-     * 端点就绪后先真打一次 HTTP：监听是否可用在加载 WebView 之前就确认。
-     * 任何异常都原样返回，由调用方决定怎么报错——这里不吞错、不重试到别的端口。
-     */
-    suspend fun probe(timeoutMs: Int = PROBE_TIMEOUT_MS): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = URI.create(endpoint).toURL()
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                instanceFollowRedirects = false
-            }
-            try {
-                val code = connection.responseCode
-                if (code <= 0) error("探测没有拿到 HTTP 状态码")
-                Log.i(TAG, "dsh web probe http=" + code)
-            } finally {
-                connection.disconnect()
-            }
-            Unit
         }
     }
 
@@ -214,7 +189,9 @@ internal class WebShellHost private constructor(
             val onLine: (String) -> Unit = { line ->
                 synchronized(tail) {
                     if (line.trim() == "[deck-cua-compat] unavailable") compatible = false
-                    tail.addLast(line)
+                    if (line.startsWith("[deck-start] nodeMs=")) elapsed("preloaded")
+                    if (line.startsWith("dsh inspector:")) elapsed("inspectorReady")
+                    tail.addLast(redact(line))
                     while (tail.size > LOG_TAIL_LINES) tail.removeFirst()
                 }
             }
@@ -232,15 +209,29 @@ internal class WebShellHost private constructor(
             }
             elapsed("endpoint")
             onProgress(Stage.Endpoint, 1f)
-            val probe = host.probe()
+            val probe = try {
+                ShellProbe.checkEndpoint(host.endpoint, PROBE_TIMEOUT_MS)
+            } catch (cancelled: CancellationException) {
+                host.close()
+                throw cancelled
+            }
             if (probe.isFailure) {
                 val detail = probe.exceptionOrNull()?.message ?: "unknown"
                 val log = host.recentLog()
                 host.close()
                 throw StartFailure(Stage.Endpoint, "访问地址没有响应：" + detail, probe.exceptionOrNull(), log)
             }
+            elapsed("probeReady")
+            (app as? com.meixu6693.dshdeck.DeckApp)?.appScope?.launch(Dispatchers.IO) {
+                try {
+                    com.meixu6693.dshdeck.harness.HarnessNpmInstaller(app).pruneReleases(process.selection)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: Exception) {
+                    Log.w(TAG, "Old DSH releases will be checked on next start", failure)
+                }
+            }
             Log.i(TAG, "dsh web ready on " + redact(host.endpoint))
-            if (BuildConfig.DEBUG) Log.i(TAG, "dsh endpoint raw=" + host.endpoint)
             return host
         }
 
@@ -292,7 +283,8 @@ internal class WebShellHost private constructor(
         }
 
         /** 访问地址里有一次性 token,日志里一律打码。 */
-        private fun redact(line: String): String = TOKEN.replace(line, "token=***")
+        private fun redact(line: String): String =
+            if (line.startsWith("dsh inspector:")) "dsh inspector: ready" else TOKEN.replace(line, "token=***")
     }
 }
 

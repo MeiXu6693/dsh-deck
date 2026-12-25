@@ -4,6 +4,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeviceDirectoryStoreTest {
+    @Test fun writesRequireExplicitAuthorizationAndNeverFollowAPathChange() {
+        val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
+        val store = DeviceDirectoryStore(prefs)
+        val root = "/sdcard/Download"
+        store.setAuthorization(root, true)
+        assertFalse(store.authorizationSnapshot().directories.single().writable)
+        store.setAuthorization(root, true, writable = true)
+        assertTrue(DeviceDirectoryStore(prefs).authorizationSnapshot().directories.single().writable)
+        store.setAuthorization(root, false)
+        store.setAuthorization(root, true)
+        assertFalse(store.authorizationSnapshot().directories.single().writable)
+        store.setAuthorization(root, true, writable = true)
+        store.save(DeviceDirectory("/sdcard/Other", "Other", "", "user"), root)
+        assertTrue(store.authorizationSnapshot().directories.isEmpty())
+    }
+
+    @Test fun aShallowGrantRequiresNewConsentBeforeSharingTheTree() {
+        val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
+        prefs.edit().putString("directories", """{"revision":3,"directories":[{"path":"/sdcard/A","name":"A","description":"","source":"user","allowed":true,"includeSubdirectories":false,"writable":true}]}""").commit()
+        val store = DeviceDirectoryStore(prefs)
+        assertFalse(store.directories().single().allowed)
+        assertTrue(store.authorizationSnapshot().directories.isEmpty())
+        store.setAuthorization("/sdcard/A", true)
+        assertEquals(listOf(AuthorizedDeviceDirectory("/sdcard/A")), store.authorizationSnapshot().directories)
+        assertThrows(IllegalArgumentException::class.java) {
+            store.save(DeviceDirectory("/storage/emulated/0/A", "alias", "", "user"))
+        }
+    }
+
     @Test fun presetsAndUserChangesPersist() {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
         val store = DeviceDirectoryStore(prefs)
@@ -23,18 +52,18 @@ class DeviceDirectoryStoreTest {
         val store = DeviceDirectoryStore(prefs)
         assertEquals(0L, store.authorizationSnapshot().revision)
         assertTrue(store.authorizationSnapshot().directories.isEmpty())
-        store.setAuthorization("/sdcard/Old", true, true)
+        store.setAuthorization("/sdcard/Old", true)
         val snapshot = DeviceDirectoryStore(prefs).authorizationSnapshot()
         assertEquals(1L, snapshot.revision)
-        assertEquals(listOf(AuthorizedDeviceDirectory("/sdcard/Old", true)), snapshot.directories)
+        assertEquals(listOf(AuthorizedDeviceDirectory("/sdcard/Old")), snapshot.directories)
         store.updateDescription("/sdcard/Old", "updated")
         assertEquals(snapshot.directories, store.authorizationSnapshot().directories)
         store.save(DeviceDirectory("/sdcard/Old", "Renamed", "hint", "user"), "/sdcard/Old")
         assertEquals(snapshot.directories, store.authorizationSnapshot().directories)
-        store.setAuthorization("/sdcard/Old", false, true)
+        store.setAuthorization("/sdcard/Old", false)
         assertTrue(store.authorizationSnapshot().directories.isEmpty())
-        store.setAuthorization("/sdcard/Old", true, false)
-        assertEquals(listOf(AuthorizedDeviceDirectory("/sdcard/Old", false)), store.authorizationSnapshot().directories)
+        store.setAuthorization("/sdcard/Old", true)
+        assertEquals(listOf(AuthorizedDeviceDirectory("/sdcard/Old")), store.authorizationSnapshot().directories)
         store.save(DeviceDirectory("/sdcard/New", "New", "hint", "user", allowed = true), "/sdcard/Old")
         assertTrue(store.authorizationSnapshot().directories.isEmpty())
         assertFalse(store.directories().single().allowed)
@@ -57,7 +86,7 @@ class DeviceDirectoryStoreTest {
         assertNull(store.syncedRevision().value)
         val old = store.authorizationSnapshot().revision
         assertTrue(store.acknowledgeSynced(old))
-        store.setAuthorization("/sdcard/Download", true, false)
+        store.setAuthorization("/sdcard/Download", true)
         assertNull(store.syncedRevision().value)
         assertFalse(store.acknowledgeSynced(old))
         val current = store.authorizationSnapshot().revision
@@ -94,7 +123,7 @@ class DeviceDirectoryStoreTest {
             }
         }
         val store = DeviceDirectoryStore(prefs)
-        assertThrows(IllegalStateException::class.java) { store.setAuthorization("/sdcard/Download", true, true) }
+        assertThrows(IllegalStateException::class.java) { store.setAuthorization("/sdcard/Download", true) }
         assertThrows(IllegalStateException::class.java) { DeviceDirectoryStore(prefs).authorizationSnapshot() }
         assertNull(store.syncedRevision().value)
     }

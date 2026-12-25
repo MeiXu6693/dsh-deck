@@ -21,7 +21,7 @@ object AndroidUseWindowGate {
         if (expected.packageName != appPackage || expected.user != appUser) return "phone_target_changed"
         if (current == null) return if (name == "phone_launch_app") null else "phone_metadata_unavailable"
         if (current.packageName != expected.packageName || current.user != expected.user ||
-            current.displayId != expected.displayId || current.displayId <= 0 ||
+            current.displayId != expected.displayId || !current.validDisplay() ||
             current.displayInstance != expected.displayInstance
         ) return "phone_target_changed"
         if (name == "phone_launch_app") return if (current.generation < expected.generation) "phone_screen_changed" else null

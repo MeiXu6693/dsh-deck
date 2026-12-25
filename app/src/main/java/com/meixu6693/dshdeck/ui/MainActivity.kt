@@ -15,6 +15,7 @@ import com.meixu6693.dshdeck.ui.theme.animationsOff
 import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import com.meixu6693.dshdeck.ui.theme.systemBarsFor
 import com.meixu6693.dshdeck.webshell.WebShellActivity
+import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
 
 /**
  * 启动入口。原生界面已经不在启动链路上:
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
 
     /** singleTask routes repeated launcher taps to the existing composer. */
     private fun enterWebShell() {
+        WebShellHostKeeper.startForEntry(this)
         Log.i(TAG, "entering WebShell")
         startActivity(WebShellActivity.intent(this))
         finish()

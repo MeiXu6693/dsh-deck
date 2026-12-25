@@ -63,6 +63,7 @@ class ShellService(
     // 否则客户端关掉管道时，音频线程永远收不到 EOF。
     internal val returnedCallPipes = ThreadLocal<List<ParcelFileDescriptor>>()
     internal data class FilePolicyState(val session: String, val revision: Long, val roots: List<String>, val recursive: List<Boolean>, val policy: DeviceFilePolicy)
+    private val directories = WorkspaceDirectories { android.os.SystemClock.elapsedRealtime() }
     internal val filePolicyLock = Any()
     @Volatile internal var filePolicy: FilePolicyState? = null
     /** Deck 所在的用户:本来那份 App 装在这里;别的用户里的是另一份(分身、工作资料)。 */
@@ -829,6 +830,7 @@ class ShellService(
             }
             if (previous != null && revision == previous.revision) return@synchronized reply("ok")
             val policy = try { DeviceFilePolicy.create(roots, recursive, myUser) } catch (_: Exception) { return@synchronized reply("invalid") }
+            directories.clear()
             filePolicy = FilePolicyState(session, revision, paths, flags, policy)
             reply("ok")
         }
@@ -841,6 +843,18 @@ class ShellService(
         deviceFileCall { ShellFiles.search(path, name, extension, modifiedAfter, modifiedBefore, maxDepth, maxEntries, timeoutMs, myUser, it) }
 
     override fun openFile(path: String?): Bundle = deviceFileCall { ShellFiles.open(path, myUser, it) }
+
+    override fun workspaceFile(session: String?, revision: Long, writable: BooleanArray?, request: String?): Bundle =
+        asCallAudioShell {
+            synchronized(filePolicyLock) {
+                val state = filePolicy
+                val answer = if (state == null || state.session != session || state.revision != revision ||
+                    writable == null || writable.size != state.roots.size || request == null) {
+                    """{"error":13}"""
+                } else WorkspaceFiles(state.policy, writable, myUser, directories).execute(request)
+                Bundle().apply { putString("response", answer) }
+            }
+        }
 
     override fun probeCallAudio(mode: Int): Bundle = asCallAudioShell { callAudio.probe(mode) }
 
@@ -918,6 +932,9 @@ class ShellService(
         return exec(command, displayId)
     }
 
+    private val terminal = ShellTerminal()
+    override fun openTerminal(): ParcelFileDescriptor = terminal.open()
+
     override fun runCommand(command: String): Bundle = exec(command, null)
 
     /** 助手进程看 Deck 交来的心愿(见 [setRestoreWish]);Deck 死后据此决定要不要把它拉起来。 */
@@ -960,8 +977,9 @@ class ShellService(
     }
 
     override fun releaseAll() {
+        terminal.close()
         restoreDisplayOnRelease()
-        synchronized(filePolicyLock) { filePolicy = null }
+        synchronized(filePolicyLock) { directories.clear(); filePolicy = null }
         asCallAudioShell { callAudio.stopAll() }
         restoreClip()
         synchronized(muted) { muted.packages() }.forEach { key ->

@@ -143,6 +143,8 @@ class ShizukuShellUserService : IDeckShell.Stub {
     override fun startSystemAction(displayId: Int, intent: Intent, asDeck: PendingIntent?): Int =
         delegate.startSystemAction(displayId, intent, asDeck)
 
+    override fun openTerminal(): ParcelFileDescriptor = delegate.openTerminal()
+
     override fun runCommand(command: String): Bundle = delegate.runCommand(command)
 
     override fun setRestoreWish(flags: Int) = delegate.setRestoreWish(flags)
@@ -210,6 +212,9 @@ class ShizukuShellUserService : IDeckShell.Stub {
         maxEntries: Int,
         timeoutMs: Int,
     ): Bundle = delegate.searchFiles(path, name, extension, modifiedAfter, modifiedBefore, maxDepth, maxEntries, timeoutMs)
+
+    override fun workspaceFile(session: String?, revision: Long, writable: BooleanArray?, request: String?): Bundle =
+        delegate.workspaceFile(session, revision, writable, request)
 
     override fun setDeviceFilePolicy(
         protocol: Int,

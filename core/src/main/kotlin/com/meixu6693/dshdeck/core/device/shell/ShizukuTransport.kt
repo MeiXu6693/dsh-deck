@@ -26,7 +26,7 @@ enum class ShellTransport {
 }
 
 /** 助手的实际来源。旧版交接与 USB、root 启动只在自动模式可用。 */
-enum class HelperSource { Legacy, WirelessDebugging, Shizuku }
+enum class HelperSource { Legacy, WirelessDebugging, Shizuku, Root }
 
 /** 平台上看到的 Shizuku 状态:有没有装、服务跑没跑、有没有给 Deck 授权。 */
 data class ShizukuPlatformState(

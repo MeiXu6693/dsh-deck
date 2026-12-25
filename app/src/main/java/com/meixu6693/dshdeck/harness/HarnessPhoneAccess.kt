@@ -127,6 +127,8 @@ internal class HarnessPhoneAccess(
         val bounds = meta.bounds
         val source = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
         try {
+            // Main screenshots come directly from the authorized window, without overlays.
+            if (meta.displayId == 0 && source.width == bounds.width && source.height == bounds.height) return result
             if (source.width != meta.displayWidth || source.height != meta.displayHeight) return null
             if (bounds.x == 0 && bounds.y == 0 &&
                 source.width == bounds.width && source.height == bounds.height
@@ -187,13 +189,14 @@ internal class HarnessPhoneAccess(
     }
 
     private suspend fun callLocked(name: String, arguments: JsonObject): ToolExecution {
-        val epoch = settings.generation() ?: return failure("phone_plugin_disabled")
+        fun generation() = if (web) settings.webGeneration() else settings.generation()
+        val epoch = generation() ?: return failure("phone_plugin_disabled")
         val admission = currentCoroutineContext()[PhoneCallAdmission]
         val takeover = UserTakeover.generation
         val manual = manualControl.version
         val arrival = displayGeneration()
         val valid = {
-            settings.generation() == epoch && admission?.valid?.invoke() != false &&
+            generation() == epoch && admission?.valid?.invoke() != false &&
                 takeover == UserTakeover.generation && !UserTakeover.isActive() &&
                 manual == manualControl.version && automatic()
         }
@@ -439,7 +442,7 @@ internal class HarnessPhoneAccess(
                 return if (expected == null) {
                     failure(
                         "phone_app_not_ready",
-                        "The authorized app has no ready window on the secondary display yet. " +
+                        "The authorized app has no ready window on the selected display yet. " +
                             "If the app is not open, call app.launch() once; then call app.getWindows() again.",
                     )
                 } else {

@@ -1,11 +1,12 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
 import com.meixu6693.dshdeck.task.WebPhoneTurns
-import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,24 +26,27 @@ internal class HarnessHost(
         sharedWorkspaces: Boolean = false,
         protectedChannels: Map<String, Any?> = emptyMap(),
     ): Process {
-        val selection = withContext(Dispatchers.IO) {
-            checkNotNull(HarnessRuntime(context).selection) { "Choose and install a DSH channel first." }
-        }
-        val guestRuntime = selection.root
-        val config = withContext(Dispatchers.IO) { HarnessCache.create(context.cacheDir) }
+        val release = HarnessRuntime(context).acquireHost()
+        val guestRuntime = release.selection.root
         var webPhones: WebPhoneBridge? = null
+        var terminals: AndroidTerminals? = null
+        var storage: PhoneStorage? = null
         try {
             if (profile == Profile.Web) {
+                storage = PhoneStorage { com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub }
                 webPhones = WebPhoneBridge.open(
                     WorkspaceKey.parse(workspace),
                     cwd.ifBlank { "/workspace" },
                     WebPhoneTurns.producer(context),
                     PhoneControlSettings.get(context),
                 )
+                terminals = AndroidTerminals(context)
             }
             val configPath = AndroidSandbox.HARNESS_CONFIG
-            profile.forEachConfig(context, configPath) { name, bytes ->
-                File(config, name).writeBytes(bytes)
+            val config = withContext(Dispatchers.IO) {
+                buildMap<String, ByteArray> {
+                    profile.forEachConfig(context, configPath) { name, bytes -> put(name, bytes) }
+                }
             }
             val hasHome = profile.hasHome
             if (hasHome) {
@@ -60,6 +64,8 @@ internal class HarnessHost(
                 if (hasHome) {
                     put("control", mapOf("url" to "@$controlName", "authorization" to controlAuthorization))
                 }
+                terminals?.let { put("terminal", it.channel) }
+                storage?.let { put("storage", it.channel) }
                 webPhones?.let {
                     put("hostId", it.hostId)
                     put("phone", mapOf("url" to it.phoneUrl, "authorization" to it.phoneAuthorization))
@@ -75,31 +81,40 @@ internal class HarnessHost(
                 sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
             )
             val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
-            return Process(process, config, control, sandbox, webPhones)
+            return Process(process, control, sandbox, release, webPhones, storage, terminals)
         } catch (failure: Throwable) {
+            release.close()
+            terminals?.close()
+            storage?.close()
             webPhones?.close()
-            com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             throw failure
         }
     }
 
     class Process(
         private val process: SandboxProcess,
-        private val config: File,
         val control: HarnessHostControl?,
         private val sandbox: AndroidSandbox,
+        private val release: HarnessRuntime.HostRelease,
         val webPhones: WebPhoneBridge? = null,
+        private val storage: PhoneStorage? = null,
+        private val terminals: AndroidTerminals? = null,
     ) : SandboxProcess by process {
+        val selection get() = release.selection
         val webHostId: String? get() = webPhones?.hostId
 
         fun bashReady() = isAlive() && sandbox.status() is com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready
 
+        override fun awaitExit(): Int = process.awaitExit().also { release.close() }
+
         override fun close() {
             try {
                 process.close()
+                release.close()
             } finally {
+                terminals?.close()
+                storage?.close()
                 webPhones?.close()
-                com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree(config)
             }
         }
     }
@@ -120,6 +135,10 @@ internal class HarnessHost(
                 if (this@Profile == Web) {
                     put("HOME", "/workspace")
                     put("DECK_SESSION_CONTROLLER_SHIM", "0")
+                    put("DECK_WEB_COMPILE_CACHE", "/var/cache/deck-web")
+                    if (BuildConfig.APPLICATION_ID == AppUpdateChannelRule.DEV_PACKAGE) {
+                        put("DECK_WEB_STARTUP_TIMING", "1")
+                    }
                 }
                 put("DSH_HOME", if (hasHome) "/opt/deck-dsh-home" else "/workspace/.dsh")
                 if (hasHome) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
@@ -155,6 +174,8 @@ internal class HarnessHost(
                 ))
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
+                    add("deck-android-terminal.mjs")
+                    add("deck-storage.py")
                 }
             }
             for (name in assets) {

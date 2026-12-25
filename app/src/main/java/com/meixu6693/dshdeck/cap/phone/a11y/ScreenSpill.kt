@@ -76,6 +76,7 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
 
     /** 动作之前:请内置助手盯着主屏,记下此刻两块屏最上面的任务;没有屏、接管中或助手不支持时为 null(不盯)。 */
     internal fun armSpillWatch(): Watch? {
+        if (screen.mainScreen) return null
         if (!screen.hasDisplay || screen.handedOver()) return null
         val count = ScreenAccessibility.mainInteractionCount()
         val userActiveBefore = lastInteractions >= 0 && count != lastInteractions
@@ -145,6 +146,7 @@ internal class ScreenSpill(private val screen: AndroidScreen) {
      * 用户在主屏上选完、处理完之后要说的,先说这个。
      */
     internal suspend fun lateSpill(): Spill? {
+        if (screen.mainScreen) return null
         pendingReport?.let { pendingReport = null; return it }
         val w = watch ?: return null
         val spill = takeSpill(w)

@@ -7,6 +7,10 @@
       name: __DECK_CONFIG__/deck-host-control.mjs
     - id: deck-sandbox-context
       name: __DECK_CONFIG__/deck-sandbox-context.mjs
+- id: optional-persistent-terminals
+  insert:
+    - id: deck-android-terminal
+      name: __DECK_CONFIG__/deck-android-terminal.mjs
 - id: workspace-controller
   config:
     documentsDirectory: !!js "process.env.DECK_WORK_ROOT || '/workspace'"

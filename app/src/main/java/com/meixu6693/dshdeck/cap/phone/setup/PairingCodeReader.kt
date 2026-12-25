@@ -50,7 +50,9 @@ internal object PairingCodeReader {
                 .collect {
                     delay(SETTLE_MS)
                     val portFound = control.pairingDiscovery.value is PairingDiscovery.Found
-                    val status = PhoneSetupFlow.effectiveStatus(control.status.value, coordinator.repairing.value)
+                    val status = PhoneSetupFlow.effectiveStatus(
+                        control.status.value.forWirelessPairing(control.paired), coordinator.repairing.value,
+                    )
                     val readings = readings(service, settings)
                     // 只在看到的和上次不同时记一句;码本身不记,只记有没有
                     val seen = "${readings.size} window(s), code ${readings.any { it.code != null }}, port ${readings.firstNotNullOfOrNull { it.port }}, port found $portFound, status $status"

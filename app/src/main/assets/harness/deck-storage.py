@@ -21,6 +21,8 @@ OPEN, READ, WRITE, STATFS, RELEASE, FSYNC = 14, 15, 16, 17, 18, 20
 FLUSH, INIT, OPENDIR, READDIR, RELEASEDIR, FSYNCDIR = range(25, 31)
 ACCESS, CREATE, INTERRUPT, DESTROY, BATCH_FORGET, RENAME2 = 34, 35, 36, 38, 42, 45
 DIRECT_IO = 1
+FALLBACK_ERRORS = frozenset((errno.EACCES, errno.EROFS, errno.ENOENT, errno.ENOSYS,
+                             errno.EOPNOTSUPP, errno.EINVAL, errno.EBADF))
 
 
 def error(code):
@@ -34,11 +36,25 @@ class Storage:
         self.ids = itertools.count(2)
         self.paths = {1: '/'}
         self.keys = {}
+        self.nodes = {}
         self.refs = {}
         self.directories = {}
+        self.io_enabled = None
 
-    def request(self, op, path, **fields):
-        data = json.dumps(dict(op=op, path=path, **fields), ensure_ascii=False).encode()
+    def close(self):
+        if self.sock:
+            try:
+                self.sock.close()
+            finally:
+                if hasattr(self, 'reader'):
+                    try:
+                        self.reader.close()
+                    except OSError:
+                        pass
+                    del self.reader
+                self.sock = None
+
+    def exchange(self, data):
         try:
             if not self.sock:
                 self.sock = socket.create_connection(('127.0.0.1', self.channel['port']), timeout=10)
@@ -47,20 +63,54 @@ class Storage:
                 self.reader = self.sock.makefile('rb')
             self.sock.sendall(pack('>I', len(data)) + data)
             header = self.reader.read(4)
-            length = int.from_bytes(header, 'big')
-            if len(header) != 4 or not 0 < length <= 524288:
+            if len(header) != 4:
                 error(errno.EIO)
-            response = json.loads(self.reader.read(length))
+            length = int.from_bytes(header, 'big')
+            if not 0 < length <= 524288:
+                error(errno.EIO)
+            response = self.reader.read(length)
+            if len(response) != length:
+                error(errno.EIO)
+            return response
         except (OSError, ValueError):
-            if self.sock:
-                self.sock.close()
-                if hasattr(self, 'reader'):
-                    self.reader.close()
-                self.sock = None
+            self.close()
             error(errno.EIO)  # Never replay an uncertain mutation.
+
+    def request(self, op, path, **fields):
+        data = json.dumps(dict(op=op, path=path, **fields), ensure_ascii=False).encode()
+        raw = self.exchange(data)
+        try:
+            response = json.loads(raw)
+        except ValueError:
+            self.close()
+            error(errno.EIO)
         if 'error' in response:
             error(response['error'])
         return response
+
+    def transfer(self, op, handle, offset, size, data=b''):
+        raw = self.exchange(pack('<BQQI', op, handle, offset, size) + data)
+        if len(raw) < 8:
+            error(errno.EIO)
+        err, count = unpack_from('<iI', raw)
+        if err:
+            error(err)
+        if op == 1:
+            if len(raw) != 8 + count:
+                error(errno.EIO)
+            return raw[8:]
+        return count
+
+    def io_supported(self):
+        if self.io_enabled is None:
+            try:
+                self.io_enabled = bool(self.request('capabilities', '/').get('io'))
+            except OSError as exc:
+                if exc.errno in FALLBACK_ERRORS:
+                    self.io_enabled = False
+                else:
+                    raise
+        return self.io_enabled
 
     def attr(self, node, info):
         mode = (stat.S_IFDIR | 0o555) if info['dir'] else (stat.S_IFREG | 0o444)
@@ -72,18 +122,24 @@ class Storage:
 
     def entry(self, path, info):
         key = info.get('ino')
-        node = next((i for i, p in self.paths.items() if p == path and self.keys.get(i) == key), None)
+        node = self.nodes.get((path, key))
         if node is None:
             node = next(self.ids)
             self.paths[node], self.keys[node] = path, key
+            self.nodes[path, key] = node
         self.refs[node] = self.refs.get(node, 0) + 1
-        # Zero entry and attribute lifetimes. Re-open always observes phone-side edits.
-        return pack('<4Q2I', node, 1, 0, 0, 0, 0) + self.attr(node, info)
+        # Reuse only directory names during a walk. File names and all attributes
+        # stay uncached. The helper revalidates the path and grants on every operation.
+        entry_ns = 250_000_000 if info['dir'] and key is not None else 0
+        return pack('<4Q2I', node, 1, 0, 0, entry_ns, 0) + self.attr(node, info)
 
     def forget(self, node, n):
         if node in self.refs:
             self.refs[node] -= n
             if self.refs[node] <= 0:
+                index = (self.paths[node], self.keys[node])
+                if self.nodes.get(index) == node:
+                    del self.nodes[index]
                 del self.refs[node], self.paths[node], self.keys[node]
 
     def handle(self, op, node, body):
@@ -98,7 +154,15 @@ class Storage:
             return None
         if op == INTERRUPT:
             error(errno.EAGAIN)
-        if op in (RELEASE, FLUSH, FSYNCDIR, DESTROY):
+        if op == RELEASE:
+            if self.io_enabled is True:
+                fh = unpack_from('<Q', body)[0]
+                try:
+                    self.request('release', '/', handle=fh)
+                except OSError:
+                    pass
+            return b''
+        if op in (FLUSH, FSYNCDIR, DESTROY):
             return b''
         if op == RELEASEDIR:
             handle = self.directories.pop(unpack_from('<Q', body)[0], None)
@@ -107,6 +171,11 @@ class Storage:
             return b''
         if op == STATFS:
             return pack('<5Q10I', 0, 0, 0, 0, 0, 4096, 255, 4096, *([0]*7))
+        if op in (READ, WRITE) and self.io_enabled is True:
+            fh, off, size = unpack_from('<QQI', body)
+            if op == READ:
+                return self.transfer(1, fh, off, min(CHUNK, size))
+            return pack('<II', self.transfer(2, fh, off, size, body[40:40+size]), 0)
         path = self.paths.get(node)
         if not path:
             error(errno.ESTALE)
@@ -125,6 +194,11 @@ class Storage:
                 return b''
             if op == MKNOD and not stat.S_ISREG(unpack_from('<I', body)[0]):
                 error(errno.EPERM)
+            if op == CREATE and self.io_supported():
+                flags = unpack_from('<I', body)[0]
+                answer = self.request('open', child, flags=flags, create=True)
+                handle = answer.pop('handle')
+                return self.entry(child, answer) + pack('<QII', handle, DIRECT_IO, 0)
             kind = {LOOKUP: 'stat', MKDIR: 'mkdir'}.get(op, 'create')
             result = self.entry(child, self.request(kind, child))
             return result + (pack('<QII', 0, DIRECT_IO, 0) if op == CREATE else b'')
@@ -133,16 +207,26 @@ class Storage:
             fields = {} if key is None else {'ino': key}
             self.directories[fh] = self.request('opendir', path, **fields)['handle']
             return pack('<QII', fh, 0, 0)
-        if op in (GETATTR, SETATTR, OPEN, ACCESS):
+        if op == OPEN:
+            flags = unpack_from('<I', body)[0]
+            if self.io_supported():
+                answer = self.request('open', path, ino=key, flags=flags)
+                return pack('<QII', answer['handle'], DIRECT_IO, 0)
+            info = self.request('stat', path)
+            if key != info.get('ino'):
+                error(errno.ESTALE)
+            if flags & os.O_ACCMODE and not info.get('write'):
+                error(errno.EROFS)
+            return pack('<QII', 0, DIRECT_IO, 0)
+        if op in (GETATTR, SETATTR, ACCESS):
             info = {'dir': True} if node == 1 and op == GETATTR else self.request('stat', path)
             if key != info.get('ino') and node != 1:
                 error(errno.ESTALE)
-            if op in (OPEN, ACCESS):
+            if op == ACCESS:
                 flags = unpack_from('<I', body)[0]
-                write = flags & (os.O_ACCMODE if op == OPEN else os.W_OK)
-                if write and not info.get('write'):
+                if flags & os.W_OK and not info.get('write'):
                     error(errno.EROFS)
-                return pack('<QII', 0, DIRECT_IO, 0) if op == OPEN else b''
+                return b''
             if op == SETATTR:
                 valid = unpack_from('<I', body)[0]
                 if not valid & 8 or valid & 7:
@@ -183,7 +267,9 @@ class Storage:
             self.request('rename', old, ino=meta.get('ino'), to=new)
             for i, p in self.paths.items():
                 if p == old or p.startswith(old + '/'):
+                    self.nodes.pop((p, self.keys[i]), None)
                     self.paths[i] = new + p[len(old):]
+                    self.nodes[self.paths[i], self.keys[i]] = i
             return b''
         error(errno.ENOSYS)
 

@@ -79,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -677,12 +678,27 @@ object PhonePreviewPopup {
                 }
             } else Box(Modifier.size(1.dp))
         } ?: return@coroutineScope
+        // The indicator must stay touch-through even when the Done button becomes clickable.
+        var flowing by mutableStateOf(false)
+        val edge = overlays.open(OverlayPlacement(Gravity.TOP or Gravity.LEFT), touchable = false) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                modifier = Modifier.fillMaxSize(), factory = ::ControlRim,
+                update = { it.flowing = flowing },
+            )
+        }
         try {
-            run.manualControl.state.collect { state ->
-                manual = state == ManualControl.State.Manual
-                window.allowTouch(manual)
-            }
-        } finally { window.close() }
+            edge?.setFullScreen(true)
+            val motion = !animationsOff(service)
+            combine(run.manualControl.state, run.takeoverStage) { state, stage -> state to stage }
+                .collect { (state, stage) ->
+                    manual = state == ManualControl.State.Manual
+                    window.allowTouch(manual)
+                    flowing = motion && state == ManualControl.State.Automatic && stage == Takeover.Stage.None
+                }
+        } finally {
+            edge?.close()
+            window.close()
+        }
     }
 
     private suspend fun startControl(run: TaskRun, waitKey: Int?): Boolean {
@@ -830,6 +846,60 @@ object PhonePreviewPopup {
     }
 
     // 界面
+
+    /** Rotate only the gradient. Pausing keeps the last angle and stops scheduling frames. */
+    private class ControlRim(context: Context) : android.view.View(context) {
+        private val density = resources.displayMetrics.density
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+        }
+        private val transform = android.graphics.Matrix()
+        private val bounds = android.graphics.RectF()
+        private var radius = 0f
+        private var angle = 0f
+        private var previous = 0L
+        var flowing = false
+            set(value) {
+                if (field == value) return
+                field = value
+                previous = 0L
+                invalidate()
+            }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            val inset = density
+            bounds.set(inset, inset, w - inset, h - inset)
+            val corner = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius
+            } else null
+            radius = ((corner?.toFloat() ?: 16f * density) - inset).coerceAtLeast(0f)
+            paint.shader = android.graphics.SweepGradient(w / 2f, h / 2f,
+                intArrayOf(0xffe2ffff.toInt(), 0xff42ebda.toInt(), 0xff378bf7.toInt(),
+                    0xff856aff.toInt(), 0xffe2ffff.toInt(), 0xff4ecbff.toInt(),
+                    0xff566bff.toInt(), 0xff2ec6bf.toInt(), 0xffe2ffff.toInt()),
+                floatArrayOf(0f, .04f, .20f, .42f, .50f, .54f, .74f, .94f, 1f))
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            if (flowing) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (previous != 0L) angle = (angle + (now - previous) * .06f) % 360f
+                previous = now
+                postInvalidateDelayed(32L)
+            }
+            transform.setRotate(angle, bounds.centerX(), bounds.centerY())
+            paint.shader?.setLocalMatrix(transform)
+            fun stroke(dp: Float, opacity: Int) {
+                paint.strokeWidth = dp * density
+                paint.alpha = opacity
+                canvas.drawRoundRect(bounds, radius, radius, paint)
+            }
+            stroke(15f, 18)
+            stroke(9f, 32)
+            stroke(5f, 52)
+            stroke(2f, 235)
+        }
+    }
 
     /**
      * 画面用自绘 View 画:每帧只 [invalidate],不走 Compose 的重组和布局。

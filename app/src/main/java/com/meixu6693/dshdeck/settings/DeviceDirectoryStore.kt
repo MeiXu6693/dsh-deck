@@ -24,12 +24,20 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
 
     fun directories(): List<DeviceDirectory> = synchronized(lock) { read().first }
 
+    private var snapshotSource: String? = null
+    private var cachedSnapshot: DeviceDirectoryAuthorizationSnapshot? = null
+
     /** An atomic, persisted policy snapshot. Only explicitly authorized entries are included. */
     fun authorizationSnapshot(): DeviceDirectoryAuthorizationSnapshot = synchronized(lock) {
-        val (items, revision) = read()
-        DeviceDirectoryAuthorizationSnapshot(revision, items.filter { it.allowed }.map {
-            AuthorizedDeviceDirectory(it.path, it.writable)
-        })
+        // Compare the actual preference across store instances, even before listener delivery.
+        val saved = savedDirectories()
+        cachedSnapshot?.let { if (snapshotSource == saved) return@synchronized it }
+        val (items, revision) = read(saved)
+        val grants = items.filter { it.allowed }.map { AuthorizedDeviceDirectory(it.path, it.writable) }
+        DeviceDirectoryAuthorizationSnapshot(revision, java.util.Collections.unmodifiableList(grants)).also {
+            snapshotSource = saved
+            cachedSnapshot = it
+        }
     }
 
     /** Process-local acknowledgement; null means no bridge has confirmed a policy. */
@@ -102,9 +110,13 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
             (path == "/sdcard" || path.startsWith("/sdcard/") || path == shared || path.startsWith("$shared/"))
     }
 
-    private fun read(): Pair<List<DeviceDirectory>, Long> {
+    private fun savedDirectories(): String? {
         check(prefs !in failedWrites) { "Directory settings could not be saved; restart to reload them" }
-        val saved = prefs.getString(KEY, null) ?: return defaults to 0L
+        return prefs.getString(KEY, null)
+    }
+
+    private fun read(saved: String? = savedDirectories()): Pair<List<DeviceDirectory>, Long> {
+        if (saved == null) return defaults to 0L
         val root = Json.parseToJsonElement(saved)
         // Phase 1 stored a bare array, with no grants and no revision.
         if (root !is JsonArray) {

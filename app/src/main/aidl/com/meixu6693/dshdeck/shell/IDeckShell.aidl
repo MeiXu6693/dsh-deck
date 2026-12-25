@@ -177,6 +177,17 @@ interface IDeckShell {
 
     Bundle workspaceFile(String session, long revision, in boolean[] writable, String request) = 70;
 
+    // Read or write one bounded raw chunk on a session file handle opened by workspaceFile("open").
+    // op 1 reads, op 2 writes. Returns {error, data} or {error, count}; {unsynced:true} means
+    // the policy was not active and the request was not executed.
+    Bundle workspaceIo(String session, long revision, in boolean[] writable, int op, long handle, long offset, int size, in byte[] data) = 72;
+
+    // Release the helper's workspace files for one session only. Other sessions stay intact.
+    void releaseFiles(String session) = 73;
+
+    // Release the shell's temporary resources and, when the session still matches, its workspace files.
+    void releaseSession(String session) = 74;
+
     // 沿用早先定下的销毁事务号;AIDL 要求要么全部方法编号要么都不编号
     ParcelFileDescriptor openTerminal() = 71;
     void destroy() = 16777114;

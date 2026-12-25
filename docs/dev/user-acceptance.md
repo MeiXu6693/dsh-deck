@@ -87,6 +87,12 @@
 - 下载时取消，确认停止且未打开安装器。下载失败后重试同一版本，检查可续传的部分是否保留。若包校验失败仍出现安装器，停止安装并记录版本、来源与提示。
 - 新装引导检查 Debian、Node 下载与进度。记录异常发生的阶段和来源域名，不附带完整下载链接或凭据。
 
+## 开发版宿主计时
+
+冷启动后查 DeckStart 的 spawn、preloaded、inspectorReady（可选）、endpoint 和 probeReady，均相对 Android 宿主启动计时。WebView 的 loadUrl、pageCommit 和 splashHideMs 从 Activity 创建计时。保留宿主时重新进入页面无需重启计时。
+
+[deck-timing] 的阶段值为 Node 进程开始后的毫秒数。profileStart/End 仅覆盖配置入口模块导入，firstPackage 是首次观察到的作用域包导入。controlApply 和 workspaceReady 标记 Deck 控制插件启动与工作区准备。loaderReady、probe 或 timeout 表示采集截止原因。importUnionMs 为动态导入在途区间并集，含并发等待。requireMs 为 CommonJS 最外层调用累计时间。两者可能重叠，不能与插件耗时相加。cpuMs 覆盖进程内各线程，idleMs 为主事件循环空闲时间。stallData=0 表示无法读取 Inspector 的卡顿摘要，不能当作零卡顿。观察器不启动 Inspector，不获取请求内容或 CPU 样本。未出现的阶段按缺失记录。
+
 ## 手机目录与工作区
 
 1. 在手机 Download 下新建 DeckTest，放入测试文件和一个带文件的子目录。选择没有其他授权覆盖的目录。连接 ADB 或 Shizuku，进入「Deck 设置 → 手机操控 → 手机目录」。

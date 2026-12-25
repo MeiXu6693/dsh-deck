@@ -188,7 +188,9 @@ internal class WebShellHost private constructor(
             val onLine: (String) -> Unit = { line ->
                 synchronized(tail) {
                     if (line.trim() == "[deck-cua-compat] unavailable") compatible = false
-                    tail.addLast(line)
+                    if (line.startsWith("[deck-start] nodeMs=")) elapsed("preloaded")
+                    if (line.startsWith("dsh inspector:")) elapsed("inspectorReady")
+                    tail.addLast(redact(line))
                     while (tail.size > LOG_TAIL_LINES) tail.removeFirst()
                 }
             }
@@ -218,6 +220,7 @@ internal class WebShellHost private constructor(
                 host.close()
                 throw StartFailure(Stage.Endpoint, "访问地址没有响应：" + detail, probe.exceptionOrNull(), log)
             }
+            elapsed("probeReady")
             Log.i(TAG, "dsh web ready on " + redact(host.endpoint))
             return host
         }
@@ -270,7 +273,8 @@ internal class WebShellHost private constructor(
         }
 
         /** 访问地址里有一次性 token,日志里一律打码。 */
-        private fun redact(line: String): String = TOKEN.replace(line, "token=***")
+        private fun redact(line: String): String =
+            if (line.startsWith("dsh inspector:")) "dsh inspector: ready" else TOKEN.replace(line, "token=***")
     }
 }
 

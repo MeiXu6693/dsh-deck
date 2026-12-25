@@ -616,6 +616,9 @@ async function serve(ctx, socket, requestText) {
 }
 
 export async function apply(ctx) {
+  const timing = process.env.DECK_SESSION_CONTROLLER_SHIM === '0'
+    ? createRequire(import.meta.url)('./deck-cua-compat.cjs').startup : undefined
+  timing?.control(ctx)
   // Register the app's shared work root before the Web client creates its
   // first-use Workspace. DSH's built-in default would otherwise append
   // `deepseek-harness/default-workspace`, leaving the shared root `/workspace`
@@ -646,6 +649,7 @@ export async function apply(ctx) {
       },
     })
   }
+  timing?.mark('workspaceReady')
   projectNextAlarm(ctx)
   // Android supplies a per-process secret separately from the abstract socket name.
   // A host started without the private startup channel has no control listener.
@@ -678,6 +682,7 @@ export async function apply(ctx) {
   await new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(socketPath, () => {
+      timing?.mark('controlListening')
       server.off('error', reject)
       server.on('error', () => ctx.logger.error('Deck host control socket failed'))
       resolve()

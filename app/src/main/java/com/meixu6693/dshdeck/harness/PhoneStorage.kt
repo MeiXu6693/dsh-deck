@@ -27,7 +27,7 @@ internal class PhoneStorage(resolveHub: () -> HelperHub) : AutoCloseable {
                         socket.soTimeout = 3000
                         socket.tcpNoDelay = true
                         val input = DataInputStream(socket.getInputStream())
-                        val output = DataOutputStream(socket.getOutputStream())
+                        val output = DataOutputStream(socket.getOutputStream().buffered())
                         val token = ByteArray(36)
                         input.readFully(token)
                         if (token.decodeToString() != authorization) return@use
@@ -45,6 +45,7 @@ internal class PhoneStorage(resolveHub: () -> HelperHub) : AutoCloseable {
                                 }.toByteArray()
                                 output.writeInt(answer.size)
                                 output.write(answer)
+                                output.flush()
                             }
                         } finally {
                             if (used) runCatching { hub.workspaceFile("""{"op":"resetdirs","path":"/"}""") }

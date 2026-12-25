@@ -84,7 +84,11 @@ class HelperHub internal constructor(
     private var deviceFilesSession = java.util.UUID.randomUUID().toString()
     private val detachScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
-    /** Synchronize on every call, including after helper reconnection; never fall back to an old policy. */
+    private var appliedSession: String? = null
+    private var appliedSnapshot: com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot? = null
+    private val syncedRevision = directoryStore.syncedRevision()
+
+    /** Explicit synchronization always contacts the current helper. */
     fun syncDeviceFiles(): Boolean = synchronized(deviceFilesLock) {
         val sh = shell.value ?: run { directoryStore.clearSync(); return@synchronized false }
         val snapshot = try { directoryStore.authorizationSnapshot() } catch (_: Exception) {
@@ -100,17 +104,25 @@ class HelperHub internal constructor(
             val ok = result?.getString("status") == "ok" && result.getInt("protocol") == 1 &&
                 result.getString("session") == deviceFilesSession && result.getLong("revision", -1) == snapshot.revision &&
                 shell.value === sh && directoryStore.acknowledgeSynced(snapshot.revision)
-            if (!ok) directoryStore.clearSync()
+            if (ok) {
+                appliedSession = deviceFilesSession
+                appliedSnapshot = snapshot
+            } else directoryStore.clearSync()
             ok
         } catch (_: Exception) { directoryStore.clearSync(); false }
     }
 
-    private inline fun deviceFileCall(block: (IDeckShell, com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot) -> Bundle): Bundle = synchronized(deviceFilesLock) {
+    private inline fun deviceFileCall(sessionChecked: Boolean = false, block: (IDeckShell, com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot) -> Bundle): Bundle = synchronized(deviceFilesLock) {
         val sh = shell.value ?: return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         val snapshot = try { directoryStore.authorizationSnapshot() } catch (_: Exception) {
             directoryStore.clearSync(); return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         }
-        if (!syncDeviceFilesLocked(sh, snapshot)) return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
+        // Only workspaceFile verifies the session and revision again on the helper side.
+        val confirmed = sessionChecked && appliedSession == deviceFilesSession &&
+            appliedSnapshot === snapshot && syncedRevision.value == snapshot.revision
+        if (!confirmed && !syncDeviceFilesLocked(sh, snapshot)) {
+            return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
+        }
         val response = block(sh, snapshot)
         val revision = try { directoryStore.authorizationSnapshot().revision } catch (_: Exception) { null }
         if (shell.value !== sh || revision != snapshot.revision) {
@@ -132,7 +144,7 @@ class HelperHub internal constructor(
     /** 交给助手的本进程令牌:Deck 进程一死,助手就从它的死亡通知得知,撤掉 Deck 留下的改动。 */
     private val token = Binder()
 
-    internal fun workspaceFile(request: String): String = deviceFileCall { sh, snapshot ->
+    internal fun workspaceFile(request: String): String = deviceFileCall(sessionChecked = true) { sh, snapshot ->
         // Write grants come only from the native settings, never from the guest.
         sh.workspaceFile(deviceFilesSession, snapshot.revision, snapshot.directories.map { it.writable }.toBooleanArray(), request)
     }.getString("response") ?: """{"error":5}"""

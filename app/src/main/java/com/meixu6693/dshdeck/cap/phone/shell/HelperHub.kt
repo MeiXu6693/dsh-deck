@@ -153,6 +153,17 @@ class HelperHub internal constructor(
         nonces.clear()
         handoffDiagnostics.clear()
         synchronized(deviceFilesLock) {
+            val previous = _shell.value
+            if (previous != null) {
+                val session = deviceFilesSession
+                val snapshot = runCatching { directoryStore.authorizationSnapshot() }.getOrNull()
+                if (snapshot != null) detachScope.launch {
+                    runCatching {
+                        previous.workspaceFile(session, snapshot.revision, BooleanArray(snapshot.directories.size),
+                            """{"op":"resetdirs","path":"/"}""")
+                    }
+                }
+            }
             _shell.value = null
             directoryStore.clearSync()
         }

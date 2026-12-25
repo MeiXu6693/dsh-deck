@@ -448,6 +448,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun onHostState(state: HostState) {
+        if (state !is HostState.Ready) healthJob?.cancel()
         when (state) {
             HostState.Stopped -> Unit
             is HostState.Starting -> onHostStarting()
@@ -1379,7 +1380,7 @@ class WebShellActivity : ComponentActivity() {
         voicePage.foreground = true
         PreviewVoice.attach(this)
         // 回到前台立刻补一次探活：后台期间暂停，恢复后不该还挂着旧提示。
-        probeNow.trySend(Unit)
+        if (healthJob?.isActive == true) probeNow.trySend(Unit)
         if (WebShellHostKeeper.state.value is HostState.Ready && NotificationPermission.isBackported(this)) {
             WebShellKeepAliveService.start(this)
         }

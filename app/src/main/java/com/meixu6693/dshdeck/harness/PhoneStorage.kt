@@ -10,7 +10,8 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /** One private file channel per Web host. A disconnected helper never serves an old directory snapshot. */
-internal class PhoneStorage(private val hub: HelperHub) : AutoCloseable {
+internal class PhoneStorage(resolveHub: () -> HelperHub) : AutoCloseable {
+    private val hub by lazy(resolveHub)
     private val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
     private val authorization = UUID.randomUUID().toString()
     val channel = mapOf("port" to server.localPort, "authorization" to authorization)

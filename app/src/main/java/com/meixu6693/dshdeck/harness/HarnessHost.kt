@@ -34,7 +34,7 @@ internal class HarnessHost(
         var storage: PhoneStorage? = null
         try {
             if (profile == Profile.Web) {
-                storage = PhoneStorage(com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub)
+                storage = PhoneStorage { com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub }
                 webPhones = WebPhoneBridge.open(
                     WorkspaceKey.parse(workspace),
                     cwd.ifBlank { "/workspace" },

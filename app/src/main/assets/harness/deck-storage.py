@@ -211,8 +211,11 @@ def main():
     fd = os.open('/dev/fuse', os.O_RDWR)
     created = not os.path.lexists(ROOT)
     if not created:
-        if os.path.islink(ROOT) or os.path.ismount(ROOT) or os.listdir(ROOT):
+        if os.path.islink(ROOT) or os.path.ismount(ROOT):
             error(errno.EBUSY)
+        with os.scandir(ROOT) as entries:
+            if next(entries, None) is not None:
+                error(errno.EBUSY)
     else:
         os.mkdir(ROOT, 0o500)
     libc = ctypes.CDLL(None, use_errno=True)

@@ -31,6 +31,7 @@ internal class HarnessHost(
         }
         val guestRuntime = selection.root
         var webPhones: WebPhoneBridge? = null
+        var terminals: AndroidTerminals? = null
         var storage: PhoneStorage? = null
         try {
             if (profile == Profile.Web) {
@@ -41,6 +42,7 @@ internal class HarnessHost(
                     WebPhoneTurns.producer(context),
                     PhoneControlSettings.get(context),
                 )
+                terminals = AndroidTerminals(context, webPhones.hostId)
             }
             val configPath = AndroidSandbox.HARNESS_CONFIG
             val config = withContext(Dispatchers.IO) {
@@ -64,6 +66,7 @@ internal class HarnessHost(
                 if (hasHome) {
                     put("control", mapOf("url" to "@$controlName", "authorization" to controlAuthorization))
                 }
+                terminals?.let { put("terminal", it.channel) }
                 storage?.let { put("storage", it.channel) }
                 webPhones?.let {
                     put("hostId", it.hostId)
@@ -80,8 +83,9 @@ internal class HarnessHost(
                 sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
             )
             val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
-            return Process(process, control, sandbox, webPhones, storage)
+            return Process(process, control, sandbox, webPhones, storage, terminals)
         } catch (failure: Throwable) {
+            terminals?.close()
             storage?.close()
             webPhones?.close()
             throw failure
@@ -94,6 +98,7 @@ internal class HarnessHost(
         private val sandbox: AndroidSandbox,
         val webPhones: WebPhoneBridge? = null,
         private val storage: PhoneStorage? = null,
+        private val terminals: AndroidTerminals? = null,
     ) : SandboxProcess by process {
         val webHostId: String? get() = webPhones?.hostId
 
@@ -103,6 +108,7 @@ internal class HarnessHost(
             try {
                 process.close()
             } finally {
+                terminals?.close()
                 storage?.close()
                 webPhones?.close()
             }
@@ -163,6 +169,7 @@ internal class HarnessHost(
                 ))
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
+                    add("deck-android-terminal.mjs")
                     add("deck-storage.py")
                 }
             }

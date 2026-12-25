@@ -81,7 +81,11 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
         PhoneSetupScreen(status, repair = false, onFix = onFix, wirelessOnly = true) { wireless = false }
         return
     }
-    FirstRunPhoneChoices(status, version, onEnter, onAdb = {
+    val root by phone.shellManager.root.state.collectAsState()
+    FirstRunPhoneChoices(status, version, onEnter, rootHint = root.startHint.takeIf { root.suPresent }, onRoot = {
+        if (root.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Granted) onFix(Fix.RetryPhoneHelper)
+        else phone.shellManager.root.requestStart()
+    }, onAdb = {
         wireless = true
         if (phone.shellControl.paired) onFix(Fix.RetryPhoneHelper)
     }, onShizuku = {
@@ -96,6 +100,7 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
 @Composable
 internal fun FirstRunPhoneChoices(
     status: SystemStatus, version: String?, onEnter: () -> Unit, onAdb: () -> Unit, onShizuku: () -> Unit,
+    rootHint: Int? = null, onRoot: () -> Unit = {},
 ) {
     val shizukuHint = when (shizukuAction(status.shizuku)) {
         ShizukuAction.Install -> R.string.phone_shizuku_action_install_sub
@@ -123,6 +128,10 @@ internal fun FirstRunPhoneChoices(
                         first = true, onClick = onAdb, modifier = Modifier.testTag("first-run-adb")) { RowChevron() }
                     ListRow(DeckIcons.Shield, tr(R.string.phone_shizuku_group), subtitle = tr(shizukuHint),
                         onClick = onShizuku, modifier = Modifier.testTag("first-run-shizuku")) { RowChevron() }
+                    if (rootHint != null) {
+                        ListRow(DeckIcons.Shield, tr(R.string.phone_root_group), subtitle = tr(rootHint),
+                            onClick = onRoot, modifier = Modifier.testTag("first-run-root")) { RowChevron() }
+                    }
                 }
                 if (status.builtinShell == BuiltinShellStatus.Connecting) {
                     FooterNote(tr(R.string.setup_permission_phone_connecting), Modifier.padding(top = 12.dp))

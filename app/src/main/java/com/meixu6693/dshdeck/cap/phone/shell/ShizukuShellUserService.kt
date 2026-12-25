@@ -143,6 +143,8 @@ class ShizukuShellUserService : IDeckShell.Stub {
     override fun startSystemAction(displayId: Int, intent: Intent, asDeck: PendingIntent?): Int =
         delegate.startSystemAction(displayId, intent, asDeck)
 
+    override fun openTerminal(): ParcelFileDescriptor = delegate.openTerminal()
+
     override fun runCommand(command: String): Bundle = delegate.runCommand(command)
 
     override fun setRestoreWish(flags: Int) = delegate.setRestoreWish(flags)

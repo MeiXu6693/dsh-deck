@@ -343,7 +343,7 @@ class WebShellActivity : ComponentActivity() {
         lifecycleScope.launch {
             val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
             kotlinx.coroutines.flow.combine(phone.shellManager.root.state, phone.shellManager.shizuku.state,
-                phone.hub.shell) { _, _, _ -> Unit }.collect { publishPermissionChange() }
+                phone.hub.shell, phone.shellControl.status) { _, _, _, _ -> Unit }.collect { publishPermissionChange() }
         }
         // Start IO before building the UI. The StateFlow collector alone handles Ready.
         when (WebShellHostKeeper.state.value) {

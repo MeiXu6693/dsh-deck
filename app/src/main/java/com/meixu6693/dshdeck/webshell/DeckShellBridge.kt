@@ -216,8 +216,9 @@ internal class DeckShellBridge(
     fun connectWireless(proof: String?): String {
         if (!authorized(proof)) return phoneActionResult(false, "forbidden")
         val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-        val helper = phone.hub.shell.value
-        if (helper != null && helper.asBinder().isBinderAlive) return phoneActionResult(true, "connected")
+        phone.shellManager.setSourceEnabled(HelperSource.WirelessDebugging, true)
+        if (phone.shellControl.paired && phone.hub.currentSource() == HelperSource.WirelessDebugging &&
+            phone.hub.shell.value?.asBinder()?.isBinderAlive == true) return phoneActionResult(true, "connected")
         if (phone.shellControl.paired) {
             phone.pairing.scope.launch { runCatching { phone.shellControl.retry() } }
             return phoneActionResult(true, "connecting")
@@ -238,7 +239,6 @@ internal class DeckShellBridge(
         val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity)
         if (on && source == HelperSource.Shizuku && !phone.shellManager.shizuku.state.value.installed)
             return phoneActionResult(false, "not_installed")
-        if (on) settings.setEnabled(true)
         if (!on && source == HelperSource.Root && settings.terminal.value == "root") settings.setTerminal("helper")
         phone.shellManager.setSourceEnabled(source, on)
         return when {

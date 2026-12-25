@@ -121,7 +121,7 @@ internal fun HarnessPhoneControlScreen(
                     RowValue(stringResource(shizukuValue))
                 }
                 ListRow(DeckIcons.Shield, stringResource(R.string.phone_open_shizuku_permissions), onClick = openShizuku) { RowChevron() }
-                if (root.suPresent && enabled) {
+                if (enabled) {
                     ListRow(DeckIcons.Shield, stringResource(R.string.phone_root_group),
                         subtitle = stringResource(root.startHint), onClick = phone.shellManager.root::requestStart) { RowChevron() }
                 }

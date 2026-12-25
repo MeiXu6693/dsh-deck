@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 /** One authenticated stream per DSH terminal. DSH owns session identity and lifetime. */
 internal class AndroidTerminals(context: Context) : AutoCloseable {
     private val settings = PhoneControlSettings.get(context)
-    private val hub by lazy { PhoneServices.of(context).hub }
+    private val phone by lazy { PhoneServices.of(context) }
+    private val hub get() = phone.hub
     private val root = ShellTerminal()
     private val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
     private val authorization = UUID.randomUUID().toString()
@@ -53,11 +54,15 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
         socket.soTimeout = 0
         val mode = settings.terminal.value
         if (!settings.enabled.value || mode == "off") return@coroutineScope reply("Android terminal disabled")
-        val helper = hub.shell.value.takeIf { mode == "helper" }
+        val helper = if (mode == "helper") phone.shellManager.readyHelper() else null
         val label: String
         val uid: Int
         val fd = if (mode == "root") {
-            val su = RootShell.su() ?: return@coroutineScope reply("Root unavailable")
+            if (!phone.shellManager.root.state.value.enabled) return@coroutineScope reply("Root disabled")
+            val su = RootShell.su() ?: run {
+                phone.shellManager.root.suGone()
+                return@coroutineScope reply("Root unavailable")
+            }
             label = "Root"
             uid = 0
             root.open(su)
@@ -67,6 +72,7 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
             label = when (source) {
                 HelperSource.Shizuku -> "Shizuku"
                 HelperSource.WirelessDebugging -> "ADB"
+                HelperSource.Root -> "Root (shell)"
                 HelperSource.Legacy -> "Android shell"
                 null -> return@coroutineScope reply("Android helper disconnected")
             }
@@ -81,8 +87,8 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
             }
             val revoke = launch {
                 try {
-                    combine(settings.terminal, hub.shell) { selected, connected ->
-                        selected != mode || helper != null && helper !== connected
+                    combine(settings.terminal, hub.shell, phone.shellManager.root.state) { selected, connected, direct ->
+                        selected != mode || helper != null && helper !== connected || mode == "root" && !direct.enabled
                     }.first { it }
                 } finally {
                     disconnect()

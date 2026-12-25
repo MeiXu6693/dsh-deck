@@ -48,6 +48,8 @@ class HelperHub internal constructor(
     @Volatile private var helperApi = 0
     @Volatile internal var selectedTransport: () -> ShellTransport = { ShellTransport.Auto }
 
+    @Volatile internal var sourceEnabled: (HelperSource) -> Boolean = { true }
+
     internal fun matchesTransport(shell: IDeckShell, transport: ShellTransport): Boolean =
         synchronized(deviceFilesLock) { _shell.value === shell && transport.accepts(source) }
 
@@ -201,7 +203,7 @@ class HelperHub internal constructor(
         val nonce = extras?.getString(HelperHandoff.KEY_NONCE)
         // 口令不对就不碰对方给的 Binder
         val offeredSource = gate.sourceOf(nonce) ?: return reject(callingUid, HelperHandoff.Reject.BadNonce)
-        if (!selectedTransport().accepts(offeredSource)) return reject(callingUid, HelperHandoff.Reject.WrongTransport)
+        if (!sourceEnabled(offeredSource) || !selectedTransport().accepts(offeredSource)) return reject(callingUid, HelperHandoff.Reject.WrongTransport)
         val shell = IDeckShell.Stub.asInterface(binder!!)
         val ids = runCatching { shell.identity() }.getOrNull()
         if (ids == null || ids.size < 2 || ids[0] != callingUid || ids[1] != callingPid) {
@@ -218,7 +220,7 @@ class HelperHub internal constructor(
         // 换了新的助手:旧的随后会被新的结束,它的死亡通知因为不是当前这个而被忽略
         handoffDiagnostics.clear()
         synchronized(deviceFilesLock) {
-            if (!selectedTransport().accepts(offeredSource)) return reject(callingUid, HelperHandoff.Reject.WrongTransport)
+            if (!sourceEnabled(offeredSource) || !selectedTransport().accepts(offeredSource)) return reject(callingUid, HelperHandoff.Reject.WrongTransport)
             directoryStore.clearSync()
             source = offeredSource
             deviceFilesSession = java.util.UUID.randomUUID().toString()
@@ -264,7 +266,7 @@ class HelperHub internal constructor(
         }
         handoffDiagnostics.clear()
         synchronized(deviceFilesLock) {
-            if (!selectedTransport().accepts(HelperSource.Shizuku)) return null
+            if (!sourceEnabled(HelperSource.Shizuku) || !selectedTransport().accepts(HelperSource.Shizuku)) return null
             directoryStore.clearSync()
             source = HelperSource.Shizuku
             deviceFilesSession = java.util.UUID.randomUUID().toString()

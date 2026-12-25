@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.119-dev.10
+
+- 首次引导始终提供 Root 入口，主动开启时才请求 su。三种连接可同时启用，关闭无线调试保留配对。配套 Deck Bridge 0.6.11-dev.4。
+
 ## v0.1.119-dev.9
 
 - 首次引导支持 Root 初始化。启用 DSH 持久终端后，可以在完整访问模式下使用 Android shell。请同时更新 Deck Bridge 至 0.6.11-dev.3。

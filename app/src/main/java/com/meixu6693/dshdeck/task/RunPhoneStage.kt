@@ -353,8 +353,12 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
     )
     val side0 = PhoneSide(shell, a11y, screen, agentDisplay, muter)
     phone = side0
-    if (main) phoneDisplayGeneration.incrementAndGet()
-    else phoneRuntime.watchTarget(side0, states, side)
+    if (main) {
+        phoneDisplayGeneration.incrementAndGet()
+        side.launch(Dispatchers.Main.immediate) {
+            com.meixu6693.dshdeck.webshell.PhonePreviewPopup.watchMainControl(this@connectPhone)
+        }
+    } else phoneRuntime.watchTarget(side0, states, side)
     return screen
 }
 

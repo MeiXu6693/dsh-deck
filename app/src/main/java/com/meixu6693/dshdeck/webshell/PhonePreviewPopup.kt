@@ -78,6 +78,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import com.meixu6693.dshdeck.task.WebPhoneTurns
+import com.meixu6693.dshdeck.task.mainScreenSelected
+import com.meixu6693.dshdeck.core.run.ManualControl
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -625,6 +632,59 @@ object PhonePreviewPopup {
         }
     }
 
+    /** Only the owning Web turn watches for physical touches. Never consume or store the tap. */
+    internal suspend fun watchMainControl(run: TaskRun) {
+        val wire = run.webPhoneWire ?: return
+        WebPhoneTurns.previewOwner.collectLatest { owner ->
+            if (owner != wire) return@collectLatest
+            try {
+                coroutineScope {
+                    // The notification or chat card can also complete an explicit handoff.
+                    launch {
+                        run.manualControl.state.collectLatest control@{ state ->
+                            if (state != ManualControl.State.Manual) return@control
+                            val waiting = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting } ?: return@control
+                            waiting.stage.first { it != Takeover.Stage.Waiting }
+                            run.finishScreenControl(null)
+                        }
+                    }
+                    ScreenAccessibility.instance.collectLatest service@{ service ->
+                        if (service != null) mainControlWindow(run, service)
+                    }
+                }
+            } finally {
+                if (run.manualControl.state.value == ManualControl.State.Manual) {
+                    withContext(NonCancellable) { run.endScreenControl() }
+                }
+            }
+        }
+    }
+
+    private suspend fun mainControlWindow(run: TaskRun, service: ScreenAccessibility) = coroutineScope {
+        val overlays = service.overlays()
+        val area = overlays.area()
+        var manual by mutableStateOf(false)
+        val placement = OverlayPlacement(Gravity.TOP or Gravity.RIGHT, area.insetRight,
+            area.insetTop + (48 * service.resources.displayMetrics.density).roundToInt())
+        val window = overlays.open(placement, touchable = false, onOutside = {
+            if (!overlays.sendingGesture && run.manualControl.state.value == ManualControl.State.Automatic &&
+                WebPhoneTurns.previewOwner.value == run.webPhoneWire && run.mainScreenSelected
+            ) launch { run.beginScreenControl() }
+        }) {
+            if (manual) {
+                DeckTheme(reduceMotion = animationsOff(service)) {
+                    DoneButton(false) { launch { run.continueAfterScreenControl() } }
+                }
+            } else Box(Modifier.size(1.dp))
+        } ?: return@coroutineScope
+        try {
+            run.manualControl.state.collect { state ->
+                manual = state == ManualControl.State.Manual
+                window.allowTouch(manual)
+            }
+        } finally { window.close() }
+    }
+
     private suspend fun startControl(run: TaskRun, waitKey: Int?): Boolean {
         if (!panelOpen || previewRun !== run || changingControl) return false
         if (manualRun != null) return manualRun === run && manualWaitKey == waitKey
@@ -812,6 +872,22 @@ object PhonePreviewPopup {
     }
 
     @Composable
+    private fun DoneButton(moving: Boolean, onDone: () -> Unit) {
+        val colors = DeckTheme.colors
+        Row(
+            Modifier.height(40.dp).floatShadow(colors, DeckShapes.Pill)
+                .background(colors.glass, DeckShapes.Pill).border(0.5.dp, colors.glassEdge, DeckShapes.Pill)
+                .clip(DeckShapes.Pill).clickable(enabled = !moving, onClick = onDone)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(DeckIcons.Check, null, Modifier.size(16.dp), tint = colors.accent)
+            Text(if (moving) "交还中…" else "完成", color = colors.ink, style = DeckType.Label)
+        }
+    }
+
+    @Composable
     private fun Bubble() {
         val bitmap = frame ?: return
         val context = LocalContext.current
@@ -823,17 +899,7 @@ object PhonePreviewPopup {
         val colors = DeckTheme.colors
         val hideLabel = stringResource(R.string.preview_hide)
         if (mainInput != null) {
-            Row(
-                Modifier.height(40.dp).floatShadow(colors, DeckShapes.Pill)
-                    .background(colors.glass, DeckShapes.Pill).border(0.5.dp, colors.glassEdge, DeckShapes.Pill)
-                    .clip(DeckShapes.Pill).clickable(enabled = !moving, onClick = ::switchDisplay)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(DeckIcons.Check, null, Modifier.size(16.dp), tint = colors.accent)
-                Text(if (moving) "交还中…" else "完成", color = colors.ink, style = DeckType.Label)
-            }
+            DoneButton(moving, ::switchDisplay)
             return
         }
         Box(

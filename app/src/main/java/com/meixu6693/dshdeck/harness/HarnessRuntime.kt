@@ -39,7 +39,24 @@ internal class HarnessRuntime(private val context: Context) {
         activate(active.copy(identity = runtime.copy(channel = channel)))
     }
 
+    // Pin the selection before starting a host. Web, ACP and SDK may overlap an upgrade.
+    class HostRelease(val selection: DshSelection) : AutoCloseable {
+        override fun close() {
+            synchronized(selectionLock) { hosts.remove(this) }
+        }
+    }
+
+    fun acquireHost(): HostRelease = synchronized(selectionLock) {
+        HostRelease(checkNotNull(selection) { "Choose and install a DSH channel first." }).also { hosts.add(it) }
+    }
+
+    fun protectedReleases(ready: DshSelection): Set<String>? = synchronized(selectionLock) {
+        if (selection != ready) return null
+        hosts.mapTo(mutableSetOf(ready.id)) { it.selection.id }
+    }
+
     private companion object {
+        val hosts = mutableSetOf<HostRelease>()
         val selectionLock = Any()
     }
 }

@@ -13,6 +13,7 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -221,6 +222,15 @@ internal class WebShellHost private constructor(
                 throw StartFailure(Stage.Endpoint, "访问地址没有响应：" + detail, probe.exceptionOrNull(), log)
             }
             elapsed("probeReady")
+            (app as? com.meixu6693.dshdeck.DeckApp)?.appScope?.launch(Dispatchers.IO) {
+                try {
+                    com.meixu6693.dshdeck.harness.HarnessNpmInstaller(app).pruneReleases(process.selection)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: Exception) {
+                    Log.w(TAG, "Old DSH releases will be checked on next start", failure)
+                }
+            }
             Log.i(TAG, "dsh web ready on " + redact(host.endpoint))
             return host
         }

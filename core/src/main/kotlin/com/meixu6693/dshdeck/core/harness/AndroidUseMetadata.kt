@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 
 private fun JsonObject.number(key: String) = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }
 
-/** The secondary display and visible application rectangle measured by Android. */
+/** The selected display and visible application rectangle measured by Android. */
 data class AndroidUseBounds(val x: Int, val y: Int, val width: Int, val height: Int) {
     fun toJson(): JsonObject = buildJsonObject {
         put("x", x); put("y", y); put("width", width); put("height", height)
@@ -51,8 +51,10 @@ data class AndroidUseMetadata(
         put("displayInstance", displayInstance)
     }
 
+    internal fun validDisplay() = displayId > 0 || (displayId == 0 && MAIN_INSTANCE.matches(displayInstance))
+
     fun sameTarget(expected: AndroidUseMetadata, requireWindow: Boolean): Boolean {
-        if (displayId <= 0) return false
+        if (!validDisplay()) return false
         if (requireWindow) return this == expected
         return expected.packageName == packageName && expected.user == user &&
             expected.displayId == displayId && expected.displayInstance == displayInstance &&
@@ -64,6 +66,7 @@ data class AndroidUseMetadata(
         sameTarget(expected, requireWindow = expected.generation == generation)
 
     companion object {
+        private val MAIN_INSTANCE = Regex("main:0:gen:[0-9]+")
         private val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
         /** Parse and validate an untrusted `_meta.androidUse` expectation. Null means absent or malformed. */
@@ -79,12 +82,12 @@ data class AndroidUseMetadata(
             val displayHeight = value.number("displayHeight")?.intOrNull ?: return null
             val bounds = AndroidUseBounds.parse(value["bounds"] as? JsonObject) ?: return null
             val instance = (value["displayInstance"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            if (user < 0 || displayId <= 0 || generation < 0) return null
+            if (user < 0 || generation < 0) return null
             if (windowId.isBlank() || windowId.length > 200) return null
             if (displayWidth < 2 || displayHeight < 2) return null
             if (bounds.x > displayWidth - bounds.width || bounds.y > displayHeight - bounds.height) return null
             if (instance.isNullOrBlank() || instance.length > 200) return null
-            return AndroidUseMetadata(pkg, user, displayId, generation, windowId, displayWidth, displayHeight, bounds, instance)
+            return AndroidUseMetadata(pkg, user, displayId, generation, windowId, displayWidth, displayHeight, bounds, instance).takeIf { it.validDisplay() }
         }
     }
 }

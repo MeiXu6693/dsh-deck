@@ -183,8 +183,9 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
 }
 
 internal fun TaskService.phoneHandoffNotification(run: TaskRun, state: TaskState.WaitingTakeover, waitKey: Int): Notification {
+    val main = run.phone?.screen?.mainScreen == true
     val intent = Intent(this, TaskService::class.java)
-        .setAction(TaskService.ACTION_OPEN_PHONE_HANDOFF)
+        .setAction(if (main) ACTION_HAND_BACK else TaskService.ACTION_OPEN_PHONE_HANDOFF)
         .setData(android.net.Uri.Builder().scheme("deck-handoff").authority("task")
             .appendPath(run.key).appendPath(waitKey.toString()).build())
         .putExtra(EXTRA_RUN, run.key)
@@ -198,8 +199,9 @@ internal fun TaskService.phoneHandoffNotification(run: TaskRun, state: TaskState
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setCategory(Notification.CATEGORY_REMINDER)
         .setOnlyAlertOnce(true)
-        .setContentIntent(open)
-        .addAction(Notification.Action.Builder(null, getString(R.string.screen_control_start), open).build())
+        // Tapping the notification body must never return control.
+        .apply { if (!main) setContentIntent(open) }
+        .addAction(Notification.Action.Builder(null, getString(if (main) R.string.action_hand_back else R.string.screen_control_start), open).build())
         .build()
 }
 

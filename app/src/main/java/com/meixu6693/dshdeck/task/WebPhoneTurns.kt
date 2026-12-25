@@ -179,13 +179,16 @@ internal object WebPhoneTurns {
      * `PhonePreviewPopup.openOrHandToMain`，把副屏预览移到主屏并留下「完成」悬浮窗；
      * 点击「完成」才会把 App 挪回副屏并交还控制权。只有移不到主屏时才回退到副屏面板内接管。
      */
-    suspend fun openHandoff(app: Context, wire: String, callId: String): Int? {
+    suspend fun openHandoff(app: Context, wire: String, callId: String, mainDone: Boolean = false): Int? {
         if (handoffCalls[wire] != callId) return R.string.phone_handoff_unavailable
         val run = pending[wire]?.run?.takeIf { it.job?.isActive == true } ?: return R.string.phone_handoff_finished
         val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }
             ?: return R.string.phone_handoff_not_waiting
         val key = takeover.waitKey
         if (handoffCalls[wire] != callId) return R.string.phone_handoff_unavailable
+        // A main-screen task is already visible. Only an explicit completion can resume it.
+        if (mainDone != (run.phone?.screen?.mainScreen == true)) return R.string.phone_handoff_unavailable
+        if (mainDone) return if (takeover.handBack(key)) null else R.string.phone_handoff_not_waiting
         return if (com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openOrHandToMain(app, run, key)) null
         else R.string.screen_control_failed
     }

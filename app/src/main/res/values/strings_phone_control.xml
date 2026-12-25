@@ -40,7 +40,7 @@
     <string name="phone_granted_apps_none">No app authorized yet</string>
     <string name="phone_grant_revoke">Revoke</string>
     <string name="phone_in_use_title">Another session is using the phone</string>
-    <string name="phone_in_use_body">This session waits until it finishes, or you take over the secondary screen.</string>
+    <string name="phone_in_use_body">This session waits until it finishes, or you take over phone control.</string>
     <string name="phone_takeover">Take over</string>
     <string name="phone_control_setup_title">Needs a stronger phone connection</string>
     <string name="phone_control_setup_detail">Screen reading, tapping, typing, scrolling and back work right now. Opening apps and system commands need one stronger connection first: Settings › Phone actions.</string>

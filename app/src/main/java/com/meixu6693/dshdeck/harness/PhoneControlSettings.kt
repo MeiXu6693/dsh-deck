@@ -20,8 +20,20 @@ internal class PhoneControlSettings private constructor(context: Context) {
     private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", true))
     val enabled = _enabled.asStateFlow()
     @Volatile private var version = 0L
-    @Volatile private var webVersion = 0L
-    fun webGeneration(): Long = webVersion
+    private var webVersion = 0L
+    @get:Synchronized val operationScreen get() = if (prefs.getBoolean("mainScreen", false)) "main" else "secondary"
+
+    @Synchronized fun setOperationScreen(value: String): Boolean {
+        if (value != "main" && value != "secondary") return false
+        val previous = operationScreen
+        if (previous == value) return true
+        webVersion++
+        val saved = prefs.edit().putBoolean("mainScreen", value == "main").commit()
+        if (!saved) prefs.edit().putBoolean("mainScreen", previous == "main").apply()
+        return saved
+    }
+
+    @Synchronized fun webGeneration(): Long = webVersion
     val sessions = ConcurrentHashMap<String, Session>()
 
     class Session {

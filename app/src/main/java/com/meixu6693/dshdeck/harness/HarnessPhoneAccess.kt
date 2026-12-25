@@ -127,6 +127,8 @@ internal class HarnessPhoneAccess(
         val bounds = meta.bounds
         val source = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
         try {
+            // Main screenshots come directly from the authorized window, without overlays.
+            if (meta.displayId == 0 && source.width == bounds.width && source.height == bounds.height) return result
             if (source.width != meta.displayWidth || source.height != meta.displayHeight) return null
             if (bounds.x == 0 && bounds.y == 0 &&
                 source.width == bounds.width && source.height == bounds.height
@@ -440,7 +442,7 @@ internal class HarnessPhoneAccess(
                 return if (expected == null) {
                     failure(
                         "phone_app_not_ready",
-                        "The authorized app has no ready window on the secondary display yet. " +
+                        "The authorized app has no ready window on the selected display yet. " +
                             "If the app is not open, call app.launch() once; then call app.getWindows() again.",
                     )
                 } else {

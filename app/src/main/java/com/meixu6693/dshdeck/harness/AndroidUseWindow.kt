@@ -5,13 +5,12 @@ import com.meixu6693.dshdeck.cap.phone.a11y.AndroidUseWindows
 import com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader
 import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
 
-/** Reads the trusted target window geometry from the real secondary display. */
+/** Reads the trusted target window geometry from the selected display. */
 internal object AndroidUseWindow {
     fun read(screen: AndroidScreen?, app: PhoneApp?, generation: Long): AndroidUseMetadata? {
         if (screen == null || app == null) return null
-        val display = screen.display.current ?: return null
-        val displayId = display.displayId
-        if (displayId <= 0) return null
+        val displayId = screen.displayId
+        if (displayId < 0 || (displayId == 0) != screen.mainScreen) return null
         val displayWidth = screen.screenWidth
         val displayHeight = screen.screenHeight
         if (displayWidth < 2 || displayHeight < 2) return null
@@ -29,9 +28,10 @@ internal object AndroidUseWindow {
         // discard an otherwise resolved window just because that row is missing.
         val task = runCatching { screen.shell.topTaskId(displayId) }.getOrDefault(-1)
         val taskUser = if (task >= 0) screen.userOf(task) else -1
+        if (screen.mainScreen && taskUser != app.user) return null
         if (taskUser >= 0 && taskUser != app.user) return null
         if (taskUser < 0 && app.user != AppCopyReader.myUser) return null
-        if (target.packageName == null) {
+        if (screen.mainScreen || target.packageName == null) {
             val taskPackage = if (task >= 0) {
                 runCatching { screen.shell.packageOfTask(task) }.getOrNull()
             } else {
@@ -49,7 +49,7 @@ internal object AndroidUseWindow {
             displayWidth = displayWidth,
             displayHeight = displayHeight,
             bounds = bounds,
-            displayInstance = "display:$displayId:gen:$generation",
+            displayInstance = if (screen.mainScreen) "main:0:gen:$generation" else "display:$displayId:gen:$generation",
         )
     }
 }

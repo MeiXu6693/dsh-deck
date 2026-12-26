@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeckUpdateTest {
+    @Test fun resolutionProgressPrecedesArchiveDownloadsAndUsesOnlyKnownLabels() {
+        val counts = NpmInstallProgress("https://registry.npmjs.org", metadata = 19, retryCode = "ETARGET")
+        val resolving = DeckUpdateCoordinator.dependencyProgress(counts)
+        assertTrue("已切换至 npm 官方源" in resolving && "19 项依赖信息" in resolving)
+        assertTrue("0 个归档" !in resolving && "%" !in resolving)
+        val fetching = DeckUpdateCoordinator.dependencyProgress(counts.copy(archives = 8))
+        assertTrue("19 项依赖信息" in fetching && "8 个归档" in fetching)
+        assertTrue("private" !in DeckUpdateCoordinator.dependencyProgress(counts.copy(registry = "private")))
+    }
+
     @Test fun dailyOfferIncludesOnlyConfirmedAndIndependentlyApplicableItems() {
         for (other in listOf(Phase.CheckFailed, Phase.Current, Phase.Pending, Phase.Unavailable, Phase.Unsupported)) {
             assertEquals(setOf(Item.Apk), DeckUpdateCoordinator.request("daily", Phase.Verify, other, Phase.Available))

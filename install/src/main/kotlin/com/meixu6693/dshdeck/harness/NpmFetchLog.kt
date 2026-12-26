@@ -7,12 +7,14 @@ data class NpmInstallProgress(
     val unpacked: Int = 0,
     /** 这一轮预计要解包多少个包；0 表示还说不准，界面用不确定态。 */
     val expected: Int = 0,
+    /** Only the previous source's public error code. Never pass npm output or URLs to the UI. */
+    val retryCode: String? = null,
 ) {
     val hasActivity: Boolean get() = metadata > 0 || archives > 0 || unpacked > 0
 }
 
 /** npm's HTTP log reports completed fetches. Deduplicate the same URL across retries and cache reads. */
-class NpmFetchLog(private val registry: String) {
+class NpmFetchLog(private val registry: String, private val retryCode: String? = null) {
     private val metadata = mutableSetOf<String>()
     private val archives = mutableSetOf<String>()
 
@@ -37,7 +39,7 @@ class NpmFetchLog(private val registry: String) {
 
     @Synchronized
     fun snapshot(unpacked: Int, expected: Int = 0) =
-        NpmInstallProgress(registry, metadata.size, archives.size, unpacked, expected)
+        NpmInstallProgress(registry, metadata.size, archives.size, unpacked, expected, retryCode)
 
     private companion object {
         val TIMER = Regex("""npm timing (idealTree|reify:loadTrees|reify:unpack|reify:build|reify|npm) Completed in ([0-9]+)ms""")

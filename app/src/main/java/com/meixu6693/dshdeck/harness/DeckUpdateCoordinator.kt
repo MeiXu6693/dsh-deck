@@ -6,6 +6,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.about.ApkRejected
 import com.meixu6693.dshdeck.about.CheckStatus
 import com.meixu6693.dshdeck.about.DownloadPhase
+import com.meixu6693.dshdeck.about.MirrorRoute
 import com.meixu6693.dshdeck.about.ReleaseInfo
 import com.meixu6693.dshdeck.webshell.WebShellActivity
 import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
@@ -261,7 +262,7 @@ internal object DeckUpdateCoordinator {
                             }
                             val message = if (phase == Phase.Unavailable && release?.apkUrl != null)
                                 app.getString(R.string.about_update_different_package) else ""
-                            Row(BuildConfig.VERSION_NAME, release?.version ?: result.latest?.version.orEmpty(), phase, message)
+                            Row(BuildConfig.VERSION_NAME, release?.version ?: BuildConfig.VERSION_NAME, phase, message)
                         }
                     }
                 } catch (cancelled: CancellationException) {
@@ -336,6 +337,28 @@ internal object DeckUpdateCoordinator {
         return true
     }
 
+    /** Metadata and archive counts include cache hits. npm does not give a total during resolution. */
+    internal fun dependencyProgress(counts: NpmInstallProgress): String {
+        val source = when (counts.registry) {
+            MirrorRoute.NPM_OFFICIAL -> "npm 官方源"
+            MirrorRoute.NPM_MIRROR -> "npm 镜像"
+            else -> return "正在准备依赖信息"
+        }
+        val route = when (counts.retryCode) {
+            null -> source
+            "ETARGET", "E404", "ENOVERSIONS" -> "未找到所需版本，已切换至 $source"
+            "ERESOLVE" -> "依赖冲突，已切换至 $source"
+            else -> "已切换至 $source"
+        }
+        val progress = when {
+            counts.expected > 0 -> "已解包 ${counts.unpacked}/${counts.expected} 个包"
+            counts.archives > 0 -> "已获取 ${counts.metadata} 项依赖信息、${counts.archives} 个归档"
+            counts.metadata > 0 -> "已获取 ${counts.metadata} 项依赖信息"
+            else -> "正在查询依赖信息"
+        }
+        return "$route · $progress"
+    }
+
     private suspend fun installRuntime(app: DeckApp, selectedChannel: HarnessChannel, previous: Row) {
         val item = Item.Runtime
         try {
@@ -344,11 +367,7 @@ internal object DeckUpdateCoordinator {
                 val sized = counts.expected > 0
                 val message = when (phase) {
                     HarnessNpmInstaller.Phase.Preparing -> "正在准备本地运行环境"
-                    HarnessNpmInstaller.Phase.Installing -> if (sized) {
-                        "已解包 ${counts.unpacked}/${counts.expected} 个包"
-                    } else {
-                        "已下载 ${counts.archives} 个归档，已解包 ${counts.unpacked} 个包"
-                    }
+                    HarnessNpmInstaller.Phase.Installing -> dependencyProgress(counts)
                     HarnessNpmInstaller.Phase.Done -> "正在应用"
                 }
                 change(

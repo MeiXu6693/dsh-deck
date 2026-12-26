@@ -13,12 +13,12 @@ internal enum class GuestImage(
     val releaseFile: String, val releasePattern: Regex, val verifyRelease: String,
 ) {
     Debian(
-        "debian13", "debian-13-trixie", BuildConfig.RUNTIME_VERSION, BuildConfig.ROOTFS_SHA, BuildConfig.ROOTFS_BYTES,
+        "appine-debian13-rootfs", "debian-13-trixie", BuildConfig.RUNTIME_VERSION, BuildConfig.ROOTFS_SHA, BuildConfig.ROOTFS_BYTES,
         "/etc/debian_version", Regex("13[.][0-9]+"),
         "grep -q 'Debian GNU/Linux 13' /etc/os-release && grep -q 'VERSION_CODENAME=trixie' /etc/os-release",
     ),
     AlpineNix(
-        "alpine-nix", "alpine-3.21-nix", "alpine321-nix-node26-r1",
+        "r", "alpine-3.21-nix", "alpine321-nix-node26-r1",
         "ead8a4b37867bd19e7417dd078748e2312c0aea364403d96758d63ea8ff261ea", 3850365L,
         "/etc/alpine-release", Regex("3[.]21[.][0-9]+"),
         "grep -q '^ID=alpine$' /etc/os-release && test -x /usr/bin/nix && test -x /usr/bin/bwrap",
@@ -37,10 +37,12 @@ internal enum class GuestBackend(val id: String, val image: GuestImage) {
     };
 
     // Keep the historical Appine paths. Lab installs must not share receipts, work or DSH selection.
+    // Keep Janux's private prefix short. Its /proc/self/fd translation can truncate
+    // Bubblewrap's mount path when the absolute staging path is too long.
     fun root(context: Context) = if (this == Appine) File(context.filesDir, "sandbox")
-        else File(context.noBackupFilesDir, "sandbox-$id")
+        else File(context.noBackupFilesDir, "j")
 
-    val storeName get() = "$id-${image.nameOnDisk}-rootfs"
+    val storeName get() = image.nameOnDisk
     val library get() = "lib$id.so"
     val digestKey get() = "lib${id}Sha256"
     val bytesKey get() = "lib${id}Bytes"

@@ -2,21 +2,7 @@ package com.meixu6693.dshdeck.settings.ui
 
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import com.meixu6693.dshdeck.core.agent.SpeedFlags
-import com.meixu6693.dshdeck.ui.components.FooterNote
-import com.meixu6693.dshdeck.ui.components.GroupCard
-import com.meixu6693.dshdeck.ui.components.GroupLabel
-import com.meixu6693.dshdeck.ui.components.ListRow
-import com.meixu6693.dshdeck.ui.components.DeckSwitch
-import com.meixu6693.dshdeck.ui.components.PageScaffold
-import com.meixu6693.dshdeck.ui.components.RowChevron
-import com.meixu6693.dshdeck.task.ui.RunMetricsCopy
-import com.meixu6693.dshdeck.task.ui.TraceSettingsRows
 
 /** 一个工程开关:[id] 用作测试标签,[change] 算出改过这一项之后的整组开关。 */
 data class DevSwitch(
@@ -39,85 +25,4 @@ object DeveloperSwitches {
         DevSwitch("structured-compaction", tr(R.string.dev_compaction), tr(R.string.dev_compaction_sub), flags.structuredCompaction) { flags.copy(structuredCompaction = it) },
         DevSwitch("tables-at-birth", tr(R.string.dev_screen_tables), tr(R.string.dev_screen_tables_sub), flags.tablesAtBirth) { flags.copy(tablesAtBirth = it) },
     )
-}
-
-/** 「做事方式」一组:任务运行页里的询问 / 自主全局开关。 */
-object AutonomyCopy {
-    val GROUP: String get() = tr(R.string.dev_group)
-    val TITLE: String get() = tr(R.string.dev_autonomy)
-    val SUBTITLE: String get() = tr(R.string.dev_autonomy_sub)
-}
-
-val DEVELOPER_NOTE: String get() = tr(R.string.dev_note)
-
-/** 当前看图模型的「看图定位已验证」:[model] 是它的模型名。 */
-data class GroundingSetting(val model: String, val verified: Boolean)
-
-object GroundingCopy {
-    val GROUP: String get() = tr(R.string.cap_vision)
-    val TITLE: String get() = tr(R.string.dev_grounding)
-
-    fun subtitle(model: String) = tr(R.string.dev_grounding_sub, model)
-}
-
-/**
- * 设置 › 高级与其他 › 开发者选项:速度和实验两组开关;
- * 有看图模型时另有它的「看图定位已验证」([grounding] 为 null 时不显示);最后是「运行统计」的入口([onOpenRunStats] 为 null 时不显示)。
- * [scrollState] 由切页的一方给进来,从「运行统计」「设备目录」回来才停在原来的位置。
- */
-@Composable
-fun DeveloperOptionsScreen(
-    speed: SpeedFlags,
-    onSpeed: (SpeedFlags) -> Unit,
-    onBack: () -> Unit,
-    grounding: GroundingSetting? = null,
-    onGrounding: (Boolean) -> Unit = {},
-    onOpenRunStats: (() -> Unit)? = null,
-    deviceFiles: Boolean = false,
-    onDeviceFiles: (Boolean) -> Unit = {},
-    onDeviceDirectories: (() -> Unit)? = null,
-    scrollState: ScrollState = rememberScrollState(),
-) {
-    PageScaffold(tr(R.string.settings_developer), onBack, scrollState = scrollState) {
-        GroupLabel(tr(R.string.dev_speed))
-        SwitchGroup(DeveloperSwitches.speed(speed), onSpeed)
-        GroupLabel(tr(R.string.dev_experiments))
-        SwitchGroup(DeveloperSwitches.experimental(speed), onSpeed) {
-            ListRow(null, tr(R.string.dev_device_files), note = tr(R.string.dev_device_files_sub), onClick = { onDeviceFiles(!deviceFiles) }) {
-                DeckSwitch(deviceFiles, onDeviceFiles, Modifier.testTag("dev-device-files"))
-            }
-            if (onDeviceDirectories != null) {
-                ListRow(null, tr(R.string.device_dirs_entry), onClick = onDeviceDirectories) { RowChevron() }
-            }
-        }
-        if (grounding != null) {
-            GroupLabel(GroundingCopy.GROUP)
-            GroupCard {
-                ListRow(null, GroundingCopy.TITLE, GroundingCopy.subtitle(grounding.model), first = true, onClick = { onGrounding(!grounding.verified) }) {
-                    DeckSwitch(grounding.verified, onGrounding, Modifier.testTag("dev-grounding-verified"))
-                }
-            }
-        }
-        GroupLabel(tr(R.string.dev_run_log))
-        GroupCard {
-            TraceSettingsRows()
-            if (onOpenRunStats != null) {
-                ListRow(null, RunMetricsCopy.STATS_TITLE, onClick = onOpenRunStats) { RowChevron() }
-            }
-        }
-        FooterNote(DEVELOPER_NOTE)
-    }
-}
-
-@Composable
-private fun SwitchGroup(switches: List<DevSwitch>, onSpeed: (SpeedFlags) -> Unit, extra: @Composable () -> Unit = {}) {
-    GroupCard {
-        switches.forEachIndexed { i, s ->
-            // 整行都能点:开关小,行大
-            ListRow(null, s.title, s.subtitle, first = i == 0, onClick = { onSpeed(s.change(!s.checked)) }) {
-                DeckSwitch(s.checked, { onSpeed(s.change(it)) }, Modifier.testTag("dev-${s.id}"))
-            }
-        }
-        extra()
-    }
 }

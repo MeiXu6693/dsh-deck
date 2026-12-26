@@ -1,0 +1,39 @@
+name: Prepare Deck development signing history
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  rotation:
+    if: github.ref == 'refs/heads/main'
+    environment: dev
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authorize the new development certificate
+        shell: bash
+        env:
+          OLD_STORE: ${{ secrets.DECK_DEV_KEYSTORE_B64 }}
+          OLD_PASS: ${{ secrets.DECK_DEV_STORE_PASSWORD }}
+          OLD_ALIAS: ${{ secrets.DECK_DEV_KEY_ALIAS }}
+          OLD_KEY: ${{ secrets.DECK_DEV_KEY_PASSWORD }}
+          NEW_STORE: ${{ secrets.DECK_DEV_V2_KEYSTORE_B64 }}
+          NEW_PASS: ${{ secrets.DECK_DEV_V2_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          trap 'rm -f previous.ks current.p12' EXIT
+          printf '%s' "$OLD_STORE" | base64 -d > previous.ks
+          printf '%s' "$NEW_STORE" | base64 -d > current.p12
+          test "$(keytool -exportcert -keystore previous.ks -alias "$OLD_ALIAS" -storepass:env OLD_PASS | sha256sum | cut -d' ' -f1)" = b3a4695e1acd351d6e4596fe0b6341632624ea766555df261f08d1f13c375a30
+          test "$(keytool -exportcert -keystore current.p12 -alias deck-dev -storepass:env NEW_PASS | sha256sum | cut -d' ' -f1)" = 71c3cc4dc4f7b6943cafd8c0397f79db21472438d2e1c3120970164bb2717314
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" rotate --out deck-dev.lineage \
+            --old-signer --ks previous.ks --ks-key-alias "$OLD_ALIAS" --ks-pass env:OLD_PASS --key-pass env:OLD_KEY --set-installed-data true --set-rollback false \
+            --new-signer --ks current.p12 --ks-key-alias deck-dev --ks-pass env:NEW_PASS --key-pass env:NEW_PASS
+          "$signer" lineage --in deck-dev.lineage --print-certs
+          sha256sum deck-dev.lineage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dev-public-lineage
+          path: ${{ runner.temp }}/deck-dev.lineage
+          retention-days: 1

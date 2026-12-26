@@ -8,7 +8,11 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
+import android.util.Log
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.meixu6693.dshdeck.webshell.EdgeGestureHost
+import com.meixu6693.dshdeck.webshell.ShellPage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.ProfileStore
@@ -32,6 +36,7 @@ internal class RemoteDshWeb(
     private val failed: (RemoteDshWeb) -> Unit,
     private val changed: (String?) -> Unit,
     private val picker: () -> Unit,
+    private val settings: () -> Unit,
 ) {
     private val root = requireNotNull(url.toHttpUrlOrNull()).also {
         require(it.isHttps && it.encodedPath == "/" && it.query == null && it.fragment == null &&
@@ -61,8 +66,37 @@ internal class RemoteDshWeb(
         changed(value)
     }
 
-    private fun fail() {
+    private var captured = false
+    val host by lazy {
+        EdgeGestureHost(activity).apply {
+            addView(view, ViewGroup.LayoutParams(-1, -1))
+            horizontalCapture = { captured }
+            onGestureStart = { captured = false }
+            listener = EdgeGestureHost.Listener { gesture ->
+                if (!closed && !broken) ShellPage.swipe(view,
+                    if (gesture == EdgeGestureHost.Gesture.SwipeRight) "right" else "left") { handled ->
+                    Log.i("DeckWeb", "navigation handled=$handled")
+                }
+            }
+            ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                setGesturesEnabled(!insets.isVisible(WindowInsetsCompat.Type.ime()))
+                insets
+            }
+        }
+    }
+
+    fun back(fallback: () -> Unit) {
+        if (broken || closed) return
+        ShellPage.back(view) {
+            if (!closed && !broken) {
+                if (view.canGoBack()) view.goBack() else fallback()
+            }
+        }
+    }
+
+    private fun fail(reason: String) {
         if (closed || broken) return
+        Log.w("DeckWeb", reason)
         broken = true
         if (!ready.complete(false)) view.post { if (!closed) failed(this) }
     }
@@ -73,24 +107,35 @@ internal class RemoteDshWeb(
         require(WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE))
         WebViewCompat.setProfile(view, profile)
         isolated = true
-        WebViewCompat.getProfile(view).cookieManager.setAcceptThirdPartyCookies(view, false)
         view.isSaveEnabled = false
+        ShellPage.configure(view, allowContent = false)
         view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             setGeolocationEnabled(false)
         }
+        // A native postUrl may send an opaque Origin. Use the upstream same-origin
+        // POST + 303 handoff. Only the validated, single-use field enters the form.
+        val form = """<!doctype html><meta name="referrer" content="same-origin">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'">
+            <form method="post" action="/__remote/session"><input type="hidden" name="browserGrant" value="$grant"></form>
+            <script>document.forms[0].submit()</script>"""
+        // Serve the form once at an actual HTTPS document URL so Chromium
+        // attaches same-origin navigation metadata to the POST and its 303.
+        val handoff = java.util.concurrent.atomic.AtomicReference(form.toByteArray())
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 closed || !allowed(request.url.toString())
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (allowed(request.url.toString())) return null
+                val target = request.url.toString()
+                if (target == bootstrap && request.isForMainFrame && request.method == "GET") {
+                    handoff.getAndSet(null)?.let {
+                        return WebResourceResponse("text/html", "UTF-8", 200, "OK",
+                            mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(it))
+                    }
+                }
+                if (target != bootstrap && allowed(target)) return null
                 return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden",
                     emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
@@ -98,31 +143,72 @@ internal class RemoteDshWeb(
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (!allowed(url)) {
                     view.stopLoading()
-                    fail()
+                    fail("navigation")
                 }
                 select(null)
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
-                if (closed || broken || !allowed(url) || url == bootstrap || url == redeem) return
+                if (closed || broken || url != root.toString()) return
                 if (ready.complete(true)) view.clearHistory()
             }
 
+            override fun onPageFinished(view: WebView, url: String) {
+                if (closed || broken || url != root.toString()) return
+                view.postDelayed({
+                    if (!closed && !broken) view.evaluateJavascript(
+                        """(function(){
+                          if (!document.querySelector('button, [role=button], textarea, [contenteditable=true]')) return 0;
+                          return typeof window.DeckShellNav?.swipe === 'function' ? 2 : 1;
+                        })()""") { result ->
+                        when (result) {
+                            "2" -> Log.i("DeckWeb", "DSH controls and navigation available")
+                            "1" -> Log.i("DeckWeb", "DSH controls available")
+                            else -> Log.w("DeckWeb", "Waiting for DSH controls")
+                        }
+                    }
+                }, 5000L)
+            }
+
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) fail()
+                if (request.isForMainFrame) fail("network ${error.errorCode}")
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (closed || broken) return
                 val target = request.url.toString()
-                if (request.isForMainFrame || target == redeem ||
-                    (allowed(target) && response.statusCode == 401 && request.url.path?.startsWith("/api/") == true)) fail()
+                if (!request.isForMainFrame && target != redeem &&
+                    !(allowed(target) && response.statusCode == 401 && request.url.path?.startsWith("/api/") == true)) return
+                val stage = when (target) {
+                    bootstrap -> "start"
+                    redeem -> "exchange"
+                    root.toString() -> "root"
+                    else -> if (allowed(target)) "resource" else "external"
+                }
+                val challenge = response.responseHeaders?.any {
+                    it.key.equals("cf-mitigated", true) && it.value == "challenge"
+                } == true
+                fail("http ${response.statusCode} stage=$stage challenge=$challenge")
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                fail()
+                fail("renderer")
                 return true
             }
         }
+        WebViewCompat.addWebMessageListener(view, "DeckPageGesture", setOf(origin)) { source, message, from, main, _ ->
+            if (accept(source, from, main)) captured = runCatching { message.data }.getOrNull() == "capture"
+        }
+        // Only a page gesture hint. No native command surface or local proof.
+        val script = """
+            if (window === window.top && window.DeckPageGesture) {
+                window.DeckShellBridge = Object.freeze({
+                    captureHorizontal: owned => DeckPageGesture.postMessage(owned ? 'capture' : 'release')
+                });
+            }
+            ${ShellPage.installer(activity)}(${JSONObject.quote(origin)}, "");
+        """.trimIndent()
+        WebViewCompat.addDocumentStartJavaScript(view, script, setOf(origin))
         // The existing Deck plugin can only report the visible composer or ask to
         // display the native location chooser. Neither event confers phone access.
         WebViewCompat.addWebMessageListener(view, "DeckPreviewSessions", setOf(origin)) { source, message, from, main, _ ->
@@ -137,13 +223,10 @@ internal class RemoteDshWeb(
         WebViewCompat.addWebMessageListener(view, "DeckLocationPicker", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main) && runCatching { message.data }.getOrNull() == "open") picker()
         }
-        // A native postUrl may send an opaque Origin. Use the upstream same-origin
-        // POST + 303 handoff. Only the validated, single-use field enters the form.
-        val form = """<!doctype html><meta name="referrer" content="same-origin">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'">
-            <form method="post" action="/__remote/session"><input type="hidden" name="browserGrant" value="$grant"></form>
-            <script>document.forms[0].submit()</script>"""
-        view.loadDataWithBaseURL(bootstrap, form, "text/html", "UTF-8", bootstrap)
+        WebViewCompat.addWebMessageListener(view, "DeckRemoteSettings", setOf(origin)) { source, message, from, main, _ ->
+            if (accept(source, from, main) && runCatching { message.data }.getOrNull() == "open") settings()
+        }
+        view.loadUrl(bootstrap)
     }
 
     private fun accept(source: WebView, from: Uri, main: Boolean): Boolean =

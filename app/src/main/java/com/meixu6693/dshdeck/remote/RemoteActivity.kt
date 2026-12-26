@@ -36,6 +36,7 @@ import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.ui.components.ActionSheet
+import com.meixu6693.dshdeck.ui.components.DeckNoticeDialog
 import com.meixu6693.dshdeck.ui.components.SheetAction
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,6 +77,7 @@ class RemoteActivity : ComponentActivity() {
         dropWeb()
     }
     private var page by mutableStateOf<RemoteDshWeb?>(null)
+    private var pluginNotice by mutableStateOf<String?>(null)
     private var settingsOpen by mutableStateOf(false)
     private var controlling by mutableStateOf(false)
     private var handoff by mutableStateOf(false)
@@ -154,13 +156,16 @@ class RemoteActivity : ComponentActivity() {
                         it.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     })
                     if (current != null) key(current) {
-                        AndroidView(factory = { current.view }, modifier = Modifier.fillMaxSize()
+                        AndroidView(factory = { current.host }, modifier = Modifier.fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing))
                     }
                     if (screen != null) RemoteSetupScreen(screen, ::openBrowser) { local(skipped = true) }
                     if (screen == null && current != null) {
                         BackHandler {
-                            if (current.view.canGoBack()) current.view.goBack() else settingsOpen = true
+                            current.back { if (current === page) settingsOpen = true }
+                        }
+                        pluginNotice?.let {
+                            DeckNoticeDialog(it, { pluginNotice = null }, title = getString(R.string.remote_plugin))
                         }
                         if (settingsOpen) ActionSheet(getString(R.string.remote_deck_settings), buildList {
                             add(SheetAction(getString(R.string.remote_switch_place, current.name), DeckIcons.Screens) {
@@ -169,7 +174,11 @@ class RemoteActivity : ComponentActivity() {
                             if (handoff) add(SheetAction(getString(R.string.remote_handoff), DeckIcons.Link) {
                                 action("handoff")
                             })
-                            if (current.controls) {
+                            if (!current.controls) {
+                                add(SheetAction(getString(R.string.remote_phone_help), DeckIcons.Shield) {
+                                    pluginNotice = getString(R.string.remote_no_stream)
+                                })
+                            } else {
                                 add(SheetAction(getString(if (controlling) R.string.remote_stop_control
                                     else R.string.remote_use_phone), DeckIcons.Shield) {
                                     val id = current.session
@@ -182,6 +191,9 @@ class RemoteActivity : ComponentActivity() {
                             }
                             add(SheetAction(getString(R.string.remote_permissions), DeckIcons.Terminal) {
                                 startActivity(SetupPermissionsActivity.intent(this@RemoteActivity, phoneSetup = true))
+                            })
+                            add(SheetAction(getString(R.string.remote_update), DeckIcons.Refresh) {
+                                action("update")
                             })
                             add(SheetAction(getString(R.string.remote_disconnect), DeckIcons.Power, destructive = true) {
                                 action("disconnect")
@@ -229,6 +241,7 @@ class RemoteActivity : ComponentActivity() {
     private fun dropWeb() {
         val old = page
         page = null
+        pluginNotice = null
         settingsOpen = false
         revokePhone()
         old?.destroy()
@@ -245,6 +258,8 @@ class RemoteActivity : ComponentActivity() {
                 }
             }, changed = { revokePhone() }, picker = {
                 if (page != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) action("location")
+            }, settings = {
+                if (page != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) settingsOpen = true
             })
         var success = false
         try {
@@ -292,7 +307,10 @@ class RemoteActivity : ComponentActivity() {
             try {
                 val value = dispatch(op, msg)
                 result.put("value", if (value == null || value === Unit) JSONObject.NULL else value)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (op == "web.open" || op == "connected") {
+                    android.util.Log.w("DeckWeb", "$op ${error.javaClass.simpleName}")
+                }
                 result.put("error", true)
             }
             emit(result)
@@ -315,6 +333,7 @@ class RemoteActivity : ComponentActivity() {
         "load" -> withContext(Dispatchers.IO) {
             JSONObject().put("state", store.load()).put("target", intent.getStringExtra(TARGET))
                 .put("fromLocal", intent.getBooleanExtra(FROM_LOCAL, false))
+                .put("fromSetup", intent.getBooleanExtra(FROM_SETUP, false))
                 .put("picker", intent.action == WebShellKeepAliveService.PICK_LOCATION)
         }
         "connected" -> announce(msg.getString("name"))
@@ -351,6 +370,7 @@ class RemoteActivity : ComponentActivity() {
         "notice" -> toast(msg.optString("text"))
         "disconnect" -> network.disconnect()
         "permissions" -> startActivity(SetupPermissionsActivity.intent(this, phoneSetup = true))
+        "bundle" -> bundle(msg)
         "phone.open" -> {
             val current = requireNotNull(page)
             require(network.connected && current.controls && current.session == msg.getString("session"))
@@ -368,6 +388,29 @@ class RemoteActivity : ComponentActivity() {
         "switch.confirm" -> confirm(getString(R.string.remote_switch), getString(R.string.remote_kept))
         "local" -> local()
         else -> error("Invalid request")
+    }
+
+    private suspend fun bundle(msg: JSONObject): Boolean {
+        val current = page ?: return false
+        if (!network.connected) return false
+        val installed = msg.optString("installed")
+        pluginNotice = when (msg.getString("state")) {
+            "confirm" -> {
+                val accepted = confirm(getString(R.string.remote_update),
+                    getString(R.string.remote_plugin_confirm, installed, msg.getString("target")))
+                return accepted && page === current && network.connected
+            }
+            "missing" -> getString(R.string.remote_plugin_install) +
+                if (!current.controls) "\n\n" + getString(R.string.remote_no_stream) else ""
+            "disabled" -> getString(R.string.remote_plugin_enable)
+            "readonly" -> getString(R.string.remote_plugin_manual)
+            "latest" -> getString(R.string.remote_plugin_latest, installed)
+            "updated" -> getString(R.string.remote_plugin_updated, installed)
+            "unverified" -> getString(R.string.remote_plugin_verify)
+            "unknown" -> getString(R.string.remote_plugin_check)
+            else -> null
+        }
+        return true
     }
 
     internal fun label(name: String) = name.replace(Regex("[\\p{Cc}\\p{Cf}]"), "").take(64)
@@ -424,15 +467,14 @@ class RemoteActivity : ComponentActivity() {
     private fun local(skipped: Boolean = false) {
         if (leaving) return
         stopClient()
-        if (skipped) rememberMode(this, false)
+        rememberMode(this, false)
         if (intent.getBooleanExtra(FROM_SETUP, false) && !ChannelSetup(this).completed) {
-            rememberMode(this, false)
             finish()
             return
         }
-        if (intent.getBooleanExtra(FROM_LOCAL, false) && ChannelSetup(this).completed) {
-            rememberMode(this, false)
-        } else startActivity(Intent(this, MainActivity::class.java).apply { if (!skipped) action = ACTION_LOCAL })
+        if (!intent.getBooleanExtra(FROM_LOCAL, false) || !ChannelSetup(this).completed) {
+            startActivity(Intent(this, MainActivity::class.java).apply { if (!skipped) action = ACTION_LOCAL })
+        }
         finish()
     }
 

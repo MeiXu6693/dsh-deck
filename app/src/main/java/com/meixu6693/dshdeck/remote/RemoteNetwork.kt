@@ -72,7 +72,7 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
         val id = msg.getLong("id")
         fun event(type: String) = JSONObject().put("id", id).put("event", type)
         fun ended(error: Boolean, code: Int = 1006) {
-            sockets.remove(id)?.cancel()
+            sockets.remove(id)?.let { socket -> closeAsync(listOf(socket)) }
             if (sockets.isEmpty()) revoke()
             emit(event("close").put("error", error).put("code", code))
         }
@@ -127,15 +127,25 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
     fun disconnect() {
         gateway = null
         relays.clear()
-        sockets.values.forEach { it.cancel() }
+        val active = sockets.values.toList()
         sockets.clear()
         revoke()
+        closeAsync(active)
     }
 
     fun destroy() {
         disconnect()
-        client.dispatcher.cancelAll()
-        client.connectionPool.evictAll()
+        client.dispatcher.executorService.execute {
+            client.dispatcher.cancelAll()
+            client.connectionPool.evictAll()
+        }
+    }
+
+    // Detach sockets and revoke phone access synchronously. Conscrypt may write a
+    // TLS close alert even during cancellation, so actual I/O belongs off-main.
+    private fun closeAsync(active: List<WebSocket>) {
+        if (active.isEmpty()) return
+        client.dispatcher.executorService.execute { active.forEach { it.cancel() } }
     }
 
     companion object {

@@ -8,7 +8,7 @@ import { uuidV7 } from '@source/plugin/src/ids.ts'
 import { ClientSecureTransport } from '@source/plugin/src/client-secure-transport.ts'
 import { generateKeyPair, identityFingerprint } from '@ds-harness-remote/crypto'
 import { AdaptiveTransport, DEFAULT_ADAPTIVE_CAPABILITIES } from '@ds-harness-remote/webrtc'
-import { RemoteClientCore } from '@ds-harness-remote/client-core'
+import { RemoteClientCore, RemoteTypertGateway } from '@ds-harness-remote/client-core'
 import { dshWebGrantSchema, DSH_WEB_CAPABILITY } from '@ds-harness-remote/protocol'
 
 const api = token => new RemoteServerApi(server, token, request, 20000)
@@ -195,7 +195,7 @@ async function directory(entry, problem = '') {
       showHosts(items, problem)
       return await pickLocation()
     }
-    const automatic = entry && !entry.fromLocal && !entry.target && login.last
+    const automatic = entry && !entry.fromLocal && !entry.fromSetup && !entry.target && login.last
     const target = automatic ? login.last.deviceId : entry?.target
     const host = items.find(item => item.deviceId === target)
     if (!host?.online) return showHosts(items, problem)
@@ -227,7 +227,7 @@ async function disconnect() {
 async function leave(local, problem = '') {
   if (local && link && !await native('switch.confirm')) return
   ++epoch
-  if (!local && !problem && login) {
+  if (!problem && login) {
     delete login.last
     await save(login).catch(() => {})
   }
@@ -319,6 +319,7 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     await native('connected', { name: host.name })
     signal.throwIfAborted()
     await show('web')
+    void deckPlugin(l).catch(() => {})
   } catch (error) {
     if (!current(n)) return
     if (previous && link === previous) return notice('切换失败。请核对主机身份和网络，当前连接已保留。')
@@ -329,6 +330,78 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     if (current(n)) await directory(undefined, problem)
   } finally {
     switching = false
+  }
+}
+
+// The upstream Gateway exposes inventory and upgrades, not first installs.
+// Use the same authenticated parent as the phone stream. Never run commands,
+// install arbitrary names, or grant the plugin a stream from a web page.
+const bundleName = 'dsh-deck-bridge'
+const versionText = v => typeof v === 'string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v) && v.length <= 64
+async function deckPlugin(l, update = false) {
+  if (!l || l !== link) return
+  if (l.checking) {
+    if (update) notice('正在检查主机插件，请稍候。')
+    return
+  }
+  l.checking = true
+  if (update) notice('正在检查主机上的 Android Use…')
+  const { signal } = l.controller
+  const gateway = new RemoteTypertGateway(l.core)
+  // Match HarnessAlphaClient.callValue for hosts wrapping Typert results.
+  const call = async (method, args, timeoutMs = 15000) => {
+    const value = await gateway.call('pluginManager/' + method, { args }, signal, { timeoutMs })
+    if (value?.ok === false) throw Error()
+    return value?.ok === true ? value.value : value
+  }
+  const report = (state, fields = {}) => {
+    if (link !== l || signal.aborted) return false
+    if (!update && state !== 'ready' && login.pluginHint?.[l.host.deviceId] === state) return false
+    return native('bundle', { state, manual: update, ...fields }).then(async delivered => {
+      if (!update && delivered && link === l && !signal.aborted) {
+        login.pluginHint = { ...login.pluginHint, [l.host.deviceId]: state }
+        await save(login)
+      }
+      return delivered
+    })
+  }
+  const inventory = async () => {
+    const bundles = await call('listBundles', {})
+    if (!Array.isArray(bundles)) throw Error()
+    return bundles.find(row => row?.name === bundleName)
+  }
+  let started = false
+  try {
+    const row = await inventory()
+    if (!row?.installed) return await report('missing')
+    if (!row.enabled || row.error) return await report('disabled')
+    if (!update) return await report('ready')
+    const installed = row.version
+    if (!versionText(installed) || row.readOnlyReason !== undefined || !(row.update === 'registry' || row.updatable === true))
+      return await report('readonly')
+    const list = await call('listVersions', { name: bundleName })
+    if (list?.status !== 'listed' || list.installed !== installed || !Array.isArray(list.versions)) throw Error()
+    const target = list.versions.find(v => versionText(v?.version) && v.bundle && !v.incompatible && !v.deprecated &&
+      (installed.includes('-') || (!v.prerelease && !v.version.includes('-'))))?.version
+    if (!target || target === installed) return await report('latest', { installed })
+    // Some DSH versions support registry updates in the Web UI only. The
+    // Remote plugin checks the legacy updatable flag before it will dispatch.
+    if (row.updatable !== true) return await report('readonly')
+    if (!await report('confirm', { installed, target })) return
+    const fresh = await inventory()
+    if (!fresh?.installed || fresh.version !== installed || !fresh.enabled || fresh.updatable !== true ||
+        fresh.readOnlyReason !== undefined || signal.aborted || link !== l) throw Error()
+    started = true
+    const reply = await call('updateBundle', { name: bundleName, version: target }, 120000)
+    const result = reply?.result ?? reply
+    if (!result?.changed || result.error || ['failed', 'cancelled'].includes(result.application)) throw Error()
+    const after = await inventory()
+    if (after?.version !== target || !after.enabled || after.error) throw Error()
+    await report('updated', { installed: target })
+  } catch {
+    await report(started ? 'unverified' : 'unknown')
+  } finally {
+    l.checking = false
   }
 }
 
@@ -351,6 +424,7 @@ async function action({ command, session }) {
   if (command === 'location') return pickLocation()
   if (!link) return
   if (command === 'disconnect') return leave(false)
+  if (command === 'update') return deckPlugin(link, true)
   if (command === 'phone') return enablePhone(session)
   if (command === 'handoff' && phone?.handoff) {
     if (!await native('phone.handoff', { handle: phone.handle, requestId: phone.handoff })) {

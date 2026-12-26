@@ -168,6 +168,7 @@ android {
             // 真机比较滑动手感也用优化包,仍覆盖 .dev 测试版并保留它的数据。
             if (providers.gradleProperty("devInstall").isPresent) {
                 applicationIdSuffix = ".dev"
+                if (providers.gradleProperty("unsignedDevBuild").isPresent) signingConfig = null
                 resValue("string", "app_name", "DSH Deck Dev")
             }
             if (devVersionSuffix != null) versionNameSuffix = devVersionSuffix

@@ -5,7 +5,7 @@ description: 核对 Deck 对 DeepSeek Harness 上游新版本的适配。用于 
 
 # Deck 上游升级检查
 
-先确认 Deck、dsh-deck-bridge 和 dsh-cua-android 的项目根、指令、基线、未提交改动和交付范围。按项目当前约定分开源码、构建、安装和用户验收。查阅 Deck 的 docs/dev/android-use-compatibility.md、development-status.md 与 user-acceptance.md。项目未变更约定时仅在 Tower 编译，功能验收由用户执行。技能本身不授权操作设备、发布或修改配置。
+先确认 Deck、dsh-deck-bridge 和 dsh-cua-android 的项目根、指令、基线、未提交改动和交付范围。查阅 Deck 的 docs/dev/android-use-compatibility.md、development-status.md 与 user-acceptance.md。仅适配插件时无需重编 APK。涉及 App 联调时按[开发包交付](../deck-android-dev/SKILL.md)构建、签名和安装。功能验收由用户执行。技能本身不授权操作设备、发布或修改配置。
 
 ## 先分清实际生效的组件
 

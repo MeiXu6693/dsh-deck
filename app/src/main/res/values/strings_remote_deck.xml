@@ -100,4 +100,16 @@
     <string name="remote_web_failure">DSH Web could not load or authorization expired. Select the host to reconnect with a new authorization.</string>
     <string name="remote_web_limit">The upstream DSH Web service cannot start another session right now. Try again later.</string>
     <string name="remote_web_profile">Update Android System WebView to open DSH Web in an isolated profile.</string>
+    <string name="remote_plugin">Android Use</string>
+    <string name="remote_update">Update remote plugin</string>
+    <string name="remote_plugin_install">Install and enable dsh-deck-bridge on the host in DSH Plugins. For phone access, allow dsh-deck-bridge/phone in Remote third-party plugin permissions. Reconnect after installation.</string>
+    <string name="remote_plugin_enable">Enable Android Use in DSH Plugins on the host, resolve load errors and reconnect.</string>
+    <string name="remote_plugin_manual">Remote cannot update this installation. Update Android Use in DSH Plugins on the host.</string>
+    <string name="remote_plugin_latest">The host has %1$s. No compatible updates are available on this channel.</string>
+    <string name="remote_plugin_updated">Verified version %1$s on the host. Reconnect to load the new interface.</string>
+    <string name="remote_plugin_verify">Could not confirm the result. Check the version on the host before retrying.</string>
+    <string name="remote_plugin_check">Could not check plugins. Check dsh-deck-bridge in DSH Plugins on the host.</string>
+    <string name="remote_plugin_confirm">Update Android Use on the current host from %1$s to %2$s? Reloading the plugin may disconnect this session.</string>
+    <string name="remote_phone_help">Phone access</string>
+    <string name="remote_no_stream">The host needs Remote with plugin.stream.v1, Computer Use enabled and the Android Use phone stream approved.</string>
 </resources>

@@ -1,0 +1,31 @@
+<resources>
+    <string name="remote_welcome">Where will DSH run?</string>
+    <string name="remote_local">On this phone</string>
+    <string name="remote_local_help">Choose a channel and install the local environment.</string>
+    <string name="remote_title">Remote host</string>
+    <string name="remote_help">Sign in to DSH Remote and use your computer. No local runtime download.</string>
+    <string name="remote_later">Switch later from the DSH notification or Deck settings.</string>
+    <string name="remote_go">Use a remote host</string>
+    <string name="remote_connect">Connect to %1$s?</string>
+    <string name="remote_risk">Host fingerprint  %1$s\n\nOnly connect to a trusted host. The host can read your messages and may send them to a model provider. Phone access requires a separate approval.</string>
+    <string name="remote_phone">Allow this session to use the phone?</string>
+    <string name="remote_phone_detail">%1$s\nSession  %2$s\n\nThe host can see the app list and request to read and control approved apps. Switching sessions or disconnecting revokes this access.</string>
+    <string name="remote_app">Allow viewing and control?</string>
+    <string name="remote_app_detail">%1$s\nProfile %2$d\n\nThis session can receive screenshots and text, tap and type in this app until phone access ends.</string>
+    <string name="remote_switch">Disconnect and switch to local mode?</string>
+    <string name="remote_kept">This stops phone control. Your remote sign-in is kept. Host tasks may continue running.</string>
+    <string name="remote_forget">Clear the sign-in on this phone?</string>
+    <string name="remote_forget_detail">This removes device keys and trusted hosts from this phone. Remove the old device separately in Remote.</string>
+    <string name="remote_unsupported">Update Android System WebView to use Remote.</string>
+
+    <string name="remote_locations">Switch location</string>
+    <string name="remote_required">Download required</string>
+    <string name="remote_offline">Offline</string>
+    <string name="remote_sign_in">Sign in to Remote</string>
+    <string name="remote_refresh">Refresh hosts</string>
+    <string name="remote_reconnect">Reconnect (%1$d)</string>
+
+    <string name="remote_public">DSH is running</string>
+    <string name="remote_here">this phone</string>
+    <string name="remote_running">DSH is running on %1$s. Tap to switch.</string>
+</resources>

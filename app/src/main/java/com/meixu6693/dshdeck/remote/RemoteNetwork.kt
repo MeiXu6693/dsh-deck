@@ -1,0 +1,132 @@
+package com.meixu6693.dshdeck.remote
+
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONObject
+
+/** Android networking for the bundled upstream client. No cookie jar or redirects. */
+internal class RemoteNetwork(private val revoke: () -> Unit) {
+    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
+    private val sockets = mutableMapOf<Long, WebSocket>()
+    private val main = Handler(Looper.getMainLooper())
+    private var gateway: String? = null
+    private val relays = mutableSetOf<String>()
+    val connected get() = sockets.isNotEmpty() && gateway != null
+
+    suspend fun api(msg: JSONObject) = withContext(Dispatchers.IO) {
+        val url = msg.getString("url").toHttpUrl()
+        require(url.isHttps && url.host == HOST && url.port == 443 && url.username.isEmpty() &&
+            url.password.isEmpty() && url.fragment == null && url.encodedPath.startsWith("/api/v1/"))
+        val path = url.encodedPath.removePrefix("/api/v1/")
+        val request = Request.Builder().url(url)
+        when (msg.getString("method")) {
+            "GET" -> require(path == "auth/me" || path == "auth/oauth/providers" ||
+                path.startsWith("auth/oauth/") || path == "device-directory" || path == "devices" ||
+                path.startsWith("devices/") || path.startsWith("routing/hosts/"))
+            "POST" -> {
+                require(path in setOf("auth/login", "auth/2fa/verify", "auth/refresh", "devices/register") ||
+                    path.startsWith("auth/oauth/"))
+                request.post(msg.getString("body").toRequestBody("application/json".toMediaType()))
+            }
+            else -> error("Invalid request")
+        }
+        if (msg.has("authorization")) request.header("Authorization", msg.getString("authorization"))
+        client.newCall(request.header("Accept", "application/json").build()).execute().use { response ->
+            val source = requireNotNull(response.body).source()
+            require(!source.request(4L * 1024 * 1024 + 1))
+            JSONObject().put("text", source.readUtf8()).put("status", response.code)
+        }
+    }
+
+    fun authorize(origin: String) {
+        val url = origin.toHttpUrl()
+        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.toString() == origin + "/")
+        disconnect()
+        gateway = "wss://" + origin.removePrefix("https://") + "/ws/v1/connect"
+    }
+
+    fun socket(msg: JSONObject, emit: (JSONObject) -> Unit) {
+        val id = msg.getLong("id")
+        fun event(type: String) = JSONObject().put("id", id).put("event", type)
+        fun ended(error: Boolean, code: Int = 1006) {
+            sockets.remove(id)?.cancel()
+            if (sockets.isEmpty()) revoke()
+            emit(event("close").put("error", error).put("code", code))
+        }
+        when (msg.getString("op")) {
+            "socket.close" -> ended(false, 1000)
+            "socket.send" -> {
+                val text = msg.getString("data")
+                val socket = sockets[id] ?: return
+                if (!socket.send(text)) ended(true)
+                else emit(event("sent").put("size", text.length))
+            }
+            "socket.open" -> {
+                val endpoint = msg.getString("url")
+                val control = endpoint == gateway
+                if (!endpoint.startsWith("wss://") || gateway == null || (!control && endpoint !in relays) ||
+                    sockets.size >= 4 || id in sockets) return ended(true)
+                val request = Request.Builder().url(endpoint).build()
+                require(request.url.username.isEmpty() && request.url.password.isEmpty() && request.url.fragment == null)
+                sockets[id] = client.newWebSocket(request, object : WebSocketListener() {
+                    private fun deliver(socket: WebSocket, block: () -> Unit) {
+                        main.post { if (sockets[id] === socket) block() }
+                    }
+                    override fun onOpen(webSocket: WebSocket, response: Response) =
+                        deliver(webSocket) { emit(event("open")) }
+
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (text.length > 4 * 1024 * 1024) return deliver(webSocket) { ended(true) }
+                        val relay = if (control && text.length < 128 * 1024 && "relayEndpoint" in text) {
+                            runCatching {
+                                val frame = JSONObject(text)
+                                if (frame.getString("type") == "connect.accepted")
+                                    frame.getJSONObject("payload").getString("relayEndpoint") else null
+                            }.getOrNull()
+                        } else null
+                        deliver(webSocket) {
+                            if (relay != null && relays.size < 8) relays.add(relay)
+                            emit(event("message").put("data", text))
+                        }
+                    }
+
+                    override fun onMessage(webSocket: WebSocket, bytes: ByteString) =
+                        onMessage(webSocket, bytes.utf8())
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
+                        deliver(webSocket) { ended(false, code) }
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+                        deliver(webSocket) { ended(true) }
+                })
+            }
+        }
+    }
+
+    fun disconnect() {
+        gateway = null
+        relays.clear()
+        sockets.values.forEach { it.cancel() }
+        sockets.clear()
+        revoke()
+    }
+
+    fun destroy() {
+        disconnect()
+        client.dispatcher.cancelAll()
+        client.connectionPool.evictAll()
+    }
+
+    companion object { const val HOST = "dsh.r2049.cn" }
+}

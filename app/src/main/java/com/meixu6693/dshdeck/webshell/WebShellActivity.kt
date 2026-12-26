@@ -818,6 +818,11 @@ class WebShellActivity : ComponentActivity() {
                     action(text, reply, ticket)
                 }
             }
+            listen("DeckLocationPicker") { raw, _, ticket ->
+                if (raw == "open" && pageAccess.accepts(ticket)) {
+                    com.meixu6693.dshdeck.remote.RemoteActivity.chooseFromLocal(this) { pageAccess.accepts(ticket) }
+                }
+            }
             listen("DeckPhoneHandoffBridge") { raw, _, _ -> openPhoneHandoff(raw) }
             listen("DeckPreviewSessions") { raw, _, _ ->
                 val update = runCatching { org.json.JSONObject(raw) }.getOrNull()
@@ -1374,6 +1379,19 @@ class WebShellActivity : ComponentActivity() {
         voicePage.foreground = false
         if (::webView.isInitialized && !rendererGone && !voicePage.active) webView.onPause()
         super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == WebShellKeepAliveService.PICK_LOCATION) setIntent(intent)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (intent.action == WebShellKeepAliveService.PICK_LOCATION) {
+            intent.action = null
+            com.meixu6693.dshdeck.remote.RemoteActivity.chooseFromLocal(this) { !isFinishing && !isDestroyed }
+        }
     }
 
     override fun onResume() {

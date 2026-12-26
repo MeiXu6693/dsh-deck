@@ -9,8 +9,8 @@ export function apply(ctx) {
   ctx.systemPrompt.section({
     name: 'tool:deck-android',
     order: ctx.systemPrompt.getSectionOrder('TOOL_PTY'),
-    text: 'Use terminal_open({type:"android"}) for Android shell commands. The device selects the transport. Check motd for its actual identity. Android sh starts at / outside Appine and requires unrestricted sandbox mode. Line input only, no PTY, signals or sidebar takeover.',
-    retirement: 'The Android terminal is no longer available.',
+    text: '__DECK_PROMPT_terminal__',
+    retirement: '__DECK_PROMPT_retirement__',
   })
 }
 

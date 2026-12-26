@@ -3,8 +3,8 @@ package com.meixu6693.dshdeck.harness
 import android.util.Log
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.about.MirrorRoute
-import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import java.io.File
 
 /** Stages one release in a fresh guest directory. No access to the active selection. */
@@ -13,8 +13,8 @@ internal class AppineDshInstaller(
     private val root: String,
     private val configuredProxy: String,
 ) {
-    private val guest = SharedAppineRuntime
-    private val env = AppineEnvironment.base(
+    private val guest = SharedGuestRuntime
+    private val env = GuestEnvironment.base(
         home = "$root/.home", network = false, extra = mapOf("DSH_HOME" to "$root/.check"),
     )
 
@@ -46,7 +46,7 @@ internal class AppineDshInstaller(
         MirrorRoute.first(order) { registry ->
             val progress = NpmFetchLog(registry, retryCode)
             progressChanged(progress.snapshot(0))
-            val npmEnv = AppineEnvironment.base(
+            val npmEnv = GuestEnvironment.base(
                 home = "$root/.home", network = true, proxy = DshInstall.proxy(configuredProxy, registry),
                 extra = mapOf("npm_config_cache" to "/var/cache/deck-npm", "DSH_HOME" to "$root/.check"),
             )

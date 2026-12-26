@@ -115,8 +115,8 @@ class RootfsInstallerTest {
         free: Long = 8L shl 30,
         client: ByteArray? = null,
     ) = RootfsInstaller(
-        dirs, state, b, abis = abis, freeBytes = { free }, driver = driver,
-        runtime = AppineRuntime(driver), clientScript = { client },
+        dirs, state, b, abis = abis, freeBytes = { free },
+        guestRuntime = AppineRuntime(driver), clientScript = { client },
         syncSkills = {},
     )
 
@@ -315,7 +315,7 @@ class RootfsInstallerTest {
                 RootfsInstaller(
                     dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
                     abis = { listOf("arm64-v8a") },
-                    freeBytes = { 8L shl 30 }, driver = driver, runtime = AppineRuntime(driver),
+                    freeBytes = { 8L shl 30 }, guestRuntime = AppineRuntime(driver),
                     syncSkills = {},
                     migrate = { _, _ -> throw IOException("not enough space") },
                 ).install { _, _ -> }
@@ -339,7 +339,7 @@ class RootfsInstallerTest {
         RootfsInstaller(
             dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
             abis = { listOf("arm64-v8a") },
-            freeBytes = { 8L shl 30 }, driver = driver, runtime = AppineRuntime(driver),
+            freeBytes = { 8L shl 30 }, guestRuntime = AppineRuntime(driver),
             syncSkills = {},
             migrate = { old, fresh ->
                 calledWith = old to fresh
@@ -363,6 +363,31 @@ class RootfsInstallerTest {
         assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").readText().contains(sha(bytes2)))
         assertFalse(File(dirs.root, "appine-debian13-rootfs.old").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+    }
+
+    @Test
+    fun legacyReceiptBelongsOnlyToAppineAndAnExplicitMismatchBlocksInstallation() = runBlocking {
+        installer().install { _, _ -> }
+        val marker = File(dirs.root, "runtime-installed.json")
+        val original = marker.readText()
+        val backend = "\"backend\":\"appine\""
+        assertTrue(original.contains(backend))
+        marker.writeText(original.replace("$backend,", ""))
+        assertTrue(BundledRuntime.compatibleReceipt(dirs.root) != null)
+        val imports = driver.imports.size
+        marker.writeText(original.replace(backend, "\"backend\":\"janux\""))
+        assertTrue(BundledRuntime.compatibleReceipt(dirs.root) == null)
+        assertThrows(IOException::class.java) {
+            runBlocking { installer().install { _, _ -> error("Unexpected install step") } }
+        }
+        assertEquals(imports, driver.imports.size)
+    }
+
+    @Test
+    fun corruptedEngineIsRejectedBeforeImport() {
+        File(dirs.nativeDir, "libappine.so").writeBytes(byteArrayOf(1))
+        assertThrows(IOException::class.java) { runBlocking { installer().install { _, _ -> } } }
+        assertTrue(driver.imports.isEmpty())
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
@@ -13,7 +14,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Launches the selected DSH host inside the shared Appine store. */
+/** Launches the selected DSH host inside the shared guest store. */
 internal class HarnessHost(
     private val context: Context,
     private val sandbox: AndroidSandbox,
@@ -33,7 +34,9 @@ internal class HarnessHost(
         var storage: PhoneStorage? = null
         try {
             if (profile == Profile.Web) {
-                storage = PhoneStorage { com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub }
+                if (SharedGuestRuntime.capabilities.phoneStorage) {
+                    storage = PhoneStorage { com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub }
+                }
                 webPhones = WebPhoneBridge.open(
                     WorkspaceKey.parse(workspace),
                     cwd.ifBlank { "/workspace" },
@@ -175,7 +178,7 @@ internal class HarnessHost(
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
                     add("deck-android-terminal.mjs")
-                    add("deck-storage.py")
+                    if (SharedGuestRuntime.capabilities.phoneStorage) add("deck-storage.py")
                 }
             }
             for (name in assets) {

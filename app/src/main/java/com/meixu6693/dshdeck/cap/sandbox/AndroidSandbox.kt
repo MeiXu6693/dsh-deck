@@ -1,9 +1,9 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import com.meixu6693.dshdeck.core.sandbox.WorkspacePaths
-import com.meixu6693.dshdeck.core.sandbox.AppineConsoleProcess
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import com.meixu6693.dshdeck.core.sandbox.GuestSession
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import android.content.Context
 import android.util.Log
 import com.meixu6693.dshdeck.chat.SharedFile
@@ -67,7 +67,7 @@ internal class ShareQuota(private val maxFiles: Int = SHARE_MAX_FILES, private v
     @Synchronized fun release(reserved: Long) { files--; bytes -= reserved }
 }
 
-/** [SandboxPort] backed by Appine. Host files stay authoritative; snapshots and writebacks go through the store file interface. */
+/** [SandboxPort] backed by the selected guest runtime. Host files stay authoritative; snapshots and writebacks go through the store file interface. */
 class AndroidSandbox internal constructor(
     private val dirs: SandboxDirs,
     private val currentStatus: () -> SandboxStatus,
@@ -82,9 +82,9 @@ class AndroidSandbox internal constructor(
     private val allowNetwork: (() -> Boolean)? = null,
     private val clientScript: () -> ByteArray? = { null },
     override val folderFiles: com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles? = null,
-    private val appine: AppineRuntime = SharedAppineRuntime,
+    private val guest: GuestRuntime = SharedGuestRuntime,
     private val selectedDsh: () -> String? = { null },
-    private val work: SandboxWorkspace = SandboxWorkspace(dirs, appine),
+    private val work: SandboxWorkspace = SandboxWorkspace(dirs, guest),
 ) : SandboxPort {
     override val tree get() = dirs.tree
 
@@ -102,7 +102,7 @@ class AndroidSandbox internal constructor(
 
     private fun Map<String, String>.withDsh(): Map<String, String> {
         val root = selectedDsh() ?: return this
-        return this + ("PATH" to (AppineEnvironment.PATH + ":" + root + "/bin:" + root + "/node_modules/.bin"))
+        return this + ("PATH" to (GuestEnvironment.PATH + ":" + root + "/bin:" + root + "/node_modules/.bin"))
     }
 
     private val quota = ShareQuota()
@@ -134,7 +134,7 @@ class AndroidSandbox internal constructor(
         }
     }
 
-    private fun watchExit(lease: SandboxTree.Lease, process: AppineConsoleProcess) {
+    private fun watchExit(lease: SandboxTree.Lease, process: GuestSession) {
         // The process can exit without a caller ever waiting or closing its streams.
         CoroutineScope(Dispatchers.IO).launch {
             val exit = runCatching { process.exited.await() }.getOrDefault(-1)
@@ -150,21 +150,21 @@ class AndroidSandbox internal constructor(
     private suspend fun ensureGuestDirectory(path: String) {
         // The file snapshot does not contain empty directories.
         require(path == "/workspace" || path.startsWith("/workspace/"))
-        val result = appine.run(dirs.rootfs, listOf("/bin/mkdir", "-p", path), "/",
-            AppineEnvironment.base(network = false), 10_000)
+        val result = guest.run(dirs.rootfs, listOf("/bin/mkdir", "-p", path), "/",
+            GuestEnvironment.base(network = false), 10_000)
         if (result.exitCode != 0) throw IOException("Cannot prepare guest working directory")
     }
 
     private fun syncClientScript() {
         val expected = runCatching { clientScript() }.getOrNull() ?: return
-        appine.writeFile(dirs.rootfs, "/usr/local/bin/deck", expected, 493, true)
+        guest.writeFile(dirs.rootfs, "/usr/local/bin/deck", expected, 493, true)
     }
 
     private fun applyNetwork(network: Boolean) {
         val content = if (network) {
             SandboxDns.resolvConf(dnsServers().ifEmpty { FALLBACK_DNS })
         } else ByteArray(0)
-        SandboxDns.write(appine, dirs.rootfs, content)
+        SandboxDns.write(guest, dirs.rootfs, content)
     }
 
     override suspend fun awaitReady(timeoutMs: Long): SandboxStatus {
@@ -205,12 +205,12 @@ class AndroidSandbox internal constructor(
                             put("DECK_CONVERSATION", workspace)
                             session?.let { put("DECK_BRIDGE", it.name); put("DECK_TOKEN", it.token) }
                         }
-                        val env = AppineEnvironment.base(
+                        val env = GuestEnvironment.base(
                             home = "/root", network = network, extra = extra,
                         ).withDsh()
                         val guestCwd = if (rel.isEmpty()) workspaceGuestPath(workspace) else workspaceGuestPath(workspace) + "/" + rel
                         ensureGuestDirectory(guestCwd)
-                        val outcome = appine.run(dirs.rootfs, argv, guestCwd, env, timeoutMs)
+                        val outcome = guest.run(dirs.rootfs, argv, guestCwd, env, timeoutMs)
                         val text = String(outcome.output, Charsets.UTF_8)
                         CommandResult(
                             exitCode = outcome.exitCode,
@@ -266,7 +266,7 @@ class AndroidSandbox internal constructor(
         prepare()
         val home = if (dshHome) "/opt/deck-dsh-home" else "/workspace"
         val extra = mapOf("DECK_WORK_ROOT" to "/workspace") + environment
-        val env = AppineEnvironment.base(home = home, network = network, extra = extra).withDsh()
+        val env = GuestEnvironment.base(home = home, network = network, extra = extra).withDsh()
         val guestCwd = when {
             sharedHarnessWorkspaces -> "/workspace"
             rel.isEmpty() -> workspaceGuestPath(workspace)
@@ -274,7 +274,7 @@ class AndroidSandbox internal constructor(
         }
         return openGuest(workspace, network, harnessConfig, startupFiles) {
             ensureGuestDirectory(guestCwd)
-            appine.openProcess(dirs.rootfs, argv, guestCwd, env)
+            guest.openProcess(dirs.rootfs, argv, guestCwd, env)
         }
     }
 
@@ -282,23 +282,26 @@ class AndroidSandbox internal constructor(
 
     override suspend fun openShell(workspace: String, cols: Int, rows: Int): SandboxShell {
         requireReady()
+        if (!guest.capabilities.interactiveShell) {
+            throw SandboxError("terminal_unavailable", "This runtime has no interactive terminal.", false)
+        }
         val network = (status() as? SandboxStatus.Ready)?.network == true
         if (freeBytes() < MIN_FREE_BYTES) {
             throw SandboxError("storage_low", "The phone has less than 500 MB free, so the terminal cannot open.", false)
         }
         prepare()
         val cwd = workspaceGuestPath(workspace)
-        val env = AppineEnvironment.base(
+        val env = GuestEnvironment.base(
             home = cwd, network = network, extra = mapOf("DECK_CONVERSATION" to workspace), terminal = true,
         ).withDsh()
         return openGuest(workspace, network) {
             ensureGuestDirectory(cwd)
-            appine.openShell(dirs.rootfs, cwd, cols.coerceIn(1, 1000), rows.coerceIn(1, 1000), env)
+            guest.openShell(dirs.rootfs, cwd, cols.coerceIn(1, 1000), rows.coerceIn(1, 1000), env)
         }
     }
 
     /** Reserve one snapshot for each long-lived guest. Startup and exit must not race a tree reset. */
-    private suspend fun <T : AppineConsoleProcess> openGuest(
+    private suspend fun <T : GuestSession> openGuest(
         workspace: String,
         network: Boolean,
         config: Map<String, ByteArray>? = null,
@@ -328,7 +331,7 @@ class AndroidSandbox internal constructor(
                         for ((name, bytes) in config.orEmpty()) {
                             val safe = WorkspacePaths.normalize(name)
                             require(safe == name && '/' !in safe && bytes.size <= (32 shl 20))
-                            appine.writeFile(dirs.rootfs, WorkspacePaths.join(HARNESS_CONFIG, safe), bytes, 420, true)
+                            guest.writeFile(dirs.rootfs, WorkspacePaths.join(HARNESS_CONFIG, safe), bytes, 420, true)
                         }
                         syncClientScript()
                         applyNetwork(network)
@@ -336,7 +339,7 @@ class AndroidSandbox internal constructor(
                 }
                 checkLease()
                 try {
-                    for ((path, bytes) in startup) appine.writeFile(dirs.rootfs, path, bytes, 384, true)
+                    for ((path, bytes) in startup) guest.writeFile(dirs.rootfs, path, bytes, 384, true)
                     val process = start()
                     running.set(process)
                     watchExit(lease, process)
@@ -344,7 +347,7 @@ class AndroidSandbox internal constructor(
                     process
                 } catch (failure: Throwable) {
                     for (path in startup.keys) {
-                        runCatching { appine.writeFile(dirs.rootfs, path, ByteArray(0), 384, true) }
+                        runCatching { guest.writeFile(dirs.rootfs, path, ByteArray(0), 384, true) }
                     }
                     throw failure
                 }

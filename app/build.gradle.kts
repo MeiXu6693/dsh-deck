@@ -37,7 +37,43 @@ abstract class StageInstallLock : DefaultTask() {
     }
 }
 
+// Only the explicitly selected, unsigned development perf variant can see this input.
+val januxLab = providers.gradleProperty("januxLab").orNull
+val januxSha = "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632"
+val januxBytes = 237640L
+
+abstract class StageJanux : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val executable: RegularFileProperty
+    @get:Input abstract val digest: Property<String>
+    @get:Input abstract val byteCount: Property<Long>
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val input = executable.get().asFile
+        require(input.length() == byteCount.get()) { "Unexpected Janux size" }
+        val bytes = input.readBytes()
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        require(actual == digest.get()) { "Unexpected Janux digest" }
+        val output = destination.file("arm64-v8a/libjanux.so").get().asFile
+        output.parentFile.mkdirs()
+        output.writeBytes(bytes)
+    }
+}
+
 androidComponents.onVariants { variant ->
+    if (januxLab != null && variant.name == "perf") {
+        val input = rootProject.file(januxLab)
+        val library = tasks.register<StageJanux>("stagePerfJanux") {
+            executable.set(input)
+            digest.set(januxSha)
+            byteCount.set(januxBytes)
+        }
+        checkNotNull(variant.sources.jniLibs).addGeneratedSourceDirectory(library, StageJanux::destination)
+        variant.packaging.jniLibs.excludes.add("**/libappine.so")
+        variant.packaging.jniLibs.keepDebugSymbols.add("**/libjanux.so")
+    }
     val stage = tasks.register<StageInstallLock>("stage${variant.name.replaceFirstChar { it.uppercaseChar() }}InstallLock") {
         lockFile.set(rootProject.layout.projectDirectory.file("tools/harness/package-lock.json"))
     }
@@ -69,6 +105,9 @@ android {
         recipeString("INSTALL_DSH_VERSION", (installManifest["dependencies"] as Map<*, *>)["@deepseek-ai/dsh"])
         recipeString("INSTALL_LOCK_SHA", (recipe["installLock"] as Map<*, *>)["sha256"])
         recipeString("APPINE_SHA", nativeLib["sha256"])
+        recipeString("GUEST_BACKEND", "appine")
+        recipeString("GUEST_SHA", nativeLib["sha256"])
+        buildConfigField("long", "GUEST_BYTES", "${nativeLib["bytes"]}L")
         buildConfigField("int", "NODE_ABI", recipe["nodeAbi"].toString())
         buildConfigField("long", "ROOTFS_BYTES", "${image["bytes"]}L")
         buildConfigField("long", "APPINE_BYTES", "${nativeLib["bytes"]}L")
@@ -183,6 +222,17 @@ android {
             resValue("string", "app_name", "DSH Deck Logs")
             buildConfigField("boolean", "ADB_LOGS", "true")
             matchingFallbacks += "release"
+        }
+        if (januxLab != null) {
+            require(januxLab.isNotBlank() && providers.gradleProperty("unsignedDevBuild").isPresent &&
+                providers.gradleProperty("devInstall").isPresent && devVersionSuffix?.matches(Regex("-dev[.][0-9]+")) == true
+            ) { "Janux requires a versioned unsigned development build" }
+            getByName("perf") {
+                resValue("string", "app_name", "Deck Janux")
+                buildConfigField("String", "GUEST_BACKEND", "\"janux\"")
+                buildConfigField("String", "GUEST_SHA", "\"$januxSha\"")
+                buildConfigField("long", "GUEST_BYTES", "${januxBytes}L")
+            }
         }
     }
 

@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.sandbox
 
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -12,15 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** One result of a non-interactive guest command. Output is the merged PTY stream. */
-class AppineCommandOutcome(
-    val exitCode: Int,
-    val output: ByteArray,
-    val droppedBytes: Long,
-    val timedOut: Boolean,
-    val durationMs: Long,
-)
-
 class MachineLease internal constructor(val machine: Long, private val onRelease: () -> Unit) {
     private val released = AtomicBoolean(false)
     fun release() {
@@ -29,7 +19,14 @@ class MachineLease internal constructor(val machine: Long, private val onRelease
 }
 
 /** Host-side manager of Appine machines. One machine is shared by all consoles of one store. */
-class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
+class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) : GuestRuntime {
+    override val capabilities = GuestCapabilities(interactiveShell = true, phoneStorage = true)
+
+    override fun isolated() = AppineRuntime(driver)
+
+    override fun importRootfs(store: File, archive: File) =
+        driver.importRootfs(store.absolutePath, archive.absolutePath)
+
     private class Shared(val machine: Long, var references: Int = 0)
     private val lock = Any()
     private val stores = HashMap<String, Shared>()
@@ -63,7 +60,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
     }
 
     /** Stop all machines, e.g. before replacing the store or resetting it. */
-    fun shutdownAll() {
+    override fun shutdownAll() {
         val machines = synchronized(lock) {
             val out = stores.values.map { it.machine }
             stores.clear()
@@ -72,23 +69,23 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
         for (machine in machines) runCatching { driver.stop(machine) }
     }
 
-    internal fun writeSnapshotBatch(store: File, batch: Map<String, ByteArray>) =
+    override fun writeSnapshotBatch(store: File, batch: Map<String, ByteArray>) =
         driver.writeSnapshotBatch(store.absolutePath, batch)
 
-    fun writeFile(store: File, path: String, data: ByteArray, mode: Int = 384, overwrite: Boolean = true) =
+    override fun writeFile(store: File, path: String, data: ByteArray, mode: Int, overwrite: Boolean) =
         driver.writeFile(store.absolutePath, path, data, mode, overwrite, 0, 0)
 
     /** Null means the file is absent; IOException means the store could not be read. */
-    fun readFile(store: File, path: String): ByteArray? = driver.readFile(store.absolutePath, path)
+    override fun readFile(store: File, path: String): ByteArray? = driver.readFile(store.absolutePath, path)
 
-    suspend fun run(
+    override suspend fun run(
         store: File,
         argv: List<String>,
         cwd: String,
         env: Map<String, String>,
         timeoutMs: Long,
-        outputLimit: Int = OUTPUT_LIMIT,
-        onProgress: ((String) -> Unit)? = null,
+        outputLimit: Int,
+        onProgress: ((String) -> Unit)?,
     ): AppineCommandOutcome = withContext(Dispatchers.IO) {
         require(argv.isNotEmpty()) { "Empty command" }
         require(cwd.startsWith('/') && !cwd.contains('\u0000')) { "Invalid working directory" }
@@ -120,7 +117,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
             val pid = driver.spawn(machine, console, "/bin/sh", wrapped.toTypedArray(), AppineEnvironment.array(env))
             if (pid <= 0) throw IOException("Appine could not start the command")
             reader = thread(isDaemon = true, name = "deck-appine-output") {
-                runCatching { readConsole(machine, console, collector, onProgress) }
+                runCatching { collectOutput(collector, onProgress) { driver.read(machine, console, it) } }
             }
             waiter = thread(isDaemon = true, name = "deck-appine-wait") {
                 val code = runCatching { driver.waitFor(machine, pid) }.getOrDefault(-1)
@@ -161,28 +158,6 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
         }
     }
 
-    private fun readConsole(machine: Long, console: Int, collector: BoundedOutput, onProgress: ((String) -> Unit)?) {
-        val line = if (onProgress != null) ByteArrayOutputStream() else null
-        fun flushLine() {
-            if (line == null || line.size() == 0) return
-            val text = line.toByteArray().decodeToString()
-            line.reset()
-            runCatching { onProgress?.invoke(text) }
-        }
-        val buffer = ByteArray(4096)
-        while (true) {
-            val count = driver.read(machine, console, buffer)
-            if (count <= 0) break
-            collector.append(buffer, count)
-            if (line != null) for (i in 0 until count) {
-                val b = buffer[i].toInt()
-                if (b == '\n'.code || b == '\r'.code) flushLine()
-                else if (line.size() < 16 * 1024) line.write(b)
-            }
-        }
-        flushLine()
-    }
-
     internal fun writeAll(machine: Long, console: Int, data: ByteArray) {
         var offset = 0
         while (offset < data.size) {
@@ -192,34 +167,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
         }
     }
 
-    /** Lists regular files and links below [root] inside the guest store by running find there. */
-    suspend fun listStore(store: File, root: String): StoreListing {
-        // NUL framing preserves spaces and lets us reject embedded control characters.
-        val script = "set -e; cd \"\$1\"; printf 'FILES\\000'; " +
-            "find . -xdev -type f -print0; printf 'OTHER\\000'; " +
-            "find . -xdev ! -type f ! -type d -print0; printf 'END\\000'"
-        val result = run(store, listOf("/bin/sh", "-c", script, "sh", root),
-            "/", AppineEnvironment.base(network = false), timeoutMs = 30_000, outputLimit = 8 shl 20)
-        if (result.exitCode != 0 || result.timedOut || result.droppedBytes != 0L) {
-            throw IOException("Incomplete workspace listing (exit ${result.exitCode})")
-        }
-        val records = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(result.output))
-            .toString().split('\u0000')
-        val divider = records.indexOf("OTHER")
-        if (records.first() != "FILES" || divider < 1 || divider >= records.size - 2 ||
-            records.last() != "" || records[records.lastIndex - 1] != "END") {
-            throw IOException("Malformed workspace listing")
-        }
-        val seen = HashSet<String>()
-        fun paths(items: List<String>) = items.map {
-            if (!it.startsWith("./") || !seen.add(it)) throw IOException("Invalid workspace entry")
-            WorkspacePaths.normalize(it.substring(2))
-        }
-        return StoreListing(paths(records.subList(1, divider)),
-            paths(records.subList(divider + 1, records.size - 2)), confirmsDeletion = false)
-    }
-
-    suspend fun openShell(store: File, cwd: String, cols: Int, rows: Int, env: Map<String, String>): AppineShell {
+    override suspend fun openShell(store: File, cwd: String, cols: Int, rows: Int, env: Map<String, String>): AppineShell {
         val wrapped = arrayOf(
             "sh", "-c", "cd \"\$1\" || exit 125; shift; exec \"\$@\"", "--", cwd,
             "/bin/bash", "--noprofile", "--norc", "-i",
@@ -235,7 +183,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
      * the PTY after the guest disables line discipline echo/opost. This is not a native
      * independent pipe: it is documented as a file-backed stderr stream.
      */
-    suspend fun openProcess(store: File, argv: List<String>, cwd: String, env: Map<String, String>): AppineProcess {
+    override suspend fun openProcess(store: File, argv: List<String>, cwd: String, env: Map<String, String>): AppineProcess {
         require(argv.isNotEmpty())
         val errPath = "/tmp/deck-stdio-${UUID.randomUUID()}.err"
         val script = "cd \"\$1\" || exit 125; shift; err=\$1; shift; " +
@@ -265,25 +213,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) {
     }
 
     companion object {
-        const val OUTPUT_LIMIT = 1 shl 20
+        const val OUTPUT_LIMIT = GuestRuntime.OUTPUT_LIMIT
         const val READER_GRACE_MS = 2_000L
     }
-}
-
-
-data class StoreListing(val files: List<String>, val links: List<String>, val confirmsDeletion: Boolean = false)
-
-class BoundedOutput(private val limit: Int = AppineRuntime.OUTPUT_LIMIT) {
-    private val out = ByteArrayOutputStream(minOf(limit, 64 * 1024))
-    private var dropped = 0L
-
-    @Synchronized
-    fun append(bytes: ByteArray, count: Int) {
-        val room = limit - out.size()
-        if (room > 0) out.write(bytes, 0, minOf(count, room))
-        if (count > room) dropped += count - maxOf(room, 0)
-    }
-
-    @Synchronized
-    fun snapshot(): Pair<ByteArray, Long> = out.toByteArray() to dropped
 }

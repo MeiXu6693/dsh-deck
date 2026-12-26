@@ -34,7 +34,7 @@ interface WorkspaceStoreFs {
     suspend fun list(store: File, root: String): StoreListing?
 }
 
-class NativeWorkspaceStoreFs(private val runtime: AppineRuntime) : WorkspaceStoreFs {
+class NativeWorkspaceStoreFs(private val runtime: GuestRuntime) : WorkspaceStoreFs {
     override suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int) =
         withContext(Dispatchers.IO) { runtime.writeFile(store, path, bytes, mode, overwrite = true) }
 
@@ -52,7 +52,7 @@ class NativeWorkspaceStoreFs(private val runtime: AppineRuntime) : WorkspaceStor
         for (batch in expected.entries.chunked(32)) {
             val argv = listOf("/usr/bin/python3", "-I", "-S", "-c", DISCARD, root) +
                 batch.flatMap { (rel, entry) -> listOf(WorkspacePaths.normalize(rel), entry.sha256) }
-            val outcome = runtime.run(store, argv, "/", AppineEnvironment.base(network = false), 30_000)
+            val outcome = runtime.run(store, argv, "/", GuestEnvironment.base(network = false), 30_000)
             if (outcome.timedOut || outcome.exitCode != 0) throw IOException("Cannot discard stale guest copies")
         }
     }

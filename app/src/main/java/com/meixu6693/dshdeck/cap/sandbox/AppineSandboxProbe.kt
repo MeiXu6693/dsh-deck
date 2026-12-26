@@ -1,7 +1,7 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -20,7 +20,7 @@ internal data class BwrapProbeResult(
 )
 
 /**
- * Probe the Appine guest's Bubblewrap mount profile without changing the store.
+ * Probe the guest's Bubblewrap mount profile without changing the store.
  *
  * The argument list and five-second policy mirror DSH's Linux backend so installation
  * checks, diagnostics and tests cannot silently drift apart.
@@ -53,7 +53,7 @@ internal object AppineSandboxProbe {
 
     suspend fun probe(
         store: File,
-        runtime: AppineRuntime = SharedAppineRuntime,
+        runtime: GuestRuntime = SharedGuestRuntime,
         timeoutMs: Long = READ_ONLY_TIMEOUT_MS,
     ): BwrapProbeResult {
         val outerTimeout = timeoutMs.coerceAtLeast(1) + OUTER_TIMEOUT_SLACK_MS
@@ -61,7 +61,7 @@ internal object AppineSandboxProbe {
             store,
             listOf("/usr/bin/node", "-e", script(timeoutMs.coerceAtLeast(1))),
             "/",
-            AppineEnvironment.base(network = false),
+            GuestEnvironment.base(network = false),
             outerTimeout,
         )
         if (outcome.timedOut) {

@@ -2,8 +2,8 @@ package com.meixu6693.dshdeck.harness
 
 import android.content.Context
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
-import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import java.util.UUID
 import org.json.JSONObject
 
@@ -31,12 +31,12 @@ internal class RuntimeCompatibility(private val context: Context) {
             .put("staged", staged)
         if (artifact != null && target != null) {
             val path = "/tmp/deck-" + UUID.randomUUID() + ".tgz"
-            SharedAppineRuntime.writeFile(store, path, artifact.bytes, overwrite = false)
+            SharedGuestRuntime.writeFile(store, path, artifact.bytes, overwrite = false)
             request.put("archive", path).put("digest", artifact.digest).put("from", from).put("target", target)
         }
-        val result = SharedAppineRuntime.run(
+        val result = SharedGuestRuntime.run(
             store, listOf("/usr/bin/node", "-e", script, "deck-check-runtime", request.toString()), root,
-            AppineEnvironment.base(network = false, extra = mapOf("DSH_HOME" to "/opt/deck-dsh-home")), 30_000,
+            GuestEnvironment.base(network = false, extra = mapOf("DSH_HOME" to "/opt/deck-dsh-home")), 30_000,
         )
         check(!result.timedOut && result.exitCode == 0) { "运行环境检查进程失败" }
         val line = result.output.decodeToString().lineSequence().lastOrNull { it.startsWith("DECK_CHECK ") }

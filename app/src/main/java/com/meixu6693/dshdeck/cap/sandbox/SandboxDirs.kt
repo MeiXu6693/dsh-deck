@@ -11,7 +11,7 @@ import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Host-side Appine store, workspace and skill directories with a shared file gate. */
+/** Host-side runtime store, workspace and skill directories with a shared file gate. */
 class SandboxDirs internal constructor(
     val root: File, val nativeDir: File,
     /** 宿主侧读写这些目录(沙箱碰得到)都过它;手机上是 [AndroidFdSys.gate],JVM 测试传按路径的那份。 */
@@ -20,7 +20,7 @@ class SandboxDirs internal constructor(
     val tree: SandboxTree,
 ) {
     constructor(context: Context) : this(
-        File(context.filesDir, "sandbox"), File(context.applicationInfo.nativeLibraryDir),
+        GuestBackend.selected.root(context), File(context.applicationInfo.nativeLibraryDir),
         AndroidFdSys.gate, SandboxOwner.of(context).sandboxTree,
     )
 

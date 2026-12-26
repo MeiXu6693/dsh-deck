@@ -5,12 +5,13 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import java.io.File
 
-/** The device provisions the Appine base on channel selection. DSH is selected only after a verified npm install. */
+/** The device provisions the guest base on channel selection. DSH is selected only after a verified npm install. */
 internal class HarnessRuntime(private val context: Context) {
-    private val bundledStore get() = File(context.filesDir, "sandbox/" + BundledRuntime.STORE_NAME)
-    private val selectionFile get() = File(context.filesDir, "sandbox/dsh-selection.json")
+    private val sandbox get() = BundledRuntime.backend.root(context)
+    private val bundledStore get() = File(sandbox, BundledRuntime.STORE_NAME)
+    private val selectionFile get() = File(sandbox, "dsh-selection.json")
 
-    internal fun generation(): String? = BundledRuntime.generation(File(context.filesDir, "sandbox"))
+    internal fun generation(): String? = BundledRuntime.generation(sandbox)
 
     val selection: DshSelection? get() = generation()?.let { DshSelection.load(selectionFile, it) }
     val installed: Boolean get() = selection != null
@@ -27,7 +28,7 @@ internal class HarnessRuntime(private val context: Context) {
     }
 
     fun activate(candidate: DshSelection) = synchronized(selectionLock) {
-        check(candidate.generation == generation()) { "Appine store changed during installation" }
+        check(candidate.generation == generation()) { "Runtime store changed during installation" }
         candidate.save(selectionFile)
     }
 

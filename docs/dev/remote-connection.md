@@ -1,6 +1,10 @@
 # 远程运行位置
 
-首次打开直接显示 DSH 更新通道选择页。点稳定版或开发版安装本机运行环境，点下方「远程连接」可跳过下载。使用与电脑相同的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/packages/app-core/src/services/api.ts)。可在系统浏览器授权或用另一台设备扫描手机显示的登录码。不要分享登录码。手机扫描电脑配对码属于另一个流程，当前未开放。
+首次打开直接显示 DSH 更新通道选择页。点稳定版或开发版安装本机运行环境，点下方「远程连接」可跳过下载。使用与电脑相同的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/packages/app-core/src/services/api.ts)。可在系统浏览器授权或用另一台设备扫描手机显示的登录码。不要分享登录码。手机扫描电脑上的[主机配对码](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/device-pairing-v1.md)是 DSH Go 的设备配对流程，Deck 暂未接入。
+
+首次登记成功后，Deck 会显示与本地引导相同的「连接手机助手」页。可选无线调试、Shizuku 或设备支持的 Root。只聊天可点「稍后设置」。已经登录但尚未看过这一步的用户，在下次打开远程时也会进入引导。如果助手已连接，会直接进入主机列表。连接手机助手不会自动把手机控制权交给远程主机。
+
+暂时没有可用主机时，可刷新列表或点「暂时跳过」。Deck 会保留登录并停止自动重连。已装好本地环境时回到本地 DSH，其余情况回到更新通道选择页，等用户选择后再下载。稍后从「远程连接」或「Deck 设置 → 运行位置」继续。
 
 ## 主机准备
 

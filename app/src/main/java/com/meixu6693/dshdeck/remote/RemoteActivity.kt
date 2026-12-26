@@ -19,8 +19,25 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import com.meixu6693.dshdeck.ui.theme.animationsOff
+import com.meixu6693.dshdeck.ui.theme.appearanceDark
+import com.meixu6693.dshdeck.ui.theme.systemBarsFor
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
@@ -57,6 +74,7 @@ class RemoteActivity : ComponentActivity() {
     private val requestNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && network.connected) WebShellKeepAliveService.start(this)
     }
+    private var setup by mutableStateOf<RemoteSetup?>(RemoteSetup())
     private var web: WebView? = null
     private var prompt: AlertDialog? = null
     private var promptOwner: Pair<String?, String?>? = null
@@ -66,6 +84,7 @@ class RemoteActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -112,13 +131,34 @@ class RemoteActivity : ComponentActivity() {
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             if (raw.length <= 5 * 1024 * 1024) receive(raw, reply)
         }
-        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
-            val edges = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
-                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            v.setPadding(edges.left, edges.top, edges.right, edges.bottom)
-            insets
+        setContent {
+            val dark = appearanceDark()
+            LaunchedEffect(dark) { systemBarsFor(dark) }
+            DeckTheme(dark = dark, reduceMotion = animationsOff(this@RemoteActivity)) {
+                val screen = setup
+                val colors = DeckTheme.colors
+                Box(Modifier.fillMaxSize()) {
+                    // Keep a single client alive across login, phone setup and the eventual session.
+                    AndroidView(factory = { view }, modifier = Modifier.fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing), update = {
+                        it.setBackgroundColor(colors.bg.toArgb())
+                        it.visibility = if (screen == null) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                    })
+                    if (screen != null) RemoteSetupScreen(screen, ::openBrowser)
+                }
+                LaunchedEffect(colors, screen == null) {
+                    if (screen != null) return@LaunchedEffect
+                    fun css(value: Color) = "#%06x".format(value.toArgb() and 0xffffff)
+                    val theme = mapOf("bg" to colors.bg, "surface" to colors.surface, "ink" to colors.ink,
+                        "muted" to colors.ink2, "line" to colors.hair, "accent" to colors.accent,
+                        "on-accent" to colors.onAccent, "tint" to colors.accentSoft, "alert" to colors.bad)
+                    val styles = theme.entries.joinToString(";") { (key, color) ->
+                        "document.documentElement.style.setProperty('--$key','${css(color)}')"
+                    }
+                    view.evaluateJavascript(styles, null)
+                }
+            }
         }
-        setContentView(view)
         view.loadUrl(PAGE)
     }
 
@@ -176,6 +216,15 @@ class RemoteActivity : ComponentActivity() {
 
     private suspend fun dispatch(op: String, msg: JSONObject): Any? = when (op) {
         "api" -> network.api(msg)
+        "foreground" -> lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        "setup" -> {
+            val kind = msg.getString("kind")
+            val next = if (kind == "chat") null else RemoteSetup(msg)
+            setup?.result?.complete(null)
+            setup = next
+            if (kind in setOf("login", "oauth", "phone", "hosts")) next?.result?.await() else null
+        }
+        "skip" -> local(skipped = true)
         "load" -> withContext(Dispatchers.IO) {
             JSONObject().put("state", store.load()).put("target", intent.getStringExtra(TARGET))
                 .put("fromLocal", intent.getBooleanExtra(FROM_LOCAL, false))
@@ -205,11 +254,6 @@ class RemoteActivity : ComponentActivity() {
             ok
         }
         "disconnect" -> network.disconnect()
-        "browser" -> {
-            val url = Uri.parse(msg.getString("url"))
-            require(url.scheme == "https" && url.authority == RemoteNetwork.HOST)
-            startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE))
-        }
         "permissions" -> startActivity(SetupPermissionsActivity.intent(this, phoneSetup = true))
         "phone.open" -> { require(network.connected); phone.open(msg) }
         "phone.rpc" -> { require(network.connected); phone.rpc(msg) }
@@ -262,17 +306,29 @@ class RemoteActivity : ComponentActivity() {
         if (promptOwner?.first == owner && (id == null || promptOwner?.second == id)) prompt?.dismiss()
     }
 
-    private fun local() {
+    private fun openBrowser(value: String) {
+        val url = Uri.parse(value)
+        if (url.scheme != "https" || url.authority != RemoteNetwork.HOST) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, R.string.remote_no_browser, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun local(skipped: Boolean = false) {
         stopClient()
+        if (skipped) rememberMode(this, false)
         if (intent.getBooleanExtra(FROM_LOCAL, false) && ChannelSetup(this).completed) {
             rememberMode(this, false)
-        } else startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_LOCAL))
+        } else startActivity(Intent(this, MainActivity::class.java).apply { if (!skipped) action = ACTION_LOCAL })
         finish()
     }
 
     private fun stopClient() {
         if (leaving) return
         leaving = true
+        setup?.result?.complete(null)
         prompt?.dismiss()
         network.destroy()
     }

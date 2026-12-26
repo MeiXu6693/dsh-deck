@@ -58,7 +58,7 @@ internal fun shizukuAction(state: ShizukuPlatformState) = when {
 }
 
 @Composable
-internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (Fix) -> Unit, onEnter: () -> Unit) {
+internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (Fix) -> Unit, onEnter: () -> Unit, remote: Boolean = false) {
     if (status.sdkInt < Prerequisites.MIN_SDK) {
         LaunchedEffect(Unit) { onEnter() }
         return
@@ -82,7 +82,7 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
         return
     }
     val root by phone.shellManager.root.state.collectAsState()
-    FirstRunPhoneChoices(status, version, onEnter, rootHint = root.startHint, onRoot = {
+    FirstRunPhoneChoices(status, version, onEnter, remote = remote, rootHint = root.startHint, onRoot = {
         if (root.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Granted) onFix(Fix.RetryPhoneHelper)
         else phone.shellManager.root.requestStart()
     }, onAdb = {
@@ -102,7 +102,7 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
 @Composable
 internal fun FirstRunPhoneChoices(
     status: SystemStatus, version: String?, onEnter: () -> Unit, onAdb: () -> Unit, onShizuku: () -> Unit,
-    rootHint: Int? = null, onRoot: () -> Unit = {},
+    rootHint: Int? = null, onRoot: () -> Unit = {}, remote: Boolean = false,
 ) {
     val shizukuHint = when (shizukuAction(status.shizuku)) {
         ShizukuAction.Install -> R.string.phone_shizuku_action_install_sub
@@ -118,11 +118,11 @@ internal fun FirstRunPhoneChoices(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 DeckLogo(60.dp, Modifier.padding(top = 32.dp))
-                Text(tr(R.string.channel_setup_ready) + version?.let { " · " + tr(R.string.channel_setup_ready_help, it) }.orEmpty(),
+                Text(if (remote) tr(R.string.remote_signed_in) else tr(R.string.channel_setup_ready) + version?.let { " · " + tr(R.string.channel_setup_ready_help, it) }.orEmpty(),
                     Modifier.padding(top = 12.dp), style = DeckType.Caption, color = colors.ok, textAlign = TextAlign.Center)
                 Text(tr(R.string.first_run_phone_title), Modifier.padding(top = 12.dp),
                     style = DeckType.LargeTitle, color = colors.ink, textAlign = TextAlign.Center)
-                Text(tr(R.string.first_run_phone_intro), Modifier.padding(top = 8.dp),
+                Text(tr(if (remote) R.string.remote_phone_intro else R.string.first_run_phone_intro), Modifier.padding(top = 8.dp),
                     style = DeckType.Value, color = colors.ink2, textAlign = TextAlign.Center)
                 GroupCard(Modifier.padding(top = 22.dp)) {
                     ListRow(DeckIcons.Link, tr(R.string.phone_wireless_status),

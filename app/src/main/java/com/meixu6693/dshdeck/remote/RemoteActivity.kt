@@ -249,7 +249,7 @@ class RemoteActivity : ComponentActivity() {
 
     private suspend fun openWeb(msg: JSONObject): Boolean {
         require(!leaving && network.connected && page == null)
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
+        if (!RemoteDshWeb.supported()) return false
         val next = RemoteDshWeb(this, msg.getString("url"), label(msg.getString("name")),
             msg.optBoolean("controls"), failed = {
                 if (page === it) {
@@ -364,7 +364,7 @@ class RemoteActivity : ComponentActivity() {
             authorizedGateway = null
             network.authorize(gateway)
         }
-        "web.supported" -> WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        "web.supported" -> RemoteDshWeb.supported()
         "web.open" -> openWeb(msg)
         "web.close" -> dropWeb()
         "notice" -> toast(msg.optString("text"))

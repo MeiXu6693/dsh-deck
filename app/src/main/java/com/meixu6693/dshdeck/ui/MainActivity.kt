@@ -43,8 +43,16 @@ class MainActivity : ComponentActivity() {
         enter()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // A launcher tap clears activities above the singleTask chooser. Honor
+        // the location selected since its creation without resetting downloads.
+        if (intent.action == Intent.ACTION_MAIN && RemoteActivity.preferred(this)) enterRemote()
+    }
+
     private fun enterRemote() {
-        startActivity(Intent(this, RemoteActivity::class.java))
+        startActivity(Intent(this, RemoteActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
     }
 

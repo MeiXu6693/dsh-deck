@@ -54,6 +54,11 @@ internal class RemoteDshWeb(
     var session: String? = null
         private set
 
+    companion object {
+        fun supported() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    }
+
     private fun allowed(value: String): Boolean {
         val target = value.toHttpUrlOrNull() ?: return false
         return target.isHttps && target.host == root.host && target.port == root.port &&
@@ -104,7 +109,7 @@ internal class RemoteDshWeb(
     @SuppressLint("SetJavaScriptEnabled")
     fun open(grant: String, expiresAt: Long) {
         require(grant.matches(Regex("[A-Za-z0-9_-]{43}")) && expiresAt > System.currentTimeMillis())
-        require(WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE))
+        require(supported())
         WebViewCompat.setProfile(view, profile)
         isolated = true
         view.isSaveEnabled = false
@@ -151,23 +156,6 @@ internal class RemoteDshWeb(
             override fun onPageCommitVisible(view: WebView, url: String) {
                 if (closed || broken || url != root.toString()) return
                 if (ready.complete(true)) view.clearHistory()
-            }
-
-            override fun onPageFinished(view: WebView, url: String) {
-                if (closed || broken || url != root.toString()) return
-                view.postDelayed({
-                    if (!closed && !broken) view.evaluateJavascript(
-                        """(function(){
-                          if (!document.querySelector('button, [role=button], textarea, [contenteditable=true]')) return 0;
-                          return typeof window.DeckShellNav?.swipe === 'function' ? 2 : 1;
-                        })()""") { result ->
-                        when (result) {
-                            "2" -> Log.i("DeckWeb", "DSH controls and navigation available")
-                            "1" -> Log.i("DeckWeb", "DSH controls available")
-                            else -> Log.w("DeckWeb", "Waiting for DSH controls")
-                        }
-                    }
-                }, 5000L)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

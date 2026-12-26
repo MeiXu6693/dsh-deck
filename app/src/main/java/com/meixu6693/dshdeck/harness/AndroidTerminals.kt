@@ -31,7 +31,10 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
     private val root = ShellTerminal()
     private val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
     private val authorization = UUID.randomUUID().toString()
-    val channel = mapOf("port" to server.localPort, "authorization" to authorization)
+    val channel = mapOf(
+        "port" to server.localPort, "authorization" to authorization,
+        "shortcutQuery" to com.meixu6693.dshdeck.settings.HomeShortcut.queryCommand(context),
+    )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {

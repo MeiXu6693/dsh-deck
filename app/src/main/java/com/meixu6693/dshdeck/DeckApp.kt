@@ -709,6 +709,8 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         // 上次进程在复制或绑定分享草稿途中退出时留下的临时文件;目录至多保留一份有效草稿。
         runCatching { sharedDrafts.cleanup() }
         scope.launch(Dispatchers.IO) {
+            runCatching { com.meixu6693.dshdeck.settings.HomeShortcut.refreshAfterUpdate(this@DeckApp) }
+                .onFailure { Log.w("DeckUpgrade", "Could not refresh the pinned shortcut") }
             runCatching { updateMirrors.ensureLoaded() }
             runCatching { com.meixu6693.dshdeck.task.AndroidDeviceFiles.cleanupStaging(SandboxDirs(this@DeckApp)) }
                 .onFailure { Log.w("DeckImport", "Could not clean device import staging", it) }

@@ -12,6 +12,8 @@ import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.harness.DeckUpdateCoordinator
+import com.meixu6693.dshdeck.harness.HarnessSettings
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.share.ShareIntake
@@ -357,7 +359,8 @@ internal class DeckShellBridge(
             .put("version", BuildConfig.VERSION_NAME)
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
-            .put("deckUpdates", com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.snapshot())
+            .put("dailyUpdates", HarnessSettings(activity).dailyUpdates)
+            .put("deckUpdates", DeckUpdateCoordinator.snapshot())
             .toString()
     }
 
@@ -368,6 +371,17 @@ internal class DeckShellBridge(
         if (permission == null || !permission.supported(activity)) return "{\"ok\":false}"
         bridgeOnShell { deckPermissionRequests.request(permission) }
         return "{\"ok\":true}"
+    }
+
+    @JavascriptInterface
+    fun dailyDeckUpdates(proof: String?): String? =
+        if (authorized(proof)) DeckUpdateCoordinator.dailyUpdates(activity) else null
+
+    @JavascriptInterface
+    fun setDailyDeckUpdates(proof: String?, enabled: Boolean): Boolean {
+        if (!authorized(proof)) return false
+        DeckUpdateCoordinator.setDailyUpdates(activity.application as DeckApp, enabled)
+        return true
     }
 
     @JavascriptInterface

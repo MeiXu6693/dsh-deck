@@ -57,6 +57,13 @@ internal class HarnessSettings(context: Context) {
             ?: HarnessChannel.Latest
         set(value) { prefs.edit().putString("update-channel", value.name).apply() }
 
+    var dailyUpdates: Boolean
+        get() = prefs.getBoolean("daily-updates", true)
+        set(value) { prefs.edit().putBoolean("daily-updates", value).apply() }
+
+    var lastUpdateDay: String?
+        get() = prefs.getString("last-update-day", null)
+        set(value) { prefs.edit().putString("last-update-day", value).apply() }
 
     /**
      * 启动时交给 DSH 的默认沙箱模式(DSH_PERMISSION_MODE)。null 表示不覆盖,

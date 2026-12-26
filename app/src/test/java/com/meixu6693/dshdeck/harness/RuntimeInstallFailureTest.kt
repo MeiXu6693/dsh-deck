@@ -17,6 +17,10 @@ class RuntimeInstallFailureTest {
         assertEquals(R.string.channel_setup_network, hint("fetch\nnpm error code EAI_AGAIN"))
         assertEquals(R.string.channel_setup_network, hint("", timeout = true))
         assertEquals(R.string.channel_setup_install_failed, hint("fetch /ENOSPC/package"))
+        assertEquals(R.string.channel_setup_dependency_conflict, hint("npm error code ERESOLVE"))
+        assertEquals(R.string.channel_setup_missing_version, hint("npm error code ETARGET"))
+        assertNull(RuntimeInstallFailure.fromNpm("npm error code PRIVATE_VALUE".encodeToByteArray(), false).npmCode)
+        assertTrue(RuntimeInstallFailure.fromNpm("npm ERR! code E404".encodeToByteArray(), false).staleMetadataPossible)
     }
 
     @Test fun compatibilityRejectionIsNotANetworkProblem() {

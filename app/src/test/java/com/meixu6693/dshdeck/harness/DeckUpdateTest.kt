@@ -7,6 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeckUpdateTest {
+    @Test fun dailyOfferIncludesOnlyConfirmedAndIndependentlyApplicableItems() {
+        for (other in listOf(Phase.CheckFailed, Phase.Current, Phase.Pending, Phase.Unavailable, Phase.Unsupported)) {
+            assertEquals(setOf(Item.Apk), DeckUpdateCoordinator.request("daily", Phase.Verify, other, Phase.Available))
+            assertEquals(setOf(Item.Runtime), DeckUpdateCoordinator.request("daily", Phase.Available, other, other))
+            assertEquals(setOf(Item.Plugin), DeckUpdateCoordinator.request("daily", other, Phase.Available, other))
+            assertTrue(DeckUpdateCoordinator.request("daily", Phase.Verify, other, Phase.Permission).isEmpty())
+        }
+        assertEquals(setOf(Item.Plugin, Item.Apk),
+            DeckUpdateCoordinator.request("daily", Phase.Available, Phase.Available, Phase.Available))
+        assertTrue(DeckUpdateCoordinator.request("daily", Phase.Checking, Phase.Available, Phase.Current).isEmpty())
+    }
+
     @Test fun oneClickRequiresIndependentActivation() {
         assertTrue(DeckUpdateCoordinator.request("all", Phase.Verify, Phase.Current, Phase.Current).isEmpty())
         assertEquals(setOf(Item.Runtime),

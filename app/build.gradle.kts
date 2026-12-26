@@ -158,7 +158,10 @@ android {
         // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
         // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf
         create("perf") {
-            initWith(getByName("release"))
+            val releaseType = getByName("release")
+            initWith(releaseType)
+            // AGP's initWith copies minification but can drop the resource shrinker flag.
+            isShrinkResources = releaseType.isShrinkResources
             signingConfig = signingConfigs.getByName("debug")
             isProfileable = true
             matchingFallbacks += "release"

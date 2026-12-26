@@ -257,6 +257,7 @@ class RootfsInstaller internal constructor(
                 val detail = listOfNotNull("exit ${probe.exitCode}", probe.errorCode).joinToString(", ")
                 throw IOException("bubblewrap sandbox is unavailable: ${probe.status} ($detail)")
             }
+            if (backend == GuestBackend.Janux) AppineSandboxProbe.checkJanuxMounts(store, guest)
         } finally {
             guest.shutdownAll()
         }

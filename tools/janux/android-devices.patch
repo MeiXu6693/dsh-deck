@@ -1,0 +1,24 @@
+--- a/bubblewrap.c
++++ b/bubblewrap.c
+@@ -1437 +1437,3 @@
+-            static const char *const devnodes[] = { "null", "zero", "full", "random", "urandom", "tty" };
++            /* Deck's headless Android guest only needs these four devices.
++             * Do not request the host full device or a controlling terminal. */
++            static const char *const devnodes[] = { "null", "zero", "random", "urandom" };
+@@ -1463,2 +1465,14 @@
+-            if (mkdirat (dest_fd, "shm", 0755) == -1)
+-              die_with_error ("Can't create %s/shm", op->dest);
++            /* Janux can retain a directory at the nested shm mountpoint.
++             * Never share its contents or remove another session's files.
++             * Require a directory without following links and mount a fresh
++             * private tmpfs for every --dev, even on the first invocation. */
++            {
++              if (mkdirat (dest_fd, "shm", 0755) == -1 && errno != EEXIST)
++                die_with_error ("Can't create %s/shm", op->dest);
++              cleanup_fd int shm_fd = TEMP_FAILURE_RETRY (
++                openat (dest_fd, "shm", O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++              if (shm_fd < 0)
++                die_with_error ("Can't open %s/shm", op->dest);
++              cleanup_free char *shm_path = strconcat (op->dest, "/shm");
++              setup_op_tmpfs_mount (0755, 0, shm_fd, shm_path);
++            }

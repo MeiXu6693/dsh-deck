@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
+import java.io.IOException
 
 /** Result category reported by the same Bubblewrap probe used by the DSH Linux backend. */
 internal enum class BwrapProbeStatus { Available, Missing, TimedOut, Rejected, Unknown }
@@ -64,6 +65,35 @@ internal object AppineSandboxProbe {
             }));
             process.exit(result.status === 0 ? 0 : 1);
         """.trimIndent()
+    }
+
+    /** The candidate has no user workspace yet. Require repeatable isolation before activation. */
+    suspend fun checkJanuxMounts(store: File, runtime: GuestRuntime) {
+        val prefix = listOf("/usr/bin/bwrap") + READ_ONLY_ARGS.dropLast(2)
+        val checks = listOf(
+            "private shm" to (prefix + listOf("--", "/bin/sh", "-ec", """
+                test ! -e /dev/full
+                test ! -e /dev/tty
+                test ! -e /dev/shm/deck-probe
+                echo first >/dev/shm/deck-probe
+                test -s /dev/shm/deck-probe
+                if touch /workspace/.deck-readonly; then exit 1; fi
+            """.trimIndent())),
+            "workspace" to (prefix + listOf("--bind", "/workspace", "/workspace", "--", "/bin/sh", "-ec", """
+                test ! -e /dev/shm/deck-probe
+                echo second >/dev/shm/deck-probe
+                if touch /etc/.deck-readonly; then exit 1; fi
+                echo ok >/workspace/.deck-writable
+                test -s /workspace/.deck-writable
+                rm /workspace/.deck-writable
+            """.trimIndent())),
+        )
+        for ((name, argv) in checks) {
+            val run = runtime.run(store, argv, "/", GuestEnvironment.base(network = false), 15_000)
+            if (run.timedOut || run.exitCode != 0) {
+                throw IOException("Janux Bubblewrap $name check failed (exit ${run.exitCode})")
+            }
+        }
     }
 
     suspend fun probe(

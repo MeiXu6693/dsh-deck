@@ -21,13 +21,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
+import com.meixu6693.dshdeck.remote.RemoteActivity
 import kotlinx.coroutines.launch
 
 /**
  * DSH Web host 的前台服务：宿主在跑，通知栏就常驻一条「服务运行中」。
  *
- * 只观察 [WebShellHostKeeper] 的状态，不自己起宿主；被系统按 START_STICKY 重建时，
+ * 观察本地服务和当前加密连接，不主动启动宿主或重连。被系统重建时，
  * 没有活着的宿主就立刻停（绝不偷偷拉起），有宿主才继续挂通知。
  */
 class WebShellKeepAliveService : Service() {
@@ -41,18 +44,18 @@ class WebShellKeepAliveService : Service() {
         super.onCreate()
         ensureChannel()
         val initial = WebShellHostKeeper.state.value
-        startForeground(NOTIFICATION_ID, notification(initial))
+        startForeground(NOTIFICATION_ID, notification(initial, remote.value))
         started = true
-        if (initial is HostState.Stopped || initial is HostState.Exited) {
+        if (inactive(initial, remote.value)) {
             stopSelf()
             return
         }
         observer = scope.launch {
-            WebShellHostKeeper.state.collect { current ->
-                when (current) {
-                    is HostState.Stopped, is HostState.Exited -> stopSelf()
-                    else -> {
-                        val built = notification(current)
+            combine(WebShellHostKeeper.state, remote) { host, session -> host to session }
+                .collect { (current, session) ->
+                    if (inactive(current, session)) stopSelf()
+                    else {
+                        val built = notification(current, session)
                         if (started) getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, built)
                         else {
                             startForeground(NOTIFICATION_ID, built)
@@ -60,7 +63,6 @@ class WebShellKeepAliveService : Service() {
                         }
                     }
                 }
-            }
         }
     }
 
@@ -70,7 +72,7 @@ class WebShellKeepAliveService : Service() {
             return START_NOT_STICKY
         }
         val state = WebShellHostKeeper.state.value
-        if (state is HostState.Stopped || state is HostState.Exited) {
+        if (inactive(state, remote.value)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -90,7 +92,7 @@ class WebShellKeepAliveService : Service() {
             getString(R.string.webshell_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = getString(R.string.webshell_service_running_detail)
+            description = getString(R.string.remote_locations)
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
@@ -98,20 +100,25 @@ class WebShellKeepAliveService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun notification(state: HostState): Notification {
-        val title = if (state is HostState.Starting) {
-            getString(R.string.webshell_service_starting)
-        } else {
-            getString(R.string.webshell_service_running)
-        }
+    private fun inactive(state: HostState, session: Session?) =
+        session == null && (state is HostState.Stopped || state is HostState.Exited)
+
+    private fun notification(state: HostState, session: Session?): Notification {
+        val title = getString(R.string.app_name)
+        val place = session?.name ?: getString(R.string.remote_here)
+        val destination = if (session == null) WebShellActivity.intent(this)
+            else Intent(this, RemoteActivity::class.java)
         val open = PendingIntent.getActivity(
-            this,
-            0,
-            WebShellActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, destination.setAction(PICK_LOCATION)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = DeckNotify.service(this, CHANNEL, title, getString(R.string.webshell_service_running_detail))
+        val detail = if (session == null && state is HostState.Starting)
+            getString(R.string.webshell_service_starting) else getString(R.string.remote_running, place)
+        val builder = DeckNotify.service(this, CHANNEL, title, detail)
             .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(DeckNotify.service(this, CHANNEL, getString(R.string.remote_public)).build())
             .setShowWhen(false)
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
@@ -120,6 +127,19 @@ class WebShellKeepAliveService : Service() {
     }
 
     companion object {
+        const val PICK_LOCATION = "com.meixu6693.dshdeck.PICK_LOCATION"
+        private data class Session(val owner: Any, val name: String)
+        private val remote = MutableStateFlow<Session?>(null)
+
+        internal fun connected(context: Context, owner: Any, name: String) {
+            remote.value = Session(owner, name)
+            start(context.applicationContext)
+        }
+
+        internal fun disconnected(owner: Any) {
+            if (remote.value?.owner === owner) remote.value = null
+        }
+
         private const val TAG = "DeckWebShellService"
 
         /** 旧版本就在用这个频道与编号，保留以免用户已关掉的频道又被重新打开。 */
@@ -134,6 +154,7 @@ class WebShellKeepAliveService : Service() {
         }
 
         fun stop(context: Context) {
+            if (remote.value != null && !FeatureFlags.get(context).quitRequested()) return
             runCatching { context.stopService(Intent(context, WebShellKeepAliveService::class.java)) }
         }
     }

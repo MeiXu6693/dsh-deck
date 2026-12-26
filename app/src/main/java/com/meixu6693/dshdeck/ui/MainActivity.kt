@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.ui
 
 import android.content.Context
+import android.content.Intent
+import com.meixu6693.dshdeck.remote.RemoteActivity
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -41,7 +43,17 @@ class MainActivity : ComponentActivity() {
         enter()
     }
 
+    private fun enterRemote() {
+        startActivity(Intent(this, RemoteActivity::class.java))
+        finish()
+    }
+
     private fun enter() {
+        val local = intent.action == RemoteActivity.ACTION_LOCAL
+        if (!local && intent.action == Intent.ACTION_MAIN && RemoteActivity.preferred(this)) {
+            enterRemote()
+            return
+        }
         if (ChannelSetup(this).completed) {
             enterWebShell()
             return
@@ -50,13 +62,14 @@ class MainActivity : ComponentActivity() {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
             DeckTheme(dark = dark, reduceMotion = animationsOff(this@MainActivity)) {
-                ChannelSetupScreen(onEnter = { enterWebShell() })
+                ChannelSetupScreen(onEnter = { enterWebShell() }, onRemote = ::enterRemote, localFirst = local)
             }
         }
     }
 
     /** singleTask routes repeated launcher taps to the existing composer. */
     private fun enterWebShell() {
+        RemoteActivity.rememberMode(this, remote = false)
         WebShellHostKeeper.startForEntry(this)
         Log.i(TAG, "entering WebShell")
         startActivity(WebShellActivity.intent(this))

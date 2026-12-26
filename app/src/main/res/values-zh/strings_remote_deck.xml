@@ -1,0 +1,31 @@
+<resources>
+    <string name="remote_welcome">在哪里运行 DSH？</string>
+    <string name="remote_local">本地运行</string>
+    <string name="remote_local_help">选择更新通道，下载并安装手机运行环境。</string>
+    <string name="remote_title">远程连接</string>
+    <string name="remote_help">登录 DSH Remote，使用电脑上的会话，无需下载本地环境。</string>
+    <string name="remote_later">以后可在 DSH 通知或 Deck 设置中切换。</string>
+    <string name="remote_go">切到远程连接</string>
+    <string name="remote_connect">连接到「%1$s」？</string>
+    <string name="remote_risk">主机指纹　%1$s\n\n请只连接信任的主机。主机能读取消息，也可能把内容发送给模型服务。操作手机还需单独授权。</string>
+    <string name="remote_phone">允许此会话使用手机？</string>
+    <string name="remote_phone_detail">%1$s\n会话　%2$s\n\n主机可读取应用列表，并请求查看和操作你批准的应用。切换会话或断开后撤销。</string>
+    <string name="remote_app">允许查看和操作此应用？</string>
+    <string name="remote_app_detail">%1$s\n用户　%2$d\n\n结束手机授权前，此会话可接收该应用的截图和文字，执行点击和输入。</string>
+    <string name="remote_switch">断开并切到本地？</string>
+    <string name="remote_kept">将停止手机控制，保留远程登录。主机上的任务可能继续运行。</string>
+    <string name="remote_forget">清除此手机上的登录？</string>
+    <string name="remote_forget_detail">本机将删除设备密钥和信任记录。要撤销旧设备，请另行在 Remote 中移除它。</string>
+    <string name="remote_unsupported">请更新 Android 系统 WebView 后使用远程连接。</string>
+
+    <string name="remote_locations">切换位置</string>
+    <string name="remote_required">需下载</string>
+    <string name="remote_offline">离线</string>
+    <string name="remote_sign_in">登录 DSH Remote</string>
+    <string name="remote_refresh">刷新主机</string>
+    <string name="remote_reconnect">自动重连（%1$d）</string>
+
+    <string name="remote_public">DSH 正在运行</string>
+    <string name="remote_here">本地</string>
+    <string name="remote_running">DSH在%1$s运行中，点击切换</string>
+</resources>

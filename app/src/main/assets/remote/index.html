@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>Deck · 远程</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f9;--surface:white;--ink:#172236;--muted:#536379;--line:#dfe5ec;--accent:#155cc6;--tint:#e4edff;--alert:#a13b18}
+@media(prefers-color-scheme:dark){:root{--bg:#10151d;--surface:#1b2431;--ink:#eff5ff;--muted:#acbdd2;--line:#344052;--accent:#8dbbff;--tint:#1c3456;--alert:#ffac80}}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui;margin:0}main,header{max-width:680px;margin:auto;padding:16px 20px}
+header{display:flex;align-items:center;justify-content:space-between;padding-block:10px;border-bottom:1px solid var(--line)}
+header b{font-size:19px;letter-spacing:.02em}header span{margin-left:8px;font-size:14px;color:var(--accent)}
+h1{font-size:26px;letter-spacing:-.02em;margin:8px 0}h2{font-size:17px;margin:24px 0 8px}p,small{color:var(--muted);font-size:14px;display:block;margin:6px 0 14px}
+section,#providers,#hosts{display:grid;gap:10px}section{margin-bottom:20px}button,input,textarea,select{font:inherit;min-height:48px;border:1px solid var(--line);border-radius:14px;padding:11px 14px;background:var(--surface);color:var(--ink);max-width:100%;min-width:0}
+button{font-weight:550;color:var(--accent);cursor:pointer;overflow-wrap:anywhere}button:disabled{opacity:.52}button:active{filter:brightness(.9)}
+.primary{background:#185ece;color:#fff;border-color:#185ece}.text{border:0;background:none;font-size:14px;padding:6px 4px;min-height:44px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*:first-child{flex:1}.card{padding:15px;border-radius:18px;border:1px solid var(--line);background:var(--surface)}
+#notice{color:var(--alert);font-size:14px;white-space:pre-line}#notice:not(:empty){margin-bottom:14px}#providers{grid-template-columns:repeat(2,minmax(0,1fr))}
+#log{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:20vh;max-height:44vh;padding:6px 0}
+.msg{border-radius:18px 18px 18px 4px;padding:12px 15px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:93%;background:var(--surface);align-self:flex-start}
+.mine{align-self:flex-end;background:var(--tint);border-radius:18px 18px 4px 18px}
+#composer{position:sticky;bottom:0;padding:8px 0;background:var(--bg)}textarea{resize:vertical;width:100%}#phone.active{color:var(--alert)}
+canvas{margin:10px auto;display:block;max-width:85%;height:auto;image-rendering:pixelated}b,h1,p,small{overflow-wrap:anywhere;unicode-bidi:plaintext}
+[hidden]{display:none!important}#status:empty{display:none}#status{margin:0;font-size:13px}.host{text-align:start}.host small{margin:2px 0 0}
+.choice{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}.choice input{width:20px;flex-shrink:0}
+#approvals .card{display:grid;gap:8px;margin:6px 0}
+#panel{width:min(92vw,480px);background:var(--bg);color:var(--ink);border:0;border-radius:20px;padding:18px}
+#panel>button{display:block;width:100%;margin-top:10px}#panel::backdrop{background:#12223966}
+#settings{text-align:left}#sessions{width:0}#chat{gap:6px}#log{max-height:none;min-height:40vh}#composer{margin-top:auto}
+</style>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header id="welcome"><div><b>Deck</b><span>远程</span></div><button id="local" class="text">切到本地</button></header>
+<main>
+<p id="status" role="status"></p>
+<div id="notice" role="alert"></div>
+<section id="login" hidden>
+<div><h1>登录 DSH Remote</h1><p>使用电脑端的账号登录。会话和运算留在主机，手机无需下载本地运行环境。</p></div>
+<div class="card"><b>dsh.r2049.cn</b><p>选择授权方式，可在本机打开授权页或让另一台设备扫码。</p><div id="providers"></div></div>
+<h2>账号登录</h2>
+<input id="email" type="email" autocomplete="username" aria-label="邮箱" placeholder="账号邮箱">
+<input id="password" type="password" autocomplete="current-password" aria-label="密码" placeholder="密码">
+<input hidden id="code" autocomplete="one-time-code" aria-label="两步验证" placeholder="填写二次验证码">
+<button class="primary" id="signin">登录</button><button class="text" id="again">重新获取登录方式</button>
+</section>
+<section id="oauth" hidden>
+<h1 id="provider"></h1><button id="browser" class="primary">在本机浏览器授权</button>
+<div class="card"><b>或用另一台设备扫码</b><canvas id="qr"></canvas><small>仅供自己登录。请勿分享此码，或用它绑定电脑。</small></div>
+<button id="cancelLogin">返回登录</button>
+</section>
+<section id="directory" hidden>
+<div><h1>选择主机</h1><p id="account"></p></div><div id="hosts"></div>
+<button id="refresh">刷新主机</button><button class="text" id="logout">清除本机登录</button>
+</section>
+<section id="chat" hidden>
+<div class="row"><button id="settings" class="text">Deck 设置</button><button id="phone" class="text" hidden>使用手机</button></div>
+<dialog id="panel"><div class="row"><b>Deck 设置</b><button id="done" class="text">完成</button></div>
+<button class="host" id="position">运行位置 <small id="host"></small></button>
+<button id="permissions">手机权限设置</button><button id="disconnect">断开连接</button></dialog>
+<div class="row"><select id="sessions" aria-label="当前会话"></select><button id="create">新会话</button></div>
+<div id="workspaces" hidden class="card"></div>
+<small id="phoneHint" hidden></small>
+<button id="handoff" hidden>打开副屏或确认主屏已处理</button>
+<div id="log" role="log"></div><div id="approvals"></div>
+<div id="composer"><textarea rows="2" id="prompt" placeholder="发给当前主机…" aria-label="消息"></textarea>
+<div class="row"><button class="primary" id="send">发送</button><button id="stop">停止生成</button></div></div>
+</section>
+<button hidden id="reset">清除本机登录并重试</button>
+</main>
+</body></html>

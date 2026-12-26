@@ -7,6 +7,7 @@ import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
+import com.meixu6693.dshdeck.core.prompt.GuestPrompts
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -183,8 +184,10 @@ internal class HarnessHost(
             }
             for (name in assets) {
                 context.assets.open("harness/$name").use { input ->
-                    val bytes = if (name == patch) {
-                        input.bufferedReader().readText().replace("__DECK_CONFIG__", guestPath).toByteArray()
+                    val bytes = if (name == patch || name.endsWith(".mjs")) {
+                        val template = input.bufferedReader().readText()
+                        val rendered = GuestPrompts.current.renderHarness(template)
+                        (if (name == patch) rendered.replace("__DECK_CONFIG__", guestPath) else rendered).encodeToByteArray()
                     } else input.readBytes()
                     write(name, bytes)
                 }

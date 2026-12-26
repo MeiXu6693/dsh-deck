@@ -97,6 +97,7 @@ class JanuxRuntime(
             environment().apply {
                 clear()
                 putAll(env)
+                put("NIX_CONFIG", "experimental-features = nix-command flakes")
                 put("DECK_JX_HOME", env["HOME"] ?: "/root")
                 put("DECK_JX_PATH", env["PATH"] ?: GuestEnvironment.PATH)
                 put("DECK_JX_TMP", env["TMPDIR"] ?: "/tmp")

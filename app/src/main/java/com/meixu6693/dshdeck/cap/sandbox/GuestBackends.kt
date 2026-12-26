@@ -54,6 +54,7 @@ internal enum class GuestBackend(val id: String, val image: GuestImage) {
         private lateinit var sandbox: File
 
         fun initialize(context: Context) {
+            com.meixu6693.dshdeck.core.prompt.GuestPrompts.initialize(selected.id)
             nativeDir = File(context.applicationInfo.nativeLibraryDir)
             sandbox = selected.root(context)
         }

@@ -19,15 +19,21 @@ object Prompts {
 
     fun system(name: String): String = read("system/$name.md")
 
-    fun capability(name: String): String = read("capabilities/$name.md")
+    fun capability(name: String): String = read("capabilities/$name.md").let {
+        if (name == "sandbox") GuestPrompts.current.sandbox(it) else it
+    }
 
     fun role(name: String): String = read("roles/$name.md")
 
     /** 入口工具那一组收着时的短说明(prompts/entries/<工具名>.md)。 */
-    fun entry(tool: String): String = read("entries/$tool.md")
+    fun entry(tool: String): String = description("entries", tool)
+
+    private fun description(layer: String, file: String): String = read("$layer/$file.md").let {
+        if (file == "run_command") GuestPrompts.current.command(it) else it
+    }
 
     /** 一个工具发给模型的说明(prompts/tools/<file>.md),填好占位符。 */
-    fun tool(file: String, vararg vars: Pair<String, Any?>): String = fill(read("tools/$file.md"), vars.toMap())
+    fun tool(file: String, vararg vars: Pair<String, Any?>): String = fill(description("tools", file), vars.toMap())
 
     /** 一遍替换:填进去的值(屏上的字、用户的话)里即使有 {{…}} 也原样保留。 */
     fun fill(template: String, vars: Map<String, Any?>): String = PLACEHOLDER.replace(template) { m ->

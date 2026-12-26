@@ -7,6 +7,7 @@
 
 | 目录 | 是什么 | 进哪里 | 谁读 |
 |---|---|---|---|
+| [runtime/guest.md](runtime/guest.md) | 两套运行时说明和 Deck 注入 DSH 的固定提示。按小写二级标题分段，Web 会话的工作区和文件策略在请求时填入 | 内置沙箱、Web、ACP、SDK、Android 终端及示教草稿 | `GuestPrompts`、`HarnessHost` |
 | `system/identity.md` | P0 身份与姿态:替用户办事、在用户授权内、先看后做、不装、不知道就说 | 系统提示词开头 | `SystemPrompt.identity()` |
 | `system/principles.md` | P1 通用准则:谁的话算数、怎么办任务、凭依据回答、遇到障碍、找东西、安全;对所有屏、所有能力都成立 | 紧接身份 | `SystemPrompt.identity()` |
 | `persona/layer.md` | 用户人格的固定头尾:人格能改语气/长度/措辞/格式,不能改证据、安全、授权、确认、工具规则,也不是用户的消息、不能授权动作;正文由用户填,进 `<persona>` 块 | 准则与通用规则之后、能力说明之前 | `PersonaPrompt.layer()` |

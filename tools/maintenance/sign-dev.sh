@@ -25,7 +25,7 @@ cert=$(keytool -exportcert -keystore "$keys/deck-dev.p12" -alias deck-dev \
 "$tools/apksigner" sign --v1-signing-enabled false --v2-signing-enabled false \
     --v3-signing-enabled true --v4-signing-enabled false --rotation-min-sdk-version 28 \
     --lineage "$lineage" --ks "$keys/deck-dev.p12" --ks-key-alias deck-dev \
-    --ks-pass "file:$keys/password" --key-pass "file:$keys/password" --out "$2" "$1"
+    --ks-pass "file:$keys/password" --out "$2" "$1"
 "$tools/zipalign" -c 4 "$2"
 history=$("$tools/apksigner" lineage --in "$2" --print-certs)
 [[ "$history" == "$("$tools/apksigner" lineage --in "$lineage" --print-certs)" ]] ||

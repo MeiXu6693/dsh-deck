@@ -1,14 +1,13 @@
 ---
 name: deck-release
-description: 在已获发布授权时，检查 main 分支版本、稳定/开发发布工作流和 APK 资产。
+description: 在已获发布授权时，检查 DSH Deck 的 main 分支版本、开发预发布或稳定发布工作流、签名和 APK 附件。
 ---
 
 # DSH Deck 发布
 
-先读[交付约定](../../../docs/dev/delivery.md)和[发布说明](../../../docs/dev/release.md)。开发和发版统一在 `main`：稳定版是 `vX.Y.Z` 标签，开发版是 `vX.Y.Z-dev.N` 标签（只发布为 pre-release），不再维护 `dev` 分支。发布需要用户明确指定版本并授权推送和发布。普通代码交付停在本地验证和提交。
+用户只要 dev 包或安装到手机时，走[开发包交付](../deck-android-dev/SKILL.md)，不创建标签或 Release。公开发布先读[交付约定](../../../docs/dev/delivery.md)和[发布说明](../../../docs/dev/release.md)，核对目标仓库、`main` 提交、版本和对应渠道的发布授权。使用已有 Git 与 GitHub CLI 身份，不输出凭据。
 
-预检使用 `bash .dsh/skills/deck-release/scripts/release.sh <version> --dry-run`。只有获授权的正式发布才可移除 `--dry-run`。脚本要求当前在 `main`，版本号和更新说明已在 `main` 准备好。核对目标仓库与版本、工作树和变更说明。使用现有 Git 与 GitHub CLI 身份，不输出凭据。
-
-发版和签名只走 GitHub Actions 自动构建：本地不制作签名发布包、不自行签名、不本地发布。稳定版由 `main` 上的 `vX.Y.Z` 标签触发 `release.yml`，使用 `release` environment 的正式签名密钥；开发版由 `main` 上的 `vX.Y.Z-dev.N` 标签触发 `dev-release.yml`，使用 `dev` environment 的开发签名密钥并只发 pre-release。签名密钥只存在于 GitHub secrets；本地 debug keystore 不是发布签名，不能覆盖已发布的开发或正式包。
+- **开发预发布**由 `vX.Y.Z-dev.N` 标签触发 [dev-release.yml](../../../.github/workflows/dev-release.yml)。GitHub 的 `dev` 环境与本地共用[开发签名脚本](../../../tools/maintenance/sign-dev.sh)、开发证书和轮换证明。只发布为 pre-release，不更新 Latest。
+- **稳定发布**需要用户明确授权。先确认工作树干净、版本号和更新说明就绪，再用 `bash .dsh/skills/deck-release/scripts/release.sh <version> --dry-run` 预检。正式执行时移除 `--dry-run`。由 `vX.Y.Z` 标签触发 [release.yml](../../../.github/workflows/release.yml)，仅使用 GitHub 的 `release` 环境进行正式签名。
 
 [发布后检查](scripts/verify-release.sh)可独立核对附件与摘要。工作流没完成、未通过签名检查、附件不可用、用户设备未验证时，分别说明状态。不得重写已发布标签。

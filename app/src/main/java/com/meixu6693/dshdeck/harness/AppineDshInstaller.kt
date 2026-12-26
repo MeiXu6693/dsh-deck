@@ -42,8 +42,9 @@ internal class AppineDshInstaller(
         // npm verifies tarball integrity. Do not run dependency install scripts or
         // forward profile credentials. A failed attempt cannot select this directory.
         var refresh = false
+        var retryCode: String? = null
         MirrorRoute.first(order) { registry ->
-            val progress = NpmFetchLog(registry)
+            val progress = NpmFetchLog(registry, retryCode)
             progressChanged(progress.snapshot(0))
             val npmEnv = AppineEnvironment.base(
                 home = "$root/.home", network = true, proxy = DshInstall.proxy(configuredProxy, registry),
@@ -61,6 +62,7 @@ internal class AppineDshInstaller(
                 "timersMs=${progress.timings()}")
             if (outcome.timedOut || outcome.exitCode != 0) {
                 val failure = RuntimeInstallFailure.fromNpm(outcome.output, outcome.timedOut)
+                retryCode = failure.npmCode ?: "UNKNOWN"
                 Log.w("DeckNpmRuntime", "npm failure host=$host code=${failure.npmCode ?: "unknown"} timedOut=${outcome.timedOut}")
                 // Both registries can still have yesterday's metadata in the shared npm cache.
                 refresh = lock == null && (failure.staleMetadataPossible || counts.archives == 0 && counts.metadata > 0)

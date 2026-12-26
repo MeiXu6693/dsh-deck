@@ -16,16 +16,23 @@
 
 ## 开发机联调
 
-在 `main` 手动运行[开发版工作流](../../.github/workflows/dev-release.yml)，填入未发布的 `vX.Y.Z-dev.N`，勾选 `device_only`。工作流按本次提交构建，沿用开发证书和产物校验，仅短期保留 APK 与摘要，不创建标签或 Release。联调版本号与公开开发版顺序递增，避免复用同一编号。
+默认在 meixu 编译并签名，Tower 和 GitHub 共用[开发签名脚本](../../tools/maintenance/sign-dev.sh)。从 `main` 构建，先按[构建基线](../../tools/appine/README.md)准备 Appine 和 Android SDK，设置 `ANDROID_HOME`。将 `N` 换成尚未使用的递增序号。设备联调无需打标签或发布。
 
-开发包 `com.meixu6693.dshdeck.dev` 的签名证书 SHA-256 为 `b3a4695e1acd351d6e4596fe0b6341632624ea766555df261f08d1f13c375a30`。使用 Android SDK 的 `apksigner verify --print-certs <APK>` 核对。工作流以仓库变量 `DECK_DEV_CERT_SHA256` 为准，密钥和口令仅存放在 GitHub Actions 的 `dev` 环境中。
+```bash
+./gradlew -PdevInstall -PunsignedDevBuild -PdeckShrink=true -PdevVersionSuffix=-dev.N :app:assemblePerf
+bash tools/maintenance/sign-dev.sh app/build/outputs/apk/perf/*.apk ../deck-dev.apk
+```
+
+本地开发密钥保存在构建用户的 `~/.local/share/deck/dev-signing/`，可用 `DECK_DEV_SIGNING_DIR` 指定目录。目录仅限该用户访问，包含 `deck-dev.p12` 和 `password`。GitHub 的 `dev` 环境使用 `DECK_DEV_V2_KEYSTORE_B64`、`DECK_DEV_V2_PASSWORD` 两个 secret 和 `DECK_DEV_V2_CERT_SHA256` 变量。需要云端联调时在 `main` 手动运行开发版工作流，填入未发布的 `vX.Y.Z-dev.N` 并勾选 `device_only`。
+
+用 `apksigner verify --print-certs <APK>` 核对开发包 `com.meixu6693.dshdeck.dev` 的证书 SHA-256。当前指纹为 `71c3cc4dc4f7b6943cafd8c0397f79db21472438d2e1c3120970164bb2717314`。仓库中的 `deck-dev.lineage` 只含公开证书和轮换证明，允许从旧指纹 `b3a4695e1acd351d6e4596fe0b6341632624ea766555df261f08d1f13c375a30` 保留数据升级。升级后无法用旧签名直接覆盖，回退代码也需用新签名重新构建。
 
 在已获授权的设备上，核对包名和开发证书后使用 `adb -s <设备> install -r <APK>` 覆盖安装。遇到签名冲突时保留原安装和数据。
 
 ## 开发版公开发布
 
 1. 在 `main` 上保持 `versionName` 为下一个稳定版本号，准备开发构建；无需为每个开发标签再改版本号。
-2. 在 `main` 上创建并推送 `vX.Y.Z-dev.N` 标签。`dev-release.yml` 校验标签在 `main` 历史内后，用 `-PdevInstall -PdevVersionSuffix=-dev.N` 构建 `.dev` 包；`dev` environment 只保存开发签名密钥，仓库变量 `DECK_DEV_CERT_SHA256` 固定开发证书。
+2. 在 `main` 上创建并推送 `vX.Y.Z-dev.N` 标签。`dev-release.yml` 校验标签在 `main` 历史内后，按上述联调流程构建并签名，再核对包名、版本和开发证书。
 3. 开发版 APK 与摘要由[开发版工作流](../../.github/workflows/dev-release.yml)发布为 GitHub pre-release。正式版更新检查读取 `/releases/latest`，不会把 pre-release 当作稳定更新。
 4. 插件在 `main` 上推送 `vX.Y.Z-dev.N` 标签即可发布到 npm `dev` 和 GitHub pre-release；稳定版从 `main` 上的 `vX.Y.Z` 标签发布到 `latest`。
 

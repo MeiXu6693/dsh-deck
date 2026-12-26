@@ -125,6 +125,11 @@ internal class JanuxBootstrap(private val context: Context) {
             for ref do ln -sT "${'$'}ref" "/nix/var/nix/gcroots/deck/$(basename "${'$'}ref")"; done
             ln -s "${'$'}node/bin/node" /usr/bin/node
             ln -s "${'$'}bin/bin/getconf" /usr/local/bin/getconf
+            # npm reads /usr/bin/ldd before consulting the running Node binary.
+            # Both default tools describe Nix glibc. Retain Alpine's original for musl executables.
+            test ! -e /usr/bin/ldd-musl
+            mv /usr/bin/ldd /usr/bin/ldd-musl
+            ln -s "${'$'}bin/bin/ldd" /usr/bin/ldd
             ln -s "${'$'}loader/libexec/nix-ld" /lib/ld-linux-aarch64.so.1
             ln -s "${'$'}libc/lib/ld-linux-aarch64.so.1" /run/current-system/sw/share/nix-ld/lib/ld.so
             for lib in "${'$'}gcc"/lib/*.so.*; do ln -s "${'$'}lib" /run/current-system/sw/share/nix-ld/lib/; done
@@ -135,6 +140,9 @@ internal class JanuxBootstrap(private val context: Context) {
                 command -v "${'$'}tool" >/dev/null
                 "${'$'}tool" --version >/dev/null
             done
+            test -x /usr/bin/ldd-musl
+            /usr/bin/ldd --version | grep -F "GNU libc"
+            /usr/bin/ldd /usr/bin/node | grep -F "libc.so.6"
             for tool in npm npx pnpm dsh; do
                 if command -v "${'$'}tool" >/dev/null; then exit 67; fi
             done

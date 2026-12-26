@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
+import com.meixu6693.dshdeck.cap.sandbox.GuestImage
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.RuntimeStage
@@ -189,7 +191,8 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, localFirst: Bo
                         style = DeckType.LargeTitle, color = DeckTheme.colors.ink, textAlign = TextAlign.Center,
                     )
                     Text(
-                        tr(R.string.channel_setup_lead), Modifier.padding(top = 8.dp),
+                        tr(if (BundledRuntime.image == GuestImage.AlpineNix) R.string.channel_setup_nix_lead
+                            else R.string.channel_setup_lead), Modifier.padding(top = 8.dp),
                         style = DeckType.Value, color = DeckTheme.colors.ink2, textAlign = TextAlign.Center,
                     )
                 }
@@ -319,6 +322,7 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         SetupStage.Checking -> tr(R.string.channel_setup_checking, state.channel.tag)
         SetupStage.Preparing -> when {
             switchingTitle != null -> switchingTitle
+            runtime != null && BundledRuntime.image == GuestImage.AlpineNix -> tr(R.string.channel_setup_nix)
             runtime?.stage != null -> runtimeStageTitle(runtime.stage!!)
             runtime != null -> tr(R.string.channel_setup_debian)
             else -> tr(R.string.channel_setup_preparing_local)

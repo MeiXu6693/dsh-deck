@@ -9,9 +9,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-/** APK contains the Debian 13 recipe and one selected engine. Rootfs and Node bytes are verified before use. */
+/** One selected engine and a pinned image. The application downloads the environment on first use. */
 object BundledRuntime {
     internal val backend = GuestBackend.selected
+    internal val image = backend.image
     val STORE_NAME = backend.storeName
     const val ENGINE_SHA256 = BuildConfig.GUEST_SHA
     const val ENGINE_BYTES = BuildConfig.GUEST_BYTES
@@ -27,18 +28,21 @@ object BundledRuntime {
     const val ABI = "arm64-v8a"
     const val ASSET = "appine/MANIFEST.json"
     const val SCRIPT = "appine/init.sh"
-    const val VERSION = BuildConfig.RUNTIME_VERSION
-    const val SHA256 = BuildConfig.ROOTFS_SHA
-    const val BYTES = BuildConfig.ROOTFS_BYTES
+    val VERSION = image.version
+    val SHA256 = image.sha256
+    val BYTES = image.bytes
     const val NODE_VERSION = BuildConfig.NODE_MAJOR
     const val NODE_ABI = BuildConfig.NODE_ABI
     const val NODE_DIST_VERSION = BuildConfig.NODE_DIST_VERSION
     const val LIBC = "glibc"
-    const val DISTRO = "debian-13-trixie"
+    val DISTRO = image.distro
     const val LIBAPPINE_SHA256 = BuildConfig.APPINE_SHA
     const val LIBAPPINE_BYTES = BuildConfig.APPINE_BYTES
 
-    private val installedHashes = setOf(SHA256, BuildConfig.ROOTFS_SWR_SHA)
+    private val installedHashes = when (image) {
+        GuestImage.Debian -> setOf(SHA256, BuildConfig.ROOTFS_SWR_SHA)
+        GuestImage.AlpineNix -> setOf(SHA256)
+    }
 
     // Add a previous engine digest only after checking its stores with the new engine.
     private val compatibleStoreWriters = setOf(ENGINE_SHA256)

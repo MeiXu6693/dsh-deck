@@ -33,7 +33,7 @@ internal val InstallStep.label: String get() = when (this) {
 }
 
 /**
- * Installs the verified Debian store for the selected engine:
+ * Installs the verified Linux store for the selected engine:
  * check -> verify download digest and import to a temporary store -> configure (marker,
  * resolv.conf, client script) -> sync skills -> atomically switch the versioned store.
  *
@@ -217,13 +217,11 @@ class RootfsInstaller internal constructor(
 
     /** Verify the imported store using the public file interface and a guest self-test. */
     private suspend fun verifyStore(store: File) {
-        // /etc/os-release is a symlink in Debian; the public file read is path-only.
-        // Read the regular debian_version file and verify os-release inside the guest.
-        val version = guestRuntime.readFile(store, "/etc/debian_version")
-            ?: throw IOException("imported store has no /etc/debian_version")
-        val versionText = version.toString(Charsets.UTF_8).trim()
-        if (!Regex("13\\.[0-9]+").matches(versionText)) {
-            throw IOException("imported store is not Debian 13 trixie: $versionText")
+        val image = backend.image
+        val version = guestRuntime.readFile(store, image.releaseFile)
+            ?: throw IOException("Missing guest release file")
+        if (!image.releasePattern.matches(version.decodeToString().trim())) {
+            throw IOException("Unexpected guest distribution, expected " + image.distro)
         }
         val guest = guestRuntime.isolated()
         try {
@@ -231,8 +229,7 @@ class RootfsInstaller internal constructor(
                 store,
                 listOf(
                     "/bin/sh", "-c",
-                    "grep -q 'Debian GNU/Linux 13' /etc/os-release && " +
-                        "grep -q 'VERSION_CODENAME=trixie' /etc/os-release && " +
+                    image.verifyRelease + " && " +
                         "test -x /usr/bin/node && test -x /bin/tar && test -d /etc/target && " +
                         "test -d /opt/deck-dsh-home && test ! -e /opt/npm && test ! -e /opt/dsh && " +
                         "test ! -e /usr/bin/npm && test ! -e /usr/bin/pnpm && " +

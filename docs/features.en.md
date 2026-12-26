@@ -2,6 +2,16 @@
 
 [简体中文](features.md) | English
 
+## Phone folders
+
+For a single file, try [sharing](#sharing-and-voice) it with Deck. Grant folder access when you need ongoing access to files on the phone.
+
+1. Connect the [phone helper](setup-guide.en.md). Find 手机目录 in Deck settings, add the narrowest folder you need from internal shared storage and enable read access first.
+2. Open `/workspace/手机存储` in the DSH workspace picker and follow the phone’s folder structure. **The grant covers subfolders and applies to every session in this Deck instance.**
+3. Back up originals separately before enabling writes. Edits and deletions affect the originals directly. Workspace snapshots cannot restore them. Disable writes or revoke read access when done. Revocation leaves existing copies intact.
+
+[Troubleshoot folder access](faq.en.md#phone-folder-access)
+
 ## Navigate DSH with one hand
 
 With the touch plugin enabled, swipe horizontally in supported tab areas. Content that scrolls sideways can consume the gesture first. When going back, check for an open dialog, sidebar or nested settings page before leaving an editor. Gestures vary by page and plugin version.

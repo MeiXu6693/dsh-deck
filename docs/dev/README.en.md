@@ -8,9 +8,7 @@ The user runs all non-performance tests and decides acceptance. For testing, DSH
 
 ## Build and check
 
-Run `bash tools/maintenance/verify.sh` from the project root on Linux. The [script](../../tools/maintenance/verify.sh) is shared with [CI](../../.github/workflows/ci.yml). It accepts individual targets such as `docs`, `host`, `jvm`, `cli`, `relay` and `app`. Use JDK 17, Android SDK 36, Python 3.11+, Node 26 and the [relay's Go version](../../companions/relay/go.mod).
-
-The app target builds and audits a separate development APK and compiles instrumentation tests. It leaves connected devices untouched. See [Appine inputs](../../tools/appine/README.md) for the verified native library. The host target uses a disposable DSH Web profile with a test phone endpoint. To check unreleased plugins as well, build a local tarball from the three sibling plugin checkouts and pass `DECK_LOCAL_BUNDLE` as shown in the [Chinese guide](README.md).
+Run `bash tools/maintenance/verify.sh` from the repository root. See [CI](../../.github/workflows/ci.yml) for the environment, the [script](../../tools/maintenance/verify.sh) for targets and defaults, and [Appine](../../tools/appine/README.md) for native inputs. To check a local plugin bundle in an isolated Web profile, pass its archive path via `DECK_LOCAL_BUNDLE` to the host target.
 
 ## Writing knowledge and skills
 

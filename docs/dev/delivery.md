@@ -62,7 +62,9 @@ git diff --check
 
 ## 文档维护
 
-稳定的取舍写在[设计原则](architecture.md)，能力缺口和验收条件写在 [Development Status](development-status.md)。按功能维护面向使用者的说明。版本、工具清单和构建命令链接到清单、实现和[验证脚本](../../tools/maintenance/verify.sh)。行为没有改变时无需改写说明或重复录入测试数据。保留失败、恢复、授权和数据保护的独立断言。
+每条信息只在一个地方维护。用户指南说明任务、授权范围、失败后的判断与恢复。具体版本和产物查[发布记录](https://github.com/MeiXu6693/dsh-deck/releases)，依赖和参数查清单或实现，工具链与验证目标查 [CI](../../.github/workflows/ci.yml) 和[验证脚本](../../tools/maintenance/verify.sh)。单次测量、临时进度和待发布状态留在交接记录里。历史记录保留当时的上下文。
+
+稳定的取舍写在[设计原则](architecture.md)，能力缺口和验收条件写在 [Development Status](development-status.md)。按功能维护面向使用者的说明。行为没有改变时无需改写说明或重复录入测试数据。保留失败、恢复、授权和数据保护的独立断言。
 
 外部文档不记录设备地址、身份凭据、私有日志、个人路径或会话。发版时按[发布流程](release.md)提供对应源码及更新记录。
 

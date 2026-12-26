@@ -21,3 +21,9 @@ Check the selected conversation, file status and draft in the import flow. Send 
 **How do I report a problem?**
 
 Include Android, APK, DSH and plugin versions, steps to reproduce and the expected and actual results. Redact sensitive content using the [reporting guide](../.github/CONTRIBUTING.md#reporting-issues).
+
+### Phone folder access
+
+Check the helper connection and [folder grant](features.en.md#phone-folders). Enable reading after adding a folder. If a previous grant covered only the top level, review the subfolders before granting access again. An existing nonempty folder at the mount point can block access. Inspect and back it up first.
+
+After a disconnect, avoid creating a folder at the mount point. Reconnect, check permission sync and reopen the file. If a write was interrupted, inspect the original on the phone before retrying.

@@ -18,19 +18,17 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 - 发布一个 arm64 APK。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 Debian 和 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。
 - [环境清单](../../app/src/main/assets/appine/MANIFEST.json) 记录下载校验信息。[安装计划](../../install/src/main/kotlin/com/meixu6693/dshdeck/harness/DshInstall.kt) 从校验过的[依赖锁](../../tools/harness/package-lock.json)读取固定包。通道决定 DSH 的精确版本。匹配时复用完整依赖锁，其他版本重新解析并核对实际安装结果。
 - 在新目录完成下载、原生模块和 Web 配置自检，再原子切换选择记录。取消或失败时保留已选版本。升级运行环境与清空用户数据必须是两个独立操作。
-- 首装时按 APK 通道从 npm 解析 Android Use 组合包，dev 包用 `dev`，正式包用 `latest`。DSH 的 latest / alpha 单独选择。安装时校验组合包精确版本、完整性和内部组件，切换 DSH 时沿用已验证的初始组合包。仓库安装锁用于构建基线与 CI，组件发布无需改 APK。
+- 首装时[按 APK 渠道解析组合包](../../app/src/main/java/com/meixu6693/dshdeck/harness/DshRegistry.kt)，与用户选择的 DSH 通道分开。[安装器](../../app/src/main/java/com/meixu6693/dshdeck/harness/HarnessNpmInstaller.kt)切换 DSH 时沿用已验证的初始组合包。仓库依赖锁用于构建基线和 CI。
 - DSH 在 `DSH_HOME` 中维护用户配置、会话和插件。首次[登记组合包](../../app/src/main/assets/harness/deck-register-bundle.cjs)后，尊重用户删除、禁用和更换来源的决定。应用更新不能覆盖插件页里的选择。
-- 对外部目录使用明确授权、工作副本和受控写回。记录读取时的基线，写回前重查授权、路径、冲突和配额。多个同时运行的进程共享工作副本，最后一个退出时再检查写回。普通目录列表里缺少某个文件不足以证明用户想删除它。无法确认目标未变时保留用户文件和可恢复结果。
+- 通过工作副本访问外部目录时，要求明确授权并受控写回。记录读取时的基线，写回前重查授权、路径、冲突和配额。多个同时运行的进程共享工作副本，最后一个退出时再检查写回。普通目录列表里缺少某个文件不足以证明用户想删除它。无法确认目标未变时保留用户文件和可恢复结果。
 
 ### 手机存储
 
-`/workspace/手机存储` 由客体 FUSE 守护进程 `deck-storage.py` 提供。文件数据和属性只在需要时从手机读取，不保存内容副本。客体经 App 的私有回环通道把请求交给 `HelperHub`，再由以 shell 身份运行的 Helper（`WorkspaceFiles`）在固定父目录后操作原件。Helper 只接受当前会话、授权版本和写入标志都匹配的请求；目录授权加入、修改或撤销会产生新的版本。
+[手机目录](../features.md#手机目录)在工作区中直接访问原件。工作区快照跳过挂载内容。保留 FUSE 与 Android 助手之间的授权检查，评估替代方案时同时比较目录遍历、小文件和大文件读写，以及撤权与断连行为。
 
-- **缓存与失效**：文件名和所有属性生命周期为 0，手机端修改、删除、替换在下一次打开或查询时可见。目录项在单次目录遍历中最多复用 250 ms，仅用于减少重复查找；每次实际操作仍由 Helper 校验真实路径、父目录和文件身份。Helper 的已完成目录列表最多复用 3 秒，目录身份、mtime、任何修改操作、策略或会话变化都会使其失效；列表总预算 8 MiB，最多 128 个游标。文件内容不缓存。
-- **会话与同步**：`HelperHub` 仅在 Helper 确认当前 session/revision 且授权快照未变时走快速路径；释放、断连、重绑、切换 Helper、授权版本变化和同步失败都会使确认失效。共享 Shell 解绑使用会话限定的释放，旧会话的延迟释放不会清除新会话的文件策略。Helper 在执行前区分“策略未同步、请求未执行”和真实文件错误：只有前者会在重新核对当前 Helper、会话与授权快照后同步并最多重试一次；普通 EACCES、超时、响应丢失和结果不明的操作不重试。调用后仍重新核对助手与授权版本。
-- **二进制与句柄**：控制消息保持短 JSON；READ/WRITE 使用带长度校验的原始字节帧，每块上限 64 KiB，不再经过 JSON/Base64。OPEN/CREATE 由 Helper 固定文件身份并返回会话内句柄，READ/WRITE 使用 handle 上的 pread/pwrite，RELEASE 关闭；句柄绑定策略会话、访问模式和目录授权，最多同时 1024 个。撤权、释放、会话切换、Helper 断连或策略变化时句柄失效并关闭；新打开重新解析路径并检查 inode，文件替换后旧句柄保留正常打开文件语义。Helper 不把真实文件描述符交给客体。旧 Helper 不支持句柄时，客体通过能力探测回退到原有按路径读写。
-
-2026-12-25/26 的验证对比了 SFTP/SSHFS 与 WebDAV/rclone：SFTP/SSHFS 可在 Appine 运行且大文件吞吐更高，但小文件/元数据操作出现回退，完整授权语义仍需在 Android 侧自行嵌入；WebDAV/rclone 在 Appine 下写入失败。因此保留现有 FUSE/Helper 链路并做上述改进；验证记录保存在交接目录的 `DECISION.md`。
+- [客体文件系统](../../app/src/main/assets/harness/deck-storage.py)按需读取内容和属性。[目录缓存](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceDirectories.kt)只用于加速枚举。目录身份、修改、策略或会话变化时失效，命中缓存仍需校验访问权。
+- [助手连接](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/HelperHub.kt)在操作前后核对会话和授权版本。释放、断连、重绑、助手切换或同步失败都会使同步确认失效。旧会话的延迟释放不能清除新会话的策略。只有助手明确报告策略未同步且请求未执行时，才可复核后同步并重试一次。权限拒绝、超时和结果不明时不重放。
+- [文件操作](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceFiles.kt)固定文件身份，以校验长度的二进制分块传输。[句柄](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceHandles.kt)绑定会话、授权和访问模式。文件被替换后，已打开的句柄仍指向原文件，新打开时重新解析路径。撤权、释放、断连或策略变化会关闭句柄。旧助手不支持句柄时回退到按路径读写，客体不持有真实文件描述符。
 
 ## 逐次验证权限
 

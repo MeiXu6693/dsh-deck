@@ -8,29 +8,9 @@
 
 ## 验证入口
 
-从仓库根目录运行。完整验证在 Linux 上使用 JDK 17、Android SDK 36、Python 3.11+、Node 26 和 [Go 模块](../../companions/relay/go.mod)要求的 Go 版本。原生库来源、校验与缓存见 [Appine](../../tools/appine/README.md)。
+在仓库根目录运行 `bash tools/maintenance/verify.sh`。按需传入目标，例如 `bash tools/maintenance/verify.sh docs host`。环境要求和实际调用见 [CI](../../.github/workflows/ci.yml)，目标、默认范围和步骤见[验证脚本](../../tools/maintenance/verify.sh)。原生输入与缓存见 [Appine](../../tools/appine/README.md)。
 
-```bash
-bash tools/maintenance/verify.sh
-```
-
-[验证脚本](../../tools/maintenance/verify.sh)与 [CI](../../.github/workflows/ci.yml) 共用同一组命令。可按改动传入一个或多个目标，例如 `bash tools/maintenance/verify.sh docs host`。
-
-| 目标 | 观察结果 |
-| --- | --- |
-| `docs` | 检查文档中的链接、文件、类与工具名 |
-| `jvm` | 维护工具、JVM 模块、接口边界及文档回归 |
-| `host` | 核对依赖锁，在临时目录安装并运行真实 DSH Web，使用模拟手机端检查提供方注册 |
-| `cli`、`relay` | 分别运行 CLI 契约、翻译检查和网关集成 |
-| `app` | 准备原生输入，运行 Android 单元测试，编译开发包和仪器测试包，审计 APK |
-
-验证脚本不连接设备。`DECK_APPINE_INPUTS` 可指定已下载的原生库目录。若修改了插件，在相邻仓库运行各自的 `npm test`，再从 Deck 根目录验证本地组合包。下列命令只创建临时测试包。
-
-```bash
-work=$(mktemp -d)
-bash ../dsh-deck-bridge/tools/pack-local.sh "$work/bridge.tgz"
-DECK_LOCAL_BUNDLE="$work/bridge.tgz" bash tools/maintenance/verify.sh host
-```
+联调本地插件时，在各插件仓库按其说明验证并打包，将组合包归档的路径通过 `DECK_LOCAL_BUNDLE` 传给 host 目标。使用隔离的 Web 环境，保留设备上的插件选择。
 
 页面和进程故障参阅[宿主恢复](webshell-host-lifecycle.md)。涉及真实设备的项目见[设备验证](../../tools/device-probes/README.md)。
 

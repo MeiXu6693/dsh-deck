@@ -37,14 +37,29 @@ internal object AppineSandboxProbe {
 
     private fun script(timeoutMs: Long): String {
         val args = READ_ONLY_ARGS.joinToString(",", "[", "]") { "\"${it.replace("\"", "\\\"")}\"" }
+        val io = if (BundledRuntime.backend == GuestBackend.Janux) "['ignore','ignore','pipe']" else "'ignore'"
         return """
             const { spawnSync } = require('node:child_process');
             const started = Date.now();
-            const result = spawnSync('bwrap', $args, { timeout: $timeoutMs, stdio: 'ignore' });
+            const result = spawnSync('bwrap', $args, { timeout: $timeoutMs, stdio: $io });
+            // Report only static terms, never guest paths, argv or arbitrary stderr.
+            let detail = null;
+            if (result.status && result.stderr) {
+              const text = result.stderr.toString().toLowerCase();
+              const known = [
+                'permission denied', 'operation not permitted', 'function not implemented', 'file exists',
+                'read-only file system', 'no such file', 'invalid argument', 'not a directory', 'too long',
+                'mount table', 'bind mount', 'source', 'remount', 'pivot_root', 'newroot', 'oldroot',
+                '/dev/shm', '/dev/pts', '/dev/tty', '/dev/full', '/dev/null', '/dev/', '/proc/', '/sys/',
+                'overflowuid', 'overflowgid', 'uid map', 'gid map', 'namespace', 'capabilit', 'capget',
+                'seccomp', 'execvp', 'chdir', 'tmpfs', 'creating', 'symlink', 'clone', 'prctl', 'fork'
+              ];
+              detail = known.filter(term => text.includes(term)).slice(0, 8).join(', ') || 'unclassified';
+            }
             console.log('$MARKER' + JSON.stringify({
               status: result.status,
               signal: result.signal,
-              error: result.error ? result.error.code : null,
+              error: result.error ? result.error.code : detail,
               elapsedMs: Date.now() - started
             }));
             process.exit(result.status === 0 ? 0 : 1);

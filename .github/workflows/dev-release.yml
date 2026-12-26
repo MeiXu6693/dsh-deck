@@ -124,7 +124,7 @@ jobs:
           DECK_DEV_STORE_PASSWORD: ${{ secrets.DECK_DEV_STORE_PASSWORD }}
           DECK_DEV_KEY_ALIAS: ${{ secrets.DECK_DEV_KEY_ALIAS }}
           DECK_DEV_KEY_PASSWORD: ${{ secrets.DECK_DEV_KEY_PASSWORD }}
-        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -I "$RUNNER_TEMP/dev-signing.init.gradle" -PdevInstall -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
+        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -I "$RUNNER_TEMP/dev-signing.init.gradle" -PdevInstall -PdeckShrink=true -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
       - name: Verify package, version and signature
         shell: bash
         env:

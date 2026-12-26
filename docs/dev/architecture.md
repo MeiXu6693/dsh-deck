@@ -11,7 +11,9 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 | Appine | 在应用私有目录中提供 Linux 运行环境、进程与工作区 | [运行环境](../../tools/appine/README.md) 与 [工作区](../../appine/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/AppineWorkspace.kt) |
 | Android Use | 把上游 Computer Use 的应用、窗口和输入操作映射到获准的 Android 能力 | [上游协议](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/subsystems/computer-use.md) 与 [Android 提供方](https://github.com/MeiXu6693/dsh-cua-android) |
 
-新增功能先检查上游配置、插件或原有能力是否已经支持。Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
+优先保留上游功能和交互。App 提供 Android 能力，插件通过公开扩展点接入。能通过标准系统接口、上游配置或插件完成的功能，避免另建一套工具或界面。确需[兼容补丁](android-use-compatibility.md)时，只适配缺失的接口，不改写上游安装文件。多个版本共用已核对的规则，上游开放相应能力后移除补丁。
+
+Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
 
 ## 把可变状态交给它的所有者
 
@@ -27,8 +29,8 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 [手机目录](../features.md#手机目录)在工作区中直接访问原件。工作区快照跳过挂载内容。保留 FUSE 与 Android 助手之间的授权检查，评估替代方案时同时比较目录遍历、小文件和大文件读写，以及撤权与断连行为。
 
 - [客体文件系统](../../app/src/main/assets/harness/deck-storage.py)按需读取内容和属性。[目录缓存](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceDirectories.kt)只用于加速枚举。目录身份、修改、策略或会话变化时失效，命中缓存仍需校验访问权。
-- [助手连接](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/HelperHub.kt)在操作前后核对会话和授权版本。释放、断连、重绑、助手切换或同步失败都会使同步确认失效。旧会话的延迟释放不能清除新会话的策略。只有助手明确报告策略未同步且请求未执行时，才可复核后同步并重试一次。权限拒绝、超时和结果不明时不重放。
-- [文件操作](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceFiles.kt)固定文件身份，以校验长度的二进制分块传输。[句柄](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceHandles.kt)绑定会话、授权和访问模式。文件被替换后，已打开的句柄仍指向原文件，新打开时重新解析路径。撤权、释放、断连或策略变化会关闭句柄。旧助手不支持句柄时回退到按路径读写，客体不持有真实文件描述符。
+- [助手连接](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/HelperHub.kt)在操作前后核对会话和授权版本。只有实际授权集合或权限变化才推进版本，编辑目录名称或简介不打断文件访问。释放、断连、重绑、助手切换或同步失败都会使同步确认失效。旧会话的延迟释放不能清除新会话的策略。只有助手明确报告策略未同步且请求未执行时，才可复核后同步并重试一次。权限拒绝、超时和结果不明时不重放。
+- [文件操作](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceFiles.kt)固定文件身份，以校验长度的二进制分块传输。[句柄](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceHandles.kt)绑定会话、授权和访问模式。[挂载端编号](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceBindings.kt)与助手内部编号分开，旧编号不得操作或关闭新助手的文件。文件被替换后，已有句柄的读写和文件同步仍指向原文件，新打开时重新解析路径。撤权、释放、断连或策略变化会关闭句柄。旧助手不支持句柄时回退到按路径读写，客体不持有真实文件描述符。
 
 ## 逐次验证权限
 

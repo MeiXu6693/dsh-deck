@@ -16,6 +16,7 @@ State the target and where to stop. Try “Open the order page, check the total 
 
 ## Withdraw access
 
-In Deck settings, open 手机连接 → 已保存的应用权限. Choose 再次询问 to forget an app decision. An authorized conversation may continue. For an immediate stop, cancel the task, switch off phone control and revoke Android permissions as needed. Turning off Computer Use stops the device provider and retains saved decisions.
+- **Stop now.** Cancel the task, then disable Computer Use. Revoke Android permissions if needed. Saved app decisions persist when the plugin is disabled.
+- **Ask again next time.** In Computer Use, find saved application permissions and reset the decision for that app. A session that already has access may continue.
 
 [Phone setup](setup-guide.en.md) · [Data and privacy](disclaimer.en.md)

@@ -104,47 +104,35 @@ jobs:
           cache-provider: basic
       - name: Prepare verified Appine inputs
         run: python3 tools/appine/prepare_runtime.py
-      - name: Install the development signing key
-        shell: bash
-        env:
-          KEYSTORE_B64: ${{ secrets.DECK_DEV_KEYSTORE_B64 }}
-        run: |
-          set -euo pipefail
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::the dev environment has no DECK_DEV_KEYSTORE_B64 secret"
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/deck-dev.keystore"
-          chmod 600 "$RUNNER_TEMP/deck-dev.keystore"
-          cat > "$RUNNER_TEMP/dev-signing.init.gradle" <<'GRADLE'
-          gradle.beforeProject { project ->
-              if (project.path == ':app') {
-                  project.pluginManager.withPlugin('com.android.application') {
-                      project.extensions.getByName('androidComponents').finalizeDsl { dsl ->
-                          def debug = dsl.signingConfigs.getByName('debug')
-                          debug.storeFile = project.file(System.getenv('DECK_DEV_KEYSTORE'))
-                          debug.storePassword = System.getenv('DECK_DEV_STORE_PASSWORD')
-                          debug.keyAlias = System.getenv('DECK_DEV_KEY_ALIAS')
-                          debug.keyPassword = System.getenv('DECK_DEV_KEY_PASSWORD')
-                      }
-                  }
-              }
-          }
-          GRADLE
-      - name: Build the signed development APK
-        shell: bash
+      - name: Build the unsigned development APK
         env:
           SUFFIX: ${{ needs.validate.outputs.suffix }}
-          DECK_DEV_KEYSTORE: ${{ runner.temp }}/deck-dev.keystore
-          DECK_DEV_STORE_PASSWORD: ${{ secrets.DECK_DEV_STORE_PASSWORD }}
-          DECK_DEV_KEY_ALIAS: ${{ secrets.DECK_DEV_KEY_ALIAS }}
-          DECK_DEV_KEY_PASSWORD: ${{ secrets.DECK_DEV_KEY_PASSWORD }}
-        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -I "$RUNNER_TEMP/dev-signing.init.gradle" -PdevInstall -PdeckShrink=true -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
+        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -PdevInstall -PunsignedDevBuild -PdeckShrink=true -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
+      - name: Sign the development APK
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.DECK_DEV_V2_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.DECK_DEV_V2_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/perf/*.apk)
+          test "${#apks[@]}" -eq 1
+          test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD" || exit 1
+          DECK_DEV_SIGNING_DIR=$(mktemp -d)
+          export DECK_DEV_SIGNING_DIR
+          trap 'rm -f "$DECK_DEV_SIGNING_DIR/deck-dev.p12" "$DECK_DEV_SIGNING_DIR/password"; rmdir "$DECK_DEV_SIGNING_DIR"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$DECK_DEV_SIGNING_DIR/deck-dev.p12"
+          printf '%s\n' "$KEYSTORE_PASSWORD" > "$DECK_DEV_SIGNING_DIR/password"
+          unset KEYSTORE_B64 KEYSTORE_PASSWORD
+          bash tools/maintenance/sign-dev.sh "${apks[0]}" "$RUNNER_TEMP/signed.apk"
+          mv "$RUNNER_TEMP/signed.apk" "${apks[0]}"
       - name: Verify package, version and signature
         shell: bash
         env:
           TAG: ${{ needs.validate.outputs.tag }}
-          EXPECTED_CERT_SHA256: ${{ vars.DECK_DEV_CERT_SHA256 }}
+          EXPECTED_CERT_SHA256: ${{ vars.DECK_DEV_V2_CERT_SHA256 }}
         run: |
           set -eu
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -165,7 +153,7 @@ jobs:
             echo "::error::development APK versionName '$name' does not match tag $TAG"
             exit 1
           fi
-          if ! printf '%s\n' "$badging" | grep -Fq "package: name='com.meixu6693.dshdeck.dev'"; then
+          if ! grep -Fq "package: name='com.meixu6693.dshdeck.dev'" <<< "$badging"; then
             echo "::error::development APK does not use com.meixu6693.dshdeck.dev"
             exit 1
           fi
@@ -178,11 +166,11 @@ jobs:
             grep -oiEm1 'sha-256 digest: *[0-9a-f]{64}' |
             sed -E 's/^[^:]*: *//' | tr 'A-F' 'a-f')
           if [ -z "${EXPECTED_CERT_SHA256:-}" ]; then
-            echo "::error::repository variable DECK_DEV_CERT_SHA256 is missing"
+            echo "::error::dev environment variable DECK_DEV_V2_CERT_SHA256 is missing"
             exit 1
           fi
           if [ "$signer" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::development APK signer '$signer' does not match DECK_DEV_CERT_SHA256"
+            echo "::error::development APK signer '$signer' does not match DECK_DEV_V2_CERT_SHA256"
             exit 1
           fi
           if [ "$signer" = "d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec" ]; then
@@ -232,7 +220,3 @@ jobs:
               --verify-tag --prerelease --latest=false \
               --title "DSH Deck $TAG (dev)" --notes "$notes"
           fi
-      - name: Remove the development signing key
-        if: always()
-        shell: bash
-        run: rm -f "$RUNNER_TEMP/deck-dev.keystore" "$RUNNER_TEMP/dev-signing.init.gradle"

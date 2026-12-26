@@ -214,6 +214,9 @@
     <string name="channel_setup_import">Import runtime bundle</string>
     <string name="channel_setup_import_failed">Could not import the runtime bundle. The file or its signature does not match.</string>
     <string name="channel_setup_install_failed">DSH installation did not finish. Retry or choose another channel. Keep your app data.</string>
+    <string name="channel_setup_dependency_conflict">DSH dependencies require conflicting versions. Keep the current runtime and check for compatible updates later.</string>
+    <string name="channel_setup_missing_version">The registry cannot find a required package version. Wait for it to sync, then check again.</string>
+    <string name="channel_setup_write_failed">npm cannot write to the new runtime directory. Check sandbox storage and retry.</string>
     <string name="channel_setup_unreachable">Could not check this channel. Check the network and retry.</string>
     <string name="channel_setup_download_failed">The runtime download did not finish. Retry.</string>
     <string name="channel_setup_space">Not enough storage. Free some space on your phone and retry.</string>

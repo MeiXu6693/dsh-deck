@@ -214,6 +214,9 @@
     <string name="channel_setup_import">导入运行环境包</string>
     <string name="channel_setup_import_failed">运行环境包导入失败：文件不对或签名不匹配。</string>
     <string name="channel_setup_install_failed">DSH 安装未完成。请重试，若仍失败可选择其他通道。无需清空应用数据。</string>
+    <string name="channel_setup_dependency_conflict">DSH 依赖版本冲突。请保留当前环境，稍后重新检查兼容版本。</string>
+    <string name="channel_setup_missing_version">软件源找不到所需的依赖版本。请等待软件源同步后重新检查。</string>
+    <string name="channel_setup_write_failed">npm 无法写入新运行时目录。请检查沙箱存储后重试。</string>
     <string name="channel_setup_unreachable">检查更新通道失败，请检查网络后重试。</string>
     <string name="channel_setup_download_failed">运行环境没有下载完，请重试。</string>
     <string name="channel_setup_space">安装空间不足。请在手机上释放存储空间，再重试。</string>

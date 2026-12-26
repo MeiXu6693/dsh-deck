@@ -41,6 +41,7 @@ internal class AppineDshInstaller(
         val command = if (lock != null) "ci" else "install"
         // npm verifies tarball integrity. Do not run dependency install scripts or
         // forward profile credentials. A failed attempt cannot select this directory.
+        var refresh = false
         MirrorRoute.first(order) { registry ->
             val progress = NpmFetchLog(registry)
             progressChanged(progress.snapshot(0))
@@ -49,8 +50,9 @@ internal class AppineDshInstaller(
                 extra = mapOf("npm_config_cache" to "/var/cache/deck-npm", "DSH_HOME" to "$root/.check"),
             )
             val host = java.net.URI(registry).host
-            Log.i("DeckNpmRuntime", "npm start command=$command host=$host")
-            val outcome = guest.run(store, DshInstall.npm(registry, lock != null), root, npmEnv, 900_000) { line ->
+            Log.i("DeckNpmRuntime", "npm start command=$command host=$host refresh=$refresh")
+            val args = DshInstall.npm(registry, lock != null, refresh)
+            val outcome = guest.run(store, args, root, npmEnv, 900_000) { line ->
                 if (progress.record(line)) progressChanged(progress.snapshot(0))
             }
             val counts = progress.snapshot(0)
@@ -58,7 +60,11 @@ internal class AppineDshInstaller(
                 "elapsedMs=${outcome.durationMs} metadata=${counts.metadata} archives=${counts.archives} " +
                 "timersMs=${progress.timings()}")
             if (outcome.timedOut || outcome.exitCode != 0) {
-                throw RuntimeInstallFailure.fromNpm(outcome.output, outcome.timedOut)
+                val failure = RuntimeInstallFailure.fromNpm(outcome.output, outcome.timedOut)
+                Log.w("DeckNpmRuntime", "npm failure host=$host code=${failure.npmCode ?: "unknown"} timedOut=${outcome.timedOut}")
+                // Both registries can still have yesterday's metadata in the shared npm cache.
+                refresh = lock == null && (failure.staleMetadataPossible || counts.archives == 0 && counts.metadata > 0)
+                throw failure
             }
         }
     }

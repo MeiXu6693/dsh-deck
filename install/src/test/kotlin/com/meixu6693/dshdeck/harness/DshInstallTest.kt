@@ -116,6 +116,10 @@ class DshInstallTest {
         for (locked in listOf(true, false)) {
             val cmd = DshInstall.npm("https://registry.npmjs.org", locked)
             assertEquals(if (locked) "ci" else "install", cmd[1])
+            val retry = DshInstall.npm("https://registry.npmjs.org", locked, refresh = true)
+            assertEquals(!locked, "--prefer-online" in retry)
+            assertEquals(locked, "--prefer-offline" in retry)
+            assertTrue("--ignore-scripts" in retry)
             for (arg in listOf("--ignore-scripts", "--include=optional", "--no-audit", "--timing",
                 "--prefer-offline", "--replace-registry-host=npmjs")) assertTrue(arg in cmd)
         }

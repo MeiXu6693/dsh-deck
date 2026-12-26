@@ -122,10 +122,11 @@ object DshInstall {
         ./bin/npm --version
     """.trimIndent()
 
-    fun npm(registry: String, locked: Boolean = false) = listOf(
+    fun npm(registry: String, locked: Boolean = false, refresh: Boolean = false) = listOf(
         "./bin/npm", if (locked) "ci" else "install", "--registry", registry, "--ignore-scripts", "--include=optional",
         "--no-audit", "--no-fund", "--no-progress", "--color=false", "--loglevel=http",
-        "--fetch-retries=1", "--fetch-timeout=60000", "--maxsockets=16", "--prefer-offline",
+        "--fetch-retries=1", "--fetch-timeout=60000", "--maxsockets=16",
+        if (refresh && !locked) "--prefer-online" else "--prefer-offline",
         "--timing", "--no-update-notifier", "--replace-registry-host=npmjs",
     )
 }

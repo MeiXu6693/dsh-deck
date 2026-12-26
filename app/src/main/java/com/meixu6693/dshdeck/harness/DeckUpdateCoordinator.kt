@@ -10,6 +10,7 @@ import com.meixu6693.dshdeck.about.ReleaseInfo
 import com.meixu6693.dshdeck.webshell.WebShellActivity
 import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
 import java.lang.ref.WeakReference
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
@@ -60,6 +61,8 @@ internal object DeckUpdateCoordinator {
     private var originalChannel: HarnessChannel? = null
     private var apkRelease: ReleaseInfo? = null
     private var activity = WeakReference<WebShellActivity>(null)
+    private var dailyPending = false
+    private var dailyAction: String? = null
 
     @Synchronized
     fun snapshot(): JSONObject = JSONObject()
@@ -83,6 +86,12 @@ internal object DeckUpdateCoordinator {
     /** Decide from the current rows under the same lock that starts the jobs. */
     internal fun request(key: String, runtime: Phase, plugin: Phase, apk: Phase): Set<Item> {
         if (busy(runtime, plugin, apk)) return emptySet()
+        // Offer confirmed updates independently. Changing the live plugin invalidates the runtime check.
+        if (key == "daily") return buildSet {
+            if (plugin == Phase.Available) add(Item.Plugin)
+            else if (runtime == Phase.Available) add(Item.Runtime)
+            if (apk == Phase.Available) add(Item.Apk)
+        }
         if (key == "all" && listOf(runtime, plugin, apk).any {
                 it == Phase.CheckFailed || it == Phase.Idle
             }) return emptySet()
@@ -177,8 +186,42 @@ internal object DeckUpdateCoordinator {
     }
 
     @Synchronized
+    fun setDailyUpdates(app: DeckApp, enabled: Boolean) {
+        HarnessSettings(app).dailyUpdates = enabled
+        if (!enabled) {
+            dailyPending = false
+            dailyAction = null
+        }
+    }
+
+    /** The foreground Web client claims one reminder, including across reloads during a check. */
+    @Synchronized
+    fun dailyUpdates(host: WebShellActivity): String? {
+        if (activity.get() !== host) return null
+        val app = host.application as DeckApp
+        val settings = HarnessSettings(app)
+        if (!settings.dailyUpdates) return null
+        val today = LocalDate.now().toString()
+        if (settings.lastUpdateDay != today) {
+            val selected = HarnessRuntime(app).activeIdentity?.channel ?: return null
+            if (!check(app, selected)) return null
+            settings.lastUpdateDay = today
+            dailyPending = true
+        }
+        if (!dailyPending) return null
+        if (rows.values.any { it.phase == Phase.Checking }) return "checking"
+        dailyPending = false
+        val items = request("daily", row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)
+        if (items.isEmpty()) return null
+        dailyAction = "daily-" + java.util.UUID.randomUUID()
+        return snapshot().put("action", dailyAction).toString()
+    }
+
+    @Synchronized
     fun check(app: DeckApp, selectedChannel: HarnessChannel): Boolean {
         if (busy(row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)) return false
+        dailyPending = false
+        dailyAction = null
         val checkJob = PluginJob("").also { pluginJob = it }
         originalChannel = HarnessSettings(app).updateChannel
         channel = selectedChannel
@@ -236,13 +279,16 @@ internal object DeckUpdateCoordinator {
     @Synchronized
     fun start(app: DeckApp, key: String): Boolean {
         val selectedChannel = channel ?: return false
+        if (key == "daily") return false
         val requested = request(
-            key,
+            if (key == dailyAction) "daily" else key,
             row(Item.Runtime).phase,
             row(Item.Plugin).phase,
             row(Item.Apk).phase,
         )
         if (requested.isEmpty()) return false
+        dailyPending = false
+        dailyAction = null
         if (Item.Apk in requested && row(Item.Apk).phase.pendingInstall &&
             Item.Plugin !in requested && Item.Runtime !in requested) {
             scope.launch { tryOpenInstaller(app, userRequested = true) }
@@ -480,7 +526,10 @@ internal object DeckUpdateCoordinator {
         }
     }
     private fun errorText(app: DeckApp, failure: Exception): String {
-        RuntimeInstallFailure.hintFor(failure)?.let { return app.getString(it) }
+        RuntimeInstallFailure.hintFor(failure)?.let {
+            val code = (failure as? RuntimeInstallFailure)?.npmCode
+            return app.getString(it) + if (code != null) " (npm $code)" else ""
+        }
         if (failure is ApkRejected) {
             return app.getString(when (failure.reason) {
                 ApkRejected.Reason.Corrupt -> R.string.about_update_bad_file

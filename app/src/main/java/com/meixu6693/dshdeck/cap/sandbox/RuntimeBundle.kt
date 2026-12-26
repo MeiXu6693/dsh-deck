@@ -20,7 +20,11 @@ data class RuntimeBundle(
     companion object {
         fun bundled(context: Context): RuntimeBundle? {
             val variant = BundledRuntime.forAbis(Build.SUPPORTED_ABIS.toList()) ?: return null
-            if (!hasAsset(context, variant.asset) || !hasAsset(context, BundledRuntime.SCRIPT)) return null
+            if (!hasAsset(context, variant.asset)) return null
+            when (BundledRuntime.image) {
+                GuestImage.AlpineNix -> return JanuxBootstrap(context).bundle(variant)
+                GuestImage.Debian -> if (!hasAsset(context, BundledRuntime.SCRIPT)) return null
+            }
             val bootstrap = DebianBootstrap(context)
             return RuntimeBundle(
                 variant.version, variant.sha256,

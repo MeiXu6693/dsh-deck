@@ -19,11 +19,13 @@ Android 必须介入时，只在负责该能力的模块转换参数和结果。
 
 [后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)随构建确定。默认和正式包使用 [Appine](../../tools/appine/README.md)。Janux 实验构建只允许使用开发版应用 ID。它将沙箱和 DSH 选择记录存入独立的私有目录，同一开发包的应用设置仍然共用。每次构建只打包所选引擎。安装记录同时核对引擎标识与原生库摘要，只有 Appine 能识别旧版未标明引擎的记录。实验包不迁移其他包的数据。
 
-安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。新增引擎要声明自己的目录、库和能力，接入相同的 Debian、Node 与 Bubblewrap 检查。终端与手机目录挂载按能力启用，未声明时不创建通道。
+安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。每个引擎声明对应的系统镜像、私有目录、原生库和能力。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。客体交互终端与手机目录挂载按能力启用。
+
+Appine 使用 Debian 13 和 apt。Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。更新 Node 时同步核对 Nix 路径与上游锁文件。
 
 ## 把可变状态交给它的所有者
 
-- 发布一个 arm64 APK。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 Debian 和 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。
+- 发布一个 arm64 APK。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。
 - [环境清单](../../app/src/main/assets/appine/MANIFEST.json) 记录下载校验信息。[安装计划](../../install/src/main/kotlin/com/meixu6693/dshdeck/harness/DshInstall.kt) 从校验过的[依赖锁](../../tools/harness/package-lock.json)读取固定包。通道决定 DSH 的精确版本。匹配时复用完整依赖锁，其他版本重新解析并核对实际安装结果。
 - 在新目录完成下载、原生模块和 Web 配置自检，再原子切换选择记录。取消或失败时保留已选版本。升级运行环境与清空用户数据必须是两个独立操作。
 - 首装时[按 APK 渠道解析组合包](../../app/src/main/java/com/meixu6693/dshdeck/harness/DshRegistry.kt)，与用户选择的 DSH 通道分开。[安装器](../../app/src/main/java/com/meixu6693/dshdeck/harness/HarnessNpmInstaller.kt)切换 DSH 时沿用已验证的初始组合包。仓库依赖锁用于构建基线和 CI。

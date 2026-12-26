@@ -2,36 +2,61 @@
 
 [简体中文](README.md) · **English**
 
-Run [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) on Android. Open a workspace, install plugins, and run terminal commands on your phone without keeping a computer online.
+**Let AI use Android apps on a virtual display while you keep your main screen free. Take over right in the preview.**
 
-**[Download the Android APK](https://github.com/MeiXu6693/dsh-deck/releases/latest)** · [User guide](docs/README.en.md) · [FAQ](docs/faq.en.md) · [Development status](docs/dev/development-status.md)
+Deck runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) in a **Linux sandbox** on your Android phone. You can run scripts in your workspace without a computer, root access, or permission to control your phone. Grant access to phone folders and apps separately when you need them.
 
-![Deck opens DSH and shows plugins for subagents, the terminal, and Computer Use](docs/readme/deck.gif)
+**[Download the Android APK](https://github.com/MeiXu6693/dsh-deck/releases/latest)** · [Get started](#get-started) · [User guide](docs/README.en.md) · [FAQ](docs/faq.en.md)
 
-## What can you do with Deck?
+## Take control in a floating window, then hand it back
 
-- **Use DSH plugins directly.** Manage tools from subagents to the interactive terminal in the DSH plugin browser. [Update the DSH runtime](docs/features.en.md) independently of the app or switch to the preview channel to try new features.
-- **Share files into an existing conversation.** Choose Deck in the Android share menu, pick a conversation, and review the text and attachments in your draft before sending.
-- **Keep your main screen free.** Android Use connects the official DSH Computer Use tool to Android. Authorize an app and DSH can operate it on a virtual display. You can [take over](docs/modes.en.md) when needed.
+Keep replying to messages while the agent looks up directions in a map app on the virtual display. Two places have the same name. You know which one you want.
 
-## Press a volume key while the terminal keeps working
+1. Expand the floating window. **Your first tap inside the preview takes control** and pauses the agent. It won’t select a place.
+2. Scroll and pick the right destination in the preview, then hand control back. The agent can continue from the current screen.
+3. For sign-ins or verification, [take over on the main screen](docs/modes.en.md) from a notification or the conversation. Hand it back when you’re done.
 
-Start a GitHub sign-in in the interactive terminal and complete the authorization yourself. Press a volume key to darken the screen while the command finishes. Press it again to see `Authentication complete.` in the same terminal.
+[Connect the phone helper and authorize the app](docs/setup-guide.en.md) to use the virtual display. Some apps restrict secondary displays or screenshots. Messages sent and orders placed on the virtual display are real.
 
-![A gh auth login session continues as the phone turns sideways to show the volume key, then the screen returns with a successful sign-in](docs/readme/volume.gif)
+## Run scripts on your phone and connect just the folder you need
 
-> The animation illustrates the screen toggle. On supported devices, enable Deck’s accessibility service and [volume key screen off](docs/features.en.md). Some devices use a dim overlay. **Your phone stays unlocked.** Lock it before leaving it unattended.
+Deck keeps Linux and your workspace in private app storage. The agent can run Python, build spreadsheets, and process images there. Your downloads and photo library stay outside the sandbox by default.
+
+Suppose you get new registration lists every week. Save them in a Registrations folder inside Downloads. Connect the phone helper and grant read access to just that folder in [Phone folders](docs/features.en.md#phone-folders). Other folders in Downloads stay outside the sandbox.
+
+> Combine the CSV files in this folder, sort by registration date, flag duplicates, and save the summary in my workspace.
+
+Next week, drop the new files into the same folder and ask for a fresh summary. The sandbox sees the same files as your phone. Back up important files before enabling writes. **Edits and deletions affect the originals.** Folder access includes subfolders and applies to all conversations in this installation.
+
+> **Sandbox boundaries**
+>
+> The optional Android terminal runs outside the sandbox. You can leave it off for everyday file tasks. Scripts run locally, but your model provider may receive file contents, tool output, or screenshots. Read the [privacy notes](docs/disclaimer.en.md) before sharing sensitive data.
+
+## Let a task run with the screen dark
+
+On supported phones, press a volume key to darken the screen during a long task. Press it again to check progress. Enable Deck’s accessibility service and [the volume key shortcut](docs/features.en.md#volume-key-screen-off) first.
+
+**Your phone stays unlocked.** Some devices use a dim overlay. Lock your phone before leaving it unattended.
+
+![A terminal task continues while the screen goes dark, then the result appears when the screen comes back. The screen toggle is illustrated.](docs/readme/volume.gif)
 
 ## Get started
 
-1. **Install the [APK](https://github.com/MeiXu6693/dsh-deck/releases/latest)** on an arm64 Android phone. Stay online and choose stable (`latest`) or preview (`alpha`) on first launch. Deck then downloads the Linux environment and DSH.
-2. **[Connect a model provider](docs/models.en.md)** and select a workspace. Share a document without sensitive information and ask, “Which decisions are still open in this document?”
-3. **Enable phone control only if you need it.** Chat and the terminal work without it. To operate other apps, read the [privacy notes](docs/disclaimer.en.md), follow the [phone setup guide](docs/setup-guide.en.md), and confirm the target app and permissions.
+1. [Install the APK](https://github.com/MeiXu6693/dsh-deck/releases/latest) on an arm64 Android phone. Choose the stable channel on first launch and stay online while Deck downloads Linux and DSH.
+2. [Connect a model provider](docs/models.en.md) and choose a workspace. Try sharing a file without sensitive information from Android to Deck. Review the draft before sending.
+3. To operate other apps, follow the [phone control guide](docs/setup-guide.en.md). See [mobile controls](docs/features.en.md) for one-handed navigation and voice input.
 
-Back up important files before clearing app data or uninstalling Deck.
+<details>
+<summary>Watch Deck open from the Android home screen</summary>
 
-## Contribute
+![Launching Deck and exploring the mobile interface](docs/readme/deck.gif)
 
-[Developer guide](docs/dev/README.en.md) · [Design principles](docs/dev/architecture.md) · [App and site knowledge](core/src/main/resources/knowledge) · [Skills](core/src/main/resources/skills)
+</details>
+
+Back up important files before uninstalling Deck or clearing app data.
+
+---
+
+[Contribute](docs/dev/README.en.md) · [Design principles](docs/dev/architecture.md) · [Development status](docs/dev/development-status.md) · [App and site knowledge](core/src/main/resources/knowledge) · [Skills](core/src/main/resources/skills)
 
 DSH Deck is based on [Mika](https://github.com/wangzan101/Mika) and licensed under [AGPL-3.0-only](LICENSE). See [NOTICE](NOTICE) and [third-party notices](licenses/THIRD_PARTY_NOTICES.md).

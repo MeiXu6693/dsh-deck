@@ -16,7 +16,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -107,10 +106,6 @@ internal class HarnessHostControl(
     // ------------------------------------------------------------------
     // Settings forms
 
-    /** Current Timeline projection view for a live session: task trees, annotations, reports, fold error. */
-    suspend fun timelineView(sessionId: String): JsonObject =
-        request("timeline/view") { put("sessionId", sessionId) }.jsonObject
-
     suspend fun readSetting(namespace: String, field: String): JsonObject = request("settings/read") {
         put("namespace", namespace)
         put("field", field)
@@ -123,19 +118,6 @@ internal class HarnessHostControl(
             put("value", value)
             put("revision", revision)
         }.jsonPrimitive.boolean
-
-    /** Write one nested settings field with the revision the catalog reported. */
-    suspend fun writeSettingPath(
-        namespace: String,
-        path: List<String>,
-        value: JsonElement,
-        revision: Int?,
-    ): JsonObject = request("settings/write-path") {
-        put("namespace", namespace)
-        put("path", buildJsonArray { path.forEach { add(JsonPrimitive(it)) } })
-        put("value", value)
-        if (revision != null) put("revision", revision)
-    }.jsonObject
 
     // ------------------------------------------------------------------
     // Sandbox policy
@@ -226,18 +208,6 @@ internal suspend fun <T> withRunningHarnessHost(
     val access = HarnessAccess.open(context)
     return host.withControl(access.sandbox, access.configuration, block)
 }
-
-/**
- * Like [withRunningHarnessHost] but boots the SDK host when it is idle, for settings
- * editors that must show live catalog data even outside a chat turn.
- */
-internal suspend fun <T> withHarnessHost(
-    context: Context,
-    block: suspend (HarnessHostControl) -> T,
-): T? = runCatching {
-    val access = HarnessAccess.open(context)
-    HarnessSdkSessionHost.get(context).withControl(access.sandbox, access.configuration, block)
-}.getOrNull()
 
 /** A host-side refusal with a stable machine code, e.g. `package_manager_unavailable`. */
 internal class HarnessControlException(

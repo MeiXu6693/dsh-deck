@@ -25,7 +25,7 @@
     <string name="remote_running">DSH在%1$s运行中，点击切换</string>
     <string name="remote_signed_in">已登录 DSH Remote</string>
     <string name="remote_phone_intro">需要让远程会话操作手机时，请任选一种连接方式。只聊天可以稍后设置。</string>
-    <string name="remote_login_intro">使用电脑上 Remote 插件的账号登录，无需下载本地运行环境。</string>
+    <string name="remote_login_intro">扫描电脑上 Remote 插件的配对码，或使用同一账号登录。</string>
     <string name="remote_login_method">授权登录</string>
     <string name="remote_login_account">账号登录</string>
     <string name="remote_email">账号邮箱</string>
@@ -63,4 +63,28 @@
     <string name="remote_lost">连接已断开，手机授权已撤销。重连时需要重新确认。</string>
     <string name="remote_local_ready">返回本地</string>
     <string name="remote_no_browser">未找到浏览器，请用另一台设备扫码。</string>
+    <string name="remote_scan">扫码连接电脑</string>
+    <string name="remote_scan_help">对准电脑上 DSH Remote 插件显示的配对二维码。</string>
+    <string name="remote_camera_permission">扫码需要相机权限。若已拒绝，请在系统设置中允许 Deck 使用相机。</string>
+    <string name="remote_camera_failed">无法打开相机，请检查权限和相机占用情况。</string>
+    <string name="remote_camera_retry">重新打开相机</string>
+    <string name="remote_scan_invalid">请扫描 DSH Remote 的主机配对码，目前仅支持 dsh.r2049.cn。</string>
+    <string name="remote_scan_expired">配对码已过期或已被使用，请在电脑上重新生成。</string>
+    <string name="remote_scan_conflict">该主机与当前账号或已保存的身份不符，已保留原登录。</string>
+    <string name="remote_scan_failed">配对未完成，请检查网络和电脑上的配对提示。</string>
+    <string name="remote_pair_origin">确认配对服务</string>
+    <string name="remote_pair_origin_help">将向以下服务读取主机信息。请确认电脑使用同一地址。</string>
+    <string name="remote_pair_read">读取主机信息</string>
+    <string name="remote_pair_confirm">确认连接这台电脑？</string>
+    <string name="remote_pair_confirm_help">请核对主机名称和指纹，只配对你信任的电脑。</string>
+    <string name="remote_pair_start">开始配对</string>
+    <string name="remote_pair_code">在电脑上输入验证码</string>
+    <string name="remote_pair_code_help">在电脑的 Remote 插件中输入以下 8 位数字，点击「确认绑定」。请勿分享验证码。</string>
+    <string name="remote_pair_wait">正在等待电脑确认…</string>
+    <string name="remote_pair_busy">正在配对…</string>
+    <string name="remote_pair_cancel">取消配对</string>
+    <string name="remote_pair_approved">电脑已确认，正在完成配对…</string>
+    <string name="remote_pair_error">配对未完成</string>
+    <string name="remote_pair_required">请先在电脑的 Remote 插件登录与手机相同的账号。</string>
+    <string name="remote_pair_retry">重试配对</string>
 </resources>

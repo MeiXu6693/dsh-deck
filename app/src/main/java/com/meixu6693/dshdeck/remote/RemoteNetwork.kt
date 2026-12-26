@@ -32,12 +32,22 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
             url.password.isEmpty() && url.fragment == null && url.encodedPath.startsWith("/api/v1/"))
         val path = url.encodedPath.removePrefix("/api/v1/")
         val request = Request.Builder().url(url)
+        val pairing = path == "device-pairing/resolve" || pairingAction.matches(path)
+        if (pairing) {
+            require(msg.getString("method") == "POST" && !msg.has("authorization") && url.query == null)
+            require(msg.getString("body").toByteArray().size <= 8192)
+            if (path != "device-pairing/resolve") {
+                val proof = msg.getString("proof")
+                require(proof.matches(Regex("[A-Za-z0-9_-]{43}")))
+                request.header("X-DSH-Pairing-Proof", proof)
+            }
+        }
         when (msg.getString("method")) {
             "GET" -> require(path == "auth/me" || path == "auth/oauth/providers" ||
                 path.startsWith("auth/oauth/") || path == "device-directory" || path == "devices" ||
                 path.startsWith("devices/") || path.startsWith("routing/hosts/"))
             "POST" -> {
-                require(path in setOf("auth/login", "auth/2fa/verify", "auth/refresh", "devices/register") ||
+                require(pairing || path in setOf("auth/login", "auth/2fa/verify", "auth/refresh", "devices/register") ||
                     path.startsWith("auth/oauth/"))
                 request.post(msg.getString("body").toRequestBody("application/json".toMediaType()))
             }
@@ -128,5 +138,10 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
         client.connectionPool.evictAll()
     }
 
-    companion object { const val HOST = "dsh.r2049.cn" }
+    companion object {
+        const val HOST = "dsh.r2049.cn"
+        private val pairingAction = Regex(
+            "device-pairing/sessions/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/(?:claim|mobile/(?:status|cancel))",
+        )
+    }
 }

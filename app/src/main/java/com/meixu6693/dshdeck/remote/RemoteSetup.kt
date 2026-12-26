@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import com.meixu6693.dshdeck.ui.components.GroupLabel
 import com.meixu6693.dshdeck.ui.components.ListRow
 import com.meixu6693.dshdeck.ui.components.PageBackground
 import com.meixu6693.dshdeck.ui.components.RowChevron
+import com.meixu6693.dshdeck.ui.components.TopBar
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
@@ -61,13 +64,27 @@ internal class RemoteSetup(val data: JSONObject = JSONObject()) {
 }
 
 @Composable
-internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit) {
+internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit, leave: () -> Unit) {
+    var scanning by remember { mutableStateOf(false) }
+    val current by rememberUpdatedState(page)
+    if (scanning) {
+        RemoteCamera(onBack = { scanning = false }) { code ->
+            scanning = false
+            current.result.complete(JSONObject().put("action", "scan").put("code", code))
+        }
+        return
+    }
     val data = page.data
     val verification = data.optBoolean("verification")
     val hosts = data.optJSONArray("hosts")
     val count = hosts?.length() ?: 0
     val offline = (0 until count).none { hosts?.optJSONObject(it)?.optBoolean("online") == true }
     val error = when (data.optString("problem")) {
+        "invalid" -> R.string.remote_scan_invalid
+        "used" -> R.string.remote_scan_expired
+        "conflict" -> R.string.remote_scan_conflict
+        "pair" -> R.string.remote_scan_failed
+        "required" -> R.string.remote_pair_required
         "login" -> R.string.remote_login_error
         "providers" -> R.string.remote_methods_error
         "qr" -> R.string.remote_qr_error
@@ -81,12 +98,18 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit)
         else -> null
     }
     if (page.kind == "phone") {
+        BackHandler(onBack = leave)
         SetupAccessScreen(onEnter = { page.choose("continue") }, remote = true)
         return
     }
+    val pairing = page.kind in setOf("origin", "verifyHost", "pairCode", "pairWait")
     val context = LocalContext.current
     val localReady = remember(context) { ChannelSetup(context).completed }
     val title = when (page.kind) {
+        "origin" -> R.string.remote_pair_origin
+        "verifyHost" -> R.string.remote_pair_confirm
+        "pairCode" -> R.string.remote_pair_code
+        "pairWait" -> if (data.optBoolean("approved")) R.string.remote_pair_approved else R.string.remote_pair_busy
         "login" -> if (verification) R.string.remote_otp else R.string.remote_sign_in
         "oauth" -> R.string.remote_sign_in
         "hosts" -> when {
@@ -99,6 +122,9 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit)
         else -> R.string.remote_loading
     }
     val intro = when (page.kind) {
+        "origin" -> R.string.remote_pair_origin_help
+        "verifyHost" -> R.string.remote_pair_confirm_help
+        "pairCode" -> R.string.remote_pair_code_help
         "login" -> if (verification) null else R.string.remote_login_intro
         "oauth" -> R.string.remote_qr_return
         "hosts" -> when {
@@ -108,76 +134,123 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit)
         }
         else -> null
     }
-    BackHandler(enabled = page.kind == "oauth" || verification || page.kind == "login") {
-        page.choose(if (page.kind == "oauth" || verification) "back" else "skip")
+    fun back() {
+        when {
+            pairing -> page.choose("cancel")
+            page.kind == "oauth" || verification -> page.choose("back")
+            else -> leave()
+        }
     }
+    BackHandler(onBack = ::back)
     val colors = DeckTheme.colors
     PageBackground {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                DeckLogo(60.dp, Modifier.padding(top = 32.dp))
-                Text(if (page.kind == "oauth") data.getString("provider") else tr(title),
-                    Modifier.padding(top = 16.dp), style = DeckType.LargeTitle, color = colors.ink,
-                    textAlign = TextAlign.Center)
-                if (intro != null) Text(tr(intro), Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp),
-                    style = DeckType.Value, color = colors.ink2, textAlign = TextAlign.Center)
-                if (error != null) FooterNote(tr(error), Modifier.padding(top = 16.dp), colors.bad)
-                when (page.kind) {
-                    "login" -> SignIn(page, verification)
-                    "oauth" -> {
-                        val image = remember(page) {
-                            val bytes = Base64.decode(data.getString("image"), Base64.DEFAULT)
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
-                        }
-                        DeckButton(tr(R.string.remote_browser), { openBrowser(data.getString("url")) },
-                            Modifier.padding(top = 20.dp).fillMaxWidth())
-                        GroupCard(Modifier.padding(top = 16.dp)) {
-                            Image(image, tr(R.string.remote_qr_hint),
-                                Modifier.align(Alignment.CenterHorizontally).padding(16.dp).size(208.dp),
-                                filterQuality = FilterQuality.None)
-                            FooterNote(tr(R.string.remote_qr_hint))
-                        }
-                        DeckButton(tr(R.string.remote_back_login), { page.choose("back") },
-                            Modifier.fillMaxWidth(), ButtonKind.Text)
+        Column(Modifier.fillMaxSize()) {
+            TopBar("", left = DeckIcons.Back, onLeft = ::back, leftLabel = tr(R.string.back))
+            Column(Modifier.weight(1f).windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    DeckLogo(60.dp, Modifier.padding(top = 8.dp))
+                    Text(if (page.kind == "oauth") data.getString("provider") else tr(title),
+                        Modifier.padding(top = 16.dp), style = DeckType.LargeTitle, color = colors.ink,
+                        textAlign = TextAlign.Center)
+                    if (intro != null) Text(tr(intro), Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp),
+                        style = DeckType.Value, color = colors.ink2, textAlign = TextAlign.Center)
+                    if (error != null) FooterNote(tr(error), Modifier.padding(top = 16.dp), colors.bad)
+                    if ((page.kind == "login" && !verification) || (page.kind == "hosts" && data.optString("problem") != "storage")) {
+                        DeckButton(tr(R.string.remote_scan), { scanning = true },
+                            Modifier.padding(top = 18.dp).fillMaxWidth())
                     }
-                    "hosts" -> {
-                        if (count > 0 && hosts != null) GroupCard(Modifier.padding(top = 20.dp)) {
-                            for (i in 0 until count) {
-                                val host = hosts.getJSONObject(i)
-                                val online = host.optBoolean("online")
-                                ListRow(DeckIcons.Screens, host.getString("name"),
-                                    subtitle = tr(if (online) R.string.remote_online else R.string.remote_offline),
-                                    first = i == 0, titleMaxLines = 2,
-                                    onClick = if (online) ({ page.choose("host", i) }) else null,
-                                ) { if (online) RowChevron() }
+                    when (page.kind) {
+                        "origin", "verifyHost", "pairCode", "pairWait" -> PairingDetails(page)
+                        "login" -> SignIn(page, verification)
+                        "oauth" -> {
+                            val image = remember(page) {
+                                val bytes = Base64.decode(data.getString("image"), Base64.DEFAULT)
+                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
                             }
+                            DeckButton(tr(R.string.remote_browser), { openBrowser(data.getString("url")) },
+                                Modifier.padding(top = 20.dp).fillMaxWidth())
+                            GroupCard(Modifier.padding(top = 16.dp)) {
+                                Image(image, tr(R.string.remote_qr_hint),
+                                    Modifier.align(Alignment.CenterHorizontally).padding(16.dp).size(208.dp),
+                                    filterQuality = FilterQuality.None)
+                                FooterNote(tr(R.string.remote_qr_hint))
+                            }
+                            DeckButton(tr(R.string.remote_back_login), { page.choose("back") },
+                                Modifier.fillMaxWidth(), ButtonKind.Text)
                         }
-                        if (data.optString("problem") != "storage") {
-                            DeckButton(tr(R.string.remote_refresh), { page.choose("refresh") },
-                                Modifier.padding(top = 20.dp).fillMaxWidth(),
-                                if (offline) ButtonKind.Primary else ButtonKind.Secondary)
+                        "hosts" -> {
+                            if (count > 0 && hosts != null) GroupCard(Modifier.padding(top = 20.dp)) {
+                                for (i in 0 until count) {
+                                    val host = hosts.getJSONObject(i)
+                                    val online = host.optBoolean("online")
+                                    ListRow(DeckIcons.Screens, host.getString("name"),
+                                        subtitle = tr(if (online) R.string.remote_online else R.string.remote_offline),
+                                        first = i == 0, titleMaxLines = 2,
+                                        onClick = if (online) ({ page.choose("host", i) }) else null,
+                                    ) { if (online) RowChevron() }
+                                }
+                            }
+                            if (data.optString("problem") != "storage") {
+                                DeckButton(tr(R.string.remote_refresh), { page.choose("refresh") },
+                                    Modifier.padding(top = 20.dp).fillMaxWidth(),
+                                    ButtonKind.Secondary)
+                            }
+                            DeckButton(tr(R.string.remote_logout), { page.choose("logout") },
+                                Modifier.fillMaxWidth(), ButtonKind.Text)
                         }
-                        DeckButton(tr(R.string.remote_logout), { page.choose("logout") },
-                            Modifier.fillMaxWidth(), ButtonKind.Text)
                     }
                 }
-            }
-            if (page.kind == "login" && !verification || page.kind == "hosts") {
-                val allowSkip = page.kind == "hosts" && offline
-                if (allowSkip && !localReady) FooterNote(tr(R.string.remote_skip_help))
-                val label = when {
-                    allowSkip -> R.string.remote_skip
-                    localReady -> R.string.remote_local_ready
-                    else -> R.string.remote_return_local
+                if (page.kind == "login" && !verification || page.kind == "hosts") {
+                    val allowSkip = page.kind == "hosts" && offline
+                    if (allowSkip && !localReady) FooterNote(tr(R.string.remote_skip_help))
+                    val label = when {
+                        allowSkip -> R.string.remote_skip
+                        localReady -> R.string.remote_local_ready
+                        else -> R.string.remote_return_local
+                    }
+                    DeckButton(tr(label), { if (allowSkip) page.choose("skip") else leave() },
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), ButtonKind.Secondary)
                 }
-                DeckButton(tr(label), { page.choose(if (allowSkip) "skip" else "local") },
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), ButtonKind.Secondary)
             }
         }
     }
+}
+
+@Composable
+private fun PairingDetails(page: RemoteSetup) {
+    val data = page.data
+    val colors = DeckTheme.colors
+    if (page.kind != "pairWait") {
+        GroupCard(Modifier.padding(top = 20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (page.kind == "pairCode") {
+                    Text(data.getString("digits"), style = DeckType.Display, color = colors.accent)
+                    Text(tr(R.string.remote_pair_wait), Modifier.padding(top = 8.dp),
+                        style = DeckType.Caption, color = colors.ink2)
+                } else {
+                    Text(RemoteNetwork.HOST, style = DeckType.BodyStrong, color = colors.ink)
+                    if (page.kind == "verifyHost") {
+                        Text(data.getString("name"), Modifier.padding(top = 8.dp),
+                            style = DeckType.Title, color = colors.ink)
+                        Text(data.getString("deviceId"), Modifier.padding(top = 8.dp),
+                            style = DeckType.Caption, color = colors.ink2)
+                        Text(data.getString("fingerprint").chunked(8).joinToString(" "),
+                            Modifier.padding(top = 8.dp), style = DeckType.Caption, color = colors.ink,
+                            textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+    if (page.kind == "origin" || page.kind == "verifyHost") {
+        DeckButton(tr(if (page.kind == "origin") R.string.remote_pair_read else R.string.remote_pair_start),
+            { page.choose("accept") }, Modifier.padding(top = 20.dp).fillMaxWidth())
+    }
+    DeckButton(tr(R.string.remote_pair_cancel), { page.choose("cancel") },
+        Modifier.padding(top = 12.dp).fillMaxWidth(), ButtonKind.Secondary)
 }
 
 @Composable

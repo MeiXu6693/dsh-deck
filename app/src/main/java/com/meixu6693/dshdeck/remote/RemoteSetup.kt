@@ -92,7 +92,11 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit,
         "expired" -> R.string.remote_expired
         "storage" -> R.string.remote_storage_error
         "identity" -> R.string.remote_host_changed
-        "format" -> R.string.remote_host_format
+        "unsupported" -> R.string.remote_web_unsupported
+        "service" -> R.string.remote_web_service
+        "limit" -> R.string.remote_web_limit
+        "web" -> R.string.remote_web_failure
+        "profile" -> R.string.remote_web_profile
         "connect" -> R.string.remote_host_error
         "lost" -> R.string.remote_lost
         else -> null
@@ -117,6 +121,7 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit,
             count > 0 && offline -> R.string.remote_asleep
             else -> R.string.remote_hosts
         }
+        "openingWeb" -> R.string.remote_web_open
         "auth" -> R.string.remote_auth_wait
         "refresh" -> R.string.remote_loading_hosts
         else -> R.string.remote_loading

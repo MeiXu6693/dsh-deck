@@ -1,51 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'">
-<title>Deck · 远程</title>
-<style>
-:root{color-scheme:light dark;--bg:#f5f5f5;--surface:white;--ink:#181818;--muted:#666;--line:#ddd;--accent:#1566d6;--on-accent:white;--tint:#e4edff;--alert:#a13b18}
-*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:15.5px/22px system-ui;margin:0}
-main{max-width:720px;margin:auto;padding:0 16px 12px}
-p,small{color:var(--muted);font-size:13px;line-height:18px;display:block;margin:6px 0 12px}
-section{display:grid;gap:8px}button,input,textarea,select{font:inherit;min-height:44px;border:0;border-radius:14px;padding:11px 14px;background:var(--surface);color:var(--ink);max-width:100%;min-width:0}
-button{font-weight:550;color:var(--accent);cursor:pointer;overflow-wrap:anywhere}button:disabled{opacity:.52}button:active{filter:brightness(.9)}
-.primary{background:var(--accent);color:var(--on-accent)}.text{background:none;font-size:15px;padding:6px 4px}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*:first-child{flex:1}
-.card{padding:16px;border-radius:16px;background:var(--surface)}
-#notice{color:var(--alert);font-size:14px;white-space:pre-line}#notice:not(:empty){margin:12px 0}
-#log{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:40vh;padding:6px 0}
-.msg{border-radius:16px 16px 16px 6px;padding:12px 15px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:93%;background:var(--surface);align-self:flex-start}
-.mine{align-self:flex-end;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-radius:16px 16px 6px 16px}
-#composer{position:sticky;bottom:0;padding:8px 0;background:var(--bg)}textarea{resize:vertical;width:100%}#phone.active{color:var(--alert)}
-b,p,small{overflow-wrap:anywhere;unicode-bidi:plaintext}
-[hidden]{display:none!important}#status:empty{display:none}#status{margin:0;font-size:13px}.host{text-align:start}.host small{margin:2px 0 0}
-.choice{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}.choice input{width:20px;flex-shrink:0}
-#approvals .card{display:grid;gap:8px;margin:6px 0}
-#panel{width:min(92vw,480px);background:var(--bg);color:var(--ink);border:0;border-radius:24px;padding:16px}
-#panel>button{display:block;width:100%;margin-top:10px}#panel::backdrop{background:#12223966}
-#settings{text-align:left}#sessions{width:0}#chat{gap:8px}#composer{margin-top:auto}
-</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>Deck Remote</title>
 <script defer src="app.js"></script>
 </head>
-<body>
-<main>
-<p id="status" role="status"></p>
-<div id="notice" role="alert"></div>
-<section id="chat" hidden>
-<div class="row"><button id="settings" class="text">Deck 设置</button><button id="phone" class="text" hidden>使用手机</button></div>
-<dialog id="panel"><div class="row"><b>Deck 设置</b><button id="done" class="text">完成</button></div>
-<button class="host" id="position">运行位置 <small id="host"></small></button>
-<button id="permissions">手机权限设置</button><button id="disconnect">断开连接</button></dialog>
-<div class="row"><select id="sessions" aria-label="当前会话"></select><button id="create">新会话</button></div>
-<div id="workspaces" hidden class="card"></div>
-<small id="phoneHint" hidden></small>
-<button id="handoff" hidden>打开副屏或确认主屏已处理</button>
-<div id="log" role="log"></div><div id="approvals"></div>
-<div id="composer"><textarea rows="2" id="prompt" placeholder="发给当前主机…" aria-label="消息"></textarea>
-<div class="row"><button class="primary" id="send">发送</button><button id="stop">停止生成</button></div></div>
-</section>
-</main>
-</body></html>
+<body></body>
+</html>

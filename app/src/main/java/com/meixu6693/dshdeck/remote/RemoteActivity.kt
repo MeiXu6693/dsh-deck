@@ -19,6 +19,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -31,8 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
+import com.meixu6693.dshdeck.ui.components.ActionSheet
+import com.meixu6693.dshdeck.ui.components.SheetAction
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.viewinterop.AndroidView
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
@@ -67,8 +73,13 @@ class RemoteActivity : ComponentActivity() {
     private val sessionOwner = Any()
     private val network = RemoteNetwork {
         WebShellKeepAliveService.disconnected(sessionOwner)
-        phone.close()
+        dropWeb()
     }
+    private var page by mutableStateOf<RemoteDshWeb?>(null)
+    private var settingsOpen by mutableStateOf(false)
+    private var controlling by mutableStateOf(false)
+    private var handoff by mutableStateOf(false)
+    private var authorizedGateway: String? = null
     private var pickOnResume = false
     private var locationBusy = false
     private val requestNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -135,28 +146,48 @@ class RemoteActivity : ComponentActivity() {
             LaunchedEffect(dark) { systemBarsFor(dark) }
             DeckTheme(dark = dark, reduceMotion = animationsOff(this@RemoteActivity)) {
                 val screen = setup
-                val colors = DeckTheme.colors
+                val current = page
                 Box(Modifier.fillMaxSize()) {
-                    // Keep a single client alive across login, phone setup and the eventual session.
-                    AndroidView(factory = { view }, modifier = Modifier.fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing), update = {
-                        it.setBackgroundColor(colors.bg.toArgb())
-                        it.alpha = if (screen == null) 1f else 0f
-                        it.importantForAccessibility = if (screen == null) android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-                            else android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    // This control WebView never renders remote HTML or receives user input.
+                    AndroidView(factory = { view }, modifier = Modifier.size(1.dp), update = {
+                        it.alpha = 0f
+                        it.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     })
-                    if (screen != null) RemoteSetupScreen(screen, ::openBrowser) { local(skipped = true) }
-                }
-                LaunchedEffect(colors, screen == null) {
-                    if (screen != null) return@LaunchedEffect
-                    fun css(value: Color) = "#%06x".format(value.toArgb() and 0xffffff)
-                    val theme = mapOf("bg" to colors.bg, "surface" to colors.surface, "ink" to colors.ink,
-                        "muted" to colors.ink2, "line" to colors.hair, "accent" to colors.accent,
-                        "on-accent" to colors.onAccent, "tint" to colors.accentSoft, "alert" to colors.bad)
-                    val styles = theme.entries.joinToString(";") { (key, color) ->
-                        "document.documentElement.style.setProperty('--$key','${css(color)}')"
+                    if (current != null) key(current) {
+                        AndroidView(factory = { current.view }, modifier = Modifier.fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing))
                     }
-                    view.evaluateJavascript(styles, null)
+                    if (screen != null) RemoteSetupScreen(screen, ::openBrowser) { local(skipped = true) }
+                    if (screen == null && current != null) {
+                        BackHandler {
+                            if (current.view.canGoBack()) current.view.goBack() else settingsOpen = true
+                        }
+                        if (settingsOpen) ActionSheet(getString(R.string.remote_deck_settings), buildList {
+                            add(SheetAction(getString(R.string.remote_switch_place, current.name), DeckIcons.Screens) {
+                                action("location")
+                            })
+                            if (handoff) add(SheetAction(getString(R.string.remote_handoff), DeckIcons.Link) {
+                                action("handoff")
+                            })
+                            if (current.controls) {
+                                add(SheetAction(getString(if (controlling) R.string.remote_stop_control
+                                    else R.string.remote_use_phone), DeckIcons.Shield) {
+                                    val id = current.session
+                                    if (controlling) {
+                                        revokePhone()
+                                    } else if (id != null && page === current) {
+                                        action("phone", id)
+                                    } else toast(getString(R.string.remote_select_session))
+                                })
+                            }
+                            add(SheetAction(getString(R.string.remote_permissions), DeckIcons.Terminal) {
+                                startActivity(SetupPermissionsActivity.intent(this@RemoteActivity, phoneSetup = true))
+                            })
+                            add(SheetAction(getString(R.string.remote_disconnect), DeckIcons.Power, destructive = true) {
+                                action("disconnect")
+                            })
+                        }, onDismiss = { settingsOpen = false })
+                    }
                 }
             }
         }
@@ -172,7 +203,60 @@ class RemoteActivity : ComponentActivity() {
         super.onPostResume()
         if (pickOnResume && !leaving) {
             pickOnResume = false
-            web?.evaluateJavascript("window.dispatchEvent(new Event('deck-location'))", null)
+            settingsOpen = false
+            action("location")
+        }
+    }
+
+    private fun toast(message: String) {
+        if (!leaving && message.isNotBlank()) android.widget.Toast.makeText(this,
+            message.take(150), android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun action(command: String, session: String = "") {
+        if (leaving) return
+        val data = JSONObject().put("command", command).put("session", session)
+        web?.evaluateJavascript("window.dispatchEvent(new CustomEvent('deck-action',{detail:$data}))", null)
+    }
+
+    private fun revokePhone() {
+        phone.close()
+        controlling = false
+        handoff = false
+        action("revoke")
+    }
+
+    private fun dropWeb() {
+        val old = page
+        page = null
+        settingsOpen = false
+        revokePhone()
+        old?.destroy()
+    }
+
+    private suspend fun openWeb(msg: JSONObject): Boolean {
+        require(!leaving && network.connected && page == null)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
+        val next = RemoteDshWeb(this, msg.getString("url"), label(msg.getString("name")),
+            msg.optBoolean("controls"), failed = {
+                if (page === it) {
+                    dropWeb()
+                    action("failed")
+                }
+            }, changed = { revokePhone() }, picker = {
+                if (page != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) action("location")
+            })
+        var success = false
+        try {
+            next.open(msg.getString("browserGrant"), msg.getLong("expiresAt"))
+            page = next
+            success = withTimeoutOrNull(45000L) { next.ready.await() } == true &&
+                !leaving && page === next && network.connected
+            return success
+        } finally {
+            if (!success) {
+                if (page === next) dropWeb() else next.destroy()
+            }
         }
     }
 
@@ -220,7 +304,8 @@ class RemoteActivity : ComponentActivity() {
         "foreground" -> lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         "setup" -> {
             val kind = msg.getString("kind")
-            val next = if (kind == "chat") null else RemoteSetup(msg)
+            if (kind == "web") require(page != null && network.connected)
+            val next = if (kind == "web") null else RemoteSetup(msg)
             setup?.result?.complete(null)
             setup = next
             if (kind in setOf("login", "oauth", "phone", "hosts", "origin", "verifyHost", "pairCode", "pairWait")) next?.result?.await() else null
@@ -252,12 +337,30 @@ class RemoteActivity : ComponentActivity() {
             val ok = confirm(getString(R.string.remote_connect, label(msg.getString("host"))),
                 getString(R.string.remote_risk, msg.getString("fingerprint")),
                 automatic = msg.optBoolean("automatic"))
-            if (ok) network.authorize(msg.getString("gateway"))
+            authorizedGateway = if (ok) msg.getString("gateway") else null
             ok
         }
+        "authorize" -> {
+            val gateway = requireNotNull(authorizedGateway)
+            authorizedGateway = null
+            network.authorize(gateway)
+        }
+        "web.supported" -> WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        "web.open" -> openWeb(msg)
+        "web.close" -> dropWeb()
+        "notice" -> toast(msg.optString("text"))
         "disconnect" -> network.disconnect()
         "permissions" -> startActivity(SetupPermissionsActivity.intent(this, phoneSetup = true))
-        "phone.open" -> { require(network.connected); phone.open(msg) }
+        "phone.open" -> {
+            val current = requireNotNull(page)
+            require(network.connected && current.controls && current.session == msg.getString("session"))
+            phone.open(msg)
+        }
+        "phone.state" -> {
+            controlling = page != null && msg.optBoolean("active")
+            handoff = controlling && msg.optBoolean("handoff")
+            toast(msg.optString("reason"))
+        }
         "phone.rpc" -> { require(network.connected); phone.rpc(msg) }
         "phone.handoff" -> { require(network.connected); phone.handoff(msg) }
         "phone.cancel" -> phone.cancel(msg)

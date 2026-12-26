@@ -9,7 +9,7 @@ export function apply(ctx) {
   ctx.systemPrompt.section({
     name: 'tool:deck-android',
     order: ctx.systemPrompt.getSectionOrder('TOOL_PTY'),
-    text: 'Use terminal_open({type:"android"}) for Android shell commands. The device selects the transport. Check motd for its actual identity and Deck home screen shortcut customization (name, color, user image). Android sh starts at / outside Appine and requires unrestricted sandbox mode. Line input only, no PTY, signals or sidebar takeover.',
+    text: 'Use terminal_open({type:"android"}) for Android shell commands. The device selects the transport. Check motd for its actual identity. Android sh starts at / outside Appine and requires unrestricted sandbox mode. Line input only, no PTY, signals or sidebar takeover.',
     retirement: 'The Android terminal is no longer available.',
   })
 }
@@ -53,7 +53,7 @@ async function spawn(ctx, { owner, signal }) {
           return abort()
         }
         socket.setTimeout(0)
-        backend = terminal(socket, header.slice(3, end), checkPolicy, endpoint.shortcutQuery)
+        backend = terminal(socket, header.slice(3, end), checkPolicy)
         backend.append(header.slice(end + 1))
         header = ''
         resolve(backend)
@@ -67,15 +67,14 @@ async function spawn(ctx, { owner, signal }) {
 
 const limit = 65536
 
-function terminal(socket, route, checkPolicy, shortcutQuery) {
+function terminal(socket, route, checkPolicy) {
   let history = ''
   let truncated = false
   let active
   const status = () => socket.destroyed
     ? { kind: 'exited', exitCode: null, signal: null } : { kind: 'running' }
   return {
-    motd: 'Android sh · ' + route + ' · cwd / · line mode, no PTY.' +
-      (shortcutQuery ? `\nDeck home screen shortcut (not the app drawer): query with \`${shortcutQuery}\`. Only on explicit user request, follow the returned usage. First pin requires user confirmation, query again to verify.` : ''),
+    motd: 'Android sh · ' + route + ' · cwd / · line mode, no PTY.',
     status,
     append(text) {
       history += text

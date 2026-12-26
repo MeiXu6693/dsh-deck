@@ -2,7 +2,7 @@
     <string name="remote_local">On this phone</string>
     <string name="remote_title">Remote connection</string>
     <string name="remote_connect">Connect to %1$s?</string>
-    <string name="remote_risk">Host fingerprint  %1$s\n\nOnly connect to a trusted host. The host can read your messages and may send them to a model provider. Phone access requires a separate approval.</string>
+    <string name="remote_risk">Host fingerprint  %1$s\n\nDSH Web uses separately encrypted links through the upstream Worker. Both the Worker and the host can read web content, including messages and files. Connect only to a trusted host. Phone access requires separate approval.</string>
     <string name="remote_phone">Allow this session to use the phone?</string>
     <string name="remote_phone_detail">%1$s\nSession  %2$s\n\nThe host can see the app list and request to read and control approved apps. Switching sessions or disconnecting revokes this access.</string>
     <string name="remote_app">Allow viewing and control?</string>
@@ -58,7 +58,6 @@
     <string name="remote_expired">Sign-in expired. Remove the saved sign-in and sign in again.</string>
     <string name="remote_storage_error">Cannot read the saved device identity. Sign in again.</string>
     <string name="remote_host_changed">Host identity or authorization changed. Check your computer before connecting again.</string>
-    <string name="remote_host_format">Update the Remote plugin on your computer for Harness v3 sessions.</string>
     <string name="remote_host_error">Could not start an encrypted session. Check the host and plugin version.</string>
     <string name="remote_lost">Disconnected. Phone access has been revoked. Confirm again when reconnecting.</string>
     <string name="remote_local_ready">Return to local DSH</string>
@@ -87,4 +86,18 @@
     <string name="remote_pair_error">Could not finish pairing</string>
     <string name="remote_pair_required">Sign in to Remote on the computer with the same account first.</string>
     <string name="remote_pair_retry">Try pairing again</string>
+    <string name="remote_deck_settings">Deck settings</string>
+    <string name="remote_switch_place">Run on · %1$s</string>
+    <string name="remote_permissions">Phone permissions</string>
+    <string name="remote_handoff">Respond to phone handoff</string>
+    <string name="remote_use_phone">Allow phone access for this session</string>
+    <string name="remote_stop_control">Stop phone access</string>
+    <string name="remote_select_session">Enable the Deck plugin on your computer and open a DSH session.</string>
+    <string name="remote_disconnect">Disconnect</string>
+    <string name="remote_web_open">Opening DSH Web…</string>
+    <string name="remote_web_unsupported">The host does not offer DSH Web. Start the web interface and update the Remote plugin, then connect again.</string>
+    <string name="remote_web_service">The Remote service could not start DSH Web. Check the host web service and server support, then select the host to retry.</string>
+    <string name="remote_web_failure">DSH Web could not load or authorization expired. Select the host to reconnect with a new authorization.</string>
+    <string name="remote_web_limit">The upstream DSH Web service cannot start another session right now. Try again later.</string>
+    <string name="remote_web_profile">Update Android System WebView to open DSH Web in an isolated profile.</string>
 </resources>

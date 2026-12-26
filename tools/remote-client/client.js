@@ -9,41 +9,18 @@ import { ClientSecureTransport } from '@source/plugin/src/client-secure-transpor
 import { generateKeyPair, identityFingerprint } from '@ds-harness-remote/crypto'
 import { AdaptiveTransport, DEFAULT_ADAPTIVE_CAPABILITIES } from '@ds-harness-remote/webrtc'
 import { RemoteClientCore } from '@ds-harness-remote/client-core'
-import { HarnessAlphaClient } from '@source/client-core/src/harness-alpha-client.ts'
-import { probeRemoteHostFeatures } from '@source/client-core/src/remote-gateway.ts'
+import { dshWebGrantSchema, DSH_WEB_CAPABILITY } from '@ds-harness-remote/protocol'
 
-const $ = id => document.getElementById(id)
 const api = token => new RemoteServerApi(server, token, request, 20000)
-const status = text => { $('status').textContent = text }
-const notice = text => { $('notice').textContent = text }
-let login, epoch = 0, link, phone, selected, refresh
+const notice = text => native('notice', { text }).catch(() => {})
+let login, epoch = 0, link, phone, refresh
 const current = n => n === epoch
-function run(el, fn) {
-  el.onclick = async () => {
-    if (el.disabled) return
-    el.disabled = true
-    notice('')
-    const n = epoch
-    try { await fn() }
-    catch { if (current(n)) notice('请求未完成，请检查连接和权限后重试。') }
-    finally { el.disabled = false }
-  }
-}
-function button(label, fn) {
-  const b = document.createElement('button')
-  b.textContent = label
-  run(b, fn)
-  return b
-}
 function save(value) { return native('store', { value: JSON.stringify(value) }) }
 
 // The packaged client owns authentication. Compose receives only display data and
 // returns one choice through the existing main-frame message port.
 function show(kind, fields = {}) { return native('setup', { kind, ...fields }) }
 function begin(kind) {
-  $('chat').hidden = true
-  status('')
-  notice('')
   void show(kind)
   return ++epoch
 }
@@ -230,43 +207,42 @@ async function directory(entry, problem = '') {
     if (current(n)) showHosts([], e.status === 401 ? 'expired' : 'network')
   }
 }
-function disconnect(resetNetwork = true) {
+// This page handles only the authenticated Remote connection. The host renders
+// its own DSH Web application in an isolated WebView with no DeckRemote port.
+let switching = false
+
+async function disconnect() {
   const old = link
   link = undefined
   phone?.close()
-  selected = undefined
   old?.controller.abort()
-  old?.client?.close(false).catch(() => {})
-  old?.core?.close().catch(() => {})
-  $('panel').close()
-  $('log').replaceChildren()
-  $('approvals').replaceChildren()
-  $('workspaces').hidden = true
-  $('prompt').value = ''
-  if (resetNetwork) void native('disconnect').catch(() => {})
+  await native('web.close').catch(() => {})
+  if (old?.requested) {
+    await old.core.rpc('dsh.web.close', {}, undefined, { timeoutMs: 4000 }).catch(() => {})
+  }
+  await old?.core?.close().catch(() => {})
+  await native('disconnect')
 }
-async function chooseLocal() {
-  if (link && !await native('switch.confirm')) return
+
+async function leave(local, problem = '') {
+  if (local && link && !await native('switch.confirm')) return
   ++epoch
-  disconnect()
-  await native('local')
+  if (!local && !problem && login) {
+    delete login.last
+    await save(login).catch(() => {})
+  }
+  await show('loading')
+  await disconnect()
+  if (local) return native('local')
+  await directory(undefined, problem)
 }
-run($('disconnect'), async () => {
-  disconnect()
-  delete login.last
-  await save(login)
-  await directory()
-})
-$('settings').onclick = () => $('panel').showModal()
-$('done').onclick = () => $('panel').close()
-let switching = false
+
 async function pickLocation() {
   if (switching || !login) return
-  $('panel').close()
   const previous = link, n = epoch
   const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || '' })
   if (!result || !current(n) || previous !== link) return
-  if (result === 'local') return chooseLocal()
+  if (result === 'local') return leave(true)
   const { items } = await api(await access()).deviceDirectory()
   if (!current(n) || previous !== link) return
   login.hosts = summaries(items)
@@ -275,46 +251,37 @@ async function pickLocation() {
   if (!target?.online) return notice('目标主机已离线，请稍后重试。')
   if (current(n)) await connect(target)
 }
-run($('position'), pickLocation)
-window.addEventListener('deck-location', () => { void pickLocation().catch(() => notice('无法刷新主机列表。')) })
 
 async function connect(host, { automatic = false, fromLocal = false } = {}) {
   if (switching || host.deviceId === link?.host.deviceId) return
   switching = true
   const previous = link
-  const l = { host, controller: new AbortController(), approvals: new Map() }
+  const l = { host, controller: new AbortController() }
   const { signal } = l.controller
   const n = ++epoch
-  if (previous) status('正在核对主机身份…')
-  else await show('loading')
+  let stage = 'connect'
   try {
+    if (!previous) await show('loading')
+    if (!await native('web.supported')) throw Error('profile')
     const token = await access()
     const peer = await api(token).deviceFor(host.deviceId, signal)
-    signal.throwIfAborted()
     const pin = login.pins[host.deviceId]
     if (peer.deviceId !== host.deviceId || peer.role !== 'host' || peer.membershipId !== host.membershipId ||
-        peer.identityKey !== host.identityKey || (pin && pin !== peer.identityKey)) {
-      throw Error('identity')
-    }
+        peer.identityKey !== host.identityKey || (pin && pin !== peer.identityKey)) throw Error('identity')
     const gateway = await api(token).discoverHostGateway(host.deviceId)
-    signal.throwIfAborted()
     if (!current(n) || previous !== link) return
     if (!await native('connect', { host: host.name, fingerprint: identityFingerprint(peer.identityKey), gateway, automatic })) {
       if (automatic) { delete login.last; await save(login) }
       if (fromLocal) return await native('returnLocal')
-      if (!previous) return await directory()
-      status('')
+      if (!previous && current(n)) return await directory()
       return
     }
-    if (!current(n) || previous !== link) {
-      await native('disconnect')
-      return
-    }
-    disconnect(false)
+    if (!current(n) || previous !== link) return
+    await show('openingWeb')
+    if (previous) await disconnect()
+    if (!current(n)) return
     link = l
-    $('chat').hidden = true
-    await show('loading')
-    status('正在建立端到端加密连接…')
+    await native('authorize')
     const identity = login.identity
     const transport = new AdaptiveTransport(gateway.replace(/^https:/, 'wss:') + '/ws/v1/connect', {
       role: 'client', deviceId: identity.deviceId, accessToken: token, targetDeviceId: host.deviceId,
@@ -324,233 +291,76 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     const secure = new ClientSecureTransport(transport, identity, { deviceId: host.deviceId, publicKey: peer.identityKey })
     const core = l.core = new RemoteClientCore(secure, 60000)
     core.onClose(() => {
-      if (link !== l) return
-      disconnect()
-      void directory(undefined, 'lost')
+      if (link === l) void leave(false, 'lost')
     })
     await core.connect()
     signal.throwIfAborted()
     login.pins[host.deviceId] = peer.identityKey
     await save(login)
     await core.negotiateSecureMessageLimit(signal)
-    const features = await probeRemoteHostFeatures(core, host.clientVersion)
+    const info = await core.rpc('harness.transport.describe', {}, signal)
+    if (!Array.isArray(info?.capabilities) || !info.capabilities.includes(DSH_WEB_CAPABILITY)) {
+      throw Error('unsupported')
+    }
+    l.canControl = info.capabilities.includes('plugin.stream.v1')
+    // Only the built-in DSH Web app. No port, LAN handoff or plaintext fallback.
+    stage = 'service'
+    l.requested = true
+    const grant = dshWebGrantSchema.parse(await core.rpc('dsh.web.open', {}, signal, { timeoutMs: 45000 }))
     signal.throwIfAborted()
-    if (!features.remoteGateway || features.sessionFormat !== 3) throw Error('format')
-    l.canControl = features.capabilities.includes('plugin.stream.v1')
-    const client = l.client = new HarnessAlphaClient(core, {
-      sessionFormat: 3, capabilities: features.capabilities,
-      harnessVersion: host.harnessVersion, clientVersion: host.clientVersion,
-    }, frame => { if (link === l) onFrame(frame) })
-    client.start()
-    const sessions = await client.sessionList()
+    stage = 'web'
+    if (grant.expiresAt <= Date.now() || !await native('web.open', {
+      ...grant, name: host.name, controls: l.canControl,
+    })) throw Error('web')
     signal.throwIfAborted()
     login.last = { deviceId: host.deviceId, membershipId: host.membershipId }
     await save(login)
     signal.throwIfAborted()
     await native('connected', { name: host.name })
     signal.throwIfAborted()
-    ++epoch
-    status('')
-    notice('')
-    $('chat').hidden = false
-    await show('chat')
-    signal.throwIfAborted()
-    $('host').textContent = host.name + '  ›'
-    $('prompt').placeholder = '发送给' + host.name.slice(0, 28) + '…'
-    $('sessions').replaceChildren()
-    for (const s of sessions) if (s.origin !== 'subagent') addSession(s)
-    await selectSession()
+    await show('web')
   } catch (error) {
-    if (link !== l && (!current(n) || previous !== link)) return
-    if (link === l || !previous) {
-      if (link === l) disconnect()
-      const problem = ['identity', 'format'].includes(error.message) ? error.message : 'connect'
-      return await directory(undefined, problem)
-    }
-    status('')
-    notice(error.message === 'identity' ? '主机身份发生变化，已停止连接。请在主机上核对。'
-      : error.message === 'format' ? '该主机未提供 Harness v3 会话，请更新 Remote。'
-      : '未能建立加密会话。请检查主机在线状态和版本。')
+    if (!current(n)) return
+    if (previous && link === previous) return notice('切换失败。请核对主机身份和网络，当前连接已保留。')
+    if (link === l) await disconnect()
+    if (automatic) { delete login.last; await save(login).catch(() => {}) }
+    const problem = ['identity', 'unsupported', 'profile'].includes(error.message) ? error.message :
+      error.code === 'RATE_LIMITED' ? 'limit' : error.code === 'FEATURE_NOT_SUPPORTED' ? 'unsupported' : stage
+    if (current(n)) await directory(undefined, problem)
   } finally {
     switching = false
   }
 }
 
-function addSession(s) {
-  $('sessions').add(new Option(s.title || s.cwd || '新会话', s.sessionId))
-}
-function renderEvent(event) {
-  if (!selected || !['assistant/message', 'user/message'].includes(event?.type)) return
-  const content = event.data?.message?.content ?? event.data?.content
-  const text = typeof content === 'string' ? content : Array.isArray(content)
-    ? content.filter(c => c.type === 'text').map(c => c.text).join('\n') : ''
-  if (!text) return
-  const el = document.createElement('div')
-  el.className = 'msg' + (event.type === 'user/message' ? ' mine' : '')
-  el.textContent = text
-  selected.messages.set(event.seq, el)
-}
-function renderLog() {
-  const log = $('log')
-  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 64
-  const entries = [...selected.messages].sort(([a], [b]) => a - b)
-  log.replaceChildren(...entries.map(([, el]) => el))
-  if (atEnd) log.scrollTop = log.scrollHeight
-}
-function onFrame({ rpcId, payload }) {
-  if (payload.type === 'question/resolved' || payload.type === 'approval/resolved') {
-    link.approvals.delete(payload.questionRpcId || payload.approvalId)
-    approvals()
-  }
-  if (payload.type === 'approval/requested' || payload.type === 'question/requested') {
-    link.approvals.set(rpcId, payload)
-    approvals()
-  }
-  if (selected && payload.type === 'session/event' && payload.sessionId === selected.id) {
-    renderEvent(payload.event)
-    if (!selected.loading) renderLog()
-  }
-}
-function questionForm(l, box, id, item) {
-  const fields = []
-  for (const q of item.questions) {
-    const title = document.createElement('b')
-    title.textContent = q.question
-    const detail = document.createElement('p')
-    detail.textContent = q.detail || ''
-    box.append(title, detail)
-    const options = [], custom = document.createElement('input')
-    custom.placeholder = '填写其他回答'
-    for (const option of q.options || []) {
-      const line = document.createElement('label')
-      line.className = 'choice'
-      const input = document.createElement('input')
-      input.type = q.multiSelect ? 'checkbox' : 'radio'
-      input.name = 'choice-' + id + '-' + q.id
-      input.value = option.label
-      input.onchange = () => { if (!q.multiSelect) custom.value = '' }
-      line.append(input, [option.label, option.description].filter(Boolean).join(' · '))
-      options.push(input)
-      box.append(line)
-    }
-    custom.oninput = () => {
-      if (!q.multiSelect && custom.value.trim()) for (const o of options) o.checked = false
-    }
-    box.append(custom)
-    fields.push(() => ({ id: q.id, selected: options.filter(o => o.checked).map(o => o.value),
-      ...(custom.value.trim() ? { custom: custom.value.trim() } : {}) }))
-  }
-  box.append(button('提交给主机', async () => {
-    if (l !== link || selected?.id !== item.sessionId || l.approvals.get(id) !== item) return
-    const answers = fields.map(read => read())
-    if (answers.some(a => !a.selected.length && !a.custom)) return notice('请先回答每一项。')
-    l.approvals.delete(id)
-    box.remove()
-    await l.client.respondQuestion(id, item.sessionId, { answers })
-  }))
-}
-function approvals() {
-  $('approvals').replaceChildren()
+async function enablePhone(session) {
   const l = link
-  for (const [id, item] of l.approvals) {
-    if (!selected || item.sessionId !== selected.id) continue
-    const box = document.createElement('div')
-    box.className = 'card'
-    if (item.type === 'question/requested') {
-      questionForm(l, box, id, item)
-      $('approvals').append(box)
-      continue
-    }
-    const title = document.createElement('p')
-    title.textContent = [item.toolName, item.reason].filter(Boolean).join('\n')
-    const reply = async outcome => {
-      if (l !== link || item.sessionId !== selected?.id || !l.approvals.delete(id)) return
-      box.remove()
-      await l.client.respondApproval(id, item.sessionId, item.approvalId, outcome)
-    }
-    box.append(title, button('拒绝', () => reply('rejected')), button('仅允许一次', () => reply('allowed-once')))
-    $('approvals').append(box)
-  }
-}
-function updatePhone(reason) {
-  $('handoff').hidden = !phone?.handoff
-  $('phone').textContent = phone ? '停止手机控制' : '使用手机'
-  $('phone').className = phone ? 'active' : 'text'
-  $('phone').hidden = !selected
-  $('phoneHint').hidden = !reason
-  $('phoneHint').textContent = reason || ''
-}
-async function selectSession() {
-  phone?.close()
-  const id = $('sessions').value
-  selected = id ? { id, messages: new Map(), loading: true } : undefined
-  const choice = selected
-  $('log').replaceChildren()
-  $('prompt').value = ''
-  $('composer').hidden = !id
-  updatePhone()
-  approvals()
-  if (!id) return notice('尚无会话，请新建一个会话。')
-  notice('')
-  try {
-    const { events } = await link.client.sessionHistory(id)
-    if (selected !== choice) return
-    events.forEach(entry => renderEvent(entry.event))
-    renderLog()
-  } catch { if (selected === choice) notice('读取历史失败，重新选择会话可重试。') }
-  finally { if (selected === choice) choice.loading = false }
-}
-$('sessions').onchange = selectSession
-run($('create'), async () => {
-  const l = link, panel = $('workspaces')
-  if (!panel.hidden) { panel.hidden = true; return }
-  const { items } = await l.client.workspaceList()
-  if (link !== l) return
-  panel.hidden = false
-  panel.replaceChildren('选择工作区')
-  for (const w of items.length ? items : [{}]) {
-    panel.append(button(w.title || w.path || '默认工作区', async () => {
-      panel.hidden = true
-      const s = await l.client.sessionCreate(w.workspaceId, w.path)
-      if (link !== l) return
-      addSession(s)
-      $('sessions').value = s.sessionId
-      await selectSession()
-    }))
-  }
-})
-run($('send'), async () => {
-  const choice = selected, input = $('prompt'), text = input.value.trim()
-  if (!choice || !text) return
-  await link.client.sessionPrompt(choice.id, text)
-  if (choice === selected && input.value.trim() === text) input.value = ''
-})
-run($('stop'), () => {
-  phone?.close()
-  return link.client.sessionCancel(selected.id)
-})
-run($('handoff'), async () => {
-  const p = phone
-  if (!p?.handoff) return
-  if (!await native('phone.handoff', { handle: p.handle, requestId: p.handoff })) {
-    notice('请等待手机进入接管状态后再试。')
-  }
-})
-run($('permissions'), () => native('permissions'))
-$('phone').onclick = async () => {
-  if (phone) return phone.close()
-  if (!selected) return
-  notice('')
-  if (!link?.canControl) return notice('这台主机暂不支持手机控制，请先更新电脑上的 Remote 插件。')
-  const p = phone = new Phone(selected.id, (active, why) => {
+  if (!l?.canControl || phone || !session) return
+  const p = phone = new Phone(session, (active, reason) => {
     if (phone !== p) return
     if (!active) phone = undefined
-    updatePhone(why)
+    void native('phone.state', { active, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
-  updatePhone()
-  try { await p.open(link.core, link.host) }
-  catch { p.close('无法启用手机，请检查主机插件和权限。') }
+  try { await p.open(l.core, l.host) }
+  catch { p.close('未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
 }
+
+async function action({ command, session }) {
+  if (command === 'revoke') return phone?.close()
+  if (command === 'failed' && link) return leave(false, 'web')
+  if (switching) return
+  if (command === 'location') return pickLocation()
+  if (!link) return
+  if (command === 'disconnect') return leave(false)
+  if (command === 'phone') return enablePhone(session)
+  if (command === 'handoff' && phone?.handoff) {
+    if (!await native('phone.handoff', { handle: phone.handle, requestId: phone.handoff })) {
+      notice('请等待手机进入接管状态后再试。')
+    }
+  }
+}
+window.addEventListener('deck-action', event => {
+  void action(event.detail).catch(() => notice('操作未完成，请检查连接后重试。'))
+})
 
 async function start() {
   const n = epoch

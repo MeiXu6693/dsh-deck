@@ -12,12 +12,12 @@
 
 ## 主机准备
 
-在主机 DSH 安装并登录 ds-harness-remote，启用 Host 和 Harness v3。需要操作手机时，还要在主机 DSH 插件页安装 Android Use 组合包 dsh-deck-bridge，开启 Computer Use，并在 Remote 的「第三方插件授权」中仅允许该包的 `stream dsh-deck-bridge/phone`。需要支持 [plugin.stream.v1](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/plugin-integration.md) 的上游版本。手机不能通过此通道代装插件。缺少插件或授权不妨碍已有的加密会话。
+在主机 DSH 安装并登录 ds-harness-remote，启用 Host 和 Harness v3。主机需要运行 DSH Web，Remote 插件和服务端需要支持[原版网页接入](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/dsh-web-client.zh.md)及 `dsh.web.v1`。手机需要支持多配置文件的系统 WebView。需要操作手机时，还要在主机 DSH 插件页安装 Android Use 组合包 dsh-deck-bridge，开启 Computer Use，并在 Remote 的「第三方插件授权」中仅允许该包的 `stream dsh-deck-bridge/phone`。需要支持 [plugin.stream.v1](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/plugin-integration.md) 的上游版本。手机不能通过此通道代装插件。缺少手机控制插件或授权时仍可使用主机的 DSH Web。
 
 ## 连接和切换
 
-- 选择主机时先核对指纹。当前使用上游服务和中继，应用会话与插件数据由上游端到端加密。认证、身份或握手失败时停止，不回退明文。主机能读取内容，模型服务可能收到内容。
+- 选择主机时先核对指纹。连接前提示网页和会话内容的可见范围。上游为控制通道和手机插件流提供端到端加密。主机的完整 DSH Web 经上游 Worker 分段加密转发，Worker 可以读取网页中的消息、文件和操作。主机及使用的模型服务也可能收到内容。只用上游 HTTPS 交接，不走明文 LAN。身份、握手或网页授权失败时停止，可返回主机列表重试。
 - 重开时仅对上次成功连接、身份及授权关系一致的在线主机提示风险，等待五秒。可取消或提前连接。手动断开清除重连目标。不会自动重发输入、消息、批准或手机权限。
 - 点 DSH 前台通知正文或「Deck 设置 → 运行位置」选择本地和主机。主机列表保存在本机加密存储中，切换前重新确认目标。第一次用本地时先选更新通道，再下载。已有可复用环境时直接打开。两边保留各自的会话，切换不会替你结束原有任务。
-- 选择会话后点「使用手机」。在手机端同意提供应用列表，逐个确认要查看和操作的应用。授权限于当前会话及连接。停止手机控制、切换会话或断开时关闭手机通道。手机操作仍受系统权限、应用身份和当前回合约束。
-- 设备身份和凭据放在本机免备份目录，由 Android Keystore 保护。「清除本机登录」同时清除设备密钥和信任记录。撤销设备需在上游管理页操作。
+- 在原版网页按系统返回键可打开 Deck 设置。打开会话后点「允许当前会话使用手机」。在手机端同意提供应用列表，逐个确认要查看和操作的应用。授权限于当前会话及连接。停止手机控制、切换会话或断开时关闭手机通道。手机操作仍受系统权限、应用身份和当前回合约束。
+- 每次打开网页使用单独的 WebView 配置，离开时销毁页面并请求上游关闭网页租约。设备身份和凭据放在本机免备份目录，由 Android Keystore 保护。「清除本机登录」同时清除设备密钥和信任记录。撤销设备需在上游管理页操作。

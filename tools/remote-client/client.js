@@ -97,6 +97,15 @@ async function scan(text, resume) {
 }
 
 async function afterLogin(entry) {
+  if (entry?.fromLocal && entry.manage?.action === 'rename') {
+    await rename(entry.manage, epoch)
+    return native('returnLocal')
+  }
+  if (entry?.fromLocal && entry.manage?.action === 'add') {
+    const action = await show('scanner')
+    if (action?.action === 'scan') return scan(action.code)
+    return native('returnLocal')
+  }
   await native('signedIn')
   // Also cover devices enrolled by a previous build that skipped the helper page.
   if (!login.phoneSetupDone) {
@@ -237,23 +246,96 @@ async function leave(local, problem = '') {
   await directory(undefined, problem)
 }
 
-async function pickLocation() {
-  if (switching || !login) return
-  const previous = link, n = epoch
-  const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || '' })
-  if (!result || !current(n) || previous !== link) return
-  if (result === 'local') return leave(true)
+async function refreshDirectory(n) {
   const { items } = await api(await access()).deviceDirectory()
-  if (!current(n) || previous !== link) return
+  if (!current(n)) return []
   login.hosts = summaries(items)
   await save(login)
-  const target = items.find(host => host.deviceId === result)
-  if (!target?.online) return notice('目标主机已离线，请稍后重试。')
-  if (current(n)) await connect(target)
+  return items
 }
 
-async function connect(host, { automatic = false, fromLocal = false } = {}) {
-  if (switching || host.deviceId === link?.host.deviceId) return
+async function rename({ id, name }, n) {
+  try {
+    const items = await refreshDirectory(n)
+    if (!current(n)) return
+    if (!items.some(row => row.deviceId === id)) throw Error()
+    const client = api(await access())
+    if (!current(n)) return
+    const renamed = await client.renameAccountDevice(id, name)
+    if (!current(n)) return
+    for (const row of login.hosts) if (row.deviceId === id) row.name = renamed.name
+    const active = link?.host.deviceId === id
+    if (active) link.host.name = renamed.name
+    await native('rename', { name: renamed.name, active })
+    await save(login)
+  } catch {
+    if (current(n)) await native('rename')
+  }
+}
+
+// Pair a second computer without tearing down the active DSH Web grant. Only
+// selecting the new entry and accepting its risk prompt switches the host.
+async function addHost(n) {
+  const previous = link
+  const active = () => current(n) && previous === link
+  const choice = await show('scanner')
+  if (!active()) return
+  try {
+    if (choice?.action !== 'scan') return
+    const keepLast = value => save({ ...value, last: login.last })
+    const result = await pairComputer({ text: choice.code, login, save: keepLast, show, active })
+    if (!active()) return
+    login = { ...result.value, last: login.last }
+    await refreshDirectory(n)
+  } catch (e) {
+    if (active() && e.message !== 'cancel') {
+      await native('pair.error', { problem: e.message })
+    }
+  } finally {
+    if (active()) await show('web')
+  }
+}
+
+let picking = false
+async function pickLocation() {
+  if (switching || picking || !login) return
+  const previous = link, n = epoch
+  picking = true
+  try {
+    while (current(n) && previous === link) {
+      const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || '' })
+      if (!result || !current(n) || previous !== link) return
+      if (result.action === 'local') return leave(true)
+      if (result.action === 'add') {
+        if (!link) {
+          const choice = await show('scanner')
+          if (!current(n)) return
+          if (choice?.action === 'scan') return scan(choice.code)
+          return directory()
+        }
+        await addHost(n)
+        continue
+      }
+      if (result.action === 'rename') {
+        await rename(result, n)
+        if (!link) return directory()
+        continue
+      }
+      const items = await refreshDirectory(n)
+      if (!current(n) || previous !== link) return
+      if (result.action === 'refresh') {
+        if (!link) return showHosts(items)
+        continue
+      }
+      const target = items.find(host => host.deviceId === result.id)
+      if (!target?.online) return notice('目标主机已离线，请稍后重试。')
+      return connect(target)
+    }
+  } finally { picking = false }
+}
+
+async function connect(host, { automatic = false, fromLocal = false, reconnect = false } = {}) {
+  if (switching || (!reconnect && host.deviceId === link?.host.deviceId)) return
   switching = true
   const previous = link
   const l = { host, controller: new AbortController() }
@@ -338,7 +420,7 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
 // install arbitrary names, or grant the plugin a stream from a web page.
 const bundleName = 'dsh-deck-bridge'
 const versionText = v => typeof v === 'string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v) && v.length <= 64
-async function deckPlugin(l, update = false) {
+async function deckPlugin(l, update = false, guide = false) {
   if (!l || l !== link) return
   if (l.checking) {
     if (update) notice('正在检查主机插件，请稍候。')
@@ -356,10 +438,10 @@ async function deckPlugin(l, update = false) {
   }
   const report = (state, fields = {}) => {
     if (link !== l || signal.aborted) return false
-    if (!update && state !== 'ready' && login.pluginHint?.[l.host.deviceId] === state) return false
+    if (!update && !guide && state !== 'ready' && login.pluginHint?.[l.host.deviceId] === 'setup2.' + state) return false
     return native('bundle', { state, manual: update, ...fields }).then(async delivered => {
       if (!update && delivered && link === l && !signal.aborted) {
-        login.pluginHint = { ...login.pluginHint, [l.host.deviceId]: state }
+        login.pluginHint = { ...login.pluginHint, [l.host.deviceId]: 'setup2.' + state }
         await save(login)
       }
       return delivered
@@ -375,7 +457,7 @@ async function deckPlugin(l, update = false) {
     const row = await inventory()
     if (!row?.installed) return await report('missing')
     if (!row.enabled || row.error) return await report('disabled')
-    if (!update) return await report('ready')
+    if (!update) return await report(guide || !l.canControl ? 'guide' : 'ready')
     const installed = row.version
     if (!versionText(installed) || row.readOnlyReason !== undefined || !(row.update === 'registry' || row.updatable === true))
       return await report('readonly')
@@ -384,17 +466,32 @@ async function deckPlugin(l, update = false) {
     const target = list.versions.find(v => versionText(v?.version) && v.bundle && !v.incompatible && !v.deprecated &&
       (installed.includes('-') || (!v.prerelease && !v.version.includes('-'))))?.version
     if (!target || target === installed) return await report('latest', { installed })
-    // Some DSH versions support registry updates in the Web UI only. The
-    // Remote plugin checks the legacy updatable flag before it will dispatch.
-    if (row.updatable !== true) return await report('readonly')
+    // New hosts advertise a registry install in DSH Web. Let that page's
+    // official manager handle it. Never retry a rejected update on another path.
+    const web = row.update === 'registry' && row.updatable === undefined
+    if (web ? !await report('webAvailable') : row.updatable !== true) return await report('readonly')
     if (!await report('confirm', { installed, target })) return
     const fresh = await inventory()
-    if (!fresh?.installed || fresh.version !== installed || !fresh.enabled || fresh.updatable !== true ||
-        fresh.readOnlyReason !== undefined || signal.aborted || link !== l) throw Error()
+    if (!fresh?.installed || fresh.version !== installed || !fresh.enabled || fresh.error ||
+        fresh.readOnlyReason !== undefined || fresh.update !== row.update ||
+        fresh.updatable !== row.updatable || signal.aborted || link !== l) throw Error()
     started = true
-    const reply = await call('updateBundle', { name: bundleName, version: target }, 120000)
-    const result = reply?.result ?? reply
-    if (!result?.changed || result.error || ['failed', 'cancelled'].includes(result.application)) throw Error()
+    if (web) {
+      // A successful hot reload can tear down the Web reply port before
+      // updateBundle resolves. Poll only inventory and never repeat the write.
+      const applied = report('webUpdate', { installed, target })
+      const deadline = Date.now() + 120000
+      while (Date.now() < deadline && link === l && !signal.aborted) {
+        const done = await Promise.race([applied, new Promise(resolve => setTimeout(resolve, 2500))])
+        if (done !== undefined || link !== l || signal.aborted) break
+        const row = await inventory().catch(() => null)
+        if (row?.version === target && row.enabled && !row.error) break
+      }
+    } else {
+      const reply = await call('updateBundle', { name: bundleName, version: target }, 120000)
+      const result = reply?.result ?? reply
+      if (!result?.changed || result.error || ['failed', 'cancelled'].includes(result.application)) throw Error()
+    }
     const after = await inventory()
     if (after?.version !== target || !after.enabled || after.error) throw Error()
     await report('updated', { installed: target })
@@ -408,10 +505,10 @@ async function deckPlugin(l, update = false) {
 async function enablePhone(session) {
   const l = link
   if (!l?.canControl || phone || !session) return
-  const p = phone = new Phone(session, (active, reason) => {
+  const p = phone = new Phone(session, (active, reason, setup) => {
     if (phone !== p) return
     if (!active) phone = undefined
-    void native('phone.state', { active, handoff: Boolean(active && p.handoff), reason: reason || '' })
+    void native('phone.state', { active, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
   try { await p.open(l.core, l.host) }
   catch { p.close('未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
@@ -424,6 +521,15 @@ async function action({ command, session }) {
   if (command === 'location') return pickLocation()
   if (!link) return
   if (command === 'disconnect') return leave(false)
+  if (command === 'guide') return deckPlugin(link, false, true)
+  if (command === 'reconnect') {
+    const previous = link, n = epoch
+    const items = await refreshDirectory(n)
+    if (!current(n) || previous !== link) return
+    const host = items.find(item => item.deviceId === previous.host.deviceId)
+    if (host?.online) return connect(host, { reconnect: true })
+    return notice('主机离线，请在主机恢复后重试。')
+  }
   if (command === 'update') return deckPlugin(link, true)
   if (command === 'phone') return enablePhone(session)
   if (command === 'handoff' && phone?.handoff) {
@@ -440,6 +546,11 @@ async function start() {
   const n = epoch
   const entry = await native('load')
   if (!current(n)) return
+  if (!entry.state && entry.manage?.action === 'add') {
+    const choice = await show('scanner')
+    if (choice?.action === 'scan') return scan(choice.code)
+    return native('returnLocal')
+  }
   if (!entry.state) return loginPage()
   const { pendingPair, ...saved } = JSON.parse(entry.state)
   login = saved.credentials ? saved : undefined

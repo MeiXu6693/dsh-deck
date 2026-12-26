@@ -6,12 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.os.CountDownTimer
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -58,10 +53,8 @@ import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import com.meixu6693.dshdeck.settings.NotificationPermission
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.ByteArrayInputStream
-import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -89,8 +82,8 @@ class RemoteActivity : ComponentActivity() {
     }
     private var setup by mutableStateOf<RemoteSetup?>(RemoteSetup())
     private var web: WebView? = null
-    private var prompt: AlertDialog? = null
-    private var promptOwner: Pair<String?, String?>? = null
+    private var prompt by mutableStateOf<RemotePrompt?>(null)
+    private var guide by mutableStateOf<String?>(null)
     private var leaving = false
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -160,7 +153,18 @@ class RemoteActivity : ComponentActivity() {
                             .windowInsetsPadding(WindowInsets.safeDrawing))
                     }
                     if (screen != null) RemoteSetupScreen(screen, ::openBrowser) { local(skipped = true) }
+                    prompt?.let { key(it) { PromptSheet(it) } }
                     if (screen == null && current != null) {
+                        guide?.let { step ->
+                            PluginGuide(step, { guide = null }) { command ->
+                                guide = null
+                                when (command) {
+                                    "phone" -> current.session?.let { action("phone", it) }
+                                        ?: toast(getString(R.string.remote_select_session))
+                                    else -> action(command)
+                                }
+                            }
+                        }
                         BackHandler {
                             current.back { if (current === page) settingsOpen = true }
                         }
@@ -176,7 +180,7 @@ class RemoteActivity : ComponentActivity() {
                             })
                             if (!current.controls) {
                                 add(SheetAction(getString(R.string.remote_phone_help), DeckIcons.Shield) {
-                                    pluginNotice = getString(R.string.remote_no_stream)
+                                    guide = "noStream"
                                 })
                             } else {
                                 add(SheetAction(getString(if (controlling) R.string.remote_stop_control
@@ -216,6 +220,8 @@ class RemoteActivity : ComponentActivity() {
         if (pickOnResume && !leaving) {
             pickOnResume = false
             settingsOpen = false
+            guide = null
+            pluginNotice = null
             action("location")
         }
     }
@@ -242,6 +248,7 @@ class RemoteActivity : ComponentActivity() {
         val old = page
         page = null
         pluginNotice = null
+        guide = null
         settingsOpen = false
         revokePhone()
         old?.destroy()
@@ -326,17 +333,25 @@ class RemoteActivity : ComponentActivity() {
             val next = if (kind == "web") null else RemoteSetup(msg)
             setup?.result?.complete(null)
             setup = next
-            if (kind in setOf("login", "oauth", "phone", "hosts", "origin", "verifyHost", "pairCode", "pairWait")) next?.result?.await() else null
+            if (kind in setOf("login", "oauth", "phone", "hosts", "scanner", "origin", "verifyHost", "pairCode", "pairWait")) next?.result?.await() else null
         }
         "skip" -> local(skipped = true)
         "signedIn" -> rememberMode(this, true)
         "load" -> withContext(Dispatchers.IO) {
             JSONObject().put("state", store.load()).put("target", intent.getStringExtra(TARGET))
                 .put("fromLocal", intent.getBooleanExtra(FROM_LOCAL, false))
+                .put("manage", intent.getStringExtra(MANAGE)?.let { JSONObject(it) })
                 .put("fromSetup", intent.getBooleanExtra(FROM_SETUP, false))
                 .put("picker", intent.action == WebShellKeepAliveService.PICK_LOCATION)
         }
         "connected" -> announce(msg.getString("name"))
+        "rename" -> {
+            if (msg.optBoolean("active") && network.connected) {
+                page?.name = label(msg.getString("name"))
+                page?.let { WebShellKeepAliveService.connected(this, sessionOwner, it.name) }
+            }
+            toast(getString(if (msg.has("name")) R.string.remote_name_saved else R.string.remote_name_failed))
+        }
         "locations" -> if (locationBusy || prompt != null) null else {
             locationBusy = true
             try { chooseLocation(this, msg.getJSONArray("hosts"), msg.getString("current")) }
@@ -355,7 +370,7 @@ class RemoteActivity : ComponentActivity() {
         "connect" -> {
             val ok = confirm(getString(R.string.remote_connect, label(msg.getString("host"))),
                 getString(R.string.remote_risk, msg.getString("fingerprint")),
-                automatic = msg.optBoolean("automatic"))
+                automatic = msg.optBoolean("automatic"), connect = true)
             authorizedGateway = if (ok) msg.getString("gateway") else null
             ok
         }
@@ -367,6 +382,13 @@ class RemoteActivity : ComponentActivity() {
         "web.supported" -> RemoteDshWeb.supported()
         "web.open" -> openWeb(msg)
         "web.close" -> dropWeb()
+        "pair.error" -> toast(getString(when (msg.optString("problem")) {
+            "invalid" -> R.string.remote_scan_invalid
+            "used" -> R.string.remote_scan_expired
+            "conflict" -> R.string.remote_scan_conflict
+            "required" -> R.string.remote_pair_required
+            else -> R.string.remote_scan_failed
+        }))
         "notice" -> toast(msg.optString("text"))
         "disconnect" -> network.disconnect()
         "permissions" -> startActivity(SetupPermissionsActivity.intent(this, phoneSetup = true))
@@ -379,7 +401,8 @@ class RemoteActivity : ComponentActivity() {
         "phone.state" -> {
             controlling = page != null && msg.optBoolean("active")
             handoff = controlling && msg.optBoolean("handoff")
-            toast(msg.optString("reason"))
+            if (page != null && msg.optBoolean("setup")) guide = "grant"
+            else toast(msg.optString("reason"))
         }
         "phone.rpc" -> { require(network.connected); phone.rpc(msg) }
         "phone.handoff" -> { require(network.connected); phone.handoff(msg) }
@@ -395,17 +418,26 @@ class RemoteActivity : ComponentActivity() {
         if (!network.connected) return false
         val installed = msg.optString("installed")
         pluginNotice = when (msg.getString("state")) {
+            "webAvailable" -> return current.canUpdate
+            "webUpdate" -> return current.updatePlugin(installed, msg.getString("target"))
             "confirm" -> {
                 val accepted = confirm(getString(R.string.remote_update),
                     getString(R.string.remote_plugin_confirm, installed, msg.getString("target")))
                 return accepted && page === current && network.connected
             }
-            "missing" -> getString(R.string.remote_plugin_install) +
-                if (!current.controls) "\n\n" + getString(R.string.remote_no_stream) else ""
-            "disabled" -> getString(R.string.remote_plugin_enable)
+            "missing", "disabled", "guide" -> {
+                guide = when {
+                    msg.getString("state") == "guide" -> if (current.controls) "grant" else "noStream"
+                    else -> msg.getString("state")
+                }
+                null
+            }
             "readonly" -> getString(R.string.remote_plugin_manual)
             "latest" -> getString(R.string.remote_plugin_latest, installed)
-            "updated" -> getString(R.string.remote_plugin_updated, installed)
+            "updated" -> {
+                current.finishUpdate()
+                getString(R.string.remote_plugin_updated, installed)
+            }
             "unverified" -> getString(R.string.remote_plugin_verify)
             "unknown" -> getString(R.string.remote_plugin_check)
             else -> null
@@ -415,43 +447,22 @@ class RemoteActivity : ComponentActivity() {
 
     internal fun label(name: String) = name.replace(Regex("[\\p{Cc}\\p{Cf}]"), "").take(64)
 
-    internal suspend fun confirm(title: String, detail: String, owner: String? = null, id: String? = null, automatic: Boolean = false): Boolean {
-        if (prompt != null || leaving || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
-        return suspendCancellableCoroutine { waiter ->
-            var accepted = false
-            var countdown: CountDownTimer? = null
-            promptOwner = owner to id
-            val dialog = AlertDialog.Builder(this).setTitle(title).setMessage(detail)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok) { _, _ -> accepted = true }
-                .setOnDismissListener {
-                    countdown?.cancel()
-                    prompt = null
-                    promptOwner = null
-                    if (waiter.isActive) waiter.resume(accepted && !leaving)
-                }.create()
-            prompt = dialog
-            waiter.invokeOnCancellation { runOnUiThread { dialog.dismiss() } }
-            dialog.show()
-            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            if (automatic) {
-                countdown = object : CountDownTimer(5000L, 250L) {
-                    override fun onTick(left: Long) {
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).text =
-                            getString(R.string.remote_reconnect, (left + 999) / 1000)
-                    }
-                    override fun onFinish() {
-                        accepted = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                            dialog.isShowing && dialog.window?.decorView?.hasWindowFocus() == true
-                        dialog.dismiss()
-                    }
-                }.start()
-            }
+    internal suspend fun confirm(
+        title: String, detail: String, owner: String? = null, id: String? = null,
+        automatic: Boolean = false, connect: Boolean = false,
+    ): Boolean {
+        if (prompt != null || locationBusy || leaving || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
+        val next = RemotePrompt(title, detail, owner, id, automatic, connect)
+        prompt = next
+        return try {
+            next.answer.await() && !leaving && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        } finally {
+            if (prompt === next) prompt = null
         }
     }
 
     internal fun cancelPrompt(owner: String, id: String? = null) {
-        if (promptOwner?.first == owner && (id == null || promptOwner?.second == id)) prompt?.dismiss()
+        prompt?.takeIf { it.owner == owner && (id == null || it.id == id) }?.dismiss()
     }
 
     private fun openBrowser(value: String) {
@@ -503,6 +514,7 @@ class RemoteActivity : ComponentActivity() {
 
     companion object {
         private const val TARGET = "selected_remote"
+        private const val MANAGE = "manage_remote"
         internal const val FROM_SETUP = "from_setup"
         private const val FROM_LOCAL = "from_local"
         private const val ORIGIN = "https://remote.deck.invalid"
@@ -516,62 +528,10 @@ class RemoteActivity : ComponentActivity() {
                 if (!active()) return@launch
                 val hosts = saved?.optJSONArray("hosts") ?: JSONArray()
                 val target = chooseLocation(activity, hosts, "local", saved?.has("credentials") == true) ?: return@launch
-                if (!active() || target == "local") return@launch
+                if (!active() || target.optString("action") == "local") return@launch
                 activity.startActivity(Intent(activity, RemoteActivity::class.java)
-                    .putExtra(FROM_LOCAL, true).putExtra(TARGET, target))
-            }
-        }
-
-        /** Both shells use this picker. Directory entries are hints only, never trust records. */
-        private suspend fun chooseLocation(
-            activity: ComponentActivity, hosts: JSONArray, current: String, signedIn: Boolean = true,
-        ): String? {
-            if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return null
-            return suspendCancellableCoroutine { waiter ->
-                val dialog = AlertDialog.Builder(activity).create()
-                val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-                val dp = activity.resources.displayMetrics.density
-                var choice: String? = null
-                fun row(label: String, id: String?, hint: String = "", enabled: Boolean = true) {
-                    val text = TextView(dialog.context).apply {
-                        val safe = label.replace(Regex("[\\p{Cc}\\p{Cf}]"), "").take(64)
-                        this.text = listOf(safe, hint, if (id == current) "✓" else "")
-                            .filter { it.isNotBlank() }.joinToString("    ")
-                        textSize = if (id == null) 20f else 17f
-                        gravity = Gravity.CENTER_VERTICAL
-                        minHeight = (56 * dp).toInt()
-                        setPadding((23 * dp).toInt(), 0, (23 * dp).toInt(), 0)
-                        if (id == null || id == current) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                        if (!enabled) alpha = .48f
-                        if (id != null && enabled) setOnClickListener {
-                            choice = if (id == current || id == "cancel") null else id
-                            dialog.dismiss()
-                        }
-                    }
-                    content.addView(text)
-                }
-                row(activity.getString(R.string.remote_locations), null)
-                row(activity.getString(R.string.remote_local), "local",
-                    if (current == "local" || ChannelSetup(activity).completed) "" else activity.getString(R.string.remote_required))
-                for (i in 0 until hosts.length()) {
-                    val item = hosts.optJSONObject(i) ?: continue
-                    val id = item.optString("deviceId")
-                    if (id.isBlank() || id in setOf("local", "cancel", "directory")) continue
-                    val online = item.optBoolean("online") || current == id
-                    row(item.optString("name"), id, if (online) "" else activity.getString(R.string.remote_offline), online)
-                }
-                if (current == "local") row(activity.getString(
-                    if (signedIn) R.string.remote_refresh else R.string.remote_sign_in), "directory")
-                row(activity.getString(android.R.string.cancel), "cancel")
-                dialog.setView(ScrollView(activity).apply { addView(content) })
-                dialog.setOnDismissListener { if (waiter.isActive) waiter.resume(choice) }
-                waiter.invokeOnCancellation { activity.runOnUiThread { dialog.dismiss() } }
-                dialog.show()
-                dialog.window?.apply {
-                    setGravity(Gravity.BOTTOM)
-                    setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
-                    addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
+                    .putExtra(FROM_LOCAL, true).putExtra(MANAGE, target.toString())
+                    .putExtra(TARGET, target.optString("id")))
             }
         }
 

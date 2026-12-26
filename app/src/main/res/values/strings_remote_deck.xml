@@ -102,8 +102,8 @@
     <string name="remote_web_profile">Update Android System WebView to open DSH Web in an isolated profile.</string>
     <string name="remote_plugin">Android Use</string>
     <string name="remote_update">Update remote plugin</string>
-    <string name="remote_plugin_install">Install and enable dsh-deck-bridge on the host in DSH Plugins. For phone access, allow dsh-deck-bridge/phone in Remote third-party plugin permissions. Reconnect after installation.</string>
-    <string name="remote_plugin_enable">Enable Android Use in DSH Plugins on the host, resolve load errors and reconnect.</string>
+    <string name="remote_plugin_install">Enable Computer Use in DSH Plugins on the computer. If dsh-deck-touch is installed separately, remove that standalone copy to avoid duplicates. Install and enable dsh-deck-bridge@dev (Android Use), then check again.</string>
+    <string name="remote_plugin_enable">Enable Android Use and Computer Use on the host. Resolve any DSH or plugin version errors, then check again.</string>
     <string name="remote_plugin_manual">Remote cannot update this installation. Update Android Use in DSH Plugins on the host.</string>
     <string name="remote_plugin_latest">The host has %1$s. No compatible updates are available on this channel.</string>
     <string name="remote_plugin_updated">Verified version %1$s on the host. Reconnect to load the new interface.</string>
@@ -111,5 +111,22 @@
     <string name="remote_plugin_check">Could not check plugins. Check dsh-deck-bridge in DSH Plugins on the host.</string>
     <string name="remote_plugin_confirm">Update Android Use on the current host from %1$s to %2$s? Reloading the plugin may disconnect this session.</string>
     <string name="remote_phone_help">Phone access</string>
-    <string name="remote_no_stream">The host needs Remote with plugin.stream.v1, Computer Use enabled and the Android Use phone stream approved.</string>
+    <string name="remote_no_stream">In DSH Plugins on the computer, update DS Harness Remote to a build with plugin.stream.v1, then reconnect. DSH Web remains available.</string>
+    <string name="remote_add_host">Add host</string>
+    <string name="remote_edit_host">Edit host</string>
+    <string name="remote_host_name">Host name</string>
+    <string name="remote_name_info">Names sync to the Remote account. Only the host owner can rename it.</string>
+    <string name="remote_save_name">Save</string>
+    <string name="remote_name_failed">Could not rename this host. Check the network and confirm you own the host.</string>
+    <string name="remote_name_saved">Host name updated</string>
+    <string name="remote_connect_now">Connect</string>
+    <string name="remote_current_host">Current</string>
+    <string name="remote_plugin_grant">Enable Computer Use and Android Use on the host. In DS Harness Remote → Third-party plugin permissions, refresh the list, open dsh-deck-bridge and allow only Stream dsh-deck-bridge/phone. Review new permissions after updates and retry.</string>
+    <string name="remote_guide_retry">Check again</string>
+    <string name="remote_guide_stream">Update Remote on the host</string>
+    <string name="remote_guide_install">Install Android Use</string>
+    <string name="remote_guide_grant">Allow the phone stream</string>
+    <string name="remote_guide_later">Later</string>
+    <string name="remote_guide_retry_phone">Connect phone</string>
+    <string name="remote_guide_reconnect">Reconnect</string>
 </resources>

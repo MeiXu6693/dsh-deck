@@ -30,7 +30,7 @@ export class Phone {
     clearTimeout(this.timeout)
     this.controller.abort()
     void native('phone.close', { handle: this.handle }).catch(() => {})
-    this.onState(false, reason)
+    this.onState(false, reason, Boolean(reason && !this.bound))
   }
 
   write(frame) {

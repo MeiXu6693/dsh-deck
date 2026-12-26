@@ -53,7 +53,8 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     }.collectAsState(initialDirectories.orEmpty())
     val syncedRevision by remember(store) { store.syncedRevision() }.collectAsState()
     val shell by hub.shell.collectAsState()
-    val currentRevision = try { store.authorizationSnapshot().revision } catch (_: IllegalStateException) { null }
+    val grants = try { store.authorizationSnapshot() } catch (_: IllegalStateException) { null }
+    val currentRevision = grants?.revision
     val synced = syncedRevision != null && syncedRevision == currentRevision
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
@@ -102,7 +103,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
         statuses = emptyMap()
         if (!synced) return@LaunchedEffect
         statuses = withContext(Dispatchers.IO) {
-            directories.filter { it.allowed }.associate { d -> d.path to try {
+            grants?.directories.orEmpty().associate { d -> d.path to try {
                 hub.listFiles(d.path, null, 1).getString("status").orEmpty()
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { "helper_unavailable" } }

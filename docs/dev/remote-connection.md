@@ -1,6 +1,6 @@
 # 远程运行位置
 
-首次打开可选择「本地运行」或「远程连接」。远程模式跳过本机运行环境下载。使用与电脑相同的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/packages/app-core/src/services/api.ts)。可在系统浏览器授权或用另一台设备扫描手机显示的登录码。不要分享登录码。手机扫描电脑配对码属于另一个流程，当前未开放。
+首次打开直接显示 DSH 更新通道选择页。点稳定版或开发版安装本机运行环境，点下方「远程连接」可跳过下载。使用与电脑相同的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/packages/app-core/src/services/api.ts)。可在系统浏览器授权或用另一台设备扫描手机显示的登录码。不要分享登录码。手机扫描电脑配对码属于另一个流程，当前未开放。
 
 ## 主机准备
 

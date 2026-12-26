@@ -49,6 +49,7 @@ import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
 import com.meixu6693.dshdeck.harness.NpmInstallProgress
 import com.meixu6693.dshdeck.harness.HarnessRuntime
 import com.meixu6693.dshdeck.i18n.tr
+import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckLogo
 import com.meixu6693.dshdeck.ui.components.FooterNote
@@ -67,8 +68,7 @@ import kotlinx.coroutines.withContext
 
 /** 首启先准备运行环境，再按需连接手机助手。已装好的运行环境可在进程重启后接着用。 */
 @Composable
-fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, localFirst: Boolean) {
-    var local by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(localFirst) }
+fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote: Boolean) {
     val context = LocalContext.current.applicationContext
     val setup = remember(context) { ChannelSetup(context) }
     val scope = rememberCoroutineScope()
@@ -143,30 +143,10 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, localFirst: Bo
         }
     }
 
-    androidx.activity.compose.BackHandler(enabled = local && !busy && current.stage == SetupStage.Choosing) {
-        if (localFirst) onRemote() else local = false
-    }
-    if (!local && current.stage == SetupStage.Choosing) {
-        PageBackground {
-            Column(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)
-                    .windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                DeckLogo(68.dp, Modifier.padding(top = 32.dp), corner = DeckRadius.Bubble)
-                Text(tr(R.string.remote_welcome), Modifier.padding(top = 20.dp),
-                    style = DeckType.LargeTitle, color = DeckTheme.colors.ink)
-                GroupCard(Modifier.padding(top = 24.dp)) {
-                    ChannelOption(tr(R.string.remote_local), tr(R.string.remote_local_help), null,
-                        false, true, true, "mode-local") { local = true }
-                    ChannelOption(tr(R.string.remote_title), tr(R.string.remote_help), null,
-                        false, true, false, "mode-remote", onRemote)
-                }
-                FooterNote(tr(R.string.remote_later), Modifier.padding(top = 12.dp))
-            }
-        }
-        return
-    }
+    androidx.activity.compose.BackHandler(
+        enabled = returnToRemote && current.stage == SetupStage.Choosing,
+        onBack = onRemote,
+    )
 
     if (current.stage == SetupStage.Ready) {
         SetupAccessScreen(onEnter = ::enter, runtimeVersion = current.version)
@@ -220,11 +200,14 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, localFirst: Bo
                 } else {
                     FooterNote(tr(R.string.channel_setup_pick_hint), Modifier.padding(top = 12.dp))
                 }
-            }
-            if (!busy) {
-                androidx.compose.material3.TextButton(
-                    onClick = onRemote, modifier = Modifier.fillMaxWidth(),
-                ) { Text(tr(R.string.remote_go)) }
+                if (!busy) {
+                    DeckButton(
+                        tr(R.string.remote_title),
+                        onRemote,
+                        Modifier.padding(top = 16.dp).fillMaxWidth().testTag("mode-remote"),
+                        kind = ButtonKind.Secondary,
+                    )
+                }
             }
             when {
                 current.stage == SetupStage.Problem && current.retryable -> Column(

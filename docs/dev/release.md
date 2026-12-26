@@ -14,6 +14,14 @@
 2. 稳定版标签对应的 `package.json`/锁文件不得包含 Deck 自己插件的 `-dev` 版本。
 3. 在 `main` 上先用[发布助手](../../.dsh/skills/deck-release/scripts/release.sh)的 `--dry-run` 预检，再正式执行：脚本只检查已提交的版本和更新说明，创建并推送 `vX.Y.Z` 标签，等待工作流并核验附件。Git 使用已有认证，GitHub CLI 读取工作流状态。
 
+## 开发机联调
+
+在 `main` 手动运行[开发版工作流](../../.github/workflows/dev-release.yml)，填入未发布的 `vX.Y.Z-dev.N`，勾选 `device_only`。工作流按本次提交构建，沿用开发证书和产物校验，仅短期保留 APK 与摘要，不创建标签或 Release。联调版本号与公开开发版顺序递增，避免复用同一编号。
+
+开发包 `com.meixu6693.dshdeck.dev` 的签名证书 SHA-256 为 `b3a4695e1acd351d6e4596fe0b6341632624ea766555df261f08d1f13c375a30`。使用 Android SDK 的 `apksigner verify --print-certs <APK>` 核对。工作流以仓库变量 `DECK_DEV_CERT_SHA256` 为准，密钥和口令仅存放在 GitHub Actions 的 `dev` 环境中。
+
+在已获授权的设备上，核对包名和开发证书后使用 `adb -s <设备> install -r <APK>` 覆盖安装。遇到签名冲突时保留原安装和数据。
+
 ## 开发版公开发布
 
 1. 在 `main` 上保持 `versionName` 为下一个稳定版本号，准备开发构建；无需为每个开发标签再改版本号。

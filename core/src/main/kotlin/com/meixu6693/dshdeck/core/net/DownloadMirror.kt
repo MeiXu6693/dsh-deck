@@ -70,13 +70,14 @@ object DownloadMirror {
         quick: Boolean = false,
         gzip: Boolean = false,
         offset: Long = 0,
+        expectedSize: Long? = null,
     ): List<MirrorProbe> = collect(
         mirrors,
         enough = { it: MirrorProbe -> quick && it.error == null && it.bytes == sampleBytes.toLong() },
         skipped = { MirrorProbe(it, 0, 0, error = "cancelled after selection") },
     ) { mirror ->
         withTimeoutOrNull(timeoutMs) {
-            probeOne(client, mirror, path, sampleBytes, userAgent, gzip, offset)
+            probeOne(client, mirror, path, sampleBytes, userAgent, gzip, offset, expectedSize)
         } ?: MirrorProbe(mirror, 0, timeoutMs, 0, "probe timeout")
     }
 
@@ -88,6 +89,7 @@ object DownloadMirror {
         userAgent: String,
         gzip: Boolean,
         offset: Long,
+        expectedSize: Long?,
     ): MirrorProbe = suspendCancellableCoroutine { continuation ->
         val started = System.nanoTime()
         var bytes = 0L
@@ -112,8 +114,15 @@ object DownloadMirror {
             override fun onResponse(call: Call, response: Response) {
                 response.use { r ->
                     val code = r.code
-                    if (offset > 0 && (code != 206 ||
-                            r.header("Content-Range")?.startsWith("bytes $offset-${offset + sampleBytes - 1}/") != true)) {
+                    val prefix = "bytes $offset-${offset + sampleBytes - 1}/"
+                    val range = r.header("Content-Range")
+                    val valid = when {
+                        expectedSize != null && code == 206 -> range == prefix + expectedSize
+                        offset > 0 -> code == 206 && range?.startsWith(prefix) == true
+                        expectedSize != null && code == 200 -> r.body?.contentLength() == expectedSize
+                        else -> true
+                    }
+                    if (!valid) {
                         finish(MirrorProbe(mirror, 0, elapsed(), code, "range unavailable"))
                         return
                     }
@@ -132,7 +141,8 @@ object DownloadMirror {
                                     bytes += n
                                 }
                             }
-                            finish(MirrorProbe(mirror, bytes, elapsed(), code, null))
+                            val error = if (expectedSize != null && bytes < sampleBytes) "short sample" else null
+                            finish(MirrorProbe(mirror, bytes, elapsed(), code, error))
                         } catch (e: IOException) {
                             finish(MirrorProbe(mirror, bytes, elapsed(), code, e.javaClass.simpleName))
                         }

@@ -1,13 +1,16 @@
 package com.meixu6693.dshdeck.about
 
 import com.meixu6693.dshdeck.core.net.NetProxy
+import com.meixu6693.dshdeck.net.MirrorDownload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import okhttp3.Dns
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -138,6 +141,60 @@ class ProxiedApkDownloadTest {
         assertEquals(2, proxy.requestCount)
         repeat(2) { assertEquals("bytes=2-", proxy.takeRequest().getHeader("Range")) }
         assertEquals("good", target.readText())
+    }
+
+    @Test fun probesResumeAtTheSavedOffsetAndRejectADifferentTotal() = runBlocking {
+        MockWebServer().use { peer ->
+            val wrong = proxy.url("/wrong").toString()
+            val right = peer.url("/right").toString()
+            fun sample(total: Long) = MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 2-65537/$total")
+                .setBody(okio.Buffer().write(ByteArray(65536)))
+            proxy.enqueue(sample(90000))
+            peer.enqueue(sample(80000))
+            val ranked = MirrorDownload.rankApk(OkHttpClient(), listOf(wrong, right), "Deck", 2, 80000)
+            assertEquals(listOf(right, wrong), ranked)
+            for (server in listOf(proxy, peer)) assertEquals("bytes=2-65537", server.takeRequest().getHeader("Range"))
+        }
+    }
+
+    @Test fun ignoredAndRejectedRangesKeepTheOffsetForTheNextMirror() = runTest {
+        val target = File(dir, "preserved.apk")
+        ProxiedApkDownload.partial(target).writeText("go")
+        proxy.enqueue(MockResponse().setBody("xxxx"))
+        proxy.enqueue(MockResponse().setResponseCode(416))
+        proxy.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 2-3/4").setBody("od"))
+        val sources = listOf("a", "b", "c").map { "http://$it.test/app.apk" }
+        ProxiedApkDownload.fetch(client(), sources, target, pinnedSize = 4) {}
+        assertEquals("good", target.readText())
+        assertEquals(3, proxy.requestCount)
+        repeat(3) { assertEquals("bytes=2-", proxy.takeRequest().getHeader("Range")) }
+    }
+
+    @Test fun completedPartialIsVerifiedAndPublishedWithoutProbing() = runTest {
+        val target = File(dir, "complete.apk")
+        ProxiedApkDownload.partial(target).writeText("good")
+        var checks = 0
+        val d = ProxiedApkDownload(client(), this) { _, _ -> error("unexpected probe") }
+        d.start(listOf("http://a.test/app.apk", "http://b.test/app.apk"), target, pinnedSize = 4) {
+            checks++
+            assertEquals("good", it.readText())
+        }
+        advanceUntilIdle()
+        assertEquals(1, checks)
+        assertEquals(0, proxy.requestCount)
+        assertEquals(DownloadPhase.Ready, d.state(target).phase)
+    }
+
+    @Test fun aBadCompletedPartialIsDiscardedBeforeRetrying() = runTest {
+        val target = File(dir, "corrupt.apk")
+        ProxiedApkDownload.partial(target).writeText("bad!")
+        proxy.enqueue(MockResponse().setBody("good"))
+        ProxiedApkDownload.fetch(client(), listOf("http://a.test/app.apk"), target, pinnedSize = 4,
+            verify = { ApkIntegrity.verify(it, 4, "sha256:" + ApkIntegrity.sha256("good".toByteArray())) }) {}
+        assertEquals("good", target.readText())
+        assertEquals(1, proxy.requestCount)
+        assertEquals(null, proxy.takeRequest().getHeader("Range"))
     }
 
     @Test fun stateFollowsTheFile() {

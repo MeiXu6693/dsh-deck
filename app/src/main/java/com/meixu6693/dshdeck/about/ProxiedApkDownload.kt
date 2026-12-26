@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import okhttp3.Call
@@ -27,8 +28,7 @@ import javax.net.SocketFactory
 class ProxiedApkDownload(
     private val http: OkHttpClient,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val rank: suspend (OkHttpClient, List<String>) -> List<String> =
-        { client, urls -> MirrorDownload.rank(client, urls, AGENT) },
+    private val rank: (suspend (OkHttpClient, List<String>) -> List<String>)? = null,
 ) {
     @Volatile private var job: Job? = null
     @Volatile private var call: Call? = null
@@ -46,7 +46,8 @@ class ProxiedApkDownload(
         require(sources.isNotEmpty()) { "no download source" }
         cancel()
         target = file
-        progress = ApkDownloadState(DownloadPhase.Downloading, total = pinnedSize ?: -1,
+        val offset = partial(file).length().takeIf { pinnedSize != null && it <= pinnedSize } ?: 0L
+        progress = ApkDownloadState(DownloadPhase.Downloading, bytes = offset, total = pinnedSize ?: -1,
             source = if (sources.size > 1) "正在测速" else "")
         // 使用 Wi-Fi 自己的 DNS 和 socket，断开后连接失败，不会切到移动数据继续下载。
         val client = wifi?.let { network ->
@@ -57,7 +58,8 @@ class ProxiedApkDownload(
         val download = scope.launch(start = CoroutineStart.LAZY) {
             val current = coroutineContext[Job]!!
             try {
-                val ordered = rank(client, sources)
+                val ordered = if (offset == pinnedSize) sources else rank?.invoke(client, sources)
+                    ?: MirrorDownload.rankApk(client, sources, AGENT, offset, pinnedSize)
                 fetch(
                     client, ordered, file, pinnedSize, verify,
                     onCall = { next ->
@@ -140,10 +142,21 @@ class ProxiedApkDownload(
             progress: (MirrorDownload.Progress) -> Unit,
         ) {
             val part = partial(file)
-            MirrorDownload.transfer(
+            // Process death can leave a complete APK between the final write and publication.
+            currentCoroutineContext().ensureActive()
+            val complete = pinnedSize != null && part.length() == pinnedSize && try {
+                verify(part)
+                true
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                false
+            }
+            if (!complete) MirrorDownload.transfer(
                 http, urls, AGENT, target = { MirrorDownload.Target(part, pinnedSize) },
-                verify = { verify(part) }, onCall = onCall, progress = progress,
+                verify = { verify(part) }, onCall = onCall, apk = true, progress = progress,
             )
+            currentCoroutineContext().ensureActive()
             if (!publish(part)) throw IOException("Cannot publish verified APK")
         }
     }

@@ -1,6 +1,6 @@
 name: Build development APK
 
-# 开发版公开发布：只接受 main 历史内的 vX.Y.Z-dev.N 标签。
+# 设备联调直接构建 main 提交。公开发布仍要求 main 历史内的开发标签。
 # 使用独立的 .dev 包名和 dev 签名密钥，不读取正式发布密钥，不更新 Latest。
 on:
   push:
@@ -8,14 +8,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing development tag on main (for example v0.1.118-dev.1)"
+        description: "Development version vX.Y.Z-dev.N (existing tag required for publication)"
         required: true
+      device_only:
+        description: "Build main for device installation without a tag or release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: dev-release-${{ github.event.inputs.tag || github.ref_name }}
+  group: dev-release-${{ inputs.device_only && 'device' || github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -44,6 +48,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Require the tag on main
+        if: ${{ !inputs.device_only }}
         shell: bash
         env:
           tag: ${{ steps.channel.outputs.tag }}
@@ -52,6 +57,16 @@ jobs:
           sha=$(git rev-parse "refs/tags/$tag^{commit}")
           if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
             echo "::error::development tag $tag must be on main history"
+            exit 1
+          fi
+      - name: Restrict device builds to main and an unpublished version
+        if: inputs.device_only
+        env:
+          tag: ${{ steps.channel.outputs.tag }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "::error::version already tagged"
             exit 1
           fi
 
@@ -64,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.validate.outputs.tag }}
+          ref: ${{ inputs.device_only && github.sha || needs.validate.outputs.tag }}
           fetch-depth: 0
       - name: Check the tag matches the base build version
         shell: bash
@@ -190,7 +205,17 @@ jobs:
           cp "${apks[0]}" "dist/DSH-Deck-$TAG-dev-arm64.apk"
           (cd dist && sha256sum ./*.apk > SHA256SUMS)
           cat dist/SHA256SUMS
+      - name: Retain a short-lived APK for device installation
+        if: inputs.device_only
+        uses: actions/upload-artifact@v7
+        with:
+          name: Deck-device-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - name: Publish the development pre-release
+        if: ${{ !inputs.device_only }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

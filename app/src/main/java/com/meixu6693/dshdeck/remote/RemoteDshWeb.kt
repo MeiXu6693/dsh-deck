@@ -15,12 +15,14 @@ import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.ShellPage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
@@ -31,7 +33,7 @@ import org.json.JSONObject
 internal class RemoteDshWeb(
     private val activity: RemoteActivity,
     url: String,
-    val name: String,
+    var name: String,
     val controls: Boolean,
     private val failed: (RemoteDshWeb) -> Unit,
     private val changed: (String?) -> Unit,
@@ -69,6 +71,36 @@ internal class RemoteDshWeb(
         if (session == value) return
         session = value
         changed(value)
+    }
+
+    private var updatePort: JavaScriptReplyProxy? = null
+    private var updateJob: Pair<String, CompletableDeferred<Boolean>>? = null
+    val canUpdate get() = updatePort != null && updateJob == null && !closed && !broken
+
+    fun finishUpdate() {
+        updateJob?.second?.complete(true)
+    }
+
+    private fun resetUpdater() {
+        updatePort = null
+        updateJob?.second?.complete(false)
+    }
+
+    // A reply can only acknowledge an existing request. The encrypted control
+    // connection checks the installed version again before reporting success.
+    suspend fun updatePlugin(installed: String, target: String): Boolean {
+        if (!canUpdate) return false
+        val port = updatePort ?: return false
+        val id = UUID.randomUUID().toString()
+        val result = CompletableDeferred<Boolean>()
+        updateJob = id to result
+        return try {
+            port.postMessage(JSONObject().put("op", "update").put("from", installed)
+                .put("target", target).put("id", id).toString())
+            withTimeoutOrNull(120000L) { result.await() } == true
+        } finally {
+            updateJob = null
+        }
     }
 
     private var captured = false
@@ -150,6 +182,7 @@ internal class RemoteDshWeb(
                     view.stopLoading()
                     fail("navigation")
                 }
+                resetUpdater()
                 select(null)
             }
 
@@ -211,8 +244,19 @@ internal class RemoteDshWeb(
         WebViewCompat.addWebMessageListener(view, "DeckLocationPicker", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main) && runCatching { message.data }.getOrNull() == "open") picker()
         }
-        WebViewCompat.addWebMessageListener(view, "DeckRemoteSettings", setOf(origin)) { source, message, from, main, _ ->
-            if (accept(source, from, main) && runCatching { message.data }.getOrNull() == "open") settings()
+        WebViewCompat.addWebMessageListener(view, "DeckRemoteSettings", setOf(origin)) { source, message, from, main, reply ->
+            if (!accept(source, from, main)) return@addWebMessageListener
+            val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
+            when (raw) {
+                "open" -> settings()
+                "update-ready" -> updatePort = reply
+                else -> {
+                    val (id, result) = updateJob ?: return@addWebMessageListener
+                    if (raw.length > 128) return@addWebMessageListener
+                    val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+                    if (data.optString("id") == id) result.complete(data.optBoolean("ok"))
+                }
+            }
         }
         view.loadUrl(bootstrap)
     }
@@ -223,6 +267,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        resetUpdater()
         ready.complete(false)
         select(null)
         (view.parent as? ViewGroup)?.removeView(view)

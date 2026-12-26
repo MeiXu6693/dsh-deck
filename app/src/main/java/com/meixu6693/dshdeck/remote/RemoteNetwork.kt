@@ -46,6 +46,15 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
             "GET" -> require(path == "auth/me" || path == "auth/oauth/providers" ||
                 path.startsWith("auth/oauth/") || path == "device-directory" || path == "devices" ||
                 path.startsWith("devices/") || path.startsWith("routing/hosts/"))
+            "PATCH" -> {
+                require(path.matches(Regex("account/devices/[A-Za-z0-9_-]{1,128}")) &&
+                    url.query == null && msg.getString("authorization").startsWith("Bearer "))
+                val body = JSONObject(msg.getString("body"))
+                val name = body.get("name") as String
+                require(body.length() == 1 && name.length in 1..128 && name.isNotBlank() &&
+                    name == name.trim() && !Regex("[\\p{Cc}\\p{Cf}]").containsMatchIn(name))
+                request.patch(body.toString().toRequestBody("application/json".toMediaType()))
+            }
             "POST" -> {
                 require(pairing || path in setOf("auth/login", "auth/2fa/verify", "auth/refresh", "devices/register") ||
                     path.startsWith("auth/oauth/"))

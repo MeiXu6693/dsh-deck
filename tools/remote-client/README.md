@@ -18,3 +18,7 @@ REMOTE_SOURCE=/absolute/path/to/ds-harness-remote npm run build
 ```
 
 Review the resulting app.js and licenses.txt under app/src/main/assets/remote with the source changes. The Android build consumes these two files and index.html directly. Only the generated app code and notices belong in assets. Do not copy package directories, caches or credentials there.
+
+The location sheet uses the upstream device directory. Renaming calls RemoteServerApi.renameAccountDevice on the owner's account. Only a single name field on the HTTPS account device route is accepted. Scanning another computer reuses the current mobile identity. A separate confirmation and fresh identity check are required to switch.
+
+For a registry install, versions of DSH exposing the new update field can use the host Web plugin manager through the signed-in page. Android sends the approved version pair as a single reply on DeckRemoteSettings. The page cannot choose a package or trigger a native update. The packaged controller rechecks the inventory after execution. A denial is never retried through another interface. Older Remote installations can use the upstream updateBundle route when the host explicitly lists the bundle as updatable.

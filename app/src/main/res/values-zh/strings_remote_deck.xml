@@ -102,8 +102,8 @@
     <string name="remote_web_profile">请先更新系统 WebView，以便在独立的浏览环境中打开 DSH Web。</string>
     <string name="remote_plugin">Android Use</string>
     <string name="remote_update">一键更新远程插件</string>
-    <string name="remote_plugin_install">这台主机还没有 Android Use。请在主机 DSH 的插件页安装 dsh-deck-bridge 并启用。要操作手机，还需在 Remote 的第三方插件授权中允许 dsh-deck-bridge/phone。安装后重新连接即可。</string>
-    <string name="remote_plugin_enable">请在主机 DSH 的插件页启用 Android Use，检查加载错误，完成后重新连接。</string>
+    <string name="remote_plugin_install">在电脑的 DSH 插件页启用 Computer Use，安装并启用 dsh-deck-bridge@dev（Android Use）。如果单独装过 dsh-deck-touch，请先移除这个独立插件，以免重复加载。完成后点「重新检查」。</string>
+    <string name="remote_plugin_enable">在主机的 DSH 插件页启用 Android Use 和 Computer Use。如有加载错误，请先核对 DSH 和插件版本，再重新检查。</string>
     <string name="remote_plugin_manual">上游暂不允许远程更新这个安装来源。请在主机的 DSH 插件页更新 Android Use。</string>
     <string name="remote_plugin_latest">主机已安装 %1$s，当前通道没有可用的兼容更新。</string>
     <string name="remote_plugin_updated">已核对主机上的版本为 %1$s。重新连接可加载新版界面。</string>
@@ -111,5 +111,22 @@
     <string name="remote_plugin_check">暂时无法查询主机插件。请在主机的 DSH 插件页检查 dsh-deck-bridge 的安装和更新。</string>
     <string name="remote_plugin_confirm">将本次连接主机的 Android Use 从 %1$s 更新到 %2$s。插件重载可能断开连接。</string>
     <string name="remote_phone_help">手机控制说明</string>
-    <string name="remote_no_stream">当前主机的 Remote 未提供手机控制通道。需要支持 plugin.stream.v1 的版本，并在主机启用 Computer Use、授权 Android Use 的手机通道。</string>
+    <string name="remote_no_stream">当前主机的 DS Harness Remote 不支持手机通道。请先在电脑的 DSH 插件页更新至支持 plugin.stream.v1 的版本，再重新连接。更新前仍可使用 DSH Web。</string>
+    <string name="remote_add_host">添加主机</string>
+    <string name="remote_edit_host">编辑主机</string>
+    <string name="remote_host_name">主机名称</string>
+    <string name="remote_name_info">保存后会同步到 Remote 账号。仅主机所有者可以改名。</string>
+    <string name="remote_save_name">保存</string>
+    <string name="remote_name_failed">改名失败。请检查网络，并确认你是主机所有者。</string>
+    <string name="remote_name_saved">已更新主机名称</string>
+    <string name="remote_connect_now">连接</string>
+    <string name="remote_current_host">使用中</string>
+    <string name="remote_plugin_grant">在主机启用 Computer Use 和 Android Use。打开 DS Harness Remote → 第三方插件授权，点「刷新」，展开 dsh-deck-bridge，只允许 Stream dsh-deck-bridge/phone。升级后请核对新增权限，再重试。</string>
+    <string name="remote_guide_retry">重新检查</string>
+    <string name="remote_guide_stream">更新主机的 Remote</string>
+    <string name="remote_guide_install">安装 Android Use</string>
+    <string name="remote_guide_grant">允许手机通道</string>
+    <string name="remote_guide_later">稍后</string>
+    <string name="remote_guide_retry_phone">连接手机</string>
+    <string name="remote_guide_reconnect">重新连接</string>
 </resources>

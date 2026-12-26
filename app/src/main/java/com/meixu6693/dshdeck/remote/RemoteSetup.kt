@@ -67,6 +67,12 @@ internal class RemoteSetup(val data: JSONObject = JSONObject()) {
 internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit, leave: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(page)
+    if (page.kind == "scanner") {
+        RemoteCamera(onBack = { page.choose("cancel") }) { code ->
+            page.result.complete(JSONObject().put("action", "scan").put("code", code))
+        }
+        return
+    }
     if (scanning) {
         RemoteCamera(onBack = { scanning = false }) { code ->
             scanning = false

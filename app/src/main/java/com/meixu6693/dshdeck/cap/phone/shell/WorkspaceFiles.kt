@@ -113,7 +113,7 @@ internal class WorkspaceFiles(
         if (!h.readable) throw ErrnoException("read", EBADF)
         val data = ByteArray(size)
         val count = Os.pread(h.fd, data, 0, size, offset)
-        return data.copyOf(count)
+        return if (count == size) data else data.copyOf(count)
     }
 
     /** Write one bounded chunk to an open session handle. */
@@ -191,6 +191,12 @@ internal class WorkspaceFiles(
             return JSONObject()
         }
         if (op == "open") return open(q)
+        if (op == "sync" && q.has("handle")) {
+            val h = handles.get(q.getLong("handle")) ?: throw ErrnoException(op, EBADF)
+            if (!h.grants.contentEquals(writable)) throw ErrnoException(op, EACCES)
+            Os.fsync(h.fd)
+            return JSONObject()
+        }
         val p = path(q.getString("path"))
         when (op) {
             "resetdirs" -> { directories.clear(); handles.clear(); return JSONObject() }
@@ -267,7 +273,10 @@ internal class WorkspaceFiles(
                         require(data.size <= 65536)
                         result.put("count", Os.pwrite(fd, data, 0, data.size, offset))
                     }
-                    "truncate" -> Os.ftruncate(fd, offset)
+                    "truncate" -> {
+                        Os.ftruncate(fd, offset)
+                        return@inParent attr(p, Os.fstat(fd))
+                    }
                     "sync" -> Os.fsync(fd)
                 }
                 result

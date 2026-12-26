@@ -25,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 class DeviceDirectoriesActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -54,13 +55,25 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     val shell by hub.shell.collectAsState()
     val currentRevision = try { store.authorizationSnapshot().revision } catch (_: IllegalStateException) { null }
     val synced = syncedRevision != null && syncedRevision == currentRevision
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    fun persist(onSaved: () -> Unit = {}, write: () -> Unit) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { write() }
+                writeError = false
+                pickerError = false
+                onSaved()
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: IllegalStateException) { writeError = true }
+            catch (_: IllegalArgumentException) { pickerError = true }
+            finally { saving = false }
+        }
+    }
     fun updateAuthorization(directory: DeviceDirectory, allowed: Boolean, writable: Boolean = false) {
-        try {
-            store.setAuthorization(directory.path, allowed, writable)
-            writeError = false
-            pickerError = false
-        } catch (_: IllegalStateException) { writeError = true }
-        catch (_: IllegalArgumentException) { pickerError = true }
+        persist { store.setAuthorization(directory.path, allowed, writable) }
     }
     var editing by remember { mutableStateOf<DeviceDirectory?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -73,9 +86,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
             val relative = id.removePrefix("primary:")
             require(relative.isNotBlank() && !relative.endsWith('/'))
             val name = relative.substringAfterLast('/').trim().take(100)
-            store.save(DeviceDirectory("/sdcard/$relative", name, "", "user"))
-            writeError = false
-            pickerError = false
+            persist { store.save(DeviceDirectory("/sdcard/$relative", name, "", "user")) }
         } catch (_: IllegalArgumentException) { pickerError = true }
         catch (_: IllegalStateException) { writeError = true }
     }
@@ -87,11 +98,14 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
             catch (_: Exception) { /* The status remains unsynced. */ }
         }
     }
-    LaunchedEffect(hub, shell, directories, syncedRevision) {
+    LaunchedEffect(hub, shell, currentRevision, synced) {
+        statuses = emptyMap()
+        if (!synced) return@LaunchedEffect
         statuses = withContext(Dispatchers.IO) {
             directories.filter { it.allowed }.associate { d -> d.path to try {
                 hub.listFiles(d.path, null, 1).getString("status").orEmpty()
-            } catch (_: Exception) { "helper_unavailable" } }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { "helper_unavailable" } }
         }
     }
     PageScaffold(stringResource(R.string.device_dirs_title), onBack) {
@@ -106,7 +120,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
         for (directory in directories) key(directory.path) {
             GroupCard {
                 ListRow(null, directory.name, directory.path, first = true,
-                    onClick = { editing = directory }) { RowChevron() }
+                    onClick = { if (!saving) editing = directory }) { RowChevron() }
                 val status = when {
                     !directory.allowed -> null
                     !synced -> R.string.device_dirs_not_synced
@@ -118,11 +132,11 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
                     }
                 }
                 ListRow(null, stringResource(R.string.device_dirs_authorize), status?.let { stringResource(it) }) {
-                    DeckSwitch(directory.allowed, { allowed -> updateAuthorization(directory, allowed) })
+                    DeckSwitch(directory.allowed, { allowed -> updateAuthorization(directory, allowed) }, enabled = !saving)
                 }
                 if (directory.allowed) {
                     ListRow(null, stringResource(R.string.device_dirs_write)) {
-                        DeckSwitch(directory.writable, { write -> updateAuthorization(directory, true, write) })
+                        DeckSwitch(directory.writable, { write -> updateAuthorization(directory, true, write) }, enabled = !saving)
                     }
                 }
             }
@@ -133,7 +147,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
             pickerError = false
             try { picker.launch(null) }
             catch (_: ActivityNotFoundException) { pickerError = true }
-        }, modifier = Modifier.fillMaxWidth())
+        }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
     }
     editing?.let { original ->
         var name by remember(original) { mutableStateOf(original.name) }
@@ -145,19 +159,14 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
                 DeckTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.device_dirs_name)) }, modifier = Modifier.fillMaxWidth())
                 DeckTextField(description, { description = it.take(1000) }, label = { Text(stringResource(R.string.device_dirs_description)) }, modifier = Modifier.fillMaxWidth())
                 if (writeError) Text(stringResource(R.string.device_dirs_write_failed))
-                TextButton(onClick = {
-                    try { store.remove(original.path); writeError = false; close() }
-                    catch (_: IllegalStateException) { writeError = true }
+                TextButton(enabled = !saving, onClick = {
+                    persist(::close) { store.remove(original.path) }
                 }) { Text(stringResource(R.string.device_dirs_delete)) }
             }
         }, confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
-                try {
-                    store.save(original.copy(name = name, description = description), original.path)
-                    writeError = false
-                    close()
-                } catch (_: IllegalArgumentException) { writeError = true }
-                catch (_: IllegalStateException) { writeError = true }
+            TextButton(enabled = !saving && name.isNotBlank(), onClick = {
+                val edited = original.copy(name = name, description = description)
+                persist(::close) { store.save(edited, original.path) }
             }) { Text(stringResource(R.string.device_dirs_save)) }
         }, dismissButton = { TextButton(onClick = ::close) { Text(stringResource(R.string.device_dirs_cancel)) } })
     }

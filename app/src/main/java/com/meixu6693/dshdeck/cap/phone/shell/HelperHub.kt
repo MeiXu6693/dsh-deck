@@ -10,7 +10,9 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import android.system.OsConstants.EBADF
 import android.system.OsConstants.EIO
+import org.json.JSONObject
 import android.system.OsConstants.EINVAL
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.core.device.shell.HandoffDiagnostics
@@ -88,6 +90,7 @@ class HelperHub internal constructor(
     private var deviceFilesSession = java.util.UUID.randomUUID().toString()
     private val detachScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
+    private val workspaceBindings = WorkspaceBindings()
     private var appliedSession: String? = null
     private var appliedSnapshot: com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot? = null
     private val syncedRevision = directoryStore.syncedRevision()
@@ -115,6 +118,7 @@ class HelperHub internal constructor(
                 result.getString("session") == deviceFilesSession && result.getLong("revision", -1) == snapshot.revision &&
                 shell.value === sh && directoryStore.acknowledgeSynced(snapshot.revision)
             if (ok) {
+                workspaceBindings.bind(deviceFilesSession, snapshot.revision)
                 appliedSession = deviceFilesSession
                 appliedSnapshot = snapshot
             } else invalidateDeviceFilesLocked()
@@ -131,7 +135,7 @@ class HelperHub internal constructor(
         val snapshot = try { directoryStore.authorizationSnapshot() } catch (_: Exception) {
             invalidateDeviceFilesLocked(); return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         }
-        // Only workspaceFile verifies the session and revision again on the helper side.
+        // Both workspace calls verify the session and revision again on the helper side.
         val confirmed = sessionChecked && appliedSession == deviceFilesSession &&
             appliedSnapshot === snapshot && syncedRevision.value == snapshot.revision
         if (!confirmed && !syncDeviceFilesLocked(sh, snapshot)) {
@@ -171,7 +175,27 @@ class HelperHub internal constructor(
 
     internal fun workspaceFile(request: String): String = deviceFileCall(sessionChecked = true, retryUnsynced = true) { sh, snapshot ->
         // Write grants come only from the native settings, never from the guest.
-        sh.workspaceFile(deviceFilesSession, snapshot.revision, grants(snapshot), request)
+        val command = JSONObject(request)
+        val op = command.getString("op")
+        val local = if (op == "release" || op == "sync" && command.has("handle")) command.getLong("handle") else null
+        val wire = if (local != null) {
+            val remote = workspaceBindings[local] ?: return@deviceFileCall Bundle().apply {
+                putString("response", """{"error":$EBADF}""")
+            }
+            command.put("handle", remote).toString()
+        } else request
+        val result = sh.workspaceFile(deviceFilesSession, snapshot.revision, grants(snapshot), wire)
+        if (!result.getBoolean("unsynced")) {
+            if (op == "release" && local != null) workspaceBindings.release(local)
+            if (op == "open") {
+                val reply = JSONObject(result.getString("response") ?: error("Missing open response"))
+                if (reply.has("handle")) {
+                    reply.put("handle", workspaceBindings.open(reply.getLong("handle")))
+                    result.putString("response", reply.toString())
+                }
+            }
+        }
+        result
     }.getString("response") ?: """{"error":5}"""
 
     /** Raw chunk I/O on a helper-owned handle. Rejects malformed frames without touching files. */
@@ -196,14 +220,16 @@ class HelperHub internal constructor(
             null
         }
         val result = deviceFileCall(sessionChecked = true, retryUnsynced = true) { sh, snapshot ->
-            sh.workspaceIo(deviceFilesSession, snapshot.revision, grants(snapshot), op, handle, offset, size, data)
+            val remote = workspaceBindings[handle]
+                ?: return@deviceFileCall Bundle().apply { putInt("error", EBADF) }
+            sh.workspaceIo(deviceFilesSession, snapshot.revision, grants(snapshot), op, remote, offset, size, data)
         }
         if (result.getBoolean("unsynced") || result.containsKey("status")) return reply(EIO)
         val error = result.getInt("error", 0)
         if (error != 0) return reply(error)
         if (op == WorkspaceHandles.READ) {
             val bytes = result.getByteArray("data") ?: return reply(EIO)
-            if (bytes.size > 65536) return reply(EIO)
+            if (bytes.size > size) return reply(EIO)
             return reply(0, data = bytes)
         }
         val count = result.getInt("count", 0)

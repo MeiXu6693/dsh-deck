@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.harness
 
 import android.content.Context
 import android.util.Log
+import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.net.DownloadMirror
 import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.about.MirrorRoute
@@ -58,7 +59,7 @@ internal class DshRegistry(private val context: Context) {
     /** Retrieve the pinned npm CLI only after selection. Never trust an unverified archive. */
     private suspend fun npmArchive(registry: String): ByteArray =
         openSmall(registry + DshInstall.NPM_PATH).use { response ->
-            check(response.isSuccessful) { "npm CLI download failed (HTTP " + response.code + ")" }
+            if (!response.isSuccessful) throw RuntimeInstallFailure(R.string.channel_setup_download_failed)
             val bytes = java.io.ByteArrayOutputStream()
             checkNotNull(response.body).byteStream().use { input ->
                 val buf = ByteArray(64 * 1024)
@@ -71,8 +72,10 @@ internal class DshRegistry(private val context: Context) {
                 }
             }
             val archive = bytes.toByteArray()
-            check(MessageDigest.isEqual(MessageDigest.getInstance("SHA-512").digest(archive),
-                Base64.getDecoder().decode(DshInstall.NPM_SHA512))) { "npm CLI checksum mismatch" }
+            if (!MessageDigest.isEqual(MessageDigest.getInstance("SHA-512").digest(archive),
+                Base64.getDecoder().decode(DshInstall.NPM_SHA512))) {
+                throw RuntimeInstallFailure(R.string.channel_setup_integrity)
+            }
             archive
         }
 
@@ -96,7 +99,7 @@ internal class DshRegistry(private val context: Context) {
         val name = DshInstall.BUNDLE_NAME
         val base = MirrorRoute.NPM_OFFICIAL + "/" + name
         return openSmall("$base/$tag").use { response ->
-            check(response.isSuccessful) { "无法查询 Android Use 通道 $tag，HTTP ${response.code}" }
+            if (!response.isSuccessful) throw RuntimeInstallFailure(R.string.channel_setup_bundle)
             val source = checkNotNull(response.body).source()
             check(!source.request(512L * 1024 + 1))
             val pkg = JSONObject(source.readByteArray().decodeToString())

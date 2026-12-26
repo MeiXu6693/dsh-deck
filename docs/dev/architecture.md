@@ -17,7 +17,7 @@ Android 必须介入时，只在负责该能力的模块转换参数和结果。
 
 ## 隔离 Linux 运行时
 
-[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)随构建确定。默认和正式包使用 [Appine](../../tools/appine/README.md)。Janux 实验构建只允许使用开发版应用 ID。它将沙箱和 DSH 选择记录存入独立的私有目录，同一开发包的应用设置仍然共用。每次构建只打包所选引擎。安装记录同时核对引擎标识与原生库摘要，只有 Appine 能识别旧版未标明引擎的记录。实验包不迁移其他包的数据。
+[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)随构建确定。默认和正式包使用 [Appine](../../tools/appine/README.md)。Janux 实验构建只允许使用开发版应用 ID。沙箱与 DSH 选择记录存入私有目录 `no_backup/j`。根目录使用短路径 `r`，避免 Janux 截断 Bubblewrap 查询的挂载路径。同一开发包的应用设置仍然共用。每次构建只打包所选引擎。安装记录同时核对引擎标识与原生库摘要，只有 Appine 能识别旧版未标明引擎的记录。实验包不迁移其他包的数据。
 
 安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。每个引擎声明对应的系统镜像、私有目录、原生库和能力。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。客体交互终端与手机目录挂载按能力启用。
 

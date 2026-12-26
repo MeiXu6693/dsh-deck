@@ -66,14 +66,14 @@ class JanuxRuntime(
         }
     }
 
-    /** Only the size- and SHA-verified Debian archive from RootfsInstaller reaches this method. */
+    /** Only the size- and SHA-verified rootfs archive from RootfsInstaller reaches this method. */
     override fun importRootfs(store: File, archive: File) {
         checkStore(store)
         require(store == staged && store.list()?.isEmpty() == true)
         require(archive.parentFile == live.parentFile && Files.isRegularFile(archive.toPath(), NOFOLLOW_LINKS))
         // The shared extractor checks traversal and copies hard links on Android.
         val report = archive.inputStream().use { RootfsExtractor.extract(it, store) }
-        if (report.skippedTotal != 0) throw IOException("Incomplete Debian archive")
+        if (report.skippedTotal != 0) throw IOException("Incomplete rootfs archive")
     }
 
     private fun command(

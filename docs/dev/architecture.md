@@ -21,7 +21,7 @@ Android 必须介入时，只在负责该能力的模块转换参数和结果。
 
 安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。每个引擎声明对应的系统镜像、私有目录、原生库和能力。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。客体交互终端与手机目录挂载按能力启用。
 
-Appine 使用 Debian 13 和 apt。Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。更新 Node 时同步核对 Nix 路径与上游锁文件。
+Appine 使用 Debian 13 和 apt。Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。npm 根据 `/usr/bin/ldd` 选择原生依赖，因此 Janux 默认使用与 Node 配套的 Nix glibc 工具，保留 `ldd-musl` 供 Alpine 工具使用。激活前确认 DSH Web 加载器所需的原生绑定可用。更新 Node 时同步核对 Nix 路径与上游锁文件。
 
 Janux 实验构建从 `-PjanuxLab` 指定的库旁读取 `bwrap`。用[交叉构建脚本](../../tools/janux/build-bwrap.sh)对固定版本的上游 Bubblewrap 应用[设备限制](../../tools/janux/android-devices.patch)。客体只映射 null、zero、random 和 urandom，每次为 shm 创建私有 tmpfs。构建及初始化均检查摘要。首装在原探测后再验证两次沙箱的共享内存隔离、只读根目录与显式授权的可写工作区。Janux 在进程内模拟 PID 和网络命名空间，使用范围限于可信任务。
 

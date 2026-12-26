@@ -22,12 +22,6 @@ Share to Deck from another app. A compatible plugin shows the destination, text,
 
 Voice input requires a supported speech service and microphone permission. Before recording in the floating control, check the target conversation. Review the transcript and choose send or cancel. If the conversation is unavailable or another task has started, return to it to check progress.
 
-## Customize a home screen shortcut
-
-Send an image to an agent with [Android terminal access](setup-guide.en.md) and ask it to “use this picture for a Deck shortcut called abc.” You can also change just the name or color, or restore the defaults. Keep Deck in the foreground and confirm the first pin request. Images are center-cropped to a square.
-
-The pinned shortcut survives in-place updates and deletion of the source image. The app drawer still shows Deck. To remove the shortcut, long-press it on the home screen. Some launchers crop or badge icons, or do not support pinning.
-
 ## Volume key screen off
 
 On supported devices, enable Deck’s accessibility service in Android, then turn on 音量键熄屏 in Deck settings. While unlocked, briefly press either volume key to darken the screen and press again to restore it. Some devices use a dim overlay. **The phone remains unlocked.** Lock it before leaving it unattended.

@@ -1,11 +1,6 @@
 <resources>
-    <string name="remote_welcome">在哪里运行 DSH？</string>
     <string name="remote_local">本地运行</string>
-    <string name="remote_local_help">选择更新通道，下载并安装手机运行环境。</string>
     <string name="remote_title">远程连接</string>
-    <string name="remote_help">登录 DSH Remote，使用电脑上的会话，无需下载本地环境。</string>
-    <string name="remote_later">以后可在 DSH 通知或 Deck 设置中切换。</string>
-    <string name="remote_go">切到远程连接</string>
     <string name="remote_connect">连接到「%1$s」？</string>
     <string name="remote_risk">主机指纹　%1$s\n\n请只连接信任的主机。主机能读取消息，也可能把内容发送给模型服务。操作手机还需单独授权。</string>
     <string name="remote_phone">允许此会话使用手机？</string>

@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
             DeckTheme(dark = dark, reduceMotion = animationsOff(this@MainActivity)) {
-                ChannelSetupScreen(onEnter = { enterWebShell() }, onRemote = ::enterRemote, localFirst = local)
+                ChannelSetupScreen(onEnter = { enterWebShell() }, onRemote = ::enterRemote, returnToRemote = local)
             }
         }
     }

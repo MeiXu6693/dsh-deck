@@ -1,11 +1,6 @@
 <resources>
-    <string name="remote_welcome">Where will DSH run?</string>
     <string name="remote_local">On this phone</string>
-    <string name="remote_local_help">Choose a channel and install the local environment.</string>
-    <string name="remote_title">Remote host</string>
-    <string name="remote_help">Sign in to DSH Remote and use your computer. No local runtime download.</string>
-    <string name="remote_later">Switch later from the DSH notification or Deck settings.</string>
-    <string name="remote_go">Use a remote host</string>
+    <string name="remote_title">Remote connection</string>
     <string name="remote_connect">Connect to %1$s?</string>
     <string name="remote_risk">Host fingerprint  %1$s\n\nOnly connect to a trusted host. The host can read your messages and may send them to a model provider. Phone access requires a separate approval.</string>
     <string name="remote_phone">Allow this session to use the phone?</string>

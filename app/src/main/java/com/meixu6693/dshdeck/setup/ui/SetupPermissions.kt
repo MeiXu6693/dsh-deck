@@ -107,6 +107,7 @@ internal fun SetupAccessScreen(
     onEnter: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     runtimeVersion: String? = null,
+    remote: Boolean = false,
     startPhoneSetup: Boolean = false,
     wirelessOnly: Boolean = false,
 ) {
@@ -155,7 +156,7 @@ internal fun SetupAccessScreen(
     }
 
     if (onEnter != null) {
-        FirstRunPhoneSetup(status, runtimeVersion, onFix, onEnter)
+        FirstRunPhoneSetup(status, runtimeVersion, onFix, onEnter, remote)
         return
     }
     if (showPhoneSetup) {

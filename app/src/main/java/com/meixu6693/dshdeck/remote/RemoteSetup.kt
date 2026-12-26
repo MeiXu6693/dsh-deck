@@ -1,0 +1,221 @@
+package com.meixu6693.dshdeck.remote
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.i18n.tr
+import com.meixu6693.dshdeck.setup.ui.ChannelSetup
+import com.meixu6693.dshdeck.setup.ui.SetupAccessScreen
+import com.meixu6693.dshdeck.ui.components.ButtonKind
+import com.meixu6693.dshdeck.ui.components.DeckButton
+import com.meixu6693.dshdeck.ui.components.DeckLogo
+import com.meixu6693.dshdeck.ui.components.DeckTextField
+import com.meixu6693.dshdeck.ui.components.FooterNote
+import com.meixu6693.dshdeck.ui.components.GroupCard
+import com.meixu6693.dshdeck.ui.components.GroupLabel
+import com.meixu6693.dshdeck.ui.components.ListRow
+import com.meixu6693.dshdeck.ui.components.PageBackground
+import com.meixu6693.dshdeck.ui.components.RowChevron
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import com.meixu6693.dshdeck.ui.theme.DeckType
+import kotlinx.coroutines.CompletableDeferred
+import org.json.JSONObject
+
+/** Only the current page can return a choice to the packaged client. Never save login fields. */
+internal class RemoteSetup(val data: JSONObject = JSONObject()) {
+    val kind = data.optString("kind", "loading")
+    val result = CompletableDeferred<JSONObject?>()
+
+    fun choose(action: String, index: Int = -1) {
+        result.complete(JSONObject().put("action", action).put("index", index))
+    }
+}
+
+@Composable
+internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit) {
+    val data = page.data
+    val verification = data.optBoolean("verification")
+    val hosts = data.optJSONArray("hosts")
+    val count = hosts?.length() ?: 0
+    val offline = (0 until count).none { hosts?.optJSONObject(it)?.optBoolean("online") == true }
+    val error = when (data.optString("problem")) {
+        "login" -> R.string.remote_login_error
+        "providers" -> R.string.remote_methods_error
+        "qr" -> R.string.remote_qr_error
+        "network" -> R.string.remote_hosts_error
+        "expired" -> R.string.remote_expired
+        "storage" -> R.string.remote_storage_error
+        "identity" -> R.string.remote_host_changed
+        "format" -> R.string.remote_host_format
+        "connect" -> R.string.remote_host_error
+        "lost" -> R.string.remote_lost
+        else -> null
+    }
+    if (page.kind == "phone") {
+        SetupAccessScreen(onEnter = { page.choose("continue") }, remote = true)
+        return
+    }
+    val context = LocalContext.current
+    val localReady = remember(context) { ChannelSetup(context).completed }
+    val title = when (page.kind) {
+        "login" -> if (verification) R.string.remote_otp else R.string.remote_sign_in
+        "oauth" -> R.string.remote_sign_in
+        "hosts" -> when {
+            count == 0 && error == null -> R.string.remote_empty
+            count > 0 && offline -> R.string.remote_asleep
+            else -> R.string.remote_hosts
+        }
+        "auth" -> R.string.remote_auth_wait
+        "refresh" -> R.string.remote_loading_hosts
+        else -> R.string.remote_loading
+    }
+    val intro = when (page.kind) {
+        "login" -> if (verification) null else R.string.remote_login_intro
+        "oauth" -> R.string.remote_qr_return
+        "hosts" -> when {
+            count == 0 && error == null -> R.string.remote_empty_intro
+            count > 0 && offline -> R.string.remote_asleep_intro
+            else -> null
+        }
+        else -> null
+    }
+    BackHandler(enabled = page.kind == "oauth" || verification || page.kind == "login") {
+        page.choose(if (page.kind == "oauth" || verification) "back" else "skip")
+    }
+    val colors = DeckTheme.colors
+    PageBackground {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                DeckLogo(60.dp, Modifier.padding(top = 32.dp))
+                Text(if (page.kind == "oauth") data.getString("provider") else tr(title),
+                    Modifier.padding(top = 16.dp), style = DeckType.LargeTitle, color = colors.ink,
+                    textAlign = TextAlign.Center)
+                if (intro != null) Text(tr(intro), Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp),
+                    style = DeckType.Value, color = colors.ink2, textAlign = TextAlign.Center)
+                if (error != null) FooterNote(tr(error), Modifier.padding(top = 16.dp), colors.bad)
+                when (page.kind) {
+                    "login" -> SignIn(page, verification)
+                    "oauth" -> {
+                        val image = remember(page) {
+                            val bytes = Base64.decode(data.getString("image"), Base64.DEFAULT)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
+                        }
+                        DeckButton(tr(R.string.remote_browser), { openBrowser(data.getString("url")) },
+                            Modifier.padding(top = 20.dp).fillMaxWidth())
+                        GroupCard(Modifier.padding(top = 16.dp)) {
+                            Image(image, tr(R.string.remote_qr_hint),
+                                Modifier.align(Alignment.CenterHorizontally).padding(16.dp).size(208.dp),
+                                filterQuality = FilterQuality.None)
+                            FooterNote(tr(R.string.remote_qr_hint))
+                        }
+                        DeckButton(tr(R.string.remote_back_login), { page.choose("back") },
+                            Modifier.fillMaxWidth(), ButtonKind.Text)
+                    }
+                    "hosts" -> {
+                        if (count > 0 && hosts != null) GroupCard(Modifier.padding(top = 20.dp)) {
+                            for (i in 0 until count) {
+                                val host = hosts.getJSONObject(i)
+                                val online = host.optBoolean("online")
+                                ListRow(DeckIcons.Screens, host.getString("name"),
+                                    subtitle = tr(if (online) R.string.remote_online else R.string.remote_offline),
+                                    first = i == 0, titleMaxLines = 2,
+                                    onClick = if (online) ({ page.choose("host", i) }) else null,
+                                ) { if (online) RowChevron() }
+                            }
+                        }
+                        if (data.optString("problem") != "storage") {
+                            DeckButton(tr(R.string.remote_refresh), { page.choose("refresh") },
+                                Modifier.padding(top = 20.dp).fillMaxWidth(),
+                                if (offline) ButtonKind.Primary else ButtonKind.Secondary)
+                        }
+                        DeckButton(tr(R.string.remote_logout), { page.choose("logout") },
+                            Modifier.fillMaxWidth(), ButtonKind.Text)
+                    }
+                }
+            }
+            if (page.kind == "login" && !verification || page.kind == "hosts") {
+                val allowSkip = page.kind == "hosts" && offline
+                if (allowSkip && !localReady) FooterNote(tr(R.string.remote_skip_help))
+                val label = when {
+                    allowSkip -> R.string.remote_skip
+                    localReady -> R.string.remote_local_ready
+                    else -> R.string.remote_return_local
+                }
+                DeckButton(tr(label), { page.choose(if (allowSkip) "skip" else "local") },
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), ButtonKind.Secondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignIn(page: RemoteSetup, verification: Boolean) {
+    val providers = page.data.optJSONArray("providers")
+    var email by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    if (!verification) {
+        if (providers != null && providers.length() > 0) {
+            GroupLabel(tr(R.string.remote_login_method), Modifier.padding(top = 12.dp))
+            GroupCard {
+                for (i in 0 until providers.length()) {
+                    ListRow(DeckIcons.Link, providers.getString(i), first = i == 0,
+                        onClick = { page.choose("provider", i) }) { RowChevron() }
+                }
+            }
+        } else if (!page.data.optBoolean("loading")) {
+            DeckButton(tr(R.string.remote_retry_methods), { page.choose("back") },
+                Modifier.fillMaxWidth(), ButtonKind.Text)
+        }
+        GroupLabel(tr(R.string.remote_login_account), Modifier.padding(top = 12.dp))
+    }
+    GroupCard(Modifier.padding(top = if (verification) 20.dp else 0.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            if (!verification) DeckTextField(email, { email = it }, singleLine = true,
+                placeholder = { Text(tr(R.string.remote_email)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            DeckTextField(secret, { secret = it }, singleLine = true,
+                modifier = Modifier.padding(top = if (verification) 0.dp else 10.dp),
+                placeholder = { Text(tr(if (verification) R.string.remote_otp else R.string.remote_password)) },
+                keyboardOptions = KeyboardOptions(keyboardType = if (verification) KeyboardType.NumberPassword else KeyboardType.Password),
+                visualTransformation = PasswordVisualTransformation())
+            DeckButton(tr(if (verification) R.string.remote_verify else R.string.remote_login_button), {
+                page.result.complete(JSONObject().put("action", "submit").put("email", email.trim()).put("secret", secret))
+                secret = ""
+            }, Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = secret.isNotEmpty() && (verification || email.isNotBlank()))
+        }
+    }
+    if (verification) DeckButton(tr(R.string.remote_back_login), { page.choose("back") },
+        Modifier.fillMaxWidth(), ButtonKind.Text)
+}

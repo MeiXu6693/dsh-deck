@@ -15,17 +15,8 @@ const $ = id => document.getElementById(id)
 const api = token => new RemoteServerApi(server, token, request, 20000)
 const status = text => { $('status').textContent = text }
 const notice = text => { $('notice').textContent = text }
-let login, epoch = 0, challenge, link, phone, selected, refresh
+let login, epoch = 0, link, phone, selected, refresh
 const current = n => n === epoch
-function page(id, message) {
-  for (const el of document.querySelectorAll('main>section')) el.hidden = el.id !== id
-  $('welcome').hidden = id === 'chat'
-  $('reset').hidden = true
-  notice('')
-  status(message)
-  window.scrollTo(0, 0)
-  return ++epoch
-}
 function run(el, fn) {
   el.onclick = async () => {
     if (el.disabled) return
@@ -45,30 +36,59 @@ function button(label, fn) {
 }
 function save(value) { return native('store', { value: JSON.stringify(value) }) }
 
-async function loginPage() {
-  const n = page('login', '')
-  challenge = undefined
-  $('qr').width = 0
-  $('browser').onclick = null
-  $('providers').replaceChildren()
-  $('password').value = $('code').value = ''
-  $('code').hidden = true
-  $('email').hidden = $('password').hidden = false
-  $('signin').textContent = '登录'
-  $('signin').disabled = false
-  try {
-    const providers = orderedQrProviders(await api().oauthProviders(), 'zhihu')
-    if (current(n)) for (const p of providers) {
-      $('providers').append(button(p.displayName, () => oauth(p)))
+// The packaged client owns authentication. Compose receives only display data and
+// returns one choice through the existing main-frame message port.
+function show(kind, fields = {}) { return native('setup', { kind, ...fields }) }
+function begin(kind) {
+  $('chat').hidden = true
+  status('')
+  notice('')
+  void show(kind)
+  return ++epoch
+}
+
+async function loginPage(problem = '') {
+  const n = ++epoch
+  let providers = []
+  let challenge
+  const ask = (loading = false) => show('login', {
+    providers: providers.map(p => p.displayName), verification: Boolean(challenge), problem, loading,
+  })
+  // Password login remains available while the server lists enabled providers.
+  const listing = api().oauthProviders().then(items => orderedQrProviders(items, 'zhihu')).catch(() => [])
+  const pending = ask(true)
+  const first = await Promise.race([pending, listing])
+  if (!current(n)) return
+  if (Array.isArray(first)) {
+    providers = first
+    if (!providers.length && !problem) problem = 'providers'
+  }
+  let action = Array.isArray(first) ? await ask() : first
+  while (current(n) && action) {
+    if (action.action === 'local' || action.action === 'skip') return native('skip')
+    if (action.action === 'back') return loginPage()
+    if (action.action === 'provider') return oauth(providers[action.index])
+    await show('auth')
+    if (!current(n)) return
+    try {
+      const info = challenge ? await api().verifyAccountLogin(challenge, action.secret)
+        : await api().loginAccount(action.email, action.secret)
+      return await enroll(n, info.token)
+    } catch (error) {
+      if (!current(n)) return
+      if (error instanceof AccountTwoFactorRequired) {
+        challenge = error.challenge
+        problem = ''
+      } else problem = 'login'
+      providers = await listing
+      if (current(n)) action = await ask()
     }
-  } catch {
-    if (current(n)) notice('暂时无法读取授权方式。可重试或使用账号登录。')
   }
 }
 
 async function enroll(n, token) {
   if (!current(n)) return
-  status('正在登记此设备…')
+  await show('auth')
   const { account } = await api().accountMe(token)
   if (!current(n)) return
   const identity = { deviceId: uuidV7(), name: 'Deck', platform: 'android', ...generateKeyPair() }
@@ -78,37 +98,27 @@ async function enroll(n, token) {
   await save(value)
   if (!current(n)) return
   login = value
-  $('email').value = $('code').value = ''
-  $('qr').width = 0
-  $('browser').onclick = null
-  await directory()
+  await afterLogin()
 }
-run($('signin'), async () => {
-  const n = epoch
-  const password = $('password').value
-  const code = $('code').value
-  $('password').value = $('code').value = ''
-  try {
-    const info = challenge ? await api().verifyAccountLogin(challenge, code)
-      : await api().loginAccount($('email').value, password)
-    await enroll(n, info.token)
-  } catch (error) {
+
+async function afterLogin(entry) {
+  // Also cover devices enrolled by a previous build that skipped the helper page.
+  if (!login.phoneSetupDone) {
+    const n = ++epoch
+    const result = await show('phone')
+    if (!current(n) || result?.action !== 'continue') return
+    login.phoneSetupDone = true
+    await save(login)
     if (!current(n)) return
-    if (error instanceof AccountTwoFactorRequired) {
-      challenge = error.challenge
-      $('password').hidden = $('email').hidden = true
-      $('code').hidden = false
-      $('signin').textContent = '验证并登录'
-      $('code').focus()
-      status('此账号已开启二次验证')
-    } else notice('登录失败，请检查账号、验证信息或网络。')
   }
-})
+  await directory(entry)
+}
+
 function drawQr(data) {
   const qr = qrcode(0, 'M')
   qr.addData(data)
   qr.make()
-  const canvas = $('qr'), size = qr.getModuleCount(), cell = 6
+  const canvas = document.createElement('canvas'), size = qr.getModuleCount(), cell = 6
   canvas.width = canvas.height = (size + 8) * cell
   const ctx = canvas.getContext('2d')
   ctx.fillStyle = 'white'
@@ -117,40 +127,26 @@ function drawQr(data) {
   for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) {
     if (qr.isDark(i, j)) ctx.fillRect((j + 4) * cell, (i + 4) * cell, cell, cell)
   }
+  return canvas.toDataURL('image/png').split(',')[1]
 }
 async function oauth(provider) {
-  const n = page('oauth', '正在请求授权…')
-  $('provider').textContent = provider.displayName + ' 登录'
-  $('password').value = $('code').value = ''
-  $('browser').disabled = true
+  const n = begin('auth')
   try {
     const qr = await api().startOAuthQrLogin(provider)
     if (!current(n)) return
-    drawQr(qr.scanUrl)
-    $('browser').disabled = false
-    run($('browser'), () => native('browser', { url: qr.scanUrl }))
-    status('等待授权，完成后请返回 Deck')
+    void show('oauth', { provider: provider.displayName, image: drawQr(qr.scanUrl), url: qr.scanUrl })
+      .then(action => { if (current(n) && action?.action === 'back') return loginPage() })
     const end = Date.now() + qr.expiresIn * 1000
     while (current(n) && Date.now() < end) {
       await new Promise(resolve => setTimeout(resolve, 2000))
-      if (!current(n) || document.hidden) continue
+      if (!current(n) || !await native('foreground') || !current(n)) continue
       const result = await api().pollOAuthQrLogin(qr.qrId)
       if (result.status === 'expired') break
       if (result.status === 'complete') return await enroll(n, result.token)
     }
-    if (current(n)) notice('授权已过期，请返回登录重新获取。')
-  } catch {
-    if (current(n)) notice('授权未完成，请返回登录并重试。')
-  } finally {
-    if (current(n)) {
-      $('qr').width = 0
-      $('browser').disabled = true
-      status('已停止等待授权')
-    }
-  }
+  } catch { /* Return to the provider list without exposing the authorization URL. */ }
+  if (current(n)) await loginPage('qr')
 }
-run($('again'), loginPage)
-run($('cancelLogin'), loginPage)
 
 async function access() {
   const state = login
@@ -168,47 +164,53 @@ async function access() {
 function summaries(items) {
   return items.map(({ deviceId, name, online }) => ({ deviceId, name, online }))
 }
-async function directory(entry) {
-  const n = page('directory', '正在刷新主机…')
-  $('hosts').replaceChildren()
-  $('account').textContent = login.account + ' · dsh.r2049.cn'
+function showHosts(items, problem = '') {
+  const n = epoch
+  const hosts = summaries(items)
+  void show('hosts', { hosts, problem }).then(async action => {
+    if (!current(n) || !action || switching || link) return
+    if (action.action === 'refresh') return directory()
+    if (action.action === 'local') return chooseLocal()
+    if (action.action === 'skip') {
+      if (login?.last) { delete login.last; await save(login) }
+      if (current(n)) await native('skip')
+      return
+    }
+    if (action.action === 'logout') {
+      if (!await native('forget')) return showHosts(items, problem)
+      login = undefined
+      return loginPage()
+    }
+    const host = items[action.index]
+    if (action.action === 'host' && host?.online) return connect(host)
+    return showHosts(items, problem)
+  }).catch(() => { if (current(n)) showHosts(items, 'network') })
+}
+
+async function directory(entry, problem = '') {
+  const n = begin('refresh')
   try {
     const { items } = await api(await access()).deviceDirectory()
     if (!current(n)) return
     login.hosts = summaries(items)
     await save(login)
     if (!current(n)) return
-    status(items.length ? '' : '请在电脑端启用 Remote 并登录同一账号')
-    for (const item of items) {
-      const b = button(item.name, () => connect(item))
-      b.className = 'host'
-      const subtitle = document.createElement('small')
-      subtitle.textContent = [item.platform, item.online ? '在线' : '离线'].filter(Boolean).join(' · ')
-      b.append(subtitle)
-      b.disabled = !item.online
-      $('hosts').append(b)
+    if (entry?.picker) {
+      showHosts(items, problem)
+      return await pickLocation()
     }
-    if (entry?.picker) return await pickLocation()
     const automatic = entry && !entry.fromLocal && !entry.target && login.last
     const target = automatic ? login.last.deviceId : entry?.target
     const host = items.find(item => item.deviceId === target)
-    if (!host?.online || !current(n)) return
+    if (!host?.online) return showHosts(items, problem)
     if (automatic && (login.pins[target] !== host.identityKey || login.last.membershipId !== host.membershipId)) {
-      return notice('主机身份或授权已改变，已停止自动重连。')
+      return showHosts(items, 'identity')
     }
     await connect(host, { automatic: Boolean(automatic), fromLocal: entry.fromLocal })
   } catch (e) {
-    if (current(n)) status(e.status === 401 ? '登录已过期，请清除本机登录后重新授权。' : '无法读取主机，请检查网络并刷新。')
+    if (current(n)) showHosts([], e.status === 401 ? 'expired' : 'network')
   }
 }
-run($('refresh'), directory)
-async function logout() {
-  if (!await native('forget')) return
-  login = undefined
-  await loginPage()
-}
-run($('logout'), logout)
-run($('reset'), logout)
 function disconnect(resetNetwork = true) {
   const old = link
   link = undefined
@@ -230,7 +232,6 @@ async function chooseLocal() {
   disconnect()
   await native('local')
 }
-run($('local'), chooseLocal)
 run($('disconnect'), async () => {
   disconnect()
   delete login.last
@@ -265,8 +266,8 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
   const l = { host, controller: new AbortController(), approvals: new Map() }
   const { signal } = l.controller
   const n = ++epoch
-  $('logout').hidden = $('refresh').hidden = true
-  status('正在核对主机身份…')
+  if (previous) status('正在核对主机身份…')
+  else await show('loading')
   try {
     const token = await access()
     const peer = await api(token).deviceFor(host.deviceId, signal)
@@ -282,6 +283,7 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     if (!await native('connect', { host: host.name, fingerprint: identityFingerprint(peer.identityKey), gateway, automatic })) {
       if (automatic) { delete login.last; await save(login) }
       if (fromLocal) return await native('returnLocal')
+      if (!previous) return await directory()
       status('')
       return
     }
@@ -292,7 +294,7 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     disconnect(false)
     link = l
     $('chat').hidden = true
-    $('directory').hidden = true
+    await show('loading')
     status('正在建立端到端加密连接…')
     const identity = login.identity
     const transport = new AdaptiveTransport(gateway.replace(/^https:/, 'wss:') + '/ws/v1/connect', {
@@ -305,7 +307,7 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     core.onClose(() => {
       if (link !== l) return
       disconnect()
-      void directory().then(() => { if (!link) notice('加密连接已断开。已撤销手机授权，重连需重新确认。') })
+      void directory(undefined, 'lost')
     })
     await core.connect()
     signal.throwIfAborted()
@@ -328,7 +330,12 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     signal.throwIfAborted()
     await native('connected', { name: host.name })
     signal.throwIfAborted()
-    page('chat', '')
+    ++epoch
+    status('')
+    notice('')
+    $('chat').hidden = false
+    await show('chat')
+    signal.throwIfAborted()
     $('host').textContent = host.name + '  ›'
     $('prompt').placeholder = '发送给' + host.name.slice(0, 28) + '…'
     $('sessions').replaceChildren()
@@ -336,9 +343,10 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
     await selectSession()
   } catch (error) {
     if (link !== l && (!current(n) || previous !== link)) return
-    if (link === l) {
-      disconnect()
-      await directory()
+    if (link === l || !previous) {
+      if (link === l) disconnect()
+      const problem = ['identity', 'format'].includes(error.message) ? error.message : 'connect'
+      return await directory(undefined, problem)
     }
     status('')
     notice(error.message === 'identity' ? '主机身份发生变化，已停止连接。请在主机上核对。'
@@ -346,7 +354,6 @@ async function connect(host, { automatic = false, fromLocal = false } = {}) {
       : '未能建立加密会话。请检查主机在线状态和版本。')
   } finally {
     switching = false
-    $('logout').hidden = $('refresh').hidden = false
   }
 }
 
@@ -532,9 +539,6 @@ async function start() {
   if (!current(n)) return
   if (!entry.state) return loginPage()
   login = JSON.parse(entry.state)
-  await directory(entry)
+  await afterLogin(entry)
 }
-start().catch(() => {
-  status('无法读取设备身份')
-  $('reset').hidden = false
-})
+start().catch(() => showHosts([], 'storage'))

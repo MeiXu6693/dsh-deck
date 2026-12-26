@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import java.io.File
 import java.io.IOException
 import kotlinx.serialization.json.Json
@@ -13,12 +13,12 @@ import kotlinx.serialization.json.long
 
 /**
  * Copies `/opt/deck-dsh-home` from the old store to a candidate store through the
- * public Appine file interface and validates the complete tree before the caller
+ * guest file interface and validates the complete tree before the caller
  * is allowed to switch stores. Symlinks, permissions, hidden entries and large
  * attachments are preserved; file bytes never pass through argv or environment.
  */
 internal class DshStoreMigrator(
-    runtime: AppineRuntime,
+    runtime: GuestRuntime,
     script: ByteArray,
 ) {
     private val fs = StoreFsClient(runtime, script)

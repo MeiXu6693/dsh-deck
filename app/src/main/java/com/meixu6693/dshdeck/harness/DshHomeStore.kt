@@ -2,11 +2,11 @@ package com.meixu6693.dshdeck.harness
 
 import android.content.Context
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
-import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
+import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.cap.sandbox.StoreFsClient
 import com.meixu6693.dshdeck.core.harness.HarnessSkillFiles
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import com.meixu6693.dshdeck.webshell.WebSettingsDocument
 import java.io.File
 import java.io.IOException
@@ -75,7 +75,7 @@ internal object DshHomeStores {
             val register = app.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
             val store = AppineDshHomeStore(
                 dirs = SandboxDirs(app),
-                runtime = SharedAppineRuntime,
+                runtime = SharedGuestRuntime,
                 script = script,
                 registerScriptBytes = register,
                 boundGeneration = generation,
@@ -90,7 +90,7 @@ internal object DshHomeStores {
 /** Device/unit tests can bind the same store implementation to an isolated copied store. */
 internal fun openDshHomeStoreForTest(
     dirs: SandboxDirs,
-    runtime: AppineRuntime,
+    runtime: GuestRuntime,
     script: ByteArray,
     registerScript: ByteArray,
     generation: String,
@@ -99,7 +99,7 @@ internal fun openDshHomeStoreForTest(
 
 private class AppineDshHomeStore(
     private val dirs: SandboxDirs,
-    private val runtime: AppineRuntime,
+    private val runtime: GuestRuntime,
     script: ByteArray,
     private val registerScriptBytes: ByteArray,
     private val boundGeneration: String,
@@ -212,7 +212,7 @@ private class AppineDshHomeStore(
             store,
             listOf("/usr/bin/node", "-e", registerScriptBytes.decodeToString()),
             runtimeRoot,
-            AppineEnvironment.base(network = false, extra = mapOf("DSH_HOME" to "/opt/deck-dsh-home")),
+            GuestEnvironment.base(network = false, extra = mapOf("DSH_HOME" to "/opt/deck-dsh-home")),
             30_000,
         )
         if (outcome.timedOut || outcome.exitCode != 0) {

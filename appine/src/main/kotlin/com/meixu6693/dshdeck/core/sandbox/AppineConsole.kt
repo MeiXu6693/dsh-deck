@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.core.sandbox
 
-import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
-import com.meixu6693.dshdeck.core.cap.sandbox.SandboxShell
-import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -26,10 +23,10 @@ abstract class AppineConsoleProcess(
     protected val lease: MachineLease,
     protected val console: Int,
     protected val pid: Int,
-) : Closeable {
+) : GuestSession {
     protected val machine: Long get() = lease.machine
     private val exit = CompletableDeferred<Int>()
-    val exited: Deferred<Int> get() = exit
+    override val exited: Deferred<Int> get() = exit
     private val stdoutSink = PipedOutputStream()
     protected val stdoutInput = PipedInputStream(stdoutSink, 64 * 1024)
     protected val closed = AtomicBoolean(false)
@@ -57,7 +54,7 @@ abstract class AppineConsoleProcess(
         }
     }
 
-    open fun markRevoked() = close()
+    override fun markRevoked() = close()
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -80,7 +77,7 @@ class AppineShell(
     pid: Int,
     private val rows: Int,
     private val cols: Int,
-) : AppineConsoleProcess(runtime, driver, lease, console, pid), SandboxShell {
+) : AppineConsoleProcess(runtime, driver, lease, console, pid), GuestShell {
     private val _revoked = MutableStateFlow(false)
     override val revoked: StateFlow<Boolean> = _revoked.asStateFlow()
 
@@ -119,7 +116,7 @@ class AppineProcess(
     console: Int,
     pid: Int,
     private val errPath: String,
-) : AppineConsoleProcess(runtime, driver, lease, console, pid), SandboxProcess {
+) : AppineConsoleProcess(runtime, driver, lease, console, pid), GuestProcess {
     private val stderrSink = PipedOutputStream()
     private val stderrInput = PipedInputStream(stderrSink, 64 * 1024)
     private val stderrFailures = AtomicLong(0)

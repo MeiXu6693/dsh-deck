@@ -58,7 +58,7 @@ class AppineRuntimeTest {
             val runtime = AppineRuntime(driver)
             val workspace = SandboxWorkspace(dirs, runtime) { notices.add(it) }
             val sandbox = AndroidSandbox(dirs, { com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready(false) },
-                { emptyList() }, appine = runtime, work = workspace)
+                { emptyList() }, guest = runtime, work = workspace)
             // Deliberately stop at the native process boundary. DSH itself is a device test.
             assertThrows(java.io.IOException::class.java) {
                 runBlocking {
@@ -96,7 +96,7 @@ class AppineRuntimeTest {
             driver.storePaths.clear()
             val path = "/tmp/.deck-phone-secret-sdk.json"
             val adapter = AndroidSandbox(dirs, { com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready(false) },
-                { emptyList() }, appine = runtime, work = workspace)
+                { emptyList() }, guest = runtime, work = workspace)
             assertThrows(java.io.IOException::class.java) {
                 runBlocking {
                     adapter.openProcess("c:shared", listOf("/usr/bin/node"), "/workspace", emptyMap(),

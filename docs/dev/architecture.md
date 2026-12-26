@@ -8,12 +8,18 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 | --- | --- | --- |
 | 上游 DSH | Web 界面、会话、模型、预设、工具调度、插件、计划任务与审批 | [上游 Web 配置](https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/bundle/web-app) |
 | Android 宿主 | 进程、权限、前后台、系统分享、可访问的目录与屏幕 | [宿主启动](../../app/src/main/java/com/meixu6693/dshdeck/harness/HarnessHost.kt) 与 [Web 接口](../../app/src/main/java/com/meixu6693/dshdeck/webshell/DeckShellBridge.kt) |
-| Appine | 在应用私有目录中提供 Linux 运行环境、进程与工作区 | [运行环境](../../tools/appine/README.md) 与 [工作区](../../appine/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/AppineWorkspace.kt) |
+| Linux 运行时 | 在应用私有目录中提供进程与工作区 | [运行时接口](../../appine/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/GuestRuntime.kt) 与 [工作区](../../appine/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/AppineWorkspace.kt) |
 | Android Use | 把上游 Computer Use 的应用、窗口和输入操作映射到获准的 Android 能力 | [上游协议](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/subsystems/computer-use.md) 与 [Android 提供方](https://github.com/MeiXu6693/dsh-cua-android) |
 
 优先保留上游功能和交互。App 提供 Android 能力，插件通过公开扩展点接入。能通过标准系统接口、上游配置或插件完成的功能，避免另建一套工具或界面。确需[兼容补丁](android-use-compatibility.md)时，只适配缺失的接口，不改写上游安装文件。多个版本共用已核对的规则，上游开放相应能力后移除补丁。
 
 Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
+
+## 隔离 Linux 运行时
+
+[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)随构建确定。默认和正式包使用 [Appine](../../tools/appine/README.md)。Janux 实验构建只允许使用开发版应用 ID。它将沙箱和 DSH 选择记录存入独立的私有目录，同一开发包的应用设置仍然共用。每次构建只打包所选引擎。安装记录同时核对引擎标识与原生库摘要，只有 Appine 能识别旧版未标明引擎的记录。实验包不迁移其他包的数据。
+
+安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。新增引擎要声明自己的目录、库和能力，接入相同的 Debian、Node 与 Bubblewrap 检查。终端与手机目录挂载按能力启用，未声明时不创建通道。
 
 ## 把可变状态交给它的所有者
 

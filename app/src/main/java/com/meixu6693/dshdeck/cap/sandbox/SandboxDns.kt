@@ -5,7 +5,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.util.Log
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,8 +56,8 @@ internal object SandboxDns {
             emptyList()
         }
 
-    /** Rewrites /etc/resolv.conf in the live Appine store. */
-    internal fun write(runtime: AppineRuntime, rootfs: File, content: ByteArray) {
+    /** Rewrites /etc/resolv.conf in the live guest store. */
+    internal fun write(runtime: GuestRuntime, rootfs: File, content: ByteArray) {
         synchronized(writeLock) {
             runtime.writeFile(rootfs, "/etc/resolv.conf", content, 420, true)
         }
@@ -71,7 +71,7 @@ internal object SandboxDns {
 internal class SandboxNetworkObserver(
     context: Context,
     private val scope: CoroutineScope,
-    private val runtime: AppineRuntime = SharedAppineRuntime,
+    private val runtime: GuestRuntime = SharedGuestRuntime,
 ) {
     private val appContext = context.applicationContext
     private val cm = appContext.getSystemService(ConnectivityManager::class.java)

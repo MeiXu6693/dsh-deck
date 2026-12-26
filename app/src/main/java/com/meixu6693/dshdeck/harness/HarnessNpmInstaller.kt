@@ -7,7 +7,7 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
-import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
+import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.settings.NetProxyStore
@@ -86,7 +86,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
                     onPhase(Phase.Installing, NpmInstallProgress())
                     val inputs = npm()
                     val seed = if (before == null) registry.initialBundle() else {
-                        val lock = checkNotNull(SharedAppineRuntime.readFile(dirs.rootfs, "${before.root}/package-lock.json"))
+                        val lock = checkNotNull(SharedGuestRuntime.readFile(dirs.rootfs, "${before.root}/package-lock.json"))
                         DshInstall.installedBundle(lock, before.identity.payloadSha256)
                     }
                     val plan = context.assets.open(DshInstall.LOCK_ASSET).use {
@@ -127,9 +127,9 @@ internal class HarnessNpmInstaller(private val context: Context) {
                   fs.rmSync(dir + '/' + entry.name, {recursive: true, force: true})
                 }
             """.trimIndent()
-            val result = SharedAppineRuntime.run(
+            val result = SharedGuestRuntime.run(
                 dirs.rootfs, listOf("/usr/bin/node", "-e", script, ready.id) + (keep - ready.id), ready.root,
-                com.meixu6693.dshdeck.core.sandbox.AppineEnvironment.base(home = "/tmp", network = false),
+                com.meixu6693.dshdeck.core.sandbox.GuestEnvironment.base(home = "/tmp", network = false),
                 120_000,
             )
             check(!result.timedOut && result.exitCode == 0) { "DSH release cleanup deferred" }

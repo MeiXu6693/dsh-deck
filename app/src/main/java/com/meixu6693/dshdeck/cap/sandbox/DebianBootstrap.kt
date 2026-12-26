@@ -4,8 +4,8 @@ import android.content.Context
 import android.util.Log
 import com.meixu6693.dshdeck.core.net.DownloadMirror
 import com.meixu6693.dshdeck.core.net.NetProxy
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import com.meixu6693.dshdeck.harness.DshInstall
 import com.meixu6693.dshdeck.settings.NetProxyStore
 import java.io.File
@@ -154,7 +154,7 @@ internal class DebianBootstrap(private val context: Context) {
         val index: Int,
     )
 
-    private suspend fun initializeDebian(store: File, guest: AppineRuntime) {
+    private suspend fun initializeDebian(store: File, guest: GuestRuntime) {
         val node = recipe.nodeDist
         dirs.root.mkdirs()
         val nodePart = File(dirs.root, "node-${node.sha256}.part")
@@ -188,8 +188,8 @@ internal class DebianBootstrap(private val context: Context) {
             currentCoroutineContext().ensureActive()
             val online = phase != "finish"
             if (online) check(state.networkAllowed)
-            val env = if (online) AppineEnvironment.base(network = true, proxy = DshInstall.proxy(proxy, order.first()))
-                else AppineEnvironment.base(network = false)
+            val env = if (online) GuestEnvironment.base(network = true, proxy = DshInstall.proxy(proxy, order.first()))
+                else GuestEnvironment.base(network = false)
             val args = listOf(
                 "/bin/sh", "/opt/deck/init.sh", phase, if (canSwitch) "1" else "0",
                 guestPath, node.sha256, node.version, BundledRuntime.NODE_ABI.toString(), order.size.toString(),
@@ -264,7 +264,7 @@ internal class DebianBootstrap(private val context: Context) {
     }
 
     suspend fun initialize(store: File) {
-        val guest = AppineRuntime()
+        val guest = SharedGuestRuntime.isolated()
         try {
             val dns = AndroidSandbox(context, state).harnessDns().joinToString("") { "nameserver $it\n" }
             guest.writeFile(store, "/etc/resolv.conf", dns.encodeToByteArray(), 420)

@@ -1,34 +1,25 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
-import com.meixu6693.dshdeck.core.sandbox.AppineCommandOutcome
 import com.meixu6693.dshdeck.core.sandbox.WorkspacePaths
-import com.meixu6693.dshdeck.core.sandbox.NativeAppineDriver
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
-import com.meixu6693.dshdeck.core.sandbox.AppineDriver
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import com.meixu6693.dshdeck.harness.stopHarnessForStoreSwitch
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import android.content.Context
 import android.os.Build
-import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
-import java.io.FilterInputStream
 import java.io.IOException
-import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -42,7 +33,7 @@ internal val InstallStep.label: String get() = when (this) {
 }
 
 /**
- * Installs the verified Debian store for Appine:
+ * Installs the verified Debian store for the selected engine:
  * check -> verify download digest and import to a temporary store -> configure (marker,
  * resolv.conf, client script) -> sync skills -> atomically switch the versioned store.
  *
@@ -56,13 +47,13 @@ class RootfsInstaller internal constructor(
     private val bundle: RuntimeBundle?,
     private val abis: () -> List<String> = { Build.SUPPORTED_ABIS.toList() },
     private val freeBytes: () -> Long = { dirs.root.parentFile?.usableSpace ?: 0L },
-    private val driver: AppineDriver = NativeAppineDriver,
-    private val runtime: AppineRuntime = SharedAppineRuntime,
+    private val guestRuntime: GuestRuntime = SharedGuestRuntime,
     private val clientScript: () -> ByteArray? = { null },
     private val syncSkills: suspend () -> Unit = {},
     private val migrate: suspend (old: File, fresh: File) -> Unit = { _, _ -> },
     private val beforeStoreChange: suspend () -> Unit = {},
 ) {
+    private val backend = BundledRuntime.backend
     private val fresh get() = File(dirs.root, BundledRuntime.STORE_NAME + ".new")
     private val old get() = File(dirs.root, BundledRuntime.STORE_NAME + ".old")
     private val archive get() = File(dirs.root, "import-rootfs.tar.gz")
@@ -79,7 +70,7 @@ class RootfsInstaller internal constructor(
             // Migration itself opens the old store. Reject unknown writers before importing anything.
             if (Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS) &&
                 !interruptedFirstInstall && BundledRuntime.compatibleReceipt(dirs.root) == null
-            ) throw IOException(tr(R.string.install_cannot_start, "Appine store compatibility unverified"))
+            ) throw IOException(tr(R.string.install_cannot_start, "Runtime store compatibility unverified"))
             val priorVersion = state.installedVersion
             val completed = state.completedStep()
             val priorReady = state.status.value is SandboxStatus.Ready && completed == InstallStep.Done
@@ -126,7 +117,7 @@ class RootfsInstaller internal constructor(
 
     suspend fun reset() = dirs.exclusiveWrite {
         beforeStoreChange()
-        runtime.shutdownAll()
+        guestRuntime.shutdownAll()
         state.resetting()
         try {
             deleteReachable(dirs.root)
@@ -142,7 +133,7 @@ class RootfsInstaller internal constructor(
     private fun pendingSource(runtime: RuntimeBundle): RuntimeBundle? {
         if (!Files.isRegularFile(pendingHash.toPath(), LinkOption.NOFOLLOW_LINKS) || pendingHash.length() !in 1L..4096L) return null
         val fields = pendingHash.readLines()
-        if (fields.size != 3 || fields[0] != runtime.version || fields[1] != BundledRuntime.LIBAPPINE_SHA256) return null
+        if (fields.size != 3 || fields[0] != runtime.version || fields[1] != BundledRuntime.ENGINE_SHA256) return null
         if (fields[2] == runtime.sha256) return runtime
         val alternate = runtime.alternate?.takeIf { fields[2] == it.sha256 } ?: return null
         return runtime.copy(sha256 = alternate.sha256, bytes = alternate.bytes)
@@ -165,9 +156,11 @@ class RootfsInstaller internal constructor(
         // Importing the new store needs room while the old store and the archive copy coexist.
         val need = 2 * runtime.maxBytes
         if (free < need) throw IOException(tr(R.string.install_no_space, need shr 20, free / (1 shl 20)))
-        if (!File(dirs.nativeDir, "libappine.so").isFile) {
-            throw IOException(tr(R.string.install_cannot_start, "libappine.so is missing from the APK"))
-        }
+        val library = dirs.lib(backend.library)
+        if (!Files.isRegularFile(library.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            library.length() != BundledRuntime.ENGINE_BYTES ||
+            WorkspacePaths.sha256File(library) != BundledRuntime.ENGINE_SHA256
+        ) throw IOException(tr(R.string.install_cannot_start, backend.library + " is missing or invalid"))
     }
 
     /**
@@ -207,10 +200,10 @@ class RootfsInstaller internal constructor(
         }
         try {
             fresh.mkdirs()
-            driver.importRootfs(fresh.absolutePath, archive.absolutePath)
+            guestRuntime.importRootfs(fresh, archive)
             runtime.initialize(fresh)
-            verifyStore(fresh, driver)
-            pendingHash.writeText(listOf(runtime.version, BundledRuntime.LIBAPPINE_SHA256, actual).joinToString("\n"))
+            verifyStore(fresh)
+            pendingHash.writeText(listOf(runtime.version, BundledRuntime.ENGINE_SHA256, actual).joinToString("\n"))
         } catch (e: Exception) {
             archive.delete()
             deleteReachable(fresh)
@@ -223,16 +216,16 @@ class RootfsInstaller internal constructor(
     }
 
     /** Verify the imported store using the public file interface and a guest self-test. */
-    private suspend fun verifyStore(store: File, driver: AppineDriver) {
+    private suspend fun verifyStore(store: File) {
         // /etc/os-release is a symlink in Debian; the public file read is path-only.
         // Read the regular debian_version file and verify os-release inside the guest.
-        val version = readStoreFile(store, "/etc/debian_version", driver)
+        val version = guestRuntime.readFile(store, "/etc/debian_version")
             ?: throw IOException("imported store has no /etc/debian_version")
         val versionText = version.toString(Charsets.UTF_8).trim()
         if (!Regex("13\\.[0-9]+").matches(versionText)) {
             throw IOException("imported store is not Debian 13 trixie: $versionText")
         }
-        val guest = AppineRuntime(driver)
+        val guest = guestRuntime.isolated()
         try {
             val outcome = guest.run(
                 store,
@@ -247,7 +240,7 @@ class RootfsInstaller internal constructor(
                         "/usr/bin/node -p 'process.version+\"/\"+process.versions.modules+\"/\"+process.arch+\"/\"+process.report.getReport().header.glibcVersionRuntime'",
                 ),
                 "/",
-                AppineEnvironment.base(network = false),
+                GuestEnvironment.base(network = false),
                 timeoutMs = 60_000,
             )
             if (outcome.exitCode != 0) {
@@ -277,8 +270,9 @@ class RootfsInstaller internal constructor(
             put("activity", runtime.version)
             put("rootfsSha256", runtime.sha256)
             put("rootfsBytes", runtime.bytes)
-            put("libappineSha256", BundledRuntime.LIBAPPINE_SHA256)
-            put("libappineBytes", BundledRuntime.LIBAPPINE_BYTES)
+            put("backend", backend.id)
+            put(backend.digestKey, BundledRuntime.ENGINE_SHA256)
+            put(backend.bytesKey, BundledRuntime.ENGINE_BYTES)
             put("node", BundledRuntime.NODE_VERSION)
             put("nodeVersion", BundledRuntime.NODE_DIST_VERSION)
             put("nodeAbi", BundledRuntime.NODE_ABI)
@@ -286,14 +280,14 @@ class RootfsInstaller internal constructor(
             put("libc", BundledRuntime.LIBC)
             put("api", "android-arm64-glibc")
         }.toString().toByteArray()
-        writeStoreFile(fresh, "/etc/deck-runtime.json", markerJson, 420, driver)
-        writeStoreFile(fresh, "/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n".toByteArray(), 420, driver)
+        writeStoreFile(fresh, "/etc/deck-runtime.json", markerJson, 420)
+        writeStoreFile(fresh, "/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n".toByteArray(), 420)
         writeStoreFile(
             fresh, "/etc/resolv.conf",
             FALLBACK_DNS.joinToString("") { "nameserver $it\n" }.toByteArray(),
-            420, driver,
+            420,
         )
-        clientScript()?.let { writeStoreFile(fresh, "/usr/local/bin/deck", it, 493, driver) }
+        clientScript()?.let { writeStoreFile(fresh, "/usr/local/bin/deck", it, 493) }
     }
 
     private suspend fun syncSkillsIntoStore() {
@@ -311,7 +305,7 @@ class RootfsInstaller internal constructor(
                     if (g.size > 8L shl 20) throw IOException("skill file is too large")
                     g.read(0, g.size.toInt())
                 }
-                writeStoreFile(fresh, "/opt/deck/skills/$verified", bytes, 420, driver)
+                writeStoreFile(fresh, "/opt/deck/skills/$verified", bytes, 420)
             }
         }
     }
@@ -329,7 +323,7 @@ class RootfsInstaller internal constructor(
                 throw StoreSwitchAborted(failure.message ?: "DSH user data could not be migrated", failure)
             }
         }
-        this.runtime.shutdownAll()
+        guestRuntime.shutdownAll()
         deleteReachable(old)
         if (Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             Files.move(dirs.rootfs.toPath(), old.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -355,7 +349,8 @@ class RootfsInstaller internal constructor(
             put("version", runtime.version)
             put("sha256", runtime.sha256)
             put("bytes", runtime.bytes)
-            put("libappineSha256", BundledRuntime.LIBAPPINE_SHA256)
+            put("backend", backend.id)
+            put(backend.digestKey, BundledRuntime.ENGINE_SHA256)
             put("node", BundledRuntime.NODE_VERSION)
             put("installedAt", System.currentTimeMillis())
         }.toString()
@@ -376,18 +371,12 @@ class RootfsInstaller internal constructor(
         }
     }
 
-    private fun writeStoreFile(store: File, path: String, bytes: ByteArray, mode: Int, driver: AppineDriver) {
+    private fun writeStoreFile(store: File, path: String, bytes: ByteArray, mode: Int) {
         try {
-            driver.writeFile(store.absolutePath, path, bytes, mode, true, 0, 0)
+            guestRuntime.writeFile(store, path, bytes, mode)
         } catch (e: Exception) {
             throw IOException("$path cannot be written in the store (${e.message})", e)
         }
-    }
-
-    private fun readStoreFile(store: File, path: String, driver: AppineDriver): ByteArray? = try {
-        driver.readFile(store.absolutePath, path)
-    } catch (e: IOException) {
-        null
     }
 
     private fun unsupported() = IOException(tr(R.string.install_unsupported))
@@ -415,7 +404,7 @@ class RootfsInstaller internal constructor(
                 clientScript = { app.assets.open("sandbox/deck").use { it.readBytes() } },
                 syncSkills = { SkillsSync.sync(dirs) },
                 migrate = { old: File, fresh: File ->
-                    DshStoreMigrator(SharedAppineRuntime, migrateScript).migrate(old, fresh)
+                    DshStoreMigrator(SharedGuestRuntime, migrateScript).migrate(old, fresh)
                 },
                 beforeStoreChange = { stopHarnessForStoreSwitch(app) },
             )

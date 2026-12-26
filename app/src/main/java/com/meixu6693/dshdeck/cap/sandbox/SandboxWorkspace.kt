@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
-import com.meixu6693.dshdeck.core.sandbox.AppineRuntime
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import com.meixu6693.dshdeck.core.sandbox.AppineWorkspace
 import com.meixu6693.dshdeck.core.sandbox.LocalWorkspaceBackend
 import com.meixu6693.dshdeck.core.sandbox.NativeWorkspaceStoreFs
@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 /** One private work tree per installed store, shared by Web, SDK tasks and terminals. */
 internal class SandboxWorkspace(
     private val dirs: SandboxDirs,
-    runtime: AppineRuntime,
+    runtime: GuestRuntime,
     onOverflow: ((Int) -> Unit)? = null,
 ) {
     val lock = Mutex()

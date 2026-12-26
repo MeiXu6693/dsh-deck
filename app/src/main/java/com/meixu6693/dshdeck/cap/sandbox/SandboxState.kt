@@ -51,7 +51,7 @@ class SandboxState internal constructor(
         },
     )
 
-    internal val workspace = SandboxWorkspace(dirs, SharedAppineRuntime, onOverflow)
+    internal val workspace = SandboxWorkspace(dirs, SharedGuestRuntime, onOverflow)
 
     private val recordFile get() = File(dirs.root, "state.json")
 
@@ -140,7 +140,7 @@ class SandboxState internal constructor(
         val step = r["completedStep"]?.jsonPrimitive?.contentOrNull
         val broken = r["broken"]?.jsonPrimitive?.contentOrNull
         val hasStore = Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)
-        val hasMarker = File(dirs.root, "runtime-installed.json").isFile
+        val hasMarker = BundledRuntime.compatibleReceipt(dirs.root) != null
         return when {
             broken != null -> SandboxStatus.Broken(broken)
             step == InstallStep.Done.name && hasStore && hasMarker -> SandboxStatus.Ready(network = networkAllowed)

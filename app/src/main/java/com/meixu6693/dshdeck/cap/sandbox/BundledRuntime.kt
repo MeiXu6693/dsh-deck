@@ -9,9 +9,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-/** APK contains the Debian 13 recipe and Appine. Rootfs and Node bytes are verified before use. */
+/** APK contains the Debian 13 recipe and one selected engine. Rootfs and Node bytes are verified before use. */
 object BundledRuntime {
-    const val STORE_NAME = "appine-debian13-rootfs"
+    internal val backend = GuestBackend.selected
+    val STORE_NAME = backend.storeName
+    const val ENGINE_SHA256 = BuildConfig.GUEST_SHA
+    const val ENGINE_BYTES = BuildConfig.GUEST_BYTES
 
     class Variant(
         val abi: String,
@@ -38,13 +41,17 @@ object BundledRuntime {
     private val installedHashes = setOf(SHA256, BuildConfig.ROOTFS_SWR_SHA)
 
     // Add a previous engine digest only after checking its stores with the new engine.
-    private val compatibleStoreWriters = setOf(LIBAPPINE_SHA256)
+    private val compatibleStoreWriters = setOf(ENGINE_SHA256)
 
     internal fun compatibleReceipt(root: File) = runCatching {
         val marker = File(root, "runtime-installed.json")
         require(Files.isRegularFile(marker.toPath(), LinkOption.NOFOLLOW_LINKS) && marker.length() in 1L..4096L)
         val fields = Json.parseToJsonElement(marker.readText()).jsonObject
-        val writer = fields.getValue("libappineSha256").jsonPrimitive
+        // Receipts predating the backend field were written exclusively by Appine.
+        val tag = fields["backend"]?.jsonPrimitive
+        if (tag == null) require(backend == GuestBackend.Appine)
+        else require(tag.isString && tag.content == backend.id)
+        val writer = fields.getValue(backend.digestKey).jsonPrimitive
         require(writer.isString && writer.content in compatibleStoreWriters)
         fields
     }.getOrNull()

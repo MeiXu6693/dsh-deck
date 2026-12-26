@@ -690,6 +690,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     override fun onCreate() {
         DeckLog.init(this)
         super.onCreate()
+        com.meixu6693.dshdeck.cap.sandbox.GuestBackend.initialize(this)
         // One-time legacy voice migration before any migrated consumer is initialized; a failure retains legacy behavior.
         runCatching { migrateLegacyVoice() }
         // 覆盖安装后旧的 shell 助手还挂在 Shizuku 上（跑的是上一版 APK），会接管不到手机屏：

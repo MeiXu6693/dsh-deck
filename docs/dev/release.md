@@ -16,16 +16,16 @@
 
 ## 开发版公开发布
 
-1. 在 `main` 上保持 `versionName` 为下一个稳定版本号（例如 `0.1.118`），准备开发构建；无需为每个开发标签再改版本号。
-2. 在 `main` 上创建并推送 `vX.Y.Z-dev.N` 标签（例如 `v0.1.118-dev.1`）。`dev-release.yml` 校验标签在 `main` 历史内后，用 `-PdevInstall -PdevVersionSuffix=-dev.N` 构建 `.dev` 包；`dev` environment 只保存开发签名密钥，仓库变量 `DECK_DEV_CERT_SHA256` 固定开发证书。
-3. 开发版 APK 以 `DSH-Deck-<tag>-dev-arm64.apk` 和 `SHA256SUMS` 发布为 GitHub pre-release。正式版更新检查读取 `/releases/latest`，不会把 pre-release 当作稳定更新。
+1. 在 `main` 上保持 `versionName` 为下一个稳定版本号，准备开发构建；无需为每个开发标签再改版本号。
+2. 在 `main` 上创建并推送 `vX.Y.Z-dev.N` 标签。`dev-release.yml` 校验标签在 `main` 历史内后，用 `-PdevInstall -PdevVersionSuffix=-dev.N` 构建 `.dev` 包；`dev` environment 只保存开发签名密钥，仓库变量 `DECK_DEV_CERT_SHA256` 固定开发证书。
+3. 开发版 APK 与摘要由[开发版工作流](../../.github/workflows/dev-release.yml)发布为 GitHub pre-release。正式版更新检查读取 `/releases/latest`，不会把 pre-release 当作稳定更新。
 4. 插件在 `main` 上推送 `vX.Y.Z-dev.N` 标签即可发布到 npm `dev` 和 GitHub pre-release；稳定版从 `main` 上的 `vX.Y.Z` 标签发布到 `latest`。
 
 ## 签名与核验
 
 稳定工作流要求标签对应的提交在 `main` 历史内且 CI 成功，标签严格为 `vX.Y.Z`。签名输入只在 `release` environment 配置，不能写入源码、日志、说明或测试数据。由发布工作流核对签名证书、对齐、包名、版本、调试标志、运行时内容与 ABI，再生成构建证明和发布附件。
 
-同一稳定标签交付一个 `Deck-Harness-<tag>-arm64.apk` 和 `SHA256SUMS`。用[发布检查脚本](../../.dsh/skills/deck-release/scripts/verify-release.sh)对照 GitHub 的附件摘要，使用 `--download` 可另行复核下载的字节。下载摘要、构建证明、签名证书和系统安装结果各自提供不同证据。
+每个稳定标签交付一个 APK 和校验摘要，附件命名见[稳定发布工作流](../../.github/workflows/release.yml)。用[发布检查脚本](../../.dsh/skills/deck-release/scripts/verify-release.sh)对照 GitHub 的附件摘要，使用 `--download` 可另行复核下载的字节。下载摘要、构建证明、签名证书和系统安装结果各自提供不同证据。
 
 ## 保留与失败处理
 

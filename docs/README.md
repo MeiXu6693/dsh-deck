@@ -12,6 +12,7 @@ Deck 在 Android 上运行 [DeepSeek Harness](https://github.com/deepseek-ai/dee
 
 ## 按需查阅
 
+- [让 DSH 读取手机目录，或直接修改原件](features.md#手机目录)
 - [手机手势、分享、语音和更新](features.md)
 - [常见问题](faq.md)与[数据和隐私](disclaimer.md)
 - [从电脑协助安装](install-with-agent.md)与[开发工具的适用范围](computer.md)

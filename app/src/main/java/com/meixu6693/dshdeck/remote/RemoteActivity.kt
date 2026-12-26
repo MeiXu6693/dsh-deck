@@ -93,7 +93,6 @@ class RemoteActivity : ComponentActivity() {
                 .setOnCancelListener { finish() }.show()
             return
         }
-        rememberMode(this, true)
         val view = WebView(this)
         web = view
         view.settings.apply {
@@ -142,9 +141,11 @@ class RemoteActivity : ComponentActivity() {
                     AndroidView(factory = { view }, modifier = Modifier.fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing), update = {
                         it.setBackgroundColor(colors.bg.toArgb())
-                        it.visibility = if (screen == null) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                        it.alpha = if (screen == null) 1f else 0f
+                        it.importantForAccessibility = if (screen == null) android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                            else android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     })
-                    if (screen != null) RemoteSetupScreen(screen, ::openBrowser)
+                    if (screen != null) RemoteSetupScreen(screen, ::openBrowser) { local(skipped = true) }
                 }
                 LaunchedEffect(colors, screen == null) {
                     if (screen != null) return@LaunchedEffect
@@ -222,9 +223,10 @@ class RemoteActivity : ComponentActivity() {
             val next = if (kind == "chat") null else RemoteSetup(msg)
             setup?.result?.complete(null)
             setup = next
-            if (kind in setOf("login", "oauth", "phone", "hosts")) next?.result?.await() else null
+            if (kind in setOf("login", "oauth", "phone", "hosts", "origin", "verifyHost", "pairCode", "pairWait")) next?.result?.await() else null
         }
         "skip" -> local(skipped = true)
+        "signedIn" -> rememberMode(this, true)
         "load" -> withContext(Dispatchers.IO) {
             JSONObject().put("state", store.load()).put("target", intent.getStringExtra(TARGET))
                 .put("fromLocal", intent.getBooleanExtra(FROM_LOCAL, false))
@@ -317,8 +319,14 @@ class RemoteActivity : ComponentActivity() {
     }
 
     private fun local(skipped: Boolean = false) {
+        if (leaving) return
         stopClient()
         if (skipped) rememberMode(this, false)
+        if (intent.getBooleanExtra(FROM_SETUP, false) && !ChannelSetup(this).completed) {
+            rememberMode(this, false)
+            finish()
+            return
+        }
         if (intent.getBooleanExtra(FROM_LOCAL, false) && ChannelSetup(this).completed) {
             rememberMode(this, false)
         } else startActivity(Intent(this, MainActivity::class.java).apply { if (!skipped) action = ACTION_LOCAL })
@@ -350,6 +358,7 @@ class RemoteActivity : ComponentActivity() {
 
     companion object {
         private const val TARGET = "selected_remote"
+        internal const val FROM_SETUP = "from_setup"
         private const val FROM_LOCAL = "from_local"
         private const val ORIGIN = "https://remote.deck.invalid"
         private const val PAGE = "$ORIGIN/index.html"
@@ -361,7 +370,7 @@ class RemoteActivity : ComponentActivity() {
                 }
                 if (!active()) return@launch
                 val hosts = saved?.optJSONArray("hosts") ?: JSONArray()
-                val target = chooseLocation(activity, hosts, "local", saved != null) ?: return@launch
+                val target = chooseLocation(activity, hosts, "local", saved?.has("credentials") == true) ?: return@launch
                 if (!active() || target == "local") return@launch
                 activity.startActivity(Intent(activity, RemoteActivity::class.java)
                     .putExtra(FROM_LOCAL, true).putExtra(TARGET, target))

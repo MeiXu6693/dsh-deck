@@ -25,7 +25,7 @@
     <string name="remote_running">DSH is running on %1$s. Tap to switch.</string>
     <string name="remote_signed_in">Signed in to DSH Remote</string>
     <string name="remote_phone_intro">Choose one method if you want to use this phone from a remote session. For chat alone, you can skip this step.</string>
-    <string name="remote_login_intro">Use the account from the Remote plugin on your computer. No local runtime download is needed.</string>
+    <string name="remote_login_intro">Scan the pairing code in Remote on your computer, or sign in with the same account.</string>
     <string name="remote_login_method">Sign in with a provider</string>
     <string name="remote_login_account">Sign in with your account</string>
     <string name="remote_email">Email address</string>
@@ -63,4 +63,28 @@
     <string name="remote_lost">Disconnected. Phone access has been revoked. Confirm again when reconnecting.</string>
     <string name="remote_local_ready">Return to local DSH</string>
     <string name="remote_no_browser">No browser available. Scan the code on another device.</string>
+    <string name="remote_scan">Scan to connect</string>
+    <string name="remote_scan_help">Point the camera at the pairing code in the DSH Remote plugin on your computer.</string>
+    <string name="remote_camera_permission">Allow camera access to scan. If previously denied, enable it in app settings.</string>
+    <string name="remote_camera_failed">Cannot open the camera. Check camera access and close any other camera app.</string>
+    <string name="remote_camera_retry">Open camera again</string>
+    <string name="remote_scan_invalid">Scan a Remote host pairing code for dsh.r2049.cn.</string>
+    <string name="remote_scan_expired">The code expired or was already used. Generate another on your computer.</string>
+    <string name="remote_scan_conflict">The host does not match your account or saved identity. Your sign-in has been kept.</string>
+    <string name="remote_scan_failed">Pairing could not finish. Check your connection and the pairing prompt on your computer.</string>
+    <string name="remote_pair_origin">Confirm pairing service</string>
+    <string name="remote_pair_origin_help">Check that the computer uses this address before loading its details.</string>
+    <string name="remote_pair_read">Load host details</string>
+    <string name="remote_pair_confirm">Pair with this computer?</string>
+    <string name="remote_pair_confirm_help">Check the name and fingerprint. Pair only with a computer you trust.</string>
+    <string name="remote_pair_start">Start pairing</string>
+    <string name="remote_pair_code">Enter this code on your computer</string>
+    <string name="remote_pair_code_help">Enter all 8 digits in the Remote plugin and confirm on the computer. Keep the code private.</string>
+    <string name="remote_pair_wait">Waiting for confirmation…</string>
+    <string name="remote_pair_busy">Pairing…</string>
+    <string name="remote_pair_cancel">Cancel pairing</string>
+    <string name="remote_pair_approved">Computer confirmed. Finishing pairing…</string>
+    <string name="remote_pair_error">Could not finish pairing</string>
+    <string name="remote_pair_required">Sign in to Remote on the computer with the same account first.</string>
+    <string name="remote_pair_retry">Try pairing again</string>
 </resources>

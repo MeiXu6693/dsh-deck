@@ -1,6 +1,10 @@
 # 远程运行位置
 
-首次打开直接显示 DSH 更新通道选择页。点稳定版或开发版安装本机运行环境，点下方「远程连接」可跳过下载。使用与电脑相同的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/packages/app-core/src/services/api.ts)。可在系统浏览器授权或用另一台设备扫描手机显示的登录码。不要分享登录码。手机扫描电脑上的[主机配对码](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/device-pairing-v1.md)是 DSH Go 的设备配对流程，Deck 暂未接入。
+首次打开直接显示 DSH 更新通道选择页。点稳定版或开发版安装本机运行环境，点下方「远程连接」可跳过下载。登录页和主机列表都可点「扫码连接电脑」，只有打开扫码时才会申请相机权限。扫描电脑上 DSH Remote 插件显示的配对码。确认服务地址和主机指纹，按手机提示在电脑上输入 8 位验证码并确认绑定。手机不会代替电脑提交确认。配对按[上游协议](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/device-pairing-v1.md)进行，本版只接受 dsh.r2049.cn 的配对码。配对授权只针对这台主机，无法借此取得其他主机的访问权。
+
+也可登录电脑端使用的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/packages/app-core/src/services/api.ts)。在系统浏览器授权或用另一台设备扫描手机显示的登录码。请勿分享登录码、配对码或验证码。
+
+从扫码页返回会关闭相机。误入远程登录页时，点左上角返回、用系统返回手势或点「切到本地」，均可退出登录流程。仅进入登录页不会切换默认运行位置。
 
 首次登记成功后，Deck 会显示与本地引导相同的「连接手机助手」页。可选无线调试、Shizuku 或设备支持的 Root。只聊天可点「稍后设置」。已经登录但尚未看过这一步的用户，在下次打开远程时也会进入引导。如果助手已连接，会直接进入主机列表。连接手机助手不会自动把手机控制权交给远程主机。
 

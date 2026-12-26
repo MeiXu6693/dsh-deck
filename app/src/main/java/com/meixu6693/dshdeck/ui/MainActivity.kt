@@ -62,7 +62,11 @@ class MainActivity : ComponentActivity() {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
             DeckTheme(dark = dark, reduceMotion = animationsOff(this@MainActivity)) {
-                ChannelSetupScreen(onEnter = { enterWebShell() }, onRemote = ::enterRemote, returnToRemote = local)
+                ChannelSetupScreen(onEnter = ::enterWebShell, onRemote = {
+                    // Keep the chooser and its scroll position while the user signs in.
+                    startActivity(Intent(this@MainActivity, RemoteActivity::class.java)
+                        .putExtra(RemoteActivity.FROM_SETUP, true))
+                }, returnToRemote = local)
             }
         }
     }

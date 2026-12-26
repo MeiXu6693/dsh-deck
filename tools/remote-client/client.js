@@ -1,5 +1,6 @@
 import { native, request, server } from './network.js'
 import { Phone } from './phone.js'
+import { pairComputer } from './pairing.js'
 import qrcode from 'qrcode-generator'
 import { RemoteServerApi, AccountTwoFactorRequired } from '@source/app-core/src/services/api.ts'
 import { orderedQrProviders } from '@source/plugin/src/client/login.ts'
@@ -65,7 +66,7 @@ async function loginPage(problem = '') {
   }
   let action = Array.isArray(first) ? await ask() : first
   while (current(n) && action) {
-    if (action.action === 'local' || action.action === 'skip') return native('skip')
+    if (action.action === 'scan') return scan(action.code)
     if (action.action === 'back') return loginPage()
     if (action.action === 'provider') return oauth(providers[action.index])
     await show('auth')
@@ -101,7 +102,25 @@ async function enroll(n, token) {
   await afterLogin()
 }
 
+async function scan(text, resume) {
+  const n = ++epoch
+  let result
+  try {
+    result = await pairComputer({ text, resume, login, save, show, active: () => current(n) })
+  } catch (error) {
+    if (!current(n)) return
+    const problem = error.message === 'cancel' ? '' :
+      ['invalid', 'used', 'conflict', 'required'].includes(error.message) ? error.message : 'pair'
+    if (login) return directory(undefined, problem)
+    return loginPage(problem)
+  }
+  if (!current(n)) return
+  login = result.value
+  await afterLogin({ target: result.target })
+}
+
 async function afterLogin(entry) {
+  await native('signedIn')
   // Also cover devices enrolled by a previous build that skipped the helper page.
   if (!login.phoneSetupDone) {
     const n = ++epoch
@@ -169,8 +188,8 @@ function showHosts(items, problem = '') {
   const hosts = summaries(items)
   void show('hosts', { hosts, problem }).then(async action => {
     if (!current(n) || !action || switching || link) return
+    if (action.action === 'scan') return scan(action.code)
     if (action.action === 'refresh') return directory()
-    if (action.action === 'local') return chooseLocal()
     if (action.action === 'skip') {
       if (login?.last) { delete login.last; await save(login) }
       if (current(n)) await native('skip')
@@ -538,7 +557,10 @@ async function start() {
   const entry = await native('load')
   if (!current(n)) return
   if (!entry.state) return loginPage()
-  login = JSON.parse(entry.state)
+  const { pendingPair, ...saved } = JSON.parse(entry.state)
+  login = saved.credentials ? saved : undefined
+  if (pendingPair) return scan(undefined, pendingPair)
+  if (!login) return loginPage()
   await afterLogin(entry)
 }
 start().catch(() => showHosts([], 'storage'))

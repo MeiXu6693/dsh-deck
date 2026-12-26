@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import android.content.Context
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.core.net.NetProxy
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import com.meixu6693.dshdeck.harness.DshInstall
@@ -8,6 +9,7 @@ import com.meixu6693.dshdeck.net.MirrorDownload
 import com.meixu6693.dshdeck.settings.NetProxyStore
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
@@ -79,6 +81,13 @@ internal class JanuxBootstrap(private val context: Context) {
             guest.writeFile(store, "/etc/nix/nix.conf", "max-jobs = 0\nrequire-sigs = true\n".encodeToByteArray(), 420)
             guest.writeFile(store, "/etc/target/.deck", byteArrayOf(), 420)
             phase("Alpine packages", ALPINE_INIT, ALPINE)
+            // This headless profile belongs only to Janux. Never overwrite an apk-owned binary.
+            val bwrap = context.assets.open("janux/bwrap").use { it.readBytes() }
+            val hash = MessageDigest.getInstance("SHA-256").digest(bwrap).joinToString("") { "%02x".format(it) }
+            if (bwrap.size.toLong() != BuildConfig.JANUX_BWRAP_BYTES || hash != BuildConfig.JANUX_BWRAP_SHA) {
+                throw IOException("Janux Bubblewrap integrity check failed")
+            }
+            guest.writeFile(store, "/usr/bin/bwrap", bwrap, 493)
             phase("Nix binary cache", NIX_INIT, "https://cache.nixos.org")
             phase("Janux tools", CHECK_TOOLS)
         } finally {
@@ -94,10 +103,11 @@ internal class JanuxBootstrap(private val context: Context) {
             apk update || apk update
             install_tools() {
                 apk add nix ca-certificates bash git coreutils xz tar brotli openssh-client-default curl \
-                  github-cli ripgrep jq python3 py3-pillow py3-pypdf findutils grep unzip zip gzip bubblewrap
+                  github-cli ripgrep jq python3 py3-pillow py3-pypdf findutils grep unzip zip gzip libcap2
             }
             install_tools || install_tools
             update-ca-certificates
+            test ! -e /usr/bin/bwrap && test ! -L /usr/bin/bwrap
         """.trimIndent()
 
         // aarch64-linux paths from oronix-packages 81c50119, nixpkgs 39b5f66b5e5b20ccd09f8bb68dfb44126068fe94.

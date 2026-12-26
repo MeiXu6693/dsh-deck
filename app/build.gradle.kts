@@ -41,10 +41,13 @@ abstract class StageInstallLock : DefaultTask() {
 val januxLab = providers.gradleProperty("januxLab").orNull
 val januxSha = "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632"
 val januxBytes = 237640L
+val januxBwrapSha = "639137e532d4ac4cc94cf2f6b790e361092cdac238586ebea1cd57124dd92bb2"
+val januxBwrapBytes = 83800L
 
 abstract class StageJanux : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
     abstract val executable: RegularFileProperty
+    @get:Input abstract val relativePath: Property<String>
     @get:Input abstract val digest: Property<String>
     @get:Input abstract val byteCount: Property<Long>
     @get:OutputDirectory abstract val destination: DirectoryProperty
@@ -56,7 +59,7 @@ abstract class StageJanux : DefaultTask() {
         val bytes = input.readBytes()
         val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         require(actual == digest.get()) { "Unexpected Janux digest" }
-        val output = destination.file("arm64-v8a/libjanux.so").get().asFile
+        val output = destination.file(relativePath.get()).get().asFile
         output.parentFile.mkdirs()
         output.writeBytes(bytes)
     }
@@ -67,10 +70,18 @@ androidComponents.onVariants { variant ->
         val input = rootProject.file(januxLab)
         val library = tasks.register<StageJanux>("stagePerfJanux") {
             executable.set(input)
+            relativePath.set("arm64-v8a/libjanux.so")
             digest.set(januxSha)
             byteCount.set(januxBytes)
         }
         checkNotNull(variant.sources.jniLibs).addGeneratedSourceDirectory(library, StageJanux::destination)
+        val bwrap = tasks.register<StageJanux>("stagePerfJanuxBwrap") {
+            executable.set(input.resolveSibling("bwrap"))
+            relativePath.set("janux/bwrap")
+            digest.set(januxBwrapSha)
+            byteCount.set(januxBwrapBytes)
+        }
+        checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(bwrap, StageJanux::destination)
         variant.packaging.jniLibs.excludes.add("**/libappine.so")
         variant.packaging.jniLibs.keepDebugSymbols.add("**/libjanux.so")
     }
@@ -107,6 +118,8 @@ android {
         recipeString("APPINE_SHA", nativeLib["sha256"])
         recipeString("GUEST_BACKEND", "appine")
         recipeString("GUEST_SHA", nativeLib["sha256"])
+        recipeString("JANUX_BWRAP_SHA", januxBwrapSha)
+        buildConfigField("long", "JANUX_BWRAP_BYTES", "${januxBwrapBytes}L")
         buildConfigField("long", "GUEST_BYTES", "${nativeLib["bytes"]}L")
         buildConfigField("int", "NODE_ABI", recipe["nodeAbi"].toString())
         buildConfigField("long", "ROOTFS_BYTES", "${image["bytes"]}L")

@@ -18,7 +18,7 @@ internal enum class GuestImage(
         "grep -q 'Debian GNU/Linux 13' /etc/os-release && grep -q 'VERSION_CODENAME=trixie' /etc/os-release",
     ),
     AlpineNix(
-        "r", "alpine-3.21-nix", "alpine321-nix-node26-r1",
+        "r", "alpine-3.21-nix", "alpine321-nix-node26-r2",
         "ead8a4b37867bd19e7417dd078748e2312c0aea364403d96758d63ea8ff261ea", 3850365L,
         "/etc/alpine-release", Regex("3[.]21[.][0-9]+"),
         "grep -q '^ID=alpine$' /etc/os-release && test -x /usr/bin/nix && test -x /usr/bin/bwrap",

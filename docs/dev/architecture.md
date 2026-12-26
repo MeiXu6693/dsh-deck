@@ -23,6 +23,8 @@ Android 必须介入时，只在负责该能力的模块转换参数和结果。
 
 Appine 使用 Debian 13 和 apt。Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。更新 Node 时同步核对 Nix 路径与上游锁文件。
 
+Janux 实验构建从 `-PjanuxLab` 指定的库旁读取 `bwrap`。用[交叉构建脚本](../../tools/janux/build-bwrap.sh)对固定版本的上游 Bubblewrap 应用[设备限制](../../tools/janux/android-devices.patch)。客体只映射 null、zero、random 和 urandom，每次为 shm 创建私有 tmpfs。构建及初始化均检查摘要。首装在原探测后再验证两次沙箱的共享内存隔离、只读根目录与显式授权的可写工作区。Janux 在进程内模拟 PID 和网络命名空间，使用范围限于可信任务。
+
 ## 把可变状态交给它的所有者
 
 - 发布一个 arm64 APK。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。

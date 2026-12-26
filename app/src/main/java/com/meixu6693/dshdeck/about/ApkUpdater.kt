@@ -90,16 +90,16 @@ class ApkUpdater(
         val proxy = net.proxyFor(Uri.parse(official).host.orEmpty())
         // 下载的「身份」始终是官方地址:镜像开关或顺序变了,已经下好的同一份包不用重下。
         // 「暂停」不算在途:系统下载器有时会卡在暂停不自动恢复,再点下载就取消重下,给用户一个手动续上的口子。
-        if (prefs.getString("url", null) == official && state(release).phase in
-            listOf(DownloadPhase.Downloading, DownloadPhase.Ready)) return
-        val inApp = wifi != null || proxy != null || sources.size > 1
         val pinnedSize = release.apkSize?.takeIf {
             it > 0 && release.apkDigest?.matches(Regex("sha256:[0-9a-fA-F]{64}")) == true
         }
-        val resume = file?.takeIf {
-            inApp && viaApp && pinnedSize != null && prefs.getString("url", null) == official &&
-                prefs.getString("digest", null) == release.apkDigest && prefs.getLong("size", -1) == pinnedSize
-        }
+        val sameAsset = prefs.getString("url", null) == official &&
+            (!viaApp || prefs.getString("digest", null) == release.apkDigest &&
+                prefs.getLong("size", -1) == (pinnedSize ?: -1L))
+        if (sameAsset && state(release).phase in
+            listOf(DownloadPhase.Downloading, DownloadPhase.Ready)) return
+        val resume = file?.takeIf { viaApp && sameAsset && pinnedSize != null }
+        val inApp = resume != null || wifi != null || proxy != null || sources.size > 1
         if (resume == null) cancel()
         val folder = directory
         check(folder.mkdirs() || folder.isDirectory)

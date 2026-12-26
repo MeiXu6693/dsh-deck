@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.harness
 
 import android.content.Context
 import android.util.Log
+import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
@@ -67,16 +68,16 @@ internal class HarnessNpmInstaller(private val context: Context) {
             val active = runtime.reusableIdentity
             if (active?.version == version) {
                 val result = compatibility.inspect(checkNotNull(before).root, version, integrity = integrity)
-                check(result.allowed) { result.message }
+                if (!result.allowed) throw RuntimeCompatibility.Rejected(result)
                 runtime.recordChannel(active, channel)
             } else {
                 if (before != null && before.identity.version != version) {
                     val preview = compatibility.inspect(before.root, version, preview = true)
-                    check(preview.allowed) { preview.message }
+                    if (!preview.allowed) throw RuntimeCompatibility.Rejected(preview)
                 }
                 installVerifiedRelease(generation, version, channel, { candidate ->
-                    check(runtime.selection == before && HarnessSettings(context).updateChannel == settingsChannel) {
-                        "运行环境或更新通道已变化，请重新检查"
+                    if (runtime.selection != before || HarnessSettings(context).updateChannel != settingsChannel) {
+                        throw RuntimeInstallFailure(R.string.channel_setup_changed)
                     }
                     runtime.activate(candidate.copy(recipeSha256 = BuildConfig.INSTALL_LOCK_SHA))
                 }) { root ->
@@ -96,10 +97,12 @@ internal class HarnessNpmInstaller(private val context: Context) {
                     onPhase(Phase.Preparing, NpmInstallProgress())
                     val script = context.assets.open(DshInstall.REGISTER_ASSET).bufferedReader().use { it.readText() }
                     val digest = timed("verify") { installer.verifiedDigest(script, plan.pins) }
-                    if (plan.lock != null) check(digest == BuildConfig.INSTALL_LOCK_SHA) { "npm changed the lock" }
+                    if (plan.lock != null && digest != BuildConfig.INSTALL_LOCK_SHA) {
+                        throw RuntimeInstallFailure(R.string.channel_setup_integrity)
+                    }
                     // The verified seed stays hidden. HarnessHost registers it after activation.
                     val result = compatibility.inspect(root, version, integrity = integrity, staged = true)
-                    check(result.allowed) { result.message }
+                    if (!result.allowed) throw RuntimeCompatibility.Rejected(result)
                     digest
                 }
             }

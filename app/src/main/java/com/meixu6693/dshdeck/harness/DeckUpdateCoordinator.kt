@@ -480,6 +480,7 @@ internal object DeckUpdateCoordinator {
         }
     }
     private fun errorText(app: DeckApp, failure: Exception): String {
+        RuntimeInstallFailure.hintFor(failure)?.let { return app.getString(it) }
         if (failure is ApkRejected) {
             return app.getString(when (failure.reason) {
                 ApkRejected.Reason.Corrupt -> R.string.about_update_bad_file

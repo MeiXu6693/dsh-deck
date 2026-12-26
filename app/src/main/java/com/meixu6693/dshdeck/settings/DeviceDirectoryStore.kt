@@ -27,13 +27,23 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
     private var snapshotSource: String? = null
     private var cachedSnapshot: DeviceDirectoryAuthorizationSnapshot? = null
 
+    private fun grants(items: List<DeviceDirectory>) =
+        items.filter { it.allowed }.map { AuthorizedDeviceDirectory(it.path, it.writable) }
+
     /** An atomic, persisted policy snapshot. Only explicitly authorized entries are included. */
     fun authorizationSnapshot(): DeviceDirectoryAuthorizationSnapshot = synchronized(lock) {
         // Compare the actual preference across store instances, even before listener delivery.
         val saved = savedDirectories()
         cachedSnapshot?.let { if (snapshotSource == saved) return@synchronized it }
         val (items, revision) = read(saved)
-        val grants = items.filter { it.allowed }.map { AuthorizedDeviceDirectory(it.path, it.writable) }
+        val grants = grants(items)
+        // A label change replaces the JSON without changing any access rights.
+        cachedSnapshot?.let {
+            if (it.revision == revision && it.directories == grants) {
+                snapshotSource = saved
+                return@synchronized it
+            }
+        }
         DeviceDirectoryAuthorizationSnapshot(revision, java.util.Collections.unmodifiableList(grants)).also {
             snapshotSource = saved
             cachedSnapshot = it
@@ -45,7 +55,7 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
 
     /** Call only after the bridge has applied this revision. Returns false for an outdated snapshot. */
     fun acknowledgeSynced(revision: Long): Boolean = synchronized(lock) {
-        if (read().second != revision) return@synchronized false
+        if (authorizationSnapshot().revision != revision) return@synchronized false
         syncState.value = revision
         true
     }
@@ -139,10 +149,11 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
 
     private fun writeIfChanged(current: List<DeviceDirectory>, next: List<DeviceDirectory>, revision: Long) {
         if (current == next) return
-        check(revision < Long.MAX_VALUE) { "Directory revision exhausted" }
+        val policyChanged = grants(current) != grants(next)
+        check(!policyChanged || revision < Long.MAX_VALUE) { "Directory revision exhausted" }
         val data = buildJsonObject {
             put("schemaVersion", 1)
-            put("revision", revision + 1)
+            put("revision", if (policyChanged) revision + 1 else revision)
             put("directories", buildJsonArray {
                 next.forEach { d -> add(buildJsonObject {
                     put("path", d.path); put("name", d.name); put("description", d.description); put("source", d.source)
@@ -152,14 +163,16 @@ class DeviceDirectoryStore(private val prefs: SharedPreferences, private val use
         }
         // Invalidate before commit: listeners can run during commit. A failed commit may still
         // have changed SharedPreferences in memory, so fail closed until the process reloads.
-        syncState.value = null
+        if (policyChanged) syncState.value = null
         val committed = try {
             prefs.edit().putString(KEY, data.toString()).commit()
         } catch (e: Exception) {
+            syncState.value = null
             failedWrites.add(prefs)
             throw IllegalStateException("Could not save directory settings", e)
         }
         if (!committed) {
+            syncState.value = null
             failedWrites.add(prefs)
             throw IllegalStateException("Could not save directory settings")
         }

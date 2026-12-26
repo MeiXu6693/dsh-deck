@@ -44,6 +44,7 @@ import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.RuntimeStage
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.harness.HarnessChannel
+import com.meixu6693.dshdeck.harness.RuntimeInstallFailure
 import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
 import com.meixu6693.dshdeck.harness.NpmInstallProgress
 import com.meixu6693.dshdeck.harness.HarnessRuntime
@@ -107,7 +108,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
 
                 // 运行环境只从 npm 装:解析通道版本、下载 Node、npm install。
                 ChannelSetup.Plan.Unreachable -> state.value = SetupState(
-                    picked, SetupStage.Problem, error = R.string.channel_setup_download_failed, retryable = true,
+                    picked, SetupStage.Problem, error = R.string.channel_setup_unreachable, retryable = true,
                 )
 
                 is ChannelSetup.Plan.Install -> {
@@ -130,7 +131,8 @@ fun ChannelSetupScreen(onEnter: () -> Unit) {
                         val broken = (SandboxState.get(context).status.value as? SandboxStatus.Broken)?.reason
                         state.value = SetupState(
                             picked, SetupStage.Problem,
-                            error = if (broken != null) R.string.channel_setup_prepare_failed else R.string.channel_setup_install_failed,
+                            error = if (broken != null) R.string.channel_setup_prepare_failed
+                                else RuntimeInstallFailure.hintFor(failure) ?: R.string.channel_setup_install_failed,
                             errorDetail = broken,
                             retryable = true,
                         )

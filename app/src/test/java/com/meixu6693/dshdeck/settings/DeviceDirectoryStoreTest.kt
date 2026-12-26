@@ -104,8 +104,38 @@ class DeviceDirectoryStoreTest {
             Thread { repeat(100) { second.updateDescription("/sdcard/Documents", "documents $it") } },
         )
         threads.forEach { it.start() }; threads.forEach { it.join() }
-        assertEquals(200L, first.authorizationSnapshot().revision)
+        assertEquals(0L, first.authorizationSnapshot().revision)
         assertEquals(listOf("download 99", "documents 99"), first.directories().map { it.description })
+    }
+
+    @Test fun metadataEditsKeepAcknowledgedHandlesButGrantChangesRequireSync() {
+        val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
+        val store = DeviceDirectoryStore(prefs)
+        val editor = DeviceDirectoryStore(prefs)
+        val root = "/sdcard/Download"
+        store.setAuthorization(root, true)
+        val original = store.authorizationSnapshot()
+        assertTrue(store.acknowledgeSynced(original.revision))
+        editor.updateDescription(root, "received")
+        editor.save(DeviceDirectory(root, "Project", "files", "user"), root)
+        assertSame(original, store.authorizationSnapshot())
+        assertEquals(original.revision, store.syncedRevision().value)
+        assertEquals("Project", store.directories().first().name)
+        editor.setAuthorization(root, true, writable = true)
+        assertNull(store.syncedRevision().value)
+        assertFalse(store.acknowledgeSynced(original.revision))
+        assertEquals(original.revision + 1, store.authorizationSnapshot().revision)
+    }
+
+    @Test fun concurrentGrantChangesEachAdvanceTheSharedRevision() {
+        val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
+        val threads = listOf("/sdcard/Download", "/sdcard/Documents").map { root ->
+            val store = DeviceDirectoryStore(prefs)
+            Thread { repeat(100) { store.setAuthorization(root, it % 2 == 0) } }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(200L, DeviceDirectoryStore(prefs).authorizationSnapshot().revision)
     }
 
     @Test fun failedCommitFailsClosedEvenIfPreferencesWereMutated() {

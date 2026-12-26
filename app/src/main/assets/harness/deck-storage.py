@@ -95,6 +95,8 @@ class Storage:
         err, count = unpack_from('<iI', raw)
         if err:
             error(err)
+        if count > size or (op == 2 and len(raw) != 8):
+            error(errno.EIO)
         if op == 1:
             if len(raw) != 8 + count:
                 error(errno.EIO)
@@ -218,7 +220,21 @@ class Storage:
             if flags & os.O_ACCMODE and not info.get('write'):
                 error(errno.EROFS)
             return pack('<QII', 0, DIRECT_IO, 0)
-        if op in (GETATTR, SETATTR, ACCESS):
+        if op == SETATTR:
+            valid = unpack_from('<I', body)[0]
+            if not valid & 8 or valid & 7:
+                error(errno.EOPNOTSUPP)
+            if key is None:
+                error(errno.EROFS)
+            # The helper checks the inode before truncating and returns fstat on
+            # the pinned descriptor. Older helpers need a separate final stat.
+            info = self.request('truncate', path, ino=key, offset=unpack_from('<Q', body, 16)[0])
+            if 'ino' not in info:
+                info = self.request('stat', path)
+            if info.get('ino') != key:
+                error(errno.ESTALE)
+            return bytes(16) + self.attr(node, info)
+        if op in (GETATTR, ACCESS):
             info = {'dir': True} if node == 1 and op == GETATTR else self.request('stat', path)
             if key != info.get('ino') and node != 1:
                 error(errno.ESTALE)
@@ -227,12 +243,6 @@ class Storage:
                 if flags & os.W_OK and not info.get('write'):
                     error(errno.EROFS)
                 return b''
-            if op == SETATTR:
-                valid = unpack_from('<I', body)[0]
-                if not valid & 8 or valid & 7:
-                    error(errno.EOPNOTSUPP)
-                self.request('truncate', path, ino=key, offset=unpack_from('<Q', body, 16)[0])
-                info = self.request('stat', path)
             return bytes(16) + self.attr(node, info)
         if op == READDIR:
             fh, off, size = unpack_from('<QQI', body)
@@ -254,7 +264,9 @@ class Storage:
                                   data=base64.b64encode(body[40:40+size]).decode())
             return pack('<II', answer['count'], 0)
         if op == FSYNC:
-            self.request('sync', path, ino=key)
+            # Legacy helpers still need the path and inode.
+            fields = {'handle': unpack_from('<Q', body)[0]} if self.io_enabled else {}
+            self.request('sync', path, ino=key, **fields)
             return b''
         if op in (RENAME, RENAME2):
             parent = unpack_from('<Q', body)[0]

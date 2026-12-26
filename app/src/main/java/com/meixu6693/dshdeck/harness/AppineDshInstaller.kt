@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.harness
 
 import android.util.Log
+import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.about.MirrorRoute
 import com.meixu6693.dshdeck.cap.sandbox.SharedAppineRuntime
 import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
@@ -56,18 +57,18 @@ internal class AppineDshInstaller(
             Log.i("DeckNpmRuntime", "npm end command=$command host=$host exit=${outcome.exitCode} " +
                 "elapsedMs=${outcome.durationMs} metadata=${counts.metadata} archives=${counts.archives} " +
                 "timersMs=${progress.timings()}")
-            check(!outcome.timedOut && outcome.exitCode == 0) {
-                "npm install failed (exit " + outcome.exitCode + ", timeout=" + outcome.timedOut + ")"
+            if (outcome.timedOut || outcome.exitCode != 0) {
+                throw RuntimeInstallFailure.fromNpm(outcome.output, outcome.timedOut)
             }
         }
     }
 
     suspend fun verifiedDigest(script: String, pins: String): String {
         val validation = guest.run(store, listOf("/usr/bin/node", "-e", script, "verify-install", pins), root, env, 60_000)
-        check(!validation.timedOut && validation.exitCode == 0) { "DSH package validation failed (exit " + validation.exitCode + ")" }
+        if (validation.timedOut || validation.exitCode != 0) throw RuntimeInstallFailure(R.string.channel_setup_verify)
         val cli = guest.run(store, listOf("/usr/bin/node", "node_modules/@deepseek-ai/dsh/lib/bin.js",
             "--profile", "web", "--dump-config"), root, env, 90_000)
-        check(!cli.timedOut && cli.exitCode == 0 && cli.output.isNotEmpty()) { "DSH Web configuration check failed" }
+        if (cli.timedOut || cli.exitCode != 0 || cli.output.isEmpty()) throw RuntimeInstallFailure(R.string.channel_setup_verify)
         return checkNotNull(guest.readFile(store, "$root/verified.sha256")).decodeToString()
     }
 }

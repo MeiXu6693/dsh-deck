@@ -82,6 +82,13 @@ androidComponents.onVariants { variant ->
             byteCount.set(januxBwrapBytes)
         }
         checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(bwrap, StageJanux::destination)
+        val nix = tasks.register<StageJanux>("stagePerfJanuxNix") {
+            executable.set(input.resolveSibling("nix.zip"))
+            relativePath.set("janux/nix.zip")
+            digest.set("3ed6cd9daebb0534799e0e3d35e0062760990645b3b2b3b15be223fae31f595b")
+            byteCount.set(52220494L)
+        }
+        checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(nix, StageJanux::destination)
         variant.packaging.jniLibs.excludes.add("**/libappine.so")
         variant.packaging.jniLibs.keepDebugSymbols.add("**/libjanux.so")
     }

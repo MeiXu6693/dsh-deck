@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextVersion, phoneIssue, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
+import { nextVersion, phoneIssue, pluginProblem, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
 
 test('select only newer compatible bundles without opting stable users into dev', () => {
   const rows = ['0.6.13','0.6.14-dev.9','0.6.14-dev.11','0.6.14-dev.2','0.6.14','0.6.15-dev.1'].map(version => ({ version, bundle: true }))
@@ -14,11 +14,24 @@ test('select only newer compatible bundles without opting stable users into dev'
 test('upstream capability and bridge availability are separate from Web', () => {
   const row = { installed: true, enabled: true, version: '0.6.14-dev.9' }
   assert.equal(phoneIssue(null, true), 'missing')
+  assert.equal(phoneIssue({ ...row, availability: 'missing' }, true), 'missing')
   assert.equal(phoneIssue({ ...row, enabled: false }, true), 'disabled')
   assert.equal(phoneIssue(row, false), 'noStream')
   assert.equal(phoneIssue(row, true), undefined)
   assert.equal(phoneIssue({ ...row, version: '0.6.14-dev.8' }, true), 'upgrade')
   assert.equal(phoneIssue({ ...row, version: '0.6.14' }, true), undefined)
+})
+test('update errors name the failed step without echoing host diagnostics', () => {
+  const timeout = { problem: 'network', reason: 'pnpm view timed out after 20000ms at https://host.invalid/private' }
+  assert.equal(pluginProblem('versions', timeout), 'versionTimeout')
+  assert.equal(pluginProblem('versions', { problem: 'not-updatable' }), 'readonly')
+  assert.equal(pluginProblem('versions', { problem: 'not-found' }), 'notFound')
+  assert.equal(pluginProblem('versions', { problem: 'network' }), 'versions')
+  assert.equal(pluginProblem('versions', { code: 'RPC_TIMEOUT' }), 'versionTimeout')
+  assert.equal(pluginProblem('install', { code: 'RPC_TIMEOUT' }), 'installTimeout')
+  assert.equal(pluginProblem('inventory', { status: 403 }), 'denied')
+  assert.equal(pluginProblem('versions', { code: 'HOST_OFFLINE' }), 'connection')
+  assert.equal(pluginProblem('unverified', { message: 'unknown /private/fixture' }), 'unverified')
 })
 test('only the previously verified device and membership may resume', () => {
   const host = { deviceId: 'a', membershipId: '1', identityKey: 'old' }

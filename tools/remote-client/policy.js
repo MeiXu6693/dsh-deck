@@ -31,11 +31,25 @@ export function nextVersion(installed, versions) {
 }
 
 export function phoneIssue(row, stream) {
-  if (!row?.installed) return 'missing'
+  if (!row?.installed || row.availability === 'missing') return 'missing'
   if (!row.enabled || row.error) return 'disabled'
   if (!stream) return 'noStream'
   const version = parse(row.version)
   if (version && !newer(version, [0, 6, 14, 8])) return 'upgrade'
+}
+
+// Return fixed states only. Gateway diagnostics may contain host paths or registry URLs.
+export function pluginProblem(step, error) {
+  const detail = [error?.code, error?.message, error?.reason, error?.diagnostic].join(' ')
+  if (error?.status === 401 || error?.status === 403 || /PERMISSION_DENIED|FORBIDDEN|UNAUTHORIZED/i.test(detail)) return 'denied'
+  if (/CONNECTION_(?:CLOSED|FAILED)|HOST_OFFLINE|TRANSPORT_CLOSED|DISCONNECTED/i.test(detail)) return 'connection'
+  if (step === 'versions') {
+    if (error?.problem === 'not-updatable') return 'readonly'
+    if (error?.problem === 'not-found') return 'notFound'
+    if (/TIMED?[ _]?OUT|超时/i.test(detail)) return 'versionTimeout'
+  }
+  if (step === 'install' && /TIMED?[ _]?OUT|超时/i.test(detail)) return 'installTimeout'
+  return step
 }
 
 export function resumeAllowed(login, host) {

@@ -11,6 +11,7 @@ const items = ['A', 'B'].map(name => ({
 const prompts = []
 const calls = [], responses = [], jobs = []
 let installed = '0.6.14-dev.12', target = '0.6.14-dev.14'
+let versionFailure, keepOldVersion = false
 let screen, answer = false, supported = true, directories = 0
 export class RemoteServerApi {
   async deviceFor(id) { return { ...items.find(i => i.deviceId === id), role: 'host' } }
@@ -22,7 +23,7 @@ export async function native(op, data) {
   if (op === 'bundle' && data.job) {
     jobs.push(data.state)
     if (data.state === 'verifyTarget') return data.installed === installed && data.target === '0.6.14-dev.14'
-    if (data.state === 'webUpdate') installed = data.target
+    if (data.state === 'webUpdate' && !keepOldVersion) installed = data.target
   }
   if (op === 'plugin.checked') responses.push(data)
   if (op === 'retry' && calls.filter(v => v === 'transport').length > 2) return new Promise(() => {})
@@ -72,7 +73,7 @@ export class RemoteTypertGateway {
     if (method === 'pluginManager/listBundles') return [{
       name: 'dsh-deck-bridge', installed: true, enabled: true, version: installed, update: 'registry',
     }]
-    if (method === 'pluginManager/listVersions') return {
+    if (method === 'pluginManager/listVersions') return versionFailure || {
       status: 'listed', installed, versions: [{ version: target, bundle: true }],
     }
     throw Error(method)
@@ -167,6 +168,20 @@ test('web recovery restores the session and only the checked update can run once
   assert.equal(installed, '0.6.14-dev.12')
   jobs.length = 0
   target = '0.6.14-dev.14'
+  versionFailure = { status: 'refused', problem: 'network', reason: 'pnpm view timed out after 20000ms' }
+  send('update', id)
+  await flush()
+  assert.deepEqual(jobs, ['versionTimeout'])
+  assert.equal(installed, '0.6.14-dev.12')
+  jobs.length = 0
+  versionFailure = undefined
+  keepOldVersion = true
+  send('update', id)
+  await flush()
+  assert.deepEqual(jobs, ['webAvailable', 'verifyTarget', 'webUpdate', 'unchanged'])
+  assert.equal(installed, '0.6.14-dev.12')
+  jobs.length = 0
+  keepOldVersion = false
   send('update', id)
   await flush()
   assert.deepEqual(jobs, ['webAvailable', 'verifyTarget', 'webUpdate', 'updated'])

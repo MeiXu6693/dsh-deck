@@ -29,16 +29,18 @@ object Licenses {
     data class Entry(val name: String, val license: String, val note: String)
 
     const val GPL_SOURCE_OFFER =
-        "Appine 和 Debian 软件包的对应源码与构建说明见 github.com/MeiXu6693/dsh-deck 的对应版本标签。" +
+        "Janux、Bubblewrap、Appine 和 Debian 软件包的对应源码与构建说明见 github.com/MeiXu6693/dsh-deck 的对应版本标签。" +
             "复核上游版本时可查阅 licenses/THIRD_PARTY_NOTICES.md 和运行时清单。"
 
     const val RUNTIME_NOTE =
-        "Appine 首次配置从 Debian 签名仓库安装工具。可用 dpkg-query -W 查看实际版本，许可见 /usr/share/doc/ 下各软件包的 copyright 文件。"
+        "Janux 使用 Alpine 和 Nix，可用 apk info 和 nix-store 查询。Appine 首次配置从 Debian 签名仓库安装工具。可用 dpkg-query -W 查看实际版本，许可见 /usr/share/doc/ 下各软件包的 copyright 文件。"
 
     val ENTRIES = listOf(
         Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.104"),
+        Entry("Janux", "GPL-3.0", "Oronix 0.5.10，github.com/Era-Nova/oronix，提交 37aebb101d30。"),
+        Entry("Bubblewrap", "LGPL-2.1-or-later", "Janux 使用修改版，源码及构建方式见 tools/janux。"),
         Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
-        Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 glibc。首次配置从 nodejs.org 下载。"),
+        Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 glibc。Janux 从 Nix 获取，Appine 从 nodejs.org 获取。"),
         Entry("DeepSeek Harness (DSH)", "见上游包声明", "首次选择更新通道后从 npm 下载，版本以实际安装记录为准。"),
         Entry("Koffi", "MIT", "DSH 安装时下载并校验 Linux arm64 glibc 模块。"),
         Entry("pnpm", "MIT", "选定通道后与 DSH 一起下载。"),

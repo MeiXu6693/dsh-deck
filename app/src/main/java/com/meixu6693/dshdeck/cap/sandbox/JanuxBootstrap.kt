@@ -11,7 +11,6 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipInputStream
 import okhttp3.OkHttpClient
 
 /** Oronix's Alpine stage zero plus a headless subset of its pinned Nixpkgs. */
@@ -39,11 +38,15 @@ internal class JanuxBootstrap(private val context: Context) {
         )
     }
 
-    private suspend fun fetch(file: File, bytes: Long, pin: RuntimeArchive) {
+    private fun downloadClient(): OkHttpClient {
         val builder = OkHttpClient.Builder().followSslRedirects(false)
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(180, TimeUnit.SECONDS)
-        val client = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
+        return if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
+    }
+
+    private suspend fun fetch(file: File, bytes: Long, pin: RuntimeArchive) {
+        val client = downloadClient()
         try {
             MirrorDownload.transfer(
                 client, MIRRORS.map { "$it/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz" }, "Deck/Janux",
@@ -108,24 +111,18 @@ internal class JanuxBootstrap(private val context: Context) {
                 throw IOException("Janux Bubblewrap integrity check failed")
             }
             guest.writeFile(store, "/usr/bin/bwrap", bwrap, 493)
-            // The build pins the entire ZIP. Nix additionally checks each upstream signature.
+            val closure = JanuxClosure(context.assets.open("janux/closure.json").bufferedReader().use { it.readText() })
             phase("Nix cache directory", "mkdir /tmp/deck-cache && mkdir /tmp/deck-cache/nar")
-            ZipInputStream(context.assets.open("janux/nix.zip").buffered()).use { zip ->
-                while (true) {
-                    val name = zip.nextEntry?.name ?: break
-                    check(CACHE_ENTRY.matches(name))
-                    guest.writeFile(store, "/tmp/deck-cache/$name", zip.readBytes(), 420)
-                }
-            }
+            closure.stage(dirs.root, store, guest, downloadClient()) { check(state.networkAllowed) }
             phase("Nix binary cache", NIX_INIT, nix = true)
             phase("Janux tools", CHECK_TOOLS)
+            closure.clear(dirs.root)
         } finally {
             guest.shutdownAll()
         }
     }
 
     private companion object {
-        val CACHE_ENTRY = Regex("""nix-cache-info|[a-z0-9]{32}[.]narinfo|nar/[a-z0-9]{52}[.]nar[.](xz|zst|bz2)""")
         const val ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.21"
         // apk validates repository indexes and packages against the keys in the pinned Alpine image.
         val MIRRORS = listOf("https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.21", ALPINE)

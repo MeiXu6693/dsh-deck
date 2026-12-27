@@ -35,6 +35,7 @@ data class RuntimeProgress(
     val receivedBytes: Long? = null,
     val packagesDone: Int? = null,
     val packagesTotal: Int? = null,
+    val currentPackage: String? = null,
     val stage: RuntimeStage? = null,
     val totalBytes: Long? = null,
     val bytesPerSecond: Long? = null,

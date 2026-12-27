@@ -51,6 +51,7 @@ internal class JanuxBootstrap(private val context: Context) {
                 allowed = { check(state.networkAllowed) },
             ) { p ->
                 RuntimePreparer.report(RuntimeProgress(
+                    percent = (p.bytes * 100 / bytes).toInt().coerceIn(0, 100),
                     mirror = p.host, receivedBytes = p.bytes, totalBytes = p.total, bytesPerSecond = p.speed,
                 ))
             }
@@ -61,12 +62,22 @@ internal class JanuxBootstrap(private val context: Context) {
 
     private suspend fun initialize(store: File) {
         val guest = SharedGuestRuntime.isolated()
-        suspend fun phase(name: String, script: String, url: String? = null) {
+        suspend fun phase(name: String, script: String, url: String? = null, attempt: Int = 1) {
             if (url != null) check(state.networkAllowed)
             val env = GuestEnvironment.base(network = url != null, proxy = url?.let { DshInstall.proxy(proxy, it) }.orEmpty())
-            val progress = RuntimeProgress(mirror = url?.substringAfter("://")?.substringBefore('/'))
+            var progress = RuntimeProgress(
+                mirror = url?.substringAfter("://")?.substringBefore('/'), attempt = attempt,
+                stage = when (url) {
+                    null -> RuntimeStage.VERIFY
+                    in MIRRORS -> RuntimeStage.INDEX
+                    else -> RuntimeStage.FETCH
+                },
+            )
             RuntimePreparer.report(progress)
-            val result = guest.run(store, listOf("/bin/sh", "-ec", script), "/", env, 600_000)
+            val result = guest.run(store, listOf("/bin/sh", "-ec", script), "/", env, 600_000) { line ->
+                progress = JanuxProgress.parse(progress, line)
+                RuntimePreparer.report(progress)
+            }
             if (result.timedOut || result.exitCode != 0) {
                 // Never forward installer output that might contain private proxy configuration.
                 val reason = name + " failed (exit " + result.exitCode + ", timeout=" + result.timedOut + ")"
@@ -79,11 +90,11 @@ internal class JanuxBootstrap(private val context: Context) {
             guest.writeFile(store, "/etc/ssl/certs/ca-certificates.crt", systemTrustPem(), 420)
             guest.writeFile(store, "/etc/nix/nix.conf", "max-jobs = 0\nrequire-sigs = true\n".encodeToByteArray(), 420)
             guest.writeFile(store, "/etc/target/.deck", byteArrayOf(), 420)
-            for (mirror in MIRRORS) {
+            for ((index, mirror) in MIRRORS.withIndex()) {
                 val repositories = "$mirror/main\n$mirror/community\n"
                 guest.writeFile(store, "/etc/apk/repositories", repositories.encodeToByteArray(), 420)
                 try {
-                    phase("Alpine packages", ALPINE_INIT, mirror)
+                    phase("Alpine packages", ALPINE_INIT, mirror, index + 1)
                     break
                 } catch (failure: RuntimeDownloadFailure) {
                     if (mirror == MIRRORS.last()) throw failure
@@ -155,5 +166,32 @@ internal class JanuxBootstrap(private val context: Context) {
             done
             python3 -B -c 'import PIL, pypdf, sqlite3'
         """.trimIndent()
+    }
+}
+
+/** Only expose package identifiers, never the installer's raw output or proxy URLs.
+ * A package announcement starts a transfer. Leave the final step pending until the process exits. */
+internal object JanuxProgress {
+    private val apk = Regex("""^\((\d+)/(\d+)\) (?:Installing|Upgrading|Reinstalling) ([A-Za-z0-9+._-]+) """)
+    private val total = Regex("""^these (\d+) paths will be fetched""")
+    private val path = Regex("""^copying path '/nix/store/[a-z0-9]{32}-([A-Za-z0-9+._-]+)' from """)
+
+    fun parse(previous: RuntimeProgress, line: String): RuntimeProgress {
+        apk.find(line)?.destructured?.let { (index, count, pkg) ->
+            return item(previous.copy(stage = RuntimeStage.UNPACK), index.toIntOrNull(), count.toIntOrNull(), pkg)
+        }
+        total.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let {
+            return previous.copy(packagesDone = 0, packagesTotal = it)
+        }
+        path.find(line)?.groupValues?.get(1)?.let {
+            return item(previous, (previous.packagesDone ?: 0) + 1, previous.packagesTotal, it)
+        }
+        return previous
+    }
+
+    private fun item(p: RuntimeProgress, number: Int?, total: Int?, name: String): RuntimeProgress {
+        if (total == null || number == null || number !in 1..total) return p.copy(currentPackage = name)
+        return p.copy(currentPackage = name, packagesDone = number, packagesTotal = total,
+            percent = ((number - 1L) * 100 / total).toInt())
     }
 }

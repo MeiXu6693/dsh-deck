@@ -322,7 +322,12 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         SetupStage.Checking -> tr(R.string.channel_setup_checking, state.channel.tag)
         SetupStage.Preparing -> when {
             switchingTitle != null -> switchingTitle
-            runtime != null && BundledRuntime.image == GuestImage.AlpineNix -> tr(R.string.channel_setup_nix)
+            runtime != null && BundledRuntime.image == GuestImage.AlpineNix -> when (runtime.stage) {
+                RuntimeStage.FETCH -> tr(R.string.channel_setup_nix_fetch)
+                RuntimeStage.UNPACK -> tr(R.string.channel_setup_alpine_install)
+                null -> tr(R.string.channel_setup_nix)
+                else -> runtimeStageTitle(runtime.stage!!)
+            }
             runtime?.stage != null -> runtimeStageTitle(runtime.stage!!)
             runtime != null -> tr(R.string.channel_setup_debian)
             else -> tr(R.string.channel_setup_preparing_local)
@@ -332,15 +337,30 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         SetupStage.Problem -> tr(R.string.channel_setup_failed)
         SetupStage.Choosing -> ""
     }
+    var elapsed by remember(state.stage) { mutableStateOf(0L) }
+    if (state.stage == SetupStage.Preparing && BundledRuntime.image == GuestImage.AlpineNix) {
+        androidx.compose.runtime.LaunchedEffect(state.stage) {
+            val start = android.os.SystemClock.elapsedRealtime()
+            while (true) {
+                kotlinx.coroutines.delay(1000)
+                elapsed = (android.os.SystemClock.elapsedRealtime() - start) / 1000
+            }
+        }
+    }
     val runtimeDetail = runtime?.let { p ->
         buildList {
+            if (p.packagesDone != null && p.packagesTotal != null) {
+                add(tr(R.string.channel_setup_packages, p.packagesDone, p.packagesTotal))
+            }
+            p.currentPackage?.let { add(it) }
+            if (elapsed > 0) add(android.text.format.DateUtils.formatElapsedTime(elapsed))
             p.mirror?.let {
                 add(tr(if (p.stage == null) R.string.channel_setup_mirror else R.string.channel_setup_preferred, it))
             }
             p.receivedBytes?.let { add(tr(R.string.channel_setup_received, Formatter.formatShortFileSize(context, it))) }
             p.bytesPerSecond?.let { add(tr(R.string.channel_setup_rate, Formatter.formatShortFileSize(context, it))) }
             p.percent?.let {
-                add(tr(if (p.stage == RuntimeStage.FETCH) R.string.channel_setup_download_percent else R.string.channel_setup_percent, it))
+                add(tr(if (p.stage == RuntimeStage.FETCH && p.currentPackage == null) R.string.channel_setup_download_percent else R.string.channel_setup_percent, it))
             }
             p.attempt?.takeIf { it > 1 }?.let { add(tr(R.string.channel_setup_attempt, it)) }
         }.joinToString(" · ").ifBlank { null }

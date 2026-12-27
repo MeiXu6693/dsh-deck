@@ -14,7 +14,7 @@
     <string name="remote_connect">Connect to %1$s?</string>
     <string name="remote_risk">Host fingerprint  %1$s\n\nDSH Web uses separately encrypted links through the upstream Worker. Both the Worker and the host can read web content, including messages and files. Connect only to a trusted host. Phone access requires separate approval.</string>
     <string name="remote_phone">Allow this session to use the phone?</string>
-    <string name="remote_phone_detail">%1$s\nConversation %2$s\n\nThe host can list apps and request access to view and operate apps you approve. Permission resumes after an outage only on this host and conversation. It ends when switching conversations or hosts, stopping control, manually disconnecting or restarting Deck.</string>
+    <string name="remote_phone_detail">%1$s\nConversation %2$s\n\nThe host can list apps and request access to view and operate apps you approve. If Android terminal is enabled, this conversation can run commands with the configured permissions. Permission resumes after an outage only on this host and conversation. It ends when switching conversations or hosts, stopping control, manually disconnecting or restarting Deck.</string>
     <string name="remote_app">Allow viewing and control?</string>
     <string name="remote_app_detail">%1$s\nProfile %2$d\n\nThis session can receive screenshots and text, tap and type in this app until phone access ends.</string>
     <string name="remote_switch">Disconnect and switch to local mode?</string>
@@ -171,4 +171,5 @@
     <string name="remote_wait_notification">Reconnecting to %1$s. Tap to switch</string>
     <string name="remote_retry_now">Retry now</string>
     <string name="remote_access_changed">The host declined the connection or access has changed. Check device access on the host.</string>
+    <string name="remote_source_failed">Could not change the phone connection. Check the service and system permissions.</string>
 </resources>

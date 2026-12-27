@@ -549,14 +549,15 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
 // install arbitrary names, or grant the plugin a stream from a web page.
 const bundleName = 'dsh-deck-bridge'
 const versionText = v => typeof v === 'string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v) && v.length <= 64
-async function deckPlugin(l, update = false, guide = false) {
+async function deckPlugin(l, update = false, guide = false, job) {
   if (!l || l !== link) return
   if (l.checking) {
+    if (job) return native('bundle', { state: 'busy', job })
     if (update) notice('正在检查主机插件，请稍候。')
     return
   }
   l.checking = true
-  if (update) notice('正在检查主机上的 Android Use…')
+  if (update && !job) notice('正在检查主机上的 Android Use…')
   const { signal } = l.controller
   const gateway = new RemoteTypertGateway(l.core)
   // Match HarnessAlphaClient.callValue for hosts wrapping Typert results.
@@ -568,7 +569,7 @@ async function deckPlugin(l, update = false, guide = false) {
   const report = (state, fields = {}) => {
     if (link !== l || signal.aborted) return false
     if (!update && !guide && state !== 'ready' && login.pluginHint?.[l.host.deviceId] === 'setup2.' + state) return false
-    return native('bundle', { state, manual: update, ...fields }).then(async delivered => {
+    return native('bundle', { state, manual: update, job, ...fields }).then(async delivered => {
       if (!update && delivered && link === l && !signal.aborted) {
         login.pluginHint = { ...login.pluginHint, [l.host.deviceId]: 'setup2.' + state }
         await save(login)
@@ -577,7 +578,7 @@ async function deckPlugin(l, update = false, guide = false) {
     })
   }
   const read = (method, args) => readInventory(call, method, args, signal, async () => {
-    if (update && link === l) notice('主机响应较慢，正在重新查询插件信息。')
+    if (update && !job && link === l) notice('主机响应较慢，正在重新查询插件信息。')
     await new Promise(resolve => setTimeout(resolve, 1000))
   })
   const inventory = async () => {
@@ -615,7 +616,7 @@ async function deckPlugin(l, update = false, guide = false) {
         fresh.updatable !== row.updatable || signal.aborted || link !== l) throw Error()
     started = true
     phone?.close()
-    notice('正在更新主机插件，请稍候。')
+    if (!job) notice('正在更新主机插件，请稍候。')
     if (web) {
       // A successful hot reload can tear down the Web reply port before
       // updateBundle resolves. Poll only inventory and never repeat the write.
@@ -703,7 +704,7 @@ async function action({ command, session }) {
     if (host?.online) return connect(host, { reconnect: true })
     return notice('主机离线，请在主机恢复后重试。')
   }
-  if (command === 'update') return deckPlugin(link, true)
+  if (command === 'update') return deckPlugin(link, true, false, session || undefined)
   if (command === 'phone') return enablePhone(session)
   if (command === 'handoff' && phone?.handoff) {
     if (!await native('phone.handoff', { handle: phone.handle, requestId: phone.handoff })) {

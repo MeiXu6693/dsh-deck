@@ -13,7 +13,6 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
-import com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpDiscovery
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpSession
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpTransport
@@ -306,7 +305,7 @@ class WebDevtools(private val relay: ((String) -> ParcelFileDescriptor?)?) {
     @Synchronized
     private fun init(context: Context, st: WebSettings) {
         if (appContext == null) {
-            WebView.setWebContentsDebuggingEnabled(DeveloperSettings.webViewDebugging(context.contentResolver))
+            WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
             appContext = context.applicationContext
         }
         if (modes == null) modes = SiteModes(File(context.applicationContext.filesDir, "web"))

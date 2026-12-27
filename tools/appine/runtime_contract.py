@@ -14,9 +14,10 @@ RUNTIME_ASSETS = {
     "appine": {"MANIFEST.json", "init.sh"},
     "sandbox": {"deck"},
     "harness": set("""android-session-publish.cjs ca-certificates.pem deck-acp.yml
-        deck-host-control.mjs deck-cua-compat.cjs
+        deck-host-control.mjs deck-cua-compat.cjs deck-rescue.yml
         deck-android-terminal.mjs deck-phone-channel.cjs deck-register-bundle.cjs deck-runtime.mjs deck-sandbox-context.mjs
         deck-sdk.yml deck-settings-sessions.mjs deck-storage.py deck-store-fs.cjs deck-web.yml""".split()),
+    "harness/rescue": {"client.js", "host.mjs", "manifest.json"},
 }
 BUNDLE = "dsh-deck-bridge"
 CHILDREN = {"dsh-cua-android", "dsh-deck-touch"}
@@ -93,7 +94,9 @@ def inputs(app=ROOT / "app"):
     files = {}
     for directory, names in RUNTIME_ASSETS.items():
         root = assets / directory
-        require({p.name for p in root.iterdir()} == names, f"Unexpected {directory} inputs")
+        require(root.is_dir() and not root.is_symlink(), f"Expected source directory: {directory}")
+        children = {Path(key).name for key in RUNTIME_ASSETS if Path(key).parent == Path(directory)}
+        require({p.name for p in root.iterdir()} == names | children, f"Unexpected {directory} inputs")
         for name in names:
             path = root / name
             require(path.is_file() and not path.is_symlink(), f"Expected source file: {name}")

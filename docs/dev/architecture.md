@@ -17,13 +17,13 @@ Android 必须介入时，只在负责该能力的模块转换参数和结果。
 
 ## 隔离 Linux 运行时
 
-[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)随构建确定。默认和正式包使用 [Appine](../../tools/appine/README.md)。Janux 实验构建只使用独立应用 ID `com.meixu6693.dshdeck.jx`，由 `sign-dev.sh --janux` 单独核验签名输入，沿用开发插件通道，不走 Appine 自动更新。沙箱与 DSH 选择记录存入私有目录 `no_backup/j`。根目录使用短路径 `r`，避免 Janux 截断 Bubblewrap 查询的挂载路径。正式版、常规开发版与 Janux 的应用设置互相独立。每次构建只打包所选引擎。安装记录同时核对引擎标识与原生库摘要，只有 Appine 能识别旧版未标明引擎的记录。实验包不迁移其他包的数据。
+[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)随构建确定。默认使用 [Janux](../../tools/janux/README.md)。显式传入 `-PdeckRuntime=appine` 可构建 [Appine](../../tools/appine/README.md)。正式版和开发版保持各自的包名、签名和插件通道。仅显式的 `-PjanuxLab` 联调包使用独立 ID `com.meixu6693.dshdeck.jx` 和 `sign-dev.sh --janux`。Janux 的沙箱与 DSH 选择记录存入应用私有目录 `no_backup/j`，根目录使用短路径 `r`，避免 Bubblewrap 查询的挂载路径被截断。Appine 继续使用 `files/sandbox`。切换后端需要单独准备环境，历史会话与私有工作区保留在原后端。每个 APK 只打包所选引擎。安装记录同时核对引擎标识与原生库摘要，只有 Appine 能识别旧版未标明引擎的记录。
 
 安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。每个引擎声明对应的系统镜像、私有目录、原生库和能力。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。客体交互终端与手机目录挂载按能力启用。
 
 Appine 使用 Debian 13 和 apt。Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。npm 根据 `/usr/bin/ldd` 选择原生依赖，因此 Janux 默认使用与 Node 配套的 Nix glibc 工具，保留 `ldd-musl` 供 Alpine 工具使用。激活前确认 DSH Web 加载器所需的原生绑定可用。更新 Node 时同步核对 Nix 路径与上游锁文件。
 
-Janux 实验构建从 `-PjanuxLab` 指定的库旁读取 `bwrap`。用[交叉构建脚本](../../tools/janux/build-bwrap.sh)对固定版本的上游 Bubblewrap 应用[设备限制](../../tools/janux/android-devices.patch)。客体只映射 null、zero、random 和 urandom，每次为 shm 创建私有 tmpfs。构建及初始化均检查摘要。首装在原探测后再验证两次沙箱的共享内存隔离、只读根目录与显式授权的可写工作区。Janux 在进程内模拟 PID 和网络命名空间，使用范围限于可信任务。
+Janux 构建校验并打包 `tools/janux/bwrap`。用[交叉构建脚本](../../tools/janux/build-bwrap.sh)对固定版本的上游 Bubblewrap 应用[设备限制](../../tools/janux/android-devices.patch)。客体只映射 null、zero、random 和 urandom，每次为 shm 创建私有 tmpfs。构建及初始化均检查摘要。首装在原探测后再验证两次沙箱的共享内存隔离、只读根目录与显式授权的可写工作区。Janux 在进程内模拟 PID 和网络命名空间，使用范围限于可信任务。
 
 ## 把可变状态交给它的所有者
 
@@ -38,7 +38,7 @@ Janux 实验构建从 `-PjanuxLab` 指定的库旁读取 `bwrap`。用[交叉构
 
 [手机目录](../features.md#手机目录)在工作区中直接访问原件。工作区快照跳过挂载内容。保留 FUSE 与 Android 助手之间的授权检查，评估替代方案时同时比较目录遍历、小文件和大文件读写，以及撤权与断连行为。
 
-Janux 实验包在 Android 11 及以上可选择授予管理所有文件权限。系统权限覆盖共享存储，超出 Deck 中的目录清单，只适用于可信内容。只有本地 Web 宿主接收已授权子目录的路径映射。保留路径层级的只读目录树放在工作区外，原件读写由 Janux 处理。授权重叠或挂载点非空时拒绝挂载。变更授权会重新启动 Web 宿主，中断运行中的任务。
+Janux 在 Android 11 及以上可选择授予管理所有文件权限。系统权限覆盖共享存储，超出 Deck 中的目录清单，只适用于可信内容。只有本地 Web 宿主接收已授权子目录的路径映射。保留路径层级的只读目录树放在工作区外，原件读写由 Janux 处理。授权重叠或挂载点非空时拒绝挂载。变更授权会重新启动 Web 宿主，中断运行中的任务。
 
 - [客体文件系统](../../app/src/main/assets/harness/deck-storage.py)按需读取内容和属性。[目录缓存](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceDirectories.kt)只用于加速枚举。目录身份、修改、策略或会话变化时失效，命中缓存仍需校验访问权。
 - [助手连接](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/HelperHub.kt)在操作前后核对会话和授权版本。只有实际授权集合或权限变化才推进版本，编辑目录名称或简介不打断文件访问。释放、断连、重绑、助手切换或同步失败都会使同步确认失效。旧会话的延迟释放不能清除新会话的策略。只有助手明确报告策略未同步且请求未执行时，才可复核后同步并重试一次。权限拒绝、超时和结果不明时不重放。

@@ -45,7 +45,7 @@ internal object DeckUpdateCoordinator {
         val downloadable get() = this == Available || this == Failed
     }
 
-    private data class Row(
+    internal data class Row(
         val current: String = "",
         val version: String = "",
         val phase: Phase = Phase.Idle,
@@ -54,7 +54,15 @@ internal object DeckUpdateCoordinator {
         val total: Long = 0,
         val digest: String = "",
         val selection: String = "",
-    )
+    ) {
+        fun snapshot(): JSONObject = JSONObject()
+            .put("current", current)
+            .put("version", version)
+            .put("phase", phase.name.lowercase())
+            .put("message", message)
+            .put("received", received)
+            .put("total", total)
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rows = Item.entries.associateWith { Row() }.toMutableMap()
@@ -70,14 +78,7 @@ internal object DeckUpdateCoordinator {
         .put("channel", channel?.tag.orEmpty())
         .put("rows", JSONObject().apply {
             for ((item, row) in rows) {
-                val entry = JSONObject()
-                    .put("current", row.current)
-                    .put("version", row.version)
-                    .put("phase", row.phase.name.lowercase())
-                    .put("message", row.message)
-                    .put("received", row.received)
-                    .put("total", row.total)
-                put(item.key, entry)
+                put(item.key, row.snapshot())
             }
         })
 
@@ -250,19 +251,9 @@ internal object DeckUpdateCoordinator {
                             if (it.phase == Phase.Unavailable) it else checkPlugin(app, it)
                         }
                         Item.Apk -> {
-                            app.updates.check(manual = true)
-                            val result = app.updates.state.value
-                            check(result.status == CheckStatus.Done) { "无法读取 Deck 发布信息" }
-                            val release = result.update
+                            val (apk, release) = checkApk(app)
                             synchronized(this@DeckUpdateCoordinator) { apkRelease = release }
-                            val phase = when {
-                                release == null -> Phase.Current
-                                release.apkUrl == null || !app.apkUpdater.canSelfUpdate() -> Phase.Unavailable
-                                else -> Phase.Available
-                            }
-                            val message = if (phase == Phase.Unavailable && release?.apkUrl != null)
-                                app.getString(R.string.about_update_different_package) else ""
-                            Row(BuildConfig.VERSION_NAME, release?.version ?: BuildConfig.VERSION_NAME, phase, message)
+                            apk
                         }
                     }
                 } catch (cancelled: CancellationException) {
@@ -393,24 +384,44 @@ internal object DeckUpdateCoordinator {
         tryOpenInstaller(app)
     }
 
+    // Shared with the per-page Remote session. Release URLs never come from Web content.
+    internal suspend fun checkApk(app: DeckApp): Pair<Row, ReleaseInfo?> {
+        app.updates.check(manual = true)
+        val result = app.updates.state.value
+        check(result.status == CheckStatus.Done) { "无法读取 Deck 发布信息" }
+        val release = result.update
+        val phase = when {
+            release == null -> Phase.Current
+            release.apkUrl == null || !app.apkUpdater.canSelfUpdate() -> Phase.Unavailable
+            else -> Phase.Available
+        }
+        val message = if (phase == Phase.Unavailable && release?.apkUrl != null)
+            app.getString(R.string.about_update_different_package) else ""
+        return Row(BuildConfig.VERSION_NAME, release?.version ?: BuildConfig.VERSION_NAME, phase, message) to release
+    }
+
+    internal suspend fun fetchApk(app: DeckApp, release: ReleaseInfo, progress: suspend (Long, Long, String) -> Unit) {
+        app.apkUpdater.download(release)
+        while (true) {
+            val state = app.apkUpdater.state(release)
+            val detail = when (state.phase) {
+                DownloadPhase.Ready -> return
+                DownloadPhase.Failed, DownloadPhase.Idle -> error("APK 下载失败")
+                DownloadPhase.Paused -> "系统已暂停下载，等待网络"
+                DownloadPhase.Downloading -> state.detail
+            }
+            progress(state.bytes, state.total, detail)
+            delay(700)
+        }
+    }
+
     private suspend fun downloadApk(app: DeckApp, release: ReleaseInfo) {
         try {
-            app.apkUpdater.download(release)
-            while (true) {
-                val progress = app.apkUpdater.state(release)
-                save(Item.Apk, row(Item.Apk).copy(received = progress.bytes, total = progress.total))
-                when (progress.phase) {
-                    DownloadPhase.Ready -> {
-                        change(Item.Apk, Phase.Waiting)
-                        tryOpenInstaller(app)
-                        return
-                    }
-                    DownloadPhase.Failed, DownloadPhase.Idle -> error("APK 下载失败")
-                    DownloadPhase.Paused -> change(Item.Apk, Phase.Downloading, "系统已暂停下载，等待网络")
-                    DownloadPhase.Downloading -> change(Item.Apk, Phase.Downloading, progress.detail)
-                }
-                delay(700)
+            fetchApk(app, release) { bytes, total, detail ->
+                change(Item.Apk, Phase.Downloading, detail, received = bytes, total = total)
             }
+            change(Item.Apk, Phase.Waiting)
+            tryOpenInstaller(app)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

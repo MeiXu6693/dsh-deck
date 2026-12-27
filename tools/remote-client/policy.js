@@ -45,3 +45,19 @@ export function resumeAllowed(login, host) {
 }
 
 export const retries = [1, 4, 12]
+
+// Only the two inventory reads are idempotent. Do not retry an authorization
+// error or pass a mutating request through this path.
+export async function readInventory(call, method, args, signal, wait) {
+  if (method !== 'listBundles' && method !== 'listVersions') throw Error('unexpected method')
+  const read = () => call(method, args, method === 'listVersions' ? 30000 : 15000)
+  signal.throwIfAborted()
+  try { return await read() } catch (error) {
+    signal.throwIfAborted()
+    if (error.status === 401 || error.status === 403 ||
+        !/TIMEOUT|TIMED_OUT|UNAVAILABLE|CONNECTION_FAILED|timed out/i.test(error.code || error.message)) throw error
+    await wait()
+    signal.throwIfAborted()
+    return read()
+  }
+}

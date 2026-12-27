@@ -157,13 +157,13 @@ private fun LocationSheet(
             title = { Text(stringResource(R.string.remote_edit_host)) },
             text = {
                 Column {
-                DeckTextField(name, { if (it.length <= 128 && !invalidName.containsMatchIn(it)) name = it },
-                    Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(stringResource(R.string.remote_host_name)) },
-                    supportingText = { Text(stringResource(R.string.remote_name_info)) })
-                if (current != host.id) TextButton({ forgetting = true }) {
-                    Text(stringResource(R.string.remote_forget_host), color = c.bad)
-                }
+                    DeckTextField(name, { if (it.length <= 128 && !invalidName.containsMatchIn(it)) name = it },
+                        Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(stringResource(R.string.remote_host_name)) },
+                        supportingText = { Text(stringResource(R.string.remote_name_info)) })
+                    if (current != host.id) TextButton({ forgetting = true }) {
+                        Text(stringResource(R.string.remote_forget_host), color = c.bad)
+                    }
                 }
             },
             dismissButton = { TextButton(::cancel) { Text(stringResource(android.R.string.cancel)) } },

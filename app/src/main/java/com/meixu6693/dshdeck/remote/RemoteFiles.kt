@@ -178,6 +178,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
             val item = download
             if (data.startsWith("save:") && data.length <= 512) {
                 if (busy()) {
+                    if (download == null) runCatching { reply.postMessage("cancel") }
                     activity.toast(activity.getString(R.string.remote_file_busy))
                     return@addWebMessageListener
                 }
@@ -206,7 +207,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
         }
         WebViewCompat.addDocumentStartJavaScript(view, DOWNLOAD, setOf(origin))
         fun request(url: String, name: String) {
-            if (!activity.activeWeb(owner) || !(url.startsWith("$origin/") || url.startsWith("blob:$origin/"))) return
+            if (url.length > 8192 || !activity.activeWeb(owner) || !(url.startsWith("$origin/") || url.startsWith("blob:$origin/"))) return
             view.evaluateJavascript("window.deckSaveFile?.(${JSONObject.quote(url)},${JSONObject.quote(name)})", null)
         }
         view.setDownloadListener { url, _, disposition, type, _ ->
@@ -216,7 +217,10 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
             val hit = view.hitTestResult
             val url = hit.extra
             if (url == null || hit.type !in listOf(WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)) false
-            else { request(url, URLUtil.guessFileName(url, null, "image/png")); true }
+            else if (url.startsWith("$origin/") || url.startsWith("blob:$origin/")) {
+                request(url, URLUtil.guessFileName(url, null, "image/png"))
+                true
+            } else false
         }
     }
 
@@ -282,6 +286,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
     }
 
     fun external(owner: RemoteDshWeb, value: String) {
+        if (value.length > 8192) return
         val uri = value.toHttpUrlOrNull() ?: return
         if (!uri.isHttps || uri.username.isNotEmpty() || uri.password.isNotEmpty()) return
         activity.lifecycleScope.launch {

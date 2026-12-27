@@ -1,5 +1,5 @@
 import { native, request, server } from './network.js'
-import { nextVersion, phoneIssue, resumeAllowed, retries } from './policy.js'
+import { nextVersion, phoneIssue, readInventory, resumeAllowed, retries } from './policy.js'
 import { Phone } from './phone.js'
 import { pairComputer } from './pairing.js'
 import qrcode from 'qrcode-generator'
@@ -301,6 +301,7 @@ async function rename({ id, name }, n) {
 // selecting the new entry and accepting its risk prompt switches the host.
 async function addHost(n) {
   const previous = link
+  phone?.close()
   const active = () => current(n) && previous === link
   const choice = await show('scanner')
   if (!active()) return
@@ -387,6 +388,7 @@ async function recover(l, problem) {
     try {
       items = await refreshDirectory(n)
       if (!current(n)) return
+      if (!await native('foreground')) continue
       const host = items.find(h => h.deviceId === login.last.deviceId)
       if (!host?.online) { problem = 'offline'; continue }
       if (!resumeAllowed(login, host)) return showHosts(items, 'identity')
@@ -481,7 +483,8 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     if (!current(n)) return
     if (previous && link === previous) return notice('切换失败。请核对主机身份和网络，当前连接已保留。')
     if (link === l) await disconnect()
-    const problem = ['identity', 'unsupported', 'profile'].includes(error.message) ? error.message :
+    const problem = error.status === 401 ? 'expired' :
+      ['identity', 'unsupported', 'profile'].includes(error.message) ? error.message :
       error.code === 'RATE_LIMITED' ? 'limit' : error.code === 'FEATURE_NOT_SUPPORTED' ? 'unsupported' : stage
     if (recovering) return problem
     if (current(n) && previous && login.last) {
@@ -525,8 +528,12 @@ async function deckPlugin(l, update = false, guide = false) {
       return delivered
     })
   }
+  const read = (method, args) => readInventory(call, method, args, signal, async () => {
+    if (update && link === l) notice('主机响应较慢，正在重新查询插件信息。')
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  })
   const inventory = async () => {
-    const bundles = await call('listBundles', {})
+    const bundles = await read('listBundles', {})
     if (!Array.isArray(bundles)) throw Error()
     return bundles.find(row => row?.name === bundleName)
   }
@@ -545,7 +552,7 @@ async function deckPlugin(l, update = false, guide = false) {
     const installed = row.version
     if (!versionText(installed) || row.readOnlyReason !== undefined || !(row.update === 'registry' || row.updatable === true))
       return await report('readonly')
-    const list = await call('listVersions', { name: bundleName })
+    const list = await read('listVersions', { name: bundleName })
     if (list?.status !== 'listed' || list.installed !== installed || !Array.isArray(list.versions)) throw Error()
     const target = nextVersion(installed, list.versions)
     if (!target || target === installed) return await report('latest', { installed, needsUpgrade: phoneIssue(row, l.canControl) === 'upgrade' })
@@ -559,6 +566,8 @@ async function deckPlugin(l, update = false, guide = false) {
         fresh.readOnlyReason !== undefined || fresh.update !== row.update ||
         fresh.updatable !== row.updatable || signal.aborted || link !== l) throw Error()
     started = true
+    phone?.close()
+    notice('正在更新主机插件，请稍候。')
     if (web) {
       // A successful hot reload can tear down the Web reply port before
       // updateBundle resolves. Poll only inventory and never repeat the write.

@@ -108,6 +108,8 @@ class RemoteActivity : ComponentActivity() {
                 .setOnCancelListener { finish() }.show()
             return
         }
+        // The signed Dev and release variants keep WebView debugging disabled.
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val view = WebView(this)
         web = view
         view.settings.apply {
@@ -154,6 +156,15 @@ class RemoteActivity : ComponentActivity() {
         setContent {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
+            LaunchedEffect(controlling) {
+                while (controlling) {
+                    kotlinx.coroutines.delay(2500)
+                    if (controlling && !phoneServiceReady(this@RemoteActivity)) {
+                        revokePhone()
+                        guide = "helper"
+                    }
+                }
+            }
             DeckTheme(dark = dark, reduceMotion = animationsOff(this@RemoteActivity)) {
                 val screen = setup
                 val current = page
@@ -405,6 +416,7 @@ class RemoteActivity : ComponentActivity() {
         "setup" -> {
             val kind = msg.getString("kind")
             if (kind == "web") require(page != null && network.connected)
+            if (kind == "scanner" && page != null) revokePhone()
             val next = if (kind == "web") null else RemoteSetup(msg)
             setup?.result?.complete(null)
             setup = next
@@ -424,7 +436,10 @@ class RemoteActivity : ComponentActivity() {
         "rename" -> {
             if (msg.optBoolean("active") && network.connected) {
                 page?.name = label(msg.getString("name"))
-                page?.let { WebShellKeepAliveService.connected(this, sessionOwner, it.name); it.deviceSettings.refresh() }
+                page?.let {
+                    WebShellKeepAliveService.connected(this, sessionOwner, it.name)
+                    it.deviceSettings.refresh()
+                }
             }
             toast(getString(if (msg.has("name")) R.string.remote_name_saved else R.string.remote_name_failed))
         }

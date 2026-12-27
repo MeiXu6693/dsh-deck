@@ -19,7 +19,7 @@ import org.json.JSONObject
 /** Android networking for the bundled upstream client. No cookie jar or redirects. */
 internal class RemoteNetwork(private val revoke: () -> Unit) {
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
+        .pingInterval(20, TimeUnit.SECONDS).retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
     private val sockets = mutableMapOf<Long, WebSocket>()
     private val main = Handler(Looper.getMainLooper())
     private var gateway: String? = null

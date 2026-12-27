@@ -1,4 +1,5 @@
 import { native, request, server } from './network.js'
+import { nextVersion, phoneIssue, resumeAllowed, retries } from './policy.js'
 import { Phone } from './phone.js'
 import { pairComputer } from './pairing.js'
 import qrcode from 'qrcode-generator'
@@ -15,7 +16,13 @@ const api = token => new RemoteServerApi(server, token, request, 20000)
 const notice = text => native('notice', { text }).catch(() => {})
 let login, epoch = 0, link, phone, refresh
 const current = n => n === epoch
-function save(value) { return native('store', { value: JSON.stringify(value) }) }
+let saving = Promise.resolve()
+function save(value) {
+  const snapshot = JSON.stringify(value)
+  const write = saving.then(() => native('store', { value: snapshot }))
+  saving = write.catch(() => {})
+  return write
+}
 
 // The packaged client owns authentication. Compose receives only display data and
 // returns one choice through the existing main-frame message port.
@@ -97,6 +104,10 @@ async function scan(text, resume) {
 }
 
 async function afterLogin(entry) {
+  if (entry?.fromLocal && entry.manage?.action === 'forgetHost') {
+    await forgetHost(entry.manage.id)
+    return native('returnLocal')
+  }
   if (entry?.fromLocal && entry.manage?.action === 'rename') {
     await rename(entry.manage, epoch)
     return native('returnLocal')
@@ -176,12 +187,14 @@ function showHosts(items, problem = '') {
     if (!current(n) || !action || switching || link) return
     if (action.action === 'scan') return scan(action.code)
     if (action.action === 'refresh') return directory()
+    if (action.action === 'manage') return directory({ picker: true })
     if (action.action === 'skip') {
       if (login?.last) { delete login.last; await save(login) }
       if (current(n)) await native('skip')
       return
     }
     if (action.action === 'logout') {
+      await saving
       if (!await native('forget')) return showHosts(items, problem)
       login = undefined
       return loginPage()
@@ -207,8 +220,8 @@ async function directory(entry, problem = '') {
     const automatic = entry && !entry.fromLocal && !entry.fromSetup && !entry.target && login.last
     const target = automatic ? login.last.deviceId : entry?.target
     const host = items.find(item => item.deviceId === target)
-    if (!host?.online) return showHosts(items, problem)
-    if (automatic && (login.pins[target] !== host.identityKey || login.last.membershipId !== host.membershipId)) {
+    if (!host?.online) return showHosts(items, target ? 'offline' : problem)
+    if (automatic && !resumeAllowed(login, host)) {
       return showHosts(items, 'identity')
     }
     await connect(host, { automatic: Boolean(automatic), fromLocal: entry.fromLocal })
@@ -252,6 +265,17 @@ async function refreshDirectory(n) {
   login.hosts = summaries(items)
   await save(login)
   return items
+}
+
+// Forget cached trust on this phone only. Account membership is owned by Remote.
+async function forgetHost(id) {
+  if (!id || link?.host.deviceId === id || !login) return
+  delete login.pins[id]
+  if (login.pluginHint) delete login.pluginHint[id]
+  if (login.resume) delete login.resume[id]
+  if (login.last?.deviceId === id) delete login.last
+  await save(login)
+  notice('已清除此手机保存的主机身份。下次连接请重新核对指纹。')
 }
 
 async function rename({ id, name }, n) {
@@ -302,6 +326,7 @@ async function pickLocation() {
   const previous = link, n = epoch
   picking = true
   try {
+    if (link) await refreshDirectory(n).catch(() => notice('暂时无法刷新，显示上次的主机列表。'))
     while (current(n) && previous === link) {
       const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || '' })
       if (!result || !current(n) || previous !== link) return
@@ -314,6 +339,10 @@ async function pickLocation() {
           return directory()
         }
         await addHost(n)
+        continue
+      }
+      if (result.action === 'forgetHost') {
+        await forgetHost(result.id)
         continue
       }
       if (result.action === 'rename') {
@@ -334,16 +363,56 @@ async function pickLocation() {
   } finally { picking = false }
 }
 
-async function connect(host, { automatic = false, fromLocal = false, reconnect = false } = {}) {
+// Recovery has a fixed number of attempts. Each attempt resolves the directory,
+// pins and gateway again and returns to the normal, cancellable risk prompt.
+async function recover(l, problem) {
+  if (l && (link !== l || !l.live)) return
+  const n = ++epoch
+  if (l) l.live = false
+  switching = true
+  await show('loading')
+  await disconnect()
+  if (!current(n)) return
+  switching = false
+  let items = []
+  for (const seconds of retries) {
+    if (!login.last) break
+    const retry = await native('retry', { seconds, problem })
+    if (!current(n)) return
+    if (!retry) {
+      delete login.last
+      await save(login)
+      return directory()
+    }
+    try {
+      items = await refreshDirectory(n)
+      if (!current(n)) return
+      const host = items.find(h => h.deviceId === login.last.deviceId)
+      if (!host?.online) { problem = 'offline'; continue }
+      if (!resumeAllowed(login, host)) return showHosts(items, 'identity')
+      const next = await connect(host, { automatic: true, recovering: true })
+      if (!current(n) || !next) return
+      problem = next
+      if (!['connect', 'web', 'service'].includes(problem)) break
+    } catch (error) {
+      if (!current(n)) return
+      problem = error.status === 401 ? 'expired' : 'network'
+      if (problem === 'expired') break
+    }
+  }
+  if (current(n)) showHosts(items, problem)
+}
+
+async function connect(host, { automatic = false, fromLocal = false, reconnect = false, recovering = false } = {}) {
   if (switching || (!reconnect && host.deviceId === link?.host.deviceId)) return
   switching = true
   const previous = link
   const l = { host, controller: new AbortController() }
   const { signal } = l.controller
-  const n = ++epoch
+  const n = recovering ? epoch : ++epoch
   let stage = 'connect'
   try {
-    if (!previous) await show('loading')
+    if (!previous && !recovering) await show('loading')
     if (!await native('web.supported')) throw Error('profile')
     const token = await access()
     const peer = await api(token).deviceFor(host.deviceId, signal)
@@ -352,10 +421,11 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
         peer.identityKey !== host.identityKey || (pin && pin !== peer.identityKey)) throw Error('identity')
     const gateway = await api(token).discoverHostGateway(host.deviceId)
     if (!current(n) || previous !== link) return
+    if (recovering) await show('loading')
     if (!await native('connect', { host: host.name, fingerprint: identityFingerprint(peer.identityKey), gateway, automatic })) {
       if (automatic) { delete login.last; await save(login) }
       if (fromLocal) return await native('returnLocal')
-      if (!previous && current(n)) return await directory()
+      if (!previous && current(n)) { await directory(); return }
       return
     }
     if (!current(n) || previous !== link) return
@@ -373,7 +443,7 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     const secure = new ClientSecureTransport(transport, identity, { deviceId: host.deviceId, publicKey: peer.identityKey })
     const core = l.core = new RemoteClientCore(secure, 60000)
     core.onClose(() => {
-      if (link === l) void leave(false, 'lost')
+      if (link === l && l.live) void recover(l, 'lost')
     })
     await core.connect()
     signal.throwIfAborted()
@@ -393,23 +463,31 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     stage = 'web'
     if (grant.expiresAt <= Date.now() || !await native('web.open', {
       ...grant, name: host.name, controls: l.canControl,
+      resume: login.resume?.[host.deviceId]?.membershipId === host.membershipId ?
+        login.resume[host.deviceId].session : undefined,
     })) throw Error('web')
-    signal.throwIfAborted()
-    login.last = { deviceId: host.deviceId, membershipId: host.membershipId }
-    await save(login)
     signal.throwIfAborted()
     await native('connected', { name: host.name })
     signal.throwIfAborted()
     await show('web')
+    signal.throwIfAborted()
+    l.live = true
+    if (!await native('online') && l === link && l.live) return void recover(l, 'lost')
+    if (l !== link || !l.live) return
+    login.last = { deviceId: host.deviceId, membershipId: host.membershipId }
+    await save(login).catch(() => notice('无法保存自动重连设置。'))
     void deckPlugin(l).catch(() => {})
   } catch (error) {
     if (!current(n)) return
     if (previous && link === previous) return notice('切换失败。请核对主机身份和网络，当前连接已保留。')
     if (link === l) await disconnect()
-    if (automatic) { delete login.last; await save(login).catch(() => {}) }
     const problem = ['identity', 'unsupported', 'profile'].includes(error.message) ? error.message :
       error.code === 'RATE_LIMITED' ? 'limit' : error.code === 'FEATURE_NOT_SUPPORTED' ? 'unsupported' : stage
-    if (current(n)) await directory(undefined, problem)
+    if (recovering) return problem
+    if (current(n) && previous && login.last) {
+      // A failed switch can only restore the last successful, pinned host.
+      void recover(null, 'rollback')
+    } else if (current(n)) await directory(undefined, problem)
   } finally {
     switching = false
   }
@@ -455,17 +533,22 @@ async function deckPlugin(l, update = false, guide = false) {
   let started = false
   try {
     const row = await inventory()
-    if (!row?.installed) return await report('missing')
-    if (!row.enabled || row.error) return await report('disabled')
-    if (!update) return await report(guide || !l.canControl ? 'guide' : 'ready')
+    if (!row?.installed) { await report('missing'); return false }
+    if (!row.enabled || row.error) { await report('disabled'); return false }
+    if (!update) {
+      const issue = phoneIssue(row, l.canControl)
+      if (!guide && (issue === 'noStream' || issue === 'upgrade')) return
+      if (guide && !issue && guide === 'phone') return true
+      await report(issue || (guide ? 'guide' : 'ready'))
+      return !issue
+    }
     const installed = row.version
     if (!versionText(installed) || row.readOnlyReason !== undefined || !(row.update === 'registry' || row.updatable === true))
       return await report('readonly')
     const list = await call('listVersions', { name: bundleName })
     if (list?.status !== 'listed' || list.installed !== installed || !Array.isArray(list.versions)) throw Error()
-    const target = list.versions.find(v => versionText(v?.version) && v.bundle && !v.incompatible && !v.deprecated &&
-      (installed.includes('-') || (!v.prerelease && !v.version.includes('-'))))?.version
-    if (!target || target === installed) return await report('latest', { installed })
+    const target = nextVersion(installed, list.versions)
+    if (!target || target === installed) return await report('latest', { installed, needsUpgrade: phoneIssue(row, l.canControl) === 'upgrade' })
     // New hosts advertise a registry install in DSH Web. Let that page's
     // official manager handle it. Never retry a rejected update on another path.
     const web = row.update === 'registry' && row.updatable === undefined
@@ -496,7 +579,8 @@ async function deckPlugin(l, update = false, guide = false) {
     if (after?.version !== target || !after.enabled || after.error) throw Error()
     await report('updated', { installed: target })
   } catch {
-    await report(started ? 'unverified' : 'unknown')
+    if (guide === 'phone' && link === l && !signal.aborted) return true // Stream negotiation remains authoritative.
+    if (guide || update) await report(started ? 'unverified' : 'unknown')
   } finally {
     l.checking = false
   }
@@ -504,11 +588,13 @@ async function deckPlugin(l, update = false, guide = false) {
 
 async function enablePhone(session) {
   const l = link
-  if (!l?.canControl || phone || !session) return
+  if (!l?.live || !l.canControl || phone || !session) return
+  if (l.checking) return notice('正在检查主机插件，请稍后重试。')
+  if (await deckPlugin(l, false, 'phone') !== true || link !== l || phone) return
   const p = phone = new Phone(session, (active, reason, setup) => {
     if (phone !== p) return
     if (!active) phone = undefined
-    void native('phone.state', { active, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
+    void native('phone.state', { active, handle: p.handle, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
   try { await p.open(l.core, l.host) }
   catch { p.close('未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
@@ -516,7 +602,12 @@ async function enablePhone(session) {
 
 async function action({ command, session }) {
   if (command === 'revoke') return phone?.close()
-  if (command === 'failed' && link) return leave(false, 'web')
+  if (command === 'session' && link && /^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
+    const host = link.host
+    login.resume = { ...login.resume, [host.deviceId]: { membershipId: host.membershipId, session } }
+    return save(login)
+  }
+  if (command === 'failed' && link?.live) return recover(link, 'web')
   if (switching) return
   if (command === 'location') return pickLocation()
   if (!link) return

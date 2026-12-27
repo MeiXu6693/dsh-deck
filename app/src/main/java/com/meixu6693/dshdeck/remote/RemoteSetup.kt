@@ -104,6 +104,8 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit,
         "web" -> R.string.remote_web_failure
         "profile" -> R.string.remote_web_profile
         "connect" -> R.string.remote_host_error
+        "rollback" -> R.string.remote_rollback
+        "offline" -> R.string.remote_offline
         "lost" -> R.string.remote_lost
         else -> null
     }
@@ -127,12 +129,14 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit,
             count > 0 && offline -> R.string.remote_asleep
             else -> R.string.remote_hosts
         }
+        "retry" -> R.string.remote_retry_title
         "openingWeb" -> R.string.remote_web_open
         "auth" -> R.string.remote_auth_wait
         "refresh" -> R.string.remote_loading_hosts
         else -> R.string.remote_loading
     }
     val intro = when (page.kind) {
+        "retry" -> R.string.remote_retry_help
         "origin" -> R.string.remote_pair_origin_help
         "verifyHost" -> R.string.remote_pair_confirm_help
         "pairCode" -> R.string.remote_pair_code_help
@@ -147,7 +151,7 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit,
     }
     fun back() {
         when {
-            pairing -> page.choose("cancel")
+            pairing || page.kind == "retry" -> page.choose("cancel")
             page.kind == "oauth" || verification -> page.choose("back")
             else -> leave()
         }
@@ -175,6 +179,8 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit,
                     }
                     when (page.kind) {
                         "origin", "verifyHost", "pairCode", "pairWait" -> PairingDetails(page)
+                        "retry" -> DeckButton(tr(android.R.string.cancel), { page.choose("cancel") },
+                            Modifier.padding(top = 18.dp).fillMaxWidth(), ButtonKind.Secondary)
                         "login" -> SignIn(page, verification)
                         "oauth" -> {
                             val image = remember(page) {
@@ -209,6 +215,8 @@ internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit,
                                     Modifier.padding(top = 20.dp).fillMaxWidth(),
                                     ButtonKind.Secondary)
                             }
+                            if (count > 0) DeckButton(tr(R.string.remote_manage), { page.choose("manage") },
+                                Modifier.fillMaxWidth(), ButtonKind.Text)
                             DeckButton(tr(R.string.remote_logout), { page.choose("logout") },
                                 Modifier.fillMaxWidth(), ButtonKind.Text)
                         }

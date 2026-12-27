@@ -40,6 +40,11 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import com.meixu6693.dshdeck.ui.theme.systemBarsFor
+import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.DeckApp
+import com.meixu6693.dshdeck.about.CheckStatus
+import com.meixu6693.dshdeck.about.ReleaseInfo
+import com.meixu6693.dshdeck.about.ui.UpdateSheet
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
@@ -63,6 +68,10 @@ import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 /** Dedicated packaged client. Neither a host page nor the OAuth browser gets this port. */
 class RemoteActivity : ComponentActivity() {
     private val store by lazy { RemoteStore(applicationContext) }
+    internal val files = RemoteFiles(this)
+    internal val hostName get() = page?.name.orEmpty()
+    private var release by mutableStateOf<ReleaseInfo?>(null)
+    private var checkingApp = false
     private val phone by lazy { RemotePhone(this) }
     private val sessionOwner = Any()
     private val network = RemoteNetwork {
@@ -127,7 +136,13 @@ class RemoteActivity : ComponentActivity() {
             }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 stopClient()
-                finish()
+                if (!intent.getBooleanExtra("recoverRenderer", false)) {
+                    intent.putExtra("recoverRenderer", true)
+                    intent.removeExtra(TARGET)
+                    intent.removeExtra(MANAGE)
+                    intent.action = null
+                    recreate()
+                } else finish()
                 return true
             }
         }
@@ -155,10 +170,22 @@ class RemoteActivity : ComponentActivity() {
                     if (screen != null) RemoteSetupScreen(screen, ::openBrowser) { local(skipped = true) }
                     prompt?.let { key(it) { PromptSheet(it) } }
                     if (screen == null && current != null) {
+                        files.Dialogs()
+                        release?.let { update ->
+                            UpdateSheet(update, BuildConfig.VERSION_NAME, BuildConfig.VERSION_NAME.contains("-"),
+                                onOpenUrl = { url ->
+                                    release = null
+                                    if (Uri.parse(url).scheme == "https") runCatching {
+                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }
+                                }, onDismiss = { release = null })
+                        }
                         guide?.let { step ->
                             PluginGuide(step, { guide = null }) { command ->
                                 guide = null
                                 when (command) {
+                                    "permissions" -> startActivity(SetupPermissionsActivity.intent(
+                                        this@RemoteActivity, phoneSetup = true))
                                     "phone" -> current.session?.let { action("phone", it) }
                                         ?: toast(getString(R.string.remote_select_session))
                                     else -> action(command)
@@ -230,7 +257,33 @@ class RemoteActivity : ComponentActivity() {
         }
     }
 
-    private fun toast(message: String) {
+    internal fun phoneSession(session: String) = !leaving && network.connected && page?.session == session
+
+    internal fun checkAppUpdate() {
+        if (checkingApp) return
+        val current = page ?: return
+        checkingApp = true
+        toast(getString(R.string.remote_updating_app))
+        lifecycleScope.launch {
+            try {
+                val checker = (application as DeckApp).updates
+                val state = withContext(Dispatchers.IO) {
+                    checker.check(manual = true)
+                    checker.state.value
+                }
+                if (!activeWeb(current)) return@launch
+                when {
+                    state.status == CheckStatus.Failed -> toast(getString(R.string.about_offline_toast))
+                    state.update != null -> release = state.update
+                    else -> toast(getString(R.string.about_up_to_date_toast))
+                }
+            } catch (_: Exception) {
+                if (activeWeb(current)) toast(getString(R.string.about_offline_toast))
+            } finally { checkingApp = false }
+        }
+    }
+
+    internal fun toast(message: String) {
         if (!leaving && message.isNotBlank()) android.widget.Toast.makeText(this,
             message.take(150), android.widget.Toast.LENGTH_LONG).show()
     }
@@ -241,7 +294,7 @@ class RemoteActivity : ComponentActivity() {
         web?.evaluateJavascript("window.dispatchEvent(new CustomEvent('deck-action',{detail:$data}))", null)
     }
 
-    private fun revokePhone() {
+    internal fun revokePhone() {
         phone.close()
         controlling = false
         handoff = false
@@ -251,6 +304,7 @@ class RemoteActivity : ComponentActivity() {
     private fun dropWeb() {
         val old = page
         page = null
+        release = null
         pluginNotice = null
         guide = null
         settingsOpen = false
@@ -262,12 +316,15 @@ class RemoteActivity : ComponentActivity() {
         require(!leaving && network.connected && page == null)
         if (!RemoteDshWeb.supported()) return false
         val next = RemoteDshWeb(this, msg.getString("url"), label(msg.getString("name")),
-            msg.optBoolean("controls"), failed = {
+            msg.optBoolean("controls"), msg.optString("resume"), failed = {
                 if (page === it) {
                     dropWeb()
                     action("failed")
                 }
-            }, changed = { revokePhone() }, picker = {
+            }, changed = { session ->
+                revokePhone()
+                if (session != null) action("session", session)
+            }, picker = {
                 if (page != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) action("location")
             }, settings = {
                 if (page != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) settingsOpen = true
@@ -330,6 +387,20 @@ class RemoteActivity : ComponentActivity() {
 
     private suspend fun dispatch(op: String, msg: JSONObject): Any? = when (op) {
         "api" -> network.api(msg)
+        "online" -> network.connected && page != null
+        "retry" -> {
+            val next = RemoteSetup(JSONObject().put("kind", "retry").put("problem", msg.optString("problem")))
+            setup?.result?.complete(null)
+            setup = next
+            var ticks = msg.optInt("seconds").coerceIn(1, 12) * 4
+            while (setup === next && !leaving && !next.result.isCompleted) {
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() && --ticks < 0) break
+                kotlinx.coroutines.delay(250)
+            }
+            val retry = !leaving && setup === next && !next.result.isCompleted
+            if (setup === next) setup = RemoteSetup()
+            retry
+        }
         "foreground" -> lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         "setup" -> {
             val kind = msg.getString("kind")
@@ -353,7 +424,7 @@ class RemoteActivity : ComponentActivity() {
         "rename" -> {
             if (msg.optBoolean("active") && network.connected) {
                 page?.name = label(msg.getString("name"))
-                page?.let { WebShellKeepAliveService.connected(this, sessionOwner, it.name) }
+                page?.let { WebShellKeepAliveService.connected(this, sessionOwner, it.name); it.deviceSettings.refresh() }
             }
             toast(getString(if (msg.has("name")) R.string.remote_name_saved else R.string.remote_name_failed))
         }
@@ -400,13 +471,14 @@ class RemoteActivity : ComponentActivity() {
         "bundle" -> bundle(msg)
         "phone.open" -> {
             val current = requireNotNull(page)
-            require(network.connected && current.controls && current.session == msg.getString("session"))
+            require(activeWeb(current) && current.controls && current.session == msg.getString("session"))
             phone.open(msg)
         }
         "phone.state" -> {
-            controlling = page != null && msg.optBoolean("active")
+            controlling = page != null && phone.owns(msg.optString("handle")) && msg.optBoolean("active")
             handoff = controlling && msg.optBoolean("handoff")
-            if (page != null && msg.optBoolean("setup")) guide = "grant"
+            val step = msg.optString("setup")
+            if (page != null && step in setOf("helper", "grant", "upgrade")) guide = step
             else toast(msg.optString("reason"))
         }
         "phone.rpc" -> { require(network.connected); phone.rpc(msg) }
@@ -430,7 +502,7 @@ class RemoteActivity : ComponentActivity() {
                     getString(R.string.remote_plugin_confirm, installed, msg.getString("target")))
                 return accepted && page === current && network.connected
             }
-            "missing", "disabled", "guide" -> {
+            "missing", "disabled", "guide", "noStream", "upgrade" -> {
                 guide = when {
                     msg.getString("state") == "guide" -> if (current.controls) "grant" else "noStream"
                     else -> msg.getString("state")
@@ -438,7 +510,8 @@ class RemoteActivity : ComponentActivity() {
                 null
             }
             "readonly" -> getString(R.string.remote_plugin_manual)
-            "latest" -> getString(R.string.remote_plugin_latest, installed)
+            "latest" -> if (msg.optBoolean("needsUpgrade")) getString(R.string.remote_bridge_required)
+                else getString(R.string.remote_plugin_latest, installed)
             "updated" -> {
                 current.finishUpdate()
                 getString(R.string.remote_plugin_updated, installed)

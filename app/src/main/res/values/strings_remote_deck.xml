@@ -102,7 +102,7 @@
     <string name="remote_web_profile">Update Android System WebView to open DSH Web in an isolated profile.</string>
     <string name="remote_plugin">Android Use</string>
     <string name="remote_update">Update remote plugin</string>
-    <string name="remote_plugin_install">Enable Computer Use in DSH Plugins on the computer. If dsh-deck-touch is installed separately, remove that standalone copy to avoid duplicates. Install and enable dsh-deck-bridge@dev (Android Use), then check again.</string>
+    <string name="remote_plugin_install">Enable Computer Use in DSH Plugins on the computer. If dsh-deck-touch is installed separately, remove that standalone copy to avoid duplicates. Install and enable dsh-deck-bridge (Android Use), then check again.</string>
     <string name="remote_plugin_enable">Enable Android Use and Computer Use on the host. Resolve any DSH or plugin version errors, then check again.</string>
     <string name="remote_plugin_manual">Remote cannot update this installation. Update Android Use in DSH Plugins on the host.</string>
     <string name="remote_plugin_latest">The host has %1$s. No compatible updates are available on this channel.</string>
@@ -136,4 +136,25 @@
     <string name="remote_enable_pref">Enable %1$s on this phone?</string>
     <string name="remote_disable_pref">Disable %1$s on this phone?</string>
     <string name="remote_open_pref">Open %1$s on this phone?</string>
+    <string name="remote_retry_title">Restoring connection</string>
+    <string name="remote_retry_help">Deck will verify the host and show the connection warning again. Phone access has stopped. Pending actions will not be replayed.</string>
+    <string name="remote_rollback">Switch failed. Trying the previous host.</string>
+    <string name="remote_manage">Manage hosts</string>
+    <string name="remote_forget_host">Reset trust for this host</string>
+    <string name="remote_forget_host_help">Clear the fingerprint and session reference saved on this phone. The host remains on your account. Verify its fingerprint before reconnecting.</string>
+    <string name="remote_guide_upgrade">Update Android Use</string>
+    <string name="remote_bridge_required">The plugin cannot confirm phone readiness. Install Android Use 0.6.14 or a compatible development build on the host and retry. DSH Web remains available.</string>
+    <string name="remote_helper_required">Set up accessibility and wireless debugging, Shizuku or Root on this phone, then return to this conversation and enable phone control.</string>
+    <string name="remote_screen_main">Authorized sessions will be able to use your main screen. Switching ends current phone control. Continue?</string>
+    <string name="remote_screen_secondary">Switch to the secondary screen and stop current phone control?</string>
+    <string name="remote_updating_app">Checking for Deck updates…</string>
+    <string name="remote_external">Open %1$s in your browser?</string>
+    <string name="remote_file_error">File operation failed. Check permissions and free space, then retry.</string>
+    <string name="remote_file_save">Save to phone</string>
+    <string name="remote_file_saved">File saved</string>
+    <string name="remote_file_limit">Select up to 16 files at once. Each download can be up to 256 MB.</string>
+    <string name="remote_file_choose">Choose files</string>
+    <string name="remote_file_camera">Take photo</string>
+    <string name="remote_file_send">Share selected files with %1$s. The host and upstream Worker can read these files.</string>
+    <string name="remote_file_busy">A file transfer is in progress. Try again later.</string>
 </resources>

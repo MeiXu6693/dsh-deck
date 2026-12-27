@@ -14,7 +14,9 @@ export class Phone {
 
   async open(core, host) {
     const signal = this.controller.signal
-    const ok = await native('phone.open', { handle: this.handle, session: this.session, host: host.name })
+    let ok
+    try { ok = await native('phone.open', { handle: this.handle, session: this.session, host: host.name }) }
+    catch { return this.close('helper') }
     signal.throwIfAborted()
     if (!ok) return this.close()
     this.stream = await connectPluginStream(core, host.deviceId, 'dsh-deck-bridge',
@@ -22,7 +24,7 @@ export class Phone {
     signal.throwIfAborted()
     this.timeout = setTimeout(() => this.close('未收到插件确认'), 15000)
     void this.read().catch(() => this.close('手机通道已关闭'))
-    await this.write({ op: 'bind', v: 1, session: this.session })
+    await this.write({ op: 'bind', v: 1, readyAck: true, session: this.session })
   }
 
   close(reason) {
@@ -30,7 +32,7 @@ export class Phone {
     clearTimeout(this.timeout)
     this.controller.abort()
     void native('phone.close', { handle: this.handle }).catch(() => {})
-    this.onState(false, reason, Boolean(reason && !this.bound))
+    this.onState(false, reason, reason && !this.ready ? (['upgrade', 'helper'].includes(reason) ? reason : 'grant') : '')
   }
 
   write(frame) {
@@ -53,8 +55,14 @@ export class Phone {
         buffer = buffer.slice(end + 1)
         if (!this.bound) {
           if (frame.op !== 'bound' || frame.v !== 1 || frame.session !== this.session) throw Error()
-          clearTimeout(this.timeout)
+          if (!frame.readyAck) return this.close('upgrade')
           this.bound = true
+          continue
+        }
+        if (!this.ready && frame.op === 'ready') {
+          if (!this.probed || frame.v !== 1 || frame.session !== this.session) throw Error()
+          clearTimeout(this.timeout)
+          this.ready = true
           this.onState(true)
           continue
         }
@@ -63,6 +71,8 @@ export class Phone {
           continue
         }
         if (frame.op !== 'request' || this.inflight.size >= 8 || this.inflight.has(frame.id)) throw Error()
+        if (!this.ready && (this.probing || frame.method !== 'phone/capabilities')) throw Error()
+        if (!this.ready) this.probing = true
         this.inflight.add(frame.id)
         void this.invoke(frame).catch(() => this.close('发送结果失败'))
       }
@@ -78,7 +88,19 @@ export class Phone {
     try { reply.result = await native('phone.rpc', { handle: this.handle, frame }) }
     catch { reply.error = true }
     try {
+      if (!this.ready) {
+        const info = reply.result
+        if (info?.schemaVersion !== 1 || !Array.isArray(info.tools) ||
+            !info.tools.includes('phone_list_apps')) return this.close('helper')
+        this.probed = true
+      }
       if (!this.controller.signal.aborted) await this.write(reply)
-    } finally { this.inflight.delete(frame.id) }
+    } finally {
+      this.inflight.delete(frame.id)
+      if (this.handoff === frame.id) {
+        this.handoff = undefined
+        if (!this.controller.signal.aborted) this.onState(true)
+      }
+    }
   }
 }

@@ -25,7 +25,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -316,28 +315,6 @@ class WebShellActivity : ComponentActivity() {
             webView.evaluateJavascript("window.dispatchEvent(new Event('deck-permissions-changed'))", null)
         }
     }
-
-    private val navSwipeJs = """
-        (function () {
-          try {
-            if (!window.DeckShellNav || typeof window.DeckShellNav.swipe !== "function") return "missing";
-            return window.DeckShellNav.swipe("%s");
-          } catch (error) {
-            return "error";
-          }
-        })()
-    """.trimIndent()
-
-    private val navBackJs = """
-        (function () {
-          try {
-            if (!window.DeckShellNav || typeof window.DeckShellNav.back !== "function") return "missing";
-            return window.DeckShellNav.back();
-          } catch (error) {
-            return "error";
-          }
-        })()
-    """.trimIndent()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -757,18 +734,7 @@ class WebShellActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun prepareWebView() {
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = false
-            allowContentAccess = true
-            builtInZoomControls = false
-            displayZoomControls = false
-            setSupportZoom(false)
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            safeBrowsingEnabled = true
-        }
+        ShellPage.configure(webView, allowContent = true)
         WebView.setWebContentsDebuggingEnabled(DeveloperSettings.webViewDebugging(contentResolver))
         if (BuildConfig.DEBUG) {
             // 只有 AOSP ATD 模拟器的 WebView 硬件合成会黑屏。以前对所有 debug 包都强制软件层,
@@ -879,7 +845,7 @@ class WebShellActivity : ComponentActivity() {
         shellScript = null
         documentStartScript = null
         val installer = runCatching {
-            assets.open(SHELL_SCRIPT).bufferedReader().use { it.readText() }
+            ShellPage.installer(this)
         }.getOrNull()
         if (installer == null) {
             Log.e(TAG, "Missing WebShell script")
@@ -994,33 +960,15 @@ class WebShellActivity : ComponentActivity() {
             pageBackFallback()
             return
         }
-        webView.evaluateJavascript(navBackJs) { result ->
-            runOnUiThread {
-                when (decodeNavResult(result)) {
-                    "handled" -> Unit
-                    // 页面没注册导航实现时，返回键仍按壳子兜底处理，不提示插件缺失。
-                    "none", "missing", "error" -> pageBackFallback()
-                    else -> pageBackFallback()
-                }
-            }
+        ShellPage.back(webView) {
+            if (!rendererGone && !isDestroyed) pageBackFallback()
         }
     }
 
     private fun requestNavigation(direction: String) {
         if (rendererGone || !::webView.isInitialized) return
-        webView.evaluateJavascript(navSwipeJs.format(direction)) { result ->
-            runOnUiThread {
-                when (decodeNavResult(result)) {
-                    // 手势由页面里的导航实现接管；没有实现或实现出错就静默忽略。
-                    "handled", "none", "missing" -> Unit
-                    else -> Log.w(TAG, "DeckShellNav.swipe failed")
-                }
-            }
-        }
+        ShellPage.swipe(webView, direction)
     }
-
-    private fun decodeNavResult(raw: String?): String =
-        raw?.trim()?.removeSurrounding("\"")?.takeIf { it.isNotEmpty() } ?: "error"
 
     private fun pageBackFallback() {
         // Main page back returns to the launcher; it must not kill the host process.
@@ -1467,7 +1415,6 @@ class WebShellActivity : ComponentActivity() {
     companion object {
         private const val TAG = "DeckWebShell"
         private const val BRIDGE_NAME = "DeckNative"
-        private const val SHELL_SCRIPT = "webshell/deck-shell.js"
 
         /** 只读一次页面底色:body 透明时退到 html,都取不到返回空串,由原生回退 deck_bg。 */
         private val PAGE_SURFACE_JS = """

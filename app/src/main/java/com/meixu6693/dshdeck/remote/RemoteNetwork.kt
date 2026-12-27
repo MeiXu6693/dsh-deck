@@ -19,7 +19,7 @@ import org.json.JSONObject
 /** Android networking for the bundled upstream client. No cookie jar or redirects. */
 internal class RemoteNetwork(private val revoke: () -> Unit) {
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
+        .pingInterval(20, TimeUnit.SECONDS).retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
     private val sockets = mutableMapOf<Long, WebSocket>()
     private val main = Handler(Looper.getMainLooper())
     private var gateway: String? = null
@@ -32,12 +32,31 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
             url.password.isEmpty() && url.fragment == null && url.encodedPath.startsWith("/api/v1/"))
         val path = url.encodedPath.removePrefix("/api/v1/")
         val request = Request.Builder().url(url)
+        val pairing = path == "device-pairing/resolve" || pairingAction.matches(path)
+        if (pairing) {
+            require(msg.getString("method") == "POST" && !msg.has("authorization") && url.query == null)
+            require(msg.getString("body").toByteArray().size <= 8192)
+            if (path != "device-pairing/resolve") {
+                val proof = msg.getString("proof")
+                require(proof.matches(Regex("[A-Za-z0-9_-]{43}")))
+                request.header("X-DSH-Pairing-Proof", proof)
+            }
+        }
         when (msg.getString("method")) {
             "GET" -> require(path == "auth/me" || path == "auth/oauth/providers" ||
                 path.startsWith("auth/oauth/") || path == "device-directory" || path == "devices" ||
                 path.startsWith("devices/") || path.startsWith("routing/hosts/"))
+            "PATCH" -> {
+                require(path.matches(Regex("account/devices/[A-Za-z0-9_-]{1,128}")) &&
+                    url.query == null && msg.getString("authorization").startsWith("Bearer "))
+                val body = JSONObject(msg.getString("body"))
+                val name = body.get("name") as String
+                require(body.length() == 1 && name.length in 1..128 && name.isNotBlank() &&
+                    name == name.trim() && !Regex("[\\p{Cc}\\p{Cf}]").containsMatchIn(name))
+                request.patch(body.toString().toRequestBody("application/json".toMediaType()))
+            }
             "POST" -> {
-                require(path in setOf("auth/login", "auth/2fa/verify", "auth/refresh", "devices/register") ||
+                require(pairing || path in setOf("auth/login", "auth/2fa/verify", "auth/refresh", "devices/register") ||
                     path.startsWith("auth/oauth/"))
                 request.post(msg.getString("body").toRequestBody("application/json".toMediaType()))
             }
@@ -61,10 +80,17 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
     fun socket(msg: JSONObject, emit: (JSONObject) -> Unit) {
         val id = msg.getLong("id")
         fun event(type: String) = JSONObject().put("id", id).put("event", type)
-        fun ended(error: Boolean, code: Int = 1006) {
-            sockets.remove(id)?.cancel()
+        fun ended(error: Boolean, code: Int = 1006, reason: String = "") {
+            sockets.remove(id)?.let { socket -> closeAsync(listOf(socket)) }
             if (sockets.isEmpty()) revoke()
-            emit(event("close").put("error", error).put("code", code))
+            // Carry the upstream close semantics without forwarding arbitrary server text.
+            val safe = when (reason.trim()) {
+                "server shutdown", "heartbeat timeout", "CONNECTION_FAILED",
+                "AUTH_INVALID", "TOKEN_EXPIRED", "DEVICE_REVOKED", "rediscover gateway" -> reason.trim()
+                "" -> ""
+                else -> "other"
+            }
+            emit(event("close").put("error", error).put("code", code).put("reason", safe))
         }
         when (msg.getString("op")) {
             "socket.close" -> ended(false, 1000)
@@ -106,7 +132,7 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
                     override fun onMessage(webSocket: WebSocket, bytes: ByteString) =
                         onMessage(webSocket, bytes.utf8())
                     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
-                        deliver(webSocket) { ended(false, code) }
+                        deliver(webSocket) { ended(false, code, reason) }
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
                         deliver(webSocket) { ended(true) }
                 })
@@ -117,16 +143,31 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
     fun disconnect() {
         gateway = null
         relays.clear()
-        sockets.values.forEach { it.cancel() }
+        val active = sockets.values.toList()
         sockets.clear()
         revoke()
+        closeAsync(active)
     }
 
     fun destroy() {
         disconnect()
-        client.dispatcher.cancelAll()
-        client.connectionPool.evictAll()
+        client.dispatcher.executorService.execute {
+            client.dispatcher.cancelAll()
+            client.connectionPool.evictAll()
+        }
     }
 
-    companion object { const val HOST = "dsh.r2049.cn" }
+    // Detach sockets and revoke phone access synchronously. Conscrypt may write a
+    // TLS close alert even during cancellation, so actual I/O belongs off-main.
+    private fun closeAsync(active: List<WebSocket>) {
+        if (active.isEmpty()) return
+        client.dispatcher.executorService.execute { active.forEach { it.cancel() } }
+    }
+
+    companion object {
+        const val HOST = "dsh.r2049.cn"
+        private val pairingAction = Regex(
+            "device-pairing/sessions/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/(?:claim|mobile/(?:status|cancel))",
+        )
+    }
 }

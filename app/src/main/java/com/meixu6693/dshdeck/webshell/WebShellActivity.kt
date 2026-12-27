@@ -1345,7 +1345,6 @@ class WebShellActivity : ComponentActivity() {
     override fun onResume() {
         if (BuildConfig.GUEST_BACKEND == "janux" && ::webView.isInitialized) {
             WebShellHostKeeper.current()?.phoneMounts?.checkAccess()
-            WebView.setWebContentsDebuggingEnabled(DeveloperSettings.webViewDebugging(contentResolver))
         }
         super.onResume()
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.resume(this)

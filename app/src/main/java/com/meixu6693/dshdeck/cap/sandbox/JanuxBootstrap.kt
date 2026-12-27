@@ -11,6 +11,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 import okhttp3.OkHttpClient
 
 /** Oronix's Alpine stage zero plus a headless subset of its pinned Nixpkgs. */
@@ -62,12 +63,12 @@ internal class JanuxBootstrap(private val context: Context) {
 
     private suspend fun initialize(store: File) {
         val guest = SharedGuestRuntime.isolated()
-        suspend fun phase(name: String, script: String, url: String? = null, attempt: Int = 1) {
+        suspend fun phase(name: String, script: String, url: String? = null, attempt: Int = 1, nix: Boolean = false) {
             if (url != null) check(state.networkAllowed)
             val env = GuestEnvironment.base(network = url != null, proxy = url?.let { DshInstall.proxy(proxy, it) }.orEmpty())
             var progress = RuntimeProgress(
                 mirror = url?.substringAfter("://")?.substringBefore('/'), attempt = attempt,
-                stage = when (url) {
+                stage = if (nix) RuntimeStage.FETCH else when (url) {
                     null -> RuntimeStage.VERIFY
                     in MIRRORS -> RuntimeStage.INDEX
                     else -> RuntimeStage.FETCH
@@ -107,7 +108,16 @@ internal class JanuxBootstrap(private val context: Context) {
                 throw IOException("Janux Bubblewrap integrity check failed")
             }
             guest.writeFile(store, "/usr/bin/bwrap", bwrap, 493)
-            phase("Nix binary cache", NIX_INIT, "https://cache.nixos.org")
+            // The build pins the entire ZIP. Nix additionally checks each upstream signature.
+            phase("Nix cache directory", "mkdir /tmp/deck-cache && mkdir /tmp/deck-cache/nar")
+            ZipInputStream(context.assets.open("janux/nix.zip").buffered()).use { zip ->
+                while (true) {
+                    val name = zip.nextEntry?.name ?: break
+                    check(CACHE_ENTRY.matches(name))
+                    guest.writeFile(store, "/tmp/deck-cache/$name", zip.readBytes(), 420)
+                }
+            }
+            phase("Nix binary cache", NIX_INIT, nix = true)
             phase("Janux tools", CHECK_TOOLS)
         } finally {
             guest.shutdownAll()
@@ -115,6 +125,7 @@ internal class JanuxBootstrap(private val context: Context) {
     }
 
     private companion object {
+        val CACHE_ENTRY = Regex("""nix-cache-info|[a-z0-9]{32}[.]narinfo|nar/[a-z0-9]{52}[.]nar[.](xz|zst|bz2)""")
         const val ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.21"
         // apk validates repository indexes and packages against the keys in the pinned Alpine image.
         val MIRRORS = listOf("https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.21", ALPINE)
@@ -137,8 +148,9 @@ internal class JanuxBootstrap(private val context: Context) {
             bin=/nix/store/4j87bkxs03hp0qnd3h3a6mmfkxyg0dxr-glibc-2.44-79-bin
             gcc=/nix/store/w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib
             set -- "${'$'}node" "${'$'}loader" "${'$'}libc" "${'$'}bin" "${'$'}gcc"
-            nix-store --max-jobs 0 --option require-sigs true --option connect-timeout 15 \
-                --option download-attempts 3 --realise "$@"
+            nix-store --max-jobs 0 --option require-sigs true --option substituters file:///tmp/deck-cache \
+                --realise "$@"
+            rm -rf /tmp/deck-cache
             mkdir -p /nix/var/nix/gcroots/deck /run/current-system/sw/share/nix-ld/lib
             for ref do ln -sT "${'$'}ref" "/nix/var/nix/gcroots/deck/$(basename "${'$'}ref")"; done
             ln -s "${'$'}node/bin/node" /usr/bin/node

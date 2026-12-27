@@ -4,6 +4,8 @@ set -euo pipefail
 umask 077
 
 fail() { echo "$*" >&2; exit 1; }
+janux=false
+if [[ ${1:-} == --janux ]]; then janux=true; shift; fi
 [[ $# == 2 && "$1" != "$2" ]] || fail "Usage: $0 <unsigned.apk> <signed.apk>"
 keys=${DECK_DEV_SIGNING_DIR:-$HOME/.local/share/deck/dev-signing}
 lineage=$(dirname "$0")/deck-dev.lineage
@@ -12,8 +14,15 @@ tools="$sdk/build-tools/36.0.0"
 expected=71c3cc4dc4f7b6943cafd8c0397f79db21472438d2e1c3120970164bb2717314
 
 badging=$("$tools/aapt2" dump badging "$1")
-grep -Eq "^package: name='com\.meixu6693\.dshdeck\.dev' .*versionName='[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+'" <<< "$badging" ||
-    fail "Expected a versioned com.meixu6693.dshdeck.dev APK"
+if "$janux"; then
+    grep -Eq "^package: name='com\.meixu6693\.dshdeck\.jx' .*versionName='[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+'" <<< "$badging" ||
+        fail "Expected a versioned com.meixu6693.dshdeck.jx APK"
+    grep -Fxq "application-label:'Deck Janux'" <<< "$badging" || fail "Expected Deck Janux"
+    [[ "$(unzip -p "$1" lib/arm64-v8a/libjanux.so | sha256sum | cut -d' ' -f1)" == bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632 ]] || fail "Unexpected lab runtime"
+else
+    grep -Eq "^package: name='com\.meixu6693\.dshdeck\.dev' .*versionName='[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+'" <<< "$badging" ||
+        fail "Expected a versioned com.meixu6693.dshdeck.dev APK"
+fi
 if grep -q '^application-debuggable' <<< "$badging"; then
     fail "Refusing to sign a debuggable APK"
 fi

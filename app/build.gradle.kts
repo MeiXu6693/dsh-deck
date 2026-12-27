@@ -241,6 +241,7 @@ android {
                 providers.gradleProperty("devInstall").isPresent && devVersionSuffix?.matches(Regex("-dev[.][0-9]+")) == true
             ) { "Janux requires a versioned unsigned development build" }
             getByName("perf") {
+                applicationIdSuffix = ".jx"
                 resValue("string", "app_name", "Deck Janux")
                 buildConfigField("String", "GUEST_BACKEND", "\"janux\"")
                 buildConfigField("String", "GUEST_SHA", "\"$januxSha\"")

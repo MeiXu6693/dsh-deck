@@ -30,13 +30,46 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
     private var plugin = Row()
     private var release: ReleaseInfo? = null
     private var task: Job? = null
-    private var pending: Pair<String, CompletableDeferred<Boolean>>? = null
+    private class PluginUpdate {
+        val id = UUID.randomUUID().toString()
+        val verified = CompletableDeferred<Boolean>()
+        var issue: Int? = null
+    }
+    private var pending: PluginUpdate? = null
     private var lastCheck = 0L
 
     fun snapshot() = JSONObject().put("channel", "latest").put("rows",
         JSONObject().put("apk", apk.snapshot()).put("plugin", plugin.snapshot()))
 
     private fun publish() = page.deviceSettings.refresh()
+
+    // Only display local strings for known causes. Never render a host log or RPC message.
+    private fun issue(reason: String): Int? = when (reason) {
+        "missing" -> R.string.remote_plugin_install
+        "disabled" -> R.string.remote_plugin_enable
+        "readonly" -> R.string.remote_plugin_manual
+        "inventory" -> R.string.remote_plugin_check
+        "manager", "webUnavailable" -> R.string.remote_plugin_manager
+        "load" -> R.string.remote_plugin_load
+        "versions" -> R.string.remote_plugin_versions
+        "versionTimeout" -> R.string.remote_plugin_version_timeout
+        "notFound" -> R.string.remote_plugin_not_found
+        "denied" -> R.string.remote_plugin_denied
+        "connection" -> R.string.remote_plugin_connection
+        "busy" -> R.string.remote_plugin_busy
+        "changed" -> R.string.remote_plugin_changed
+        "phoneBridge" -> R.string.remote_plugin_phone_bridge
+        "cua" -> R.string.remote_plugin_cua
+        "phoneAndCua" -> R.string.remote_plugin_phone_cua
+        "activation" -> R.string.remote_plugin_activation
+        "install" -> R.string.remote_plugin_install_failed
+        "installTimeout" -> R.string.remote_plugin_install_timeout
+        "rolledBack" -> R.string.remote_plugin_rolled_back
+        "restoreFailed" -> R.string.remote_plugin_restore_failed
+        "cancelled" -> R.string.remote_plugin_cancelled
+        "unchanged" -> R.string.remote_plugin_unchanged
+        else -> null
+    }
 
     fun reset() {
         task?.cancel()
@@ -62,16 +95,11 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
         task = activity.lifecycleScope.launch {
             launch {
                 try {
-                    val reply = withTimeoutOrNull(55000L) { page.checkPlugin() } ?: error("timeout")
+                    val reply = withTimeoutOrNull(55000L) { page.checkPlugin() }
                     plugin = when {
+                        reply == null -> Row(phase = Phase.CheckFailed, message = activity.getString(R.string.remote_plugin_check_timeout))
                         !reply.optBoolean("ok") -> {
-                            val message = when (reply.optString("state")) {
-                                "disabled" -> R.string.remote_plugin_enable
-                                "missing" -> R.string.remote_plugin_install
-                                "readonly" -> R.string.remote_plugin_manual
-                                "versions" -> R.string.remote_plugin_versions
-                                else -> R.string.remote_plugin_check
-                            }
+                            val message = issue(reply.optString("state")) ?: R.string.remote_plugin_check
                             Row(phase = Phase.CheckFailed, message = activity.getString(message))
                         }
                         else -> {
@@ -100,7 +128,11 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
         }
     }
 
-    fun owns(msg: JSONObject) = pending?.first == msg.optString("job") && activity.activeWeb(page)
+    fun owns(msg: JSONObject) = pending?.id == msg.optString("job") && activity.activeWeb(page)
+
+    fun webFailure(reason: String) {
+        pending?.takeUnless { it.verified.isCompleted }?.issue = issue(reason)
+    }
 
     // Only the packaged control client can confirm what the host actually installed.
     fun pluginResult(msg: JSONObject): Boolean {
@@ -109,12 +141,20 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
         if (msg.getString("state") == "verifyTarget") {
             // The user already chose Update in DSH. Check that the offer is still the same.
             val matches = installed == plugin.current && msg.optString("target") == plugin.version
-            if (!matches) job.second.complete(false)
+            if (!matches) {
+                job.issue = R.string.remote_plugin_changed
+                job.verified.complete(false)
+            }
             return matches
         }
-        if (msg.getString("state") == "updated") page.finishUpdate()
-        val done = msg.getString("state") in setOf("updated", "latest") && installed == plugin.version
-        job.second.complete(done)
+        val state = msg.getString("state")
+        if (state == "updated") page.finishUpdate()
+        val done = state in setOf("updated", "latest") && installed == plugin.version
+        if (!done && job.issue == null) job.issue = when (state) {
+            "updated", "latest" -> R.string.remote_plugin_changed
+            else -> issue(state)
+        }
+        job.verified.complete(done)
         return done
     }
 
@@ -126,14 +166,15 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
             if (Item.Plugin in items) {
                 plugin = plugin.copy(phase = Phase.Applying, message = "")
                 publish()
-                val job = UUID.randomUUID().toString() to CompletableDeferred<Boolean>()
+                val job = PluginUpdate()
                 pending = job
-                activity.updatePlugin(job.first)
-                val verified = withTimeoutOrNull(210000L) { job.second.await() }
+                activity.updatePlugin(job.id)
+                val verified = withTimeoutOrNull(210000L) { job.verified.await() }
                 pending = null
                 plugin = when {
                     verified == true -> Row(plugin.version, plugin.version, Phase.Done)
-                    else -> plugin.copy(phase = Phase.CheckFailed, message = activity.getString(R.string.remote_plugin_verify))
+                    else -> plugin.copy(phase = Phase.CheckFailed, message = activity.getString(
+                        job.issue ?: if (verified == null) R.string.remote_plugin_result_timeout else R.string.remote_plugin_verify))
                 }
                 publish()
                 if (verified != true) return@launch

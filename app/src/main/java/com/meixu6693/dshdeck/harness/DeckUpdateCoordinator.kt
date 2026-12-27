@@ -173,7 +173,11 @@ internal object DeckUpdateCoordinator {
             return Row(phase = Phase.Unavailable, message = "DSH 插件管理器尚未就绪，请稍后重新检查")
         }
         check(response.optBoolean("ok")) { pluginErrorText(response.optString("error")) }
-        if (response.optBoolean("disabled")) return Row(phase = Phase.Unavailable, message = "Android Use 已停用或卸载")
+        if (response.optBoolean("disabled")) return Row(phase = Phase.Unavailable, message = when (response.optString("reason")) {
+            "missing" -> "请在 DSH 插件页安装 Android Use。"
+            "disabled" -> "请在 DSH 插件页启用 Android Use。"
+            else -> "请在 DSH 插件页检查 Android Use 是否已安装并启用。"
+        })
         val installed = response.getString("installed")
         val target = response.optString("target", installed)
         if (job.target.isNotEmpty()) {

@@ -1,5 +1,5 @@
 import { native, request, server } from './network.js'
-import { nextVersion, phoneIssue, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
+import { nextVersion, phoneIssue, pluginProblem, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
 import { Phone } from './phone.js'
 import { pairComputer } from './pairing.js'
 import qrcode from 'qrcode-generator'
@@ -562,7 +562,7 @@ async function deckPlugin(l, mode = 'inventory', job) {
   // Match HarnessAlphaClient.callValue for hosts wrapping Typert results.
   const call = async (method, args, timeoutMs = 15000) => {
     const value = await gateway.call('pluginManager/' + method, { args }, signal, { timeoutMs })
-    if (value?.ok === false) throw Error()
+    if (value?.ok === false) throw value.error || Error()
     return value?.ok === true ? value.value : value
   }
   const report = (state, fields = {}) => {
@@ -585,13 +585,13 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (!Array.isArray(bundles)) throw Error()
     return bundles.find(row => row?.name === bundleName)
   }
-  let started = false, readingVersions = false
+  let step = 'inventory'
   try {
     const row = await inventory()
     if (link !== l || signal.aborted) return
     l.phoneAvailable = !phoneIssue(row, l.canControl)
-    if (!row?.installed) { await report('missing'); return false }
-    if (!row.enabled || row.error) { await report('disabled'); return false }
+    if (!row?.installed || row.availability === 'missing') { await report('missing'); return false }
+    if (!row.enabled || row.error) { await report(row.error && (update || checkOnly) ? 'load' : 'disabled'); return false }
     if (!update && !checkOnly) {
       const issue = phoneIssue(row, l.canControl)
       if (!guide && (issue === 'noStream' || issue === 'upgrade')) return
@@ -601,23 +601,25 @@ async function deckPlugin(l, mode = 'inventory', job) {
     const installed = row.version
     if (!versionText(installed) || row.readOnlyReason !== undefined || !(row.update === 'registry' || row.updatable === true))
       return await report('readonly')
-    readingVersions = true
+    step = 'versions'
     const list = await read('listVersions', { name: bundleName })
-    if (list?.status !== 'listed' || list.installed !== installed || !Array.isArray(list.versions)) throw Error()
+    if (list?.status !== 'listed' || !Array.isArray(list.versions)) return await report(pluginProblem(step, list))
+    if (list.installed !== installed) return await report('changed')
     const target = nextVersion(installed, list.versions)
-    readingVersions = false
+    step = 'inventory'
     if (checkOnly) return await report('checked', { installed, target: target || installed })
     if (!target || target === installed) return await report('latest', { installed })
     // New hosts advertise a registry install in DSH Web. Let that page's
     // official manager handle it. Never retry a rejected update on another path.
     const web = row.update === 'registry' && row.updatable === undefined
-    if (web ? !await report('webAvailable') : row.updatable !== true) return await report('readonly')
+    if (web && !await report('webAvailable')) return await report('webUnavailable')
+    if (!web && row.updatable !== true) return await report('readonly')
     if (!await report('verifyTarget', { installed, target })) return
     const fresh = await inventory()
     if (!fresh?.installed || fresh.version !== installed || !fresh.enabled || fresh.error ||
         fresh.readOnlyReason !== undefined || fresh.update !== row.update ||
-        fresh.updatable !== row.updatable || signal.aborted || link !== l) throw Error()
-    started = true
+        fresh.updatable !== row.updatable || signal.aborted || link !== l) return await report('changed')
+    step = 'install'
     phone?.close()
     if (web) {
       // A successful hot reload can tear down the Web reply port before
@@ -633,14 +635,22 @@ async function deckPlugin(l, mode = 'inventory', job) {
     } else {
       const reply = await call('updateBundle', { name: bundleName, version: target }, 120000)
       const result = reply?.result ?? reply
-      if (!result?.changed || result.error || ['failed', 'cancelled'].includes(result.application)) throw Error()
+      if (result?.application === 'cancelled') return await report('cancelled')
+      if (!result?.changed || result.error || result.application === 'failed') {
+        if (reply?.restore?.application === 'failed') return await report('restoreFailed')
+        if (reply?.restore?.changed && ['applied', 'restart-required'].includes(reply.restore.application)) return await report('rolledBack')
+        return await report(pluginProblem(result?.stage === 'enable' ? 'activation' : step, result?.error))
+      }
     }
+    step = 'unverified'
     const after = await inventory()
-    if (after?.version !== target || !after.enabled || after.error) throw Error()
+    if (after?.error || after?.enabled === false) return await report('activation')
+    if (after?.version === installed) return await report('unchanged')
+    if (after?.version !== target || !after.enabled) return await report('unverified')
     l.phoneAvailable = !phoneIssue(after, l.canControl)
     await report('updated', { installed: target })
-  } catch {
-    if (guide || update || checkOnly) await report(started ? 'unverified' : checkOnly && readingVersions ? 'versions' : 'unknown')
+  } catch (error) {
+    if (guide || update || checkOnly) await report(guide ? 'unknown' : pluginProblem(step, error))
   } finally {
     if (!checkOnly) l.checking = false
     void restorePhone(l).catch(() => {})

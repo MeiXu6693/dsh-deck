@@ -402,7 +402,11 @@ internal class RemoteDshWeb(
                     val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
                     val id = data.optString("id")
                     webQuery?.takeIf { it.first == id }?.second?.complete(data)
-                    updateJob?.takeIf { it.first == id }?.second?.complete(data.optBoolean("ok"))
+                    updateJob?.takeIf { it.first == id && !it.second.isCompleted }?.let { job ->
+                        val ok = data.optBoolean("ok")
+                        if (!ok) updates.webFailure(data.optString("reason"))
+                        job.second.complete(ok)
+                    }
                 }
             }
         }

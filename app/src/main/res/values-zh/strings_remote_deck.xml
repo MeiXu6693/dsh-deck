@@ -4,7 +4,7 @@
     <string name="remote_connect">连接到「%1$s」？</string>
     <string name="remote_risk">主机指纹　%1$s\n\nDSH Web 通过上游 Worker 分段加密转发。Worker 和主机都能读取网页内容，包括消息和文件。请只连接信任的主机，操作手机还需另行授权。</string>
     <string name="remote_phone">允许此会话使用手机？</string>
-    <string name="remote_phone_detail">%1$s\n会话　%2$s\n\n主机可读取应用列表，并请求查看和操作你批准的应用。网络中断后，同一主机和会话恢复时会继续使用本次授权。切换会话或主机、停止控制、手动断开或重启应用后失效。</string>
+    <string name="remote_phone_detail">%1$s\n会话　%2$s\n\n主机可读取应用列表，并请求查看和操作你批准的应用。开启 Android 终端后，此会话也可按终端设置执行命令。网络中断后，同一主机和会话恢复时会继续使用本次授权。切换会话或主机、停止控制、手动断开或重启应用后失效。</string>
     <string name="remote_app">允许查看和操作此应用？</string>
     <string name="remote_app_detail">%1$s\n用户　%2$d\n\n结束手机授权前，此会话可接收该应用的截图和文字，执行点击和输入。</string>
     <string name="remote_switch">断开并切到本地？</string>
@@ -161,4 +161,5 @@
     <string name="remote_wait_notification">正在重连 %1$s，点击切换</string>
     <string name="remote_retry_now">立即重试</string>
     <string name="remote_access_changed">主机拒绝了本次连接，或设备权限已变化。请检查主机授权。</string>
+    <string name="remote_source_failed">未能更改手机连接，请检查服务和系统授权。</string>
 </resources>

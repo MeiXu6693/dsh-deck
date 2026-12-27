@@ -80,10 +80,17 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
     fun socket(msg: JSONObject, emit: (JSONObject) -> Unit) {
         val id = msg.getLong("id")
         fun event(type: String) = JSONObject().put("id", id).put("event", type)
-        fun ended(error: Boolean, code: Int = 1006) {
+        fun ended(error: Boolean, code: Int = 1006, reason: String = "") {
             sockets.remove(id)?.let { socket -> closeAsync(listOf(socket)) }
             if (sockets.isEmpty()) revoke()
-            emit(event("close").put("error", error).put("code", code))
+            // Carry the upstream close semantics without forwarding arbitrary server text.
+            val safe = when (reason.trim()) {
+                "server shutdown", "heartbeat timeout", "CONNECTION_FAILED",
+                "AUTH_INVALID", "TOKEN_EXPIRED", "DEVICE_REVOKED", "rediscover gateway" -> reason.trim()
+                "" -> ""
+                else -> "other"
+            }
+            emit(event("close").put("error", error).put("code", code).put("reason", safe))
         }
         when (msg.getString("op")) {
             "socket.close" -> ended(false, 1000)
@@ -125,7 +132,7 @@ internal class RemoteNetwork(private val revoke: () -> Unit) {
                     override fun onMessage(webSocket: WebSocket, bytes: ByteString) =
                         onMessage(webSocket, bytes.utf8())
                     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
-                        deliver(webSocket) { ended(false, code) }
+                        deliver(webSocket) { ended(false, code, reason) }
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
                         deliver(webSocket) { ended(true) }
                 })

@@ -4,7 +4,7 @@
     <string name="remote_connect">Connect to %1$s?</string>
     <string name="remote_risk">Host fingerprint  %1$s\n\nDSH Web uses separately encrypted links through the upstream Worker. Both the Worker and the host can read web content, including messages and files. Connect only to a trusted host. Phone access requires separate approval.</string>
     <string name="remote_phone">Allow this session to use the phone?</string>
-    <string name="remote_phone_detail">%1$s\nSession  %2$s\n\nThe host can see the app list and request to read and control approved apps. Switching sessions or disconnecting revokes this access.</string>
+    <string name="remote_phone_detail">%1$s\nConversation %2$s\n\nThe host can list apps and request access to view and operate apps you approve. Permission resumes after an outage only on this host and conversation. It ends when switching conversations or hosts, stopping control, manually disconnecting or restarting Deck.</string>
     <string name="remote_app">Allow viewing and control?</string>
     <string name="remote_app_detail">%1$s\nProfile %2$d\n\nThis session can receive screenshots and text, tap and type in this app until phone access ends.</string>
     <string name="remote_switch">Disconnect and switch to local mode?</string>
@@ -59,7 +59,7 @@
     <string name="remote_storage_error">Cannot read the saved device identity. Sign in again.</string>
     <string name="remote_host_changed">Host identity or authorization changed. Check your computer before connecting again.</string>
     <string name="remote_host_error">Could not start an encrypted session. Check the host and plugin version.</string>
-    <string name="remote_lost">Disconnected. Phone access has been revoked. Confirm again when reconnecting.</string>
+    <string name="remote_lost">Connection interrupted. Reconnecting…</string>
     <string name="remote_local_ready">Return to local DSH</string>
     <string name="remote_no_browser">No browser available. Scan the code on another device.</string>
     <string name="remote_scan">Scan to connect</string>
@@ -136,8 +136,8 @@
     <string name="remote_enable_pref">Enable %1$s on this phone?</string>
     <string name="remote_disable_pref">Disable %1$s on this phone?</string>
     <string name="remote_open_pref">Open %1$s on this phone?</string>
-    <string name="remote_retry_title">Restoring connection</string>
-    <string name="remote_retry_help">Deck will verify the host and show the connection warning again. Phone access has stopped. Pending actions will not be replayed.</string>
+    <string name="remote_retry_title">Reconnecting to %1$s</string>
+    <string name="remote_retry_help">Your host is still selected. Deck will reconnect without resending messages or actions.</string>
     <string name="remote_rollback">Switch failed. Trying the previous host.</string>
     <string name="remote_manage">Manage hosts</string>
     <string name="remote_forget_host">Reset trust for this host</string>
@@ -158,4 +158,7 @@
     <string name="remote_file_send">Share selected files with %1$s. The host and upstream Worker can read these files.</string>
     <string name="remote_file_busy">A file transfer is in progress. Try again later.</string>
     <string name="remote_enable_android_use">Enable Android Use</string>
+    <string name="remote_wait_notification">Reconnecting to %1$s. Tap to switch</string>
+    <string name="remote_retry_now">Retry now</string>
+    <string name="remote_access_changed">The host declined the connection or access has changed. Check device access on the host.</string>
 </resources>

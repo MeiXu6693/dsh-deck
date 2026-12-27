@@ -36,12 +36,40 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         .readTimeout(10, TimeUnit.MINUTES).callTimeout(10, TimeUnit.MINUTES).build()
     private var lease: Lease? = null
 
+    // A grant belongs to a verified host membership and one visible conversation.
+    // Keep only the user's decision in memory. Every stream needs a new endpoint,
+    // capabilities probe, turn and application identity lookup.
+    private data class Consent(
+        val host: String, val session: String, val generation: Long, val approved: MutableSet<String>,
+    )
+    private var consent: Consent? = null
+
+    fun remember(handle: String, host: String) {
+        val current = lease?.takeIf { it.handle == handle && it.bridge != null } ?: return
+        consent = Consent(host, current.session, PhoneControlSettings.get(activity).webGeneration(), current.approved)
+    }
+
+    fun forget() { consent = null }
+
+    fun canResume(host: String?, session: String): Boolean {
+        val saved = consent ?: return false
+        if (saved.host != host || saved.session != session ||
+            saved.generation != PhoneControlSettings.get(activity).webGeneration() || !phoneServiceReady(activity)) {
+            forget()
+            return false
+        }
+        return lease == null
+    }
+
     fun owns(handle: String) = lease?.let { it.handle == handle && it.bridge != null } == true
 
     fun close(handle: String? = null) {
         val old = lease ?: return
         if (handle != null && handle != old.handle) return
         lease = null
+        if (consent?.approved === old.approved) {
+            consent = consent?.copy(approved = old.approved.toMutableSet())
+        }
         old.approved.clear()
         old.token = null
         activity.cancelPrompt(old.handle)
@@ -52,13 +80,17 @@ internal class RemotePhone(private val activity: RemoteActivity) {
     suspend fun open(msg: JSONObject): Boolean {
         val session = msg.getString("session")
         require(session.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && lease == null)
+        val resume = msg.optBoolean("resume")
+        if (resume && !canResume(activity.selectedBinding, session)) return false
+        if (!resume) forget()
         val grant = Lease(msg.getString("handle"), session)
+        if (resume) grant.approved.addAll(requireNotNull(consent).approved)
         lease = grant
         var accepted = false
         try {
-            if (!activity.confirm(activity.getString(R.string.remote_phone),
+            if (!resume && (!activity.confirm(activity.getString(R.string.remote_phone),
                     activity.getString(R.string.remote_phone_detail, activity.label(msg.getString("host")), session),
-                    grant.handle) || grant !== lease) return false
+                    grant.handle) || grant !== lease)) return false
             require(phoneServiceReady(activity))
             withContext(NonCancellable) {
                 val endpoint = withContext(Dispatchers.IO) {

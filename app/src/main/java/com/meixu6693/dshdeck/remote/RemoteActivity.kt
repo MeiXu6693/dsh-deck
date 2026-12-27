@@ -74,15 +74,21 @@ class RemoteActivity : ComponentActivity() {
     private val phone by lazy { RemotePhone(this) }
     private val sessionOwner = Any()
     private val network = RemoteNetwork {
-        WebShellKeepAliveService.disconnected(sessionOwner)
         dropWeb()
+        if (!leaving && selectedBinding != null) {
+            WebShellKeepAliveService.reconnecting(this, sessionOwner, selectedName)
+        } else WebShellKeepAliveService.disconnected(sessionOwner)
     }
     private var page by mutableStateOf<RemoteDshWeb?>(null)
     private var pluginNotice by mutableStateOf<String?>(null)
     private var settingsOpen by mutableStateOf(false)
     private var controlling by mutableStateOf(false)
     private var handoff by mutableStateOf(false)
-    private var authorizedGateway: String? = null
+    internal var selectedBinding: String? = null
+        private set
+    private var selectedName = ""
+    private var confirmedBinding: String? = null
+    private var resumedAt = 0L
     private var pickOnResume = false
     private var locationBusy = false
     private val requestNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -176,7 +182,8 @@ class RemoteActivity : ComponentActivity() {
                         AndroidView(factory = { current.host }, modifier = Modifier.fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing))
                     }
-                    if (screen != null) RemoteSetupScreen(screen, window, ::openBrowser) { local(skipped = true) }
+                    if (screen != null) RemoteSetupScreen(screen, window, ::openBrowser,
+                        retryAction = { action("recovery", it) }) { local(skipped = true) }
                     prompt?.let { key(it) { PromptSheet(it) } }
                     if (screen == null && current != null) {
                         files.Dialogs()
@@ -256,13 +263,14 @@ class RemoteActivity : ComponentActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        resumedAt = android.os.SystemClock.elapsedRealtime()
         page?.deviceSettings?.refresh()
         if (pickOnResume && !leaving) {
             pickOnResume = false
             settingsOpen = false
             guide = null
             pluginNotice = null
-            action("location")
+            if (setup?.kind == "retry") action("recovery", "manage") else action("location")
         }
     }
 
@@ -304,6 +312,11 @@ class RemoteActivity : ComponentActivity() {
     }
 
     internal fun revokePhone() {
+        phone.forget()
+        suspendPhone()
+    }
+
+    private fun suspendPhone() {
         phone.close()
         controlling = false
         handoff = false
@@ -317,7 +330,7 @@ class RemoteActivity : ComponentActivity() {
         pluginNotice = null
         guide = null
         settingsOpen = false
-        revokePhone()
+        suspendPhone()
         old?.destroy()
     }
 
@@ -331,8 +344,15 @@ class RemoteActivity : ComponentActivity() {
                     action("failed")
                 }
             }, changed = { session ->
-                revokePhone()
-                if (session != null) action("session", session)
+                if (page != null) {
+                    if (session == null) {
+                        revokePhone()
+                        action("sessionClosed")
+                    } else {
+                        if (controlling || !phone.canResume(selectedBinding, session)) revokePhone()
+                        action("session", session)
+                    }
+                }
             }, picker = {
                 if (page != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) action("location")
             }, settings = {
@@ -342,8 +362,19 @@ class RemoteActivity : ComponentActivity() {
         try {
             next.open(msg.getString("browserGrant"), msg.getLong("expiresAt"))
             page = next
-            success = withTimeoutOrNull(45000L) { next.ready.await() } == true &&
-                !leaving && page === next && network.connected
+            // Background rendering is throttled. Count active waiting time,
+            // while still bounding an abandoned navigation in wall-clock time.
+            success = withTimeoutOrNull(180000L) {
+                var remaining = 45000L
+                while (!next.ready.isCompleted && remaining > 0 && page === next && network.connected) {
+                    val foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    val done = withTimeoutOrNull(500L) { next.ready.await() }
+                    if (done != null) return@withTimeoutOrNull done
+                    if (foreground) remaining -= 500
+                }
+                if (remaining == 0L) android.util.Log.i("DeckWeb", "foreground navigation timeout")
+                next.ready.isCompleted && next.ready.await()
+            } == true && !leaving && page === next && network.connected
             return success
         } finally {
             if (!success) {
@@ -394,22 +425,39 @@ class RemoteActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun waitForRetry(msg: JSONObject): String {
+        val name = label(msg.optString("name")).ifBlank { selectedName }
+        if (setup?.kind != "retry" || setup?.data?.optString("name") != name) {
+            setup?.result?.complete(null)
+            setup = RemoteSetup(JSONObject().put("kind", "retry").put("name", name))
+        }
+        val screen = setup
+        val connectivity = getSystemService(android.net.ConnectivityManager::class.java)
+        val started = resumedAt
+        val networkAtStart = connectivity.activeNetwork
+        val until = android.os.SystemClock.elapsedRealtime() + msg.optInt("seconds").coerceIn(1, 30) * 1000L
+        while (!leaving && screen === setup) {
+            val active = connectivity.activeNetwork
+            val elapsed = android.os.SystemClock.elapsedRealtime() >= until
+            if (active != null && (elapsed || active != networkAtStart || started != resumedAt)) break
+            if (elapsed) break
+            kotlinx.coroutines.delay(400)
+        }
+        return "again"
+    }
+
+    private fun clearSelection() {
+        selectedBinding = null
+        selectedName = ""
+        confirmedBinding = null
+        revokePhone()
+        WebShellKeepAliveService.disconnected(sessionOwner)
+    }
+
     private suspend fun dispatch(op: String, msg: JSONObject): Any? = when (op) {
         "api" -> network.api(msg)
         "online" -> network.connected && page != null
-        "retry" -> {
-            val next = RemoteSetup(JSONObject().put("kind", "retry").put("problem", msg.optString("problem")))
-            setup?.result?.complete(null)
-            setup = next
-            var ticks = msg.optInt("seconds").coerceIn(1, 12) * 4
-            while (setup === next && !leaving && !next.result.isCompleted) {
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() && --ticks < 0) break
-                kotlinx.coroutines.delay(250)
-            }
-            val retry = !leaving && setup === next && !next.result.isCompleted
-            if (setup === next) setup = RemoteSetup()
-            retry
-        }
+        "retry" -> waitForRetry(msg)
         "foreground" -> lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         "setup" -> {
             val kind = msg.getString("kind")
@@ -457,16 +505,27 @@ class RemoteActivity : ComponentActivity() {
             ok
         }
         "connect" -> {
-            val ok = confirm(getString(R.string.remote_connect, label(msg.getString("host"))),
+            val binding = msg.getString("binding")
+            val continuing = selectedBinding == binding && msg.optBoolean("automatic")
+            val ok = continuing || confirm(getString(R.string.remote_connect, label(msg.getString("host"))),
                 getString(R.string.remote_risk, msg.getString("fingerprint")),
                 automatic = msg.optBoolean("automatic"), connect = true)
-            authorizedGateway = if (ok) msg.getString("gateway") else null
-            ok
+            confirmedBinding = if (ok) binding else null
+            if (!ok && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) "background" else ok
+        }
+        "selection.clear" -> clearSelection()
+        "select" -> {
+            val binding = msg.getString("binding")
+            require(binding == confirmedBinding)
+            confirmedBinding = null
+            if (binding != selectedBinding) revokePhone()
+            selectedBinding = binding
+            selectedName = label(msg.getString("name"))
+            WebShellKeepAliveService.reconnecting(this, sessionOwner, selectedName)
         }
         "authorize" -> {
-            val gateway = requireNotNull(authorizedGateway)
-            authorizedGateway = null
-            network.authorize(gateway)
+            require(selectedBinding == msg.getString("binding"))
+            network.authorize(msg.getString("gateway"))
         }
         "web.supported" -> RemoteDshWeb.supported()
         "web.open" -> openWeb(msg)
@@ -482,6 +541,10 @@ class RemoteActivity : ComponentActivity() {
         "disconnect" -> network.disconnect()
         "permissions" -> startActivity(SetupPermissionsActivity.intent(this, phoneSetup = true))
         "bundle" -> bundle(msg)
+        "phone.resume" -> {
+            val id = msg.getString("session")
+            page?.session == id && !controlling && phone.canResume(selectedBinding, id)
+        }
         "phone.open" -> {
             val current = requireNotNull(page)
             require(activeWeb(current) && current.controls && current.session == msg.getString("session"))
@@ -489,6 +552,7 @@ class RemoteActivity : ComponentActivity() {
         }
         "phone.state" -> {
             controlling = page != null && phone.owns(msg.optString("handle")) && msg.optBoolean("active")
+            if (controlling) phone.remember(msg.getString("handle"), requireNotNull(selectedBinding))
             handoff = controlling && msg.optBoolean("handoff")
             val step = msg.optString("setup")
             if (page != null && step in setOf("helper", "grant", "upgrade")) guide = step
@@ -583,6 +647,7 @@ class RemoteActivity : ComponentActivity() {
     private fun stopClient() {
         if (leaving) return
         leaving = true
+        clearSelection()
         setup?.result?.complete(null)
         prompt?.dismiss()
         network.destroy()

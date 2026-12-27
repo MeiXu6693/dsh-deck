@@ -1,5 +1,5 @@
 import { native, request, server } from './network.js'
-import { nextVersion, phoneIssue, readInventory, resumeAllowed, retries } from './policy.js'
+import { nextVersion, phoneIssue, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
 import { Phone } from './phone.js'
 import { pairComputer } from './pairing.js'
 import qrcode from 'qrcode-generator'
@@ -200,12 +200,13 @@ function showHosts(items, problem = '') {
       return loginPage()
     }
     const host = items[action.index]
-    if (action.action === 'host' && host?.online) return connect(host)
+    if (action.action === 'host' && host) return connect(host)
     return showHosts(items, problem)
   }).catch(() => { if (current(n)) showHosts(items, 'network') })
 }
 
 async function directory(entry, problem = '') {
+  const automatic = entry && !entry.picker && !entry.fromLocal && !entry.fromSetup && !entry.target && login.last
   const n = begin('refresh')
   try {
     const { items } = await api(await access()).deviceDirectory()
@@ -217,16 +218,17 @@ async function directory(entry, problem = '') {
       showHosts(items, problem)
       return await pickLocation()
     }
-    const automatic = entry && !entry.fromLocal && !entry.fromSetup && !entry.target && login.last
     const target = automatic ? login.last.deviceId : entry?.target
     const host = items.find(item => item.deviceId === target)
-    if (!host?.online) return showHosts(items, target ? 'offline' : problem)
+    if (!host) return showHosts(items, target ? 'denied' : problem)
+    if (automatic && !host.online && resumeAllowed(login, host)) return void recover(null, 'offline')
     if (automatic && !resumeAllowed(login, host)) {
       return showHosts(items, 'identity')
     }
     await connect(host, { automatic: Boolean(automatic), fromLocal: entry.fromLocal })
   } catch (e) {
-    if (current(n)) showHosts([], e.status === 401 ? 'expired' : 'network')
+    if (current(n) && automatic && !terminalProblem(e)) return void recover(null, 'network')
+    if (current(n)) showHosts([], terminalProblem(e) || 'network')
   }
 }
 // This page handles only the authenticated Remote connection. The host renders
@@ -236,9 +238,9 @@ let switching = false
 async function disconnect() {
   const old = link
   link = undefined
+  await native('web.close').catch(() => {})
   phone?.close()
   old?.controller.abort()
-  await native('web.close').catch(() => {})
   if (old?.requested) {
     await old.core.rpc('dsh.web.close', {}, undefined, { timeoutMs: 4000 }).catch(() => {})
   }
@@ -249,6 +251,8 @@ async function disconnect() {
 async function leave(local, problem = '') {
   if (local && link && !await native('switch.confirm')) return
   ++epoch
+  recovery = undefined
+  await native('selection.clear')
   if (!problem && login) {
     delete login.last
     await save(login).catch(() => {})
@@ -329,7 +333,7 @@ async function pickLocation() {
   try {
     if (link) await refreshDirectory(n).catch(() => notice('暂时无法刷新，显示上次的主机列表。'))
     while (current(n) && previous === link) {
-      const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || '' })
+      const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || recovery?.target || '' })
       if (!result || !current(n) || previous !== link) return
       if (result.action === 'local') return leave(true)
       if (result.action === 'add') {
@@ -348,61 +352,80 @@ async function pickLocation() {
       }
       if (result.action === 'rename') {
         await rename(result, n)
-        if (!link) return directory()
+        if (!link && !recovery) return directory()
         continue
       }
       const items = await refreshDirectory(n)
       if (!current(n) || previous !== link) return
       if (result.action === 'refresh') {
-        if (!link) return showHosts(items)
+        if (!link && !recovery) return showHosts(items)
         continue
       }
       const target = items.find(host => host.deviceId === result.id)
-      if (!target?.online) return notice('目标主机已离线，请稍后重试。')
+      if (!target) return notice('主机已不在账号列表中，请刷新后重试。')
       return connect(target)
     }
   } finally { picking = false }
 }
 
-// Recovery has a fixed number of attempts. Each attempt resolves the directory,
-// pins and gateway again and returns to the normal, cancellable risk prompt.
-async function recover(l, problem) {
+// A location belongs to the user, a transport only to one attempt. Keep the
+// location on failure and never transfer a pending call to the next attempt.
+let recovery
+async function stopRecovery(problem, items) {
+  recovery = undefined
+  await native('selection.clear')
+  return showHosts(items, problem)
+}
+
+async function recover(l, problem = 'lost', terminal, immediate) {
   if (l && (link !== l || !l.live)) return
+  if (!login.last) return directory()
   const n = ++epoch
+  const target = login.last.deviceId
+  const state = recovery = { n, target }
   if (l) l.live = false
   switching = true
-  await show('loading')
-  await disconnect()
-  if (!current(n)) return
-  switching = false
-  let items = []
-  for (const seconds of retries) {
-    if (!login.last) break
-    const retry = await native('retry', { seconds, problem })
+  try {
+    if (l) await disconnect()
     if (!current(n)) return
-    if (!retry) {
-      delete login.last
-      await save(login)
-      return directory()
+    switching = false
+    let items = []
+    for (let attempt = 0; current(n) && recovery === state && login.last?.deviceId === target; attempt++) {
+      if (terminal) {
+        if (!items.length) items = await refreshDirectory(n).catch(() => [])
+        if (current(n)) return stopRecovery(terminal, items)
+        return
+      }
+      const name = login.hosts?.find(row => row.deviceId === target)?.name || login.last.name || ''
+      const choice = immediate || await native('retry', { seconds: retrySeconds(attempt), name, problem })
+      immediate = undefined
+      if (!current(n) || recovery !== state) return
+      if (choice === 'manage') {
+        try { await pickLocation() } catch { notice('主机列表暂时无法刷新，保留当前选择。') }
+        if (!current(n)) return
+        attempt = -1
+        continue
+      }
+      try {
+        items = await refreshDirectory(n)
+        if (!current(n)) return
+        const host = items.find(h => h.deviceId === target)
+        if (!host) { terminal = 'denied'; continue }
+        if (!resumeAllowed(login, host)) { terminal = 'identity'; continue }
+        if (!host.online) { problem = 'offline'; continue }
+        const next = await connect(host, { automatic: true, recovering: true })
+        if (!current(n) || !next) return
+        problem = next.problem
+        terminal = next.terminal
+      } catch (error) {
+        if (!current(n)) return
+        terminal = terminalProblem(error)
+        problem = 'network'
+      }
     }
-    try {
-      items = await refreshDirectory(n)
-      if (!current(n)) return
-      if (!await native('foreground')) continue
-      const host = items.find(h => h.deviceId === login.last.deviceId)
-      if (!host?.online) { problem = 'offline'; continue }
-      if (!resumeAllowed(login, host)) return showHosts(items, 'identity')
-      const next = await connect(host, { automatic: true, recovering: true })
-      if (!current(n) || !next) return
-      problem = next
-      if (!['connect', 'web', 'service'].includes(problem)) break
-    } catch (error) {
-      if (!current(n)) return
-      problem = error.status === 401 ? 'expired' : 'network'
-      if (problem === 'expired') break
-    }
+  } finally {
+    if (recovery === state) recovery = undefined
   }
-  if (current(n)) showHosts(items, problem)
 }
 
 async function connect(host, { automatic = false, fromLocal = false, reconnect = false, recovering = false } = {}) {
@@ -411,31 +434,51 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
   const previous = link
   const l = { host, controller: new AbortController() }
   const { signal } = l.controller
-  const n = recovering ? epoch : ++epoch
-  let stage = 'connect'
+  let n = epoch
+  let stage = 'connect', selected = false
   try {
-    if (!previous && !recovering) await show('loading')
     if (!await native('web.supported')) throw Error('profile')
-    const token = await access()
-    const peer = await api(token).deviceFor(host.deviceId, signal)
     const pin = login.pins[host.deviceId]
-    if (peer.deviceId !== host.deviceId || peer.role !== 'host' || peer.membershipId !== host.membershipId ||
-        peer.identityKey !== host.identityKey || (pin && pin !== peer.identityKey)) throw Error('identity')
-    const gateway = await api(token).discoverHostGateway(host.deviceId)
+    if (!host.identityKey || !host.membershipId || (pin && pin !== host.identityKey)) throw Error('identity')
+    const binding = JSON.stringify([host.deviceId, host.membershipId, host.identityKey])
+    const choice = await native('connect', {
+      host: host.name, fingerprint: identityFingerprint(host.identityKey), binding, automatic,
+    })
     if (!current(n) || previous !== link) return
-    if (recovering) await show('loading')
-    if (!await native('connect', { host: host.name, fingerprint: identityFingerprint(peer.identityKey), gateway, automatic })) {
-      if (automatic) { delete login.last; await save(login) }
-      if (fromLocal) return await native('returnLocal')
-      if (!previous && current(n)) { await directory(); return }
+    if (choice === 'background') {
+      if (recovering) return { problem: 'lost' }
+      if (automatic) return void recover(null)
+      if (!previous) return directory()
       return
     }
-    if (!current(n) || previous !== link) return
-    await show('openingWeb')
+    if (!choice) {
+      if (automatic) { delete login.last; await save(login); await native('selection.clear') }
+      if (fromLocal) return native('returnLocal')
+      if (!previous && (!recovery || automatic)) return directory()
+      return
+    }
+    if (!recovering) {
+      n = ++epoch
+      recovery = undefined
+      await show('openingWeb')
+    }
     if (previous) await disconnect()
     if (!current(n)) return
+    await native('select', { binding, name: host.name })
+    selected = true
+    login.last = { deviceId: host.deviceId, membershipId: host.membershipId, name: host.name }
+    login.pins[host.deviceId] = host.identityKey
+    await save(login)
+    if (!current(n)) return
+    if (!host.online) throw Error('offline')
     link = l
-    await native('authorize')
+    const token = await access()
+    const peer = await api(token).deviceFor(host.deviceId, signal)
+    if (peer.deviceId !== host.deviceId || peer.role !== 'host' || peer.membershipId !== host.membershipId ||
+        peer.identityKey !== host.identityKey) throw Error('identity')
+    const gateway = await api(token).discoverHostGateway(host.deviceId)
+    if (!current(n) || link !== l) return
+    await native('authorize', { binding, gateway })
     const identity = login.identity
     const transport = new AdaptiveTransport(gateway.replace(/^https:/, 'wss:') + '/ws/v1/connect', {
       role: 'client', deviceId: identity.deviceId, accessToken: token, targetDeviceId: host.deviceId,
@@ -444,8 +487,11 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     })
     const secure = new ClientSecureTransport(transport, identity, { deviceId: host.deviceId, publicKey: peer.identityKey })
     const core = l.core = new RemoteClientCore(secure, 60000)
-    core.onClose(() => {
-      if (link === l && l.live) void recover(l, 'lost')
+    core.onClose(error => {
+      if (link !== l) return
+      l.failure = error
+      if (error?.code === 'TOKEN_EXPIRED' && link === l) login.credentials.accessTokenExpiresAt = 0
+      if (link === l && l.live) void recover(l, 'lost', terminalProblem(error))
     })
     await core.connect()
     signal.throwIfAborted()
@@ -476,23 +522,22 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     l.live = true
     if (!await native('online') && l === link && l.live) return void recover(l, 'lost')
     if (l !== link || !l.live) return
-    login.last = { deviceId: host.deviceId, membershipId: host.membershipId }
-    await save(login).catch(() => notice('无法保存自动重连设置。'))
+    recovery = undefined
+    if (l.session) void restorePhone(l).catch(() => {})
     void deckPlugin(l).catch(() => {})
   } catch (error) {
     if (!current(n)) return
     if (previous && link === previous) return notice('切换失败。请核对主机身份和网络，当前连接已保留。')
     if (link === l) await disconnect()
-    const problem = error.status === 401 ? 'expired' :
-      ['identity', 'unsupported', 'profile'].includes(error.message) ? error.message :
-      error.code === 'RATE_LIMITED' ? 'limit' : error.code === 'FEATURE_NOT_SUPPORTED' ? 'unsupported' : stage
-    if (recovering) return problem
-    if (current(n) && previous && login.last) {
-      // A failed switch can only restore the last successful, pinned host.
-      void recover(null, 'rollback')
-    } else if (current(n)) await directory(undefined, problem)
+    if (!current(n)) return
+    const terminal = terminalProblem(l.failure) || terminalProblem(error)
+    if (l.failure?.code === 'TOKEN_EXPIRED' || error.code === 'TOKEN_EXPIRED') login.credentials.accessTokenExpiresAt = 0
+    const problem = terminal || (error.message === 'offline' ? 'offline' : stage)
+    if (recovering) return { problem, terminal }
+    if ((selected || automatic) && login.last) return void recover(null, problem, terminal)
+    await directory(undefined, problem)
   } finally {
-    switching = false
+    if (current(n)) switching = false
   }
 }
 
@@ -595,24 +640,49 @@ async function deckPlugin(l, update = false, guide = false) {
   }
 }
 
-async function enablePhone(session) {
+async function restorePhone(l) {
+  if (l !== link || !l.canControl || phone || !l.session || !l.live) return
+  const session = l.session
+  if (await native('phone.resume', { session }) && l === link && l.session === session) {
+    await enablePhone(session, true)
+  }
+}
+
+async function enablePhone(session, resume = false) {
   const l = link
   if (!l?.live || !l.canControl || phone || !session) return
-  if (l.checking) return notice('正在检查主机插件，请稍后重试。')
-  if (await deckPlugin(l, false, 'phone') !== true || link !== l || phone) return
+  if (!resume) {
+    if (l.checking) return notice('正在检查主机插件，请稍后重试。')
+    if (await deckPlugin(l, false, 'phone') !== true || link !== l || phone || l.session !== session) return
+  }
   const p = phone = new Phone(session, (active, reason, setup) => {
     if (phone !== p) return
     if (!active) phone = undefined
     void native('phone.state', { active, handle: p.handle, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
-  try { await p.open(l.core, l.host) }
+  try { await p.open(l.core, l.host, resume) }
   catch { p.close('未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
 }
 
 async function action({ command, session }) {
+  if (command === 'recovery' && recovery && !picking) {
+    // Stop the old attempt before navigating. Stale directory replies cannot
+    // replace a new selection or continue a partially opened phone channel.
+    const n = ++epoch
+    recovery = undefined
+    switching = true
+    await disconnect()
+    if (!current(n)) return
+    switching = false
+    if (session === 'disconnect') return leave(false)
+    return recover(null, 'lost', undefined, session === 'manage' ? 'manage' : 'again')
+  }
   if (command === 'revoke') return phone?.close()
+  if (command === 'sessionClosed' && link) { link.session = undefined; return }
   if (command === 'session' && link && /^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
     const host = link.host
+    link.session = session
+    if (link.live) void restorePhone(link).catch(() => {})
     login.resume = { ...login.resume, [host.deviceId]: { membershipId: host.membershipId, session } }
     return save(login)
   }

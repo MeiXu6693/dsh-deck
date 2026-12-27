@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.webshell
 
+import com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts
 import com.meixu6693.dshdeck.harness.DeckLog
 
 import android.content.Context
@@ -31,6 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal class WebShellHost private constructor(
     private val process: HarnessHost.Process,
+    val phoneMounts: NativeDirectoryMounts?,
     /** dsh web 打印的带 token 地址;只交给 WebView,不写日志以外的地方。 */
     val endpoint: String,
     initialLog: List<String>,
@@ -172,6 +174,7 @@ internal class WebShellHost private constructor(
             }
             elapsed("runtime")
             onProgress(Stage.Host, 0f)
+            val phoneMounts = NativeDirectoryMounts.snapshot(app)
             val process = stage(Stage.Host) {
                 HarnessHost(app, sandbox).open(
                     workspace = WORKSPACE,
@@ -179,6 +182,7 @@ internal class WebShellHost private constructor(
                     environment = emptyMap(),
                     profile = HarnessHost.Profile.Web,
                     sharedWorkspaces = true,
+                    phoneMounts = phoneMounts,
                 )
             }
             elapsed("spawn")
@@ -197,7 +201,7 @@ internal class WebShellHost private constructor(
             }
             val host = try {
                 val endpoint = stage(Stage.Endpoint) { awaitEndpoint(process, onLine) }
-                synchronized(tail) { WebShellHost(process, endpoint, tail.toList(), compatible) }
+                synchronized(tail) { WebShellHost(process, phoneMounts, endpoint, tail.toList(), compatible) }
             } catch (failure: Throwable) {
                 process.close()
                 val staged = failure as? StartFailure
@@ -301,6 +305,8 @@ internal enum class CloseReason {
 
     /** 就绪探测没通过。 */
     ProbeFailed,
+
+    DirectoryChange,
 
     /** 换一台宿主/替换进程。 */
     Replace,

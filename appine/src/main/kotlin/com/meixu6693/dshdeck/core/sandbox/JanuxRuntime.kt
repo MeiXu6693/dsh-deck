@@ -22,7 +22,7 @@ class JanuxRuntime(
     private val live: File,
     private val files: WorkspaceFileGate,
 ) : GuestRuntime {
-    override val capabilities = GuestCapabilities()
+    override val capabilities = GuestCapabilities(directoryBinds = true)
     private val staged = File(live.parentFile, live.name + ".new")
     private val children = mutableSetOf<Child>()
 
@@ -78,6 +78,7 @@ class JanuxRuntime(
 
     private fun command(
         store: File, argv: List<String>, cwd: String, env: Map<String, String>, timeoutMs: Long,
+        directories: List<GuestDirectory> = emptyList(),
     ): ProcessBuilder {
         checkStore(store)
         require(argv.isNotEmpty() && argv.first().isNotEmpty() && argv.none { '\u0000' in it })
@@ -91,7 +92,21 @@ class JanuxRuntime(
             "unset DECK_JX_HOME DECK_JX_PATH DECK_JX_TMP; cd \"\$1\" || exit 125; shift; exec \"\$@\""
         val seconds = if (timeoutMs > 0) ((timeoutMs - 1) / 1000 + 1).toString() else "0"
         // A zero deadline keeps GNU timeout's process group and TERM forwarding for long-lived hosts.
-        val args = listOf(executable.absolutePath, store.absolutePath, "/bin/sh", "-c", script, "--", cwd,
+        val args = buildList {
+            add(executable.absolutePath)
+            for (directory in directories) {
+                val source = directory.source.path
+                val target = directory.target
+                require(store == live && directory.source.isDirectory)
+                for (path in listOf(source, target)) {
+                    require(path.startsWith('/') && ':' !in path && path.none { it.isISOControl() })
+                    require(path.drop(1).split('/').none { it == "." || it == ".." || it.isEmpty() })
+                }
+                add("-b")
+                add("$source:$target:" + if (directory.writable) "rw" else "ro")
+            }
+            add(store.absolutePath)
+        } + listOf("/bin/sh", "-c", script, "--", cwd,
             "/usr/bin/timeout", "-k", "2", "--", seconds) + argv
         return ProcessBuilder(args).directory(store).apply {
             environment().apply {
@@ -108,6 +123,10 @@ class JanuxRuntime(
     override suspend fun openProcess(
         store: File, argv: List<String>, cwd: String, env: Map<String, String>,
     ): GuestProcess = start(command(store, argv, cwd, env, 0))
+
+    override suspend fun openWithDirectories(
+        store: File, argv: List<String>, cwd: String, env: Map<String, String>, directories: List<GuestDirectory>,
+    ): GuestProcess = start(command(store, argv, cwd, env, 0, directories))
 
     override suspend fun run(
         store: File, argv: List<String>, cwd: String, env: Map<String, String>, timeoutMs: Long,

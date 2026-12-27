@@ -38,6 +38,8 @@ Janux 实验构建从 `-PjanuxLab` 指定的库旁读取 `bwrap`。用[交叉构
 
 [手机目录](../features.md#手机目录)在工作区中直接访问原件。工作区快照跳过挂载内容。保留 FUSE 与 Android 助手之间的授权检查，评估替代方案时同时比较目录遍历、小文件和大文件读写，以及撤权与断连行为。
 
+Janux 实验包在 Android 11 及以上可选择授予管理所有文件权限。系统权限覆盖共享存储，超出 Deck 中的目录清单，只适用于可信内容。只有本地 Web 宿主接收已授权子目录的路径映射。保留路径层级的只读目录树放在工作区外，原件读写由 Janux 处理。授权重叠或挂载点非空时拒绝挂载。变更授权会重新启动 Web 宿主，中断运行中的任务。
+
 - [客体文件系统](../../app/src/main/assets/harness/deck-storage.py)按需读取内容和属性。[目录缓存](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceDirectories.kt)只用于加速枚举。目录身份、修改、策略或会话变化时失效，命中缓存仍需校验访问权。
 - [助手连接](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/HelperHub.kt)在操作前后核对会话和授权版本。只有实际授权集合或权限变化才推进版本，编辑目录名称或简介不打断文件访问。释放、断连、重绑、助手切换或同步失败都会使同步确认失效。旧会话的延迟释放不能清除新会话的策略。只有助手明确报告策略未同步且请求未执行时，才可复核后同步并重试一次。权限拒绝、超时和结果不明时不重放。
 - [文件操作](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceFiles.kt)固定文件身份，以校验长度的二进制分块传输。[句柄](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceHandles.kt)绑定会话、授权和访问模式。[挂载端编号](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceBindings.kt)与助手内部编号分开，旧编号不得操作或关闭新助手的文件。文件被替换后，已有句柄的读写和文件同步仍指向原文件，新打开时重新解析路径。撤权、释放、断连或策略变化会关闭句柄。旧助手不支持句柄时回退到按路径读写，客体不持有真实文件描述符。

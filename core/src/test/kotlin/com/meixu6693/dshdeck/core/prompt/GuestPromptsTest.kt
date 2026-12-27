@@ -28,7 +28,8 @@ class GuestPromptsTest {
                 assertEquals(id == "janux", "nix shell" in text)
                 if (id == "janux") {
                     assertFalse("Debian" in sandbox || "Appine" in text)
-                    assertTrue("nix shell" in sandbox && "Phone directories are not mounted" in text)
+                    assertTrue("nix shell" in sandbox && "Phone directories are not mounted in ACP or SDK" in text)
+                    assertTrue("/workspace/手机存储" in text && "originals" in text)
                 }
             }
         }

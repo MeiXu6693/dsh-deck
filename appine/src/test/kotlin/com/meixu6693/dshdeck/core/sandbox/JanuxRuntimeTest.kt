@@ -89,4 +89,33 @@ class JanuxRuntimeTest {
             assertEquals(0, process.exited.await())
         }
     }
+
+    @Test fun bindingsApplyOnlyToTheRequestedProcess() = runBlocking {
+        stub()
+        launcher.writeText("#!/bin/sh\nprintf '%s\\n' \"\$@\"\n")
+        val first = temp.newFolder("A 工作")
+        val second = temp.newFolder("B")
+        val mounts = listOf(GuestDirectory(first, "/workspace/one"), GuestDirectory(second, "/workspace/two", true))
+        val args = listOf("true")
+        assertTrue(runtime.capabilities.directoryBinds)
+        runtime.openWithDirectories(store, args, "/", emptyMap(), mounts).use { process ->
+            val actual = process.stdout.bufferedReader().readLines()
+            assertEquals(listOf("-b", "$first:/workspace/one:ro", "-b", "$second:/workspace/two:rw", store.path), actual.take(5))
+        }
+        runtime.openProcess(store, args, "/", emptyMap()).use { process ->
+            assertEquals(store.path, process.stdout.bufferedReader().readLines().first())
+        }
+        Unit
+    }
+
+    @Test fun rejectAmbiguousBindingsBeforeLaunching() {
+        val source = temp.newFolder("x")
+        for (target in listOf("/", "/workspace/:rw", "/workspace/../etc", "/workspace//dir", "relative")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    runtime.openWithDirectories(store, listOf("true"), "/", emptyMap(), listOf(GuestDirectory(source, target)))
+                }
+            }
+        }
+    }
 }

@@ -6,12 +6,18 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import com.meixu6693.dshdeck.BuildConfig
 
 /**
  * 引导要看的系统开关,以及跳到对应设置页的 Intent。
  * 「USB 调试」「无线调试」没有公开的跳转入口:进开发者选项,并按原版设置的做法高亮那一行;不认这个参数的手机就停在开发者选项顶部。
  */
 object DeveloperSettings {
+    fun webViewDebugging(cr: ContentResolver): Boolean = BuildConfig.DEBUG || (
+        BuildConfig.APPLICATION_ID == "com.meixu6693.dshdeck.jx" && BuildConfig.GUEST_BACKEND == "janux" &&
+            runCatching { developerOptions(cr) && (usbDebugging(cr) || wirelessDebugging(cr)) }.getOrDefault(false)
+        )
+
     /** 原版的全局设置项;未公开常量,按名字读。 */
     const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
     /** 原版开发者选项里「无线调试」一行的 key,用来高亮。 */

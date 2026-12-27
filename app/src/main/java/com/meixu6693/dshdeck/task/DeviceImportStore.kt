@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.task
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.content.Context
 import android.content.SharedPreferences
 import java.util.Collections
@@ -86,6 +87,6 @@ class DeviceImportStore(private val prefs: SharedPreferences) {
         private val lock = Any()
         private val changes = MutableStateFlow(0L)
         private val failed = Collections.newSetFromMap(WeakHashMap<SharedPreferences, Boolean>())
-        fun get(context: Context) = DeviceImportStore(context.applicationContext.getSharedPreferences("device_imports", Context.MODE_PRIVATE))
+        fun get(context: Context) = DeviceImportStore(context.applicationContext.sessionPreferences("device_imports"))
     }
 }

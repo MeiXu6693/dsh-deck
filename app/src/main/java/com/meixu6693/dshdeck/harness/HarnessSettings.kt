@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.content.Context
 import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.settings.activeApiKey
@@ -46,7 +47,7 @@ internal enum class HarnessProvider(val route: String, val envKey: String) {
 }
 
 internal class HarnessSettings(context: Context) {
-    private val prefs = context.getSharedPreferences("harness-sessions", Context.MODE_PRIVATE)
+    private val prefs = context.sessionPreferences("harness-sessions")
 
     var provider: HarnessProvider
         get() = HarnessProvider.entries.firstOrNull { it.name == prefs.getString("provider", null) } ?: HarnessProvider.Auto

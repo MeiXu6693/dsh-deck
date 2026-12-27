@@ -1343,7 +1343,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     override fun onResume() {
-        if (BuildConfig.GUEST_BACKEND == "janux" && ::webView.isInitialized) {
+        if (com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts.enabled && ::webView.isInitialized) {
             WebShellHostKeeper.current()?.phoneMounts?.checkAccess()
         }
         super.onResume()

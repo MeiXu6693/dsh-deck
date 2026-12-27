@@ -142,6 +142,8 @@ object PhonePreviewPopup {
         return displayFinished || (session != null && activeSessions?.contains(session) == false)
     }
 
+    internal val hasRunningSessions get() = !activeSessions.isNullOrEmpty()
+
     fun runningChanged(active: Set<String>) {
         val session = (pipInput as? PreviewPhoneInput)?.sessionId
         if (session in active && activeSessions?.contains(session) == false) dismissed = false

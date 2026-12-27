@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 
 import android.content.Context
@@ -565,7 +566,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
     ) {
         private val acquirePhone = Mutex()
         private var ownsPhone = false
-        private val journal = context.getSharedPreferences(HarnessPhoneAccess.JOURNAL, Context.MODE_PRIVATE)
+        private val journal = context.sessionPreferences(HarnessPhoneAccess.JOURNAL)
         val needsPhoneReadback: Boolean get() = journal.contains(session)
 
         val binding = LocalPhoneMcp.Binding(object : ExternalTurn by turn {

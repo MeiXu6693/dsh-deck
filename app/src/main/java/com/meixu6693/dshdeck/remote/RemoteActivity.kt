@@ -683,7 +683,7 @@ class RemoteActivity : ComponentActivity() {
                 }
                 if (!active()) return@launch
                 val hosts = saved?.optJSONArray("hosts") ?: JSONArray()
-                val target = chooseLocation(activity, hosts, "local", saved?.has("credentials") == true) ?: return@launch
+                val target = chooseLocation(activity, hosts, "local", saved?.has("credentials") == true, active) ?: return@launch
                 if (!active() || target.optString("action") == "local") return@launch
                 activity.startActivity(Intent(activity, RemoteActivity::class.java)
                     .putExtra(FROM_LOCAL, true).putExtra(MANAGE, target.toString())

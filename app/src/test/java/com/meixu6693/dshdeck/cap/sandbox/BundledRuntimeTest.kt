@@ -24,6 +24,36 @@ class BundledRuntimeTest {
         assertNull(BundledRuntime.forAbis(listOf("x86_64")))
     }
 
+    @Test fun legacyAppineRequiresItsOwnRealStoreAndVerifiedReceiptEvenInJanuxBuilds() {
+        val root = java.nio.file.Files.createTempDirectory("legacy-appine").toFile()
+        val engine = GuestBackend.Appine
+        val receipt = RuntimeReceipt(engine)
+        val store = File(root, engine.storeName)
+        val marker = File(root, "runtime-installed.json")
+        val sha = BuildConfig.ROOTFS_SHA
+        val legacy = """{"version":"${engine.image.version}","sha256":"$sha","libappineSha256":"${BuildConfig.APPINE_SHA}","installedAt":1}"""
+        try {
+            assertNull(receipt.generation(root))
+            marker.writeText(legacy)
+            assertNull(receipt.generation(root))
+            store.mkdir()
+            assertEquals("$sha-1", receipt.generation(root))
+            assertEquals(BuildConfig.APPINE_BYTES, receipt.engineBytes)
+            marker.writeText(legacy.replace("{", """{"backend":"appine","""))
+            assertEquals("$sha-1", receipt.generation(root))
+            marker.writeText(legacy.replace("{", """{"backend":"janux","""))
+            assertNull(receipt.generation(root))
+            marker.writeText(legacy.replace(BuildConfig.APPINE_SHA, "0".repeat(64)))
+            assertNull(receipt.generation(root))
+            marker.delete()
+            assertNull(receipt.generation(root))
+            marker.writeText(legacy)
+            store.delete()
+            java.nio.file.Files.createSymbolicLink(store.toPath(), root.toPath())
+            try { assertNull(receipt.generation(root)) } finally { java.nio.file.Files.delete(store.toPath()) }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun onlyVerifiedArchivesOfTheCurrentGenerationAreReady() {
         with(BundledRuntime) {
             val root = java.nio.file.Files.createTempDirectory("runtime-marker").toFile()

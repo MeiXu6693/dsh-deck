@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -71,7 +72,7 @@ internal class HarnessPhoneAccess(
     private val webObserver = ManualControl.Observer()
     private val web get() = webSession != null
     private val settings = PhoneControlSettings.get(context)
-    private val journal = context.getSharedPreferences(JOURNAL, Context.MODE_PRIVATE)
+    private val journal = context.sessionPreferences(JOURNAL)
     private val lock = Mutex()
     private var target: PhoneApp? = null
     private var once: PhoneApp? = null

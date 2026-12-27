@@ -25,7 +25,7 @@ internal enum class GuestImage(
     ),
 }
 
-/** A backend owns its store format and receipt keys. Selection is fixed for the APK's lifetime. */
+/** A backend owns its store format and receipt keys. Selection is fixed for the process lifetime. */
 internal enum class GuestBackend(val id: String, val image: GuestImage) {
     Appine("appine", GuestImage.Debian) {
         override fun create() = AppineRuntime()
@@ -49,16 +49,61 @@ internal enum class GuestBackend(val id: String, val image: GuestImage) {
     abstract fun create(): GuestRuntime
 
     companion object {
-        val selected = entries.single { it.id == BuildConfig.GUEST_BACKEND }
+        private val default = entries.single { it.id == BuildConfig.GUEST_BACKEND }
+        var selected = default
+            private set
+
+        private fun preferences(context: Context) =
+            context.getSharedPreferences("deck-entry", Context.MODE_PRIVATE)
+
+        // A stale preference, incomplete download or empty sandbox cannot opt a fresh install into Appine.
+        fun switchTarget(context: Context): GuestBackend? = when {
+            default != Janux -> null
+            selected == Appine -> Janux
+            RuntimeReceipt(Appine).generation(Appine.root(context)) != null -> Appine
+            else -> null
+        }
+
+        fun selectForRestart(context: Context, target: GuestBackend): Boolean {
+            if (target != switchTarget(context)) return false
+            return preferences(context).edit().putString("local-runtime", target.id).commit()
+        }
+
+        fun undoSelection(context: Context) {
+            preferences(context).edit().putString("local-runtime", selected.id).commit()
+        }
+
+        fun libraryDirectory(context: Context): File =
+            if (selected == Appine && default == Janux) LegacyAppine.directory(context)
+            else File(context.applicationInfo.nativeLibraryDir)
+
         private lateinit var nativeDir: File
         private lateinit var sandbox: File
 
         fun initialize(context: Context) {
+            if (default == Appine) io.github.mthli.appine.Native.load(null)
+            if (default == Janux && preferences(context).getString("local-runtime", null) == Appine.id) {
+                if (switchTarget(context) == Appine && LegacyAppine.load(context)) {
+                    selected = Appine
+                } else {
+                    preferences(context).edit().remove("local-runtime").apply()
+                    android.widget.Toast.makeText(context, com.meixu6693.dshdeck.R.string.runtime_fallback,
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
             com.meixu6693.dshdeck.core.prompt.GuestPrompts.initialize(selected.id)
-            nativeDir = File(context.applicationInfo.nativeLibraryDir)
+            nativeDir = libraryDirectory(context)
             sandbox = selected.root(context)
         }
     }
 }
 
 internal val SharedGuestRuntime: GuestRuntime by lazy { GuestBackend.selected.create() }
+
+// Appine keeps the original host paths. Session indexes stay outside the guest's writable tree.
+internal val Context.sessionFiles: File
+    get() = if (GuestBackend.selected == GuestBackend.Appine) filesDir
+        else File(noBackupFilesDir, "janux-sessions").apply { mkdirs() }
+
+internal fun Context.sessionPreferences(name: String) =
+    getSharedPreferences(if (GuestBackend.selected == GuestBackend.Appine) name else "janux-$name", Context.MODE_PRIVATE)

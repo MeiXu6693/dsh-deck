@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -42,7 +43,8 @@ internal object HarnessAlarm {
     private var scope: CoroutineScope? = null
     @Volatile private var nextAt: Long? = null
     @Volatile private var loaded = false
-    private var awake = false
+    @Volatile private var awake = false
+    val workingNow get() = awake
     private var retryAt = 0L
 
     @Synchronized
@@ -191,7 +193,7 @@ class HarnessWakeService : Service() {
 
     private suspend fun observeDelivery() {
         val expiresAt = SystemClock.elapsedRealtime() + SERVICE_LIMIT
-        val seen = getSharedPreferences("harness-delivery-notifications", MODE_PRIVATE)
+        val seen = sessionPreferences("harness-delivery-notifications")
         val announced = HashSet<String>()
         HarnessSchedules(this).control { control ->
             var quiet = 0

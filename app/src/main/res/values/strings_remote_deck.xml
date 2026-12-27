@@ -1,4 +1,14 @@
 <resources>
+    <string name="runtime_current">%1$s · Switch</string>
+    <string name="runtime_target">Switch to %1$s</string>
+    <string name="runtime_explanation">We recommend Janux for faster performance. Appine is available only to returning users who need their existing data.\n\nEach runtime keeps its own chats and private workspaces. Switch back to view them. Switching restarts Deck and pauses scheduled tasks in the current runtime.</string>
+    <string name="runtime_legacy_download">The first switch back downloads the Appine engine (about 11 MB).</string>
+    <string name="runtime_progress">Downloading Appine engine %1$d%%</string>
+    <string name="runtime_confirm">Switch and restart</string>
+    <string name="runtime_restarting">Restarting Deck…</string>
+    <string name="runtime_busy">Wait for the current task or update to finish, then try again.</string>
+    <string name="runtime_failed">Could not switch. Check your connection or try again later. Both runtimes have kept their data.</string>
+    <string name="runtime_fallback">Could not open Appine. Deck started Janux and kept your existing data.</string>
     <string name="remote_local">On this phone</string>
     <string name="remote_title">Remote connection</string>
     <string name="remote_connect">Connect to %1$s?</string>

@@ -20,7 +20,7 @@ class SandboxDirs internal constructor(
     val tree: SandboxTree,
 ) {
     constructor(context: Context) : this(
-        GuestBackend.selected.root(context), File(context.applicationInfo.nativeLibraryDir),
+        GuestBackend.selected.root(context), GuestBackend.libraryDirectory(context),
         AndroidFdSys.gate, SandboxOwner.of(context).sandboxTree,
     )
 

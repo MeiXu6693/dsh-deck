@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.chat
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import android.content.Context
 import com.meixu6693.dshdeck.core.agent.NoticeTurn
 import com.meixu6693.dshdeck.core.run.record.RunMetricsStore
@@ -49,7 +50,7 @@ class ConversationStore(
     private val clock: () -> Long = System::currentTimeMillis,
     private val readConversation: (File) -> String = { it.readText() },
 ) {
-    constructor(context: Context) : this(File(context.filesDir, "conversations"))
+    constructor(context: Context) : this(File(context.sessionFiles, "conversations"))
 
     fun newConversation(): String = UUID.randomUUID().toString()
 

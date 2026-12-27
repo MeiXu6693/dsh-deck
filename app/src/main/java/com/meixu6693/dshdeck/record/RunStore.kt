@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.record
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -43,7 +44,7 @@ class RunStore internal constructor(
     private val encode: (ByteArray) -> ByteArray?,
 ) {
     constructor(context: Context, keep: Int = 30) : this(
-        context.applicationContext.filesDir,
+        context.applicationContext.sessionFiles,
         { context.applicationContext.getExternalFilesDir(null) },
         keep,
         System::currentTimeMillis,

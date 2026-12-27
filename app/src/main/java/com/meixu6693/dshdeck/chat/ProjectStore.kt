@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.chat
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import android.content.Context
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +40,7 @@ class ProjectStore(
     private val dir: File,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    constructor(context: Context) : this(File(context.filesDir, "projects"))
+    constructor(context: Context) : this(File(context.sessionFiles, "projects"))
 
     private val file = File(dir, "projects-v1.json")
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }

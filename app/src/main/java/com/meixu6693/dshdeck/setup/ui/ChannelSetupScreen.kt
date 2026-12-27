@@ -210,6 +210,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         Modifier.padding(top = 16.dp).fillMaxWidth().testTag("mode-remote"),
                         kind = ButtonKind.Secondary,
                     )
+                    com.meixu6693.dshdeck.ui.RuntimeSwitch(setup = true) { !state.value.stage.busy && !entered }
                 }
             }
             when {

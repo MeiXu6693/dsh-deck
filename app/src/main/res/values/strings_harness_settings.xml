@@ -197,6 +197,8 @@
     <!-- DSH 首启:选更新通道 -->
     <string name="channel_setup_title">Choose a DSH update channel</string>
     <string name="channel_setup_nix_lead">Choose a DSH channel. First setup downloads Alpine Linux, Nix, Node.js 26, tools, DSH and plugins.</string>
+    <string name="channel_setup_alpine_install">Installing Alpine packages…</string>
+    <string name="channel_setup_nix_fetch">Fetching Nix packages…</string>
     <string name="channel_setup_nix">Downloading and verifying Alpine Linux, Nix and Node.js 26…</string>
     <string name="channel_setup_lead">Choose a DSH channel. First setup downloads Debian 13, Node.js 26, tools, DSH and plugins.</string>
     <string name="channel_setup_debian">Downloading and verifying Debian 13, Node.js 26 and tools…</string>

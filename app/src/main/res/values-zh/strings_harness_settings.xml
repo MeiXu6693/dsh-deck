@@ -197,6 +197,8 @@
     <!-- DSH 首启:选更新通道 -->
     <string name="channel_setup_title">选择 DSH 更新通道</string>
     <string name="channel_setup_nix_lead">选择 DSH 通道。首次安装将下载 Alpine Linux、Nix、Node.js 26、常用工具、DSH 和插件组。</string>
+    <string name="channel_setup_alpine_install">正在安装 Alpine 软件包…</string>
+    <string name="channel_setup_nix_fetch">正在下载 Nix 软件包…</string>
     <string name="channel_setup_nix">正在下载并校验 Alpine Linux、Nix 和 Node.js 26…</string>
     <string name="channel_setup_lead">选择 DSH 通道。首次安装将下载 Debian 13、Node.js 26、常用工具、DSH 和插件组。</string>
     <string name="channel_setup_debian">正在下载并校验 Debian 13、Node.js 26 和常用工具…</string>

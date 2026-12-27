@@ -110,6 +110,8 @@ internal class RemoteDshWeb(
     private var captured = false
     val host by lazy {
         EdgeGestureHost(activity).apply {
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            view.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
             addView(view, ViewGroup.LayoutParams(-1, -1))
             horizontalCapture = { captured }
             onGestureStart = { captured = false }
@@ -201,7 +203,10 @@ internal class RemoteDshWeb(
 
             override fun onPageCommitVisible(view: WebView, url: String) {
                 if (closed || broken || url != root.toString()) return
-                if (ready.complete(true)) view.clearHistory()
+                if (ready.complete(true)) {
+                    view.clearHistory()
+                    view.requestFocus()
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

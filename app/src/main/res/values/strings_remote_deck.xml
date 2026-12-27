@@ -102,7 +102,7 @@
     <string name="remote_web_profile">Update Android System WebView to open DSH Web in an isolated profile.</string>
     <string name="remote_plugin">Android Use</string>
     <string name="remote_update">Update remote plugin</string>
-    <string name="remote_plugin_install">Enable Computer Use in DSH Plugins on the computer. If dsh-deck-touch is installed separately, remove that standalone copy to avoid duplicates. Install and enable dsh-deck-bridge (Android Use), then check again.</string>
+    <string name="remote_plugin_install">Enable Computer Use in DSH Plugins on the computer. If dsh-deck-touch is installed separately, remove that standalone copy to avoid duplicates. Install and enable dsh-deck-bridge (Android Use), then check again. Phone control needs 0.6.14 or a compatible development build.</string>
     <string name="remote_plugin_enable">Enable Android Use and Computer Use on the host. Resolve any DSH or plugin version errors, then check again.</string>
     <string name="remote_plugin_manual">Remote cannot update this installation. Update Android Use in DSH Plugins on the host.</string>
     <string name="remote_plugin_latest">The host has %1$s. No compatible updates are available on this channel.</string>

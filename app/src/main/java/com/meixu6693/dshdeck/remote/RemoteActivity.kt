@@ -62,6 +62,7 @@ import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 class RemoteActivity : ComponentActivity() {
     private val store by lazy { RemoteStore(applicationContext) }
     internal val files = RemoteFiles(this)
+    internal val devicePanel = com.meixu6693.dshdeck.webshell.DeckDevicePanel(this, remote = true)
     internal val hostName get() = page?.name.orEmpty()
     private val phone by lazy { RemotePhone(this) }
     private val sessionOwner = Any()
@@ -218,8 +219,9 @@ class RemoteActivity : ComponentActivity() {
         if (intent.action == WebShellKeepAliveService.PICK_LOCATION) pickOnResume = true
     }
 
-    internal fun activeWeb(candidate: RemoteDshWeb) =
-        !leaving && page === candidate && network.connected && setup == null
+    internal fun ownsWeb(candidate: RemoteDshWeb) = !leaving && page === candidate && setup == null
+
+    internal fun activeWeb(candidate: RemoteDshWeb) = ownsWeb(candidate) && network.connected
 
     override fun onPostResume() {
         super.onPostResume()

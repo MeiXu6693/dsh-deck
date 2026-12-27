@@ -201,6 +201,7 @@ internal class RemoteDshWeb(
             setGeolocationEnabled(false)
         }
         activity.files.attach(this, origin)
+        activity.devicePanel.install(view, origin) { !closed && !broken && activity.ownsWeb(this) }
         // A native postUrl may send an opaque Origin. Use the upstream same-origin
         // POST + 303 handoff. Only the validated, single-use field enters the form.
         val form = """<!doctype html><meta name="referrer" content="same-origin">
@@ -239,6 +240,7 @@ internal class RemoteDshWeb(
                     view.stopLoading()
                     fail("navigation")
                 }
+                activity.devicePanel.revoke(view)
                 activity.files.cancel(this@RemoteDshWeb)
                 resetUpdater()
                 select(null)
@@ -413,6 +415,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        activity.devicePanel.detach(view)
         activity.files.cancel(this)
         resetUpdater()
         ready.complete(false)

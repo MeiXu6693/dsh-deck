@@ -10,8 +10,12 @@ class BundledRuntimeTest {
     private val recipe = RuntimeRecipe.parse(File("src/main/assets", BundledRuntime.ASSET).readText())
 
     @Test fun generatedBuildInputsMatchTheVerifiedRecipe() {
-        assertEquals(recipe.upstream.sha256, BundledRuntime.SHA256)
-        assertEquals(recipe.upstream.bytes, BundledRuntime.BYTES)
+        assertEquals(recipe.upstream.sha256, GuestImage.Debian.sha256)
+        assertEquals(recipe.upstream.bytes, GuestImage.Debian.bytes)
+        val selected = if (BuildConfig.GUEST_BACKEND == "janux") GuestImage.AlpineNix else GuestImage.Debian
+        assertEquals(selected.sha256, BundledRuntime.SHA256)
+        assertEquals(selected.bytes, BundledRuntime.BYTES)
+        assertEquals(selected.nameOnDisk, BundledRuntime.STORE_NAME)
         assertEquals(recipe.nodeDist.version, BundledRuntime.NODE_DIST_VERSION)
         val lock = File("../tools/harness/package-lock.json")
         val actual = MessageDigest.getInstance("SHA-256").digest(lock.readBytes())
@@ -26,14 +30,17 @@ class BundledRuntimeTest {
             try {
                 File(root, STORE_NAME).mkdirs()
                 val marker = File(root, "runtime-installed.json")
-                fun write(version: String = VERSION, hash: String = SHA256, lib: String = LIBAPPINE_SHA256) {
-                    marker.writeText("""{"version":"$version","sha256":"$hash","libappineSha256":"$lib","installedAt":123}""")
+                fun write(version: String = VERSION, hash: String = SHA256, lib: String = ENGINE_SHA256) {
+                    marker.writeText("""{"backend":"${backend.id}","version":"$version","sha256":"$hash","${backend.digestKey}":"$lib","installedAt":123}""")
                 }
                 assertNull(generation(root))
+                write()
+                assertEquals("$SHA256-123", generation(root))
                 for (url in recipe.rootfsUrls) {
                     val hash = recipe.rootfsArchive(url).sha256
                     write(hash = hash)
-                    assertEquals("$hash-123", generation(root))
+                    if (backend == GuestBackend.Appine) assertEquals("$hash-123", generation(root))
+                    else assertNull(generation(root))
                 }
                 write(version = "older")
                 assertNull(generation(root))

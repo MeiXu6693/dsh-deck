@@ -102,8 +102,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-      - name: Prepare verified Appine inputs
-        run: python3 tools/appine/prepare_runtime.py
+      - name: Prepare verified Janux inputs
+        run: python3 tools/janux/prepare_runtime.py
       - name: Build the unsigned development APK
         env:
           SUFFIX: ${{ needs.validate.outputs.suffix }}

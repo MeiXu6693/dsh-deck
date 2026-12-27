@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.WindowManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -101,7 +100,6 @@ class RemoteActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             AlertDialog.Builder(this).setMessage(R.string.remote_unsupported)
                 .setPositiveButton(R.string.remote_local) { _, _ -> local() }
@@ -178,7 +176,7 @@ class RemoteActivity : ComponentActivity() {
                         AndroidView(factory = { current.host }, modifier = Modifier.fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing))
                     }
-                    if (screen != null) RemoteSetupScreen(screen, ::openBrowser) { local(skipped = true) }
+                    if (screen != null) RemoteSetupScreen(screen, window, ::openBrowser) { local(skipped = true) }
                     prompt?.let { key(it) { PromptSheet(it) } }
                     if (screen == null && current != null) {
                         files.Dialogs()

@@ -2,6 +2,8 @@ package com.meixu6693.dshdeck.remote
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,9 +67,20 @@ internal class RemoteSetup(val data: JSONObject = JSONObject()) {
 }
 
 @Composable
-internal fun RemoteSetupScreen(page: RemoteSetup, openBrowser: (String) -> Unit, leave: () -> Unit) {
+internal fun RemoteSetupScreen(page: RemoteSetup, window: Window, openBrowser: (String) -> Unit, leave: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(page)
+    // Keep codes, password entry and camera frames private only while visible.
+    // Dialogs inherit the activity flag, including the system location sheet.
+    val sensitive = scanning || page.kind in setOf(
+        "login", "oauth", "scanner", "origin", "verifyHost", "pairCode", "pairWait",
+    )
+    if (sensitive) DisposableEffect(window) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val added = window.attributes.flags and flag == 0
+        if (added) window.addFlags(flag)
+        onDispose { if (added) window.clearFlags(flag) }
+    }
     if (page.kind == "scanner") {
         RemoteCamera(onBack = { page.choose("cancel") }) { code ->
             page.result.complete(JSONObject().put("action", "scan").put("code", code))

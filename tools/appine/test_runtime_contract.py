@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 import warnings
 import zipfile
@@ -30,6 +31,33 @@ class RuntimeContractTest(unittest.TestCase):
                 z.writestr(key, data)
         with zipfile.ZipFile(archive) as z:
             audit.verify_contents(z, self.recipe, self.files)
+
+    def test_only_the_reviewed_recovery_files_are_accepted(self):
+        for leaf in ("deck-rescue.yml", "rescue/manifest.json", "rescue/client.js", "rescue/host.mjs"):
+            path = "assets/harness/" + leaf
+            self.assertIn(path, self.files)
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.check(replace={path: b"changed"})
+        with self.assertRaises(ValueError):
+            self.check([("assets/harness/rescue/extra.js", b"extra")])
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp)
+            for key, data in self.files.items():
+                if key != LOCK:
+                    target = app / "src/main" / key
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+            self.assertEqual(inputs(app)[1], self.files)
+            folder = app / "src/main/assets/harness/rescue"
+            extra = folder / "extra.js"
+            extra.touch()
+            with self.assertRaises(ValueError):
+                inputs(app)
+            extra.unlink()
+            folder.rename(app / "renamed")
+            folder.symlink_to(app / "renamed", target_is_directory=True)
+            with self.assertRaises(ValueError):
+                inputs(app)
 
     def test_all_variants_require_only_the_supported_abi(self):
         self.check()

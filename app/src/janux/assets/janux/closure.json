@@ -1,0 +1,126 @@
+[
+  {
+    "info": "StorePath: /nix/store/2579fidy283m8iq3vg43rrnf3g34diz7-icu4c-78.3\nURL: nar/050d697h77awc1dy6pk1rpic31ibkg6w6b6jyb64zxqqi5v01fx0.nar.zst\nCompression: zstd\nFileHash: sha256:1364k1z938wqada4xhjrmi5w6mcyapssx9snaj2isl2b7shkw8vk\nFileSize: 11627511\nNarHash: sha256:050d697h77awc1dy6pk1rpic31ibkg6w6b6jyb64zxqqi5v01fx0\nNarSize: 41566832\nReferences: 2579fidy283m8iq3vg43rrnf3g34diz7-icu4c-78.3 amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: 2h40ycawl9grdwwrm1yqd9ihr9y7whmd-icu4c-78.3.drv\nSig: cache.nixos.org-1:EyBKKaWbydREiVNvN3KLYvOoPoJrEizNFmwfKxNvvJjgjMcYeUdMix5JaUzaNd68SplEHu9vrybDuBhCyKbjCA==\n",
+    "sha256": "73233ea13e4b501d855456a7aef5559e55c34bac59c24e545398a3917e98c48c"
+  },
+  {
+    "info": "StorePath: /nix/store/41ldrvw436g1rd58gx06nzq7yyqqmf3k-simdjson-5.1.1\nURL: nar/18cbbnvw6liwlmpcallw0r8d2csc9n9bdkvywdb12nz9i6c3111d.nar.zst\nCompression: zstd\nFileHash: sha256:1cqb9l04rx0kghk0zgxb10zh1hcbnrgmhyq51zx47m4zqkmm2gjw\nFileSize: 84947\nNarHash: sha256:18cbbnvw6liwlmpcallw0r8d2csc9n9bdkvywdb12nz9i6c3111d\nNarSize: 279208\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: 329vwdfi5dvg1dp9v9p1savp719dy9xk-simdjson-5.1.1.drv\nSig: cache.nixos.org-1:1mWuMJTf9olvULAdZsvQ3TQOHxNRTRI//rv8KLmWEp1xNtmdMbhGByHHLApHXkEziIlXy4mlOfqTEe7KIjQBAw==\n",
+    "sha256": "5c3e51ebc49fd443fa0f057b585fb68bc1003f08abbf0f267c13f44c004d0bb3"
+  },
+  {
+    "info": "StorePath: /nix/store/45i9s963l6gyajpvxl3h1331jskbz6n7-nodejs-slim-26.15.0\nURL: nar/0s3flzfr95z16fczr1wz77lwj1355g7wcgj4szgr9xk578ssqdbm.nar.zst\nCompression: zstd\nFileHash: sha256:04kbjs1ll5jx1q6as5il2ih2i97x0y0ggml7jwh1bk23ks0023qf\nFileSize: 18873272\nNarHash: sha256:0s3flzfr95z16fczr1wz77lwj1355g7wcgj4szgr9xk578ssqdbm\nNarSize: 86127904\nReferences: 2579fidy283m8iq3vg43rrnf3g34diz7-icu4c-78.3 41ldrvw436g1rd58gx06nzq7yyqqmf3k-simdjson-5.1.1 45i9s963l6gyajpvxl3h1331jskbz6n7-nodejs-slim-26.15.0 5z7lqinspb07lb4slhlpffqjbxq2kjh9-hdrhistogram_c-0.12.1 6k43h6fnpa8h512nk8grs67066blw8j5-simdutf-9.3.3 6kgvy7wd3snqc0p6a9zn4ij9m6kaag9s-nghttp2-1.70.0-lib 94hb01pxp3w6bxjqzrspng0mjvsrlnv7-ada-4.1.1 amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 b2ip4b6i2ixki7n75vzw5qfm40wa8mln-libuv-1.53.0 fqsp6brj8gsd360j5kb22kbrns7hh73a-libhwy-1.4.0 g72yl2ja94bmxry7f21algqrv22shzvr-c-ares-1.34.9 gpsggid8lnn38phd9prkprkaa6d22xdy-uvwasi-0.0.23 hd6pcllnrjn9zjchd6qsrsjgr39jrpzm-zlib-1.4 i7x21ysalbhbn12z4dy8f28d3hvinl59-merve-1.2.2 jzvdys689fp1c8v4fl9yksl8rp9n9p51-sqlite-3.54.1 k822qzi5p9i1x1wbx3rqvh6wqc70fqlm-openssl-3.5.9 lak18j0srz9k8qvy5mpwypdb2qzdji08-lief-1.0.0 n44x0rw1j1dpgnahmfvpkwghdxmhflmm-zstd-1.6.0 v9kr264s2q7x2zlmj113lazjc95x0wag-brotli-1.2.1-lib vainrfc82x0ciwx3nsdnlw8mw2vnzzs2-abseil-cpp-20260817.0 vbd5nkn9asak2r052w33sfh4a0pkp08k-libffi-3.8.1 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib wgmjmary9j53pqlkiiackgi4x2nkrgdk-nbytes-0.1.5 y4m0rl0mavxdzawapsw6mhx59sxrmfaz-temporal_capi-0.2.6 yc8ipqzm57ijyh3zsbjnj5mwyvi74gz2-llhttp-9.4.4\nDeriver: 33h4xk4lilzxabx4zxdnr7z4yjg6n5pq-nodejs-slim-26.15.0.drv\nSig: cache.nixos.org-1:GgNgZTslJcUmUs8mBAKZCWrcsSmKCc9IU4yFBPHVM6qaXbzZ+89J9FKmFWfmt7sSDEUGS05qL7Mre4H/gLEdBw==\n",
+    "sha256": "0e0f01809e43cc15209787d6f78007fda42860143416ad0c0e5d164a83966b12"
+  },
+  {
+    "info": "StorePath: /nix/store/4j87bkxs03hp0qnd3h3a6mmfkxyg0dxr-glibc-2.44-79-bin\nURL: nar/0wj51yd5cyisl5xzhbhwv7brchrvcr9wnm9rlkwp9v0pwsz5m9dy.nar.zst\nCompression: zstd\nFileHash: sha256:1vm6fxn0pggkhiqdpp2nx9cx4vyg8gfhi59nhfhvmfsphxf6zm7f\nFileSize: 753688\nNarHash: sha256:0wj51yd5cyisl5xzhbhwv7brchrvcr9wnm9rlkwp9v0pwsz5m9dy\nNarSize: 3213112\nReferences: 4j87bkxs03hp0qnd3h3a6mmfkxyg0dxr-glibc-2.44-79-bin amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 sxlxhkzkb61a3rfyyzl6pj5xngq05g8c-xgcc-16.2.0-libgcc\nDeriver: sqpxpsaly5mj7ad48f0kvqx61w63ms79-glibc-2.44-79.drv\nSig: cache.nixos.org-1:u5Ae1qNJK/8hMOGLpOg6n9twWftchXdexnHGfRrnE8tLuuMguFHV59z7lGw2p1qKaZ5ofbBN+Fpi4EqwbfnoBA==\n",
+    "sha256": "eed46f5c8757bbbaa183369508dd43cf6fd259ea56dcdb7084f3bd0b6c77a6ee"
+  },
+  {
+    "info": "StorePath: /nix/store/5z7lqinspb07lb4slhlpffqjbxq2kjh9-hdrhistogram_c-0.12.1\nURL: nar/18j1rya38865flrwcbabj24j1wpqrsjabl4k9929sg9kv70mvy22.nar.zst\nCompression: zstd\nFileHash: sha256:17q909iiv5cvzjp579v483zfkgnahzp0qsv5yk3abm9anqwszrmw\nFileSize: 120235\nNarHash: sha256:18j1rya38865flrwcbabj24j1wpqrsjabl4k9929sg9kv70mvy22\nNarSize: 1186568\nReferences: 5z7lqinspb07lb4slhlpffqjbxq2kjh9-hdrhistogram_c-0.12.1 amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 hd6pcllnrjn9zjchd6qsrsjgr39jrpzm-zlib-1.4\nDeriver: kcbzj0513s0sxkzspr3jv98x091mf3bg-hdrhistogram_c-0.12.1.drv\nSig: cache.nixos.org-1:iMEKk3fpyq4OgqQO5R7nVxd/kjij0BhPklL/HteE+6/vuMvwTHmAOD498lk/Ufxbbbv3yVkSfDH62NaNiamVCQ==\n",
+    "sha256": "bce6af39b62ad5a5c6f4656b0cee87cabee9fe4064a753aefc9b951d6302099f"
+  },
+  {
+    "info": "StorePath: /nix/store/6k43h6fnpa8h512nk8grs67066blw8j5-simdutf-9.3.3\nURL: nar/1axs5ck7pw3q6lzdr66knz61mf71q7qclrmv3cj1b4l3xa769dfs.nar.zst\nCompression: zstd\nFileHash: sha256:1qy7412k4i07amxbr4mnyj5f7pf062wg289hbwhi3mb96bx5y1qf\nFileSize: 202990\nNarHash: sha256:1axs5ck7pw3q6lzdr66knz61mf71q7qclrmv3cj1b4l3xa769dfs\nNarSize: 1155608\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: 8f0kpr67prvvrkb10z7gcp6lby9iai6s-simdutf-9.3.3.drv\nSig: cache.nixos.org-1:flEfYMKSrhwqbfIUO4H8h7+YEc6jn/MDvQNdlXkOcGjbPF31YuUe9RzoQycIRletNs/gG4I85wysKUYEAnGfCA==\n",
+    "sha256": "0e075ffa3269d511215f3021f1b830c0dde38af4b692bc7a550744324520c7e3"
+  },
+  {
+    "info": "StorePath: /nix/store/6kgvy7wd3snqc0p6a9zn4ij9m6kaag9s-nghttp2-1.70.0-lib\nURL: nar/1f4xdpv4hcc19a5xgia8qybji1dp8hr81d5wby7kgz6nj5mf6m2s.nar.zst\nCompression: zstd\nFileHash: sha256:1m7kdmwj7wdnkqzlbpk5hrfpl42llc245w7c1yvjm2rpza0mdm69\nFileSize: 77543\nNarHash: sha256:1f4xdpv4hcc19a5xgia8qybji1dp8hr81d5wby7kgz6nj5mf6m2s\nNarSize: 234672\nReferences: 6kgvy7wd3snqc0p6a9zn4ij9m6kaag9s-nghttp2-1.70.0-lib amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79\nDeriver: b87h61sw4zrvbz83abqz9jxin4hvmkjr-nghttp2-1.70.0.drv\nSig: cache.nixos.org-1:WYfWnc+JE+SgIu3+Pz9Oki5dvGYeWrFG45FeKPra+7CFfMrCSxsyFOVZ+8gXi5aSekDqo7De8Lx2LA4ER9yWCA==\n",
+    "sha256": "c9d45681fa378b2ab70fecf04204a354107a5d8665de453f9eb6f123796df3d4"
+  },
+  {
+    "info": "StorePath: /nix/store/94hb01pxp3w6bxjqzrspng0mjvsrlnv7-ada-4.1.1\nURL: nar/10gvvg92ywn0jzfy2pbvhqnrslb2q4r0j92rv8xgjg99wdqbv0f5.nar.zst\nCompression: zstd\nFileHash: sha256:02syk7g1hlif8b0qlp4asfk9wgqzln4bsprhiziichd5j40g8wqd\nFileSize: 385740\nNarHash: sha256:10gvvg92ywn0jzfy2pbvhqnrslb2q4r0j92rv8xgjg99wdqbv0f5\nNarSize: 1012832\nReferences: 6k43h6fnpa8h512nk8grs67066blw8j5-simdutf-9.3.3 amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: qflsf2x9qcgkcpr3facqyrdppx14qlph-ada-4.1.1.drv\nSig: cache.nixos.org-1:SmrwkFacyqLXuTIamZnKJEk/JrjCRMHlpo5Su9ImThmgYb93HKNHOPTM5Xz8/xqawwKJC7HwkdAsMkKlkrjuDw==\n",
+    "sha256": "0d73f40091a54116e38f305fbd88a51f3f9ea6d38a5c8ac1422e5218de995e0b"
+  },
+  {
+    "info": "StorePath: /nix/store/amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79\nURL: nar/1dscwijz5x72lggk6nb2swvs5zww9p6cj33xnlgia1wv1ilh5sfz.nar.zst\nCompression: zstd\nFileHash: sha256:0fd6db2606aqg8ac76rf0hp0hiifxw02jjgpkc6lfk1lcawf3ri0\nFileSize: 7890898\nNarHash: sha256:1dscwijz5x72lggk6nb2swvs5zww9p6cj33xnlgia1wv1ilh5sfz\nNarSize: 46943320\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 sxlxhkzkb61a3rfyyzl6pj5xngq05g8c-xgcc-16.2.0-libgcc v1lijk0crhbwxi5i1d72lmgnf8pgb0ry-libidn2-2.3.8\nDeriver: sqpxpsaly5mj7ad48f0kvqx61w63ms79-glibc-2.44-79.drv\nSig: cache.nixos.org-1:cfEaLBkALqGMJkiai+Gq48x0vSMrA+s6f21N+fs2WinAkGLmi9dZxj7IqOO9pRycrkpSbwX0u6ou+PcYr+qwAA==\n",
+    "sha256": "20e6e1b862344c470d9bf7492900ef2e46082e042e9bc3147a581960c46aa639"
+  },
+  {
+    "info": "StorePath: /nix/store/b2ip4b6i2ixki7n75vzw5qfm40wa8mln-libuv-1.53.0\nURL: nar/1a5zzc8si441wa8h3nscq66mmicwqm732c17i1ap5xzygjbmksr7.nar.zst\nCompression: zstd\nFileHash: sha256:0344klgsi2b91glbq57yzfywdp9qfdbf3ysp73y6flybd4xm5z8w\nFileSize: 98715\nNarHash: sha256:1a5zzc8si441wa8h3nscq66mmicwqm732c17i1ap5xzygjbmksr7\nNarSize: 311472\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 b2ip4b6i2ixki7n75vzw5qfm40wa8mln-libuv-1.53.0\nDeriver: ll4wvx7z6xsrmcqy46m21n4p8x39i14h-libuv-1.53.0.drv\nSig: cache.nixos.org-1:1Hhw+2KSIT4XkFpMxMFk8erHuoQMFCEqbBkvK3AIkznIRkw04jgFLlLWuv6Ilje7+TM+apXalBC/V4lhCD+tDA==\n",
+    "sha256": "1cfd523b69cb5367fc3857fbe1567338ddc6bdfbfe14bce80b6989a81f9d840c"
+  },
+  {
+    "info": "StorePath: /nix/store/fqsp6brj8gsd360j5kb22kbrns7hh73a-libhwy-1.4.0\nURL: nar/1fk9amaq9ijhqn5w95p59b1sb3bx7js3qsr1lfahxrg2qzjhlm3x.nar.zst\nCompression: zstd\nFileHash: sha256:112cf121xjvqhf6zf4wimhkpii0v5940bmsrfm7n5sgp28i00drb\nFileSize: 30175\nNarHash: sha256:1fk9amaq9ijhqn5w95p59b1sb3bx7js3qsr1lfahxrg2qzjhlm3x\nNarSize: 155856\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 fqsp6brj8gsd360j5kb22kbrns7hh73a-libhwy-1.4.0 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: qq8cl1vg4k8sm15nizdkv46b1k2svk8a-libhwy-1.4.0.drv\nSig: cache.nixos.org-1:dirV8XPoePoayGq+uS+O8+pLyyRX7wKLHOfI/Uf66ZszHOE6LQAu1WmSbmoxXGFpB5jxDmj9gN/+MaO2GmLJAg==\n",
+    "sha256": "2b37002212f7e9624f7559d705482a1bc47827ac9113f78d8378cb1e44704c84"
+  },
+  {
+    "info": "StorePath: /nix/store/g72yl2ja94bmxry7f21algqrv22shzvr-c-ares-1.34.9\nURL: nar/0iv8s07a2g5yaikv53nxa3dx0m4xq090bz82cw5d1xnp3j28n5jg.nar.zst\nCompression: zstd\nFileHash: sha256:0315980c6kzxq11ypdmglik10bhaaw967kzv846rs7xv3w6sbli5\nFileSize: 139375\nNarHash: sha256:0iv8s07a2g5yaikv53nxa3dx0m4xq090bz82cw5d1xnp3j28n5jg\nNarSize: 520888\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 g72yl2ja94bmxry7f21algqrv22shzvr-c-ares-1.34.9\nDeriver: g4vdmchydbg35f3xjq0kf566wl6c9qwx-c-ares-1.34.9.drv\nSig: cache.nixos.org-1:xEAi6EdEDzaXkP+oFFVsbpQPLuKztdCpi1jpIGkAKkjlhb29E8fDIEW7nHj0yhjP5LMdJGqCC7NR0w37lGsSCQ==\n",
+    "sha256": "25d2a50d1fbb1f9d0d41fbcf6312570a2e1066a4afb6eb43c0fd4fc3004a250c"
+  },
+  {
+    "info": "StorePath: /nix/store/gpsggid8lnn38phd9prkprkaa6d22xdy-uvwasi-0.0.23\nURL: nar/1ljdv6iw7rz0c04gib0sfzkgvf3ynpaipkj1lhhv8lws0l1bbik4.nar.zst\nCompression: zstd\nFileHash: sha256:1djlxqzppp6afkxv8xdqhdrk0zbljb2r3ghg23k0xjb8286nlbyv\nFileSize: 41771\nNarHash: sha256:1ljdv6iw7rz0c04gib0sfzkgvf3ynpaipkj1lhhv8lws0l1bbik4\nNarSize: 268904\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 b2ip4b6i2ixki7n75vzw5qfm40wa8mln-libuv-1.53.0\nDeriver: syqhwmgpgfrf8m2dwczm83d7y45yp6gv-uvwasi-0.0.23.drv\nSig: cache.nixos.org-1:8PnLVdNgVO2xIB0Tt/3CY2+LEw+aHFDxEivmuivCOIzhKww72ZpleHit8sE33Ngv2z+kBaBp9l3fjI6p3zODAw==\n",
+    "sha256": "db2f6a0d1268c90ee6100fbe91c592747d307383b875b4fb74cadc7b3fee54b6"
+  },
+  {
+    "info": "StorePath: /nix/store/hd6pcllnrjn9zjchd6qsrsjgr39jrpzm-zlib-1.4\nURL: nar/05qk0gi7gk0zfk2g8z80z9gyxlixyfaa9c3v1fylrxsfdg42wzj1.nar.zst\nCompression: zstd\nFileHash: sha256:0hv7sg7vqc2b7kykhdf7hy5c0mwwrsqwxxvz4xwgpn6krj113zjr\nFileSize: 63963\nNarHash: sha256:05qk0gi7gk0zfk2g8z80z9gyxlixyfaa9c3v1fylrxsfdg42wzj1\nNarSize: 147048\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79\nDeriver: 53w6ygzwadzj768gaqnxd98k05siggxp-zlib-1.4.drv\nSig: cache.nixos.org-1:9JM6xCFjkn8JGB06Cn/tWB/ExCM+A/kEjdZsuxibQ/Huy5QaKgjIpvwznWuuUlAhA+MFLoiKdou9TjW2vmnlAQ==\n",
+    "sha256": "59fe1182ccd3d8fb78277ff7ceb1ce9c57c08a87c73538fd3c4b30bccfd36743"
+  },
+  {
+    "info": "StorePath: /nix/store/i7x21ysalbhbn12z4dy8f28d3hvinl59-merve-1.2.2\nURL: nar/0pc31dddbb02wjy7qws1q7bi73rqvyr1f2fydhcjdfbizcaqnpwh.nar.zst\nCompression: zstd\nFileHash: sha256:07ycbacskgah8fq8g74n53ag7nw1g20xa8yk35hadi5qvxa9m6lf\nFileSize: 31940\nNarHash: sha256:0pc31dddbb02wjy7qws1q7bi73rqvyr1f2fydhcjdfbizcaqnpwh\nNarSize: 140448\nReferences: 6k43h6fnpa8h512nk8grs67066blw8j5-simdutf-9.3.3 amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: df15j73g5nl21zhnvy3dzswgb5fmq532-merve-1.2.2.drv\nSig: cache.nixos.org-1:ONWJN6AJW/ee3bd1Wi+rsIfuhaZ+t+XDl77Igjq077BPwBDALTf47egk0G6u8k2u1ZP119OdcEIVHG/tXPgUCg==\n",
+    "sha256": "8e9a9a54dfb8c4a66019d323d5817881dbf3d428969c87b04350bda9995acc1f"
+  },
+  {
+    "info": "StorePath: /nix/store/jyqkymyblq4ijfhlw6wpgqn6hy38f1gz-gcc-16.2.0-libgcc\nURL: nar/1bi49grzcc7096aimmss91p0wgzh5ixdb92kmlzhhqhs4jjfm4pv.nar.zst\nCompression: zstd\nFileHash: sha256:1c6pkad2kqycg3xnazkwj3lc7jg2j1kmdk3i070kkvkh77jafvpj\nFileSize: 75616\nNarHash: sha256:1bi49grzcc7096aimmss91p0wgzh5ixdb92kmlzhhqhs4jjfm4pv\nNarSize: 153960\nDeriver: zzjv7d779vjas33lk31xfj4brip4xrnh-gcc-16.2.0.drv\nSig: cache.nixos.org-1:O+U9zzTbVls9XP0o2PcZo3PFdNoHdo9mTqRaJUixFveTZmyidUgGz5QxlqhfQ18z4bvcEXG9ZlbS1iE+MMBACA==\n",
+    "sha256": "f26ea7e43970ee39c10171cc566790e2c9c3e8907c7e65fb78cce3299a9ad7b0"
+  },
+  {
+    "info": "StorePath: /nix/store/jzvdys689fp1c8v4fl9yksl8rp9n9p51-sqlite-3.54.1\nURL: nar/0w7n7jxvvqcvpflb529189v6csm6lqiw62kfkygmmbawz5dqvnf7.nar.zst\nCompression: zstd\nFileHash: sha256:1mp0bm5758anjy8chsvhvj29r4vjsgp6g43qwdj5wdqzysmkvfxq\nFileSize: 1106042\nNarHash: sha256:0w7n7jxvvqcvpflb529189v6csm6lqiw62kfkygmmbawz5dqvnf7\nNarSize: 6155296\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 hd6pcllnrjn9zjchd6qsrsjgr39jrpzm-zlib-1.4\nDeriver: xcyzhsfv8rw0j9rlllhm20fnpc4zrw4w-sqlite-3.54.1.drv\nSig: cache.nixos.org-1:yHKgGSJfimkfCaYY8KpWmp8IYM0LSR5AMSXeQUJzQQlpT/ReJnSy0vANGSMwJ+uK86wFQZqecB8tpNNk6YeTCw==\n",
+    "sha256": "b8bb3dabf61f375e64e3789067eed372939c84dc706bc8909756a1724a5de0d6"
+  },
+  {
+    "info": "StorePath: /nix/store/k822qzi5p9i1x1wbx3rqvh6wqc70fqlm-openssl-3.5.9\nURL: nar/03caban2s8rvwzk3bxs6cmyhdgy2n3l4cx1shf7hmdgvp20wb8n1.nar.zst\nCompression: zstd\nFileHash: sha256:0nrzs3dwizw15a4d6ssly795vl0hr88lq4bhkll7i5p0shvk8wif\nFileSize: 3094054\nNarHash: sha256:03caban2s8rvwzk3bxs6cmyhdgy2n3l4cx1shf7hmdgvp20wb8n1\nNarSize: 9243896\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 k822qzi5p9i1x1wbx3rqvh6wqc70fqlm-openssl-3.5.9\nDeriver: d5bw3hviv0g6x7042czz80hlfm84hz20-openssl-3.5.9.drv\nSig: cache.nixos.org-1:psEC8tE81uMOcMie7xoVBdxFwK+KPZvDUq2HePDS1yXSqnWrEqt65ce+YuW15Zcx/vnEA915xj+whAHItO/qBA==\n",
+    "sha256": "2e723437d4e09678289d70114c11ca10d05dd2f1546bd3882a81ffc8dbd03f5b"
+  },
+  {
+    "info": "StorePath: /nix/store/lak18j0srz9k8qvy5mpwypdb2qzdji08-lief-1.0.0\nURL: nar/19cnki50fdyvdl6hs1sj71scr73c0v5v4g2isnivlzrx5ga1m4jr.nar.zst\nCompression: zstd\nFileHash: sha256:1fcgdxl38nq69nx0j8k7ad04ri2g0xfyky4mzbb73rrj1h9g5mmc\nFileSize: 2373035\nNarHash: sha256:19cnki50fdyvdl6hs1sj71scr73c0v5v4g2isnivlzrx5ga1m4jr\nNarSize: 13634120\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: ldwhbz1lvxxypy2das86kwsagjfjq8cy-lief-1.0.0.drv\nSig: cache.nixos.org-1:C45rIYURHRaL/wsVLtGkEcArbj+jOfRhkXTnxc0/7vWIwojXPvWEwmtpuCY9/Mo1vI88VTfcs3dfQppbdXkUDQ==\n",
+    "sha256": "acd6f2120c32e771d6fa95f8e95d074fc44c4053672209ba4d065b34686f8fb9"
+  },
+  {
+    "info": "StorePath: /nix/store/n44x0rw1j1dpgnahmfvpkwghdxmhflmm-zstd-1.6.0\nURL: nar/0ys33lxb37rk8l3hddza8mqvfcq98pa63irnavswyi6g4n620brd.nar.zst\nCompression: zstd\nFileHash: sha256:01lsmf1vhpmn05qqkcv71lh4ydqq93sfnxv0qnrf0sfxiwsqb05x\nFileSize: 447375\nNarHash: sha256:0ys33lxb37rk8l3hddza8mqvfcq98pa63irnavswyi6g4n620brd\nNarSize: 1325824\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 n44x0rw1j1dpgnahmfvpkwghdxmhflmm-zstd-1.6.0 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: xqfd12wim4xkgmd359gc1wb0506h67zg-zstd-1.6.0.drv\nSig: cache.nixos.org-1:aHTdDFoJRJ1KomdPCqJ/XjpZVdDaREPSqSz2YvHyEqSyKHSKpsJy+FT/vx6fNAj7g/9kZgIoo6o7+Obnfd4ABQ==\n",
+    "sha256": "bd8085358fdd69e0b2c56077ebf44818374f200d67b3897101b65eb883ab9a06"
+  },
+  {
+    "info": "StorePath: /nix/store/qfd4nwzv75bbp6zbky8rpqqj1ypw48z7-nix-ld-2.0.7\nURL: nar/18lx15zk2wpi3i75vlr9rx8qpckpypp9g0l5x1vdwr0xc33na5ap.nar.zst\nCompression: zstd\nFileHash: sha256:1964n38bisi1hwlsr2rzph06hxa743sjayc5miv8y6bad1awhbda\nFileSize: 29407\nNarHash: sha256:18lx15zk2wpi3i75vlr9rx8qpckpypp9g0l5x1vdwr0xc33na5ap\nNarSize: 86352\nReferences: qfd4nwzv75bbp6zbky8rpqqj1ypw48z7-nix-ld-2.0.7\nDeriver: bcn71hhbd9ivpfbk316lwykv6mrld19g-nix-ld-2.0.7.drv\nSig: cache.nixos.org-1:YBdGifLQgBWQfI2ZBKL28VkJh17GEVU3h45tjRof7Bux7QJ+PyIib2b9j9p9Q6ijEWhrYtxqw7ei5thV8Y1YAg==\n",
+    "sha256": "aa2dc855686a198f76ac857925f52047756800bc3f8bac298721eab8d0b0c4a4"
+  },
+  {
+    "info": "StorePath: /nix/store/sxlxhkzkb61a3rfyyzl6pj5xngq05g8c-xgcc-16.2.0-libgcc\nURL: nar/0ik4x86wi4hx5a19m0hrqb82v8pwywwk872j6xqs6cbsmirmckm4.nar.zst\nCompression: zstd\nFileHash: sha256:1z4jq4c736gv4fqq7ijxhkbii3590lkkjvf51cml2wmr2xfscj19\nFileSize: 75582\nNarHash: sha256:0ik4x86wi4hx5a19m0hrqb82v8pwywwk872j6xqs6cbsmirmckm4\nNarSize: 153824\nDeriver: f4fn7si5azg5q6zjdby2dw5m2a8cq679-xgcc-16.2.0.drv\nSig: cache.nixos.org-1:irdnZAc/u1WfK1wCkhYdxyPQN9kEMZ0+ihSO/iuVXYiKUaK6Y6gV73Sib+zx9BnXGiZAQZC6E4MA+jFlLnT6DA==\n",
+    "sha256": "2948a65d17b972412b0bc56d392705a98c18d7845dc683b123fb997118c192fc"
+  },
+  {
+    "info": "StorePath: /nix/store/syczbi87rk78b7gyyzaza1dlxvvkjxfw-libunistring-1.4.2\nURL: nar/1c3bmgh2ynyqvh1y27kxncm2q3fm4j6hp49vy606cg87hv1da2xi.nar.zst\nCompression: zstd\nFileHash: sha256:0gvzi3mw9270w3svd8172kn5kh06i2874zhniz4g2y3givdafgaq\nFileSize: 605134\nNarHash: sha256:1c3bmgh2ynyqvh1y27kxncm2q3fm4j6hp49vy606cg87hv1da2xi\nNarSize: 2128288\nReferences: syczbi87rk78b7gyyzaza1dlxvvkjxfw-libunistring-1.4.2\nDeriver: sxaz13prw8gsfdhax152vm2w4ma97yrl-libunistring-1.4.2.drv\nSig: cache.nixos.org-1:QENKoGlhYyAtXrMAzGvUDz2+mzb4Gz35t/Frxg/wpE+EwfD4cVzSMqEm3mH45vmh2ZYV8WygMMPhm3RKxFQZCA==\n",
+    "sha256": "583da7da8e6f78f1c88f167e72908806c059ec1427a0b6f5e0e088c4eb887f3f"
+  },
+  {
+    "info": "StorePath: /nix/store/v1lijk0crhbwxi5i1d72lmgnf8pgb0ry-libidn2-2.3.8\nURL: nar/0q3qw9bjc01c8inxidmrbr187c3z6vmqifxy0v77dg680yif2bil.nar.zst\nCompression: zstd\nFileHash: sha256:0f6bzxlsixh95lj7hyx6snsh9xm8xkbj371841fd050vjmvpwchq\nFileSize: 114213\nNarHash: sha256:0q3qw9bjc01c8inxidmrbr187c3z6vmqifxy0v77dg680yif2bil\nNarSize: 374928\nReferences: syczbi87rk78b7gyyzaza1dlxvvkjxfw-libunistring-1.4.2 v1lijk0crhbwxi5i1d72lmgnf8pgb0ry-libidn2-2.3.8\nDeriver: pwxjndicznddrzcc7fhrr8wnwni7zyhq-libidn2-2.3.8.drv\nSig: cache.nixos.org-1:IAolgwptWWG85bx+IRvSCR47JzGG3NqVE3OJaEJGIQFdDo0m7/s7EhwPfjlOQ4TA+77Q2z2AxXxJPM8a3+WLDA==\n",
+    "sha256": "18327e77951b14d05c20289c21d7eca8f604b5d5a67b78242d09f6a869ffcb38"
+  },
+  {
+    "info": "StorePath: /nix/store/v9kr264s2q7x2zlmj113lazjc95x0wag-brotli-1.2.1-lib\nURL: nar/102ngsv21ba29cb6kg7ypdam1f9hdb99wv72x3ash46l447b6k3f.nar.zst\nCompression: zstd\nFileHash: sha256:0ha4apvjy9cz58wcr5aczimfcw44wiyj0dfya42n71jzy7g0bqq0\nFileSize: 422807\nNarHash: sha256:102ngsv21ba29cb6kg7ypdam1f9hdb99wv72x3ash46l447b6k3f\nNarSize: 1145312\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 v9kr264s2q7x2zlmj113lazjc95x0wag-brotli-1.2.1-lib\nDeriver: 3bk861bz0agjb0gq0423xbss12bz26w5-brotli-1.2.1.drv\nSig: cache.nixos.org-1:55XC6xt/iS+DGtigUsrv3ZR1ILeIdy+sGHT5iXnJVme+vlBJl3yskUjPKcNK+d7YpaOA6czCfokw9cHvfD3kAg==\n",
+    "sha256": "00e305def15f86630551de35207de48470e66afc4c95cc382a9f252ff7554441"
+  },
+  {
+    "info": "StorePath: /nix/store/vainrfc82x0ciwx3nsdnlw8mw2vnzzs2-abseil-cpp-20260817.0\nURL: nar/0p5vhbp6zqv5mzfnlmks2732lfnwd78d3cpigygw184pa66cc4pz.nar.zst\nCompression: zstd\nFileHash: sha256:1fsm3g9gai9fd0diyxiia63526wa0d3l8w0sj9acvg3jr3y907n6\nFileSize: 718946\nNarHash: sha256:0p5vhbp6zqv5mzfnlmks2732lfnwd78d3cpigygw184pa66cc4pz\nNarSize: 7720160\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 vainrfc82x0ciwx3nsdnlw8mw2vnzzs2-abseil-cpp-20260817.0 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: 60pxxjy3x2h3d9hyxa35mb3nin3nwl09-abseil-cpp-20260817.0.drv\nSig: cache.nixos.org-1:vsdAlS8hcta6Uvr4ESTT2tVgnvuGNCoInjkBJTw2qw91onGuPG9tKHyukiZx9nR5zM13yjXMmYwIWwDbgwexDg==\n",
+    "sha256": "c61e90fcc872bccd54921a704447038a1b51865131761f1b682e45f5d21b55bb"
+  },
+  {
+    "info": "StorePath: /nix/store/vbd5nkn9asak2r052w33sfh4a0pkp08k-libffi-3.8.1\nURL: nar/130dcs1g794p85g3djkxbplng26gykjpczy2q3hgq50aq5af5ms8.nar.zst\nCompression: zstd\nFileHash: sha256:0rm1f3cyffg11rz33i50yvj99hr85cryjqw9c1f87xhpk2hj5058\nFileSize: 25120\nNarHash: sha256:130dcs1g794p85g3djkxbplng26gykjpczy2q3hgq50aq5af5ms8\nNarSize: 145328\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 vbd5nkn9asak2r052w33sfh4a0pkp08k-libffi-3.8.1\nDeriver: wld3r7gvv8hvs9d83nfgmb1v8ijn899s-libffi-3.8.1.drv\nSig: cache.nixos.org-1:7qTISlBUFwpkOF/SfVEq4B9bq4+K//1VXsucaNJnWgKP0rYNrgmTSX4hONRAhK9zTGqjV4UHQYTna4CD/0kXCA==\n",
+    "sha256": "a88022a19817f6835c608963e9332b28c394e4f6a0c4317e0ee139e7d970a166"
+  },
+  {
+    "info": "StorePath: /nix/store/w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nURL: nar/06d0gh4ywznq5zrfh3986wd4h78n87ngdzd6dj7kq9i3gci5ldsd.nar.zst\nCompression: zstd\nFileHash: sha256:1hzz0klb515rhnhqhzmbd5dqzr0qwcvz9dn6vklrkm48l5i5pc4y\nFileSize: 2161188\nNarHash: sha256:06d0gh4ywznq5zrfh3986wd4h78n87ngdzd6dj7kq9i3gci5ldsd\nNarSize: 10156496\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 jyqkymyblq4ijfhlw6wpgqn6hy38f1gz-gcc-16.2.0-libgcc w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: zzjv7d779vjas33lk31xfj4brip4xrnh-gcc-16.2.0.drv\nSig: cache.nixos.org-1:lG517AowRG2pgHMSHjdESLBEXO7F6FXq7auqk3arfRONlI3oGX3l6qljyCrV3mFgUPhqtTsijbgNWDRwKQ2KCg==\n",
+    "sha256": "9eb05b62a188d499e9dcc6b6f437e318e48f5b69ab7e88a185b984b2e804ffc3"
+  },
+  {
+    "info": "StorePath: /nix/store/wgmjmary9j53pqlkiiackgi4x2nkrgdk-nbytes-0.1.5\nURL: nar/00w1v3lswn741dyjwx5wgfydsknzyxra8l9hd0k9da0wg7kfc0kx.nar.zst\nCompression: zstd\nFileHash: sha256:1x46fjd4kxa9x40w3wg088lk8zsppa6v8fa38d69mhr4q5a38a0n\nFileSize: 4461\nNarHash: sha256:00w1v3lswn741dyjwx5wgfydsknzyxra8l9hd0k9da0wg7kfc0kx\nNarSize: 70888\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: 04k90awk7k9baxw4iir66mgyza4l4dsc-nbytes-0.1.5.drv\nSig: cache.nixos.org-1:U/cJ9QsYlDxwGKHC98dwGRap71lXrM+Li56oZeRper4HOS3d0s5BBMKHExz+bv+Wei1lkwY5NpOaDQFwhvEjBw==\n",
+    "sha256": "16283454c124c39a4c434339b48dba577f342942e0f1c101e949f5499a7486f4"
+  },
+  {
+    "info": "StorePath: /nix/store/y4m0rl0mavxdzawapsw6mhx59sxrmfaz-temporal_capi-0.2.6\nURL: nar/0g5xldsg8phs6g79mmgp7xnhbri1rd2dj4vx0aw64ln411lpzazk.nar.zst\nCompression: zstd\nFileHash: sha256:097fcv34f657d8kl51lqipf24dilglsnj7na9cg2qbr486ivgzgh\nFileSize: 489636\nNarHash: sha256:0g5xldsg8phs6g79mmgp7xnhbri1rd2dj4vx0aw64ln411lpzazk\nNarSize: 1712216\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79 w4w6qsv0fr7y96qnrvcxzxg42xv00r01-gcc-16.2.0-lib\nDeriver: 8ikmhchs0q8hgnhikvnqvw3klq8ma1wy-temporal_capi-0.2.6.drv\nSig: cache.nixos.org-1:SFaqg1AKeT+E0ezsaNhWhq8ujeVeIE5fkuhbSxABFleAIks316ej2U9PKboY4eap0n4YCqDxW8xaYuI6ILLpBA==\n",
+    "sha256": "f0fdb7a341242f2c1e4bca1e69357d343622dc8d988642276aa71847c666ee24"
+  },
+  {
+    "info": "StorePath: /nix/store/yc8ipqzm57ijyh3zsbjnj5mwyvi74gz2-llhttp-9.4.4\nURL: nar/0rbisqbp9m343d4p85gij1g2m0xaxh2ylqy2a6xx9lkn9rwaq5c4.nar.zst\nCompression: zstd\nFileHash: sha256:17vd2ykkqmqjk2iph0v4dgcdd46qymbs5vrh4iy3hc7d1az97l29\nFileSize: 23710\nNarHash: sha256:0rbisqbp9m343d4p85gij1g2m0xaxh2ylqy2a6xx9lkn9rwaq5c4\nNarSize: 145880\nReferences: amkplj84nzrafnrxdczmffbk89pw8h8r-glibc-2.44-79\nDeriver: 27lz1pnsrfi71d1fw56gf20624aiknnq-llhttp-9.4.4.drv\nSig: cache.nixos.org-1:jyn7cV5FB2dxyuPdnWouruH1lInwVg4SfEtqKVXnmGXNWbGonVR8mDuLsbHoANWfsXMG4vn5/h/FC4EVHr5aCw==\n",
+    "sha256": "49d093be0aed30387c2430efa257f5d890d6d86b640378a39812573ca7176d9f"
+  }
+]

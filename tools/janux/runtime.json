@@ -1,0 +1,19 @@
+{
+  "oronix": {
+    "url": "https://github.com/Era-Nova/oronix/releases/download/v0.5.10/oronix-v0.5.10.apk",
+    "bytes": 1521663,
+    "sha256": "30c344be46aec6e21e2433a1c971e95b40c4bc5e582cd4d81ade9be0a5f74b1c"
+  },
+  "libjanux": {
+    "bytes": 259504,
+    "sha256": "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5"
+  },
+  "bwrap": {
+    "bytes": 83800,
+    "sha256": "639137e532d4ac4cc94cf2f6b790e361092cdac238586ebea1cd57124dd92bb2"
+  },
+  "closure": {
+    "bytes": 23665,
+    "sha256": "2ed1673fc2ac655f8fa72ba753b0511b004642db46578f3186e063f73d4ce969"
+  }
+}

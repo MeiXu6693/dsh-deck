@@ -143,7 +143,7 @@ internal class HarnessHost(
                     put("HOME", "/workspace")
                     put("DECK_SESSION_CONTROLLER_SHIM", "0")
                     put("DECK_WEB_COMPILE_CACHE", "/var/cache/deck-web")
-                    if (BuildConfig.APPLICATION_ID == AppUpdateChannelRule.DEV_PACKAGE || BuildConfig.GUEST_BACKEND == "janux") {
+                    if (BuildConfig.APPLICATION_ID == AppUpdateChannelRule.DEV_PACKAGE || BuildConfig.APPLICATION_ID == "com.meixu6693.dshdeck.jx") {
                         put("DECK_WEB_STARTUP_TIMING", "1")
                     }
                 }

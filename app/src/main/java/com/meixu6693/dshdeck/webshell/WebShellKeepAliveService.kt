@@ -113,8 +113,11 @@ class WebShellKeepAliveService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val detail = if (session == null && state is HostState.Starting)
-            getString(R.string.webshell_service_starting) else getString(R.string.remote_running, place)
+        val detail = when {
+            session?.recovering == true -> getString(R.string.remote_wait_notification, place)
+            session == null && state is HostState.Starting -> getString(R.string.webshell_service_starting)
+            else -> getString(R.string.remote_running, place)
+        }
         val builder = DeckNotify.service(this, CHANNEL, title, detail)
             .setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -128,11 +131,19 @@ class WebShellKeepAliveService : Service() {
 
     companion object {
         const val PICK_LOCATION = "com.meixu6693.dshdeck.PICK_LOCATION"
-        private data class Session(val owner: Any, val name: String)
+        private data class Session(val owner: Any, val name: String, val recovering: Boolean = false)
         private val remote = MutableStateFlow<Session?>(null)
 
         internal fun connected(context: Context, owner: Any, name: String) {
             remote.value = Session(owner, name)
+            start(context.applicationContext)
+        }
+
+        internal fun reconnecting(context: Context, owner: Any, name: String) {
+            if (remote.value?.owner !== owner && remote.value != null) return
+            val next = Session(owner, name, recovering = true)
+            if (remote.value == next) return
+            remote.value = next
             start(context.applicationContext)
         }
 

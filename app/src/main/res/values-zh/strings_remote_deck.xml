@@ -129,4 +129,11 @@
     <string name="remote_guide_later">稍后</string>
     <string name="remote_guide_retry_phone">连接手机</string>
     <string name="remote_guide_reconnect">重新连接</string>
+    <string name="remote_app_details">应用信息</string>
+    <string name="remote_directories">手机目录</string>
+    <string name="remote_autohide">任务结束后自动收起副屏预览</string>
+    <string name="remote_volume_key">音量键熄屏</string>
+    <string name="remote_enable_pref">在这台手机上开启「%1$s」？</string>
+    <string name="remote_disable_pref">在这台手机上关闭「%1$s」？</string>
+    <string name="remote_open_pref">打开这台手机的「%1$s」？</string>
 </resources>

@@ -129,4 +129,11 @@
     <string name="remote_guide_later">Later</string>
     <string name="remote_guide_retry_phone">Connect phone</string>
     <string name="remote_guide_reconnect">Reconnect</string>
+    <string name="remote_app_details">App info</string>
+    <string name="remote_directories">Phone directories</string>
+    <string name="remote_autohide">Hide preview after a task</string>
+    <string name="remote_volume_key">Turn screen off with volume keys</string>
+    <string name="remote_enable_pref">Enable %1$s on this phone?</string>
+    <string name="remote_disable_pref">Disable %1$s on this phone?</string>
+    <string name="remote_open_pref">Open %1$s on this phone?</string>
 </resources>

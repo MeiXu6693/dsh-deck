@@ -81,7 +81,10 @@ internal class RemoteDshWeb(
         updateJob?.second?.complete(true)
     }
 
+    val deviceSettings = RemoteDeviceSettings(activity) { activity.activeWeb(this) }
+
     private fun resetUpdater() {
+        deviceSettings.reset()
         updatePort = null
         updateJob?.second?.complete(false)
     }
@@ -220,12 +223,33 @@ internal class RemoteDshWeb(
         WebViewCompat.addWebMessageListener(view, "DeckPageGesture", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main)) captured = runCatching { message.data }.getOrNull() == "capture"
         }
-        // Only a page gesture hint. No native command surface or local proof.
+        WebViewCompat.addWebMessageListener(view, "DeckDeviceSettings", setOf(origin)) { source, message, from, main, reply ->
+            if (!accept(source, from, main)) return@addWebMessageListener
+            val command = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
+            if (command.length <= 32) deviceSettings.receive(command, reply)
+        }
         val script = """
             if (window === window.top && window.DeckPageGesture) {
+                const port = window.DeckDeviceSettings;
+                let state = '{"runtimeAvailable":false}';
+                port.onmessage = event => {
+                    state = event.data;
+                    window.dispatchEvent(new Event('deck-permissions-changed'));
+                };
                 window.DeckShellBridge = Object.freeze({
-                    captureHorizontal: owned => DeckPageGesture.postMessage(owned ? 'capture' : 'release')
+                    captureHorizontal: owned => DeckPageGesture.postMessage(owned ? 'capture' : 'release'),
+                    getDeviceSettings: () => state,
+                    openPermissionTarget: key => {
+                        if (key !== 'notifications' && key !== 'battery') return false;
+                        port.postMessage(key);
+                        return true;
+                    },
+                    openDeviceDirectories: () => port.postMessage('directories'),
+                    openSystemSettings: () => port.postMessage('details'),
+                    setPreviewAutoHide: on => port.postMessage(on ? 'preview:on' : 'preview:off'),
+                    setVolumeKeyDarkScreen: on => port.postMessage(on ? 'volume:on' : 'volume:off')
                 });
+                port.postMessage('read');
             }
             ${ShellPage.installer(activity)}(${JSONObject.quote(origin)}, "");
         """.trimIndent()

@@ -94,7 +94,7 @@ internal class DshRegistry(private val context: Context) {
 
     /** Resolve the app channel at first install, independently of the DSH channel. */
     fun initialBundle(): DshInstall.Bundle {
-        val dev = context.packageName == AppUpdateChannelRule.DEV_PACKAGE
+        val dev = context.packageName == AppUpdateChannelRule.DEV_PACKAGE || context.packageName == "com.meixu6693.dshdeck.jx"
         val tag = if (dev) "dev" else "latest"
         val name = DshInstall.BUNDLE_NAME
         val base = MirrorRoute.NPM_OFFICIAL + "/" + name

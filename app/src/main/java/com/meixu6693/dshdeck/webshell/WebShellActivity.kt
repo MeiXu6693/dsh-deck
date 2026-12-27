@@ -757,7 +757,6 @@ class WebShellActivity : ComponentActivity() {
                 permissions = { deckPermissionRequests },
                 bridgeOnShell = ::bridgeOnShell,
                 capture = { pageCapturesHorizontal = it },
-                showGuide = ::openPermissionGuide,
                 showSettings = ::openSystemSettings,
                 evaluate = webView::evaluateJavascript,
             ),
@@ -996,10 +995,6 @@ class WebShellActivity : ComponentActivity() {
 
     private fun showLoadNotice(message: String) {
         noticeState.value = ShellNotice(message, "页面没有加载出来", "重新加载", retryAction = { webView.reload() })
-    }
-
-    private fun openPermissionGuide(phoneSetup: Boolean = false) {
-        startActivity(com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity.intent(this, phoneSetup))
     }
 
     private fun openSystemSettings() {

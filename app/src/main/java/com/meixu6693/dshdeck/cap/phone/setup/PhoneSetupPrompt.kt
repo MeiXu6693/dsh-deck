@@ -1,11 +1,9 @@
 package com.meixu6693.dshdeck.cap.phone.setup
 
 import android.content.Context
-import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.ui.notify.DeckNotify
@@ -30,15 +28,15 @@ class PhoneSetupPrompt(context: Context) {
     fun request(conversationId: String?, runId: String?) {
         _needed.value = Need(conversationId, runId)
         if (conversationId?.startsWith(WebPhoneTurns.CONVERSATION_PREFIX) == true) {
-            val open = PendingIntent.getActivity(app, 0, SetupPermissionsActivity.intent(app, phoneSetup = true),
+            val launch = app.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
+            val open = PendingIntent.getActivity(app, 0, launch,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notice = DeckNotify.base(
                 app, TaskService.CHANNEL_ATTENTION,
-                app.getString(R.string.phone_control_setup_required), app.getString(R.string.phone_control_enable),
+                app.getString(R.string.phone_control_enable), app.getString(R.string.phone_control_setup_required),
             )
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .addAction(Notification.Action.Builder(null, app.getString(R.string.phone_control_enable), open).build())
                 .build()
             app.getSystemService(NotificationManager::class.java).notify(PREFS, 1, notice)
         }

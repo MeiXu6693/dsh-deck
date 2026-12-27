@@ -95,6 +95,23 @@ internal object DeckPermissions {
         return if (service in enabled) AccessibilityState.EnabledNotRunning else AccessibilityState.Off
     }
 
+    fun groups(context: Context): org.json.JSONArray {
+        val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(context)
+        val permissionRows = read(context).filter { it.permission != DeckPermission.PhoneHelper }
+        return org.json.JSONArray(DeckPermissionGroup.entries.map { group ->
+            org.json.JSONObject()
+                .put("title", resources.getString(group.title))
+                .put("rows", org.json.JSONArray(permissionRows.filter { it.permission.group == group }.map { row ->
+                    org.json.JSONObject()
+                        .put("key", row.permission.key)
+                        .put("title", resources.getString(row.permission.title))
+                        .put("detail", resources.getString(row.detail))
+                        .put("status", resources.getString(row.status))
+                        .put("enabled", row.enabled)
+                }))
+        })
+    }
+
     fun read(context: Context): List<DeckPermissionRow> = DeckPermission.entries
         .filter { it.supported(context) }.map { permission ->
             when (permission) {
@@ -178,9 +195,7 @@ internal class DeckPermissionRequests(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), appDetails,
             ))
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
-            DeckPermission.InstalledApps -> requestRuntime(GET_INSTALLED_APPS)
-            DeckPermission.Microphone -> requestRuntime(Manifest.permission.RECORD_AUDIO)
-            DeckPermission.Camera -> requestRuntime(Manifest.permission.CAMERA)
+            DeckPermission.InstalledApps, DeckPermission.Microphone, DeckPermission.Camera -> request(permission)
             DeckPermission.NotificationAccess -> openNotificationAccess()
             DeckPermission.PhoneHelper -> return false
         }

@@ -3,9 +3,7 @@ package com.meixu6693.dshdeck.remote
 import android.content.Intent
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
-import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
@@ -15,8 +13,6 @@ import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.settings.FeatureFlags
-import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun phoneServiceReady(activity: RemoteActivity) =
@@ -30,7 +26,7 @@ internal class RemoteDeviceSettings(
     private val current: () -> Boolean,
 ) {
     private val flags = FeatureFlags.get(activity)
-    private val permissions = DeckPermissionRequests(activity) { }
+    private val permissions = DeckPermissionRequests(activity, activity::requestDevicePermission)
     private val connections = com.meixu6693.dshdeck.webshell.PhoneConnectionSettings(activity, { permissions }) {
         if (current()) it()
     }
@@ -41,14 +37,7 @@ internal class RemoteDeviceSettings(
     fun refresh() {
         val channel = port ?: return
         if (!current()) return
-        val rows = JSONArray()
-        DeckPermissions.read(activity).filter {
-            it.permission == DeckPermission.Notifications || it.permission == DeckPermission.Battery
-        }.forEach {
-            rows.put(JSONObject().put("key", it.permission.key)
-                .put("status", activity.getString(it.status)).put("detail", activity.getString(it.detail)))
-        }
-        val data = JSONObject().put("permissionGroups", JSONArray().put(JSONObject().put("rows", rows)))
+        val data = JSONObject().put("permissionGroups", DeckPermissions.groups(activity))
             .put("previewAutoHide", flags.previewAutoHide())
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
             .put("location", activity.hostName)
@@ -56,7 +45,6 @@ internal class RemoteDeviceSettings(
                 else R.string.phone_control_setup_required))
             .also { connections.populate(it) }
             .put("phoneControl", JSONObject().put("ready", phoneServiceReady(activity)))
-            .put("controlling", activity.controlling)
             .put("androidTerminal", PhoneControlSettings.get(activity).terminal.value)
             .put("deckUpdates", page.updates.snapshot())
             .put("version", BuildConfig.VERSION_NAME)
@@ -77,7 +65,19 @@ internal class RemoteDeviceSettings(
                 val result = JSONObject(connections.setPhoneSource(command.substringBefore(':'), command.endsWith(":on")))
                 if (!result.optBoolean("ok")) activity.toast(activity.getString(R.string.remote_source_failed))
             }
-            else -> return
+            "main", "secondary" -> {
+                activity.revokePhone()
+                PhoneControlSettings.get(activity).setOperationScreen(command)
+                activity.refreshPhone()
+            }
+            "details" -> permissions.openAppDetails()
+            "directories" -> activity.startActivity(Intent(activity, DeviceDirectoriesActivity::class.java))
+            "preview:on", "preview:off" -> flags.setPreviewAutoHide(command.endsWith(":on"))
+            "volume:on", "volume:off" -> {
+                flags.setVolumeKeyDarkScreen(command == "volume:on")
+                if (command == "volume:on") PhoneServices.of(activity)?.shellManager?.engine?.need()
+            }
+            else -> permissions.openTarget(DeckPermission.fromKey(command) ?: return)
         }
         refresh()
     }
@@ -94,52 +94,11 @@ internal class RemoteDeviceSettings(
             "checkUpdates" -> return page.updates.check()
             "update:plugin", "update:apk", "update:all" -> return page.updates.start(command.substringAfter(':'))
             "appUpdate" -> return activity.checkAppUpdate()
-            "control" -> return activity.controlSession(page)
             "phoneStatus" -> {
                 PhoneServices.of(activity).shellManager.refreshShizukuAsync()
                 refresh()
                 return
             }
-        }
-        val label = when (command) {
-            "permissions" -> R.string.remote_permissions
-            "main" -> R.string.remote_screen_main
-            "secondary" -> R.string.remote_screen_secondary
-            "notifications" -> DeckPermission.Notifications.title
-            "battery" -> DeckPermission.Battery.title
-            "details" -> R.string.remote_app_details
-            "directories" -> R.string.remote_directories
-            "preview:on", "preview:off" -> R.string.remote_autohide
-            "volume:on", "volume:off" -> R.string.remote_volume_key
-            else -> return
-        }
-        activity.lifecycleScope.launch {
-            val action = when {
-                command.endsWith(":on") -> R.string.remote_enable_pref
-                command.endsWith(":off") -> R.string.remote_disable_pref
-                else -> R.string.remote_open_pref
-            }
-            val accepted = activity.confirm(activity.getString(R.string.remote_deck_settings),
-                if (command in setOf("main", "secondary")) activity.getString(label)
-                else activity.getString(action, activity.getString(label)))
-            if (!current() || port !== reply) return@launch
-            if (accepted) when (command) {
-                "permissions" -> activity.startActivity(SetupPermissionsActivity.intent(activity, phoneSetup = true))
-                "main", "secondary" -> {
-                    activity.revokePhone()
-                    PhoneControlSettings.get(activity).setOperationScreen(command)
-                }
-                "notifications" -> permissions.openTarget(DeckPermission.Notifications)
-                "battery" -> permissions.openTarget(DeckPermission.Battery)
-                "details" -> permissions.openAppDetails()
-                "directories" -> activity.startActivity(Intent(activity, DeviceDirectoriesActivity::class.java))
-                "preview:on", "preview:off" -> flags.setPreviewAutoHide(command.endsWith(":on"))
-                "volume:on", "volume:off" -> {
-                    flags.setVolumeKeyDarkScreen(command == "volume:on")
-                    if (command == "volume:on") PhoneServices.of(activity)?.shellManager?.engine?.need()
-                }
-            }
-            refresh()
         }
     }
 }

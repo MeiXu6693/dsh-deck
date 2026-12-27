@@ -85,27 +85,50 @@ internal class RemoteDshWeb(
     val updates = RemoteUpdates(activity, this)
     val deviceSettings = RemoteDeviceSettings(activity, this) { activity.activeWeb(this) }
     private var query: Pair<String, CompletableDeferred<JSONObject>>? = null
+    private var webQuery: Pair<String, CompletableDeferred<JSONObject>>? = null
     var unifiedUpdates = false
         private set
 
     suspend fun checkPlugin(): JSONObject {
-        val port = checkNotNull(updatePort)
-        check(unifiedUpdates && query == null && canUpdate)
-        val id = UUID.randomUUID().toString()
-        val result = CompletableDeferred<JSONObject>()
-        query = id to result
-        return try {
-            port.postMessage(JSONObject().put("op", "check").put("id", id).toString())
-            result.await()
-        } finally {
-            if (query?.first == id) query = null
+        check(query == null && webQuery == null && !closed && !broken)
+        val port = updatePort
+        if (unifiedUpdates && port != null) {
+            val job = UUID.randomUUID().toString() to CompletableDeferred<JSONObject>()
+            webQuery = job
+            try {
+                val sent = runCatching {
+                    port.postMessage(JSONObject().put("op", "check").put("id", job.first).toString())
+                }.isSuccess
+                val result = if (sent) withTimeoutOrNull(12000L) { job.second.await() } else null
+                if (result?.optBoolean("ok") == true && result.has("target")) return result
+            } finally {
+                if (webQuery === job) webQuery = null
+            }
         }
+        // A hot reload can detach the plugin's web RPC. Only retry a read
+        // over the same authenticated upstream connection as upgrade checks.
+        check(activity.activeWeb(this))
+        val job = UUID.randomUUID().toString() to CompletableDeferred<JSONObject>()
+        query = job
+        return try {
+            activity.checkHostPlugin(job.first)
+            job.second.await()
+        } finally {
+            if (query === job) query = null
+        }
+    }
+
+    fun checked(msg: JSONObject): Boolean {
+        val job = query ?: return false
+        if (job.first != msg.optString("job") || !activity.activeWeb(this)) return false
+        return job.second.complete(msg)
     }
 
     private fun resetUpdater() {
         deviceSettings.reset()
         updates.reset()
         query = null
+        webQuery = null
         unifiedUpdates = false
         updatePort = null
         updateJob?.second?.complete(false)
@@ -284,19 +307,21 @@ internal class RemoteDshWeb(
                 const now = performance.now.bind(performance);
                 const closest = Function.prototype.call.bind(Element.prototype.closest);
                 const attr = Function.prototype.call.bind(Element.prototype.getAttribute);
-                let selected = '', at = 0;
+                let selected = '', at = -Infinity;
                 window.addEventListener('click', e => {
                     if (!e.isTrusted || !(e.target instanceof Element)) return;
                     const row = closest(e.target, '[data-deck-setting]');
                     selected = row && attr(row, 'data-deck-setting');
                     at = now();
                 }, true);
-                const changeSwitch = key => {
-                    if (!selected || key !== selected || now() - at > 5000) return false;
+                const deviceAction = key => {
+                    if (now() - at > 5000) return false;
+                    at = -Infinity;
                     selected = '';
                     sendSwitch('${switchKey}' + key);
                     return true;
                 };
+                const changeSwitch = key => key === selected && deviceAction(key);
                 let state = '{"runtimeAvailable":false}';
                 port.onmessage = event => {
                     state = event.data;
@@ -320,12 +345,10 @@ internal class RemoteDshWeb(
                         port.postMessage('update:' + key);
                         return true;
                     },
-                    controlCurrentSession: () => port.postMessage('control'),
                     refreshPhoneStatus: () => port.postMessage('phoneStatus'),
                     setOperationScreen: value => {
                         if (value !== 'main' && value !== 'secondary') return false;
-                        port.postMessage(value);
-                        return true;
+                        return deviceAction(value);
                     },
                     setAndroidTerminal: mode => {
                         return ['off','helper','root'].includes(mode) && changeSwitch('terminal:' + mode);
@@ -334,21 +357,19 @@ internal class RemoteDshWeb(
                         if (!['wireless','shizuku','root'].includes(key) || typeof on !== 'boolean') return {ok:false};
                         return {ok:changeSwitch(key + (on ? ':on' : ':off'))};
                     },
-                    openPhoneSetup: () => port.postMessage('permissions'),
                     requestOperationScreen: value => {
-                        if (value === 'main' || value === 'secondary') port.postMessage(value);
+                        if (value === 'main' || value === 'secondary') deviceAction(value);
                     },
                     captureHorizontal: owned => DeckPageGesture.postMessage(owned ? 'capture' : 'release'),
                     getDeviceSettings: () => state,
                     openPermissionTarget: key => {
-                        if (key !== 'notifications' && key !== 'battery') return false;
-                        port.postMessage(key);
-                        return true;
+                        const groups = JSON.parse(state).permissionGroups || [];
+                        return groups.some(group => group.rows.some(row => row.key === key)) && deviceAction(key);
                     },
-                    openDeviceDirectories: () => port.postMessage('directories'),
-                    openSystemSettings: () => port.postMessage('details'),
-                    setPreviewAutoHide: on => port.postMessage(on ? 'preview:on' : 'preview:off'),
-                    setVolumeKeyDarkScreen: on => port.postMessage(on ? 'volume:on' : 'volume:off')
+                    openDeviceDirectories: () => deviceAction('directories'),
+                    openSystemSettings: () => deviceAction('details'),
+                    setPreviewAutoHide: on => deviceAction(on ? 'preview:on' : 'preview:off'),
+                    setVolumeKeyDarkScreen: on => deviceAction(on ? 'volume:on' : 'volume:off')
                 });
                 port.postMessage('read');
             }
@@ -374,13 +395,14 @@ internal class RemoteDshWeb(
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             when (raw) {
                 "open" -> settings()
+                "web-offline" -> if (reply === updatePort && ready.isCompleted) fail("DSH connection lost")
                 "update-ready" -> updatePort = reply
                 "updates-ready" -> { updatePort = reply; unifiedUpdates = true }
                 else -> {
                     if (raw.length > 384) return@addWebMessageListener
                     val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
                     val id = data.optString("id")
-                    query?.takeIf { it.first == id }?.second?.complete(data)
+                    webQuery?.takeIf { it.first == id }?.second?.complete(data)
                     updateJob?.takeIf { it.first == id }?.second?.complete(data.optBoolean("ok"))
                 }
             }

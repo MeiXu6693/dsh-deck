@@ -62,6 +62,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         return lease == null
     }
 
+    fun superseded(handle: String) = lease?.let { it.handle != handle } == true
     fun owns(handle: String) = lease?.let { it.handle == handle && it.bridge != null } == true
 
     fun close(handle: String? = null) {
@@ -82,18 +83,13 @@ internal class RemotePhone(private val activity: RemoteActivity) {
     suspend fun open(msg: JSONObject): Boolean {
         val session = msg.getString("session")
         require(session.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && lease == null)
-        val resume = msg.optBoolean("resume")
-        if (resume && !canResume(activity.selectedBinding, session)) return false
-        if (!resume) forget()
+        if (!phoneServiceReady(activity) || !activity.phoneSession(session)) return false
+        val resume = canResume(activity.selectedBinding, session)
         val grant = Lease(msg.getString("handle"), session)
         if (resume) grant.approved.addAll(requireNotNull(consent).approved)
         lease = grant
         var accepted = false
         try {
-            if (!resume && (!activity.confirm(activity.getString(R.string.remote_phone),
-                    activity.getString(R.string.remote_phone_detail, activity.label(msg.getString("host")), session),
-                    grant.handle) || grant !== lease)) return false
-            require(phoneServiceReady(activity))
             withContext(NonCancellable) {
                 val endpoint = withContext(Dispatchers.IO) {
                     WebPhoneBridge.open(WorkspaceKey.Conversation("remote-" + UUID.randomUUID()), "/workspace",

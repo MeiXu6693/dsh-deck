@@ -526,7 +526,6 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     if (!await native('online') && l === link && l.live) return void recover(l, 'lost')
     if (l !== link || !l.live) return
     recovery = undefined
-    if (l.session) void restorePhone(l).catch(() => {})
     void deckPlugin(l).catch(() => {})
   } catch (error) {
     if (!current(n)) return
@@ -549,14 +548,17 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
 // install arbitrary names, or grant the plugin a stream from a web page.
 const bundleName = 'dsh-deck-bridge'
 const versionText = v => typeof v === 'string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(v) && v.length <= 64
-async function deckPlugin(l, update = false, guide = false, job) {
+async function deckPlugin(l, mode = 'inventory', job) {
+  const checkOnly = mode === 'check'
+  const guide = mode === 'guide'
+  const update = mode === 'update'
   if (!l || l !== link) return
-  if (l.checking) {
+  if (!checkOnly && l.checking) {
     if (job) return native('bundle', { state: 'busy', job })
     if (update) notice('正在检查主机插件，请稍候。')
     return
   }
-  l.checking = true
+  if (!checkOnly) l.checking = true
   if (update && !job) notice('正在检查主机上的 Android Use…')
   const { signal } = l.controller
   const gateway = new RemoteTypertGateway(l.core)
@@ -568,6 +570,7 @@ async function deckPlugin(l, update = false, guide = false, job) {
   }
   const report = (state, fields = {}) => {
     if (link !== l || signal.aborted) return false
+    if (checkOnly) return native('plugin.checked', { job, state, ok: state === 'checked', ...fields })
     if (!update && !guide && state !== 'ready' && login.pluginHint?.[l.host.deviceId] === 'setup2.' + state) return false
     return native('bundle', { state, manual: update, job, ...fields }).then(async delivered => {
       if (!update && delivered && link === l && !signal.aborted) {
@@ -586,24 +589,28 @@ async function deckPlugin(l, update = false, guide = false, job) {
     if (!Array.isArray(bundles)) throw Error()
     return bundles.find(row => row?.name === bundleName)
   }
-  let started = false
+  let started = false, readingVersions = false
   try {
     const row = await inventory()
+    if (link !== l || signal.aborted) return
+    l.phoneAvailable = !phoneIssue(row, l.canControl)
     if (!row?.installed) { await report('missing'); return false }
     if (!row.enabled || row.error) { await report('disabled'); return false }
-    if (!update) {
+    if (!update && !checkOnly) {
       const issue = phoneIssue(row, l.canControl)
       if (!guide && (issue === 'noStream' || issue === 'upgrade')) return
-      if (guide && !issue && guide === 'phone') return true
-      await report(issue || (guide ? 'guide' : 'ready'))
+      await report(issue || 'ready')
       return !issue
     }
     const installed = row.version
     if (!versionText(installed) || row.readOnlyReason !== undefined || !(row.update === 'registry' || row.updatable === true))
       return await report('readonly')
+    readingVersions = true
     const list = await read('listVersions', { name: bundleName })
     if (list?.status !== 'listed' || list.installed !== installed || !Array.isArray(list.versions)) throw Error()
     const target = nextVersion(installed, list.versions)
+    readingVersions = false
+    if (checkOnly) return await report('checked', { installed, target: target || installed })
     if (!target || target === installed) return await report('latest', { installed, needsUpgrade: phoneIssue(row, l.canControl) === 'upgrade' })
     // New hosts advertise a registry install in DSH Web. Let that page's
     // official manager handle it. Never retry a rejected update on another path.
@@ -635,36 +642,27 @@ async function deckPlugin(l, update = false, guide = false, job) {
     }
     const after = await inventory()
     if (after?.version !== target || !after.enabled || after.error) throw Error()
+    l.phoneAvailable = !phoneIssue(after, l.canControl)
     await report('updated', { installed: target })
   } catch {
-    if (guide === 'phone' && link === l && !signal.aborted) return true // Stream negotiation remains authoritative.
-    if (guide || update) await report(started ? 'unverified' : 'unknown')
+    if (guide || update || checkOnly) await report(started ? 'unverified' : checkOnly && readingVersions ? 'versions' : 'unknown')
   } finally {
-    l.checking = false
+    if (!checkOnly) l.checking = false
+    void restorePhone(l).catch(() => {})
   }
 }
 
+// The plugin reports the active DSH composer. Only its current session can
+// use the existing phone channel. Per-app permission stays with Android Use.
 async function restorePhone(l) {
-  if (l !== link || !l.canControl || phone || !l.session || !l.live) return
+  if (l !== link || !l?.live || !l.phoneAvailable || !l.session || phone || l.checking) return
   const session = l.session
-  if (await native('phone.resume', { session }) && l === link && l.session === session) {
-    await enablePhone(session, true)
-  }
-}
-
-async function enablePhone(session, resume = false) {
-  const l = link
-  if (!l?.live || !l.canControl || phone || !session) return
-  if (!resume) {
-    if (l.checking) return notice('正在检查主机插件，请稍后重试。')
-    if (await deckPlugin(l, false, 'phone') !== true || link !== l || phone || l.session !== session) return
-  }
   const p = phone = new Phone(session, (active, reason, setup) => {
     if (phone !== p) return
     if (!active) phone = undefined
     void native('phone.state', { active, handle: p.handle, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
-  try { await p.open(l.core, l.host, resume) }
+  try { await p.open(l.core, l.host) }
   catch { p.close('未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
 }
 
@@ -695,7 +693,7 @@ async function action({ command, session }) {
   if (command === 'location') return pickLocation()
   if (!link) return
   if (command === 'disconnect') return leave(false)
-  if (command === 'guide') return deckPlugin(link, false, true)
+  if (command === 'guide') return deckPlugin(link, 'guide')
   if (command === 'reconnect') {
     const previous = link, n = epoch
     const items = await refreshDirectory(n)
@@ -704,8 +702,9 @@ async function action({ command, session }) {
     if (host?.online) return connect(host, { reconnect: true })
     return notice('主机离线，请在主机恢复后重试。')
   }
-  if (command === 'update') return deckPlugin(link, true, false, session || undefined)
-  if (command === 'phone') return enablePhone(session)
+  if (command === 'checkPlugin' && /^[0-9a-f-]{36}$/.test(session)) return deckPlugin(link, 'check', session)
+  if (command === 'update') return deckPlugin(link, 'update', session || undefined)
+  if (command === 'phoneReady') return restorePhone(link)
   if (command === 'handoff' && phone?.handoff) {
     if (!await native('phone.handoff', { handle: phone.handle, requestId: phone.handoff })) {
       notice('请等待手机进入接管状态后再试。')

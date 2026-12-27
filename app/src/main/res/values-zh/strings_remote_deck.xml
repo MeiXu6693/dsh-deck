@@ -102,8 +102,8 @@
     <string name="remote_web_profile">请先更新系统 WebView，以便在独立的浏览环境中打开 DSH Web。</string>
     <string name="remote_plugin">Android Use</string>
     <string name="remote_update">一键更新远程插件</string>
-    <string name="remote_plugin_install">在电脑的 DSH 插件页启用 Computer Use，安装并启用 dsh-deck-bridge（Android Use）。手机控制需要 0.6.14 或兼容的开发版。如果单独装过 dsh-deck-touch，请先移除这个独立插件，以免重复加载。完成后点「重新检查」。</string>
-    <string name="remote_plugin_enable">在主机的 DSH 插件页启用 Android Use 和 Computer Use。如有加载错误，请先核对 DSH 和插件版本，再重新检查。</string>
+    <string name="remote_plugin_install">请在远程主机的 DSH 插件页安装 Android Use（dsh-deck-bridge）。</string>
+    <string name="remote_plugin_enable">请在远程主机的 DSH 插件页启用 Android Use 和 Computer Use。</string>
     <string name="remote_plugin_manual">上游暂不允许远程更新这个安装来源。请在主机的 DSH 插件页更新 Android Use。</string>
     <string name="remote_plugin_latest">主机已安装 %1$s，当前通道没有可用的兼容更新。</string>
     <string name="remote_plugin_updated">已核对主机上的版本为 %1$s。重新连接可加载新版界面。</string>
@@ -143,7 +143,7 @@
     <string name="remote_forget_host">重置此主机的信任</string>
     <string name="remote_forget_host_help">仅清除这台手机保存的主机指纹和会话记录，保留账号中的主机。重新连接前请核对指纹。</string>
     <string name="remote_guide_upgrade">更新 Android Use</string>
-    <string name="remote_bridge_required">当前插件无法确认手机服务是否就绪。请在主机安装支持就绪确认的 Android Use（0.6.14 或兼容的开发版），然后重试。仍可正常使用 DSH Web。</string>
+    <string name="remote_bridge_required">请更新远程主机上的 Android Use，然后重新连接手机。</string>
     <string name="remote_helper_required">请先在手机完成无障碍和无线调试、Shizuku 或 Root 授权，返回当前会话后再开启手机控制。</string>
     <string name="remote_screen_main">切到主屏后，获准的会话可以操作你正在使用的屏幕。将停止当前手机控制，继续吗？</string>
     <string name="remote_screen_secondary">切到副屏并停止当前手机控制？</string>
@@ -157,4 +157,5 @@
     <string name="remote_file_camera">拍照</string>
     <string name="remote_file_send">将所选文件提供给 %1$s。文件内容可由主机和上游 Worker 读取。</string>
     <string name="remote_file_busy">有文件正在传输，请稍后再试。</string>
+    <string name="remote_enable_android_use">启用 Android Use</string>
 </resources>

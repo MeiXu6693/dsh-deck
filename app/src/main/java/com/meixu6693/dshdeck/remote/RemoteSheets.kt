@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.remote
 
 import android.view.ViewGroup
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +12,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -29,7 +27,6 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
@@ -114,16 +111,12 @@ internal suspend fun chooseLocation(
             LocationSheet(rows, current, installed, signedIn) { result.complete(it) }
         }
     }
-    val secure = WindowManager.LayoutParams.FLAG_SECURE
-    val restore = activity.window.attributes.flags and secure == 0
-    if (restore) activity.window.addFlags(secure)
     return try {
         activity.addContentView(view, ViewGroup.LayoutParams(0, 0))
         result.await()
     } finally {
         view.disposeComposition()
         (view.parent as? ViewGroup)?.removeView(view)
-        if (restore) activity.window.clearFlags(secure)
     }
 }
 
@@ -185,7 +178,6 @@ private fun LocationSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.surface,
         shape = DeckShapes.SheetTop,
-        properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(scroll).padding(bottom = 8.dp)) {
             Text(stringResource(R.string.remote_locations), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -224,6 +216,7 @@ private fun LocationSheet(
 @Composable
 internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> Unit) {
     val title = when (step) {
+        "disabled" -> R.string.remote_enable_android_use
         "upgrade" -> R.string.remote_guide_upgrade
         "helper" -> R.string.remote_permissions
         "noStream" -> R.string.remote_guide_stream

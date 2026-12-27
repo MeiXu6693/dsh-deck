@@ -10,20 +10,12 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.ui.AttachFiles
-import com.meixu6693.dshdeck.ui.components.DeckDialog
+import com.meixu6693.dshdeck.webshell.ShellPage
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -38,15 +30,14 @@ import org.json.JSONObject
 /** One visible document owns the picker result. No paths or persisted grants cross the bridge. */
 internal class RemoteFiles(private val activity: RemoteActivity) {
     private class Upload(val owner: RemoteDshWeb, val callback: ValueCallback<Array<Uri>>,
-        val types: Array<String>, val multiple: Boolean, val camera: Boolean)
+        val multiple: Boolean)
     private class Download(val owner: RemoteDshWeb, val port: JavaScriptReplyProxy, val name: String) {
         var job: Job? = null
         var pull: CompletableDeferred<String>? = null
         fun reply(text: String) { runCatching { port.postMessage(text) } }
     }
     private var awaitingPicker = false
-    private var upload by mutableStateOf<Upload?>(null)
-    private var choosing by mutableStateOf(false)
+    private var upload: Upload? = null
     private var cameraUri: Uri? = null
     private val photos = mutableListOf<Uri>()
     private var download: Download? = null
@@ -89,7 +80,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
     }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         awaitingPicker = false
-        if (it && upload != null) launchPicker(true) else finish(null)
+        if (it && upload != null) takePhoto() else finish(null)
     }
     private val save = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         awaitingPicker = false
@@ -106,24 +97,14 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
     private fun finish(uris: Array<Uri>?) {
         val current = upload ?: return
         upload = null
-        choosing = false
         current.callback.onReceiveValue(uris?.takeIf { activity.activeWeb(current.owner) })
     }
 
-    private fun launchPicker(camera: Boolean) {
-        val current = upload ?: return
-        if (!activity.activeWeb(current.owner)) return finish(null)
-        choosing = false
+    private fun takePhoto() {
+        if (upload?.owner?.let(activity::activeWeb) != true) return finish(null)
         awaitingPicker = true
         try {
-            if (!camera) {
-                choose.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = current.types.singleOrNull() ?: "*/*"
-                    if (current.types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, current.types)
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, current.multiple)
-                })
-            } else if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 permission.launch(Manifest.permission.CAMERA)
             } else {
                 val uri = AttachFiles.newCameraUri(activity)
@@ -139,22 +120,6 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
         }
     }
 
-    @Composable
-    fun Dialogs() {
-        val item = upload ?: return
-        if (!choosing) return
-        DeckDialog(
-            onDismissRequest = { finish(null) },
-            title = { Text(stringResource(R.string.remote_file_choose)) },
-            text = { Column {
-                Text(stringResource(R.string.remote_file_send, item.owner.name))
-                if (item.camera) TextButton({ launchPicker(true) }) { Text(stringResource(R.string.remote_file_camera)) }
-            } },
-            confirmButton = { TextButton({ launchPicker(false) }) { Text(stringResource(R.string.remote_file_choose)) } },
-            dismissButton = { TextButton({ finish(null) }) { Text(stringResource(android.R.string.cancel)) } },
-        )
-    }
-
     fun attach(owner: RemoteDshWeb, origin: String) {
         val view = owner.view
         view.webChromeClient = object : WebChromeClient() {
@@ -162,11 +127,19 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
                 params: FileChooserParams): Boolean {
                 if (webView !== view || !activity.activeWeb(owner) || busy() ||
                     params.mode !in listOf(FileChooserParams.MODE_OPEN, FileChooserParams.MODE_OPEN_MULTIPLE)) return false
-                val types = params.acceptTypes.orEmpty().flatMap { it.split(',') }.map { it.trim() }
-                    .filter { it.matches(Regex("[a-zA-Z0-9*.+_-]+/[a-zA-Z0-9*.+_-]+")) }.take(32).toTypedArray()
-                upload = Upload(owner, callback, types, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE,
-                    types.isEmpty() || types.any { it.startsWith("image/") || it == "*/*" })
-                choosing = true
+                upload = Upload(owner, callback, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                if (params.isCaptureEnabled && params.acceptTypes.orEmpty().any { it.startsWith("image/") }) {
+                    takePhoto()
+                } else {
+                    awaitingPicker = true
+                    try {
+                        choose.launch(ShellPage.filePicker(params))
+                    } catch (_: Exception) {
+                        awaitingPicker = false
+                        error()
+                        finish(null)
+                    }
+                }
                 return true
             }
         }
@@ -187,8 +160,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
                 val next = Download(owner, reply, name)
                 download = next
                 activity.lifecycleScope.launch {
-                    if (!activity.confirm(activity.getString(R.string.remote_file_save), name) ||
-                        next !== download || !activity.activeWeb(owner)) {
+                    if (next !== download || !activity.activeWeb(owner)) {
                         if (next === download) download = null
                         next.reply("cancel")
                         return@launch
@@ -289,14 +261,10 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
         if (value.length > 8192) return
         val uri = value.toHttpUrlOrNull() ?: return
         if (!uri.isHttps || uri.username.isNotEmpty() || uri.password.isNotEmpty()) return
-        activity.lifecycleScope.launch {
-            if (activity.activeWeb(owner) && activity.confirm(activity.getString(R.string.remote_external, uri.host),
-                    uri.encodedPath.take(100)) && activity.activeWeb(owner)) {
-                runCatching {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri.toString())).addCategory(Intent.CATEGORY_BROWSABLE))
-                }.onFailure { activity.toast(activity.getString(R.string.remote_no_browser)) }
-            }
-        }
+        if (!activity.activeWeb(owner)) return
+        runCatching {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri.toString())).addCategory(Intent.CATEGORY_BROWSABLE))
+        }.onFailure { activity.toast(activity.getString(R.string.remote_no_browser)) }
     }
 
     private companion object {

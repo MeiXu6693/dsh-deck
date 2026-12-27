@@ -249,7 +249,6 @@ async function disconnect() {
 }
 
 async function leave(local, problem = '') {
-  if (local && link && !await native('switch.confirm')) return
   ++epoch
   recovery = undefined
   await native('selection.clear')
@@ -555,11 +554,9 @@ async function deckPlugin(l, mode = 'inventory', job) {
   if (!l || l !== link) return
   if (!checkOnly && l.checking) {
     if (job) return native('bundle', { state: 'busy', job })
-    if (update) notice('正在检查主机插件，请稍候。')
     return
   }
   if (!checkOnly) l.checking = true
-  if (update && !job) notice('正在检查主机上的 Android Use…')
   const { signal } = l.controller
   const gateway = new RemoteTypertGateway(l.core)
   // Match HarnessAlphaClient.callValue for hosts wrapping Typert results.
@@ -572,7 +569,7 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (link !== l || signal.aborted) return false
     if (checkOnly) return native('plugin.checked', { job, state, ok: state === 'checked', ...fields })
     if (!update && !guide && state !== 'ready' && login.pluginHint?.[l.host.deviceId] === 'setup2.' + state) return false
-    return native('bundle', { state, manual: update, job, ...fields }).then(async delivered => {
+    return native('bundle', { state, job, ...fields }).then(async delivered => {
       if (!update && delivered && link === l && !signal.aborted) {
         login.pluginHint = { ...login.pluginHint, [l.host.deviceId]: 'setup2.' + state }
         await save(login)
@@ -581,7 +578,6 @@ async function deckPlugin(l, mode = 'inventory', job) {
     })
   }
   const read = (method, args) => readInventory(call, method, args, signal, async () => {
-    if (update && !job && link === l) notice('主机响应较慢，正在重新查询插件信息。')
     await new Promise(resolve => setTimeout(resolve, 1000))
   })
   const inventory = async () => {
@@ -611,19 +607,18 @@ async function deckPlugin(l, mode = 'inventory', job) {
     const target = nextVersion(installed, list.versions)
     readingVersions = false
     if (checkOnly) return await report('checked', { installed, target: target || installed })
-    if (!target || target === installed) return await report('latest', { installed, needsUpgrade: phoneIssue(row, l.canControl) === 'upgrade' })
+    if (!target || target === installed) return await report('latest', { installed })
     // New hosts advertise a registry install in DSH Web. Let that page's
     // official manager handle it. Never retry a rejected update on another path.
     const web = row.update === 'registry' && row.updatable === undefined
     if (web ? !await report('webAvailable') : row.updatable !== true) return await report('readonly')
-    if (!await report('confirm', { installed, target })) return
+    if (!await report('verifyTarget', { installed, target })) return
     const fresh = await inventory()
     if (!fresh?.installed || fresh.version !== installed || !fresh.enabled || fresh.error ||
         fresh.readOnlyReason !== undefined || fresh.update !== row.update ||
         fresh.updatable !== row.updatable || signal.aborted || link !== l) throw Error()
     started = true
     phone?.close()
-    if (!job) notice('正在更新主机插件，请稍候。')
     if (web) {
       // A successful hot reload can tear down the Web reply port before
       // updateBundle resolves. Poll only inventory and never repeat the write.
@@ -703,7 +698,7 @@ async function action({ command, session }) {
     return notice('主机离线，请在主机恢复后重试。')
   }
   if (command === 'checkPlugin' && /^[0-9a-f-]{36}$/.test(session)) return deckPlugin(link, 'check', session)
-  if (command === 'update') return deckPlugin(link, 'update', session || undefined)
+  if (command === 'update' && /^[0-9a-f-]{36}$/.test(session)) return deckPlugin(link, 'update', session)
   if (command === 'phoneReady') return restorePhone(link)
   if (command === 'handoff' && phone?.handoff) {
     if (!await native('phone.handoff', { handle: phone.handle, requestId: phone.handoff })) {

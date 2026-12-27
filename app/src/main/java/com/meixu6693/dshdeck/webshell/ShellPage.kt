@@ -2,7 +2,9 @@ package com.meixu6693.dshdeck.webshell
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.util.Log
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 
@@ -22,6 +24,18 @@ internal object ShellPage {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
         }
+    }
+
+    fun filePicker(params: WebChromeClient.FileChooserParams): Intent {
+        val intent = runCatching { params.createIntent() }.getOrNull()
+            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+        if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        return intent
     }
 
     fun installer(context: Context): String =

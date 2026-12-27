@@ -215,8 +215,12 @@ class RemoteActivity : ComponentActivity() {
         if (intent.action == WebShellKeepAliveService.PICK_LOCATION) pickOnResume = true
     }
 
+    internal fun activeWeb(candidate: RemoteDshWeb) =
+        !leaving && page === candidate && network.connected && setup == null
+
     override fun onPostResume() {
         super.onPostResume()
+        page?.deviceSettings?.refresh()
         if (pickOnResume && !leaving) {
             pickOnResume = false
             settingsOpen = false
@@ -333,6 +337,7 @@ class RemoteActivity : ComponentActivity() {
             val next = if (kind == "web") null else RemoteSetup(msg)
             setup?.result?.complete(null)
             setup = next
+            if (next == null) page?.deviceSettings?.refresh()
             if (kind in setOf("login", "oauth", "phone", "hosts", "scanner", "origin", "verifyHost", "pairCode", "pairWait")) next?.result?.await() else null
         }
         "skip" -> local(skipped = true)

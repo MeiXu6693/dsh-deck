@@ -29,6 +29,7 @@ internal class HarnessHost(
         sharedWorkspaces: Boolean = false,
         phoneMounts: NativeDirectoryMounts? = null,
         protectedChannels: Map<String, Any?> = emptyMap(),
+        rescue: Boolean = false,
     ): Process {
         require(phoneMounts == null || profile == Profile.Web)
         val release = HarnessRuntime(context).acquireHost()
@@ -37,6 +38,16 @@ internal class HarnessHost(
         var terminals: AndroidTerminals? = null
         var storage: PhoneStorage? = null
         try {
+            if (rescue) {
+                require(profile == Profile.Web && environment.isEmpty() && protectedChannels.isEmpty())
+                val slot = RescueProfile.slot(context)
+                val process = sandbox.openProcess(
+                    workspace, RescueProfile.arguments(guestRuntime, slot), cwd,
+                    RescueProfile.environment(context, guestRuntime, slot), RescueProfile.overlay(context),
+                    dshHome = true, sharedHarnessWorkspaces = sharedWorkspaces, phoneMounts = phoneMounts,
+                )
+                return Process(process, null, sandbox, release)
+            }
             if (profile == Profile.Web) {
                 if (SharedGuestRuntime.capabilities.phoneStorage) {
                     storage = PhoneStorage { com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub }
@@ -59,8 +70,13 @@ internal class HarnessHost(
             if (hasHome) {
                 HarnessSkillLibrary(context).recoverForHost()
                 val store = DshHomeStores.get(context)
-                store.initializeProfile(profile.id)
-                store.ensureDefaultBundle(guestRuntime)
+                try {
+                    store.initializeProfile(profile.id)
+                    store.ensureDefaultBundle(guestRuntime)
+                } catch (failure: java.io.IOException) {
+                    if (profile != Profile.Web) throw failure
+                    throw ProfileUnavailable(failure)
+                }
             }
             val controlName = "deck-control-" + UUID.randomUUID()
             val controlAuthorization = UUID.randomUUID().toString()
@@ -97,6 +113,8 @@ internal class HarnessHost(
             throw failure
         }
     }
+
+    class ProfileUnavailable(cause: Exception) : java.io.IOException("无法加载 DSH Web 配置或插件", cause)
 
     class Process(
         private val process: SandboxProcess,

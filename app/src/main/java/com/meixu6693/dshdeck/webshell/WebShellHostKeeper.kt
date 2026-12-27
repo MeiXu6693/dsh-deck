@@ -1,6 +1,9 @@
 package com.meixu6693.dshdeck.webshell
 
 import android.content.Context
+import com.meixu6693.dshdeck.harness.HarnessHost
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.withContext
 
 /** DSH Web host 在进程里的状态。界面与通知都只观察这一个流。 */
 internal sealed interface HostState {
@@ -27,10 +29,12 @@ internal sealed interface HostState {
     data class Starting(
         val stage: WebShellHost.Stage = WebShellHost.Stage.Runtime,
         val progress: Float = 0f,
+        val slow: Boolean = false,
+        val rescue: Boolean = false,
     ) : HostState
 
     /** 地址就绪，并通过了一次真实 HTTP 探测。 */
-    data class Ready(val endpoint: String, val startedAtMs: Long) : HostState
+    data class Ready(val endpoint: String, val startedAtMs: Long, val rescue: Boolean = false) : HostState
 
     /** 启动失败（运行环境、host、访问地址任一阶段）；不做自动重试。 */
     data class Failed(val title: String, val detail: String, val hint: String) : HostState
@@ -109,7 +113,7 @@ internal object WebShellHostKeeper {
                 false
             } else {
                 autoRecovered = false
-                job = scope.launch { runHost(app) }
+                job = scope.launch(Dispatchers.IO) { runHost(app) }
                 false
             }
         }
@@ -144,28 +148,72 @@ internal object WebShellHostKeeper {
         WebShellKeepAliveService.stop(app)
     }
 
-    private suspend fun runHost(app: Context) {
-        while (scope.isActive) {
+    /** Re-check the state on tap. A delayed click must never replace a ready host. */
+    fun startDefaults(context: Context) {
+        val app = context.applicationContext
+        synchronized(lock) {
+            val current = _state.value as? HostState.Starting ?: return
+            if (!current.slow || current.rescue) return
+            val previous = job ?: return
+            _state.value = HostState.Starting(rescue = true)
+            previous.cancel()
+            job = scope.launch(Dispatchers.IO) {
+                previous.join()
+                runHost(app, useDefaults = true)
+            }
+        }
+    }
+
+    private suspend fun runHost(app: Context, useDefaults: Boolean = false) {
+        var rescue = useDefaults
+        val owner = requireNotNull(currentCoroutineContext()[Job])
+        while (currentCoroutineContext().isActive) {
             val started = try {
-                _state.value = HostState.Starting()
+                synchronized(lock) {
+                    if (job !== owner) return
+                    _state.value = HostState.Starting(rescue = rescue)
+                }
                 // 前台服务等宿主就绪后再起：首启要解压 runtime，主线程还在搭 WebShell，
                 // 先 startForegroundService 会让 onCreate 排在 10s 超时之后（Android 12 直接杀进程）。
-                withContext(Dispatchers.IO) {
-                    WebShellHost.start(app) { stage, local ->
-                        // 阶段内 0..1 换算成整条进度条的位置，界面只认一个数。
-                        _state.value = HostState.Starting(stage, StartupProgress.global(stage, local))
+                WebShellHost.start(app, rescue, onSlow = {
+                    synchronized(lock) {
+                        val current = _state.value as? HostState.Starting
+                        if (job === owner && current != null) _state.value = current.copy(slow = true)
+                    }
+                }) { stage, local ->
+                    synchronized(lock) {
+                        if (job === owner) {
+                            _state.value = HostState.Starting(stage, StartupProgress.global(stage, local), rescue = rescue)
+                        }
                     }
                 }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Throwable) {
-                Log.e(TAG, "dsh host start failed", failure)
-                _state.value = failureState(failure)
+                currentCoroutineContext().ensureActive()
+                if (!rescue && failure is WebShellHost.StartFailure &&
+                    (failure.stage == WebShellHost.Stage.Endpoint || failure.cause is HarnessHost.ProfileUnavailable)
+                ) {
+                    rescue = true
+                    Log.w(TAG, "Web profile failed, trying DSH's default Web template")
+                    continue
+                }
+                Log.e(TAG, "dsh host start failed at " + (failure as? WebShellHost.StartFailure)?.stage)
+                synchronized(lock) {
+                    if (job !== owner) return
+                    _state.value = failureState(failure, rescue)
+                }
                 WebShellKeepAliveService.stop(app)
                 return
             }
-            synchronized(lock) { host = started }
-            _state.value = HostState.Ready(started.endpoint, started.startedAtMs)
+            synchronized(lock) {
+                if (job !== owner || !owner.isActive) {
+                    started.close(CloseReason.Replace)
+                    return
+                }
+                host = started
+                _state.value = HostState.Ready(started.endpoint, started.startedAtMs, rescue)
+            }
             Log.i(TAG, "dsh host ready at " + started.startedAtMs)
             // 宿主就绪、主线程已空出来，再起常驻通知；此时不会再撞 Android 12 的 FGS 超时。
             WebShellKeepAliveService.start(app)
@@ -196,13 +244,20 @@ internal object WebShellHostKeeper {
             }
             // 已被 stop/restart 收走：状态由关闭方负责，这里什么都不做
             if (!ours) return
+            // Release the old phone channel even when DSH exited by itself.
+            started.close(CloseReason.Replace)
             if (exit?.reason == CloseReason.DirectoryChange) {
                 autoRecovered = false
                 continue
             }
             val uptime = exit?.uptimeMs ?: (System.currentTimeMillis() - started.startedAtMs)
             val code = exit?.code ?: -1
-            when (hostExitAction(exit?.reason != null, uptime)) {
+            // A plugin can crash just after DSH printed its URL and passed the first probe.
+            if (!rescue && exit != null && !exit.expected && uptime < HEALTHY_UPTIME_MS) {
+                rescue = true
+                continue
+            }
+            when (if (rescue && exit?.expected != true) HostExitAction.Report else hostExitAction(exit?.reason != null, uptime)) {
                 HostExitAction.Expected -> {
                     _state.value = HostState.Stopped
                     WebShellKeepAliveService.stop(app)
@@ -232,7 +287,7 @@ internal object WebShellHostKeeper {
         WebShellHost.Exit(code, hosted.closeReason(), uptimeMs, hosted.recentLog(5))
 
     /** 启动失败按阶段说清楚哪儿没就绪，并保留启动日志尾巴。 */
-    private fun failureState(failure: Throwable): HostState.Failed {
+    private fun failureState(failure: Throwable, rescue: Boolean): HostState.Failed {
         val staged = failure as? WebShellHost.StartFailure
         val tail = staged?.logTail?.takeLast(6).orEmpty()
         val detail = buildString {
@@ -243,9 +298,9 @@ internal object WebShellHostKeeper {
             }
         }
         return HostState.Failed(
-            title = staged?.let { it.stage.label + "没能就绪" } ?: "WebShell 启动失败",
+            title = if (rescue) "救援模式启动失败" else staged?.let { it.stage.label + "没能就绪" } ?: "WebShell 启动失败",
             detail = detail,
-            hint = "运行环境、模型服务商和网络都就绪后点「重试」;一直起不来就点「关闭」离开。",
+            hint = if (rescue) "原配置已保留。可修复配置后重试。" else "请检查运行环境后重试。",
         )
     }
 }

@@ -1,0 +1,19 @@
+# DSH's shipped Web template plus the local recovery action only.
+- insert:
+    - id: deck-recovery
+      name: __DECK_CONFIG__/rescue/host.mjs
+- id: workspace-controller
+  config:
+    documentsDirectory: !!js "process.env.DECK_WORK_ROOT || '/workspace'"
+- id: connection
+  config:
+    recovery:
+      followBrowserNetwork: false
+- id: client-hmr
+  disabled: true
+- id: hmr
+  disabled: true
+- id: frame-forwarding
+  disabled: true
+- id: app-cast
+  disabled: true

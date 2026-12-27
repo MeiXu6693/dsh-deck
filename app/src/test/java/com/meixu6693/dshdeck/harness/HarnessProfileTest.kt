@@ -27,4 +27,14 @@ class HarnessProfileTest {
         assertEquals("0", option("--port"))
         assertFalse("--host" in sdk.arguments("/runtime"))
     }
+
+    @Test fun recoveryNeverReplacesTheUserWebProfile() {
+        val id = java.util.UUID.randomUUID()
+        val args = RescueProfile.arguments("/runtime", id)
+        assertEquals("deck-rescue-$id", args[args.indexOf("--profile") + 1])
+        assertEquals("web", args[args.indexOf("--from-default-profile") + 1])
+        assertEquals("127.0.0.1", args[args.indexOf("--host") + 1])
+        assertEquals("0", args[args.indexOf("--port") + 1])
+        assertFalse(args.any { it.endsWith("deck-web.yml") })
+    }
 }

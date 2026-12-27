@@ -338,7 +338,7 @@ class AndroidSandbox internal constructor(
                         entered = true
                         for ((name, bytes) in config.orEmpty()) {
                             val safe = WorkspacePaths.normalize(name)
-                            require(safe == name && '/' !in safe && bytes.size <= (32 shl 20))
+                            require(safe == name && ('/' !in safe || safe in RECOVERY_FILES) && bytes.size <= (32 shl 20))
                             guest.writeFile(dirs.rootfs, WorkspacePaths.join(HARNESS_CONFIG, safe), bytes, 420, true)
                         }
                         syncClientScript()
@@ -503,6 +503,7 @@ class AndroidSandbox internal constructor(
 
     internal companion object {
         private val OUT_NAME = Regex("^out-(\\d+)\\.txt$")
+        private val RECOVERY_FILES = setOf("rescue/package.json", "rescue/client.js", "rescue/host.mjs")
         private val STARTUP_FILE = Regex("""/tmp/\.deck-phone-secret-[a-z]+\.json""")
         const val HARNESS_CONFIG = "/opt/deck-config"
 

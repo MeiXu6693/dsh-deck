@@ -250,8 +250,8 @@ internal fun RemoteSetupScreen(
                         }
                     }
                 }
-                if (page.kind == "login" && !verification || page.kind == "hosts") {
-                    val allowSkip = page.kind == "hosts" && offline
+                val allowSkip = page.kind == "hosts" && offline
+                if ((page.kind == "login" && !verification) || allowSkip) {
                     if (allowSkip && !localReady) FooterNote(tr(R.string.remote_skip_help))
                     val label = when {
                         allowSkip -> R.string.remote_skip

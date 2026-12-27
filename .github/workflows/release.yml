@@ -147,7 +147,7 @@ jobs:
           DECK_ANDROID_STORE_PASSWORD: ${{ secrets.DECK_KEYSTORE_PASSWORD }}
           DECK_ANDROID_KEY_ALIAS: ${{ secrets.DECK_KEY_ALIAS }}
           DECK_ANDROID_KEY_PASSWORD: ${{ secrets.DECK_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --stacktrace
+        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -PdeckShrink=true :app:assembleRelease
 
       - name: Verify the signature, package and version
         shell: bash
@@ -167,7 +167,12 @@ jobs:
           for apk in "${apks[@]}"; do
             python3 tools/appine/verify-apk.py "$apk"
             "$build_tools/zipalign" -c 4 "$apk"
-            echo "== $apk ($(stat -c%s "$apk") bytes)"
+            size=$(stat -c%s "$apk")
+            echo "== $apk ($size bytes)"
+            if [ "$size" -gt 30000000 ]; then
+              echo "::error::release APK exceeds 30 MB ($size bytes). Check R8 and packaged assets before publishing."
+              exit 1
+            fi
             certs=$("$build_tools/apksigner" verify --print-certs "$apk" 2>&1) || {
               printf '%s\n' "$certs"
               echo "::error::apksigner could not verify $apk"

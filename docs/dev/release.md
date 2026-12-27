@@ -39,6 +39,8 @@ bash tools/maintenance/sign-dev.sh app/build/outputs/apk/perf/*.apk ../deck-dev.
 
 ## 签名与核验
 
+正式构建与 Dev 构建均传入 `-PdeckShrink=true`，启用 R8 和资源压缩。发布工作流在上传前核对签名 APK 体积，上限为 30,000,000 字节。超限时先检查压缩参数和 APK 内的 DEX、资源与原生库。
+
 稳定工作流要求标签对应的提交在 `main` 历史内且 CI 成功，标签严格为 `vX.Y.Z`。签名输入只在 `release` environment 配置，不能写入源码、日志、说明或测试数据。由发布工作流核对签名证书、对齐、包名、版本、调试标志、运行时内容与 ABI，再生成构建证明和发布附件。
 
 每个稳定标签交付一个 APK 和校验摘要，附件命名见[稳定发布工作流](../../.github/workflows/release.yml)。用[发布检查脚本](../../.dsh/skills/deck-release/scripts/verify-release.sh)对照 GitHub 的附件摘要，使用 `--download` 可另行复核下载的字节。下载摘要、构建证明、签名证书和系统安装结果各自提供不同证据。

@@ -51,7 +51,6 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.AppLanguage
-import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
 import com.meixu6693.dshdeck.ui.MainActivity
 import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import com.meixu6693.dshdeck.settings.NotificationPermission
@@ -92,6 +91,10 @@ class RemoteActivity : ComponentActivity() {
     private var resumedAt = 0L
     private var pickOnResume = false
     private var locationBusy = false
+    private val devicePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        page?.deviceSettings?.refresh()
+    }
+    internal fun requestDevicePermission(name: String) = devicePermission.launch(name)
     private val requestNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && network.connected) WebShellKeepAliveService.start(this)
     }
@@ -161,13 +164,17 @@ class RemoteActivity : ComponentActivity() {
         setContent {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
-            LaunchedEffect(controlling) {
-                while (controlling) {
+            // A helper can become available after the user returns from
+            // Shizuku or changes the connection in DSH's device settings.
+            LaunchedEffect(page) {
+                val current = page ?: return@LaunchedEffect
+                var ready = phoneServiceReady(this@RemoteActivity)
+                while (page === current) {
                     kotlinx.coroutines.delay(2500)
-                    if (controlling && !phoneServiceReady(this@RemoteActivity)) {
-                        revokePhone()
-                        guide = "helper"
-                    }
+                    val available = phoneServiceReady(this@RemoteActivity)
+                    if (available && !ready && page === current) action("phoneReady")
+                    if (!available && controlling) revokePhone()
+                    ready = available
                 }
             }
             DeckTheme(dark = dark, reduceMotion = animationsOff(this@RemoteActivity)) {
@@ -200,13 +207,7 @@ class RemoteActivity : ComponentActivity() {
                         guide?.let { step ->
                             PluginGuide(step, { guide = null }) { command ->
                                 guide = null
-                                when (command) {
-                                    "permissions" -> startActivity(SetupPermissionsActivity.intent(
-                                        this@RemoteActivity, phoneSetup = true))
-                                    "phone" -> current.session?.let { action("phone", it) }
-                                        ?: toast(getString(R.string.remote_select_session))
-                                    else -> action(command)
-                                }
+                                action(command)
                             }
                         }
                         BackHandler {
@@ -221,19 +222,6 @@ class RemoteActivity : ComponentActivity() {
                             })
                             if (handoff) add(SheetAction(getString(R.string.remote_handoff), DeckIcons.Link) {
                                 action("handoff")
-                            })
-                            if (!current.controls) {
-                                add(SheetAction(getString(R.string.remote_phone_help), DeckIcons.Shield) {
-                                    guide = "noStream"
-                                })
-                            } else {
-                                add(SheetAction(getString(if (controlling) R.string.remote_stop_control
-                                    else R.string.remote_use_phone), DeckIcons.Shield) {
-                                    controlSession(current)
-                                })
-                            }
-                            add(SheetAction(getString(R.string.remote_permissions), DeckIcons.Terminal) {
-                                startActivity(SetupPermissionsActivity.intent(this@RemoteActivity, phoneSetup = true))
                             })
                             if (!current.unifiedUpdates) add(SheetAction(getString(R.string.remote_update), DeckIcons.Refresh) {
                                 action("update")
@@ -301,13 +289,8 @@ class RemoteActivity : ComponentActivity() {
             message.take(150), android.widget.Toast.LENGTH_LONG).show()
     }
 
-    internal fun controlSession(current: RemoteDshWeb) {
-        if (!activeWeb(current)) return
-        if (!current.controls) { guide = "noStream"; return }
-        if (controlling) revokePhone()
-        else current.session?.let { action("phone", it) } ?: toast(getString(R.string.remote_select_session))
-    }
-
+    internal fun refreshPhone() = action("phoneReady")
+    internal fun checkHostPlugin(job: String) = action("checkPlugin", job)
     internal fun updatePlugin(job: String) = action("update", job)
 
     private fun action(command: String, session: String = "") {
@@ -545,25 +528,23 @@ class RemoteActivity : ComponentActivity() {
         }))
         "notice" -> toast(msg.optString("text"))
         "disconnect" -> network.disconnect()
-        "permissions" -> startActivity(SetupPermissionsActivity.intent(this, phoneSetup = true))
         "bundle" -> bundle(msg)
-        "phone.resume" -> {
-            val id = msg.getString("session")
-            page?.session == id && !controlling && phone.canResume(selectedBinding, id)
-        }
+        "plugin.checked" -> page?.checked(msg)
         "phone.open" -> {
             val current = requireNotNull(page)
             require(activeWeb(current) && current.controls && current.session == msg.getString("session"))
             phone.open(msg)
         }
         "phone.state" -> {
-            controlling = page != null && phone.owns(msg.optString("handle")) && msg.optBoolean("active")
-            if (controlling) phone.remember(msg.getString("handle"), requireNotNull(selectedBinding))
-            handoff = controlling && msg.optBoolean("handoff")
-            page?.deviceSettings?.refresh()
-            val step = msg.optString("setup")
-            if (page != null && step in setOf("helper", "grant", "upgrade")) guide = step
-            else toast(msg.optString("reason"))
+            if (phone.superseded(msg.optString("handle"))) false else {
+                controlling = page != null && phone.owns(msg.optString("handle")) && msg.optBoolean("active")
+                if (controlling) phone.remember(msg.getString("handle"), requireNotNull(selectedBinding))
+                handoff = controlling && msg.optBoolean("handoff")
+                page?.deviceSettings?.refresh()
+                val step = msg.optString("setup")
+                if (page != null && step in setOf("grant", "upgrade")) guide = step
+                else toast(msg.optString("reason"))
+            }
         }
         "phone.rpc" -> { require(network.connected); phone.rpc(msg) }
         "phone.handoff" -> { require(network.connected); phone.handoff(msg) }

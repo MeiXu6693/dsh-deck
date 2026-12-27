@@ -224,14 +224,12 @@ internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> U
     val title = when (step) {
         "disabled" -> R.string.remote_enable_android_use
         "upgrade" -> R.string.remote_guide_upgrade
-        "helper" -> R.string.remote_permissions
         "noStream" -> R.string.remote_guide_stream
         "grant" -> R.string.remote_guide_grant
         else -> R.string.remote_guide_install
     }
     val detail = when (step) {
         "upgrade" -> R.string.remote_bridge_required
-        "helper" -> R.string.remote_helper_required
         "noStream" -> R.string.remote_no_stream
         "disabled" -> R.string.remote_plugin_enable
         "grant" -> R.string.remote_plugin_grant
@@ -239,9 +237,8 @@ internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> U
     }
     val (label, command) = when (step) {
         "upgrade" -> R.string.remote_update to "update"
-        "helper" -> R.string.remote_permissions to "permissions"
         "noStream" -> R.string.remote_guide_reconnect to "reconnect"
-        "grant" -> R.string.remote_guide_retry_phone to "phone"
+        "grant" -> R.string.remote_guide_retry to "phoneReady"
         else -> R.string.remote_guide_retry to "guide"
     }
     DeckDialog(

@@ -62,12 +62,19 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
         task = activity.lifecycleScope.launch {
             launch {
                 try {
-                    val reply = withTimeoutOrNull(30000L) { page.checkPlugin() } ?: error("timeout")
+                    val reply = withTimeoutOrNull(55000L) { page.checkPlugin() } ?: error("timeout")
                     plugin = when {
-                        reply.optBoolean("unavailable") -> Row(phase = Phase.Unavailable,
-                            message = activity.getString(R.string.remote_plugin_check))
+                        !reply.optBoolean("ok") -> {
+                            val message = when (reply.optString("state")) {
+                                "disabled" -> R.string.remote_plugin_enable
+                                "missing" -> R.string.remote_plugin_install
+                                "readonly" -> R.string.remote_plugin_manual
+                                "versions" -> R.string.remote_plugin_versions
+                                else -> R.string.remote_plugin_check
+                            }
+                            Row(phase = Phase.CheckFailed, message = activity.getString(message))
+                        }
                         else -> {
-                            require(reply.optBoolean("ok"))
                             val installed = reply.getString("installed")
                             val target = reply.getString("target")
                             val version = Regex("""\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?""")

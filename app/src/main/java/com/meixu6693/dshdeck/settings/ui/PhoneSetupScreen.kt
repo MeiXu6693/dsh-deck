@@ -116,14 +116,6 @@ fun PhoneSetupScreen(
 ) {
     val context = LocalContext.current
     val phone = remember { PhoneServices.of(context) }
-    var wirelessDetails by rememberSaveable { mutableStateOf(repair || wirelessOnly) }
-    if (!wirelessDetails) {
-        com.meixu6693.dshdeck.harness.HarnessPhoneControlScreen(
-            status, onAccessibility = { onFix(Fix.OpenAccessibility) },
-            onPair = { wirelessDetails = true }, onBack = onClose,
-        )
-        return
-    }
     val pairing = phone.pairing
     val discovery by phone.shellControl.pairingDiscovery.collectAsState()
     val scanning by phone.shellManager.scanningPorts.collectAsState()

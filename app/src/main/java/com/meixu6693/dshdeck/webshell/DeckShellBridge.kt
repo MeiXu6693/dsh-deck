@@ -4,7 +4,6 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.settings.DeckPermission
-import com.meixu6693.dshdeck.settings.DeckPermissionGroup
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.DeckApp
@@ -24,7 +23,6 @@ internal class DeckShellBridge(
     private val permissions: () -> DeckPermissionRequests,
     private val bridgeOnShell: (() -> Unit) -> Unit,
     private val capture: (Boolean) -> Unit,
-    private val showGuide: () -> Unit,
     private val showSettings: () -> Unit,
     private val evaluate: (String, android.webkit.ValueCallback<String>?) -> Unit,
 ) {
@@ -148,12 +146,6 @@ internal class DeckShellBridge(
         return true
     }
 
-    @JavascriptInterface
-    fun openPermissionGuide(proof: String?) {
-        if (!authorized(proof)) return
-        bridgeOnShell { showGuide() }
-    }
-
     /** 刷新 Shizuku 状态(插件设置里点一下就重查);不主动连接、不改设置。 */
     @JavascriptInterface
     fun refreshPhoneStatus(proof: String?) {
@@ -251,19 +243,7 @@ internal class DeckShellBridge(
         val runtimeChannel = activeRuntime?.channel?.tag.orEmpty()
         val flags = FeatureFlags.get(activity)
         val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(activity)
-        val permissionRows = DeckPermissions.read(activity)
-        val permissionGroups = org.json.JSONArray(DeckPermissionGroup.entries.map { group ->
-            org.json.JSONObject()
-                .put("title", resources.getString(group.title))
-                .put("rows", org.json.JSONArray(permissionRows.filter { it.permission.group == group }.map { row ->
-                    org.json.JSONObject()
-                        .put("key", row.permission.key)
-                        .put("title", resources.getString(row.permission.title))
-                        .put("detail", resources.getString(row.detail))
-                        .put("status", resources.getString(row.status))
-                        .put("enabled", row.enabled)
-                }))
-        })
+        val permissionGroups = DeckPermissions.groups(activity)
         val phoneService = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
         val compatible = WebShellHostKeeper.current()?.cuaCompatible == true
         val phoneReady = compatible &&

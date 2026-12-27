@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -185,5 +186,5 @@ internal object HarnessSessionSync {
     }
 
     private fun prefs(context: Context): SharedPreferences =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        context.sessionPreferences(PREFS)
 }

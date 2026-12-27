@@ -1,4 +1,14 @@
 <resources>
+    <string name="runtime_current">%1$s · 切换</string>
+    <string name="runtime_target">切换到 %1$s</string>
+    <string name="runtime_explanation">推荐使用 Janux，运行更快。Appine 仅供老用户继续使用原有数据。\n\n会话和私有工作区分别保存，切回即可查看。切换会重启 Deck，并暂停当前环境的定时任务。</string>
+    <string name="runtime_legacy_download">首次切回需下载约 11 MB 的 Appine 引擎。</string>
+    <string name="runtime_progress">正在下载 Appine 引擎 %1$d%%</string>
+    <string name="runtime_confirm">切换并重启</string>
+    <string name="runtime_restarting">正在重启 Deck…</string>
+    <string name="runtime_busy">请等待当前任务或更新结束后再切换。</string>
+    <string name="runtime_failed">切换未完成，请检查网络或稍后重试。两边的数据均已保留。</string>
+    <string name="runtime_fallback">无法打开原有 Appine 环境，已使用 Janux。原数据已保留。</string>
     <string name="remote_local">本地运行</string>
     <string name="remote_title">远程连接</string>
     <string name="remote_connect">连接到「%1$s」？</string>

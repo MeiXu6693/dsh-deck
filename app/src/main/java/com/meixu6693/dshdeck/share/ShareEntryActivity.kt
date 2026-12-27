@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.share
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -48,7 +49,7 @@ class ShareEntryActivity : ComponentActivity() {
                 review.ready(value)
             } else if (!ShareIntake.consume(this, intent, review::ready)) return fail()
         }
-        val targets = getSharedPreferences(PREFS, MODE_PRIVATE).getString(RECENT, null)
+        val targets = sessionPreferences(PREFS).getString(RECENT, null)
             ?.let { runCatching { targets(JSONArray(it)) }.getOrNull() }.orEmpty()
         setContent {
             DeckTheme {
@@ -78,7 +79,8 @@ class ShareEntryActivity : ComponentActivity() {
     companion object {
         private const val SCREENSHOT = "com.meixu6693.dshdeck.REVIEW_SCREENSHOT"
         private const val TOKEN = "token"
-        private const val PREFS = "share-targets"
+        // Old unsplit labels could come from either runtime. Refill from the active page.
+        private const val PREFS = "share-targets-v2"
         private const val RECENT = "recent"
 
         internal fun screenshot(context: Context, token: String) =
@@ -89,7 +91,7 @@ class ShareEntryActivity : ComponentActivity() {
         // checks membership again before touching a draft, including after a cold start.
         internal fun rememberTargets(context: Context, rows: JSONArray) {
             if (rows.length() > 5 || targets(rows).size != rows.length()) return
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            context.sessionPreferences(PREFS).edit()
                 .putString(RECENT, rows.toString()).apply()
         }
 

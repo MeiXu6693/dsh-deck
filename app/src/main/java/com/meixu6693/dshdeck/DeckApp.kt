@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck
 
+import com.meixu6693.dshdeck.cap.sandbox.GuestBackend
+import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import com.meixu6693.dshdeck.harness.DeckLog
 
 import android.app.Application
@@ -166,7 +168,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             com.meixu6693.dshdeck.settings.RelaySettings(settingsDir, com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-remote-relay")),
             history, callPort, remoteCompanion)
     }
-    val childRuns by lazy { FileChildRunStore(java.io.File(filesDir, "children-v3.json")) }
+    val childRuns by lazy { FileChildRunStore(java.io.File(sessionFiles, "children-v3.json")) }
 
     /** 外部 MCP server 的设置(与「连接电脑」的 inbound 设置分开)。 */
     val mcpServers by lazy {
@@ -248,13 +250,13 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     override val taskRecovery: TaskRecovery by lazy { TaskRecovery(this, phone.sharedShell) }
 
     /** 运行账本与送达账本:整个进程一份,任务服务和启动时的恢复共用(同一个文件不能有两份实例)。 */
-    val runStore: RunStore by lazy { FileRunStateStore(java.io.File(filesDir, "runs-v3.json")) }
-    val outbox: Outbox by lazy { Outbox(FileOutboxStore(java.io.File(filesDir, "outbox-v3.json"))) }
+    val runStore: RunStore by lazy { FileRunStateStore(java.io.File(sessionFiles, "runs-v3.json")) }
+    val outbox: Outbox by lazy { Outbox(FileOutboxStore(java.io.File(sessionFiles, "outbox-v3.json"))) }
 
     /** 同对话下一件任务的持久队列:用户明确排队的和引导 fallback 都在这里,任务服务与界面共用。 */
     val followUpQueue: com.meixu6693.dshdeck.task.FollowUpQueue by lazy {
         com.meixu6693.dshdeck.task.FollowUpQueue(
-            com.meixu6693.dshdeck.task.FileFollowUpQueueStore(java.io.File(filesDir, "followups-v1.json")),
+            com.meixu6693.dshdeck.task.FileFollowUpQueueStore(java.io.File(sessionFiles, "followups-v1.json")),
         )
     }
 
@@ -323,7 +325,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 系统分享尚未发送的草稿、私有附件副本和持久读取授权。 */
     val sharedDrafts: SharedDraftStore by lazy {
         SharedDraftStore(
-            java.io.File(filesDir, "shared-drafts"),
+            java.io.File(sessionFiles, "shared-drafts"),
             com.meixu6693.dshdeck.chat.AndroidSharedUriReadAccess(contentResolver),
         )
     }
@@ -387,7 +389,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     val userScreens: com.meixu6693.dshdeck.chat.UserScreenFiles by lazy { com.meixu6693.dshdeck.chat.UserScreenFiles(this) }
 
     /** 全局的询问 / 自主:整个进程一份,设置页和各任务共用。 */
-    val approvals: ApprovalStore by lazy { ApprovalStore(java.io.File(filesDir, "approvals.json")) }
+    val approvals: ApprovalStore by lazy { ApprovalStore(java.io.File(sessionFiles, "approvals.json")) }
 
     val appAccess: com.meixu6693.dshdeck.settings.AppAccessStore by lazy {
         com.meixu6693.dshdeck.settings.AppAccessStore(java.io.File(filesDir, "app-access.json"))
@@ -688,9 +690,13 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     }
 
     override fun onCreate() {
-        DeckLog.init(this)
         super.onCreate()
-        com.meixu6693.dshdeck.cap.sandbox.GuestBackend.initialize(this)
+        if (Application.getProcessName() == "$packageName:runtime_restart") return
+        DeckLog.init(this)
+        GuestBackend.initialize(this)
+        if (GuestBackend.selected == GuestBackend.Janux) {
+            android.webkit.WebView.setDataDirectorySuffix("janux")
+        }
         // One-time legacy voice migration before any migrated consumer is initialized; a failure retains legacy behavior.
         runCatching { migrateLegacyVoice() }
         // 覆盖安装后旧的 shell 助手还挂在 Shizuku 上（跑的是上一版 APK），会接管不到手机屏：

@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.task
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import com.meixu6693.dshdeck.i18n.tr
 import android.app.AlarmManager
 import android.app.Notification
@@ -208,7 +209,7 @@ object TriggerRuntime {
     }
 
     private fun store(context: Context): FileTriggerStore {
-        val store = FileTriggerStore(File(context.filesDir, "triggers-v3.json"))
+        val store = FileTriggerStore(File(context.sessionFiles, "triggers-v3.json"))
         if (!recovered) {
             recoverActive(context, store, "process restarted before result was confirmed")
             recovered = true

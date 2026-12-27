@@ -37,7 +37,7 @@ abstract class StageInstallLock : DefaultTask() {
     }
 }
 
-// Select once per APK. The optional lab ID never changes the normal dev or release package.
+// Package only the default engine. The optional lab ID never changes the normal dev or release package.
 val januxLab = providers.gradleProperty("januxLab").orNull
 val runtime = providers.gradleProperty("deckRuntime").getOrElse("janux")
 require(runtime in setOf("janux", "appine")) { "Unknown deckRuntime: $runtime" }
@@ -129,6 +129,9 @@ android {
         recipeString("INSTALL_DSH_VERSION", (installManifest["dependencies"] as Map<*, *>)["@deepseek-ai/dsh"])
         recipeString("INSTALL_LOCK_SHA", (recipe["installLock"] as Map<*, *>)["sha256"])
         recipeString("APPINE_SHA", nativeLib["sha256"])
+        val legacyUrl = nativeLib["url"] as String
+        require(Regex("https://github[.]com/MeiXu6693/dsh-deck/releases/download/[a-zA-Z0-9.-]+/libappine[.]so").matches(legacyUrl))
+        buildConfigField("String", "APPINE_URL", "\"$legacyUrl\"")
         recipeString("GUEST_BACKEND", runtime)
         recipeString("GUEST_SHA", if (useJanux) januxSha else nativeLib["sha256"])
         recipeString("JANUX_BWRAP_SHA", januxBwrapSha)

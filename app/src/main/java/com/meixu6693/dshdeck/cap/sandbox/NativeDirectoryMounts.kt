@@ -4,7 +4,6 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.os.Build
 import android.os.Environment
-import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.phone.shell.DeviceFilePolicy
 import com.meixu6693.dshdeck.core.sandbox.GuestDirectory
 import com.meixu6693.dshdeck.settings.AuthorizedDeviceDirectory
@@ -94,7 +93,7 @@ internal class NativeDirectoryMounts private constructor(
     companion object {
         private const val ROOT = "/workspace/手机存储"
         private val refresh = MutableStateFlow(0L)
-        val enabled get() = BuildConfig.GUEST_BACKEND == "janux"
+        val enabled get() = GuestBackend.selected == GuestBackend.Janux
         fun hasAccess() = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
         fun retry() = refresh.update { it + 1 }
         fun snapshot(context: Context): NativeDirectoryMounts? {

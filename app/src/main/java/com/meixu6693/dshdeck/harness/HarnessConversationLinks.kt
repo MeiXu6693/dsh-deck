@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.content.Context
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
@@ -8,7 +9,7 @@ import java.util.UUID
 
 /** Android conversation and workspace lookup for sessions created directly by the DSH scheduler. */
 internal class HarnessConversationLinks(context: Context) {
-    private val links = context.getSharedPreferences("harness-scheduled-conversations", Context.MODE_PRIVATE)
+    private val links = context.sessionPreferences("harness-scheduled-conversations")
 
     fun workspace(conversation: String): WorkspaceKey? = read(conversation)?.second
 

@@ -1,6 +1,13 @@
 package io.github.mthli.appine;
 public final class Native {
- static {System.loadLibrary("appine");init(false);}
+ private static boolean loaded;
+ public static synchronized void load(String verifiedLibrary) {
+  if (loaded) return;
+  if (verifiedLibrary == null) System.loadLibrary("appine");
+  else System.load(verifiedLibrary);
+  init(false);
+  loaded = true;
+ }
  private static native void init(boolean verbose);
  public static native void importRootfs(String store,String tarball);
  public static native long start(String store,int tier,boolean gpu);

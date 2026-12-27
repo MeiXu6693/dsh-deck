@@ -1,6 +1,6 @@
 # Janux runtime inputs
 
-Deck builds one arm64 engine per APK. The default for debug, perf, logs and release is Janux. Normal development builds retain the `.dev` ID and release builds retain the standard ID. The device keeps each engine's data in its own store. Switching from Appine requires first-time setup. Existing Appine workspaces and DSH home remain in the Appine store. To reopen them, use the same application ID and signing lineage with an [Appine build](../appine/README.md).
+Deck builds one arm64 engine per APK. The default for debug, perf, logs and release is Janux. Normal development builds retain the `.dev` ID and release builds retain the standard ID. The device keeps each engine's data in its own store. Switching from Appine requires first-time setup. Existing Appine workspaces and DSH home remain in the Appine store. Fresh installs can only use Janux. A valid Appine store and receipt in the same app enable a switch in the local location picker and before initial setup. The first switch back downloads the pinned Appine JNI library to private storage. The default APK still ships only Janux. A separate [Appine build](../appine/README.md) remains available for development.
 
 ## Build and verify
 

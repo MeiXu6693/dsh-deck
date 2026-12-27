@@ -17,7 +17,11 @@ Android 必须介入时，只在负责该能力的模块转换参数和结果。
 
 ## 隔离 Linux 运行时
 
-[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)随构建确定。默认使用 [Janux](../../tools/janux/README.md)。显式传入 `-PdeckRuntime=appine` 可构建 [Appine](../../tools/appine/README.md)。正式版和开发版保持各自的包名、签名和插件通道。仅显式的 `-PjanuxLab` 联调包使用独立 ID `com.meixu6693.dshdeck.jx` 和 `sign-dev.sh --janux`。Janux 的沙箱与 DSH 选择记录存入应用私有目录 `no_backup/j`，根目录使用短路径 `r`，避免 Bubblewrap 查询的挂载路径被截断。Appine 继续使用 `files/sandbox`。切换后端需要单独准备环境，历史会话与私有工作区保留在原后端。每个 APK 只打包所选引擎。安装记录同时核对引擎标识与原生库摘要，只有 Appine 能识别旧版未标明引擎的记录。
+[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)在主进程启动时确定，本次进程内保持不变。默认使用 [Janux](../../tools/janux/README.md)。显式传入 `-PdeckRuntime=appine` 可构建 [Appine](../../tools/appine/README.md)。正式版和开发版保持各自的包名、签名和插件通道。仅显式的 `-PjanuxLab` 联调包使用独立 ID `com.meixu6693.dshdeck.jx` 和 `sign-dev.sh --janux`。Janux 的沙箱与 DSH 选择记录存入应用私有目录 `no_backup/j`，根目录使用短路径 `r`，避免 Bubblewrap 查询的挂载路径被截断。Appine 继续使用 `files/sandbox`。每个 APK 只打包默认引擎。安装记录核对引擎标识、原生库摘要、镜像和版本，只有 Appine 能识别旧版未标明引擎的记录。
+
+默认包只有在本应用存在可用的 Appine 目录和安装记录时才提供旧数据入口。首次切回按 APK 内的固定地址和摘要[下载原生库](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/LegacyAppine.kt)。沿用镜像、代理、进度和断点续传。校验后原子发布到客体目录外的应用私有只读文件，加载前再次检查类型、大小和 SHA-256。启动时若旧环境或引擎不可用则退回 Janux，不创建 Appine 环境。
+
+切换先停止本地宿主并暂停闹钟，再由独立的重启页面等待原进程退出。历史会话、工作区、插件和 DSH 设置保留在各自的 store，WebView 数据、Android 会话索引和最近分享目标按运行时分开。系统权限、授权的手机原件和远程主机不会随之复制。
 
 安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。每个引擎声明对应的系统镜像、私有目录、原生库和能力。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。客体交互终端与手机目录挂载按能力启用。
 

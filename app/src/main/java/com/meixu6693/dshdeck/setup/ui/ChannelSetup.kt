@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.setup.ui
 
 import android.content.Context
+import com.meixu6693.dshdeck.cap.sandbox.GuestBackend
 import com.meixu6693.dshdeck.harness.HarnessChannel
 import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
 import com.meixu6693.dshdeck.harness.HarnessRuntime
@@ -21,11 +22,13 @@ internal class ChannelSetup(context: Context) {
     val completed: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false) && HarnessRuntime(app).reusableIdentity != null
 
     /** 当前选中的通道;还没选过时沿用设置里的通道(默认 latest)。 */
+    private val channelKey = if (GuestBackend.selected == GuestBackend.Appine) KEY_CHANNEL else "janux-channel"
+
     var channel: HarnessChannel
-        get() = HarnessChannel.entries.firstOrNull { it.name == prefs.getString(KEY_CHANNEL, null) }
+        get() = HarnessChannel.entries.firstOrNull { it.name == prefs.getString(channelKey, null) }
             ?: HarnessSettings(app).updateChannel
         private set(value) {
-            prefs.edit().putString(KEY_CHANNEL, value.name).apply()
+            prefs.edit().putString(channelKey, value.name).apply()
         }
 
     fun choose(value: HarnessChannel) {

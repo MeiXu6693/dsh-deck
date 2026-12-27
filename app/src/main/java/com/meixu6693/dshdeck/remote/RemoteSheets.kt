@@ -92,6 +92,7 @@ private val invalidName = Regex("[\\p{Cc}\\p{Cf}]")
 /** Both native shells host the same modal. Display names never identify a connection. */
 internal suspend fun chooseLocation(
     activity: ComponentActivity, hosts: JSONArray, current: String, signedIn: Boolean = true,
+    localPageActive: (() -> Boolean)? = null,
 ): JSONObject? {
     if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return null
     val rows = buildList {
@@ -108,7 +109,7 @@ internal suspend fun chooseLocation(
     val view = ComposeView(activity)
     view.setContent {
         DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(activity)) {
-            LocationSheet(rows, current, installed, signedIn) { result.complete(it) }
+            LocationSheet(rows, current, installed, signedIn, localPageActive) { result.complete(it) }
         }
     }
     return try {
@@ -123,7 +124,8 @@ internal suspend fun chooseLocation(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LocationSheet(
-    hosts: List<HostRow>, current: String, installed: Boolean, signedIn: Boolean, finish: (JSONObject?) -> Unit,
+    hosts: List<HostRow>, current: String, installed: Boolean, signedIn: Boolean,
+    localPageActive: (() -> Boolean)?, finish: (JSONObject?) -> Unit,
 ) {
     var editing by remember { mutableStateOf<HostRow?>(null) }
     val scroll = rememberScrollState()
@@ -187,7 +189,11 @@ private fun LocationSheet(
                     current == "local" -> stringResource(R.string.remote_current_host)
                     !installed -> stringResource(R.string.remote_required)
                     else -> null
-                }, onClick = { choose("local", "local") })
+                }, onClick = { choose("local", "local") }) {
+                if (localPageActive != null) {
+                    com.meixu6693.dshdeck.ui.RuntimeSwitch(active = localPageActive)
+                }
+            }
             val duplicates = hosts.groupingBy { it.name }.eachCount()
             hosts.forEach { row ->
                 val display = if (duplicates[row.name] == 1) row.name else "·${row.id.takeLast(6)}  ${row.name}"

@@ -150,6 +150,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Only waits for the old local host process to finish. No WebView or guest in this process. -->
+        <activity
+            android:name=".ui.RuntimeRestartActivity"
+            android:exported="false"
+            android:process=":runtime_restart"
+            android:theme="@style/Theme.Deck" />
+
         <activity
             android:name=".remote.RemoteActivity"
             android:exported="false"

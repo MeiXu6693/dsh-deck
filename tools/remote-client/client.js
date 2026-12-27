@@ -200,7 +200,7 @@ function showHosts(items, problem = '') {
       return loginPage()
     }
     const host = items[action.index]
-    if (action.action === 'host' && host) return connect(host)
+    if (action.action === 'host' && host) return connect(host, { items })
     return showHosts(items, problem)
   }).catch(() => { if (current(n)) showHosts(items, 'network') })
 }
@@ -225,7 +225,7 @@ async function directory(entry, problem = '') {
     if (automatic && !resumeAllowed(login, host)) {
       return showHosts(items, 'identity')
     }
-    await connect(host, { automatic: Boolean(automatic), fromLocal: entry.fromLocal })
+    await connect(host, { automatic: Boolean(automatic), fromLocal: entry.fromLocal, items })
   } catch (e) {
     if (current(n) && automatic && !terminalProblem(e)) return void recover(null, 'network')
     if (current(n)) showHosts([], terminalProblem(e) || 'network')
@@ -331,7 +331,8 @@ async function pickLocation() {
   const previous = link, n = epoch
   picking = true
   try {
-    if (link) await refreshDirectory(n).catch(() => notice('暂时无法刷新，显示上次的主机列表。'))
+    // Open immediately, then revalidate the selected ID against the live directory below.
+    if (link && !login.hosts?.length) await refreshDirectory(n).catch(() => notice('暂时无法刷新主机列表。'))
     while (current(n) && previous === link) {
       const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || recovery?.target || '' })
       if (!result || !current(n) || previous !== link) return
@@ -363,7 +364,7 @@ async function pickLocation() {
       }
       const target = items.find(host => host.deviceId === result.id)
       if (!target) return notice('主机已不在账号列表中，请刷新后重试。')
-      return connect(target)
+      return connect(target, { items })
     }
   } finally { picking = false }
 }
@@ -428,11 +429,13 @@ async function recover(l, problem = 'lost', terminal, immediate) {
   }
 }
 
-async function connect(host, { automatic = false, fromLocal = false, reconnect = false, recovering = false } = {}) {
+async function connect(host, { automatic = false, fromLocal = false, reconnect = false, recovering = false, items } = {}) {
   if (switching || (!reconnect && host.deviceId === link?.host.deviceId)) return
-  switching = true
   const previous = link
   const l = { host, controller: new AbortController() }
+  // Navigation can advance epoch before this attempt exits. Only its owner
+  // may release the switch, even if a new screen is already visible.
+  switching = l
   const { signal } = l.controller
   let n = epoch
   let stage = 'connect', selected = false
@@ -448,13 +451,13 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     if (choice === 'background') {
       if (recovering) return { problem: 'lost' }
       if (automatic) return void recover(null)
-      if (!previous) return directory()
+      if (!previous && !recovery) return items ? showHosts(items) : directory()
       return
     }
     if (!choice) {
       if (automatic) { delete login.last; await save(login); await native('selection.clear') }
       if (fromLocal) return native('returnLocal')
-      if (!previous && (!recovery || automatic)) return directory()
+      if (!previous && (!recovery || automatic)) return items ? showHosts(items) : directory()
       return
     }
     if (!recovering) {
@@ -537,7 +540,7 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     if ((selected || automatic) && login.last) return void recover(null, problem, terminal)
     await directory(undefined, problem)
   } finally {
-    if (current(n)) switching = false
+    if (switching === l) switching = false
   }
 }
 

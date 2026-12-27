@@ -82,10 +82,31 @@ internal class RemoteDshWeb(
         updateJob?.second?.complete(true)
     }
 
-    val deviceSettings = RemoteDeviceSettings(activity) { activity.activeWeb(this) }
+    val updates = RemoteUpdates(activity, this)
+    val deviceSettings = RemoteDeviceSettings(activity, this) { activity.activeWeb(this) }
+    private var query: Pair<String, CompletableDeferred<JSONObject>>? = null
+    var unifiedUpdates = false
+        private set
+
+    suspend fun checkPlugin(): JSONObject {
+        val port = checkNotNull(updatePort)
+        check(unifiedUpdates && query == null && canUpdate)
+        val id = UUID.randomUUID().toString()
+        val result = CompletableDeferred<JSONObject>()
+        query = id to result
+        return try {
+            port.postMessage(JSONObject().put("op", "check").put("id", id).toString())
+            result.await()
+        } finally {
+            if (query?.first == id) query = null
+        }
+    }
 
     private fun resetUpdater() {
         deviceSettings.reset()
+        updates.reset()
+        query = null
+        unifiedUpdates = false
         updatePort = null
         updateJob?.second?.complete(false)
     }
@@ -246,14 +267,36 @@ internal class RemoteDshWeb(
         WebViewCompat.addWebMessageListener(view, "DeckPageGesture", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main)) captured = runCatching { message.data }.getOrNull() == "capture"
         }
+        // Device switches belong to user input in this document. Keep the posting
+        // capability inside the document-start closure, out of the page API.
+        val switchKey = UUID.randomUUID().toString()
         WebViewCompat.addWebMessageListener(view, "DeckDeviceSettings", setOf(origin)) { source, message, from, main, reply ->
             if (!accept(source, from, main)) return@addWebMessageListener
             val command = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
-            if (command.length <= 32) deviceSettings.receive(command, reply)
+            if (command.startsWith(switchKey) && command.length <= switchKey.length + 24) {
+                deviceSettings.changeSwitch(command.removePrefix(switchKey), reply)
+            } else if (command.length <= 32) deviceSettings.receive(command, reply)
         }
         val script = """
             if (window === window.top && window.DeckPageGesture) {
                 const port = window.DeckDeviceSettings;
+                const sendSwitch = port.postMessage.bind(port);
+                const now = performance.now.bind(performance);
+                const closest = Function.prototype.call.bind(Element.prototype.closest);
+                const attr = Function.prototype.call.bind(Element.prototype.getAttribute);
+                let selected = '', at = 0;
+                window.addEventListener('click', e => {
+                    if (!e.isTrusted || !(e.target instanceof Element)) return;
+                    const row = closest(e.target, '[data-deck-setting]');
+                    selected = row && attr(row, 'data-deck-setting');
+                    at = now();
+                }, true);
+                const changeSwitch = key => {
+                    if (!selected || key !== selected || now() - at > 5000) return false;
+                    selected = '';
+                    sendSwitch('${switchKey}' + key);
+                    return true;
+                };
                 let state = '{"runtimeAvailable":false}';
                 port.onmessage = event => {
                     state = event.data;
@@ -271,6 +314,26 @@ internal class RemoteDshWeb(
                         return id;
                     },
                     checkAppVersion: () => port.postMessage('appUpdate'),
+                    checkDeckUpdates: () => { port.postMessage('checkUpdates'); return true; },
+                    downloadDeckUpdate: key => {
+                        if (!['plugin','apk','all'].includes(key)) return false;
+                        port.postMessage('update:' + key);
+                        return true;
+                    },
+                    controlCurrentSession: () => port.postMessage('control'),
+                    refreshPhoneStatus: () => port.postMessage('phoneStatus'),
+                    setOperationScreen: value => {
+                        if (value !== 'main' && value !== 'secondary') return false;
+                        port.postMessage(value);
+                        return true;
+                    },
+                    setAndroidTerminal: mode => {
+                        return ['off','helper','root'].includes(mode) && changeSwitch('terminal:' + mode);
+                    },
+                    setPhoneSource: (key, on) => {
+                        if (!['wireless','shizuku','root'].includes(key) || typeof on !== 'boolean') return {ok:false};
+                        return {ok:changeSwitch(key + (on ? ':on' : ':off'))};
+                    },
                     openPhoneSetup: () => port.postMessage('permissions'),
                     requestOperationScreen: value => {
                         if (value === 'main' || value === 'secondary') port.postMessage(value);
@@ -312,11 +375,13 @@ internal class RemoteDshWeb(
             when (raw) {
                 "open" -> settings()
                 "update-ready" -> updatePort = reply
+                "updates-ready" -> { updatePort = reply; unifiedUpdates = true }
                 else -> {
-                    val (id, result) = updateJob ?: return@addWebMessageListener
-                    if (raw.length > 128) return@addWebMessageListener
+                    if (raw.length > 384) return@addWebMessageListener
                     val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
-                    if (data.optString("id") == id) result.complete(data.optBoolean("ok"))
+                    val id = data.optString("id")
+                    query?.takeIf { it.first == id }?.second?.complete(data)
+                    updateJob?.takeIf { it.first == id }?.second?.complete(data.optBoolean("ok"))
                 }
             }
         }

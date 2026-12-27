@@ -4,9 +4,6 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.settings.DeckPermission
-import com.meixu6693.dshdeck.cap.phone.setup.PairingNotifier
-import com.meixu6693.dshdeck.core.device.shell.PairingChannelHealth
-import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
 import com.meixu6693.dshdeck.settings.DeckPermissionGroup
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
@@ -169,21 +166,7 @@ internal class DeckShellBridge(
     private fun phoneActionResult(ok: Boolean, action: String): String =
         org.json.JSONObject().put("ok", ok).put("action", action).toString()
 
-    private fun startWirelessPairing(phone: com.meixu6693.dshdeck.cap.phone.PhoneServices): String {
-        bridgeOnShell {
-            if (!DeckPermissions.notificationsAllowed(activity) ||
-                PairingNotifier.ensureChannel(activity).health == PairingChannelHealth.Off
-            ) {
-                activity.startActivity(SetupPermissionsActivity.wirelessIntent(activity))
-                return@bridgeOnShell
-            }
-            phone.pairing.beginWireless()
-            deckPermissionRequests.openSettings(
-                com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings.wirelessDebuggingPage(),
-            )
-        }
-        return phoneActionResult(true, "pairing")
-    }
+    private val connections = PhoneConnectionSettings(activity, permissions, bridgeOnShell)
 
     /** 手机助手连接/授权：按当前状态发起下一步连接或系统授权，不打开 App 设置页。 */
     @JavascriptInterface
@@ -201,7 +184,7 @@ internal class DeckShellBridge(
             phone.pairing.scope.launch { runCatching { phone.shellControl.retry() } }
             return phoneActionResult(true, "connecting")
         }
-        if (!shizuku.installed) return startWirelessPairing(phone)
+        if (!shizuku.installed) return connections.startWirelessPairing(phone)
         bridgeOnShell { phone.shellManager.shizuku.openGrantPermissionOrApp(activity) }
         return phoneActionResult(true, "shizuku_open")
     }
@@ -218,7 +201,7 @@ internal class DeckShellBridge(
             phone.pairing.scope.launch { runCatching { phone.shellControl.retry() } }
             return phoneActionResult(true, "connecting")
         }
-        return startWirelessPairing(phone)
+        return connections.startWirelessPairing(phone)
     }
 
     @JavascriptInterface
@@ -228,24 +211,7 @@ internal class DeckShellBridge(
     @JavascriptInterface
     fun setPhoneSource(proof: String?, key: String, on: Boolean): String {
         if (!authorized(proof)) return phoneActionResult(false, "forbidden")
-        val source = when (key) {
-            "wireless" -> HelperSource.WirelessDebugging
-            "shizuku" -> HelperSource.Shizuku
-            "root" -> HelperSource.Root
-            else -> return phoneActionResult(false, "unknown")
-        }
-        val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-        val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity)
-        if (on && source == HelperSource.Shizuku && !phone.shellManager.shizuku.state.value.installed)
-            return phoneActionResult(false, "not_installed")
-        if (!on && source == HelperSource.Root && settings.terminal.value == "root") settings.setTerminal("helper")
-        phone.shellManager.setSourceEnabled(source, on)
-        return when {
-            !on -> phoneActionResult(true, "off")
-            source == HelperSource.Shizuku -> grantShizuku(proof)
-            source == HelperSource.WirelessDebugging && !phone.shellManager.wirelessPaired -> startWirelessPairing(phone)
-            else -> phoneActionResult(true, "enabled")
-        }
+        return connections.setPhoneSource(key, on)
     }
 
     @JavascriptInterface
@@ -258,15 +224,8 @@ internal class DeckShellBridge(
 
     /** Shizuku 授权：已运行未授权时请求授权，未运行时打开 Shizuku；不打开 Deck 页面。 */
     @JavascriptInterface
-    fun grantShizuku(proof: String?): String {
-        if (!authorized(proof)) return phoneActionResult(false, "forbidden")
-        val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-        val state = phone.shellManager.shizuku.state.value
-        if (!state.installed) return phoneActionResult(false, "not_installed")
-        if (state.ready) return phoneActionResult(true, "shizuku_ready")
-        bridgeOnShell { phone.shellManager.shizuku.openGrantPermissionOrApp(activity) }
-        return phoneActionResult(true, if (state.running) "shizuku_permission" else "shizuku_open")
-    }
+    fun grantShizuku(proof: String?): String =
+        if (authorized(proof)) connections.grantShizuku() else phoneActionResult(false, "forbidden")
 
     /** 分享导入:页面取待处理批次(JSON),没有待处理返回 null。 */
     @JavascriptInterface
@@ -314,27 +273,6 @@ internal class DeckShellBridge(
             phoneReady -> R.string.phone_control_available
             else -> R.string.phone_control_setup_required
         })
-        val shizukuText = runCatching {
-            val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-                ?: return@runCatching "不可用"
-            val state = phone.shellManager.shizuku.state.value
-            when {
-                state.ready -> "已授权"
-                !state.installed -> "未安装"
-                !state.running -> "未运行"
-                else -> "未授权"
-            }
-        }.getOrDefault("不可用")
-        val wirelessText = runCatching {
-            val paired = phoneService.shellManager.wirelessPaired
-            val enabled = com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings
-                .wirelessDebugging(activity.contentResolver)
-            resources.getString(when {
-                paired -> R.string.phone_wireless_paired
-                enabled -> R.string.phone_wireless_unpaired
-                else -> R.string.phone_wireless_off
-            })
-        }.getOrDefault("不可用")
         return org.json.JSONObject()
             .put("host", org.json.JSONObject().put("alive", WebShellHostKeeper.current()?.isAlive() == true))
             .put("permissionGroups", permissionGroups)
@@ -345,16 +283,7 @@ internal class DeckShellBridge(
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
             .put("phone", phoneText)
             .put("androidTerminal", com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).terminal.value)
-            .put("operationScreen", com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).operationScreen)
-            .put("phoneSources", org.json.JSONObject()
-                .put("wireless", phoneService.shellControl.paired)
-                .put("shizuku", phoneService.shellManager.sourceEnabled(HelperSource.Shizuku) && phoneService.shellManager.shizuku.state.value.permissionGranted)
-                .put("root", phoneService.shellManager.root.state.value.enabled)
-                .put("rootPending", phoneService.shellManager.root.state.value.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Pending))
-            .put("rootHint", resources.getString(phoneService.shellManager.root.state.value.startHint))
-            .put("shizuku", shizukuText)
-            .put("wireless", wirelessText)
-            .put("phoneAuth", true)
+            .also { connections.populate(it) }
             .put("phoneControl", org.json.JSONObject().put("ready", phoneReady).put("compatible", compatible))
             .put("version", BuildConfig.VERSION_NAME)
             .put("runtimeChannel", runtimeChannel)

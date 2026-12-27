@@ -82,7 +82,8 @@ class RemoteActivity : ComponentActivity() {
     private var page by mutableStateOf<RemoteDshWeb?>(null)
     private var pluginNotice by mutableStateOf<String?>(null)
     private var settingsOpen by mutableStateOf(false)
-    private var controlling by mutableStateOf(false)
+    internal var controlling by mutableStateOf(false)
+        private set
     private var handoff by mutableStateOf(false)
     internal var selectedBinding: String? = null
         private set
@@ -228,18 +229,13 @@ class RemoteActivity : ComponentActivity() {
                             } else {
                                 add(SheetAction(getString(if (controlling) R.string.remote_stop_control
                                     else R.string.remote_use_phone), DeckIcons.Shield) {
-                                    val id = current.session
-                                    if (controlling) {
-                                        revokePhone()
-                                    } else if (id != null && page === current) {
-                                        action("phone", id)
-                                    } else toast(getString(R.string.remote_select_session))
+                                    controlSession(current)
                                 })
                             }
                             add(SheetAction(getString(R.string.remote_permissions), DeckIcons.Terminal) {
                                 startActivity(SetupPermissionsActivity.intent(this@RemoteActivity, phoneSetup = true))
                             })
-                            add(SheetAction(getString(R.string.remote_update), DeckIcons.Refresh) {
+                            if (!current.unifiedUpdates) add(SheetAction(getString(R.string.remote_update), DeckIcons.Refresh) {
                                 action("update")
                             })
                             add(SheetAction(getString(R.string.remote_disconnect), DeckIcons.Power, destructive = true) {
@@ -305,6 +301,15 @@ class RemoteActivity : ComponentActivity() {
             message.take(150), android.widget.Toast.LENGTH_LONG).show()
     }
 
+    internal fun controlSession(current: RemoteDshWeb) {
+        if (!activeWeb(current)) return
+        if (!current.controls) { guide = "noStream"; return }
+        if (controlling) revokePhone()
+        else current.session?.let { action("phone", it) } ?: toast(getString(R.string.remote_select_session))
+    }
+
+    internal fun updatePlugin(job: String) = action("update", job)
+
     private fun action(command: String, session: String = "") {
         if (leaving) return
         val data = JSONObject().put("command", command).put("session", session)
@@ -321,6 +326,7 @@ class RemoteActivity : ComponentActivity() {
         controlling = false
         handoff = false
         action("revoke")
+        page?.deviceSettings?.refresh()
     }
 
     private fun dropWeb() {
@@ -554,6 +560,7 @@ class RemoteActivity : ComponentActivity() {
             controlling = page != null && phone.owns(msg.optString("handle")) && msg.optBoolean("active")
             if (controlling) phone.remember(msg.getString("handle"), requireNotNull(selectedBinding))
             handoff = controlling && msg.optBoolean("handoff")
+            page?.deviceSettings?.refresh()
             val step = msg.optString("setup")
             if (page != null && step in setOf("helper", "grant", "upgrade")) guide = step
             else toast(msg.optString("reason"))
@@ -570,6 +577,10 @@ class RemoteActivity : ComponentActivity() {
     private suspend fun bundle(msg: JSONObject): Boolean {
         val current = page ?: return false
         if (!network.connected) return false
+        if (msg.has("job") && !current.updates.owns(msg)) return false
+        if (msg.has("job") && msg.getString("state") !in setOf("webAvailable", "webUpdate")) {
+            return current.updates.pluginResult(msg)
+        }
         val installed = msg.optString("installed")
         pluginNotice = when (msg.getString("state")) {
             "webAvailable" -> return current.canUpdate

@@ -24,6 +24,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
     private class Target(val pkg: String, val user: Int)
     private class Lease(val handle: String, val session: String) {
         var bridge: WebPhoneBridge? = null
+        var terminals: RemoteTerminals? = null
         var token: String? = null
         val apps = mutableMapOf<String, Target>()
         val approved = mutableSetOf<String>()
@@ -74,6 +75,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         old.token = null
         activity.cancelPrompt(old.handle)
         http.dispatcher.cancelAll()
+        old.terminals?.close()
         old.bridge?.close()
     }
 
@@ -139,6 +141,14 @@ internal class RemotePhone(private val activity: RemoteActivity) {
             val scope = frame.getString("scope")
             require(scope == "automatic" || scope == "user")
             when (method) {
+                "terminal/open", "terminal/read", "terminal/write", "terminal/close" -> {
+                    require(scope == "automatic" && activity.phoneSession(grant.session) &&
+                        params.getString("session") == grant.session && activity.controlling)
+                    val terminals = grant.terminals ?: RemoteTerminals(activity.applicationContext).also { grant.terminals = it }
+                    val result = terminals.handle(method, params)
+                    require(lease === grant && activity.phoneSession(grant.session) && id !in grant.cancelled)
+                    return result
+                }
                 "phone/capabilities", "tools/list" -> Unit
                 "deck/claimTurn" -> require(params.getString("token").length in 1..64)
                 "deck/releaseTurn" -> {

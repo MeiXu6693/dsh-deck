@@ -21,7 +21,11 @@ class AppineCommandOutcome(
 typealias GuestCommandOutcome = AppineCommandOutcome
 typealias GuestEnvironment = AppineEnvironment
 
-data class GuestCapabilities(val interactiveShell: Boolean = false, val phoneStorage: Boolean = false)
+data class GuestCapabilities(val interactiveShell: Boolean = false, val phoneStorage: Boolean = false,
+    val directoryBinds: Boolean = false)
+
+/** One host directory mapped for the lifetime of a particular process and its children. */
+data class GuestDirectory(val source: File, val target: String, val writable: Boolean = false)
 
 interface GuestSession : Closeable {
     val exited: Deferred<Int>
@@ -58,6 +62,13 @@ interface GuestRuntime {
     ): GuestCommandOutcome
 
     suspend fun openProcess(store: File, argv: List<String>, cwd: String, env: Map<String, String>): GuestProcess
+
+    suspend fun openWithDirectories(
+        store: File, argv: List<String>, cwd: String, env: Map<String, String>, directories: List<GuestDirectory>,
+    ): GuestProcess {
+        require(directories.isEmpty()) { "Directory bindings unavailable" }
+        return openProcess(store, argv, cwd, env)
+    }
 
     suspend fun openShell(
         store: File, cwd: String, cols: Int, rows: Int, env: Map<String, String>,

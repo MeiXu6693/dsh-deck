@@ -39,8 +39,8 @@ abstract class StageInstallLock : DefaultTask() {
 
 // Only the explicitly selected, unsigned development perf variant can see this input.
 val januxLab = providers.gradleProperty("januxLab").orNull
-val januxSha = "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632"
-val januxBytes = 237640L
+val januxSha = "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5"
+val januxBytes = 259504L
 val januxBwrapSha = "639137e532d4ac4cc94cf2f6b790e361092cdac238586ebea1cd57124dd92bb2"
 val januxBwrapBytes = 83800L
 
@@ -256,6 +256,8 @@ android {
             }
         }
     }
+
+    if (januxLab != null) sourceSets.getByName("perf").manifest.srcFile("src/janux/AndroidManifest.xml")
 
     buildFeatures {
         compose = true

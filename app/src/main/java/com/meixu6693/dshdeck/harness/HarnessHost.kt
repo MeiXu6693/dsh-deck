@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
+import com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts
 import android.content.Context
 import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.BuildConfig
@@ -26,8 +27,10 @@ internal class HarnessHost(
         environment: Map<String, String>,
         profile: Profile = Profile.Acp,
         sharedWorkspaces: Boolean = false,
+        phoneMounts: NativeDirectoryMounts? = null,
         protectedChannels: Map<String, Any?> = emptyMap(),
     ): Process {
+        require(phoneMounts == null || profile == Profile.Web)
         val release = HarnessRuntime(context).acquireHost()
         val guestRuntime = release.selection.root
         var webPhones: WebPhoneBridge? = null
@@ -82,7 +85,7 @@ internal class HarnessHost(
             )
             val process = sandbox.openProcess(
                 workspace, argv, cwd, hostEnvironment, config, dshHome = hasHome,
-                sharedHarnessWorkspaces = sharedWorkspaces, startupFiles = startupFiles,
+                sharedHarnessWorkspaces = sharedWorkspaces, phoneMounts = phoneMounts, startupFiles = startupFiles,
             )
             val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
             return Process(process, control, sandbox, release, webPhones, storage, terminals)

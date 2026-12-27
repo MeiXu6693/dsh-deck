@@ -45,7 +45,9 @@ object BundledRuntime {
     }
 
     // Add a previous engine digest only after checking its stores with the new engine.
-    private val compatibleStoreWriters = setOf(ENGINE_SHA256)
+    private val compatibleStoreWriters = if (backend == GuestBackend.Janux) {
+        setOf(ENGINE_SHA256, "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632")
+    } else setOf(ENGINE_SHA256)
 
     internal fun compatibleReceipt(root: File) = runCatching {
         val marker = File(root, "runtime-installed.json")

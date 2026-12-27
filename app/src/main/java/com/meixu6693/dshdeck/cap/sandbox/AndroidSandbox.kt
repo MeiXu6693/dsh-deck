@@ -253,6 +253,7 @@ class AndroidSandbox internal constructor(
         workspace: String, argv: List<String>, cwd: String?, environment: Map<String, String>,
         harnessConfig: Map<String, ByteArray>?, dshHome: Boolean = false,
         sharedHarnessWorkspaces: Boolean = false,
+        phoneMounts: NativeDirectoryMounts? = null,
         startupFiles: Map<String, ByteArray> = emptyMap(),
     ): SandboxProcess {
         val rel = cwd?.takeIf { it.isNotEmpty() }?.let { c ->
@@ -274,7 +275,11 @@ class AndroidSandbox internal constructor(
         }
         return openGuest(workspace, network, harnessConfig, startupFiles) {
             ensureGuestDirectory(guestCwd)
-            guest.openProcess(dirs.rootfs, argv, guestCwd, env)
+            if (phoneMounts == null) guest.openProcess(dirs.rootfs, argv, guestCwd, env)
+            else withContext(Dispatchers.IO) {
+                check(sharedHarnessWorkspaces && guest.capabilities.directoryBinds)
+                guest.openWithDirectories(dirs.rootfs, argv, guestCwd, env, phoneMounts.prepare(dirs))
+            }
         }
     }
 

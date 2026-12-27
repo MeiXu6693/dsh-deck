@@ -20,4 +20,11 @@
     <string name="device_dirs_unknown">Status unavailable</string>
     <string name="device_dirs_entry">Device folders</string>
     <string name="device_dirs_entry_sub">Help Deck find downloaded files</string>
+    <string name="device_dirs_native_explanation">Local Janux Web sessions share authorized folders under /workspace/手机存储. Changing access restarts the service and interrupts active tasks. Edits and deletions affect originals. Run trusted code only.</string>
+    <string name="device_dirs_native_version">Requires Android 11 or later.</string>
+    <string name="device_dirs_access">All files access</string>
+    <string name="device_dirs_access_on">Enabled. Authorize each folder below. Access starts read-only.</string>
+    <string name="device_dirs_access_off">Enable in system settings. This permission covers shared storage beyond the folders selected below.</string>
+    <string name="device_dirs_refresh">Reloading restarts the local service. Move existing files out of the phone storage mount point first.</string>
+    <string name="device_dirs_native_invalid">Select a distinct folder in internal storage without colons or overlap with authorized folders.</string>
 </resources>

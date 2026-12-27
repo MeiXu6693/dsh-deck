@@ -20,4 +20,11 @@
     <string name="device_dirs_unknown">状态暂不可用</string>
     <string name="device_dirs_entry">手机目录</string>
     <string name="device_dirs_entry_sub">帮助 Deck 查找下载的文件</string>
+    <string name="device_dirs_native_explanation">Janux 仅在本地 Web 会话的 /workspace/手机存储 显示已授权目录。修改授权会重启本地服务并中断当前任务。写入和删除直接影响原件。请只运行可信代码。</string>
+    <string name="device_dirs_native_version">此功能需要 Android 11 或更高版本。</string>
+    <string name="device_dirs_access">管理所有文件权限</string>
+    <string name="device_dirs_access_on">已开启。下方单独授权各目录，默认只读。</string>
+    <string name="device_dirs_access_off">请在系统设置中开启。该权限覆盖共享存储，范围大于下方所选目录。</string>
+    <string name="device_dirs_refresh">重新加载目录会重启本地服务。若手机存储挂载点已有文件，请先移走。</string>
+    <string name="device_dirs_native_invalid">请选择内部存储中不重复、不含冒号且与已授权目录不重叠的子目录。</string>
 </resources>

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
@@ -170,7 +171,15 @@ internal object WebShellHostKeeper {
             WebShellKeepAliveService.start(app)
 
             val exit = try {
-                started.awaitExit()
+                coroutineScope {
+                    val watcher = started.phoneMounts?.let { mounts ->
+                        launch(Dispatchers.IO) {
+                            mounts.awaitChange(app)
+                            started.close(CloseReason.DirectoryChange)
+                        }
+                    }
+                    try { started.awaitExit() } finally { watcher?.cancel() }
+                }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Throwable) {
@@ -187,6 +196,10 @@ internal object WebShellHostKeeper {
             }
             // 已被 stop/restart 收走：状态由关闭方负责，这里什么都不做
             if (!ours) return
+            if (exit?.reason == CloseReason.DirectoryChange) {
+                autoRecovered = false
+                continue
+            }
             val uptime = exit?.uptimeMs ?: (System.currentTimeMillis() - started.startedAtMs)
             val code = exit?.code ?: -1
             when (hostExitAction(exit?.reason != null, uptime)) {

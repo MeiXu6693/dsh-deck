@@ -55,6 +55,27 @@ class RuntimeContractTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.check(replace={name: b"changed"})
 
+    def test_janux_requires_exactly_one_engine_and_pinned_bootstrap(self):
+        pins = {key: {"bytes": len(self.lib), "sha256": hashlib.sha256(self.lib).hexdigest()}
+                for key in ("libjanux", "bwrap", "closure")}
+        def check(replace):
+            items = {**self.files, audit.JANUX_NATIVE: self.lib,
+                     **dict.fromkeys(audit.JANUX_ASSETS, self.lib), **replace}
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w") as z:
+                for path, data in items.items():
+                    z.writestr(path, data)
+            with zipfile.ZipFile(archive) as z:
+                audit.verify_contents(z, self.recipe, self.files, pins)
+
+        check({})
+        for path in (audit.NATIVE, audit.JANUX_NATIVE, *audit.JANUX_ASSETS, "assets/janux/nix.zip",
+                     "lib/x86/libjanux.so", "assets/other/libjanux.so"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                check({path: b"bad"})
+        with self.assertRaises(ValueError):
+            self.check([(audit.JANUX_NATIVE, self.lib)])
+
     def test_even_rehashed_lock_requires_registry_metadata(self):
         for change in ({"resolved":"file:/tmp/pkg"}, {"resolved":"https://example.org/pkg.tgz"},
                        {"scripts":{"install":"run"}}, {"integrity":"invalid"}, {"inBundle":True}):

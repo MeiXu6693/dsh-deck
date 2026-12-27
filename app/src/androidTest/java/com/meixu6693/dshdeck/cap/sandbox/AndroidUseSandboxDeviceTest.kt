@@ -3,8 +3,8 @@ package com.meixu6693.dshdeck.cap.sandbox
 import android.os.Bundle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.meixu6693.dshdeck.core.sandbox.AppineCommandOutcome
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import com.meixu6693.dshdeck.core.sandbox.GuestCommandOutcome
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -34,11 +34,11 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         cwd: String = "/",
         home: String = "/root",
         extraEnv: Map<String, String> = emptyMap(),
-    ): AppineCommandOutcome = SharedAppineRuntime.run(
-        store, argv, cwd, AppineEnvironment.base(home = home, network = false, extra = extraEnv), timeoutMs,
+    ): GuestCommandOutcome = SharedGuestRuntime.run(
+        store, argv, cwd, GuestEnvironment.base(home = home, network = false, extra = extraEnv), timeoutMs,
     )
 
-    private fun text(result: AppineCommandOutcome): String =
+    private fun text(result: GuestCommandOutcome): String =
         String(result.output, Charsets.UTF_8).replace("\r", "")
 
     private fun jsonLine(output: String, prefix: String): JSONObject {
@@ -61,45 +61,52 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
     }
 
     private fun verifyApkInputs(store: File) {
-        val manifest = JSONObject(
-            context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() },
-        )
-        val markerBytes = SharedAppineRuntime.readFile(store, "/etc/deck-runtime.json")
+        val markerBytes = SharedGuestRuntime.readFile(store, "/etc/deck-runtime.json")
         assertNotNull("current store has no runtime marker", markerBytes)
         val marker = JSONObject(String(markerBytes!!, Charsets.UTF_8))
-        assertEquals(
-            manifest.getJSONObject("rootfs").getString("sha256"),
-            marker.getString("rootfsSha256"),
-        )
-        assertEquals(manifest.getString("activity"), marker.getString("activity"))
-        val native = manifest.getJSONObject("libappine")
-        val library = File(context.applicationInfo.nativeLibraryDir, native.getString("file"))
-        assertTrue("libappine is missing from the APK native directory", library.isFile)
-        assertEquals(native.getString("sha256"), sha256(library))
-        stage(
-            "manifest",
-            "activity=${manifest.getString("activity")} node=${manifest.getString("node")} " +
-                "rootfs=${manifest.getJSONObject("rootfs").getString("sha256").take(12)} " +
-                "libappine=${native.getString("sha256").take(12)}",
-        )
+        val hash = marker.getString("rootfsSha256")
+        val accepted = if (BundledRuntime.backend == GuestBackend.Appine) {
+            val manifest = JSONObject(context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() })
+            val native = manifest.getJSONObject("libappine")
+            assertEquals(native.getString("file"), BundledRuntime.backend.library)
+            assertEquals(native.getString("sha256"), BundledRuntime.ENGINE_SHA256)
+            assertEquals(manifest.getString("activity"), BundledRuntime.VERSION)
+            val rootfs = manifest.getJSONObject("rootfs")
+            setOf(rootfs.getString("sha256"), rootfs.getJSONObject("swr").getString("sha256"))
+        } else {
+            assertEquals("janux", marker.getString("backend"))
+            setOf(BundledRuntime.SHA256)
+        }
+        assertTrue(hash in accepted)
+        assertEquals(BundledRuntime.VERSION, marker.getString("activity"))
+        val library = File(context.applicationInfo.nativeLibraryDir, BundledRuntime.backend.library)
+        assertTrue("missing ${library.name}", library.isFile)
+        assertEquals(BundledRuntime.ENGINE_SHA256, sha256(library))
+        stage("manifest", "activity=${BundledRuntime.VERSION} rootfs=${hash.take(12)} ${library.name}=${sha256(library).take(12)}")
     }
 
     @Test
     fun isolatedStoreProbeAndWriteBoundary() = runBlocking {
         assertEquals("1", args.getString("cuaSandbox"))
         val live = SandboxDirs(context).rootfs
-        assertTrue("current Appine store is missing", live.isDirectory)
+        assertTrue("current guest store is missing", live.isDirectory)
         verifyApkInputs(live)
-        val liveWorld = SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")
-        assertNotNull("current store has no /var/lib/dpkg/status", liveWorld)
+        val database = if (BundledRuntime.backend == GuestBackend.Appine) "/var/lib/dpkg/status" else "/lib/apk/db/installed"
+        val liveWorld = SharedGuestRuntime.readFile(live, database)
+        assertNotNull("current store has no $database", liveWorld)
 
         withRuntimeCopy { isolated -> verifyBoundaries(isolated) }
         assertTrue("live store changed during isolated test",
-            liveWorld!!.contentEquals(SharedAppineRuntime.readFile(live, "/var/lib/dpkg/status")))
+            liveWorld!!.contentEquals(SharedGuestRuntime.readFile(live, database)))
     }
 
     private suspend fun verifyBoundaries(isolated: File) {
-        assertTrue("missing Debian image", SharedAppineRuntime.readFile(isolated, "/etc/debian_version") != null)
+        assertTrue("missing guest image", SharedGuestRuntime.readFile(isolated, BundledRuntime.image.releaseFile) != null)
+        val packages = if (BundledRuntime.backend == GuestBackend.Appine) {
+            "dpkg-query -W bubblewrap && dpkg-query -W libcap2"
+        } else {
+            "apk info -e libcap2 && nix-store --version"
+        }
         val post = guest(
             isolated,
             listOf(
@@ -107,15 +114,15 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
                 "printf 'NODE='; /usr/bin/node -v; " +
                     "printf '\\nBWRAP='; command -v bwrap; " +
                     "printf 'BWRAP_VERSION='; bwrap --version; " +
-                    "printf 'DPKG='; dpkg-query -W bubblewrap; " +
-                    "printf 'LIBCAP='; dpkg-query -W libcap2",
+                    packages,
             ),
             30_000,
         )
         stage("isolated.post", "exit=${post.exitCode} ${text(post).replace("\n", " | ").take(4000)}")
         assertFalse(post.timedOut)
         assertEquals(text(post), 0, post.exitCode)
-        assertTrue(text(post), text(post).contains("bubblewrap\t"))
+        val version = if (BundledRuntime.backend == GuestBackend.Appine) "bubblewrap\t" else "bubblewrap 0.12.0"
+        assertTrue(text(post), text(post).contains(version))
         assertTrue(text(post), text(post).contains("libcap2"))
 
         val probe = guest(isolated, listOf("/usr/bin/node", "-e", PROBE_JS), 30_000)
@@ -191,15 +198,15 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
             out.tmp = attempt(path.join('/tmp', t + '-sandbox.tmp'), 'SANDBOX-TMP');
             console.log('CUA_BOUNDARY ' + JSON.stringify(out));
         """.trimIndent()
-        SharedAppineRuntime.writeFile(isolated, "/etc/cua-sandbox-parent.js", parentScript.toByteArray(), 420, true)
-        SharedAppineRuntime.writeFile(isolated, "/etc/cua-sandbox-inner.js", innerScript.toByteArray(), 420, true)
+        SharedGuestRuntime.writeFile(isolated, "/etc/cua-sandbox-parent.js", parentScript.toByteArray(), 420, true)
+        SharedGuestRuntime.writeFile(isolated, "/etc/cua-sandbox-inner.js", innerScript.toByteArray(), 420, true)
         assertEquals(
             parentScript.toByteArray().size,
-            SharedAppineRuntime.readFile(isolated, "/etc/cua-sandbox-parent.js")?.size,
+            SharedGuestRuntime.readFile(isolated, "/etc/cua-sandbox-parent.js")?.size,
         )
         assertEquals(
             innerScript.toByteArray().size,
-            SharedAppineRuntime.readFile(isolated, "/etc/cua-sandbox-inner.js")?.size,
+            SharedGuestRuntime.readFile(isolated, "/etc/cua-sandbox-inner.js")?.size,
         )
 
         val parent = guest(isolated, listOf("/usr/bin/node", "/etc/cua-sandbox-parent.js", ws, control, tag), 30_000)
@@ -230,10 +237,10 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         assertFalse("read-only child workspace write succeeded: $roJson", roJson.getJSONObject("child").getJSONObject("ws").optBoolean("ok"))
         assertFalse("read-only child control write succeeded: $roJson", roJson.getJSONObject("child").getJSONObject("control").optBoolean("ok"))
         assertFalse("read-only /tmp write succeeded: $roJson", roJson.getJSONObject("tmp").optBoolean("ok"))
-        assertTrue("read-only left a workspace file", SharedAppineRuntime.readFile(isolated, "$ws/$tag-sandbox.txt") == null)
-        assertTrue("read-only left a control file", SharedAppineRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
-        assertTrue("read-only left a child workspace file", SharedAppineRuntime.readFile(isolated, "$ws/$tag-child-child.txt") == null)
-        assertTrue("read-only left a child control file", SharedAppineRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
+        assertTrue("read-only left a workspace file", SharedGuestRuntime.readFile(isolated, "$ws/$tag-sandbox.txt") == null)
+        assertTrue("read-only left a control file", SharedGuestRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
+        assertTrue("read-only left a child workspace file", SharedGuestRuntime.readFile(isolated, "$ws/$tag-child-child.txt") == null)
+        assertTrue("read-only left a child control file", SharedGuestRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
 
         val rw = guest(
             isolated,
@@ -255,22 +262,22 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         assertFalse("child escaped to control dir: $rwJson", rwJson.getJSONObject("child").getJSONObject("control").optBoolean("ok"))
         assertTrue("sandbox /tmp was not writable: $rwJson", rwJson.getJSONObject("tmp").optBoolean("ok"))
 
-        val persisted = SharedAppineRuntime.readFile(isolated, "$ws/$tag-sandbox.txt")
+        val persisted = SharedGuestRuntime.readFile(isolated, "$ws/$tag-sandbox.txt")
         assertEquals("SANDBOX-WS-workspace-write", persisted?.let { String(it, Charsets.UTF_8) })
-        assertTrue("workspace-write left a control file", SharedAppineRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
-        assertTrue("sandbox /tmp marker escaped", SharedAppineRuntime.readFile(isolated, "/tmp/$tag-sandbox.tmp") == null)
+        assertTrue("workspace-write left a control file", SharedGuestRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
+        assertTrue("sandbox /tmp marker escaped", SharedGuestRuntime.readFile(isolated, "/tmp/$tag-sandbox.tmp") == null)
         assertEquals(
             "CHILD-WS-workspace-write",
-            SharedAppineRuntime.readFile(isolated, "$ws/$tag-child-child.txt")?.let { String(it, Charsets.UTF_8) },
+            SharedGuestRuntime.readFile(isolated, "$ws/$tag-child-child.txt")?.let { String(it, Charsets.UTF_8) },
         )
-        assertTrue("child marker escaped", SharedAppineRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
+        assertTrue("child marker escaped", SharedGuestRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
 
         val workerRoot = "/workspace/cua-worker-$tag"
         val workerHome = "$workerRoot/home"
         val outside = "/workspace/cua-worker-outside-$tag.txt"
         val mkdirWorker = guest(isolated, listOf("/bin/mkdir", "-p", workerRoot, workerHome), 15_000)
         assertEquals(text(mkdirWorker), 0, mkdirWorker.exitCode)
-        SharedAppineRuntime.writeFile(
+        SharedGuestRuntime.writeFile(
             isolated, "/etc/cua-worker-selfcheck.mjs", WORKER_PLUGIN.toByteArray(), 420, true,
         )
         val workerPatch = """
@@ -280,7 +287,7 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
                 - id: cua-worker-selfcheck
                   name: /etc/cua-worker-selfcheck.mjs
         """.trimIndent()
-        SharedAppineRuntime.writeFile(
+        SharedGuestRuntime.writeFile(
             isolated, "/etc/cua-worker-patch.yml", workerPatch.toByteArray(), 420, true,
         )
         val selectedRoot = com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection?.root
@@ -302,7 +309,7 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         )
         stage("worker.run", "exit=${dsh.exitCode} timedOut=${dsh.timedOut}")
         assertFalse("DSH worker test timed out", dsh.timedOut)
-        val workerResultBytes = SharedAppineRuntime.readFile(isolated, "$workerRoot/result.json")
+        val workerResultBytes = SharedGuestRuntime.readFile(isolated, "$workerRoot/result.json")
         assertNotNull("DSH worker test produced no result", workerResultBytes)
         val workerResult = JSONObject(String(workerResultBytes!!, Charsets.UTF_8))
         assertTrue(
@@ -326,8 +333,8 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
             workerResult.getJSONArray("workersBefore").length(),
             workerResult.getJSONArray("workersAfter").length(),
         )
-        assertEquals("WORKER_OK", SharedAppineRuntime.readFile(isolated, "$workerRoot/worker-ws-ok.txt")?.let { String(it, Charsets.UTF_8) })
-        assertTrue("DSH worker escaped its workspace", SharedAppineRuntime.readFile(isolated, outside) == null)
+        assertEquals("WORKER_OK", SharedGuestRuntime.readFile(isolated, "$workerRoot/worker-ws-ok.txt")?.let { String(it, Charsets.UTF_8) })
+        assertTrue("DSH worker escaped its workspace", SharedGuestRuntime.readFile(isolated, outside) == null)
 
     }
 

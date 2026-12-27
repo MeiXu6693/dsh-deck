@@ -33,10 +33,13 @@ check_jvm() {
 }
 
 check_app() {
-    python3 tools/appine/prepare_runtime.py --inputs "${DECK_APPINE_INPUTS:-}"
+    python3 tools/janux/prepare_runtime.py
     "${gradle[@]}" -PdevInstall :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
     python3 tools/appine/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
     sha256sum app/build/outputs/apk/{debug,androidTest/debug}/*.apk
+    # Preserve all Appine installer regressions, including legacy Debian receipts.
+    python3 tools/appine/prepare_runtime.py --inputs "${DECK_APPINE_INPUTS:-}"
+    "${gradle[@]}" -PdevInstall -PdeckRuntime=appine :app:testPerfUnitTest --tests "*.RootfsInstallerTest" --tests "*.BundledRuntimeTest"
 }
 
 check_cli() {

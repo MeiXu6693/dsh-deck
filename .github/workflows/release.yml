@@ -126,8 +126,8 @@ jobs:
         with:
           cache-provider: basic
 
-      - name: Prepare verified Appine inputs
-        run: python3 tools/appine/prepare_runtime.py
+      - name: Prepare verified Janux inputs
+        run: python3 tools/janux/prepare_runtime.py
       - name: Import the signing key
         shell: bash
         env:

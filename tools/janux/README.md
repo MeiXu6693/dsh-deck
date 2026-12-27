@@ -14,7 +14,7 @@ python3 tools/appine/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigne
 
 Preparation verifies the release APK and the extracted executable against [runtime.json](runtime.json). It stages only `libjanux.so` in `artifacts/janux/`. Set `DECK_JANUX_INPUTS` to an offline directory containing that library to avoid network access. Use `--check` to verify inputs without modifying them. For the separate lab package, pass `-PjanuxLab=artifacts/janux/libjanux.so` to a versioned unsigned development perf build and use `sign-dev.sh --janux`. See [development signing](../../docs/dev/release.md).
 
-The [engine source](https://github.com/Era-Nova/oronix/tree/37aebb101d30d3eb3bad75fc04be830e75681bae/janux) matches Oronix 0.5.10. The selected ABI, library and bootstrap assets are checked at packaging. Release builds and regular development builds use the same checks. Only the lab package can enable WebView inspection through system developer settings on a non-debuggable build.
+The [engine source](https://github.com/Era-Nova/oronix/tree/37aebb101d30d3eb3bad75fc04be830e75681bae/janux) matches Oronix 0.5.10. The selected ABI, library and bootstrap assets are checked at packaging. Release builds and regular development builds use the same checks. WebView inspection requires a debug build. Signed perf and release builds keep it disabled, including the lab package.
 
 ## Provisioning
 

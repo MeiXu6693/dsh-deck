@@ -89,7 +89,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
-import com.meixu6693.dshdeck.cap.phone.setup.DeveloperSettings
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.harness.PhoneRecoveryPrompt
 import com.meixu6693.dshdeck.task.WebPhoneTurns
@@ -735,7 +734,7 @@ class WebShellActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun prepareWebView() {
         ShellPage.configure(webView, allowContent = true)
-        WebView.setWebContentsDebuggingEnabled(DeveloperSettings.webViewDebugging(contentResolver))
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (BuildConfig.DEBUG) {
             // 只有 AOSP ATD 模拟器的 WebView 硬件合成会黑屏。以前对所有 debug 包都强制软件层,
             // 真机上等于把 3200×2136 的整页渲染压回 CPU,滑动手感会差一个数量级。

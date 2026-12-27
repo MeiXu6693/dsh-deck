@@ -18,7 +18,7 @@ if "$janux"; then
     grep -Eq "^package: name='com\.meixu6693\.dshdeck\.jx' .*versionName='[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+'" <<< "$badging" ||
         fail "Expected a versioned com.meixu6693.dshdeck.jx APK"
     grep -Fxq "application-label:'Deck Janux'" <<< "$badging" || fail "Expected Deck Janux"
-    [[ "$(unzip -p "$1" lib/arm64-v8a/libjanux.so | sha256sum | cut -d' ' -f1)" == bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632 ]] || fail "Unexpected lab runtime"
+    [[ "$(unzip -p "$1" lib/arm64-v8a/libjanux.so | sha256sum | cut -d' ' -f1)" == 40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5 ]] || fail "Unexpected lab runtime"
 else
     grep -Eq "^package: name='com\.meixu6693\.dshdeck\.dev' .*versionName='[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+'" <<< "$badging" ||
         fail "Expected a versioned com.meixu6693.dshdeck.dev APK"

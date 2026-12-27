@@ -1,5 +1,7 @@
 # Appine runtime inputs
 
+The default runtime is [Janux](../janux/README.md). To build Appine, run `python3 tools/appine/prepare_runtime.py`, pass `-PdeckRuntime=appine` to Gradle and `--backend appine` to the APK audit. For local development signing pass `--appine` to `sign-dev.sh`.
+
 The [recipe](../../app/src/main/assets/appine/MANIFEST.json) defines the supported platform and verified input digests. The APK contains the Appine JNI library, startup scripts, a reviewed set of host assets and the npm lock. Debian, Node and npm packages download after the user chooses a channel.
 
 ## Verify a build

@@ -5,6 +5,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.meixu6693.dshdeck.core.sandbox.GuestCommandOutcome
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
+import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
+import com.meixu6693.dshdeck.core.sandbox.JanuxRuntime
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -27,6 +29,8 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         instrumentation.sendStatus(2, Bundle().apply { putString("cuaSandbox", "$name=$value") })
     }
 
+    private lateinit var probeRuntime: GuestRuntime
+
     private suspend fun guest(
         store: File,
         argv: List<String>,
@@ -34,7 +38,7 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         cwd: String = "/",
         home: String = "/root",
         extraEnv: Map<String, String> = emptyMap(),
-    ): GuestCommandOutcome = SharedGuestRuntime.run(
+    ): GuestCommandOutcome = probeRuntime.run(
         store, argv, cwd, GuestEnvironment.base(home = home, network = false, extra = extraEnv), timeoutMs,
     )
 
@@ -95,17 +99,23 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         val liveWorld = SharedGuestRuntime.readFile(live, database)
         assertNotNull("current store has no $database", liveWorld)
 
-        withRuntimeCopy { isolated -> verifyBoundaries(isolated) }
+        withRuntimeCopy { isolated ->
+            probeRuntime = if (BundledRuntime.backend == GuestBackend.Janux) JanuxRuntime(
+                File(context.applicationInfo.nativeLibraryDir, BundledRuntime.backend.library),
+                isolated, AndroidFdSys.gate,
+            ) else SharedGuestRuntime.isolated()
+            try { verifyBoundaries(isolated) } finally { probeRuntime.shutdownAll() }
+        }
         assertTrue("live store changed during isolated test",
             liveWorld!!.contentEquals(SharedGuestRuntime.readFile(live, database)))
     }
 
     private suspend fun verifyBoundaries(isolated: File) {
-        assertTrue("missing guest image", SharedGuestRuntime.readFile(isolated, BundledRuntime.image.releaseFile) != null)
+        assertTrue("missing guest image", probeRuntime.readFile(isolated, BundledRuntime.image.releaseFile) != null)
         val packages = if (BundledRuntime.backend == GuestBackend.Appine) {
             "dpkg-query -W bubblewrap && dpkg-query -W libcap2"
         } else {
-            "apk info -e libcap2 && nix-store --version"
+            "apk info -e libcap2 && apk info -v libcap2 && nix-store --version"
         }
         val post = guest(
             isolated,
@@ -198,15 +208,15 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
             out.tmp = attempt(path.join('/tmp', t + '-sandbox.tmp'), 'SANDBOX-TMP');
             console.log('CUA_BOUNDARY ' + JSON.stringify(out));
         """.trimIndent()
-        SharedGuestRuntime.writeFile(isolated, "/etc/cua-sandbox-parent.js", parentScript.toByteArray(), 420, true)
-        SharedGuestRuntime.writeFile(isolated, "/etc/cua-sandbox-inner.js", innerScript.toByteArray(), 420, true)
+        probeRuntime.writeFile(isolated, "/etc/cua-sandbox-parent.js", parentScript.toByteArray(), 420, true)
+        probeRuntime.writeFile(isolated, "/etc/cua-sandbox-inner.js", innerScript.toByteArray(), 420, true)
         assertEquals(
             parentScript.toByteArray().size,
-            SharedGuestRuntime.readFile(isolated, "/etc/cua-sandbox-parent.js")?.size,
+            probeRuntime.readFile(isolated, "/etc/cua-sandbox-parent.js")?.size,
         )
         assertEquals(
             innerScript.toByteArray().size,
-            SharedGuestRuntime.readFile(isolated, "/etc/cua-sandbox-inner.js")?.size,
+            probeRuntime.readFile(isolated, "/etc/cua-sandbox-inner.js")?.size,
         )
 
         val parent = guest(isolated, listOf("/usr/bin/node", "/etc/cua-sandbox-parent.js", ws, control, tag), 30_000)
@@ -237,10 +247,10 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         assertFalse("read-only child workspace write succeeded: $roJson", roJson.getJSONObject("child").getJSONObject("ws").optBoolean("ok"))
         assertFalse("read-only child control write succeeded: $roJson", roJson.getJSONObject("child").getJSONObject("control").optBoolean("ok"))
         assertFalse("read-only /tmp write succeeded: $roJson", roJson.getJSONObject("tmp").optBoolean("ok"))
-        assertTrue("read-only left a workspace file", SharedGuestRuntime.readFile(isolated, "$ws/$tag-sandbox.txt") == null)
-        assertTrue("read-only left a control file", SharedGuestRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
-        assertTrue("read-only left a child workspace file", SharedGuestRuntime.readFile(isolated, "$ws/$tag-child-child.txt") == null)
-        assertTrue("read-only left a child control file", SharedGuestRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
+        assertTrue("read-only left a workspace file", probeRuntime.readFile(isolated, "$ws/$tag-sandbox.txt") == null)
+        assertTrue("read-only left a control file", probeRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
+        assertTrue("read-only left a child workspace file", probeRuntime.readFile(isolated, "$ws/$tag-child-child.txt") == null)
+        assertTrue("read-only left a child control file", probeRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
 
         val rw = guest(
             isolated,
@@ -262,22 +272,22 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         assertFalse("child escaped to control dir: $rwJson", rwJson.getJSONObject("child").getJSONObject("control").optBoolean("ok"))
         assertTrue("sandbox /tmp was not writable: $rwJson", rwJson.getJSONObject("tmp").optBoolean("ok"))
 
-        val persisted = SharedGuestRuntime.readFile(isolated, "$ws/$tag-sandbox.txt")
+        val persisted = probeRuntime.readFile(isolated, "$ws/$tag-sandbox.txt")
         assertEquals("SANDBOX-WS-workspace-write", persisted?.let { String(it, Charsets.UTF_8) })
-        assertTrue("workspace-write left a control file", SharedGuestRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
-        assertTrue("sandbox /tmp marker escaped", SharedGuestRuntime.readFile(isolated, "/tmp/$tag-sandbox.tmp") == null)
+        assertTrue("workspace-write left a control file", probeRuntime.readFile(isolated, "$control/$tag-sandbox.txt") == null)
+        assertTrue("sandbox /tmp marker escaped", probeRuntime.readFile(isolated, "/tmp/$tag-sandbox.tmp") == null)
         assertEquals(
             "CHILD-WS-workspace-write",
-            SharedGuestRuntime.readFile(isolated, "$ws/$tag-child-child.txt")?.let { String(it, Charsets.UTF_8) },
+            probeRuntime.readFile(isolated, "$ws/$tag-child-child.txt")?.let { String(it, Charsets.UTF_8) },
         )
-        assertTrue("child marker escaped", SharedGuestRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
+        assertTrue("child marker escaped", probeRuntime.readFile(isolated, "$control/$tag-child-child.txt") == null)
 
         val workerRoot = "/workspace/cua-worker-$tag"
         val workerHome = "$workerRoot/home"
         val outside = "/workspace/cua-worker-outside-$tag.txt"
         val mkdirWorker = guest(isolated, listOf("/bin/mkdir", "-p", workerRoot, workerHome), 15_000)
         assertEquals(text(mkdirWorker), 0, mkdirWorker.exitCode)
-        SharedGuestRuntime.writeFile(
+        probeRuntime.writeFile(
             isolated, "/etc/cua-worker-selfcheck.mjs", WORKER_PLUGIN.toByteArray(), 420, true,
         )
         val workerPatch = """
@@ -287,7 +297,7 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
                 - id: cua-worker-selfcheck
                   name: /etc/cua-worker-selfcheck.mjs
         """.trimIndent()
-        SharedGuestRuntime.writeFile(
+        probeRuntime.writeFile(
             isolated, "/etc/cua-worker-patch.yml", workerPatch.toByteArray(), 420, true,
         )
         val selectedRoot = com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection?.root
@@ -309,7 +319,7 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         )
         stage("worker.run", "exit=${dsh.exitCode} timedOut=${dsh.timedOut}")
         assertFalse("DSH worker test timed out", dsh.timedOut)
-        val workerResultBytes = SharedGuestRuntime.readFile(isolated, "$workerRoot/result.json")
+        val workerResultBytes = probeRuntime.readFile(isolated, "$workerRoot/result.json")
         assertNotNull("DSH worker test produced no result", workerResultBytes)
         val workerResult = JSONObject(String(workerResultBytes!!, Charsets.UTF_8))
         assertTrue(
@@ -333,8 +343,8 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
             workerResult.getJSONArray("workersBefore").length(),
             workerResult.getJSONArray("workersAfter").length(),
         )
-        assertEquals("WORKER_OK", SharedGuestRuntime.readFile(isolated, "$workerRoot/worker-ws-ok.txt")?.let { String(it, Charsets.UTF_8) })
-        assertTrue("DSH worker escaped its workspace", SharedGuestRuntime.readFile(isolated, outside) == null)
+        assertEquals("WORKER_OK", probeRuntime.readFile(isolated, "$workerRoot/worker-ws-ok.txt")?.let { String(it, Charsets.UTF_8) })
+        assertTrue("DSH worker escaped its workspace", probeRuntime.readFile(isolated, outside) == null)
 
     }
 

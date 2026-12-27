@@ -345,3 +345,12 @@ The first npm install requests dsh-deck-bridge@latest. The Deck integration incl
 the touch and phone components supplied with the bundle. See the installed package
 notices for their exact versions and terms. The project licenses are Apache-2.0
 for Bridge and Touch and GPL-3.0-only for Phone.
+
+## Janux
+
+- [Oronix source and build files](https://github.com/Era-Nova/oronix/tree/37aebb101d30d3eb3bad75fc04be830e75681bae/janux). Unmodified arm64 Janux executable from Oronix 0.5.10. See the upstream [GPL v3 license](https://github.com/Era-Nova/oronix/blob/37aebb101d30d3eb3bad75fc04be830e75681bae/LICENSE) and [input verification](../tools/janux/README.md).
+- The Janux installer uses Alpine 3.21 packages and a pinned Nix closure. Inspect installed versions with `apk info -v` and `nix-store -qR`. Sources are available from [Alpine aports](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.21-stable) and [Nixpkgs](https://github.com/NixOS/nixpkgs/tree/39b5f66b5e5b20ccd09f8bb68dfb44126068fe94).
+
+## Bubblewrap
+
+- [Bubblewrap source](https://github.com/containers/bubblewrap/tree/2a76602a8c71f36c1527cf9fc3417d9149822e0c), LGPL-2.1-or-later. Deck limits device mappings and uses a private tmpfs for shared memory in the Janux build. See the [patch](../tools/janux/android-devices.patch), [build script](../tools/janux/build-bwrap.sh) and [license](../app/src/main/assets/licenses/LGPL-2.1.txt).

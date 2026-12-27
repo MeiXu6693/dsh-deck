@@ -16,9 +16,10 @@
 
 ## 开发机联调
 
-默认在 meixu 编译并签名，Tower 和 GitHub 共用[开发签名脚本](../../tools/maintenance/sign-dev.sh)。从 `main` 构建，先按[构建基线](../../tools/appine/README.md)准备 Appine 和 Android SDK，设置 `ANDROID_HOME`。将 `N` 换成尚未使用的递增序号。设备联调无需打标签或发布。
+默认在 meixu 编译并签名，Tower 和 GitHub 共用[开发签名脚本](../../tools/maintenance/sign-dev.sh)。从 `main` 构建，先按[构建基线](../../tools/janux/README.md)准备 Janux 和 Android SDK，设置 `ANDROID_HOME`。将 `N` 换成尚未使用的递增序号。设备联调无需打标签或发布。
 
 ```bash
+python3 tools/janux/prepare_runtime.py
 ./gradlew -PdevInstall -PunsignedDevBuild -PdeckShrink=true -PdevVersionSuffix=-dev.N :app:assemblePerf
 bash tools/maintenance/sign-dev.sh app/build/outputs/apk/perf/*.apk ../deck-dev.apk
 ```

@@ -4,7 +4,7 @@
     <string name="remote_connect">连接到「%1$s」？</string>
     <string name="remote_risk">主机指纹　%1$s\n\nDSH Web 通过上游 Worker 分段加密转发。Worker 和主机都能读取网页内容，包括消息和文件。请只连接信任的主机，操作手机还需另行授权。</string>
     <string name="remote_phone">允许此会话使用手机？</string>
-    <string name="remote_phone_detail">%1$s\n会话　%2$s\n\n主机可读取应用列表，并请求查看和操作你批准的应用。切换会话或断开后撤销。</string>
+    <string name="remote_phone_detail">%1$s\n会话　%2$s\n\n主机可读取应用列表，并请求查看和操作你批准的应用。网络中断后，同一主机和会话恢复时会继续使用本次授权。切换会话或主机、停止控制、手动断开或重启应用后失效。</string>
     <string name="remote_app">允许查看和操作此应用？</string>
     <string name="remote_app_detail">%1$s\n用户　%2$d\n\n结束手机授权前，此会话可接收该应用的截图和文字，执行点击和输入。</string>
     <string name="remote_switch">断开并切到本地？</string>
@@ -59,7 +59,7 @@
     <string name="remote_storage_error">无法读取设备身份，请重新登录。</string>
     <string name="remote_host_changed">主机身份或授权发生变化，已停止连接，请在电脑上核对。</string>
     <string name="remote_host_error">未能建立加密会话，请检查主机是否在线及插件版本。</string>
-    <string name="remote_lost">连接已断开，手机授权已撤销。重连时需要重新确认。</string>
+    <string name="remote_lost">连接暂时中断，正在恢复。</string>
     <string name="remote_local_ready">返回本地</string>
     <string name="remote_no_browser">未找到浏览器，请用另一台设备扫码。</string>
     <string name="remote_scan">扫码连接电脑</string>
@@ -136,8 +136,8 @@
     <string name="remote_enable_pref">在这台手机上开启「%1$s」？</string>
     <string name="remote_disable_pref">在这台手机上关闭「%1$s」？</string>
     <string name="remote_open_pref">打开这台手机的「%1$s」？</string>
-    <string name="remote_retry_title">正在恢复连接</string>
-    <string name="remote_retry_help">将重新核对主机身份，连接前会再次提示风险。手机控制已停止，未完成的操作不会重发。</string>
+    <string name="remote_retry_title">正在重连 %1$s</string>
+    <string name="remote_retry_help">已保留所选主机。网络恢复后会自动继续，不会重发消息或操作。</string>
     <string name="remote_rollback">切换失败，正在尝试恢复原主机。</string>
     <string name="remote_manage">管理主机</string>
     <string name="remote_forget_host">重置此主机的信任</string>
@@ -158,4 +158,7 @@
     <string name="remote_file_send">将所选文件提供给 %1$s。文件内容可由主机和上游 Worker 读取。</string>
     <string name="remote_file_busy">有文件正在传输，请稍后再试。</string>
     <string name="remote_enable_android_use">启用 Android Use</string>
+    <string name="remote_wait_notification">正在重连 %1$s，点击切换</string>
+    <string name="remote_retry_now">立即重试</string>
+    <string name="remote_access_changed">主机拒绝了本次连接，或设备权限已变化。请检查主机授权。</string>
 </resources>

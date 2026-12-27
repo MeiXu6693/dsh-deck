@@ -12,10 +12,10 @@ export class Phone {
     this.onState = onState
   }
 
-  async open(core, host) {
+  async open(core, host, resume = false) {
     const signal = this.controller.signal
     let ok
-    try { ok = await native('phone.open', { handle: this.handle, session: this.session, host: host.name }) }
+    try { ok = await native('phone.open', { handle: this.handle, session: this.session, host: host.name, resume }) }
     catch { return this.close('helper') }
     signal.throwIfAborted()
     if (!ok) return this.close()

@@ -201,8 +201,16 @@ internal class RemoteDshWeb(
                 select(null)
             }
 
-            override fun onPageCommitVisible(view: WebView, url: String) {
-                if (closed || broken || url != root.toString()) return
+            override fun onPageCommitVisible(view: WebView, url: String) = loaded(view, url)
+
+            // A hidden WebView may finish navigation without a visible frame.
+            // Do not confuse bootstrap, a redirect, or an HTTP error with the app.
+            override fun onPageFinished(view: WebView, url: String) {
+                if (view.url?.substringBefore('#') == root.toString()) loaded(view, url)
+            }
+
+            private fun loaded(view: WebView, url: String) {
+                if (closed || broken || handoff.get() != null || url.substringBefore('#') != root.toString()) return
                 if (ready.complete(true)) {
                     view.clearHistory()
                     view.requestFocus()

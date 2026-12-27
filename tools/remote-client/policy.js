@@ -44,7 +44,6 @@ export function resumeAllowed(login, host) {
     host.identityKey && login.pins[host.deviceId] === host.identityKey)
 }
 
-export const retries = [1, 4, 12]
 
 // Only the two inventory reads are idempotent. Do not retry an authorization
 // error or pass a mutating request through this path.
@@ -60,4 +59,28 @@ export async function readInventory(call, method, args, signal, wait) {
     signal.throwIfAborted()
     return read()
   }
+}
+
+// One user-selected host survives any number of temporary transport failures.
+// Only the delay is capped. Space out clients when a shared relay comes back.
+export function retrySeconds(attempt, random = Math.random) {
+  const ceiling = Math.min(30, 2 ** Math.min(attempt, 5))
+  return Math.max(1, Math.ceil(ceiling * (0.6 + 0.4 * random())))
+}
+
+export function terminalProblem(error) {
+  const code = error?.code
+  if (code === 'TOKEN_EXPIRED') return
+  if (error?.status === 401 || ['AUTH_INVALID', 'ACCOUNT_AUTH_REQUIRED', 'DEVICE_REVOKED'].includes(code)) return 'expired'
+  if (error?.status === 403 || ['MEMBERSHIP_REQUIRED', 'CONNECTION_REJECTED', 'HOST_NOT_TRUSTED',
+    'DEVICE_NOT_FOUND', 'CONNECTION_REPLACED'].includes(code)) return 'denied'
+  if (['PEER_IDENTITY_MISMATCH', 'INVALID_MESSAGE'].includes(code) || error?.message === 'identity') return 'identity'
+  if (code === 'SECURE_CHANNEL_FAILED' && /rejected a frame/.test(error?.message)) return 'identity'
+  if (['FEATURE_NOT_SUPPORTED', 'HARNESS_VERSION_INCOMPATIBLE'].includes(code) || error?.message === 'unsupported') return 'unsupported'
+  if (error?.message === 'profile') return 'profile'
+  if (error?.retryable === false && code !== 'TRANSPORT_CLOSED') return 'denied'
+  // The upstream control transport classifies a bare 1002 as terminal. The
+  // client socket also uses it for an interrupted network with no reason.
+  if (code === 'TRANSPORT_CLOSED' && error.retryable === false &&
+      !/closed with code 1002$/.test(error.message)) return 'denied'
 }

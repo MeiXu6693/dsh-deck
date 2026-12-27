@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextVersion, phoneIssue, readInventory, resumeAllowed } from './policy.js'
+import { nextVersion, phoneIssue, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
 
 test('select only newer compatible bundles without opting stable users into dev', () => {
   const rows = ['0.6.13','0.6.14-dev.9','0.6.14-dev.11','0.6.14-dev.2','0.6.14','0.6.15-dev.1'].map(version => ({ version, bundle: true }))
@@ -43,4 +43,20 @@ test('retry only transient reads, never retry a write, rejected grant, or stale 
   await assert.rejects(readInventory(denied, 'listVersions', {}, signal, wait))
   await assert.rejects(readInventory(read, 'listBundles', {}, signal, async () => controller.abort()))
   assert.equal(calls, 5)
+})
+
+test('ordinary outages retry indefinitely while explicit refusals stop', () => {
+  for (const n of [0, 1, 2, 3, 8, 10000]) {
+    assert.ok(retrySeconds(n) >= 1 && retrySeconds(n) <= 30)
+  }
+  assert.equal(retrySeconds(100, () => 1), 30)
+  for (const code of ['HOST_OFFLINE', 'CONNECTION_FAILED', 'RPC_TIMEOUT', 'TOKEN_EXPIRED']) {
+    assert.equal(terminalProblem({ code }), undefined)
+  }
+  assert.equal(terminalProblem({ code: 'TRANSPORT_CLOSED', retryable: false, message: 'WebSocket closed with code 1002' }), undefined)
+  assert.equal(terminalProblem({ code: 'TRANSPORT_CLOSED', retryable: false, message: 'rejected' }), 'denied')
+  assert.equal(terminalProblem({ code: 'PEER_IDENTITY_MISMATCH' }), 'identity')
+  for (const code of ['DEVICE_REVOKED', 'MEMBERSHIP_REQUIRED', 'CONNECTION_REPLACED', 'AUTH_INVALID']) {
+    assert.ok(terminalProblem({ code }))
+  }
 })

@@ -67,7 +67,9 @@ internal class RemoteSetup(val data: JSONObject = JSONObject()) {
 }
 
 @Composable
-internal fun RemoteSetupScreen(page: RemoteSetup, window: Window, openBrowser: (String) -> Unit, leave: () -> Unit) {
+internal fun RemoteSetupScreen(
+    page: RemoteSetup, window: Window, openBrowser: (String) -> Unit, retryAction: (String) -> Unit, leave: () -> Unit,
+) {
     var scanning by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(page)
     // Keep codes, password entry and camera frames private only while visible.
@@ -119,6 +121,7 @@ internal fun RemoteSetupScreen(page: RemoteSetup, window: Window, openBrowser: (
         "profile" -> R.string.remote_web_profile
         "connect" -> R.string.remote_host_error
         "rollback" -> R.string.remote_rollback
+        "denied" -> R.string.remote_access_changed
         "offline" -> R.string.remote_offline
         "lost" -> R.string.remote_lost
         else -> null
@@ -165,7 +168,8 @@ internal fun RemoteSetupScreen(page: RemoteSetup, window: Window, openBrowser: (
     }
     fun back() {
         when {
-            pairing || page.kind == "retry" -> page.choose("cancel")
+            page.kind == "retry" -> retryAction("manage")
+            pairing -> page.choose("cancel")
             page.kind == "oauth" || verification -> page.choose("back")
             else -> leave()
         }
@@ -181,7 +185,11 @@ internal fun RemoteSetupScreen(page: RemoteSetup, window: Window, openBrowser: (
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     DeckLogo(60.dp, Modifier.padding(top = 8.dp))
-                    Text(if (page.kind == "oauth") data.getString("provider") else tr(title),
+                    Text(when (page.kind) {
+                        "oauth" -> data.getString("provider")
+                        "retry" -> tr(title, data.optString("name"))
+                        else -> tr(title)
+                    },
                         Modifier.padding(top = 16.dp), style = DeckType.LargeTitle, color = colors.ink,
                         textAlign = TextAlign.Center)
                     if (intro != null) Text(tr(intro), Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp),
@@ -193,8 +201,14 @@ internal fun RemoteSetupScreen(page: RemoteSetup, window: Window, openBrowser: (
                     }
                     when (page.kind) {
                         "origin", "verifyHost", "pairCode", "pairWait" -> PairingDetails(page)
-                        "retry" -> DeckButton(tr(android.R.string.cancel), { page.choose("cancel") },
-                            Modifier.padding(top = 18.dp).fillMaxWidth(), ButtonKind.Secondary)
+                        "retry" -> {
+                            DeckButton(tr(R.string.remote_retry_now), { retryAction("again") },
+                                Modifier.padding(top = 18.dp).fillMaxWidth())
+                            DeckButton(tr(R.string.remote_locations), { retryAction("manage") },
+                                Modifier.fillMaxWidth(), ButtonKind.Secondary)
+                            DeckButton(tr(R.string.remote_disconnect), { retryAction("disconnect") },
+                                Modifier.fillMaxWidth(), ButtonKind.Text)
+                        }
                         "login" -> SignIn(page, verification)
                         "oauth" -> {
                             val image = remember(page) {
@@ -220,8 +234,8 @@ internal fun RemoteSetupScreen(page: RemoteSetup, window: Window, openBrowser: (
                                     ListRow(DeckIcons.Screens, host.getString("name"),
                                         subtitle = tr(if (online) R.string.remote_online else R.string.remote_offline),
                                         first = i == 0, titleMaxLines = 2,
-                                        onClick = if (online) ({ page.choose("host", i) }) else null,
-                                    ) { if (online) RowChevron() }
+                                        onClick = { page.choose("host", i) },
+                                    ) { RowChevron() }
                                 }
                             }
                             if (data.optString("problem") != "storage") {

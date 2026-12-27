@@ -66,7 +66,7 @@ class RemoteSocket {
         sockets.delete(this.id)
         this.readyState = 3
         if (message.error) this.onerror?.({})
-        this.onclose?.({ code: message.code, reason: '' })
+        this.onclose?.({ code: message.code, reason: message.reason || '' })
         break
     }
   }

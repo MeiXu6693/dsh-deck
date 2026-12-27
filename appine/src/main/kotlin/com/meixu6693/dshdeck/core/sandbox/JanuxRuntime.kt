@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.core.sandbox
 import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
 import com.meixu6693.dshdeck.core.workspace.SandboxError
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
+import com.meixu6693.dshdeck.core.net.DownloadMirror
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -112,7 +113,15 @@ class JanuxRuntime(
             environment().apply {
                 clear()
                 putAll(env)
-                put("NIX_CONFIG", "experimental-features = nix-command flakes")
+                // Apply to new processes in existing stores too. During staging
+                // the only allowed bootstrap cache is the verified local closure.
+                put("NIX_CONFIG", buildString {
+                    append("experimental-features = nix-command flakes")
+                    if (store == live) {
+                        append("\nextra-substituters = ").append(DownloadMirror.nixExtraStores)
+                        append("\nconnect-timeout = 5\nstalled-download-timeout = 20\ndownload-attempts = 3")
+                    }
+                })
                 put("DECK_JX_HOME", env["HOME"] ?: "/root")
                 put("DECK_JX_PATH", env["PATH"] ?: GuestEnvironment.PATH)
                 put("DECK_JX_TMP", env["TMPDIR"] ?: "/tmp")

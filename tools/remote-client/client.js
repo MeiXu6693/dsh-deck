@@ -1,6 +1,8 @@
 import { native, request, server } from './network.js'
 import { nextVersion, phoneIssue, pluginProblem, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
 import { Phone } from './phone.js'
+import { OfficialConnection, officialAddress, siteFor } from './official.js'
+import { forget, hostsOf, readHosts, signOut, sourceFor, summaries } from './hosts.js'
 import { pairComputer } from './pairing.js'
 import qrcode from 'qrcode-generator'
 import { RemoteServerApi, AccountTwoFactorRequired } from '@source/app-core/src/services/api.ts'
@@ -14,7 +16,8 @@ import { dshWebGrantSchema, DSH_WEB_CAPABILITY } from '@ds-harness-remote/protoc
 
 const api = token => new RemoteServerApi(server, token, request, 20000)
 const notice = text => native('notice', { text }).catch(() => {})
-let login, epoch = 0, link, phone, refresh
+let login, epoch = 0, link, phone, managingLocal = false
+const refreshes = new WeakMap()
 const current = n => n === epoch
 let saving = Promise.resolve()
 function save(value) {
@@ -32,8 +35,35 @@ function begin(kind) {
   return ++epoch
 }
 
-async function loginPage(problem = '') {
+async function loginPage(problem = '', account = false) {
   const n = ++epoch
+  if (!account) {
+    phone?.close()
+    const hosts = summaries(allHosts())
+    const choice = await show('login', { problem, compact: true, hosts, active: Boolean(link),
+      account: Boolean(login?.credentials), saved: Boolean(hosts.length || link || managingLocal) })
+    if (!current(n) || !choice) return
+    if (choice.action === 'scan') return scan(choice.code, undefined, choice.manual, managingLocal)
+    if (choice.action === 'back') {
+      if (link) return returnToHost()
+      if (managingLocal) return native('returnLocal')
+      return directory()
+    }
+    if (choice.action === 'logout') return logout()
+    if (choice.action === 'rename') {
+      await rename(choice, n)
+      if (current(n)) return loginPage()
+      return
+    }
+    if (choice.action === 'forgetHost' || choice.action === 'removeHost') {
+      await forgetHost(choice.id, choice.action === 'removeHost')
+      if (current(n)) return loginPage()
+      return
+    }
+    if (choice.action === 'host') return chooseHost(hosts[choice.index]?.deviceId)
+    if (choice.action === 'account') return loginPage('', true)
+    return
+  }
   let providers = []
   let challenge
   const ask = (loading = false) => show('login', {
@@ -50,7 +80,7 @@ async function loginPage(problem = '') {
   }
   let action = Array.isArray(first) ? await ask() : first
   while (current(n) && action) {
-    if (action.action === 'scan') return scan(action.code)
+    if (action.action === 'scan') return scan(action.code, undefined, action.manual)
     if (action.action === 'back') return loginPage()
     if (action.action === 'provider') return oauth(providers[action.index])
     await show('auth')
@@ -79,43 +109,53 @@ async function enroll(n, token) {
   const identity = { deviceId: uuidV7(), name: 'Deck', platform: 'android', ...generateKeyPair() }
   const credentials = await api().registerDevice(identity, token)
   if (!current(n)) return
-  const value = { account, identity, credentials, pins: {} }
+  const value = { ...login, account, identity, credentials, pins: login?.pins || {}, hosts: [] }
   await save(value)
   if (!current(n)) return
   login = value
-  await afterLogin()
+  if (link) {
+    try { await refreshDirectory(n) } catch { return loginPage('network') }
+    if (current(n)) return loginPage()
+  } else await afterLogin()
 }
 
-async function scan(text, resume) {
+async function scan(text, resume, manual = false, fromLocal = false) {
   const n = ++epoch
   let result
   try {
+    if (!resume) {
+      const address = officialAddress(text, manual)
+      if (address) {
+        if (link) await returnToHost()
+        if (current(n)) return connectSite(address, fromLocal)
+        return
+      }
+      if (manual) throw Error('invalid')
+    }
     result = await pairComputer({ text, resume, login, save, show, active: () => current(n) })
   } catch (error) {
     if (!current(n)) return
     const problem = error.message === 'cancel' ? '' :
-      ['invalid', 'used', 'conflict', 'required'].includes(error.message) ? error.message : 'pair'
-    if (login) return directory(undefined, problem)
-    return loginPage(problem)
+      ['invalid', 'https', 'used', 'conflict', 'required'].includes(error.message) ? error.message : 'pair'
+    if (link || managingLocal || !login) return loginPage(problem)
+    return directory(undefined, problem)
   }
   if (!current(n)) return
-  login = result.value
+  login = Object.assign(login || {}, result.value)
+  if (link) return chooseHost(result.target)
   await afterLogin({ target: result.target })
 }
 
 async function afterLogin(entry) {
-  if (entry?.fromLocal && entry.manage?.action === 'forgetHost') {
-    await forgetHost(entry.manage.id)
+  const manage = entry?.fromLocal && entry.manage
+  if (manage && ['forgetHost', 'removeHost', 'rename'].includes(manage.action)) {
+    if (manage.action === 'rename') await rename(manage, epoch)
+    else await forgetHost(manage.id, manage.action === 'removeHost')
     return native('returnLocal')
   }
-  if (entry?.fromLocal && entry.manage?.action === 'rename') {
-    await rename(entry.manage, epoch)
-    return native('returnLocal')
-  }
-  if (entry?.fromLocal && entry.manage?.action === 'add') {
-    const action = await show('scanner')
-    if (action?.action === 'scan') return scan(action.code)
-    return native('returnLocal')
+  if (manage?.action === 'manage') {
+    managingLocal = true
+    return loginPage()
   }
   await native('signedIn')
   // Also cover devices enrolled by a previous build that skipped the helper page.
@@ -164,43 +204,47 @@ async function oauth(provider) {
   if (current(n)) await loginPage('qr')
 }
 
-async function access() {
-  const state = login
-  if (state.credentials.accessTokenExpiresAt > Date.now() + 30000) return state.credentials.accessToken
-  if (!refresh) refresh = (async () => {
-    const credentials = await api().refreshToken(state.identity.deviceId, state.credentials.refreshToken)
-    if (login !== state) throw Error()
-    state.credentials = credentials
-    await save(state)
-    return credentials.accessToken
-  })().finally(() => { refresh = undefined })
-  return refresh
+async function access(source = login) {
+  if (!source?.credentials) throw Error('No Remote login')
+  if (source.credentials.accessTokenExpiresAt > Date.now() + 30000) return source.credentials.accessToken
+  if (!refreshes.has(source)) {
+    const old = source.credentials
+    const result = api().refreshToken(source.identity.deviceId, old.refreshToken).then(async credentials => {
+      if (source.credentials !== old || (source !== login && !login?.pairs?.includes(source))) throw Error()
+      source.credentials = credentials
+      await save(login)
+      return credentials.accessToken
+    }).finally(() => refreshes.delete(source))
+    refreshes.set(source, result)
+  }
+  return refreshes.get(source)
 }
 
-function summaries(items) {
-  return items.map(({ deviceId, name, online }) => ({ deviceId, name, online }))
+const allHosts = (items = []) => hostsOf(login, items)
+const findSite = id => login?.sites?.find(site => site.deviceId === id)
+async function connectSite(address, fromLocal) {
+  const host = siteFor(login, address)
+  const existing = Boolean(findSite(host.deviceId))
+  return connect(host, { address, fromLocal, fresh: !existing })
 }
 function showHosts(items, problem = '') {
   const n = epoch
   const hosts = summaries(items)
-  void show('hosts', { hosts, problem }).then(async action => {
+  void show('hosts', { hosts, problem, account: Boolean(login?.credentials) }).then(async action => {
     if (!current(n) || !action || switching || link) return
-    if (action.action === 'scan') return scan(action.code)
+    if (action.action === 'scan') return scan(action.code, undefined, action.manual)
+    if (action.action === 'account') return loginPage('', true)
     if (action.action === 'refresh') return directory()
-    if (action.action === 'manage') return directory({ picker: true })
+    if (action.action === 'manage') return loginPage()
     if (action.action === 'skip') {
       if (login?.last) { delete login.last; await save(login) }
       if (current(n)) await native('skip')
       return
     }
-    if (action.action === 'logout') {
-      await saving
-      if (!await native('forget')) return showHosts(items, problem)
-      login = undefined
-      return loginPage()
-    }
+    if (action.action === 'logout') return logout()
     const host = items[action.index]
-    if (action.action === 'host' && host) return connect(host, { items })
+    if (action.action === 'host' && host)
+      return host.official || host.identityKey ? connect(host, { items }) : chooseHost(host.deviceId)
     return showHosts(items, problem)
   }).catch(() => { if (current(n)) showHosts(items, 'network') })
 }
@@ -209,10 +253,10 @@ async function directory(entry, problem = '') {
   const automatic = entry && !entry.picker && !entry.fromLocal && !entry.fromSetup && !entry.target && login.last
   const n = begin('refresh')
   try {
-    const { items } = await api(await access()).deviceDirectory()
-    if (!current(n)) return
-    login.hosts = summaries(items)
-    await save(login)
+    // A saved Web host must work without a Remote account or its directory.
+    const direct = findSite(automatic ? login.last.deviceId : entry?.target)
+    if (direct) return await connect(direct, { automatic: Boolean(automatic), fromLocal: entry?.fromLocal })
+    const items = await refreshDirectory(n, automatic ? login.last.deviceId : entry?.target)
     if (!current(n)) return
     if (entry?.picker) {
       showHosts(items, problem)
@@ -220,7 +264,7 @@ async function directory(entry, problem = '') {
     }
     const target = automatic ? login.last.deviceId : entry?.target
     const host = items.find(item => item.deviceId === target)
-    if (!host) return showHosts(items, target ? 'denied' : problem)
+    if (!host) return showHosts(items.length ? items : allHosts(), target ? 'denied' : problem)
     if (automatic && !host.online && resumeAllowed(login, host)) return void recover(null, 'offline')
     if (automatic && !resumeAllowed(login, host)) {
       return showHosts(items, 'identity')
@@ -228,7 +272,7 @@ async function directory(entry, problem = '') {
     await connect(host, { automatic: Boolean(automatic), fromLocal: entry.fromLocal, items })
   } catch (e) {
     if (current(n) && automatic && !terminalProblem(e)) return void recover(null, 'network')
-    if (current(n)) showHosts([], terminalProblem(e) || 'network')
+    if (current(n)) showHosts(allHosts([]), terminalProblem(e) || 'network')
   }
 }
 // This page handles only the authenticated Remote connection. The host renders
@@ -238,13 +282,14 @@ let switching = false
 async function disconnect() {
   const old = link
   link = undefined
-  await native('web.close').catch(() => {})
+  clearTimeout(old?.phoneRetry)
   phone?.close()
+  await native('web.close').catch(() => {})
   old?.controller.abort()
   if (old?.requested) {
     await old.core.rpc('dsh.web.close', {}, undefined, { timeoutMs: 4000 }).catch(() => {})
   }
-  await old?.core?.close().catch(() => {})
+  await old?.core?.close?.().catch(() => {})
   await native('disconnect')
 }
 
@@ -262,28 +307,84 @@ async function leave(local, problem = '') {
   await directory(undefined, problem)
 }
 
-async function refreshDirectory(n) {
-  const { items } = await api(await access()).deviceDirectory()
-  if (!current(n)) return []
-  login.hosts = summaries(items)
-  await save(login)
+async function refreshDirectory(n, target, notify) {
+  const state = login
+  if (!state) return []
+  const valid = () => current(n) && login === state
+  const items = await readHosts(state, async source => api(await access(source)).deviceDirectory(), target, valid, notify)
+  if (!valid()) return []
+  if (state.credentials || state.pairs?.length) await save(state)
   return items
 }
 
-// Forget cached trust on this phone only. Account membership is owned by Remote.
-async function forgetHost(id) {
-  if (!id || link?.host.deviceId === id || !login) return
-  delete login.pins[id]
-  if (login.pluginHint) delete login.pluginHint[id]
-  if (login.resume) delete login.resume[id]
-  if (login.last?.deviceId === id) delete login.last
+async function returnToHost() {
+  if (!link) return
+  await show('web')
+  void restorePhone(link).catch(() => {})
+}
+
+async function chooseHost(id) {
+  const n = epoch
+  if (!id || !login) return
+  try {
+    const site = findSite(id)
+    const items = site ? allHosts() : await refreshDirectory(n, id)
+    if (!current(n)) return
+    const host = items.find(item => item.deviceId === id)
+    if (!host) return loginPage('denied')
+    if (link) await returnToHost()
+    if (current(n)) return connect(host, { items, fromLocal: managingLocal })
+  } catch {
+    if (current(n)) return loginPage('network')
+  }
+}
+
+async function logout() {
+  if (!login?.credentials || !await native('logout')) return loginPage()
+  if (link && !link.host.official && !link.host.paired) {
+    await disconnect()
+    await native('selection.clear')
+  }
+  signOut(login)
   await save(login)
-  notice('已清除此手机保存的主机身份。下次连接请重新核对指纹。')
+  return loginPage()
+}
+
+// Forget trust without deleting a QR host, or remove only its local credential.
+async function forgetHost(id, remove = false) {
+  if (!id || !login) return
+  const site = findSite(id)
+  if (remove && !site && !login.pairs?.some(item => item.deviceId === id)) return
+  if (link?.host.deviceId === id) {
+    await disconnect()
+    await native('selection.clear')
+  }
+  if (site) await native('official.forget', { siteId: id })
+  forget(login, id, remove)
+  await save(login)
+  notice(remove ? '已从此手机移除主机。' : '已重置此主机的信任。')
 }
 
 async function rename({ id, name }, n) {
   try {
-    const items = await refreshDirectory(n)
+    const site = findSite(id)
+    if (site) {
+      const saved = login.sites.map(row => row === site ? { ...row, name } : row)
+      await save({ ...login, sites: saved })
+      if (!current(n)) return
+      site.name = name
+      return native('rename', { name, active: link?.host.deviceId === id })
+    }
+    const pair = login.pairs?.find(item => item.deviceId === id)
+    if (pair) {
+      const pairs = login.pairs.map(row => row === pair ? { ...row, alias: name } : row)
+      await save({ ...login, pairs })
+      if (!current(n)) return
+      pair.alias = name
+      if (link?.host.deviceId === id) link.host.name = name
+      return native('rename', { name, active: link?.host.deviceId === id })
+    }
+    const items = await refreshDirectory(n, id)
     if (!current(n)) return
     if (!items.some(row => row.deviceId === id)) throw Error()
     const client = api(await access())
@@ -300,28 +401,12 @@ async function rename({ id, name }, n) {
   }
 }
 
-// Pair a second computer without tearing down the active DSH Web grant. Only
-// selecting the new entry and accepting its risk prompt switches the host.
-async function addHost(n) {
-  const previous = link
-  phone?.close()
-  const active = () => current(n) && previous === link
-  const choice = await show('scanner')
-  if (!active()) return
-  try {
-    if (choice?.action !== 'scan') return
-    const keepLast = value => save({ ...value, last: login.last })
-    const result = await pairComputer({ text: choice.code, login, save: keepLast, show, active })
-    if (!active()) return
-    login = { ...result.value, last: login.last }
-    await refreshDirectory(n)
-  } catch (e) {
-    if (active() && e.message !== 'cancel') {
-      await native('pair.error', { problem: e.message })
-    }
-  } finally {
-    if (active()) await show('web')
-  }
+// Paint cached names first. Probe in parallel without holding up a choice.
+async function presence(n, requestId) {
+  const send = (hosts, done = false) => native('presence', { requestId, hosts, done }).catch(() => {})
+  try { await refreshDirectory(n, undefined, rows => { void send(rows) }) }
+  catch { /* A failed probe leaves that host's status unknown. */ }
+  if (current(n)) await send([], true)
 }
 
 let picking = false
@@ -330,24 +415,18 @@ async function pickLocation() {
   const previous = link, n = epoch
   picking = true
   try {
-    // Open immediately, then revalidate the selected ID against the live directory below.
-    if (link && !login.hosts?.length) await refreshDirectory(n).catch(() => notice('暂时无法刷新主机列表。'))
     while (current(n) && previous === link) {
-      const result = await native('locations', { hosts: login.hosts || [], current: link?.host.deviceId || recovery?.target || '' })
+      const requestId = crypto.randomUUID()
+      const picked = native('locations', { requestId, hosts: summaries(allHosts()),
+        current: link?.host.deviceId || recovery?.target || '' })
+      if (login.credentials || login.pairs?.length) void presence(n, requestId)
+      const result = await picked
       if (!result || !current(n) || previous !== link) return
       if (result.action === 'local') return leave(true)
-      if (result.action === 'add') {
-        if (!link) {
-          const choice = await show('scanner')
-          if (!current(n)) return
-          if (choice?.action === 'scan') return scan(choice.code)
-          return directory()
-        }
-        await addHost(n)
-        continue
-      }
-      if (result.action === 'forgetHost') {
-        await forgetHost(result.id)
+      if (result.action === 'manage') return loginPage()
+      if (['forgetHost', 'removeHost'].includes(result.action)) {
+        await forgetHost(result.id, result.action === 'removeHost')
+        if (!link && !recovery) return directory()
         continue
       }
       if (result.action === 'rename') {
@@ -355,15 +434,7 @@ async function pickLocation() {
         if (!link && !recovery) return directory()
         continue
       }
-      const items = await refreshDirectory(n)
-      if (!current(n) || previous !== link) return
-      if (result.action === 'refresh') {
-        if (!link && !recovery) return showHosts(items)
-        continue
-      }
-      const target = items.find(host => host.deviceId === result.id)
-      if (!target) return notice('主机已不在账号列表中，请刷新后重试。')
-      return connect(target, { items })
+      return chooseHost(result.id)
     }
   } finally { picking = false }
 }
@@ -396,7 +467,7 @@ async function recover(l, problem = 'lost', terminal, immediate) {
         if (current(n)) return stopRecovery(terminal, items)
         return
       }
-      const name = login.hosts?.find(row => row.deviceId === target)?.name || login.last.name || ''
+      const name = allHosts().find(row => row.deviceId === target)?.name || login.last.name || ''
       const choice = immediate || await native('retry', { seconds: retrySeconds(attempt), name, problem })
       immediate = undefined
       if (!current(n) || recovery !== state) return
@@ -407,12 +478,12 @@ async function recover(l, problem = 'lost', terminal, immediate) {
         continue
       }
       try {
-        items = await refreshDirectory(n)
+        items = findSite(target) ? allHosts() : await refreshDirectory(n, target)
         if (!current(n)) return
         const host = items.find(h => h.deviceId === target)
         if (!host) { terminal = 'denied'; continue }
-        if (!resumeAllowed(login, host)) { terminal = 'identity'; continue }
-        if (!host.online) { problem = 'offline'; continue }
+        if (host.official ? host.root !== login.last.membershipId : !resumeAllowed(login, host)) { terminal = 'identity'; continue }
+        if (!host.official && !host.online) { problem = 'offline'; continue }
         const next = await connect(host, { automatic: true, recovering: true })
         if (!current(n) || !next) return
         problem = next.problem
@@ -428,7 +499,102 @@ async function recover(l, problem = 'lost', terminal, immediate) {
   }
 }
 
-async function connect(host, { automatic = false, fromLocal = false, reconnect = false, recovering = false, items } = {}) {
+async function activate(l) {
+  const { signal } = l.controller
+  managingLocal = false
+  await native('connected', { name: l.host.name })
+  signal.throwIfAborted()
+  await show('web')
+  signal.throwIfAborted()
+  l.live = true
+  if (!await native('online') && l === link && l.live) return void recover(l, 'lost')
+  if (l !== link || !l.live) return
+  recovery = undefined
+  void deckPlugin(l).catch(() => {})
+}
+
+async function connectOfficial(host, { automatic = false, fromLocal = false, recovering = false,
+  reconnect = false, address, fresh = false }) {
+  if (switching || (!reconnect && !address && host.deviceId === link?.host.deviceId)) return
+  const previous = link
+  const controller = new AbortController()
+  const binding = JSON.stringify(['web', host.deviceId, host.root])
+  const l = { host, controller, canControl: true, core: new OfficialConnection(native, binding, controller.signal) }
+  switching = l
+  let n = epoch, selected = false
+  const back = async problem => {
+    if (fromLocal && !problem) return native('returnLocal')
+    if (!login?.credentials && !login?.sites?.length && !login?.pairs?.length) return loginPage(problem)
+    return showHosts(allHosts(), problem)
+  }
+  try {
+    if (!await native('web.supported')) throw Error('profile')
+    const choice = await native('connect', { host: host.name, address: host.root, binding, automatic })
+    if (!current(n) || previous !== link) return
+    if (choice === 'background' && automatic) return recovering ? { problem: 'lost' } : void recover(null)
+    if (choice !== true) {
+      if (previous || recovery) return
+      if (automatic) { delete login.last; await save(login); await native('selection.clear') }
+      return back('')
+    }
+    if (!recovering) {
+      n = ++epoch
+      recovery = undefined
+      await show('openingWeb')
+    }
+    if (previous) await disconnect()
+    if (!current(n)) return
+    await native('select', { binding, name: host.name })
+    selected = true
+    login ??= { pins: {} }
+    const last = { deviceId: host.deviceId, membershipId: host.root, name: host.name }
+    if (!fresh) { login.last = last; await save(login) }
+    if (!current(n)) return
+    link = l
+    const opened = await native('web.open', {
+      official: true, binding, url: host.root, deviceId: host.deviceId, name: host.name, controls: true,
+      ticket: address?.ticket, token: address?.token, fresh,
+      resume: login.resume?.[host.deviceId]?.membershipId === host.root ? login.resume[host.deviceId].session : undefined,
+    })
+    if (!current(n) || link !== l) return
+    if (opened !== true) throw Error(opened || 'network')
+    if (fresh) login.sites = [...(login.sites || []), host]
+    login.last = last
+    await save(login)
+    if (!current(n)) return
+    await native('signedIn')
+    if (!login.phoneSetupDone) {
+      const step = await show('phone')
+      if (!current(n) || step?.action !== 'continue') return
+      login.phoneSetupDone = true
+      await save(login)
+    }
+    if (!current(n) || link !== l) return
+    await activate(l)
+  } catch (error) {
+    if (!current(n)) return
+    if (previous && previous === link) return notice('切换失败，当前连接已保留。')
+    if (link === l) await disconnect()
+    if (!current(n)) return
+    const problem = ['used', 'profile', 'cancel', 'denied', 'invalid', 'certificate', 'address'].includes(error.message)
+      ? error.message : 'network'
+    if (recovering && problem === 'network') return { problem }
+    if (selected && !fresh && problem === 'network') return void recover(null, problem)
+    recovery = undefined
+    if (selected) {
+      if (login.last?.deviceId === host.deviceId) delete login.last
+      await save(login)
+      await native('selection.clear')
+    }
+    return back(({ cancel: '', network: 'directNetwork', denied: 'siteDenied' })[problem] ?? problem)
+  } finally {
+    if (switching === l) switching = false
+  }
+}
+
+async function connect(host, options = {}) {
+  if (host.official) return connectOfficial(host, options)
+  const { automatic = false, fromLocal = false, reconnect = false, recovering = false, items } = options
   if (switching || (!reconnect && host.deviceId === link?.host.deviceId)) return
   const previous = link
   const l = { host, controller: new AbortController() }
@@ -437,6 +603,7 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
   switching = l
   const { signal } = l.controller
   let n = epoch
+  const source = sourceFor(login, host.deviceId)
   let stage = 'connect', selected = false
   try {
     if (!await native('web.supported')) throw Error('profile')
@@ -474,25 +641,25 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
     if (!current(n)) return
     if (!host.online) throw Error('offline')
     link = l
-    const token = await access()
+    const token = await access(source)
     const peer = await api(token).deviceFor(host.deviceId, signal)
     if (peer.deviceId !== host.deviceId || peer.role !== 'host' || peer.membershipId !== host.membershipId ||
         peer.identityKey !== host.identityKey) throw Error('identity')
     const gateway = await api(token).discoverHostGateway(host.deviceId)
     if (!current(n) || link !== l) return
     await native('authorize', { binding, gateway })
-    const identity = login.identity
+    const identity = source.identity
     const transport = new AdaptiveTransport(gateway.replace(/^https:/, 'wss:') + '/ws/v1/connect', {
       role: 'client', deviceId: identity.deviceId, accessToken: token, targetDeviceId: host.deviceId,
       capabilities: [...DEFAULT_ADAPTIVE_CAPABILITIES, 'gateway.discovery.v1'],
-      forceRelay: true, preferredTransports: ['relay'], signal, refreshAccessToken: access,
+      forceRelay: true, preferredTransports: ['relay'], signal, refreshAccessToken: () => access(source),
     })
     const secure = new ClientSecureTransport(transport, identity, { deviceId: host.deviceId, publicKey: peer.identityKey })
     const core = l.core = new RemoteClientCore(secure, 60000)
     core.onClose(error => {
       if (link !== l) return
       l.failure = error
-      if (error?.code === 'TOKEN_EXPIRED' && link === l) login.credentials.accessTokenExpiresAt = 0
+      if (error?.code === 'TOKEN_EXPIRED' && link === l) source.credentials.accessTokenExpiresAt = 0
       if (link === l && l.live) void recover(l, 'lost', terminalProblem(error))
     })
     await core.connect()
@@ -517,22 +684,14 @@ async function connect(host, { automatic = false, fromLocal = false, reconnect =
         login.resume[host.deviceId].session : undefined,
     })) throw Error('web')
     signal.throwIfAborted()
-    await native('connected', { name: host.name })
-    signal.throwIfAborted()
-    await show('web')
-    signal.throwIfAborted()
-    l.live = true
-    if (!await native('online') && l === link && l.live) return void recover(l, 'lost')
-    if (l !== link || !l.live) return
-    recovery = undefined
-    void deckPlugin(l).catch(() => {})
+    await activate(l)
   } catch (error) {
     if (!current(n)) return
     if (previous && link === previous) return notice('切换失败。请核对主机身份和网络，当前连接已保留。')
     if (link === l) await disconnect()
     if (!current(n)) return
     const terminal = terminalProblem(l.failure) || terminalProblem(error)
-    if (l.failure?.code === 'TOKEN_EXPIRED' || error.code === 'TOKEN_EXPIRED') login.credentials.accessTokenExpiresAt = 0
+    if (l.failure?.code === 'TOKEN_EXPIRED' || error.code === 'TOKEN_EXPIRED') source.credentials.accessTokenExpiresAt = 0
     const problem = terminal || (error.message === 'offline' ? 'offline' : stage)
     if (recovering) return { problem, terminal }
     if ((selected || automatic) && login.last) return void recover(null, problem, terminal)
@@ -558,9 +717,11 @@ async function deckPlugin(l, mode = 'inventory', job) {
   }
   if (!checkOnly) l.checking = true
   const { signal } = l.controller
-  const gateway = new RemoteTypertGateway(l.core)
+  const direct = l.host.official === true
+  const gateway = direct ? null : new RemoteTypertGateway(l.core)
   // Match HarnessAlphaClient.callValue for hosts wrapping Typert results.
   const call = async (method, args, timeoutMs = 15000) => {
+    if (direct) return l.core.plugin(method, args)
     const value = await gateway.call('pluginManager/' + method, { args }, signal, { timeoutMs })
     if (value?.ok === false) throw value.error || Error()
     return value?.ok === true ? value.value : value
@@ -589,11 +750,16 @@ async function deckPlugin(l, mode = 'inventory', job) {
   try {
     const row = await inventory()
     if (link !== l || signal.aborted) return
-    l.phoneAvailable = !phoneIssue(row, l.canControl)
+    if (direct && (!row?.enabled || !row.installed || row.error || row.availability === 'missing')) {
+      l.phoneAvailable = false
+    } else if (direct && !checkOnly && !update) {
+      l.phoneAvailable = await l.core.supportsPhone()
+      if (!l.phoneAvailable) { await report('upgrade'); return false }
+    } else if (!direct) l.phoneAvailable = !phoneIssue(row, l.canControl)
     if (!row?.installed || row.availability === 'missing') { await report('missing'); return false }
-    if (!row.enabled || row.error) { await report(row.error && (update || checkOnly) ? 'load' : 'disabled'); return false }
+    if (!row.enabled || row.error) { await report(row.error ? 'load' : 'disabled'); return false }
     if (!update && !checkOnly) {
-      const issue = phoneIssue(row, l.canControl)
+      const issue = direct ? undefined : phoneIssue(row, l.canControl)
       if (!guide && (issue === 'noStream' || issue === 'upgrade')) return
       await report(issue || 'ready')
       return !issue
@@ -611,9 +777,9 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (!target || target === installed) return await report('latest', { installed })
     // New hosts advertise a registry install in DSH Web. Let that page's
     // official manager handle it. Never retry a rejected update on another path.
-    const web = row.update === 'registry' && row.updatable === undefined
+    const web = row.update === 'registry' && row.updatable === undefined && !direct
     if (web && !await report('webAvailable')) return await report('webUnavailable')
-    if (!web && row.updatable !== true) return await report('readonly')
+    if (!web && !direct && row.updatable !== true) return await report('readonly')
     if (!await report('verifyTarget', { installed, target })) return
     const fresh = await inventory()
     if (!fresh?.installed || fresh.version !== installed || !fresh.enabled || fresh.error ||
@@ -647,7 +813,7 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (after?.error || after?.enabled === false) return await report('activation')
     if (after?.version === installed) return await report('unchanged')
     if (after?.version !== target || !after.enabled) return await report('unverified')
-    l.phoneAvailable = !phoneIssue(after, l.canControl)
+    l.phoneAvailable = direct ? await l.core.supportsPhone() : !phoneIssue(after, l.canControl)
     await report('updated', { installed: target })
   } catch (error) {
     if (guide || update || checkOnly) await report(guide ? 'unknown' : pluginProblem(step, error))
@@ -662,13 +828,51 @@ async function deckPlugin(l, mode = 'inventory', job) {
 async function restorePhone(l) {
   if (l !== link || !l?.live || !l.phoneAvailable || !l.session || phone || l.checking) return
   const session = l.session
+  clearTimeout(l.phoneRetry)
   const p = phone = new Phone(session, (active, reason, setup) => {
     if (phone !== p) return
     if (!active) phone = undefined
+    // The Web page can stay online while a proxy drops the phone poll.
+    // Only reconnect a verified channel for the same live composer. No
+    // command or pending result is carried over to the new connection.
+    if (!active && reason && reason !== 'helper' && p.official && (p.ready || l.retrySession === session)) {
+      l.retrySession = session
+      const delay = retrySeconds(l.phoneFailures || 0)
+      l.phoneFailures = (l.phoneFailures || 0) + 1
+      l.phoneRetry = setTimeout(() => {
+        if (l === link && l.live && l.session === session) void restorePhone(l).catch(() => {})
+      }, delay * 1000)
+      reason = ''
+    } else if (active) { l.phoneFailures = 0; l.retrySession = undefined }
     void native('phone.state', { active, handle: p.handle, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
   try { await p.open(l.core, l.host) }
-  catch { p.close('未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
+  catch { p.close(l.host.official ? '未能连接手机，请检查 Android Use 和当前 DSH 登录。' :
+    '未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
+}
+
+// Only the native one-tap prompt may start an install or enable an existing
+// bundle. A lost response is reconciled by reading inventory, never by retrying a write.
+async function setupOfficial(l, enable) {
+  if (!l?.live || !l.host.official || l.installing || l.checking) return
+  l.installing = true
+  try {
+    const dev = await native('official.dev')
+    if (l !== link) return
+    notice(enable ? '正在启用 Android Use…' : '正在安装 Android Use…')
+    const result = await l.core.setup(enable, dev)
+    if (l !== link || result === 'cancelled') return
+    if (result === 'restart') return notice('Android Use 已安装，重启主机上的 DSH 后生效。')
+    if (result !== 'ready') return notice('Android Use 未就绪，请在 DSH 插件页查看安装记录。')
+    await deckPlugin(l, 'guide')
+    if (l === link) await native('official.reload')
+  } catch {
+    if (link === l) {
+      const ready = await deckPlugin(l, 'guide').catch(() => false)
+      if (ready && l === link) await native('official.reload')
+      else notice('无法确认 Android Use 是否已安装，请在 DSH 插件页查看安装记录。')
+    }
+  } finally { l.installing = false }
 }
 
 async function action({ command, session }) {
@@ -684,7 +888,14 @@ async function action({ command, session }) {
     if (session === 'disconnect') return leave(false)
     return recover(null, 'lost', undefined, session === 'manage' ? 'manage' : 'again')
   }
-  if (command === 'revoke') return phone?.close()
+  if (command === 'revoke') {
+    if (link) {
+      clearTimeout(link.phoneRetry)
+      link.retrySession = undefined
+      link.phoneFailures = 0
+    }
+    return phone?.close()
+  }
   if (command === 'sessionClosed' && link) { link.session = undefined; return }
   if (command === 'session' && link && /^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
     const host = link.host
@@ -699,7 +910,9 @@ async function action({ command, session }) {
   if (!link) return
   if (command === 'disconnect') return leave(false)
   if (command === 'guide') return deckPlugin(link, 'guide')
+  if (command === 'install' || command === 'enable') return setupOfficial(link, command === 'enable')
   if (command === 'reconnect') {
+    if (link.host.official) return connect(link.host, { reconnect: true })
     const previous = link, n = epoch
     const items = await refreshDirectory(n)
     if (!current(n) || previous !== link) return
@@ -709,6 +922,12 @@ async function action({ command, session }) {
   }
   if (command === 'checkPlugin' && /^[0-9a-f-]{36}$/.test(session)) return deckPlugin(link, 'check', session)
   if (command === 'update' && /^[0-9a-f-]{36}$/.test(session)) return deckPlugin(link, 'update', session)
+  if (command === 'pluginReady') {
+    if (link.live && link.host.official && !link.phoneAvailable && !link.installing && !link.checking) {
+      return deckPlugin(link)
+    }
+    return
+  }
   if (command === 'phoneReady') return restorePhone(link)
   if (command === 'handoff' && phone?.handoff) {
     if (!await native('phone.handoff', { handle: phone.handle, requestId: phone.handoff })) {
@@ -724,14 +943,14 @@ async function start() {
   const n = epoch
   const entry = await native('load')
   if (!current(n)) return
-  if (!entry.state && entry.manage?.action === 'add') {
-    const choice = await show('scanner')
-    if (choice?.action === 'scan') return scan(choice.code)
-    return native('returnLocal')
+  if (entry.probe) {
+    login = JSON.parse(entry.state)
+    return presence(n, entry.probe)
   }
+  managingLocal = Boolean(entry.fromLocal && entry.manage?.action === 'manage')
   if (!entry.state) return loginPage()
   const { pendingPair, ...saved } = JSON.parse(entry.state)
-  login = saved.credentials ? saved : undefined
+  login = saved.credentials || saved.sites?.length || saved.pairs?.length ? saved : undefined
   if (pendingPair) return scan(undefined, pendingPair)
   if (!login) return loginPage()
   await afterLogin(entry)

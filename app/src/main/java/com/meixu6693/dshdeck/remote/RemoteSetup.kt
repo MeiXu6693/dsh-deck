@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +35,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material3.TextButton
+import com.meixu6693.dshdeck.ui.components.DeckDialog
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
@@ -71,11 +76,13 @@ internal fun RemoteSetupScreen(
     page: RemoteSetup, window: Window, openBrowser: (String) -> Unit, retryAction: (String) -> Unit, leave: () -> Unit,
 ) {
     var scanning by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(page)
     // Keep codes, password entry and camera frames private only while visible.
     // Dialogs inherit the activity flag, including the system location sheet.
-    val sensitive = scanning || page.kind in setOf(
-        "login", "oauth", "scanner", "origin", "verifyHost", "pairCode", "pairWait",
+    val compact = page.data.optBoolean("compact")
+    val sensitive = typing || scanning || (page.kind == "login" && !compact) || page.kind in setOf(
+        "oauth", "scanner", "origin", "verifyHost", "pairCode", "pairWait",
     )
     if (sensitive) DisposableEffect(window) {
         val flag = WindowManager.LayoutParams.FLAG_SECURE
@@ -83,14 +90,19 @@ internal fun RemoteSetupScreen(
         if (added) window.addFlags(flag)
         onDispose { if (added) window.clearFlags(flag) }
     }
+    if (typing) AddressEntry({ typing = false }) { value ->
+        typing = false
+        scanning = false
+        current.result.complete(JSONObject().put("action", "scan").put("manual", true).put("code", value))
+    }
     if (page.kind == "scanner") {
-        RemoteCamera(onBack = { page.choose("cancel") }) { code ->
+        RemoteCamera(typing, { typing = true }, onBack = { page.choose("cancel") }) { code ->
             page.result.complete(JSONObject().put("action", "scan").put("code", code))
         }
         return
     }
     if (scanning) {
-        RemoteCamera(onBack = { scanning = false }) { code ->
+        RemoteCamera(typing, { typing = true }, onBack = { scanning = false }) { code ->
             scanning = false
             current.result.complete(JSONObject().put("action", "scan").put("code", code))
         }
@@ -100,8 +112,23 @@ internal fun RemoteSetupScreen(
     val verification = data.optBoolean("verification")
     val hosts = data.optJSONArray("hosts")
     val count = hosts?.length() ?: 0
-    val offline = (0 until count).none { hosts?.optJSONObject(it)?.optBoolean("online") == true }
+    var editing by remember(page) { mutableStateOf<HostRow?>(null) }
+    editing?.let { row ->
+        EditHost(row, { editing = null }) {
+            editing = null
+            page.result.complete(it)
+        }
+    }
+    val offline = (0 until count).none {
+        val row = hosts?.optJSONObject(it)
+        row?.optBoolean("online") == true || row?.optBoolean("official") == true
+    }
     val error = when (data.optString("problem")) {
+        "https" -> R.string.remote_https_required
+        "certificate" -> R.string.remote_certificate
+        "address" -> R.string.remote_not_dsh
+        "directNetwork" -> R.string.remote_site_network
+        "siteDenied" -> R.string.remote_site_denied
         "invalid" -> R.string.remote_scan_invalid
         "used" -> R.string.remote_scan_expired
         "conflict" -> R.string.remote_scan_conflict
@@ -139,7 +166,11 @@ internal fun RemoteSetupScreen(
         "verifyHost" -> R.string.remote_pair_confirm
         "pairCode" -> R.string.remote_pair_code
         "pairWait" -> if (data.optBoolean("approved")) R.string.remote_pair_approved else R.string.remote_pair_busy
-        "login" -> if (verification) R.string.remote_otp else R.string.remote_sign_in
+        "login" -> when {
+            compact -> R.string.remote_connect_title
+            verification -> R.string.remote_otp
+            else -> R.string.remote_sign_in
+        }
         "oauth" -> R.string.remote_sign_in
         "hosts" -> when {
             count == 0 && error == null -> R.string.remote_empty
@@ -157,7 +188,7 @@ internal fun RemoteSetupScreen(
         "origin" -> R.string.remote_pair_origin_help
         "verifyHost" -> R.string.remote_pair_confirm_help
         "pairCode" -> R.string.remote_pair_code_help
-        "login" -> if (verification) null else R.string.remote_login_intro
+        "login" -> null
         "oauth" -> R.string.remote_qr_return
         "hosts" -> when {
             count == 0 && error == null -> R.string.remote_empty_intro
@@ -170,7 +201,8 @@ internal fun RemoteSetupScreen(
         when {
             page.kind == "retry" -> retryAction("manage")
             pairing -> page.choose("cancel")
-            page.kind == "oauth" || verification -> page.choose("back")
+            page.kind == "oauth" || verification ||
+                (page.kind == "login" && (!compact || data.optBoolean("saved"))) -> page.choose("back")
             else -> leave()
         }
     }
@@ -195,10 +227,6 @@ internal fun RemoteSetupScreen(
                     if (intro != null) Text(tr(intro), Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp),
                         style = DeckType.Value, color = colors.ink2, textAlign = TextAlign.Center)
                     if (error != null) FooterNote(tr(error), Modifier.padding(top = 16.dp), colors.bad)
-                    if ((page.kind == "login" && !verification) || (page.kind == "hosts" && data.optString("problem") != "storage")) {
-                        DeckButton(tr(R.string.remote_scan), { scanning = true },
-                            Modifier.padding(top = 18.dp).fillMaxWidth())
-                    }
                     when (page.kind) {
                         "origin", "verifyHost", "pairCode", "pairWait" -> PairingDetails(page)
                         "retry" -> {
@@ -209,7 +237,39 @@ internal fun RemoteSetupScreen(
                             DeckButton(tr(R.string.remote_disconnect), { retryAction("disconnect") },
                                 Modifier.fillMaxWidth(), ButtonKind.Text)
                         }
-                        "login" -> SignIn(page, verification)
+                        "login" -> if (compact) {
+                            GroupLabel(tr(R.string.remote_official_title), Modifier.padding(top = 18.dp))
+                            GroupCard {
+                                ListRow(DeckIcons.Screens, tr(R.string.remote_official_scan), first = true,
+                                    onClick = { scanning = true }) { RowChevron() }
+                                ListRow(DeckIcons.Link, tr(R.string.remote_address),
+                                    onClick = { typing = true }) { RowChevron() }
+                            }
+                            GroupLabel(tr(R.string.remote_plugin_title), Modifier.padding(top = 16.dp))
+                            GroupCard {
+                                ListRow(DeckIcons.Screens, tr(R.string.remote_plugin_scan), first = true,
+                                    onClick = { scanning = true }) { RowChevron() }
+                                val signedIn = data.optBoolean("account")
+                                ListRow(DeckIcons.Person, tr(if (signedIn) R.string.remote_logout else R.string.remote_sign_in),
+                                    onClick = { page.choose(if (signedIn) "logout" else "account") }) { RowChevron() }
+                            }
+                            if (hosts != null && count > 0) {
+                                val rows = remember(page) { hostRows(hosts) }
+                                GroupLabel(tr(R.string.remote_saved), Modifier.padding(top = 16.dp))
+                                GroupCard {
+                                    rows.forEachIndexed { i, row ->
+                                        ListRow(DeckIcons.Screens, row.name, first = i == 0, titleMaxLines = 2,
+                                            subtitle = row.address ?: tr(if (row.paired) R.string.remote_paired
+                                                else R.string.remote_plugin_title),
+                                            onClick = { page.choose("host", i) }) {
+                                            IconButton({ editing = row }) {
+                                                Icon(DeckIcons.Edit, tr(R.string.remote_edit_host), tint = colors.ink2)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else SignIn(page, verification)
                         "oauth" -> {
                             val image = remember(page) {
                                 val bytes = Base64.decode(data.getString("image"), Base64.DEFAULT)
@@ -230,28 +290,25 @@ internal fun RemoteSetupScreen(
                             if (count > 0 && hosts != null) GroupCard(Modifier.padding(top = 20.dp)) {
                                 for (i in 0 until count) {
                                     val host = hosts.getJSONObject(i)
-                                    val online = host.optBoolean("online")
                                     ListRow(DeckIcons.Screens, host.getString("name"),
-                                        subtitle = tr(if (online) R.string.remote_online else R.string.remote_offline),
+                                        subtitle = tr(when {
+                                            host.optBoolean("official") -> R.string.remote_official
+                                            !host.has("online") -> R.string.remote_unknown_host
+                                            host.optBoolean("online") -> R.string.remote_online
+                                            else -> R.string.remote_offline
+                                        }),
                                         first = i == 0, titleMaxLines = 2,
                                         onClick = { page.choose("host", i) },
                                     ) { RowChevron() }
                                 }
                             }
-                            if (data.optString("problem") != "storage") {
-                                DeckButton(tr(R.string.remote_refresh), { page.choose("refresh") },
-                                    Modifier.padding(top = 20.dp).fillMaxWidth(),
-                                    ButtonKind.Secondary)
-                            }
-                            if (count > 0) DeckButton(tr(R.string.remote_manage), { page.choose("manage") },
-                                Modifier.fillMaxWidth(), ButtonKind.Text)
-                            DeckButton(tr(R.string.remote_logout), { page.choose("logout") },
-                                Modifier.fillMaxWidth(), ButtonKind.Text)
+                            DeckButton(tr(if (count > 0) R.string.remote_manage else R.string.remote_connect_title),
+                                { page.choose("manage") }, Modifier.padding(top = 18.dp).fillMaxWidth(), ButtonKind.Secondary)
                         }
                     }
                 }
                 val allowSkip = page.kind == "hosts" && offline
-                if ((page.kind == "login" && !verification) || allowSkip) {
+                if ((compact && !data.optBoolean("saved")) || allowSkip) {
                     if (allowSkip && !localReady) FooterNote(tr(R.string.remote_skip_help))
                     val label = when {
                         allowSkip -> R.string.remote_skip
@@ -264,6 +321,25 @@ internal fun RemoteSetupScreen(
             }
         }
     }
+}
+
+@Composable
+private fun AddressEntry(cancel: () -> Unit, submit: (String) -> Unit) {
+    var value by remember { mutableStateOf("") }
+    DeckDialog(
+        onDismissRequest = cancel,
+        title = { Text(tr(R.string.remote_address)) },
+        text = {
+            DeckTextField(value, { if (it.length <= 2400) value = it }, Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("https://") }, supportingText = { Text(tr(R.string.remote_address_help)) },
+                visualTransformation = if ('?' in value || '#' in value) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        },
+        dismissButton = { TextButton(cancel) { Text(tr(android.R.string.cancel)) } },
+        confirmButton = {
+            TextButton({ submit(value.trim()) }, enabled = value.isNotBlank()) { Text(tr(R.string.remote_connect_now)) }
+        },
+    )
 }
 
 @Composable

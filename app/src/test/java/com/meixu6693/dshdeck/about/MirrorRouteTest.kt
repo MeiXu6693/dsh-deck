@@ -5,6 +5,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MirrorRouteTest {
+    @Test fun onlyCanonicalNixArchivesHaveAlternatives() {
+        val nar = "/nar/" + "a".repeat(52) + ".nar.xz"
+        for (url in listOf("https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst",
+            "https://cache.nixos.org/nix-cache-info", "https://other.invalid" + nar,
+            "https://cache.nixos.org" + nar + "?extra")) {
+            assertEquals(listOf(url), MirrorRoute.candidates(url, policy = MirrorRoute.Policy.NixStore))
+        }
+    }
+
     private val user = MirrorSettings(enabled = true, mirrors = listOf(UpdateMirror("a", "A", "https://a.test/")))
 
     @Test fun githubUsesUserMirrorsThenOfficial() {

@@ -18,7 +18,9 @@ The [engine source](https://github.com/Era-Nova/oronix/tree/37aebb101d30d3eb3bad
 
 ## Provisioning
 
-The first local setup downloads Alpine 3.21 and installs signed packages. The [closure manifest](../../app/src/janux/assets/janux/closure.json) contains the original signed Nix metadata plus the SHA-256 of each compressed archive. Android downloads the pinned files from cache.nixos.org with the shared proxy, progress and resume logic. Nix checks signatures and unpacked contents before activation. A failed download retains completed parts for retry. No Nix archives or npm packages go into the APK.
+The first local setup downloads Alpine 3.21 and installs signed packages. The [closure manifest](../../app/src/janux/assets/janux/closure.json) contains the original signed Nix metadata plus the SHA-256 of each compressed archive. Android ranks the Nix binary cache mirrors once per download batch. It tries the other routes, including cache.nixos.org, if a path is missing or fails verification. Downloads use the shared proxy, progress and resume logic. Nix checks signatures and unpacked contents before activation. A failed download retains completed parts for retry. No Nix archives or npm packages go into the APK.
+
+For subsequent Nix commands, Janux adds the TUNA and USTC binary caches through `NIX_CONFIG`. Nix retains the upstream cache, signature checks, registry and flake inputs. This does not replace nixpkgs index downloads.
 
 Update the Nix roots in JanuxBootstrap and the closure together. Resolve every referenced path, retain each signed narinfo verbatim, check its FileHash and FileSize, sort by store path and refresh the closure digest. Keep Node, ABI and npm metadata in sync with the [shared recipe](../appine/README.md).
 

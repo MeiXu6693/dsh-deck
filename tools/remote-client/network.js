@@ -3,7 +3,7 @@ let serial = 0
 const pending = new Map()
 const sockets = new Map()
 function post(op, id, args = {}) {
-  DeckRemote.postMessage(JSON.stringify({ op, id, ...args }))
+  DeckRemote.postMessage(JSON.stringify({ ...args, op, id }))
 }
 export function native(op, args) {
   return new Promise((resolve, reject) => {

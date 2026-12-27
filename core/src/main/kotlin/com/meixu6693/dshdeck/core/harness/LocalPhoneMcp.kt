@@ -42,6 +42,7 @@ class LocalPhoneMcp(
     /** Supplied by the Web host only. SDK settings and phone endpoints use distinct bindings. */
     private val ownsPhone: ((String, String, Long) -> Boolean)? = null,
     private val updatePhoneTurnGeneration: ((String, String, Long, Boolean) -> Boolean)? = null,
+    private val terminalStatus: (() -> JsonObject)? = null,
     private val resolve: (String?) -> Binding?,
 ) : AutoCloseable {
     data class Binding(val turn: ExternalTurn, val scope: CoroutineScope)
@@ -158,7 +159,10 @@ class LocalPhoneMcp(
                     })
                 }
             }
-            "phone/capabilities" -> return rpc(id, "result", PhoneCapabilities.payload(tools.map { it.name }))
+            "phone/capabilities" -> return rpc(id, "result", PhoneCapabilities.payload(
+                tools.map { it.name },
+                terminal = if (web && sessionId != null) runCatching { terminalStatus?.invoke() }.getOrNull() else null,
+            ))
             "tools/call" -> {
                 if (phoneGeneration != null && epoch == null) return phoneError(id, "phone_plugin_disabled")
                 val takeover = UserTakeover.generation

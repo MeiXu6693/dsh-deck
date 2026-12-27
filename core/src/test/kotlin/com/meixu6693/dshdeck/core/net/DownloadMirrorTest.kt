@@ -11,6 +11,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DownloadMirrorTest {
+    @Test fun nixAddsOnlyHttpsCachesWithDistinctPriority() {
+        val stores = DownloadMirror.nixExtraStores.split(' ')
+        assertEquals(listOf("10", "20"), stores.map { it.substringAfter("?priority=") })
+        assertEquals(DownloadMirror.NIX_STORES, stores.map { it.substringBefore('?') } + DownloadMirror.NIX_OFFICIAL)
+        assertEquals(listOf("https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store",
+            "https://mirrors.ustc.edu.cn/nix-channels/store"), stores.map { it.substringBefore('?') })
+    }
+
     @Test
     fun npmRegistriesAreUsedOnlyForInstallFallbacks() {
         assertEquals(

@@ -63,6 +63,22 @@ class JanuxRuntimeTest {
         assumeTrue(launcher.setExecutable(true))
     }
 
+    @Test fun onlyLiveProcessesAddNixMirrorsWithoutChangingRegistryOrKeys() = runBlocking {
+        stub()
+        suspend fun inspect(root: File): String {
+            val result = runtime.run(root, listOf("/bin/sh", "-c", "echo \"\$NIX_CONFIG\""), root.path,
+                GuestEnvironment.base(home = "/root", network = false), 5000)
+            assertEquals(0, result.exitCode)
+            return result.output.decodeToString().trim()
+        }
+        val live = inspect(store)
+        assertTrue(live.contains("extra-substituters = https://"))
+        assertTrue(live.contains("connect-timeout = 5"))
+        assertTrue(live.contains("stalled-download-timeout = 20"))
+        assertFalse("flake-registry" in live || "public-keys" in live || "require-sigs" in live)
+        assertEquals("experimental-features = nix-command flakes", inspect(temp.newFolder(store.name + ".new")))
+    }
+
     @Test fun argvAndGuestHomeSurviveEntryAndOutputIsBounded() = runBlocking {
         stub()
         val arg = "a b; echo unexpected"

@@ -2,12 +2,16 @@ package com.meixu6693.dshdeck.harness
 
 import android.content.Context
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneGrantStore
+import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.core.device.shell.HelperSource
+import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** DSH owns Web activation. The persisted enabled flag applies only to SDK and scheduled tasks. */
 internal class PhoneControlSettings private constructor(context: Context) {
+    private val app = context.applicationContext
     private val prefs = context.getSharedPreferences("deck-phone-control", Context.MODE_PRIVATE)
 
     /** 仅供 SDK 和定时任务使用。Web 的应用授权由 DSH 持有。 */
@@ -44,6 +48,16 @@ internal class PhoneControlSettings private constructor(context: Context) {
 
     private val _terminal = MutableStateFlow(prefs.getString("terminalMode", null) ?: "off")
     val terminal = _terminal.asStateFlow()
+
+    fun terminalStatus(): kotlinx.serialization.json.JsonObject {
+        val phone = PhoneServices.of(app)
+        val manager = phone.shellManager
+        return PhoneCapabilities.terminalStatus(
+            terminal.value, phone.hub.currentSource(), manager.shizuku.state.value,
+            manager.sourceEnabled(HelperSource.Shizuku), manager.sourceEnabled(HelperSource.WirelessDebugging),
+            manager.wirelessPaired, manager.root.state.value.enabled,
+        )
+    }
 
     @Synchronized fun setTerminal(mode: String): Boolean {
         if (mode !in listOf("off", "helper", "root")) return false

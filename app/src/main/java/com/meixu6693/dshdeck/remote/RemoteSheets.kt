@@ -86,30 +86,34 @@ internal fun PromptSheet(prompt: RemotePrompt) {
     )
 }
 
-private data class HostRow(val id: String, val name: String, val online: Boolean)
+internal data class HostRow(val id: String, val name: String, val paired: Boolean, val address: String?)
 private val invalidName = Regex("[\\p{Cc}\\p{Cf}]")
+
+internal fun hostRows(hosts: JSONArray): List<HostRow> = buildList {
+    for (i in 0 until hosts.length()) {
+        val item = hosts.optJSONObject(i) ?: continue
+        val id = item.optString("deviceId")
+        if (id.isBlank() || id == "local") continue
+        val name = item.optString("name").replace(invalidName, "").take(128)
+        val address = item.optString("root").takeIf { item.optBoolean("official") }
+        add(HostRow(id, name.ifBlank { id.take(16) }, item.optBoolean("paired"), address))
+    }
+}
 
 /** Both native shells host the same modal. Display names never identify a connection. */
 internal suspend fun chooseLocation(
-    activity: ComponentActivity, hosts: JSONArray, current: String, signedIn: Boolean = true,
-    localPageActive: (() -> Boolean)? = null,
+    activity: ComponentActivity, hosts: JSONArray, current: String, probe: RemoteHosts,
+    localPageActive: (() -> Boolean)? = null, saved: JSONObject? = null,
 ): JSONObject? {
     if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return null
-    val rows = buildList {
-        for (i in 0 until hosts.length()) {
-            val item = hosts.optJSONObject(i) ?: continue
-            val id = item.optString("deviceId")
-            if (id.isBlank() || id == "local") continue
-            val name = item.optString("name").replace(invalidName, "").take(128)
-            add(HostRow(id, name.ifBlank { id.take(16) }, current == id || item.optBoolean("online")))
-        }
-    }
+    val rows = hostRows(hosts)
     val result = CompletableDeferred<JSONObject?>()
     val installed = ChannelSetup(activity).completed
     val view = ComposeView(activity)
     view.setContent {
         DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(activity)) {
-            LocationSheet(rows, current, installed, signedIn, localPageActive) { result.complete(it) }
+            LaunchedEffect(probe) { probe.check(activity, rows, saved) }
+            LocationSheet(rows, current, installed, probe, localPageActive) { result.complete(it) }
         }
     }
     return try {
@@ -124,7 +128,7 @@ internal suspend fun chooseLocation(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LocationSheet(
-    hosts: List<HostRow>, current: String, installed: Boolean, signedIn: Boolean,
+    hosts: List<HostRow>, current: String, installed: Boolean, probe: RemoteHosts,
     localPageActive: (() -> Boolean)?, finish: (JSONObject?) -> Unit,
 ) {
     var editing by remember { mutableStateOf<HostRow?>(null) }
@@ -132,44 +136,7 @@ private fun LocationSheet(
     val host = editing
     val c = DeckTheme.colors
     if (host != null) {
-        var forgetting by remember(host) { mutableStateOf(false) }
-        if (forgetting) {
-            DeckDialog(
-                onDismissRequest = { forgetting = false },
-                title = { Text(stringResource(R.string.remote_forget_host)) },
-                text = { Text(stringResource(R.string.remote_forget_host_help)) },
-                dismissButton = { TextButton({ forgetting = false }) { Text(stringResource(android.R.string.cancel)) } },
-                confirmButton = { TextButton({
-                    finish(JSONObject().put("action", "forgetHost").put("id", host.id))
-                }) { Text(stringResource(android.R.string.ok)) } },
-            )
-            return
-        }
-        var name by remember(host) { mutableStateOf(host.name) }
-        fun cancel() { editing = null }
-        DeckDialog(
-            onDismissRequest = ::cancel,
-            title = { Text(stringResource(R.string.remote_edit_host)) },
-            text = {
-                Column {
-                    DeckTextField(name, { if (it.length <= 128 && !invalidName.containsMatchIn(it)) name = it },
-                        Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(stringResource(R.string.remote_host_name)) },
-                        supportingText = { Text(stringResource(R.string.remote_name_info)) })
-                    if (current != host.id) TextButton({ forgetting = true }) {
-                        Text(stringResource(R.string.remote_forget_host), color = c.bad)
-                    }
-                }
-            },
-            dismissButton = { TextButton(::cancel) { Text(stringResource(android.R.string.cancel)) } },
-            confirmButton = {
-                TextButton({
-                    finish(JSONObject().put("action", "rename").put("id", host.id).put("name", name.trim()))
-                }, enabled = name.isNotBlank() && name.trim() != host.name) {
-                    Text(stringResource(R.string.remote_save_name))
-                }
-            },
-        )
+        EditHost(host, { editing = null }, finish)
         return
     }
     fun choose(action: String, id: String = "") {
@@ -184,7 +151,7 @@ private fun LocationSheet(
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(scroll).padding(bottom = 8.dp)) {
             Text(stringResource(R.string.remote_locations), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 style = DeckType.Caption, color = c.ink3)
-            ListRow(DeckIcons.Phone, stringResource(R.string.remote_local), first = true,
+            ListRow(DeckIcons.Phone, stringResource(R.string.remote_this_phone), first = true,
                 detail = when {
                     current == "local" -> stringResource(R.string.remote_current_host)
                     !installed -> stringResource(R.string.remote_required)
@@ -197,13 +164,17 @@ private fun LocationSheet(
             val duplicates = hosts.groupingBy { it.name }.eachCount()
             hosts.forEach { row ->
                 val display = if (duplicates[row.name] == 1) row.name else "·${row.id.takeLast(6)}  ${row.name}"
+                val state = probe.state(row.id)
                 ListRow(DeckIcons.Screens, display, titleMaxLines = 1,
-                    titleColor = if (row.online) c.ink else c.ink3,
-                    detail = when {
-                        current == row.id -> stringResource(R.string.remote_current_host)
-                        !row.online -> stringResource(R.string.remote_offline)
-                        else -> null
-                    },
+                    titleColor = if (state == RemoteHosts.Status.Offline && current != row.id) c.ink3 else c.ink,
+                    detail = stringResource(when {
+                        current == row.id -> R.string.remote_current_host
+                        state == RemoteHosts.Status.Online -> R.string.remote_online
+                        state == RemoteHosts.Status.Offline -> R.string.remote_offline
+                        state == RemoteHosts.Status.Gateway -> R.string.remote_site_reachable
+                        state == RemoteHosts.Status.Checking -> R.string.remote_probing
+                        else -> R.string.remote_unknown_host
+                    }),
                     onClick = { choose("host", row.id) },
                 ) {
                     IconButton({ editing = row }) {
@@ -211,24 +182,79 @@ private fun LocationSheet(
                     }
                 }
             }
-            ListRow(DeckIcons.Plus, stringResource(R.string.remote_add_host), onClick = { choose("add") })
-            ListRow(if (signedIn) DeckIcons.Refresh else DeckIcons.Person,
-                stringResource(if (signedIn) R.string.remote_refresh else R.string.remote_sign_in),
-                onClick = { choose("refresh") })
+            ListRow(if (hosts.isEmpty()) DeckIcons.Link else DeckIcons.Screens,
+                stringResource(if (hosts.isEmpty()) R.string.remote_connect_title else R.string.remote_manage),
+                onClick = { choose("manage") })
         }
     }
 }
 
 @Composable
+internal fun EditHost(host: HostRow, close: () -> Unit, finish: (JSONObject) -> Unit) {
+    val c = DeckTheme.colors
+    val local = host.paired || host.address != null
+    var confirmation by remember(host) { mutableStateOf<String?>(null) }
+    var name by remember(host) { mutableStateOf(host.name) }
+    val action = confirmation
+    if (action != null) {
+        val remove = action == "removeHost"
+        DeckDialog(
+            onDismissRequest = { confirmation = null },
+            title = { Text(stringResource(if (remove) R.string.remote_remove_site else R.string.remote_forget_host)) },
+            text = { Text(stringResource(when {
+                remove -> R.string.remote_remove_site_help
+                host.address != null -> R.string.remote_reset_site_help
+                else -> R.string.remote_forget_host_help
+            })) },
+            dismissButton = { TextButton({ confirmation = null }) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = { TextButton({ finish(JSONObject().put("action", action).put("id", host.id)) }) {
+                Text(stringResource(android.R.string.ok))
+            } },
+        )
+        return
+    }
+    DeckDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.remote_edit_host)) },
+        text = {
+            Column {
+                DeckTextField(name, { if (it.length <= 128 && !invalidName.containsMatchIn(it)) name = it },
+                    Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.remote_host_name)) },
+                    supportingText = { Text(host.address ?: stringResource(if (local) R.string.remote_local_name_info
+                        else R.string.remote_name_info), maxLines = 3) })
+                TextButton({ confirmation = "forgetHost" }) { Text(stringResource(R.string.remote_forget_host)) }
+                if (local) TextButton({ confirmation = "removeHost" }) {
+                    Text(stringResource(R.string.remote_remove_site), color = c.bad)
+                }
+            }
+        },
+        dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } },
+        confirmButton = {
+            TextButton({
+                finish(JSONObject().put("action", "rename").put("id", host.id).put("name", name.trim()))
+            }, enabled = name.isNotBlank() && name.trim() != host.name) {
+                Text(stringResource(R.string.remote_save_name))
+            }
+        },
+    )
+}
+
+@Composable
 internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> Unit) {
     val title = when (step) {
-        "disabled" -> R.string.remote_enable_android_use
-        "upgrade" -> R.string.remote_guide_upgrade
+        "load" -> R.string.remote_guide_load_error
+        "disabled", "enable" -> R.string.remote_enable_android_use
+        "upgrade", "officialUpgrade" -> R.string.remote_guide_upgrade
         "noStream" -> R.string.remote_guide_stream
         "grant" -> R.string.remote_guide_grant
         else -> R.string.remote_guide_install
     }
     val detail = when (step) {
+        "load" -> R.string.remote_plugin_load
+        "install" -> R.string.remote_site_install
+        "enable" -> R.string.remote_site_enable
+        "officialUpgrade" -> R.string.remote_site_upgrade
         "upgrade" -> R.string.remote_bridge_required
         "noStream" -> R.string.remote_no_stream
         "disabled" -> R.string.remote_plugin_enable
@@ -236,6 +262,8 @@ internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> U
         else -> R.string.remote_plugin_install
     }
     val (label, command) = when (step) {
+        "install" -> R.string.remote_install_action to "install"
+        "enable" -> R.string.remote_enable_action to "enable"
         "noStream" -> R.string.remote_guide_reconnect to "reconnect"
         "grant" -> R.string.remote_guide_retry to "phoneReady"
         else -> R.string.remote_guide_retry to "guide"

@@ -23,11 +23,22 @@ data class MirrorProbe(
 }
 
 /**
- * Mirror endpoints used only while Deck downloads a runtime or installs its
- * initial packages. They are never exported into the user's normal guest
- * sessions, so npm/pnpm keep the user's own registry and proxy configuration.
+ * npm mirrors are installer-only. Nix mirrors also serve signed store paths
+ * in Janux. They never supply a flake registry or change a project's inputs.
  */
 object DownloadMirror {
+    const val NIX_OFFICIAL = "https://cache.nixos.org"
+    val NIX_STORES = listOf(
+        "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store",
+        "https://mirrors.ustc.edu.cn/nix-channels/store",
+        NIX_OFFICIAL,
+    )
+
+    // Keep Nix's configured substituters (including the official fallback) and
+    // its signing keys. Cache servers normally advertise the same priority.
+    val nixExtraStores = NIX_STORES.filterNot { it == NIX_OFFICIAL }
+        .mapIndexed { index, url -> "$url?priority=" + (index + 1) * 10 }.joinToString(" ")
+
     const val NPM_OFFICIAL = "https://registry.npmjs.org"
     const val NPM_MIRROR = "https://registry.npmmirror.com"
     val NPM_REGISTRIES: List<String> = listOf(NPM_MIRROR, NPM_OFFICIAL)

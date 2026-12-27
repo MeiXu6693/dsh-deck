@@ -2,6 +2,10 @@ package com.meixu6693.dshdeck.remote
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.http.SslError
+import android.webkit.SslErrorHandler
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -27,7 +31,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /**
- * One hostc handoff. The Host serves the complete DSH application. Never give this
+ * A Remote handoff or an official Web mount serves the same complete DSH application. Never give this
  * renderer the packaged client's credential, network, or phone-control port.
  */
 internal class RemoteDshWeb(
@@ -35,20 +39,24 @@ internal class RemoteDshWeb(
     url: String,
     var name: String,
     val controls: Boolean,
+    val official: OfficialDsh?,
     private val resume: String,
     private val failed: (RemoteDshWeb) -> Unit,
     private val changed: (String?) -> Unit,
     private val picker: () -> Unit,
     private val settings: () -> Unit,
 ) {
-    private val root = requireNotNull(url.toHttpUrlOrNull()).also {
+    private val root = official?.address?.root ?: requireNotNull(url.toHttpUrlOrNull()).also {
         require(it.isHttps && it.encodedPath == "/" && it.query == null && it.fragment == null &&
             it.username.isEmpty() && it.password.isEmpty() && it.toString() == url && it.host != "remote.deck.invalid")
     }
-    private val origin = root.toString().removeSuffix("/")
+    private val origin = official?.address?.origin ?: root.toString().removeSuffix("/")
     private val bootstrap = "$origin/__remote/session-bootstrap"
     private val redeem = "$origin/__remote/session"
-    private val profile = "deck-remote-" + UUID.randomUUID()
+    private val profile = official?.address?.profile ?: ("deck-remote-" + UUID.randomUUID())
+    private var navigation = 0
+    private var checkedNavigation = -1
+    private var loginPage = false
     val view = WebView(activity)
     val ready = CompletableDeferred<Boolean>()
     private var closed = false
@@ -63,6 +71,7 @@ internal class RemoteDshWeb(
     }
 
     private fun allowed(value: String): Boolean {
+        official?.let { return it.address.allows(value) }
         val target = value.toHttpUrlOrNull() ?: return false
         return target.isHttps && target.host == root.host && target.port == root.port &&
             target.username.isEmpty() && target.password.isEmpty()
@@ -188,11 +197,12 @@ internal class RemoteDshWeb(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun open(grant: String, expiresAt: Long) {
-        require(grant.matches(Regex("[A-Za-z0-9_-]{43}")) && expiresAt > System.currentTimeMillis())
+    fun open(grant: String, expiresAt: Long, ticket: String = "", token: String = "") {
+        if (official == null) require(grant.matches(Regex("[A-Za-z0-9_-]{43}")) && expiresAt > System.currentTimeMillis())
         require(supported())
         WebViewCompat.setProfile(view, profile)
         isolated = true
+        official?.attach(view)
         view.isSaveEnabled = false
         ShellPage.configure(view, allowContent = false)
         view.settings.apply {
@@ -210,12 +220,15 @@ internal class RemoteDshWeb(
             <script>document.forms[0].submit()</script>"""
         // Serve the form once at an actual HTTPS document URL so Chromium
         // attaches same-origin navigation metadata to the POST and its 303.
-        val handoff = java.util.concurrent.atomic.AtomicReference(form.toByteArray())
+        val handoff = java.util.concurrent.atomic.AtomicReference(if (official == null) form.toByteArray() else null)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (closed || broken) return true
                 val url = request.url.toString()
                 if (allowed(url)) return false
+                // During a sign-in, an external HTTPS identity provider may need to
+                // navigate the top document. It gets no Deck message listeners.
+                if (official != null && !official.authenticated && validSignInUrl(url)) return false
                 if (request.isForMainFrame && request.hasGesture() && !request.isRedirect) {
                     activity.files.external(this@RemoteDshWeb, url)
                 }
@@ -224,6 +237,7 @@ internal class RemoteDshWeb(
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val target = request.url.toString()
+                if (official != null && (allowed(target) || !official.authenticated && validSignInUrl(target))) return null
                 if (target == bootstrap && request.isForMainFrame && request.method == "GET") {
                     handoff.getAndSet(null)?.let {
                         return WebResourceResponse("text/html", "UTF-8", 200, "OK",
@@ -236,30 +250,76 @@ internal class RemoteDshWeb(
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                if (!allowed(url)) {
+                navigation++
+                loginPage = false
+                if (!allowed(url) && !(official != null && !official.authenticated && validSignInUrl(url))) {
                     view.stopLoading()
                     fail("navigation")
+                    return
                 }
+                official?.navigating()
                 activity.devicePanel.revoke(view)
                 activity.files.cancel(this@RemoteDshWeb)
                 resetUpdater()
                 select(null)
             }
 
-            override fun onPageCommitVisible(view: WebView, url: String) = loaded(view, url)
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                if (official == null) loaded(view, url)
+                else if (!closed && !broken && !allowed(url)) activity.showLogin(this@RemoteDshWeb)
+            }
 
             // A hidden WebView may finish navigation without a visible frame.
             // Do not confuse bootstrap, a redirect, or an HTTP error with the app.
             override fun onPageFinished(view: WebView, url: String) {
                 if (view.url?.substringBefore('#') == root.toString()) loaded(view, url)
+                else if (official != null && !closed && !broken && view.url == url) activity.showLogin(this@RemoteDshWeb)
             }
 
             private fun loaded(view: WebView, url: String) {
                 if (closed || broken || handoff.get() != null || url.substringBefore('#') != root.toString()) return
-                if (ready.complete(true)) {
+                val site = official
+                if (site == null) { commit(); return }
+                val index = navigation
+                if (checkedNavigation == index) return
+                checkedNavigation = index
+                activity.lifecycleScope.launch {
+                    val answer = site.verify(view, loginPage)
+                    if (closed || broken || index != navigation) return@launch
+                    when (answer) {
+                        null -> {
+                            val reloaded = ready.isCompleted
+                            site.verified(view)
+                            commit()
+                            if (reloaded && activity.activeWeb(this@RemoteDshWeb)) activity.pluginReady()
+                            deviceSettings.refresh()
+                            if (session != null && activity.activeWeb(this@RemoteDshWeb)) activity.refreshPhone()
+                        }
+                        "login" -> {
+                            val outcome = site.resumeLogin()
+                            if (closed || broken || index != navigation) return@launch
+                            when (outcome) {
+                                null -> activity.showLogin(this@RemoteDshWeb)
+                                "reload" -> view.loadUrl(root.toString())
+                                else -> { site.problem = outcome; fail("login") }
+                            }
+                        }
+                        else -> { site.problem = answer; fail("DSH check: $answer") }
+                    }
+                }
+            }
+
+            private fun commit() {
+                if (ready.complete(true) || official != null) {
                     view.clearHistory()
                     view.requestFocus()
                 }
+            }
+
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                handler.cancel()
+                official?.problem = "certificate"
+                fail("certificate")
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -269,6 +329,23 @@ internal class RemoteDshWeb(
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 if (closed || broken) return
                 val target = request.url.toString()
+                if (official != null) {
+                    // The official root deliberately serves its pairing page with 401.
+                    if (request.isForMainFrame && response.statusCode == 401 && allowed(target)) {
+                        loginPage = true
+                        return
+                    }
+                    if (!request.isForMainFrame) {
+                        if (official.authenticated && response.statusCode == 401 && target.startsWith(root.toString() + "api/"))
+                            fail("login expired")
+                        return
+                    }
+                    official.problem = when (response.statusCode) {
+                        403 -> "denied"
+                        404 -> "address"
+                        else -> "network"
+                    }
+                }
                 if (!request.isForMainFrame && target != redeem &&
                     !(allowed(target) && response.statusCode == 401 && request.url.path?.startsWith("/api/") == true)) return
                 val stage = when (target) {
@@ -396,7 +473,14 @@ internal class RemoteDshWeb(
                 "open" -> settings()
                 "web-offline" -> if (reply === updatePort && ready.isCompleted) fail("DSH connection lost")
                 "update-ready" -> updatePort = reply
-                "updates-ready" -> { updatePort = reply; unifiedUpdates = true }
+                "updates-ready" -> {
+                    updatePort = reply
+                    unifiedUpdates = true
+                    // DSH can install or reload Android Use without reloading this page.
+                    if (official != null && ready.isCompleted && activity.activeWeb(this@RemoteDshWeb)) {
+                        activity.pluginReady()
+                    }
+                }
                 else -> {
                     if (raw.length > 384) return@addWebMessageListener
                     val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
@@ -410,11 +494,25 @@ internal class RemoteDshWeb(
                 }
             }
         }
-        view.loadUrl(bootstrap)
+        if (official == null) view.loadUrl(bootstrap)
+        else {
+            official.prepareLogin(ticket, token)
+            view.loadUrl(root.toString())
+        }
+    }
+
+    private fun validSignInUrl(url: String) = url.toHttpUrlOrNull()?.let {
+        it.isHttps && it.username.isEmpty() && it.password.isEmpty() && it.host != "remote.deck.invalid"
+    } == true
+
+    fun cancelLogin() {
+        official?.problem = "cancel"
+        ready.complete(false)
     }
 
     private fun accept(source: WebView, from: Uri, main: Boolean): Boolean =
-        !closed && !broken && source === view && main && from.toString().trimEnd('/') == origin
+        !closed && !broken && source === view && main && from.toString().trimEnd('/') == origin &&
+            (official == null || view.url?.substringBefore('#') == root.toString())
 
     fun destroy() {
         if (closed) return
@@ -426,6 +524,7 @@ internal class RemoteDshWeb(
         select(null)
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
-        if (isolated) runCatching { ProfileStore.getInstance().deleteProfile(profile) }
+        if (official != null) official.destroy()
+        else if (isolated) runCatching { ProfileStore.getInstance().deleteProfile(profile) }
     }
 }

@@ -144,8 +144,8 @@ android {
         minSdk = 29
         targetSdk = 35
         ndk { abiFilters += recipe["abi"] as String }
-        versionCode = 123
-        versionName = "0.1.123"
+        versionCode = 124
+        versionName = "0.1.124"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false

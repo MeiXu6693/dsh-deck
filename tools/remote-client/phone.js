@@ -19,8 +19,10 @@ export class Phone {
     catch { return this.close('helper') }
     signal.throwIfAborted()
     if (!ok) return this.close()
-    this.stream = await connectPluginStream(core, host.deviceId, 'dsh-deck-bridge',
-      'dsh-deck-bridge/phone', signal, () => this.close('手机连接结束，请检查主机插件及授权'))
+    this.official = host.official === true
+    this.stream = this.official ? await core.openPhone(signal) :
+      await connectPluginStream(core, host.deviceId, 'dsh-deck-bridge',
+        'dsh-deck-bridge/phone', signal, () => this.close('手机连接结束，请检查主机插件及授权'))
     signal.throwIfAborted()
     this.timeout = setTimeout(() => this.close('未收到插件确认'), 15000)
     void this.read().catch(() => this.close('手机通道已关闭'))
@@ -32,7 +34,7 @@ export class Phone {
     clearTimeout(this.timeout)
     this.controller.abort()
     void native('phone.close', { handle: this.handle }).catch(() => {})
-    this.onState(false, reason, reason && !this.ready ? (['upgrade', 'helper'].includes(reason) ? reason : 'grant') : '')
+    this.onState(false, reason, reason && !this.ready && !this.official ? (['upgrade', 'helper'].includes(reason) ? reason : 'grant') : '')
   }
 
   write(frame) {

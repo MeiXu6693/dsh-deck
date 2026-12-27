@@ -6,12 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -50,7 +45,6 @@ import com.meixu6693.dshdeck.ui.MainActivity
 import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import com.meixu6693.dshdeck.settings.NotificationPermission
 import androidx.activity.result.contract.ActivityResultContracts
-import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +67,8 @@ class RemoteActivity : ComponentActivity() {
         } else WebShellKeepAliveService.disconnected(sessionOwner)
     }
     private var page by mutableStateOf<RemoteDshWeb?>(null)
+    private val connected get() = network.connected || page?.official?.authenticated == true
+    private val developerChannel get() = packageName == com.meixu6693.dshdeck.about.AppUpdateChannelRule.DEV_PACKAGE
     private var settingsOpen by mutableStateOf(false)
     internal var controlling by mutableStateOf(false)
         private set
@@ -83,13 +79,14 @@ class RemoteActivity : ComponentActivity() {
     private var confirmedBinding: String? = null
     private var resumedAt = 0L
     private var pickOnResume = false
-    private var locationBusy = false
+    private var directoryProbe by mutableStateOf<RemoteHosts?>(null)
+    private val locationBusy get() = directoryProbe != null
     private val devicePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         page?.deviceSettings?.refresh()
     }
     internal fun requestDevicePermission(name: String) = devicePermission.launch(name)
     private val requestNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && network.connected) WebShellKeepAliveService.start(this)
+        if (granted && connected) WebShellKeepAliveService.start(this)
     }
     private var setup by mutableStateOf<RemoteSetup?>(RemoteSetup())
     private var web: WebView? = null
@@ -113,47 +110,16 @@ class RemoteActivity : ComponentActivity() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val view = WebView(this)
         web = view
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = false
-            allowFileAccess = false
-            allowContentAccess = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            cacheMode = WebSettings.LOAD_NO_CACHE
-            javaScriptCanOpenWindowsAutomatically = false
-        }
-        view.isSaveEnabled = false
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-                val path = request.url.toString()
-                val name = when (path) {
-                    PAGE -> "index.html"
-                    "$ORIGIN/app.js" -> "app.js"
-                    else -> return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden",
-                        emptyMap(), ByteArrayInputStream(ByteArray(0)))
-                }
-                return WebResourceResponse(if (name.endsWith(".js")) "application/javascript" else "text/html",
-                    "UTF-8", 200, "OK", mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),
-                    assets.open("remote/$name"))
-            }
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                stopClient()
-                if (!intent.getBooleanExtra("recoverRenderer", false)) {
-                    intent.putExtra("recoverRenderer", true)
-                    intent.removeExtra(TARGET)
-                    intent.removeExtra(MANAGE)
-                    intent.action = null
-                    recreate()
-                } else finish()
-                return true
-            }
-        }
-        WebViewCompat.addWebMessageListener(view, "DeckRemote", setOf(ORIGIN)) { source, message, origin, main, reply ->
-            if (source !== web || !main || origin.toString().trimEnd('/') != ORIGIN || leaving) return@addWebMessageListener
-            val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
-            if (raw.length <= 5 * 1024 * 1024) receive(raw, reply)
-        }
+        configureController(view, gone = {
+            stopClient()
+            if (!intent.getBooleanExtra("recoverRenderer", false)) {
+                intent.putExtra("recoverRenderer", true)
+                intent.removeExtra(TARGET)
+                intent.removeExtra(MANAGE)
+                intent.action = null
+                recreate()
+            } else finish()
+        }) { raw, reply -> if (!leaving && web === view) receive(raw, reply) }
         setContent {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
@@ -184,7 +150,10 @@ class RemoteActivity : ComponentActivity() {
                             .windowInsetsPadding(WindowInsets.safeDrawing))
                     }
                     if (screen != null) RemoteSetupScreen(screen, window, ::openBrowser,
-                        retryAction = { action("recovery", it) }) { local(skipped = true) }
+                        retryAction = { action("recovery", it) }) {
+                        if (screen.kind == "openingWeb" && current?.official != null) current.cancelLogin()
+                        else local(skipped = true)
+                    }
                     prompt?.let { key(it) { PromptSheet(it) } }
                     if (screen == null && current != null) {
                         guide?.let { step ->
@@ -194,7 +163,9 @@ class RemoteActivity : ComponentActivity() {
                             }
                         }
                         BackHandler {
-                            current.back { if (current === page) settingsOpen = true }
+                            if (current.official?.waiting == true) {
+                                if (current.ready.isCompleted) action("disconnect") else current.cancelLogin()
+                            } else current.back { if (current === page) settingsOpen = true }
                         }
                         if (settingsOpen) ActionSheet(getString(R.string.remote_deck_settings), buildList {
                             add(SheetAction(getString(R.string.remote_switch_place, current.name), DeckIcons.Screens) {
@@ -211,7 +182,7 @@ class RemoteActivity : ComponentActivity() {
                 }
             }
         }
-        view.loadUrl(PAGE)
+        view.loadUrl(CONTROLLER_PAGE)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -219,9 +190,17 @@ class RemoteActivity : ComponentActivity() {
         if (intent.action == WebShellKeepAliveService.PICK_LOCATION) pickOnResume = true
     }
 
-    internal fun ownsWeb(candidate: RemoteDshWeb) = !leaving && page === candidate && setup == null
+    internal fun ownsWeb(candidate: RemoteDshWeb) = !leaving && page === candidate && setup == null &&
+        candidate.official?.authenticated != false
 
-    internal fun activeWeb(candidate: RemoteDshWeb) = ownsWeb(candidate) && network.connected
+    internal fun activeWeb(candidate: RemoteDshWeb) = ownsWeb(candidate) && connected
+
+    internal fun showLogin(candidate: RemoteDshWeb) {
+        if (leaving || page !== candidate || candidate.official == null) return
+        candidate.official.needsLogin()
+        setup?.result?.complete(null)
+        setup = null
+    }
 
     override fun onPostResume() {
         super.onPostResume()
@@ -235,7 +214,7 @@ class RemoteActivity : ComponentActivity() {
         }
     }
 
-    internal fun phoneSession(session: String) = !leaving && network.connected && page?.session == session
+    internal fun phoneSession(session: String) = !leaving && connected && page?.session == session
 
     internal fun toast(message: String) {
         if (!leaving && message.isNotBlank()) android.widget.Toast.makeText(this,
@@ -243,6 +222,7 @@ class RemoteActivity : ComponentActivity() {
     }
 
     internal fun refreshPhone() = action("phoneReady")
+    internal fun pluginReady() = action("pluginReady")
     internal fun checkHostPlugin(job: String) = action("checkPlugin", job)
     internal fun updatePlugin(job: String) = action("update", job)
 
@@ -269,11 +249,20 @@ class RemoteActivity : ComponentActivity() {
         old?.destroy()
     }
 
-    private suspend fun openWeb(msg: JSONObject): Boolean {
-        require(!leaving && network.connected && page == null)
+    private suspend fun openWeb(msg: JSONObject): Any {
+        require(!leaving && page == null)
         if (!RemoteDshWeb.supported()) return false
-        val next = RemoteDshWeb(this, msg.getString("url"), label(msg.getString("name")),
-            msg.optBoolean("controls"), msg.optString("resume"), failed = {
+        val url = msg.getString("url")
+        val direct = if (msg.optBoolean("official")) {
+            val address = OfficialAddress(msg.getString("deviceId"), url)
+            val binding = msg.getString("binding")
+            val fields = JSONArray(binding)
+            require(!network.connected && binding == selectedBinding && fields.length() == 3 &&
+                fields.getString(0) == "web" && fields.getString(1) == address.id && fields.getString(2) == url)
+            OfficialDsh(address, binding, msg.optBoolean("fresh"), developerChannel)
+        } else { require(network.connected); null }
+        val next = RemoteDshWeb(this, url, label(msg.getString("name")),
+            msg.optBoolean("controls"), direct, msg.optString("resume"), failed = {
                 if (page === it) {
                     dropWeb()
                     action("failed")
@@ -294,21 +283,22 @@ class RemoteActivity : ComponentActivity() {
             })
         var success = false
         try {
-            next.open(msg.getString("browserGrant"), msg.getLong("expiresAt"))
             page = next
+            next.open(msg.optString("browserGrant"), msg.optLong("expiresAt"), msg.optString("ticket"), msg.optString("token"))
             // Background rendering is throttled. Count active waiting time,
             // while still bounding an abandoned navigation in wall-clock time.
-            success = withTimeoutOrNull(180000L) {
+            success = withTimeoutOrNull(if (direct == null) 180000L else 900000L) {
                 var remaining = 45000L
-                while (!next.ready.isCompleted && remaining > 0 && page === next && network.connected) {
+                while (!next.ready.isCompleted && remaining > 0 && page === next && (direct != null || connected)) {
                     val foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                     val done = withTimeoutOrNull(500L) { next.ready.await() }
                     if (done != null) return@withTimeoutOrNull done
-                    if (foreground) remaining -= 500
+                    if (foreground && direct?.waiting != true) remaining -= 500
                 }
                 if (remaining == 0L) android.util.Log.i("DeckWeb", "foreground navigation timeout")
                 next.ready.isCompleted && next.ready.await()
-            } == true && !leaving && page === next && network.connected
+            } == true && !leaving && page === next && connected
+            if (!success && direct != null) return direct.problem
             return success
         } finally {
             if (!success) {
@@ -318,7 +308,7 @@ class RemoteActivity : ComponentActivity() {
     }
 
     private fun announce(name: String) {
-        require(network.connected)
+        require(connected)
         WebShellKeepAliveService.connected(this, sessionOwner, label(name))
         val prefs = getSharedPreferences("deck-entry", MODE_PRIVATE)
         if (NotificationPermission.canRequest(this) && !prefs.getBoolean("askedNotifications", false) &&
@@ -390,13 +380,13 @@ class RemoteActivity : ComponentActivity() {
 
     private suspend fun dispatch(op: String, msg: JSONObject): Any? = when (op) {
         "api" -> network.api(msg)
-        "online" -> network.connected && page != null
+        "online" -> connected && page != null
         "retry" -> waitForRetry(msg)
         "foreground" -> lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         "setup" -> {
             val kind = msg.getString("kind")
-            if (kind == "web") require(page != null && network.connected)
-            if (kind == "scanner" && page != null) revokePhone()
+            if (kind == "web") require(page != null && connected)
+            if ((kind == "login" || kind == "scanner") && page != null) revokePhone()
             val next = if (kind == "web") null else RemoteSetup(msg)
             setup?.result?.complete(null)
             setup = next
@@ -414,7 +404,7 @@ class RemoteActivity : ComponentActivity() {
         }
         "connected" -> announce(msg.getString("name"))
         "rename" -> {
-            if (msg.optBoolean("active") && network.connected) {
+            if (msg.optBoolean("active") && connected) {
                 page?.name = label(msg.getString("name"))
                 page?.let {
                     WebShellKeepAliveService.connected(this, sessionOwner, it.name)
@@ -424,25 +414,26 @@ class RemoteActivity : ComponentActivity() {
             toast(getString(if (msg.has("name")) R.string.remote_name_saved else R.string.remote_name_failed))
         }
         "locations" -> if (locationBusy || prompt != null) null else {
-            locationBusy = true
-            try { chooseLocation(this, msg.getJSONArray("hosts"), msg.getString("current")) }
-            finally { locationBusy = false }
+            val hosts = RemoteHosts(msg.getString("requestId"))
+            directoryProbe = hosts
+            try { chooseLocation(this, msg.getJSONArray("hosts"), msg.getString("current"), hosts) }
+            finally { directoryProbe = null }
         }
+        "presence" -> directoryProbe?.receive(msg)
         "returnLocal" -> local()
         "store" -> withContext(Dispatchers.IO) { store.save(msg.getString("value")) }
-        "forget" -> {
-            val ok = confirm(getString(R.string.remote_forget), getString(R.string.remote_forget_detail))
-            if (ok) {
-                network.disconnect()
-                withContext(Dispatchers.IO) { store.clear() }
-            }
-            ok
-        }
+        "logout" -> confirm(getString(R.string.remote_forget), getString(R.string.remote_forget_detail))
         "connect" -> {
             val binding = msg.getString("binding")
             val continuing = selectedBinding == binding && msg.optBoolean("automatic")
+            val detail = if (msg.has("address")) {
+                val fields = JSONArray(binding)
+                val mount = OfficialAddress(fields.getString(1), msg.getString("address"))
+                require(fields.getString(0) == "web" && fields.getString(2) == mount.root.toString())
+                getString(R.string.remote_official_risk, mount.root.toString())
+            } else getString(R.string.remote_risk, msg.getString("fingerprint"))
             val ok = continuing || confirm(getString(R.string.remote_connect, label(msg.getString("host"))),
-                getString(R.string.remote_risk, msg.getString("fingerprint")),
+                detail,
                 automatic = msg.optBoolean("automatic"), connect = true)
             confirmedBinding = if (ok) binding else null
             if (!ok && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) "background" else ok
@@ -464,7 +455,27 @@ class RemoteActivity : ComponentActivity() {
         "web.supported" -> RemoteDshWeb.supported()
         "web.open" -> openWeb(msg)
         "web.close" -> dropWeb()
+        "official.forget" -> {
+            val id = msg.getString("siteId")
+            require(page?.official?.address?.id != id)
+            OfficialDsh.forget(id)
+        }
+        "official.dev" -> developerChannel
+        "official.request" -> {
+            val owner = requireNotNull(page)
+            val direct = requireNotNull(owner.official)
+            require(activeWeb(owner) && direct.binding == selectedBinding)
+            val result = direct.dispatch(msg)
+            require(activeWeb(owner) && direct.binding == selectedBinding)
+            result
+        }
+        "official.reload" -> {
+            val owner = requireNotNull(page)
+            require(activeWeb(owner) && owner.official?.binding == selectedBinding)
+            owner.view.reload()
+        }
         "pair.error" -> toast(getString(when (msg.optString("problem")) {
+            "https" -> R.string.remote_https_required
             "invalid" -> R.string.remote_scan_invalid
             "used" -> R.string.remote_scan_expired
             "conflict" -> R.string.remote_scan_conflict
@@ -490,8 +501,8 @@ class RemoteActivity : ComponentActivity() {
                 else toast(msg.optString("reason"))
             }
         }
-        "phone.rpc" -> { require(network.connected); phone.rpc(msg) }
-        "phone.handoff" -> { require(network.connected); phone.handoff(msg) }
+        "phone.rpc" -> { require(connected); phone.rpc(msg) }
+        "phone.handoff" -> { require(connected); phone.handoff(msg) }
         "phone.cancel" -> phone.cancel(msg)
         "phone.close" -> phone.close(msg.getString("handle"))
         "local" -> local()
@@ -500,7 +511,7 @@ class RemoteActivity : ComponentActivity() {
 
     private suspend fun bundle(msg: JSONObject): Boolean {
         val current = page ?: return false
-        if (!network.connected) return false
+        if (!connected) return false
         val state = msg.getString("state")
         if (msg.has("job")) {
             if (!current.updates.owns(msg)) return false
@@ -511,9 +522,15 @@ class RemoteActivity : ComponentActivity() {
             }
         }
         when (state) {
-            "missing", "disabled", "noStream", "upgrade" -> guide = state
+            "missing", "disabled", "load", "noStream", "upgrade" -> guide = when {
+                current.official == null -> state
+                state == "missing" -> "install"
+                state == "disabled" -> "enable"
+                state == "upgrade" -> "officialUpgrade"
+                else -> state
+            }
             "guide" -> guide = if (current.controls) "grant" else "noStream"
-            "ready" -> Unit
+            "ready" -> guide = null
             else -> return false
         }
         return true
@@ -588,8 +605,6 @@ class RemoteActivity : ComponentActivity() {
         private const val MANAGE = "manage_remote"
         internal const val FROM_SETUP = "from_setup"
         private const val FROM_LOCAL = "from_local"
-        private const val ORIGIN = "https://remote.deck.invalid"
-        private const val PAGE = "$ORIGIN/index.html"
         const val ACTION_LOCAL = "com.meixu6693.dshdeck.LOCAL"
         internal fun chooseFromLocal(activity: ComponentActivity, active: () -> Boolean) {
             activity.lifecycleScope.launch {
@@ -597,8 +612,9 @@ class RemoteActivity : ComponentActivity() {
                     runCatching { RemoteStore(activity).load()?.let { JSONObject(it) } }.getOrNull()
                 }
                 if (!active()) return@launch
-                val hosts = saved?.optJSONArray("hosts") ?: JSONArray()
-                val target = chooseLocation(activity, hosts, "local", saved?.has("credentials") == true, active) ?: return@launch
+                val hosts = savedHostRows(saved)
+                val probe = RemoteHosts()
+                val target = chooseLocation(activity, hosts, "local", probe, active, saved) ?: return@launch
                 if (!active() || target.optString("action") == "local") return@launch
                 activity.startActivity(Intent(activity, RemoteActivity::class.java)
                     .putExtra(FROM_LOCAL, true).putExtra(MANAGE, target.toString())

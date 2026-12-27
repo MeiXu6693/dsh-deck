@@ -1,5 +1,6 @@
 // Mobile side of upstream docs/device-pairing-v1.md. No browser navigation, Web
 // login, host confirmation API or alternative session transport is involved.
+import { addPair } from './hosts.js'
 import { pairingCreatedSchema, pairingStatusSchema } from '@source/plugin/src/pairing-contract.ts'
 import { uuidV7 } from '@source/plugin/src/ids.ts'
 import { generateKeyPair } from '@ds-harness-remote/crypto'
@@ -123,7 +124,8 @@ export async function pairComputer({ text, resume, login, show, save, active }) 
         if (session.scanSecret !== ticket) fail('invalid')
       } else session = validate(offer)
       if (session.expiresAt <= Date.now()) fail('used')
-      identity = login?.identity || { deviceId: uuidV7(), name: 'Deck', platform: 'android', ...generateKeyPair() }
+      identity = login?.pairs?.find(item => item.deviceId === session.host.deviceId)?.identity ||
+        { deviceId: uuidV7(), name: 'Deck', platform: 'android', ...generateKeyPair() }
     }
     const host = session.host
     const pin = login?.pins?.[host.deviceId]
@@ -174,11 +176,9 @@ export async function pairComputer({ text, resume, login, show, save, active }) 
       if (result.state !== 'completed') fail(result.state === 'expired' ? 'used' : 'pair')
       finished = true
       const c = result.credentials
-      if (!c || !same(c.device, mobile) || c.inboundOnly || (login && c.account !== login.account)) fail('conflict')
+      if (!c || !same(c.device, mobile) || c.inboundOnly) fail('conflict')
       if (c.tokens.refreshTokenExpiresAt <= Date.now()) fail('used')
-      const value = { ...login, account: c.account, identity, credentials: c.tokens,
-        pins: { ...login?.pins, [host.deviceId]: host.identityKey } }
-      delete value.last
+      const value = addPair(login, host, identity, c)
       await show('auth')
       if (!active() || cancelled) fail('cancel')
       await save(value)

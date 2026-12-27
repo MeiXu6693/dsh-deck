@@ -45,7 +45,7 @@ internal class JanuxBootstrap(private val context: Context) {
         val client = if (proxy.isBlank()) builder.build() else NetProxy.shared.client(builder)
         try {
             MirrorDownload.transfer(
-                client, listOf(ALPINE + "/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz"), "Deck/Janux",
+                client, MIRRORS.map { "$it/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz" }, "Deck/Janux",
                 target = { MirrorDownload.Target(file, bytes) },
                 verify = { if (!pin.verified()) throw IOException("Alpine archive SHA-256 mismatch") },
                 allowed = { check(state.networkAllowed) },
@@ -77,10 +77,18 @@ internal class JanuxBootstrap(private val context: Context) {
         try {
             guest.writeFile(store, "/etc/resolv.conf", SandboxDns.resolvConfFor(context), 420)
             guest.writeFile(store, "/etc/ssl/certs/ca-certificates.crt", systemTrustPem(), 420)
-            guest.writeFile(store, "/etc/apk/repositories", "$ALPINE/main\n$ALPINE/community\n".encodeToByteArray(), 420)
             guest.writeFile(store, "/etc/nix/nix.conf", "max-jobs = 0\nrequire-sigs = true\n".encodeToByteArray(), 420)
             guest.writeFile(store, "/etc/target/.deck", byteArrayOf(), 420)
-            phase("Alpine packages", ALPINE_INIT, ALPINE)
+            for (mirror in MIRRORS) {
+                val repositories = "$mirror/main\n$mirror/community\n"
+                guest.writeFile(store, "/etc/apk/repositories", repositories.encodeToByteArray(), 420)
+                try {
+                    phase("Alpine packages", ALPINE_INIT, mirror)
+                    break
+                } catch (failure: RuntimeDownloadFailure) {
+                    if (mirror == MIRRORS.last()) throw failure
+                }
+            }
             // This headless profile belongs only to Janux. Never overwrite an apk-owned binary.
             val bwrap = context.assets.open("janux/bwrap").use { it.readBytes() }
             val hash = MessageDigest.getInstance("SHA-256").digest(bwrap).joinToString("") { "%02x".format(it) }
@@ -97,15 +105,14 @@ internal class JanuxBootstrap(private val context: Context) {
 
     private companion object {
         const val ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.21"
+        // apk validates repository indexes and packages against the keys in the pinned Alpine image.
+        val MIRRORS = listOf("https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.21", ALPINE)
         val ALPINE_INIT = """
             mkdir -p /opt/deck /opt/deck-config /opt/deck-dsh-home /workspace /root /run /nix /usr/local/bin
             chmod 1777 /tmp
-            apk update || apk update
-            install_tools() {
-                apk add nix ca-certificates bash git coreutils xz tar brotli openssh-client-default curl \
+            apk --timeout 20 update
+            apk --timeout 20 add nix ca-certificates bash git coreutils xz tar brotli openssh-client-default curl \
                   github-cli ripgrep jq python3 py3-pillow py3-pypdf findutils grep unzip zip gzip libcap2
-            }
-            install_tools || install_tools
             update-ca-certificates
             test ! -e /usr/bin/bwrap && test ! -L /usr/bin/bwrap
         """.trimIndent()

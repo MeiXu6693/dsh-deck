@@ -45,7 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal class RemotePrompt(
-    val title: String, val detail: String, val owner: String?, val id: String?,
+    val title: String, val detail: String,
     val automatic: Boolean, val connect: Boolean,
 ) {
     val answer = CompletableDeferred<Boolean>()
@@ -236,7 +236,6 @@ internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> U
         else -> R.string.remote_plugin_install
     }
     val (label, command) = when (step) {
-        "upgrade" -> R.string.remote_update to "update"
         "noStream" -> R.string.remote_guide_reconnect to "reconnect"
         "grant" -> R.string.remote_guide_retry to "phoneReady"
         else -> R.string.remote_guide_retry to "guide"

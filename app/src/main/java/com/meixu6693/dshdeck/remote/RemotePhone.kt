@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.remote
 
-import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
 import com.meixu6693.dshdeck.core.harness.PhoneRequestSignature
@@ -21,13 +20,11 @@ import org.json.JSONObject
 
 /** One native lease per stream. Only the existing Android Use service can dispatch input. */
 internal class RemotePhone(private val activity: RemoteActivity) {
-    private class Target(val pkg: String, val user: Int)
     private class Lease(val handle: String, val session: String) {
         var bridge: WebPhoneBridge? = null
         var terminals: RemoteTerminals? = null
         var token: String? = null
-        val apps = mutableMapOf<String, Target>()
-        val approved = mutableSetOf<String>()
+        val apps = mutableSetOf<String>()
         val requests = mutableSetOf<String>()
         val cancelled = mutableSetOf<String>()
     }
@@ -37,31 +34,6 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         .readTimeout(10, TimeUnit.MINUTES).callTimeout(10, TimeUnit.MINUTES).build()
     private var lease: Lease? = null
 
-    // A grant belongs to a verified host membership and one visible conversation.
-    // Keep only the user's decision in memory. Every stream needs a new endpoint,
-    // capabilities probe, turn and application identity lookup.
-    private data class Consent(
-        val host: String, val session: String, val generation: Long, val approved: MutableSet<String>,
-    )
-    private var consent: Consent? = null
-
-    fun remember(handle: String, host: String) {
-        val current = lease?.takeIf { it.handle == handle && it.bridge != null } ?: return
-        consent = Consent(host, current.session, PhoneControlSettings.get(activity).webGeneration(), current.approved)
-    }
-
-    fun forget() { consent = null }
-
-    fun canResume(host: String?, session: String): Boolean {
-        val saved = consent ?: return false
-        if (saved.host != host || saved.session != session ||
-            saved.generation != PhoneControlSettings.get(activity).webGeneration() || !phoneServiceReady(activity)) {
-            forget()
-            return false
-        }
-        return lease == null
-    }
-
     fun superseded(handle: String) = lease?.let { it.handle != handle } == true
     fun owns(handle: String) = lease?.let { it.handle == handle && it.bridge != null } == true
 
@@ -69,12 +41,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         val old = lease ?: return
         if (handle != null && handle != old.handle) return
         lease = null
-        if (consent?.approved === old.approved) {
-            consent = consent?.copy(approved = old.approved.toMutableSet())
-        }
-        old.approved.clear()
         old.token = null
-        activity.cancelPrompt(old.handle)
         http.dispatcher.cancelAll()
         old.terminals?.close()
         old.bridge?.close()
@@ -84,9 +51,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         val session = msg.getString("session")
         require(session.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && lease == null)
         if (!phoneServiceReady(activity) || !activity.phoneSession(session)) return false
-        val resume = canResume(activity.selectedBinding, session)
         val grant = Lease(msg.getString("handle"), session)
-        if (resume) grant.approved.addAll(requireNotNull(consent).approved)
         lease = grant
         var accepted = false
         try {
@@ -121,7 +86,6 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         val id = msg.getString("requestId")
         if (grant.handle != msg.getString("handle") || id !in grant.requests) return
         grant.cancelled.add(id)
-        activity.cancelPrompt(grant.handle, id)
         send(grant, null, "notifications/cancelled", JSONObject().put("requestId", id), "automatic")
     }
 
@@ -158,14 +122,8 @@ internal class RemotePhone(private val activity: RemoteActivity) {
                     require(grant.token == token && name in PhoneCapabilities.webTools &&
                         (name == "hand_to_user") == (scope == "user"))
                     if (name in PhoneCapabilities.appTools) {
-                        val identity = meta.getString("cuaApplicationId")
-                        val target = requireNotNull(grant.apps[identity])
-                        if (identity !in grant.approved) {
-                            val ok = activity.confirm(activity.getString(R.string.remote_app),
-                                activity.getString(R.string.remote_app_detail, target.pkg, target.user), grant.handle, id)
-                            require(lease === grant && ok && id !in grant.cancelled && grant.token == token)
-                            grant.approved.add(identity)
-                        }
+                        // DSH handles app approval. Accept only identities listed on this stream.
+                        require(meta.getString("cuaApplicationId") in grant.apps)
                     }
                 }
                 else -> error("Unsupported method")
@@ -177,14 +135,13 @@ internal class RemotePhone(private val activity: RemoteActivity) {
             if (!result.optBoolean("isError")) {
                 if (method == "deck/claimTurn") grant.token = params.getString("token")
                 if (method == "tools/call" && params.getString("name") == "phone_list_apps") {
-                    // Derive labels from the phone's own result. HarnessPhoneAccess independently
-                    // checks the actual package, user and signing identity on every operation.
+                    // HarnessPhoneAccess independently verifies the package, user and signer.
                     val content = result.getJSONArray("content").getJSONObject(0).getString("text")
                     val apps = JSONObject(content).optJSONArray("apps") ?: return result
                     for (i in 0 until apps.length()) {
                         val app = apps.getJSONObject(i)
                         val key = app.optJSONObject("cuaIdentity")?.optString("id") ?: continue
-                        grant.apps[key] = Target(app.getString("package"), app.optInt("user", 0))
+                        if (key.isNotBlank()) grant.apps.add(key)
                     }
                 }
             }

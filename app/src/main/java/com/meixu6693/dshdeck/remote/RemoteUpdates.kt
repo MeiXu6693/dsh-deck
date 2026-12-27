@@ -30,7 +30,7 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
     private var plugin = Row()
     private var release: ReleaseInfo? = null
     private var task: Job? = null
-    private var pending: Pair<String, CompletableDeferred<Boolean?>>? = null
+    private var pending: Pair<String, CompletableDeferred<Boolean>>? = null
     private var lastCheck = 0L
 
     fun snapshot() = JSONObject().put("channel", "latest").put("rows",
@@ -103,17 +103,14 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
     fun owns(msg: JSONObject) = pending?.first == msg.optString("job") && activity.activeWeb(page)
 
     // Only the packaged control client can confirm what the host actually installed.
-    suspend fun pluginResult(msg: JSONObject): Boolean {
+    fun pluginResult(msg: JSONObject): Boolean {
         val job = pending ?: return false
         val installed = msg.optString("installed")
-        if (msg.getString("state") == "confirm") {
-            if (installed == plugin.current && msg.optString("target") == plugin.version) {
-                val accepted = activity.confirm(activity.getString(R.string.remote_update),
-                    activity.getString(R.string.remote_plugin_confirm, installed, plugin.version))
-                if (accepted && pending === job) return true
-                job.second.complete(null)
-            } else job.second.complete(false)
-            return false
+        if (msg.getString("state") == "verifyTarget") {
+            // The user already chose Update in DSH. Check that the offer is still the same.
+            val matches = installed == plugin.current && msg.optString("target") == plugin.version
+            if (!matches) job.second.complete(false)
+            return matches
         }
         if (msg.getString("state") == "updated") page.finishUpdate()
         val done = msg.getString("state") in setOf("updated", "latest") && installed == plugin.version
@@ -129,14 +126,13 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
             if (Item.Plugin in items) {
                 plugin = plugin.copy(phase = Phase.Applying, message = "")
                 publish()
-                val job = UUID.randomUUID().toString() to CompletableDeferred<Boolean?>()
+                val job = UUID.randomUUID().toString() to CompletableDeferred<Boolean>()
                 pending = job
                 activity.updatePlugin(job.first)
                 val verified = withTimeoutOrNull(210000L) { job.second.await() }
                 pending = null
                 plugin = when {
                     verified == true -> Row(plugin.version, plugin.version, Phase.Done)
-                    verified == null && job.second.isCompleted -> plugin.copy(phase = Phase.Available)
                     else -> plugin.copy(phase = Phase.CheckFailed, message = activity.getString(R.string.remote_plugin_verify))
                 }
                 publish()

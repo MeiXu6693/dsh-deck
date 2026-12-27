@@ -9,7 +9,8 @@ const items = ['A', 'B'].map(name => ({
   deviceId: name, name, identityKey: 'key-' + name, membershipId: 'member-' + name, online: true,
 }))
 const prompts = []
-const calls = [], responses = []
+const calls = [], responses = [], jobs = []
+let installed = '0.6.14-dev.12', target = '0.6.14-dev.14'
 let screen, answer = false, supported = true, directories = 0
 export class RemoteServerApi {
   async deviceFor(id) { return { ...items.find(i => i.deviceId === id), role: 'host' } }
@@ -18,6 +19,11 @@ export class RemoteServerApi {
 }
 export const identityFingerprint = key => key
 export async function native(op, data) {
+  if (op === 'bundle' && data.job) {
+    jobs.push(data.state)
+    if (data.state === 'verifyTarget') return data.installed === installed && data.target === '0.6.14-dev.14'
+    if (data.state === 'webUpdate') installed = data.target
+  }
   if (op === 'plugin.checked') responses.push(data)
   if (op === 'retry' && calls.filter(v => v === 'transport').length > 2) return new Promise(() => {})
   if (op === 'web.open') calls.push(['web', data.resume])
@@ -64,10 +70,10 @@ export class RemoteTypertGateway {
   async call(method) {
     calls.push(method)
     if (method === 'pluginManager/listBundles') return [{
-      name: 'dsh-deck-bridge', installed: true, enabled: true, version: '0.6.14-dev.12', update: 'registry',
+      name: 'dsh-deck-bridge', installed: true, enabled: true, version: installed, update: 'registry',
     }]
     if (method === 'pluginManager/listVersions') return {
-      status: 'listed', installed: '0.6.14-dev.12', versions: [{ version: '0.6.14-dev.14', bundle: true }],
+      status: 'listed', installed, versions: [{ version: target, bundle: true }],
     }
     throw Error(method)
   }
@@ -114,7 +120,7 @@ test('a fresh host choice is accepted after cancelling, backgrounding or failing
 })
 
 
-test('session channel follows web recovery and the read-only update check never submits an upgrade', async t => {
+test('web recovery restores the session and only the checked update can run once from DSH', async t => {
   calls.length = responses.length = 0
   answer = true
   const client = new URL('./client.js?online', import.meta.url).href
@@ -147,5 +153,24 @@ test('session channel follows web recovery and the read-only update check never 
   assert.deepEqual(calls.filter(Array.isArray), [
     ['web', undefined], ['phone', 'alpha'], ['close', 'alpha'], ['web', 'alpha'], ['phone', 'alpha'],
   ])
+  assert.ok(!calls.includes('cleared'))
+
+  // An old menu action cannot submit an update outside the DSH update job.
+  const before = calls.length
+  send('update')
+  await flush()
+  assert.equal(calls.length, before)
+  target = '0.6.14-dev.15'
+  send('update', id)
+  await flush()
+  assert.deepEqual(jobs, ['webAvailable', 'verifyTarget'])
+  assert.equal(installed, '0.6.14-dev.12')
+  jobs.length = 0
+  target = '0.6.14-dev.14'
+  send('update', id)
+  await flush()
+  assert.deepEqual(jobs, ['webAvailable', 'verifyTarget', 'webUpdate', 'updated'])
+  assert.equal(installed, target)
+  assert.ok(!calls.includes('pluginManager/updateBundle'))
   assert.ok(!calls.includes('cleared'))
 })

@@ -86,8 +86,7 @@ internal class RemoteDshWeb(
     val deviceSettings = RemoteDeviceSettings(activity, this) { activity.activeWeb(this) }
     private var query: Pair<String, CompletableDeferred<JSONObject>>? = null
     private var webQuery: Pair<String, CompletableDeferred<JSONObject>>? = null
-    var unifiedUpdates = false
-        private set
+    private var unifiedUpdates = false
 
     suspend fun checkPlugin(): JSONObject {
         check(query == null && webQuery == null && !closed && !broken)
@@ -338,12 +337,10 @@ internal class RemoteDshWeb(
                         discard();
                         return id;
                     },
-                    checkAppVersion: () => port.postMessage('appUpdate'),
                     checkDeckUpdates: () => { port.postMessage('checkUpdates'); return true; },
                     downloadDeckUpdate: key => {
                         if (!['plugin','apk','all'].includes(key)) return false;
-                        port.postMessage('update:' + key);
-                        return true;
+                        return deviceAction('update:' + key);
                     },
                     refreshPhoneStatus: () => port.postMessage('phoneStatus'),
                     setOperationScreen: value => {

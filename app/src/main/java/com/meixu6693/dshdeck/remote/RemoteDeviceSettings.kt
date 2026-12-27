@@ -55,6 +55,7 @@ internal class RemoteDeviceSettings(
     fun changeSwitch(command: String, reply: JavaScriptReplyProxy) {
         if (!current() || reply !== port || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         when (command) {
+            "update:plugin", "update:apk", "update:all" -> return page.updates.start(command.substringAfter(':'))
             "terminal:off", "terminal:helper", "terminal:root" -> {
                 val mode = command.substringAfter(':')
                 if (mode != "root" || PhoneServices.of(activity).shellManager.root.state.value.enabled) {
@@ -92,8 +93,6 @@ internal class RemoteDeviceSettings(
         if (port !== reply) return
         when (command) {
             "checkUpdates" -> return page.updates.check()
-            "update:plugin", "update:apk", "update:all" -> return page.updates.start(command.substringAfter(':'))
-            "appUpdate" -> return activity.checkAppUpdate()
             "phoneStatus" -> {
                 PhoneServices.of(activity).shellManager.refreshShizukuAsync()
                 refresh()

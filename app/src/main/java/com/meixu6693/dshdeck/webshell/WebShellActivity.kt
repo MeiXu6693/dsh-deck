@@ -1212,14 +1212,7 @@ class WebShellActivity : ComponentActivity() {
             val ticket = pageAccess.ticket ?: return false
             if (fileChooserCallback != null) return false
             fileChooserCallback = Picker(ticket, callback)
-            val intent = runCatching { params.createIntent() }.getOrNull()
-                ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                }
-            if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            }
+            val intent = ShellPage.filePicker(params)
             return try {
                 fileChooser.launch(intent)
                 true

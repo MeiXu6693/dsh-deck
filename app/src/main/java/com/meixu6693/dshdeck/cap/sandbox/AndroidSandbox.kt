@@ -82,10 +82,13 @@ class AndroidSandbox internal constructor(
     private val allowNetwork: (() -> Boolean)? = null,
     private val clientScript: () -> ByteArray? = { null },
     override val folderFiles: com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles? = null,
-    private val guest: GuestRuntime = SharedGuestRuntime,
+    guest: GuestRuntime? = null,
     private val selectedDsh: () -> String? = { null },
-    private val work: SandboxWorkspace = SandboxWorkspace(dirs, guest),
+    work: SandboxWorkspace? = null,
 ) : SandboxPort {
+    // Status and host-side file lookups do not need a running Android application.
+    private val guest by lazy { guest ?: SharedGuestRuntime }
+    private val work by lazy { work ?: SandboxWorkspace(dirs, this.guest) }
     override val tree get() = dirs.tree
 
     constructor(context: Context, state: SandboxState, onShared: (SharedFile) -> Unit = {}) : this(

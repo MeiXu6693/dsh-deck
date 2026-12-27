@@ -51,7 +51,7 @@ class SandboxState internal constructor(
         },
     )
 
-    internal val workspace = SandboxWorkspace(dirs, SharedGuestRuntime, onOverflow)
+    internal val workspace by lazy { SandboxWorkspace(dirs, SharedGuestRuntime, onOverflow) }
 
     private val recordFile get() = File(dirs.root, "state.json")
 

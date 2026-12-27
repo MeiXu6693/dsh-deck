@@ -179,6 +179,7 @@ class WebShellActivity : ComponentActivity() {
 
     /** The native bridge is only trusted after a loopback page has committed. */
     private val pageAccess = ShellPageAccess()
+    private val devicePanel = DeckDevicePanel(this, remote = false)
     private val composer = MutableStateFlow<String?>(null)
     internal val activeComposer get() = composer.value
     internal fun phoneWire(session: String? = activeComposer): String? {
@@ -349,6 +350,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun revokePageAccess() {
+        if (::webView.isInitialized) devicePanel.revoke(webView)
         pageAccess.revoke()
         composer.value = null
         PreviewVoice.reset(this)
@@ -774,6 +776,9 @@ class WebShellActivity : ComponentActivity() {
     /** document-start 注入 deck-shell.js;WebView 不支持时退回 onPageStarted 注入。 */
     private fun installShellScript(ep: ShellEndpoint) {
         val proof = pageAccess.configure(ep.origin)
+        devicePanel.install(webView, ep.origin) {
+            !isDestroyed && !isFinishing && pageAccess.authorized(proof)
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             fun listen(name: String, action: (String, androidx.webkit.JavaScriptReplyProxy, Any) -> Unit) {
                 WebViewCompat.removeWebMessageListener(webView, name)

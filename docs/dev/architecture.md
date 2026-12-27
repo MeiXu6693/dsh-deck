@@ -15,6 +15,12 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 
 Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
 
+### 反馈的数据范围
+
+[Android Use](https://github.com/MeiXu6693/dsh-deck-bridge) 在 DSH 设置中显示当前主机的会话。只有提交时才从当前网页同源读取上游 `session.export`，指定单份会话并关闭子会话导出。Android 按需拉取分块，核对首个根 JSONL 的会话 ID 并原样复制，停止读取其余 ZIP 条目。另选的文件由系统选择器交给 Android，网页只持有临时编号、名称和大小。离开页面取消读取、清空选择。
+
+[反馈打包](../../app/src/main/java/com/meixu6693/dshdeck/webshell/FeedbackArchive.kt)在应用私有缓存中生成单个 ZIP。通过 HTTPS 写入专用 Cloudflare Worker，服务端写入私有 KV 后才返回反馈编号。重试沿用同一个草稿键，公开入口不提供检索和下载。收件箱保留 30 天，不写入公开 Issue。
+
 ## 隔离 Linux 运行时
 
 [后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)在主进程启动时确定，本次进程内保持不变。默认使用 [Janux](../../tools/janux/README.md)。显式传入 `-PdeckRuntime=appine` 可构建 [Appine](../../tools/appine/README.md)。正式版和开发版保持各自的包名、签名和插件通道。仅显式的 `-PjanuxLab` 联调包使用独立 ID `com.meixu6693.dshdeck.jx` 和 `sign-dev.sh --janux`。Janux 的沙箱与 DSH 选择记录存入应用私有目录 `no_backup/j`，根目录使用短路径 `r`，避免 Bubblewrap 查询的挂载路径被截断。Appine 继续使用 `files/sandbox`。每个 APK 只打包默认引擎。安装记录核对引擎标识、原生库摘要、镜像和版本，只有 Appine 能识别旧版未标明引擎的记录。

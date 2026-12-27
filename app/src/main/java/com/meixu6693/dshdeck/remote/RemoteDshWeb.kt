@@ -35,6 +35,7 @@ internal class RemoteDshWeb(
     url: String,
     var name: String,
     val controls: Boolean,
+    private val resume: String,
     private val failed: (RemoteDshWeb) -> Unit,
     private val changed: (String?) -> Unit,
     private val picker: () -> Unit,
@@ -154,6 +155,7 @@ internal class RemoteDshWeb(
             setSupportMultipleWindows(false)
             setGeolocationEnabled(false)
         }
+        activity.files.attach(this, origin)
         // A native postUrl may send an opaque Origin. Use the upstream same-origin
         // POST + 303 handoff. Only the validated, single-use field enters the form.
         val form = """<!doctype html><meta name="referrer" content="same-origin">
@@ -164,8 +166,15 @@ internal class RemoteDshWeb(
         // attaches same-origin navigation metadata to the POST and its 303.
         val handoff = java.util.concurrent.atomic.AtomicReference(form.toByteArray())
         view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                closed || !allowed(request.url.toString())
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (closed || broken) return true
+                val url = request.url.toString()
+                if (allowed(url)) return false
+                if (request.isForMainFrame && request.hasGesture() && !request.isRedirect) {
+                    activity.files.external(this@RemoteDshWeb, url)
+                }
+                return true
+            }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val target = request.url.toString()
@@ -185,6 +194,7 @@ internal class RemoteDshWeb(
                     view.stopLoading()
                     fail("navigation")
                 }
+                activity.files.cancel(this@RemoteDshWeb)
                 resetUpdater()
                 select(null)
             }
@@ -236,7 +246,22 @@ internal class RemoteDshWeb(
                     state = event.data;
                     window.dispatchEvent(new Event('deck-permissions-changed'));
                 };
+                let resume = ${JSONObject.quote(resume.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,128}")) }.orEmpty())};
+                const expires = Date.now() + 15000;
+                const discard = () => { resume = ''; };
+                window.addEventListener('pointerdown', discard, { once: true, capture: true });
+                window.addEventListener('keydown', discard, { once: true, capture: true });
                 window.DeckShellBridge = Object.freeze({
+                    takeResumeSession: () => {
+                        const id = Date.now() < expires ? resume : '';
+                        discard();
+                        return id;
+                    },
+                    checkAppVersion: () => port.postMessage('appUpdate'),
+                    openPhoneSetup: () => port.postMessage('permissions'),
+                    requestOperationScreen: value => {
+                        if (value === 'main' || value === 'secondary') port.postMessage(value);
+                    },
                     captureHorizontal: owned => DeckPageGesture.postMessage(owned ? 'capture' : 'release'),
                     getDeviceSettings: () => state,
                     openPermissionTarget: key => {
@@ -291,6 +316,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        activity.files.cancel(this)
         resetUpdater()
         ready.complete(false)
         select(null)

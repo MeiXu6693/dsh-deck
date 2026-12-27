@@ -36,6 +36,8 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         .readTimeout(10, TimeUnit.MINUTES).callTimeout(10, TimeUnit.MINUTES).build()
     private var lease: Lease? = null
 
+    fun owns(handle: String) = lease?.let { it.handle == handle && it.bridge != null } == true
+
     fun close(handle: String? = null) {
         val old = lease ?: return
         if (handle != null && handle != old.handle) return
@@ -57,12 +59,13 @@ internal class RemotePhone(private val activity: RemoteActivity) {
             if (!activity.confirm(activity.getString(R.string.remote_phone),
                     activity.getString(R.string.remote_phone_detail, activity.label(msg.getString("host")), session),
                     grant.handle) || grant !== lease) return false
+            require(phoneServiceReady(activity))
             withContext(NonCancellable) {
                 val endpoint = withContext(Dispatchers.IO) {
                     WebPhoneBridge.open(WorkspaceKey.Conversation("remote-" + UUID.randomUUID()), "/workspace",
                         WebPhoneTurns.producer(activity), PhoneControlSettings.get(activity))
                 }
-                if (lease !== grant || activity.isDestroyed) endpoint.close()
+                if (lease !== grant || activity.isDestroyed || !activity.phoneSession(session)) endpoint.close()
                 else {
                     grant.bridge = endpoint
                     accepted = true
@@ -130,6 +133,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
                 else -> error("Unsupported method")
             }
             require(grant === lease && id !in grant.cancelled)
+            require(activity.phoneSession(grant.session))
             val result = send(grant, id, method, params, scope)
             require(grant === lease && id !in grant.cancelled)
             if (!result.optBoolean("isError")) {

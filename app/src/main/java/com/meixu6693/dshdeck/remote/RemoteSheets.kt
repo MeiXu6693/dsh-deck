@@ -137,16 +137,34 @@ private fun LocationSheet(
     val host = editing
     val c = DeckTheme.colors
     if (host != null) {
+        var forgetting by remember(host) { mutableStateOf(false) }
+        if (forgetting) {
+            DeckDialog(
+                onDismissRequest = { forgetting = false },
+                title = { Text(stringResource(R.string.remote_forget_host)) },
+                text = { Text(stringResource(R.string.remote_forget_host_help)) },
+                dismissButton = { TextButton({ forgetting = false }) { Text(stringResource(android.R.string.cancel)) } },
+                confirmButton = { TextButton({
+                    finish(JSONObject().put("action", "forgetHost").put("id", host.id))
+                }) { Text(stringResource(android.R.string.ok)) } },
+            )
+            return
+        }
         var name by remember(host) { mutableStateOf(host.name) }
         fun cancel() { editing = null }
         DeckDialog(
             onDismissRequest = ::cancel,
             title = { Text(stringResource(R.string.remote_edit_host)) },
             text = {
+                Column {
                 DeckTextField(name, { if (it.length <= 128 && !invalidName.containsMatchIn(it)) name = it },
                     Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(R.string.remote_host_name)) },
                     supportingText = { Text(stringResource(R.string.remote_name_info)) })
+                if (current != host.id) TextButton({ forgetting = true }) {
+                    Text(stringResource(R.string.remote_forget_host), color = c.bad)
+                }
+                }
             },
             dismissButton = { TextButton(::cancel) { Text(stringResource(android.R.string.cancel)) } },
             confirmButton = {
@@ -178,15 +196,17 @@ private fun LocationSheet(
                     !installed -> stringResource(R.string.remote_required)
                     else -> null
                 }, onClick = { choose("local", "local") })
+            val duplicates = hosts.groupingBy { it.name }.eachCount()
             hosts.forEach { row ->
-                ListRow(DeckIcons.Screens, row.name, titleMaxLines = 1,
+                val display = if (duplicates[row.name] == 1) row.name else "·${row.id.takeLast(6)}  ${row.name}"
+                ListRow(DeckIcons.Screens, display, titleMaxLines = 1,
                     titleColor = if (row.online) c.ink else c.ink3,
                     detail = when {
                         current == row.id -> stringResource(R.string.remote_current_host)
                         !row.online -> stringResource(R.string.remote_offline)
                         else -> null
                     },
-                    onClick = if (row.online) ({ choose("host", row.id) }) else null,
+                    onClick = { choose("host", row.id) },
                 ) {
                     IconButton({ editing = row }) {
                         Icon(DeckIcons.Edit, stringResource(R.string.remote_edit_host), tint = c.ink2)
@@ -204,17 +224,23 @@ private fun LocationSheet(
 @Composable
 internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> Unit) {
     val title = when (step) {
+        "upgrade" -> R.string.remote_guide_upgrade
+        "helper" -> R.string.remote_permissions
         "noStream" -> R.string.remote_guide_stream
         "grant" -> R.string.remote_guide_grant
         else -> R.string.remote_guide_install
     }
     val detail = when (step) {
+        "upgrade" -> R.string.remote_bridge_required
+        "helper" -> R.string.remote_helper_required
         "noStream" -> R.string.remote_no_stream
         "disabled" -> R.string.remote_plugin_enable
         "grant" -> R.string.remote_plugin_grant
         else -> R.string.remote_plugin_install
     }
     val (label, command) = when (step) {
+        "upgrade" -> R.string.remote_update to "update"
+        "helper" -> R.string.remote_permissions to "permissions"
         "noStream" -> R.string.remote_guide_reconnect to "reconnect"
         "grant" -> R.string.remote_guide_retry_phone to "phone"
         else -> R.string.remote_guide_retry to "guide"

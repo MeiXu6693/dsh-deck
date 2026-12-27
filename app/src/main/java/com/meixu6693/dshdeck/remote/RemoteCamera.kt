@@ -67,7 +67,7 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 
 @Composable
-internal fun RemoteCamera(onBack: () -> Unit, onCode: (String) -> Unit) {
+internal fun RemoteCamera(typing: Boolean, enterAddress: () -> Unit, onBack: () -> Unit, onCode: (String) -> Unit) {
     val context = LocalContext.current
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val accept by rememberUpdatedState(onCode)
@@ -91,7 +91,7 @@ internal fun RemoteCamera(onBack: () -> Unit, onCode: (String) -> Unit) {
                     DeckButton(tr(R.string.remote_camera_retry), {
                         if (!allowed) request.launch(Manifest.permission.CAMERA) else failed = false
                     }, Modifier.fillMaxWidth())
-                } else if (state == Lifecycle.State.RESUMED) {
+                } else if (!typing && state == Lifecycle.State.RESUMED) {
                     val preview = remember { TextureView(context) }
                     AndroidView(factory = { preview }, modifier = Modifier.fillMaxWidth().aspectRatio(1f)
                         .clip(DeckShapes.Card).background(Color.Black))
@@ -101,6 +101,8 @@ internal fun RemoteCamera(onBack: () -> Unit, onCode: (String) -> Unit) {
                         onDispose { scanner.close() }
                     }
                 }
+                DeckButton(tr(R.string.remote_address), enterAddress, Modifier.fillMaxWidth(),
+                    com.meixu6693.dshdeck.ui.components.ButtonKind.Text)
             }
         }
     }
@@ -197,7 +199,7 @@ private class CameraReader(
                 }
                 val input = PlanarYUVLuminanceSource(pixels, side, side, 0, 0, side, side, false)
                 val text = decoder.decode(BinaryBitmap(HybridBinarizer(input))).text
-                if (!text.isNullOrEmpty() && text.length <= 2048) {
+                if (!text.isNullOrEmpty() && text.length <= 2331) {
                     delivered = true
                     preview.post { if (!closed) onCode(text) }
                 }

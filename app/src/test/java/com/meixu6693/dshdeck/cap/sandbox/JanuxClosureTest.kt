@@ -14,6 +14,11 @@ class JanuxClosureTest {
         assertEquals(31, paths.size)
         assertEquals(52_189_089L, paths.sumOf { it.bytes })
         assertEquals(paths.size, paths.map { it.url }.toSet().size)
+        for (item in paths) {
+            assertEquals(3, item.sources.distinct().size)
+            assertTrue(item.sources.all { it.startsWith("https://") && it.endsWith("/" + item.url) })
+            assertEquals("https://cache.nixos.org/" + item.url, item.sources.last())
+        }
         val script = File("src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt").readText()
         val roots = Regex("/nix/store/([a-z0-9]{32}-[a-zA-Z0-9._+-]+)").findAll(script)
             .map { it.groupValues[1] }.toSet()

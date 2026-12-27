@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
+import com.meixu6693.dshdeck.about.MirrorRoute
+import com.meixu6693.dshdeck.core.net.DownloadMirror
 import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import com.meixu6693.dshdeck.net.MirrorDownload
 import java.io.File
@@ -17,6 +19,9 @@ internal class JanuxClosure(manifest: String) {
         val store = field("StorePath").removePrefix("/nix/store/")
         val url = field("URL")
         val bytes = field("FileSize").toLong()
+        val sources get() = MirrorRoute.candidates(
+            "${DownloadMirror.NIX_OFFICIAL}/$url", policy = MirrorRoute.Policy.NixStore,
+        )
         val references = info.lineSequence().singleOrNull { it.startsWith("References: ") }
             ?.removePrefix("References: ").orEmpty().split(' ').filter(String::isNotEmpty)
 
@@ -44,6 +49,8 @@ internal class JanuxClosure(manifest: String) {
     ) {
         val target = "/tmp/deck-cache"
         guest.writeFile(store, "$target/nix-cache-info", "StoreDir: /nix/store\nWantMassQuery: 1\nPriority: 40\n".encodeToByteArray(), 420)
+        // Probe once for the whole closure. A fully cached install stays offline.
+        var order: List<String>? = null
         var received = 0L
         for ((index, entry) in items.withIndex()) {
             allowed()
@@ -51,8 +58,15 @@ internal class JanuxClosure(manifest: String) {
             val archive = RuntimeArchive(part, entry.bytes, entry.digest)
             if (!archive.verified()) {
                 try {
-                    MirrorDownload.transfer(
-                        client, listOf("https://cache.nixos.org/${entry.url}"), "Deck/Janux",
+                    if (order == null) {
+                        val sample = items.maxBy { it.bytes }
+                        order = MirrorDownload.rank(client, sample.sources, "Deck/Janux")
+                            .map { it.removeSuffix("/" + sample.url) }
+                    }
+                    val routes = order
+                    val sources = entry.sources.sortedBy { routes.indexOf(it.removeSuffix("/" + entry.url)) }
+                    val used = MirrorDownload.transfer(
+                        client, sources, "Deck/Janux",
                         target = { MirrorDownload.Target(part, entry.bytes) },
                         verify = { if (!archive.verified()) throw IOException("Nix archive digest mismatch") },
                         allowed = allowed,
@@ -65,6 +79,9 @@ internal class JanuxClosure(manifest: String) {
                             receivedBytes = done, totalBytes = total, bytesPerSecond = progress.speed,
                         ))
                     }
+                    // Reuse a working alternative for following files without losing the fallbacks.
+                    val first = used.removeSuffix("/" + entry.url)
+                    order = listOf(first) + (routes - first)
                 } catch (failure: IOException) {
                     throw RuntimeDownloadFailure("Nix download failed: ${entry.store.drop(33)}", failure)
                 }

@@ -10,6 +10,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import android.util.Log
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.R
@@ -138,7 +139,8 @@ class TaskService : Service() {
 
     /** 一个 web-phone run 收尾：都收完了、也没有别的活时才退服务。 */
     internal fun endWebPhoneRun() {
-        if (webPhoneRunCount.decrementAndGet() == 0 && !taskState._busy.value && keeper.page.value == null) {
+        if (webPhoneRunCount.decrementAndGet() == 0 && workflowStarts.get() == 0 &&
+            !taskState._busy.value && keeper.page.value == null) {
             stopSelf(lastStartId)
         }
     }
@@ -222,8 +224,10 @@ class TaskService : Service() {
                 val request = intent.getStringExtra(EXTRA_WEB_PHONE_REQUEST)
                 if (wire != null && request != null) {
                     webPhoneRunCount.incrementAndGet()
-                    // startForegroundService 必须在 5 秒内 startForeground；装配在后台继续。
-                    keepForeground()
+                    // A Web phone session already has a foreground DSH host.
+                    // A separate startForegroundService must still promote immediately.
+                    if (!intent.getBooleanExtra(EXTRA_HOSTED_PHONE, false) || !WebShellKeepAliveService.hosting)
+                        keepForeground()
                     WebPhoneTurns.start(this, wire, request)
                 }
             }
@@ -451,6 +455,7 @@ class TaskService : Service() {
         private const val EXTRA_HARNESS_PHONE_IDENTITY = "harness_phone_identity"
         /** Web host 的 DSH 会话首次调用 phone 工具时起的 run（见 WebPhoneTurns）。 */
         internal const val ACTION_WEB_PHONE = "com.meixu6693.dshdeck.task.WEB_PHONE"
+        private const val EXTRA_HOSTED_PHONE = "web_host_active"
         internal const val EXTRA_WEB_PHONE_WIRE = "web_phone_wire"
         internal const val EXTRA_WEB_PHONE_REQUEST = "web_phone_request"
         internal const val ACTION_PHONE_TAKEOVER = "com.meixu6693.dshdeck.task.PHONE_TAKEOVER"
@@ -568,11 +573,18 @@ class TaskService : Service() {
         internal fun startWebPhone(context: Context, wire: String, request: String): Boolean {
             if (FeatureFlags.get(context).quitRequested()) return false
             return runCatching {
-                context.startForegroundService(
-                    Intent(context, TaskService::class.java).setAction(ACTION_WEB_PHONE)
-                        .putExtra(EXTRA_WEB_PHONE_WIRE, wire)
-                        .putExtra(EXTRA_WEB_PHONE_REQUEST, request),
-                )
+                val intent = Intent(context, TaskService::class.java).setAction(ACTION_WEB_PHONE)
+                    .putExtra(EXTRA_WEB_PHONE_WIRE, wire)
+                    .putExtra(EXTRA_WEB_PHONE_REQUEST, request)
+                if (WebShellKeepAliveService.hosting) {
+                    try {
+                        if (context.startService(intent.putExtra(EXTRA_HOSTED_PHONE, true)) != null) return true
+                    } catch (_: IllegalStateException) {
+                        // Android may have stopped the host between the check and dispatch.
+                    }
+                    intent.removeExtra(EXTRA_HOSTED_PHONE)
+                }
+                context.startForegroundService(intent)
             }.onFailure { Log.w(TAG, "could not start web phone run", it) }.isSuccess
         }
 

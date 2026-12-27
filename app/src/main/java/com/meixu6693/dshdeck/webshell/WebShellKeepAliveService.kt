@@ -50,6 +50,7 @@ class WebShellKeepAliveService : Service() {
             stopSelf()
             return
         }
+        hosting = true
         observer = scope.launch {
             combine(WebShellHostKeeper.state, remote) { host, session -> host to session }
                 .collect { (current, session) ->
@@ -80,6 +81,7 @@ class WebShellKeepAliveService : Service() {
     }
 
     override fun onDestroy() {
+        hosting = false
         observer?.cancel()
         scope.cancel()
         super.onDestroy()
@@ -130,6 +132,10 @@ class WebShellKeepAliveService : Service() {
     }
 
     companion object {
+        // Web phone sessions live under this foreground host. TaskService
+        // needs its own foreground lease only for independent work.
+        @Volatile internal var hosting = false
+            private set
         const val PICK_LOCATION = "com.meixu6693.dshdeck.PICK_LOCATION"
         private data class Session(val owner: Any, val name: String, val recovering: Boolean = false)
         private val remote = MutableStateFlow<Session?>(null)

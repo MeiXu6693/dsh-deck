@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.core.harness
 
+import com.meixu6693.dshdeck.core.device.shell.HelperSource
+import com.meixu6693.dshdeck.core.device.shell.ShizukuPlatformState
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -15,10 +17,42 @@ object PhoneCapabilities {
     val appTools = observations + inputs + "phone_launch_app"
     val webTools = appTools + setOf("phone_list_apps", "hand_to_user")
 
-    fun payload(tools: List<String>, appVersion: String = ""): JsonObject = buildJsonObject {
+    /** Passive snapshot. Only a bound helper counts as connected. No shell
+     * is opened to identify a UID. The terminal's greeting reports that. */
+    fun terminalStatus(
+        mode: String, source: HelperSource?, shizuku: ShizukuPlatformState,
+        shizukuEnabled: Boolean, wirelessEnabled: Boolean, paired: Boolean, rootEnabled: Boolean,
+    ): JsonObject = buildJsonObject {
+        put("mode", when (mode) { "off", "helper", "root" -> mode; else -> "unknown" })
+        put("helper", when (source) {
+            HelperSource.Shizuku -> "shizuku"
+            HelperSource.WirelessDebugging -> "adb"
+            HelperSource.Legacy -> "shell"
+            HelperSource.Root -> "root-shell"
+            null -> "none"
+        })
+        put("shizuku", when {
+            source == HelperSource.Shizuku -> "connected"
+            !shizukuEnabled -> "disabled"
+            !shizuku.installed -> "unavailable"
+            !shizuku.running -> "stopped"
+            !shizuku.permissionGranted -> "unauthorized"
+            else -> "authorized"
+        })
+        put("adb", when {
+            source == HelperSource.WirelessDebugging -> "connected"
+            !wirelessEnabled -> "disabled"
+            paired -> "paired"
+            else -> "unpaired"
+        })
+        put("rootEnabled", rootEnabled)
+    }
+
+    fun payload(tools: List<String>, appVersion: String = "", terminal: JsonObject? = null): JsonObject = buildJsonObject {
         put("schemaVersion", SCHEMA_VERSION)
         put("errorCatalogVersion", PhoneErrorCatalog.version)
         putJsonArray("tools") { tools.sorted().forEach { add(JsonPrimitive(it)) } }
+        if (terminal != null) put("androidTerminal", terminal)
         if (appVersion.isNotBlank()) put("appVersion", appVersion)
     }
 }

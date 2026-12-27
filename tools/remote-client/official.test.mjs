@@ -1,0 +1,158 @@
+import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { runInNewContext } from 'node:vm'
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { OfficialConnection, officialAddress, siteFor } from './official.js'
+
+const temp = () => randomBytes(32).toString('base64url')
+const origin = 'https://work.invalid:10456'
+test('the QR invitation, process link and bare pairing address share one credential-free mount', () => {
+  const key = temp()
+  const root = origin + '/deep/'
+  const address = officialAddress(root + '?login=qr#' + key)
+  assert.equal(address.ticket, key)
+  assert.equal(address.root, root)
+  const site = siteFor(null, address)
+  const login = { sites: [site] }
+  assert.equal(JSON.stringify(site).includes(key), false)
+  const fromLink = officialAddress(root + '?token=' + temp())
+  assert.equal(siteFor(login, fromLink), site)
+  assert.equal(siteFor(login, officialAddress(origin + '/deep', true)), site)
+  assert.notEqual(siteFor(login, officialAddress(origin + '/', true)).deviceId, site.deviceId)
+  assert.match(site.deviceId, /^web-[0-9a-f-]{36}$/)
+  assert.equal(officialAddress('https://dsh.r2049.cn/pair#v1.' + key), undefined)
+  assert.equal(officialAddress('{"type":"dsh.remote.pairing"}'), undefined)
+})
+test('a random QR URL, HTTP, userinfo, mixed credentials and ambiguous paths never enter WebView', () => {
+  const key = temp()
+  for (const text of [origin, 'http://work.invalid/', 'https://a@work.invalid/', 'https:///work.invalid/',
+    'https://remote.deck.invalid/', origin + '/?login=qr#short', origin + '/?token=' + key + '&token=' + key,
+    origin + '/?login=qr&token=' + key + '#' + key, origin + '/?token=' + key + '#foo',
+    origin + '/?x=1', origin + '/x/../y/?token=' + key, origin + '/%5c/?token=' + key]) {
+    assert.throws(() => officialAddress(text))
+  }
+  assert.throws(() => officialAddress(origin + '/?login=qr', true))
+  assert.equal(officialAddress('file:///abc'), undefined)
+})
+test('initial installation is explicit, uses a fixed bundle, and reads back activation', async () => {
+  for (const dev of [true, false]) {
+    const seen = []
+    let installed = false
+    const core = new OfficialConnection(async (op, { method, args }) => {
+      assert.equal(op, 'official.request')
+      seen.push(method)
+      let value
+      if (method === 'listBundles') value = installed ? [{ name: 'dsh-deck-bridge', installed, enabled: true }] : []
+      if (method === 'inspect') value = { status: 'accepted', kind: 'registry' }
+      if (method === 'installBundle') {
+        assert.equal(args.spec, dev ? 'dsh-deck-bridge@dev' : 'dsh-deck-bridge')
+        assert.equal(args.options.enabled, true)
+        installed = true
+        value = { application: 'applied' }
+      }
+      return { status: 200, value: { ok: true, value } }
+    }, 'test', new AbortController().signal)
+    assert.equal(await core.setup(false, dev), 'ready')
+    assert.deepEqual(seen, ['listBundles', 'inspect', 'installBundle', 'listBundles'])
+    assert.equal(await core.setup(false, dev), 'ready')
+    assert.equal(seen.filter(x => x === 'installBundle').length, 1)
+  }
+})
+test('a denied, changed or already installed package never triggers another installation', async () => {
+  const seen = []
+  const row = { name: 'dsh-deck-bridge', enabled: false, installed: true }
+  const core = new OfficialConnection(async (op, { method, args }) => {
+    seen.push(method)
+    if (method === 'listBundles') return { status: 200, value: { ok: true, value: [row] } }
+    assert.deepEqual(args, { name: row.name, enabled: true })
+    return { status: 403 }
+  }, 'test', new AbortController().signal)
+  assert.equal(await core.setup(false, true), 'changed')
+  await assert.rejects(core.setup(true, true), { status: 403 })
+  assert.deepEqual(seen, ['listBundles', 'listBundles', 'setBundleEnabled'])
+})
+test('official phone transport preserves split unicode and never replays after a switch', async () => {
+  const c = new AbortController(), phone = new AbortController()
+  let written = '', handle
+  const calls = []
+  const core = new OfficialConnection(async (op, req) => {
+    const { op: action, data } = req.args
+    calls.push(action)
+    assert.equal(req.method, 'phone')
+    if (handle) assert.equal(handle, req.handle)
+    handle = req.handle
+    if (action === 'write') written += data
+    return { status: 200, value: action === 'read' ? 'ok\n' : '' }
+  }, randomUUID(), c.signal)
+  const stream = await core.openPhone(phone.signal)
+  const line = 'a'.repeat(262143) + '🧭' + '甲乙\n'
+  await stream.write(new TextEncoder().encode(line))
+  assert.equal(written, line)
+  assert.equal(new TextDecoder().decode(await stream.read()), 'ok\n')
+  phone.abort()
+  assert.equal(await stream.read(), null)
+  c.abort()
+  await assert.rejects(stream.write(new TextEncoder().encode('another\n')))
+  assert.deepEqual(calls, ['open', 'write', 'write', 'read', 'close'])
+})
+
+test('only the original DSH document binds the browser request port, with or without a front login', async () => {
+  // Exercise the same script that Android installs in the main document.
+  const source = await readFile(new URL(
+    '../../app/src/main/java/com/meixu6693/dshdeck/remote/OfficialDsh.kt', import.meta.url), 'utf8')
+  const base = origin + '/dsh/'
+  const code = source.split('view.evaluateJavascript("""')[1].split('""".trimIndent()')[0]
+    .replace(/const base = .+/, 'const base = ' + JSON.stringify(base) + ';').replaceAll('$MAX_REPLY', '4194304')
+  const ticket = temp()
+  const document = (href, login, frame = false) => {
+    const messages = [], calls = []
+    const location = { href }
+    const port = { postMessage: value => messages.push(value) }
+    const window = new EventTarget()
+    window.top = frame ? {} : window
+    window.DeckSiteReply = port
+    window.fetch = async (url, init) => {
+      calls.push({ url, init })
+      if (url.endsWith('?login=qr')) return new Response(null, { status: 204 })
+      if (url.includes('?token=')) return new Response('<html></html>')
+      return Response.json({ ok: true })
+    }
+    runInNewContext(code, { window, location, document: { querySelector: () => login }, AbortController,
+      setTimeout, clearTimeout })
+    const send = (path, body) => port.onmessage({
+      data: JSON.stringify({ id: randomUUID(), path, body, timeout: 1000 }),
+    })
+    return { window, port, location, messages, calls, send }
+  }
+  for (const blocked of [document('https://login.invalid/', true), document(origin + '/auth/', true),
+    document(base, true, true), document(base + '?next=signin', true)]) {
+    assert.equal(blocked.port.onmessage, undefined)
+    assert.deepEqual(blocked.messages, [])
+  }
+  const login = document(base, true)
+  assert.deepEqual(login.messages, ['login'])
+  await login.send('?login=qr', ticket)
+  assert.equal(login.calls[0].url, base + '?login=qr')
+  assert.equal(login.calls[0].init.body, ticket)
+  assert.equal(login.calls[0].init.redirect, 'error')
+  assert.equal(JSON.parse(login.messages.at(-1)).status, 204)
+  const link = document(base, true)
+  await link.send('?token=' + ticket)
+  assert.equal(link.calls[0].init.method, 'GET')
+  assert.equal(link.calls[0].init.mode, 'same-origin')
+  assert.equal(link.calls[0].init.redirect, 'follow')
+  const app = document(base + '#session', false)
+  assert.deepEqual(app.messages, ['page'])
+  await app.send('api/remoteConnection/status', { args: {} })
+  const { url, init } = app.calls[0]
+  assert.equal(url, base + 'api/remoteConnection/status')
+  assert.equal(init.credentials, 'same-origin')
+  assert.equal(init.mode, 'same-origin')
+  assert.equal(init.redirect, 'error')
+  assert.equal(init.referrerPolicy, 'no-referrer')
+  assert.equal(JSON.parse(app.messages.at(-1)).reply.ok, true)
+  app.window.dispatchEvent(new Event('pagehide'))
+  await app.send('api/pluginManager/listBundles', {})
+  assert.equal(app.calls.length, 1)
+})

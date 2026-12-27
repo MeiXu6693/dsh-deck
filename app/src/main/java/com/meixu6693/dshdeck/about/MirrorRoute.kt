@@ -24,6 +24,8 @@ internal object MirrorRoute {
         /** npm registry：npmmirror 优先，官方 npm 兜底。 */
         Npm,
 
+        /** Immutable NARs only. Channel snapshots may differ across mirrors. */
+        NixStore,
     }
 
     const val NPM_OFFICIAL = DownloadMirror.NPM_OFFICIAL
@@ -37,6 +39,12 @@ internal object MirrorRoute {
         Policy.Github -> UpdateMirrors.candidates(official, settings)
         Policy.GithubFallback -> UpdateMirrors.runtimeCandidates(official, settings)
         // 国内网络先走 npmmirror:官方 npm 直连经常几十秒起步。官方作为兜底。
+        Policy.NixStore -> {
+            val suffix = official.removePrefix(DownloadMirror.NIX_OFFICIAL + "/")
+            if (suffix != official && suffix.matches(Regex("nar/[a-z0-9]{52}[.]nar[.](xz|zst|bz2)")))
+                DownloadMirror.NIX_STORES.map { "$it/$suffix" }
+            else listOf(official)
+        }
         Policy.Npm -> swapBase(official, NPM_OFFICIAL, NPM_MIRROR).reversed()
     }.distinct()
 

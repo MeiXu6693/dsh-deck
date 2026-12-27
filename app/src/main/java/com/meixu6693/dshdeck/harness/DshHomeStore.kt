@@ -49,6 +49,8 @@ internal data class DshSkillContent(
  * store. Callers use profile/skill domain names; no caller supplies a store path.
  */
 internal interface DshHomeStore {
+    suspend fun readRescueFile(file: RescueFile, backup: Boolean = false): RescueDocument
+    suspend fun saveRescueFile(file: RescueFile, revision: String, text: String): Boolean
     suspend fun initializeProfile(profile: String)
     /** Legacy fixture helper; production no longer injects the old CUA settings plugin. */
     suspend fun seedCuaPreferences(profile: String, configPath: String)
@@ -61,6 +63,10 @@ internal interface DshHomeStore {
     suspend fun readSkill(name: String): DshSkillContent?
     suspend fun publishSkill(name: String, files: Map<String, ByteArray>, modes: Map<String, Int>, directories: Map<String, Int>)
 }
+
+internal const val DEFAULT_PROFILE_MANIFEST =
+    "{\n  \"name\": \"dsh-profile-web\",\n  \"private\": true,\n  \"dependencies\": {},\n" +
+        "  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n"
 
 internal object DshHomeStores {
     private var cached: Pair<String, DshHomeStore>? = null
@@ -159,6 +165,25 @@ private class AppineDshHomeStore(
         val temp = target.substringBeforeLast('/') + "/.deck-store-${UUID.randomUUID()}.tmp"
         fs.write(store, temp, bytes, 420)
         fs.run(store, "write-atomic", target, temp, "420", backup ?: "-")
+    }
+
+    private suspend fun rescueDocument(store: File, file: RescueFile, backup: Boolean): RescueDocument {
+        val path = if (backup) file.backup else file.path
+        val bytes = readText(store, path, MAX_CONFIG_BYTES) ?: return RescueDocument("", "missing")
+        return RescueDocument(bytes.decodeToString(throwOnInvalidSequence = true), revision(bytes))
+    }
+
+    override suspend fun readRescueFile(file: RescueFile, backup: Boolean) = withStore { store ->
+        rescueDocument(store, file, backup)
+    }
+
+    override suspend fun saveRescueFile(file: RescueFile, revision: String, text: String) = withStore { store ->
+        val bytes = text.encodeToByteArray()
+        require(bytes.size <= MAX_CONFIG_BYTES)
+        val current = rescueDocument(store, file, false)
+        if (current.revision != revision) return@withStore false
+        if (current.text != text) writeAtomic(store, file.path, bytes, file.backup)
+        true
     }
 
     override suspend fun initializeProfile(profile: String) = withStore { store ->
@@ -358,9 +383,7 @@ private class AppineDshHomeStore(
             val parts = path.split('/')
             return parts.size <= 32 && parts.all { it.isNotEmpty() && it.length <= 255 && it != "." && it != ".." }
         }
-        const val DEFAULT_PROFILE_MANIFEST =
-            "{\n  \"name\": \"dsh-profile-web\",\n  \"private\": true,\n  \"dependencies\": {},\n" +
-                "  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-web-app\"\n      ]\n    }\n  }\n}\n"
+
     }
 }
 

@@ -15,7 +15,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -37,6 +36,7 @@ internal class WebShellHost private constructor(
     val endpoint: String,
     initialLog: List<String>,
     val cuaCompatible: Boolean,
+    val rescue: Boolean,
 ) : AutoCloseable {
 
     /** 就绪时刻：用来区分「起来就跑」和「正常跑了一阵才被环境打死」。 */
@@ -142,8 +142,6 @@ internal class WebShellHost private constructor(
         const val WORKSPACE = "c:harness-host"
         const val CWD = "/workspace"
 
-        /** 第一次启动要解运行环境、起 node,给足时间;超时明确报错。 */
-        private const val ENDPOINT_TIMEOUT_MS = 45_000L
         private const val PROBE_TIMEOUT_MS = 5_000
         private const val LOG_TAIL_LINES = 40
 
@@ -161,6 +159,8 @@ internal class WebShellHost private constructor(
          */
         suspend fun start(
             context: Context,
+            rescue: Boolean = false,
+            onSlow: () -> Unit = {},
             onProgress: (Stage, Float) -> Unit = { _, _ -> },
         ): WebShellHost {
             val app = context.applicationContext
@@ -183,13 +183,14 @@ internal class WebShellHost private constructor(
                     profile = HarnessHost.Profile.Web,
                     sharedWorkspaces = true,
                     phoneMounts = phoneMounts,
+                    rescue = rescue,
                 )
             }
             elapsed("spawn")
             onProgress(Stage.Host, 1f)
             onProgress(Stage.Endpoint, 0f)
             val tail = ArrayDeque<String>()
-            var compatible = true
+            var compatible = !rescue
             val onLine: (String) -> Unit = { line ->
                 synchronized(tail) {
                     if (line.trim() == "[deck-cua-compat] unavailable") compatible = false
@@ -200,10 +201,15 @@ internal class WebShellHost private constructor(
                 }
             }
             val host = try {
-                val endpoint = stage(Stage.Endpoint) { awaitEndpoint(process, onLine) }
-                synchronized(tail) { WebShellHost(process, phoneMounts, endpoint, tail.toList(), compatible) }
+                val endpoint = stage(Stage.Endpoint) {
+                    awaitWebReady(readEndpoint(process, onLine), process::isAlive, onSlow) { url ->
+                        ShellProbe.checkEndpoint(url, PROBE_TIMEOUT_MS).isSuccess
+                    }
+                }
+                synchronized(tail) { WebShellHost(process, phoneMounts, endpoint, tail.toList(), compatible, rescue) }
             } catch (failure: Throwable) {
                 process.close()
+                if (failure is CancellationException) throw failure
                 val staged = failure as? StartFailure
                 throw if (staged == null) {
                     StartFailure(Stage.Endpoint, failure.message ?: failure.javaClass.simpleName, failure, synchronized(tail) { tail.toList() })
@@ -213,20 +219,8 @@ internal class WebShellHost private constructor(
             }
             elapsed("endpoint")
             onProgress(Stage.Endpoint, 1f)
-            val probe = try {
-                ShellProbe.checkEndpoint(host.endpoint, PROBE_TIMEOUT_MS)
-            } catch (cancelled: CancellationException) {
-                host.close()
-                throw cancelled
-            }
-            if (probe.isFailure) {
-                val detail = probe.exceptionOrNull()?.message ?: "unknown"
-                val log = host.recentLog()
-                host.close()
-                throw StartFailure(Stage.Endpoint, "访问地址没有响应：" + detail, probe.exceptionOrNull(), log)
-            }
             elapsed("probeReady")
-            (app as? com.meixu6693.dshdeck.DeckApp)?.appScope?.launch(Dispatchers.IO) {
+            if (!rescue) (app as? com.meixu6693.dshdeck.DeckApp)?.appScope?.launch(Dispatchers.IO) {
                 try {
                     com.meixu6693.dshdeck.harness.HarnessNpmInstaller(app).pruneReleases(process.selection)
                 } catch (cancel: CancellationException) {
@@ -247,8 +241,8 @@ internal class WebShellHost private constructor(
             throw StartFailure(stage, failure.message ?: failure.javaClass.simpleName, failure)
         }
 
-        /** 读 stdout 等 dsh web 打出地址;超时/进程先退出都算失败,不无限等。 */
-        private suspend fun awaitEndpoint(process: HarnessHost.Process, onLine: (String) -> Unit): String {
+        /** 持续读取 stdout。就绪提醒不关闭进程或中断读流。 */
+        private fun readEndpoint(process: HarnessHost.Process, onLine: (String) -> Unit): CompletableDeferred<String> {
             drain(process.stderr, "stderr", onLine)
             val endpoint = CompletableDeferred<String>()
             val reader = BufferedReader(InputStreamReader(process.stdout))
@@ -269,8 +263,7 @@ internal class WebShellHost private constructor(
                     endpoint.completeExceptionally(IllegalStateException("进程在打印访问地址前就退出了"))
                 }
             }
-            return withTimeoutOrNull(ENDPOINT_TIMEOUT_MS) { endpoint.await() }
-                ?: throw IllegalStateException("等了 " + ENDPOINT_TIMEOUT_MS / 1000 + " 秒还没打印访问地址")
+            return endpoint
         }
 
         /** 把另一路输出持续读掉,避免宿主写 stdout/stderr 写满后卡住。 */

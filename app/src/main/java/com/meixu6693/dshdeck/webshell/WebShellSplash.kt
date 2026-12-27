@@ -101,14 +101,16 @@ private const val WHALE_RATIO = 16f / 9f
 @Composable
 internal fun WebShellSplash(
     state: SplashState,
-    stage: WebShellHost.Stage,
-    progress: Float,
+    starting: HostState.Starting?,
+    onDefaults: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
     onRepair: () -> Unit,
 ) {
     val colors = DeckTheme.colors
     val reduceMotion = DeckTheme.reduceMotion
+    val stage = starting?.stage ?: WebShellHost.Stage.Runtime
+    val progress = starting?.progress ?: 0f
     val shown = splashProgress(stage, progress, state)
     Box(
         Modifier
@@ -134,14 +136,26 @@ internal fun WebShellSplash(
                 )
                 Spacer(Modifier.height(DeckSpace.S16))
                 Text(
-                    text = stageLabel(stage, state),
+                    text = when {
+                        starting?.slow == true -> "启动用时较长，就绪后将自动进入…"
+                        starting?.rescue == true -> "正在使用默认配置启动 DSH…"
+                        else -> stageLabel(stage, state)
+                    },
                     style = DeckType.Caption,
                     color = colors.ink2,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Spacer(Modifier.height(DeckSpace.S12))
                 SplashProgressBar(shown, colors.accent, colors.fill)
-                if (stage == WebShellHost.Stage.Runtime) {
+                if (starting?.slow == true) {
+                    Row(Modifier.align(Alignment.CenterHorizontally)) {
+                        if (!starting.rescue) {
+                            TextButton(onClick = onDefaults) { Text("使用默认配置启动") }
+                        } else {
+                            TextButton(onClick = onRetry) { Text("重试原配置") }
+                        }
+                    }
+                } else if (stage == WebShellHost.Stage.Runtime && starting?.rescue == false) {
                     Spacer(Modifier.height(DeckSpace.S8))
                     Text(
                         text = "第一次启动要解运行环境，可能要等几十秒。",

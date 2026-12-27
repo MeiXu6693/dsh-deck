@@ -430,7 +430,7 @@ class WebShellActivity : ComponentActivity() {
         if (state !is HostState.Ready) healthJob?.cancel()
         when (state) {
             HostState.Stopped -> Unit
-            is HostState.Starting -> onHostStarting()
+            is HostState.Starting -> onHostStarting(state)
             is HostState.Ready -> onHostReady(state)
             is HostState.Failed -> onHostFailed(state)
             is HostState.Exited -> onHostExited(state)
@@ -438,13 +438,16 @@ class WebShellActivity : ComponentActivity() {
     }
 
     /** 首次启动用整页；已有页面时（自动恢复）只给顶部一条轻提示，不盖掉页面。 */
-    private fun onHostStarting() {
+    private fun onHostStarting(state: HostState.Starting) {
         if (::webView.isInitialized && endpoint != null) {
             noticeState.value = ShellNotice(
-                message = "正在恢复连接…",
-                hint = "DSH 服务刚退出，正在自动重启",
-                retryLabel = "重试",
-                retryAction = { retryHost() },
+                message = if (state.rescue) "正在使用默认配置启动 DSH…" else "正在恢复连接…",
+                hint = if (state.slow) "启动用时较长，就绪后将自动进入" else "DSH 服务正在重启",
+                retryLabel = if (state.slow && !state.rescue) "用默认配置启动" else "重试",
+                retryAction = {
+                    if (state.slow && !state.rescue) WebShellHostKeeper.startDefaults(this)
+                    else retryHost()
+                },
             )
             return
         }
@@ -457,6 +460,7 @@ class WebShellActivity : ComponentActivity() {
 
     private fun onHostReady(state: HostState.Ready) {
         if (rendererGone) return
+        if (state.rescue) toast("已用默认配置启动，可在设置中修复原配置")
         val parsed = ShellEndpoint.parse(state.endpoint)
         if (parsed == null) {
             onHostFailed(
@@ -633,8 +637,8 @@ class WebShellActivity : ComponentActivity() {
                     val starting = host as? HostState.Starting
                     WebShellSplash(
                         state = splashState.value,
-                        stage = starting?.stage ?: WebShellHost.Stage.Runtime,
-                        progress = starting?.progress ?: 0f,
+                        starting = starting,
+                        onDefaults = { WebShellHostKeeper.startDefaults(this@WebShellActivity) },
                         onRetry = { retryHost() },
                         onClose = { finish() },
                         onRepair = ::repairSettings,
@@ -812,6 +816,27 @@ class WebShellActivity : ComponentActivity() {
                 }
             }
             listen("DeckPreviewVoiceStatus") { raw, _, _ -> PreviewVoice.reply(this, raw) }
+            WebViewCompat.removeWebMessageListener(webView, "DeckRescueBridge")
+            val recovery = WebShellHostKeeper.current()?.takeIf { it.rescue && it.endpoint == ep.url }
+            if (recovery != null) {
+                listen("DeckRescueBridge") { raw, reply, ticket ->
+                    fun active() = pageAccess.accepts(ticket) && WebShellHostKeeper.current() === recovery
+                    val request = WebSettingsDocument.parse(raw) ?: return@listen
+                    if (!active()) return@listen
+                    if (request.optString("action") == "restart") {
+                        revokePageAccess()
+                        retryHost()
+                        return@listen
+                    }
+                    lifecycleScope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            if (!active()) return@withContext null
+                            WebRescueDocument.handle(this@WebShellActivity, request, ::active)
+                        }
+                        if (result != null && active()) reply.postMessage(result)
+                    }
+                }
+            }
             listen("DeckSettingsDocumentBridge") { raw, reply, ticket ->
                 val request = WebSettingsDocument.parse(raw) ?: return@listen
                 val id = request.getInt("id")

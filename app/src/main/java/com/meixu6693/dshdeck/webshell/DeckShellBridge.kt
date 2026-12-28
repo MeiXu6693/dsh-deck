@@ -266,6 +266,7 @@ internal class DeckShellBridge(
             .also { connections.populate(it) }
             .put("phoneControl", org.json.JSONObject().put("ready", phoneReady).put("compatible", compatible))
             .put("version", BuildConfig.VERSION_NAME)
+            .put("dailyUsage", true)
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
             .put("dailyUpdates", HarnessSettings(activity).dailyUpdates)

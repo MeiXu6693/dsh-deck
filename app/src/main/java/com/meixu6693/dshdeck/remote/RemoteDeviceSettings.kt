@@ -46,6 +46,7 @@ internal class RemoteDeviceSettings(
             .put("androidTerminal", PhoneControlSettings.get(activity).terminal.value)
             .put("deckUpdates", page.updates.snapshot())
             .put("version", BuildConfig.VERSION_NAME)
+            .put("dailyUsage", true)
             .put("runtimeAvailable", false)
         runCatching { channel.postMessage(data.toString()) }
     }

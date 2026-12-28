@@ -32,7 +32,7 @@
     <string name="about_repo_sub">%1$s · stars welcome</string>
     <string name="about_guide">Guide &amp; how to contribute</string>
     <string name="about_guide_sub">Getting started; add app knowledge even without coding</string>
-    <string name="about_data_note">What you send Deck — messages, screen content and screenshots — goes only to the model provider you set up. Deck has no servers of its own and collects none of your data; update checks contact GitHub or your enabled mirrors.</string>
+    <string name="about_data_note">What you send Deck — messages, screen content and screenshots — goes only to the model provider you set up. Update checks contact GitHub or your enabled mirrors. For usage statistics, open App version in Deck settings and select Anonymous statistics ID.</string>
     <string name="about_license_link">MPL 2.0 license</string>
     <string name="about_author">Made by Wang Zan · © 2026</string>
     <string name="about_license_title">MPL 2.0 License</string>

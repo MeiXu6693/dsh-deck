@@ -32,7 +32,7 @@
     <string name="about_repo_sub">%1$s · 歡迎點星</string>
     <string name="about_guide">使用說明與參與方式</string>
     <string name="about_guide_sub">上手指南；不會寫程式碼也能補充 App 知識</string>
-    <string name="about_data_note">你發給 Deck 的話、螢幕內容和截圖，只發給你自己設定的模型服務商。Deck 沒有自己的伺服器，不收集你的資料；檢查更新時會連線 GitHub 或你啟用的鏡像。</string>
+    <string name="about_data_note">你發給 Deck 的話、螢幕內容和截圖，只發給你自己設定的模型服務商。檢查更新時會連線 GitHub 或你啟用的鏡像。使用統計說明見「Deck 設定 → APP 版本 → 匿名統計識別碼」。</string>
     <string name="about_license_link">MPL 2.0 開源許可</string>
     <string name="about_author">由 王贊 開發 · © 2026</string>
     <string name="about_license_title">MPL 2.0 授權條款</string>

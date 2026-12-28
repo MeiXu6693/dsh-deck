@@ -734,6 +734,11 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         // 设置 › 网络代理:Deck 自己的连接从第一个请求起就按它走;SOCKS 代理的账号密码经全进程的认证器给
         com.meixu6693.dshdeck.settings.NetProxyStore.get(this)
         com.meixu6693.dshdeck.core.net.NetProxy.shared.installSocksAuth()
+        scope.launch(Dispatchers.IO) {
+            foreground.visible.collect { visible ->
+                if (visible) runCatching { com.meixu6693.dshdeck.about.DailyUsage.report(this@DeckApp) }
+            }
+        }
         // 内置浏览器:设了代理才给 WebView 设上(读设置要解密,放到后台;没设代理不为此加载 WebView)
         scope.launch(Dispatchers.IO) { runCatching { com.meixu6693.dshdeck.cap.web.WebProxy.apply(this@DeckApp) } }
         capsule.start()

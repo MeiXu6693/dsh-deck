@@ -831,7 +831,10 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (guide || update || checkOnly) await report(guide ? 'unknown' : pluginProblem(step, error))
   } finally {
     if (!checkOnly) l.checking = false
-    if (l.phoneAvailable || update) void restorePhone(l).catch(() => {})
+    if (l.phoneAvailable || update ||
+        (direct && l.phoneAvailable === undefined && l === link && !signal.aborted)) {
+      void restorePhone(l).catch(() => {})
+    }
   }
 }
 

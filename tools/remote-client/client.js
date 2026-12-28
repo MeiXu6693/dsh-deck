@@ -829,26 +829,36 @@ async function restorePhone(l) {
   if (l !== link || !l?.live || !l.phoneAvailable || !l.session || phone || l.checking) return
   const session = l.session
   clearTimeout(l.phoneRetry)
-  const p = phone = new Phone(session, (active, reason, setup) => {
+  const p = phone = new Phone(session, (active, reason, setup, retryable = true) => {
     if (phone !== p) return
     if (!active) phone = undefined
     // The Web page can stay online while a proxy drops the phone poll.
-    // Only reconnect a verified channel for the same live composer. No
-    // command or pending result is carried over to the new connection.
-    if (!active && reason && reason !== 'helper' && p.official && (p.ready || l.retrySession === session)) {
-      l.retrySession = session
+    // Reconnect the same live composer after any transient close, including
+    // a first connection that never became ready. Explicit denial, missing
+    // plugins, upgrade and helper failures pass retryable=false. No command
+    // or pending result is carried over to the new connection.
+    if (!active && reason && retryable && p.official) {
       const delay = retrySeconds(l.phoneFailures || 0)
       l.phoneFailures = (l.phoneFailures || 0) + 1
       l.phoneRetry = setTimeout(() => {
         if (l === link && l.live && l.session === session) void restorePhone(l).catch(() => {})
       }, delay * 1000)
       reason = ''
-    } else if (active) { l.phoneFailures = 0; l.retrySession = undefined }
+    } else if (active) {
+      l.phoneFailures = 0
+    } else if (!retryable) {
+      l.phoneFailures = 0
+    }
     void native('phone.state', { active, handle: p.handle, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
   try { await p.open(l.core, l.host) }
-  catch { p.close(l.host.official ? '未能连接手机，请检查 Android Use 和当前 DSH 登录。' :
-    '未能连接手机，请检查主机的 Deck 插件和 Remote 授权。') }
+  catch (error) {
+    const status = Number(error?.status)
+    const denied = Number.isFinite(status) && status >= 400 && status < 500 &&
+      ![408, 409, 425, 429].includes(status)
+    p.close(l.host.official ? '未能连接手机，请检查 Android Use 和当前 DSH 登录。' :
+      '未能连接手机，请检查主机的 Deck 插件和 Remote 授权。', !denied)
+  }
 }
 
 // Only the native one-tap prompt may start an install or enable an existing
@@ -891,7 +901,6 @@ async function action({ command, session }) {
   if (command === 'revoke') {
     if (link) {
       clearTimeout(link.phoneRetry)
-      link.retrySession = undefined
       link.phoneFailures = 0
     }
     return phone?.close()

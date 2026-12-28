@@ -16,7 +16,7 @@ export class Phone {
     const signal = this.controller.signal
     let ok
     try { ok = await native('phone.open', { handle: this.handle, session: this.session }) }
-    catch { return this.close('helper') }
+    catch { return this.close('helper', false) }
     signal.throwIfAborted()
     if (!ok) return this.close()
     this.official = host.official === true
@@ -29,12 +29,12 @@ export class Phone {
     await this.write({ op: 'bind', v: 1, readyAck: true, session: this.session })
   }
 
-  close(reason) {
+  close(reason, retryable = true) {
     if (this.controller.signal.aborted) return
     clearTimeout(this.timeout)
     this.controller.abort()
     void native('phone.close', { handle: this.handle }).catch(() => {})
-    this.onState(false, reason, reason && !this.ready && !this.official ? (['upgrade', 'helper'].includes(reason) ? reason : 'grant') : '')
+    this.onState(false, reason, reason && !this.ready && !this.official ? (['upgrade', 'helper'].includes(reason) ? reason : 'grant') : '', retryable)
   }
 
   write(frame) {
@@ -57,7 +57,7 @@ export class Phone {
         buffer = buffer.slice(end + 1)
         if (!this.bound) {
           if (frame.op !== 'bound' || frame.v !== 1 || frame.session !== this.session) throw Error()
-          if (!frame.readyAck) return this.close('upgrade')
+          if (!frame.readyAck) return this.close('upgrade', false)
           this.bound = true
           continue
         }
@@ -93,7 +93,7 @@ export class Phone {
       if (!this.ready) {
         const info = reply.result
         if (info?.schemaVersion !== 1 || !Array.isArray(info.tools) ||
-            !info.tools.includes('phone_list_apps')) return this.close('helper')
+            !info.tools.includes('phone_list_apps')) return this.close('helper', false)
         this.probed = true
       }
       if (!this.controller.signal.aborted) await this.write(reply)

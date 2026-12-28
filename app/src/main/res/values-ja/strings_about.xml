@@ -32,7 +32,7 @@
     <string name="about_repo_sub">%1$s · スター歓迎</string>
     <string name="about_guide">ガイドと貢献のしかた</string>
     <string name="about_guide_sub">はじめ方。コードを書かなくてもアプリの知識を追加できます</string>
-    <string name="about_data_note">Deck に送った内容(メッセージ、画面の内容、スクリーンショット)は、設定したモデルプロバイダーにだけ送信されます。Deck 専用のサーバーはなく、データも収集しません。アップデートの確認では GitHub または有効にしたミラーに接続します。</string>
+    <string name="about_data_note">Deck に送った内容(メッセージ、画面の内容、スクリーンショット)は、設定したモデルプロバイダーにだけ送信されます。更新時は GitHub または有効なミラーに接続します。利用統計の詳細は Deck 設定の「アプリのバージョン」から「匿名統計 ID」を開いてください。</string>
     <string name="about_license_link">MPL 2.0 ライセンス</string>
     <string name="about_author">制作: Wang Zan · © 2026</string>
     <string name="about_license_title">MPL 2.0 ライセンス</string>

@@ -32,7 +32,7 @@
     <string name="about_repo_sub">%1$s · yıldızlar makbule geçer</string>
     <string name="about_guide">Kılavuz ve nasıl katkıda bulunulur</string>
     <string name="about_guide_sub">Başlangıç; kod yazmadan bile uygulama bilgisi ekleyin</string>
-    <string name="about_data_note">Deck\'ya gönderdikleriniz — mesajlar, ekran içeriği ve ekran görüntüleri — yalnızca kurduğunuz model sağlayıcısına gider. Deck\'nın kendi sunucuları yoktur ve verilerinizi toplamaz; güncelleme denetimleri GitHub veya etkinleştirdiğiniz yansılarla iletişim kurar.</string>
+    <string name="about_data_note">Deck\'ya gönderdikleriniz — mesajlar, ekran içeriği ve ekran görüntüleri — yalnızca kurduğunuz model sağlayıcısına gider. Güncelleme denetimi GitHub veya etkin aynalara bağlanır. Kullanım istatistikleri için Deck ayarlarında Uygulama sürümü bölümünden Anonim istatistik kimliğini seçin.</string>
     <string name="about_license_link">MPL 2.0 lisansı</string>
     <string name="about_author">Wang Zan tarafından yapıldı · © 2026</string>
     <string name="about_license_title">MPL 2.0 Lisansı</string>

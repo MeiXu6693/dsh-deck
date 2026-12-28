@@ -1,3 +1,4 @@
+import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -148,6 +149,9 @@ android {
         versionName = "0.1.124"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
+        val changes = providers.fileContents(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+            .asText.get().replace("\r\n", "\n").substringAfter("## v$versionName\n", "").substringBefore("\n## ").trim()
+        buildConfigField("String", "DECK_CHANGES", JsonOutput.toJson(changes))
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
         buildConfigField("boolean", "BETA", "false")
         buildConfigField("boolean", "ADB_LOGS", "false")

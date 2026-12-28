@@ -32,7 +32,7 @@
     <string name="about_repo_sub">%1$s · نرحب بنجوم GitHub</string>
     <string name="about_guide">الدليل والمساهمة</string>
     <string name="about_guide_sub">البدء؛ أضف معرفة بالتطبيق حتى دون كتابة شيفرة</string>
-    <string name="about_data_note">كل ما ترسله إلى Deck — الرسائل ومحتوى الشاشة ولقطات الشاشة — يُرسل فقط إلى موفر النموذج الذي أعددته. لا تملك Deck خوادم خاصة بها ولا تجمع أي بيانات عنك؛ يتصل التحقق من التحديثات بـ GitHub أو بالمرايا التي فعّلتها.</string>
+    <string name="about_data_note">كل ما ترسله إلى Deck — الرسائل ومحتوى الشاشة ولقطات الشاشة — يُرسل فقط إلى موفر النموذج الذي أعددته. يتصل التحقق من التحديثات بـ GitHub أو بالمرايا التي فعّلتها. لمعرفة تفاصيل إحصاءات الاستخدام، افتح إصدار التطبيق في إعدادات Deck ثم اختر معرّف الإحصاءات المجهول.</string>
     <string name="about_license_link">ترخيص MPL 2.0</string>
     <string name="about_author">من إعداد Wang Zan · © 2026</string>
     <string name="about_license_title">ترخيص MPL 2.0</string>

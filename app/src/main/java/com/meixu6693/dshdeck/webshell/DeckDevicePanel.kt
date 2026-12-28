@@ -15,6 +15,8 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.about.ui.Licenses
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -130,6 +132,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
                 } catch (failure: Exception) {
                     val error = when {
                         failure is FeedbackError -> failure.message
+                        action == "about" -> "无法读取应用信息。"
                         action == "add" -> "请选择手机内部存储中尚未添加的子目录。"
                         action == "edit" -> "无法保存，请检查名称、存储权限和目录是否重叠。"
                         action == "submit" -> "无法打包反馈，请检查可用空间和附件。"
@@ -176,6 +179,19 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
     private suspend fun perform(request: Request, data: JSONObject): JSONObject {
         when (request.action) {
             "submit" -> return submit(request, data)
+            "about" -> return withContext(Dispatchers.IO) {
+                val icon = activity.resources.openRawResource(R.drawable.deck_launcher_art).use { it.readBytes() }
+                val entries = JSONArray()
+                Licenses.ENTRIES.drop(1).forEach { entry ->
+                    entries.put(JSONObject().put("name", entry.name).put("license", entry.license).put("note", entry.note))
+                }
+                // Only public build information. The installation ID stays outside WebView.
+                JSONObject().put("logo", Base64.encodeToString(icon, Base64.NO_WRAP))
+                    .put("commit", BuildConfig.GIT_HASH).put("changes", BuildConfig.DECK_CHANGES)
+                    .put("license", Licenses.ENTRIES.first().license)
+                    .put("licenseText", activity.assets.open("licenses/MPL-2.0.txt").bufferedReader().use { it.readText() })
+                    .put("components", entries)
+            }
             "removeFile" -> {
                 attachments.remove(data.getString("id"))
                 return selected()

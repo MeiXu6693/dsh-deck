@@ -442,7 +442,6 @@ internal class RemoteDshWeb(
                         const groups = JSON.parse(state).permissionGroups || [];
                         return groups.some(group => group.rows.some(row => row.key === key)) && deviceAction(key);
                     },
-                    openDeviceDirectories: () => deviceAction('directories'),
                     openSystemSettings: () => deviceAction('details'),
                     setPreviewAutoHide: on => deviceAction(on ? 'preview:on' : 'preview:off'),
                     setVolumeKeyDarkScreen: on => deviceAction(on ? 'volume:on' : 'volume:off')

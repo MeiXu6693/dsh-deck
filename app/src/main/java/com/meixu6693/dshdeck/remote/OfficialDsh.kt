@@ -1,12 +1,26 @@
 package com.meixu6693.dshdeck.remote
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,9 +31,21 @@ import org.json.JSONObject
  */
 internal class OfficialDsh(
     val address: OfficialAddress, val binding: String, private val fresh: Boolean, private val dev: Boolean,
+    private val keepHost: RemoteKeepAliveHost?,
 ) {
     private val root = address.root
+    private val bridgePage = root.newBuilder().addPathSegment("__deck_keepalive__").build().toString()
     private var document: JavaScriptReplyProxy? = null
+    private var bridgeView: WebView? = null
+    private var bridgePort: JavaScriptReplyProxy? = null
+    private var bridgeContext: Context? = null
+    private var siteView: WebView? = null
+    private var background = false
+    private var bridgeFailures = 0
+    private var bridgeBlocked = false
+    private var bridgeTimeout: Runnable? = null
+    private val bridgeRequests = mutableSetOf<String>()
+    private val main = Handler(Looper.getMainLooper())
     private var opening: CompletableDeferred<Boolean>? = null
     private val requests = mutableMapOf<String, CompletableDeferred<JSONObject>>()
     private var loginForm = false
@@ -54,76 +80,255 @@ internal class OfficialDsh(
         }
     }
 
+    /** Same fetch bridge for the signed-in page and the background private-display page. */
+    private fun bridgeScript(hello: String, requirePageUrl: Boolean): String {
+        val topGuard = if (requirePageUrl) "window !== window.top || location.href.split('#')[0] !== base"
+            else "window !== window.top"
+        val handlerGuard = if (requirePageUrl) "location.href.split('#')[0] !== base || lifetime.signal.aborted"
+            else "lifetime.signal.aborted"
+        return """
+            (() => {
+              const base = ${JSONObject.quote(root.toString())};
+              if ($topGuard) return;
+              const port = window.DeckSiteReply;
+              const send = port.postMessage.bind(port);
+              const request = window.fetch.bind(window);
+              const lifetime = new AbortController();
+              window.addEventListener('pagehide', () => lifetime.abort(), { once: true });
+              port.onmessage = async event => {
+                if ($handlerGuard) return;
+                const { id, path, body, timeout } = JSON.parse(event.data);
+                const abort = new AbortController();
+                const cancel = () => abort.abort();
+                const timer = setTimeout(cancel, timeout);
+                lifetime.signal.addEventListener('abort', cancel, { once: true });
+                try {
+                  const token = path.startsWith('?token=');
+                  const qr = path === '?login=qr';
+                  const init = { method: token ? 'GET' : 'POST', mode: 'same-origin',
+                    credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
+                    redirect: token ? 'follow' : 'error', signal: abort.signal };
+                  if (!token) {
+                    init.headers = { 'Content-Type': qr ? 'text/plain' : 'application/json' };
+                    init.body = qr ? body : JSON.stringify(body);
+                  }
+                  const response = await request(base + path, init);
+                  const result = { id, status: response.status };
+                  if (!token && !qr && response.status === 200 &&
+                      response.headers.get('content-type')?.split(';')[0].trim() === 'application/json') {
+                    const text = await response.text();
+                    if (text.length > $MAX_REPLY) throw Error();
+                    result.reply = JSON.parse(text);
+                  }
+                  const data = JSON.stringify(result);
+                  send(data.length <= $MAX_REPLY ? data : JSON.stringify({ id, status: 413 }));
+                } catch {
+                  if (!lifetime.signal.aborted) send(JSON.stringify({ id, status: 0 }));
+                } finally {
+                  clearTimeout(timer);
+                  lifetime.signal.removeEventListener('abort', cancel);
+                }
+              };
+              $hello
+            })()
+        """.trimIndent()
+    }
+
     private suspend fun bind(view: WebView): Boolean {
         val ready = CompletableDeferred<Boolean>()
         opening = ready
         try {
             // This script runs at the clean mount only. No credentials are interpolated.
-            view.evaluateJavascript("""
-                (() => {
-                  const base = ${JSONObject.quote(root.toString())};
-                  if (window !== window.top || location.href.split('#')[0] !== base) return;
-                  const port = window.DeckSiteReply;
-                  const send = port.postMessage.bind(port);
-                  const request = window.fetch.bind(window);
-                  const lifetime = new AbortController();
-                  window.addEventListener('pagehide', () => lifetime.abort(), { once: true });
-                  port.onmessage = async event => {
-                    if (location.href.split('#')[0] !== base || lifetime.signal.aborted) return;
-                    const { id, path, body, timeout } = JSON.parse(event.data);
-                    const abort = new AbortController();
-                    const cancel = () => abort.abort();
-                    const timer = setTimeout(cancel, timeout);
-                    lifetime.signal.addEventListener('abort', cancel, { once: true });
-                    try {
-                      const token = path.startsWith('?token=');
-                      const qr = path === '?login=qr';
-                      const init = { method: token ? 'GET' : 'POST', mode: 'same-origin',
-                        credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
-                        redirect: token ? 'follow' : 'error', signal: abort.signal };
-                      if (!token) {
-                        init.headers = { 'Content-Type': qr ? 'text/plain' : 'application/json' };
-                        init.body = qr ? body : JSON.stringify(body);
-                      }
-                      const response = await request(base + path, init);
-                      const result = { id, status: response.status };
-                      if (!token && !qr && response.status === 200 &&
-                          response.headers.get('content-type')?.split(';')[0].trim() === 'application/json') {
-                        const text = await response.text();
-                        if (text.length > $MAX_REPLY) throw Error();
-                        result.reply = JSON.parse(text);
-                      }
-                      const data = JSON.stringify(result);
-                      send(data.length <= $MAX_REPLY ? data : JSON.stringify({ id, status: 413 }));
-                    } catch {
-                      if (!lifetime.signal.aborted) send(JSON.stringify({ id, status: 0 }));
-                    } finally {
-                      clearTimeout(timer);
-                      lifetime.signal.removeEventListener('abort', cancel);
-                    }
-                  };
-                  send(document.querySelector('dsh-device-pairing, #token-form, #qr-notice') ? 'login' : 'page');
-                })()
-            """.trimIndent(), null)
+            view.evaluateJavascript(bridgeScript(
+                hello = "send(document.querySelector('dsh-device-pairing, #token-form, #qr-notice') ? 'login' : 'page');",
+                requirePageUrl = true,
+            ), null)
             return withTimeoutOrNull(5000L) { ready.await() } == true
         } finally {
             if (opening === ready) opening = null
         }
     }
 
+    // The foreground page can be hidden while Deck is in the background. Keep a
+    // second page on the private display, using the same WebView profile so the
+    // host session's cookie stays inside the signed-in site. The page has no UI
+    // and only answers native, already-authorized official requests.
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun startBridge() {
+        if (closed || !authenticated || bridgeBlocked || bridgeView != null) return
+        val host = keepHost ?: return
+        val context = bridgeContext ?: return
+        val view = runCatching { WebView(context) }.getOrNull() ?: return
+        if (!runCatching { WebViewCompat.setProfile(view, address.profile) }.isSuccess) {
+            runCatching { view.destroy() }
+            recordBridgeFailure()
+            return
+        }
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = false
+            allowFileAccess = false
+            allowContentAccess = false
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            javaScriptCanOpenWindowsAutomatically = false
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        view.isSaveEnabled = false
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url.toString()
+                if (url == bridgePage) return WebResourceResponse(
+                    "text/html", "utf-8", 200, "OK",
+                    mapOf(
+                        "Cache-Control" to "no-store",
+                        "Content-Security-Policy" to
+                            "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'",
+                    ),
+                    ByteArrayInputStream(BRIDGE_HTML.toByteArray(Charsets.UTF_8)),
+                )
+                return if (url.startsWith(root.toString() + "api/")) null
+                    else WebResourceResponse(
+                        "text/plain", "utf-8", 403, "Forbidden", emptyMap(),
+                        ByteArrayInputStream(ByteArray(0)),
+                    )
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (closed || view !== bridgeView || bridgePort != null) return
+                if (view.url != bridgePage) {
+                    bridgeFailed(view)
+                    return
+                }
+                view.evaluateJavascript(
+                    bridgeScript("send('page');", requirePageUrl = false), null,
+                )
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame && view === bridgeView) bridgeFailed(view)
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view === bridgeView) bridgeFailed(view)
+                return true
+            }
+        }
+        WebViewCompat.addWebMessageListener(
+            view, "DeckSiteReply", setOf(address.origin),
+        ) { source, msg, from, main, reply ->
+            if (closed || !main || source !== view || from.toString().trimEnd('/') != address.origin) {
+                return@addWebMessageListener
+            }
+            val raw = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
+            if (raw == "page") {
+                if (bridgeView === view && view.url == bridgePage) {
+                    bridgePort = reply
+                    bridgeFailures = 0
+                    clearBridgeTimeout()
+                }
+                return@addWebMessageListener
+            }
+            if (bridgeView !== view || reply !== bridgePort || raw.length > MAX_REPLY) {
+                return@addWebMessageListener
+            }
+            val result = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+            requests[result.optString("id")]?.complete(result)
+        }
+        if (!host.attach(view)) {
+            runCatching { view.destroy() }
+            recordBridgeFailure()
+            return
+        }
+        bridgeView = view
+        if (runCatching { view.loadUrl(bridgePage) }.isFailure) {
+            bridgeFailed(view)
+            return
+        }
+        armBridgeTimeout(view)
+    }
+
+    private fun recordBridgeFailure() {
+        bridgeFailures++
+        if (bridgeFailures >= MAX_BRIDGE_FAILURES) bridgeBlocked = true
+    }
+
+    private fun bridgeFailed(view: WebView) {
+        if (view !== bridgeView) return
+        recordBridgeFailure()
+        Log.w("DeckRemote", "official background bridge failed (attempt $bridgeFailures)")
+        stopBridge()
+    }
+
+    private fun armBridgeTimeout(view: WebView) {
+        clearBridgeTimeout()
+        val timeout = Runnable {
+            bridgeTimeout = null
+            if (bridgeView === view && bridgePort == null) bridgeFailed(view)
+        }
+        bridgeTimeout = timeout
+        main.postDelayed(timeout, BRIDGE_TIMEOUT_MS)
+    }
+
+    private fun clearBridgeTimeout() {
+        bridgeTimeout?.let { main.removeCallbacks(it) }
+        bridgeTimeout = null
+    }
+
+    private fun stopBridge() {
+        clearBridgeTimeout()
+        val view = bridgeView
+        bridgeView = null
+        bridgePort = null
+        val waiting = bridgeRequests.toList()
+        bridgeRequests.clear()
+        for (id in waiting) requests.remove(id)?.complete(JSONObject().put("status", 0))
+        if (view == null) return
+        keepHost?.detach(view)
+        runCatching { (view.parent as? ViewGroup)?.removeView(view) }
+        runCatching { view.destroy() }
+    }
+
+    fun setBackground(value: Boolean) {
+        background = value
+        if (value && bridgeView == null && !bridgeBlocked) startBridge()
+    }
+
     private suspend fun request(path: String, body: Any?, timeout: Long): JSONObject {
-        val port = document ?: throw IOException()
+        if (bridgeView != null && bridgePort == null && !bridgeBlocked) {
+            withTimeoutOrNull(BRIDGE_WAIT_MS) {
+                while (bridgePort == null && bridgeView != null && !bridgeBlocked) delay(25)
+            }
+        }
+        if (background && bridgePort == null && keepHost != null && !bridgeBlocked) {
+            if (bridgeView == null) startBridge()
+            if (bridgePort == null) throw IOException()
+        }
+        val port = bridgePort ?: document ?: throw IOException()
+        val fromBridge = port === bridgePort
         val id = UUID.randomUUID().toString()
         val pending = CompletableDeferred<JSONObject>()
         val request = JSONObject().put("id", id).put("path", path).put("body", body).put("timeout", timeout * 1000)
         requests[id] = pending
+        if (fromBridge) bridgeRequests += id
         try {
-            port.postMessage(request.toString())
+            runCatching { port.postMessage(request.toString()) }.getOrElse { throw IOException(it) }
             val result = withTimeoutOrNull(timeout * 1000 + 1000) { pending.await() } ?: throw IOException()
-            if (result.optInt("status") == 0 || port !== document) throw IOException()
+            val current = if (fromBridge) bridgePort else document
+            if (result.optInt("status") == 0 || port !== current) throw IOException()
+            if (fromBridge && result.optInt("status") == 401) {
+                authenticated = false
+                siteView?.post { if (!closed) siteView?.loadUrl(root.toString()) }
+            }
             return result
         } finally {
             requests.remove(id)
+            bridgeRequests.remove(id)
         }
     }
 
@@ -161,6 +366,7 @@ internal class OfficialDsh(
         loginForm = false
         opening?.complete(false)
         requests.values.toList().forEach { it.complete(JSONObject()) }
+        stopBridge()
     }
 
     fun needsLogin() { waiting = true }
@@ -186,13 +392,20 @@ internal class OfficialDsh(
         authenticated = true
         waiting = false
         saved = true
+        siteView = view
+        bridgeContext = view.context.applicationContext
+        bridgeFailures = 0
+        bridgeBlocked = false
         WebViewCompat.getProfile(view).cookieManager.flush()
+        startBridge()
     }
 
     fun destroy() {
         closed = true
         pending = null
         navigating()
+        bridgeContext = null
+        siteView = null
         if (!saved) runCatching { clearProfile(address.id) }
     }
 
@@ -248,6 +461,10 @@ internal class OfficialDsh(
     companion object {
         private const val MAX_REPLY = 4 * 1024 * 1024
         private const val BUNDLE = "dsh-deck-bridge"
+        private const val BRIDGE_HTML = "<!doctype html><meta charset=\"utf-8\">"
+        private const val BRIDGE_TIMEOUT_MS = 5_000L
+        private const val BRIDGE_WAIT_MS = 1_500L
+        private const val MAX_BRIDGE_FAILURES = 2
         // Some WebView versions keep a Profile loaded for the lifetime
         // of the app. Clear its Web data explicitly if deletion is refused.
         private fun clearProfile(id: String): CompletableDeferred<Unit> {

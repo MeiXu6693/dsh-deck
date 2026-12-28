@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -90,6 +91,8 @@ class RemoteActivity : ComponentActivity() {
     }
     private var setup by mutableStateOf<RemoteSetup?>(RemoteSetup())
     private var web: WebView? = null
+    private var keepHost: RemoteKeepAliveHost? = null
+    private var controllerHosted = false
     private var prompt by mutableStateOf<RemotePrompt?>(null)
     private var guide by mutableStateOf<String?>(null)
     private var leaving = false
@@ -120,6 +123,13 @@ class RemoteActivity : ComponentActivity() {
                 recreate()
             } else finish()
         }) { raw, reply -> if (!leaving && web === view) receive(raw, reply) }
+        val host = runCatching { RemoteKeepAliveHost(applicationContext) }
+            .onFailure { Log.w("DeckRemote", "remote keepalive display unavailable", it) }
+            .getOrNull()
+        if (host != null && host.attach(view)) {
+            keepHost = host
+            controllerHosted = true
+        } else host?.close()
         setContent {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
@@ -140,8 +150,9 @@ class RemoteActivity : ComponentActivity() {
                 val screen = setup
                 val current = page
                 Box(Modifier.fillMaxSize()) {
-                    // This control WebView never renders remote HTML or receives user input.
-                    AndroidView(factory = { view }, modifier = Modifier.size(1.dp), update = {
+                    // Prefer the private-display host so background throttling cannot stop
+                    // the client's polling and retries. The Activity copy is only a fallback.
+                    if (!controllerHosted) AndroidView(factory = { view }, modifier = Modifier.size(1.dp), update = {
                         it.alpha = 0f
                         it.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     })
@@ -214,6 +225,16 @@ class RemoteActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        page?.official?.setBackground(false)
+    }
+
+    override fun onStop() {
+        page?.official?.setBackground(true)
+        super.onStop()
+    }
+
     internal fun phoneSession(session: String) = !leaving && connected && page?.session == session
 
     internal fun toast(message: String) {
@@ -259,7 +280,7 @@ class RemoteActivity : ComponentActivity() {
             val fields = JSONArray(binding)
             require(!network.connected && binding == selectedBinding && fields.length() == 3 &&
                 fields.getString(0) == "web" && fields.getString(1) == address.id && fields.getString(2) == url)
-            OfficialDsh(address, binding, msg.optBoolean("fresh"), developerChannel)
+            OfficialDsh(address, binding, msg.optBoolean("fresh"), developerChannel, keepHost)
         } else { require(network.connected); null }
         val next = RemoteDshWeb(this, url, label(msg.getString("name")),
             msg.optBoolean("controls"), direct, msg.optString("resume"), failed = {
@@ -592,6 +613,12 @@ class RemoteActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stopClient()
+        page?.destroy()
+        keepHost?.let { host ->
+            web?.let { host.detach(it) }
+            host.close()
+        }
+        keepHost = null
         web?.let {
             (it.parent as? android.view.ViewGroup)?.removeView(it)
             it.destroy()

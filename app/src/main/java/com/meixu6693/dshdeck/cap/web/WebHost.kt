@@ -36,11 +36,15 @@ enum class HostMode { Presentation, WindowManager, Detached }
  *
  * 两块显示:手机版标签挂在与主屏一样大的那块上;桌面版标签挂在桌面视口大小的那块上。每块都只在有标签要用时才建
  * (桌面版是默认,所以建宿主时先建它;建不起来就用手机那块),不白建、白拆显示;
- * 页面按 1 CSS 像素对 1 像素画,截图清楚、坐标不被压缩。同一时间只挂一个视图,[width]、[height]、截图都按它所在的那块。
+ * 页面按 1 CSS 像素对 1 像素画,截图清楚、坐标不被压缩。同一时间只挂一个任务标签视图,[width]、[height]、截图都按它所在的那块;
+ * 不参与标签切换的辅助 WebView 另由 [attachAuxiliary] 挂到同一显示上,不改变标签的尺寸和选择。
  *
  * 构造、attach/detach、close 都在主线程调用。
  */
-class WebHost(private val context: Context, widthPx: Int, heightPx: Int, densityDpi: Int) : Closeable {
+class WebHost(
+    private val context: Context, widthPx: Int, heightPx: Int, densityDpi: Int,
+    desktopFirst: Boolean = true,
+) : Closeable {
     /** 一块私有显示及其上的窗口、帧。 */
     private inner class Layer(val width: Int, val height: Int, dpi: Int, name: String) {
         val reader: ImageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
@@ -221,14 +225,31 @@ class WebHost(private val context: Context, widthPx: Int, heightPx: Int, density
         checkMain()
         frameThread = HandlerThread("deck-web-frames").apply { start() }
         frameHandler = Handler(frameThread.looper)
-        // 新标签默认桌面版:先建桌面那块;建不起来再建手机那块,两块都不行就抛出(调用方只给手机界面)
+        // 新标签默认桌面版:先建桌面那块;建不起来再建手机那块,两块都不行就抛出(调用方只给手机界面)。
+        // 只挂辅助 WebView 的调用方可以从手机尺寸那块开始,免得为一页后台保活再建一块桌面显示。
         active = try {
-            desktopLayer() ?: Layer(widthPx, heightPx, densityDpi, PHONE_NAME).also { phone = it }
+            (if (desktopFirst) desktopLayer() else null)
+                ?: Layer(widthPx, heightPx, densityDpi, PHONE_NAME).also { phone = it }
         } catch (e: Throwable) {
             frameThread.quitSafely()
             frameThread.join()
             throw e
         }
+    }
+
+    /**
+     * 把不计入标签页的辅助 WebView 挂到当前显示上。它和已有辅助视图共存，不替换任务标签。
+     * 调用方需在主线程调用，并在 [mode] 为 [HostMode.Detached] 时自行回退。
+     */
+    internal fun attachAuxiliary(view: WebView) {
+        checkMain()
+        check(!closed)
+        val target = active
+        if (view.parent === target.container) return
+        (view.parent as? ViewGroup)?.removeView(view)
+        target.container.addView(view, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (target.mode == HostMode.Detached) layoutDetached(target, view)
     }
 
     /**

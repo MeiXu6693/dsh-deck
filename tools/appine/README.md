@@ -35,7 +35,7 @@ Verify the upstream source before changing a pin. Check Node against its signed 
 
 ## Corresponding source
 
-- [Deck source](https://github.com/MeiXu6693/dsh-deck), AGPL-3.0-only. Earlier releases and third-party components retain their original terms.
+- [Deck source](https://github.com/MeiXu6693/dsh-deck) uses MPL-2.0 for Deck code and modifications. Earlier releases and third-party components retain their original terms.
 - [Appine upstream source, Cargo lock and build scripts](https://github.com/mthli/appine/tree/f1157d728691d33fe69e5ad66b33068ca571aa1a), AGPL-3.0-or-later. The public JNI binding is in appine/src/main/java/io/github/mthli/appine. No local changes to Appine native code.
 - [Debian sources](https://sources.debian.org/) and the guest's `dpkg-query -W` output identify installed releases. Each package's copyright file is under `/usr/share/doc/`.
 - [Node.js source](https://github.com/nodejs/node/tree/v26.15.0) and [upstream download checksums](https://nodejs.org/dist/v26.15.0/SHASUMS256.txt).

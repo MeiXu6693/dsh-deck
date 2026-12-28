@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (c) 2026 Deck authors
+# SPDX-License-Identifier: Apache-2.0 AND MPL-2.0
+# Copyright (c) 2026 Mika authors
+# Modified by Deck authors, Copyright (c) 2026
 """Validate and (optionally) probe the bundled MCP service catalog.
 
 Offline mode (default) re-checks the catalog against the same structural rules the app's parser

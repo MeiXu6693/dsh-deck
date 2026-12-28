@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.about.ui
 
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
@@ -8,15 +9,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.meixu6693.dshdeck.ui.components.FooterNote
 import com.meixu6693.dshdeck.ui.components.GroupCard
-import com.meixu6693.dshdeck.ui.components.GroupLabel
+import com.meixu6693.dshdeck.ui.components.RowChevron
 import com.meixu6693.dshdeck.ui.components.ListRow
 import com.meixu6693.dshdeck.ui.components.DeckCard
 import com.meixu6693.dshdeck.ui.components.SubPage
@@ -36,7 +38,8 @@ object Licenses {
         "Janux 使用 Alpine 和 Nix，可用 apk info 和 nix-store 查询。Appine 首次配置从 Debian 签名仓库安装工具。可用 dpkg-query -W 查看实际版本，许可见 /usr/share/doc/ 下各软件包的 copyright 文件。"
 
     val ENTRIES = listOf(
-        Entry("Deck", "AGPL-3.0-only", "对应源码 https://github.com/MeiXu6693/dsh-deck/tree/v0.1.104"),
+        Entry("Deck", "MPL-2.0", "https://github.com/MeiXu6693/dsh-deck/tree/${BuildConfig.GIT_HASH.takeUnless { it == "dev" } ?: "main"}"),
+        Entry("Mika", "Apache-2.0", "Copyright 2026 wangzan101. github.com/wangzan101/Mika，Deck 修改了包名、运行时和远程连接。"),
         Entry("Janux", "GPL-3.0", "Oronix 0.5.10，github.com/Era-Nova/oronix，提交 37aebb101d30。"),
         Entry("Bubblewrap", "LGPL-2.1-or-later", "Janux 使用修改版，源码及构建方式见 tools/janux。"),
         Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
@@ -73,32 +76,25 @@ object Licenses {
     )
 }
 
-/**
- * 许可证页(关于页底部「AGPLv3 开源许可」进来):先是许可证原文(assets/licenses/Apache-2.0.txt),
- * 下面列出随 Deck 发布的第三方组件,一个组件一行(名称、许可证),说明在行下面;页脚指向完整文本。
- */
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
-    val context = LocalContext.current
-    val licenseText = remember {
-        listOf("licenses/AGPL-3.0.txt", LICENSE_ASSET, "licenses/fuchsia-LICENSE.txt")
-            .joinToString("\n\n") { asset ->
-                runCatching { context.assets.open(asset).use { it.readBytes().decodeToString() } }.getOrDefault("")
+    val showThirdParty = rememberSaveable { mutableStateOf(false) }
+    val thirdParty = Licenses.ENTRIES.drop(1)
+    val title = stringResource(R.string.licenses_third_party, thirdParty.size)
+    if (!showThirdParty.value) {
+        BackHandler(onBack = onBack)
+        SubPage(AboutCopy.LICENSE_TITLE, onBack) {
+            FooterNote(Licenses.ENTRIES.first().note)
+            GroupCard {
+                ListRow(null, title, first = true, onClick = { showThirdParty.value = true }) { RowChevron() }
             }
-    }
-    val thirdParty = Licenses.ENTRIES.filter { it.name != "Deck" }
-    SubPage(AboutCopy.LICENSE_TITLE, onBack) {
-        if (licenseText.isNotEmpty()) {
-            DeckCard(Modifier.padding(bottom = 12.dp).testTag("license-text")) {
-                Text(
-                    licenseText.trimEnd(), Modifier.padding(16.dp),
-                    style = DeckType.Micro.copy(fontFamily = FontFamily.Monospace),
-                    color = DeckTheme.colors.ink2,
-                )
-            }
+            LicenseText("MPL-2.0", Modifier.testTag("license-text"))
         }
-        GroupLabel(stringResource(R.string.licenses_third_party, thirdParty.size))
+        return
+    }
+    val close = { showThirdParty.value = false }
+    BackHandler(onBack = close)
+    SubPage(title, close) {
         GroupCard {
             thirdParty.forEachIndexed { i, e ->
                 Column {
@@ -108,7 +104,22 @@ fun LicensesScreen(onBack: () -> Unit) {
             }
         }
         FooterNote(stringResource(R.string.licenses_footer))
+        listOf("Apache-2.0", "AGPL-3.0", "GPL-3.0", "LGPL-2.1", "fuchsia-LICENSE", "Protocol-Buffers")
+            .forEach { LicenseText(it) }
     }
 }
 
-private const val LICENSE_ASSET = "licenses/Apache-2.0.txt"
+@Composable
+private fun LicenseText(name: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val text = remember(name) {
+        context.assets.open("licenses/$name.txt").bufferedReader().use { it.readText().trimEnd() }
+    }
+    DeckCard(modifier.padding(bottom = 12.dp)) {
+        Text(
+            text, Modifier.padding(16.dp),
+            style = DeckType.Micro.copy(fontFamily = FontFamily.Monospace),
+            color = DeckTheme.colors.ink2,
+        )
+    }
+}

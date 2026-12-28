@@ -59,4 +59,4 @@ Back up important files before uninstalling Deck or clearing app data.
 
 [Contribute](docs/dev/README.en.md) · [Design principles](docs/dev/architecture.md) · [Development status](docs/dev/development-status.md) · [App and site knowledge](core/src/main/resources/knowledge) · [Skills](core/src/main/resources/skills)
 
-DSH Deck is based on [Mika](https://github.com/wangzan101/Mika) and licensed under [AGPL-3.0-only](LICENSE). See [NOTICE](NOTICE) and [third-party notices](licenses/THIRD_PARTY_NOTICES.md).
+DSH Deck is licensed under [MPL-2.0](LICENSE). [Notices](NOTICE) · [Third-party licenses](licenses/THIRD_PARTY_NOTICES.md)

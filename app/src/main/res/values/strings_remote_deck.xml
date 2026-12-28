@@ -180,7 +180,7 @@
     <string name="remote_official_title">Official DSH connection</string>
     <string name="remote_official_scan">Scan a login QR code</string>
     <string name="remote_plugin_title">DS Harness Remote</string>
-    <string name="remote_plugin_scan">Scan a pairing QR code</string>
+    <string name="remote_account_host_info">This host comes from your DS Harness Remote account and cannot be removed individually.</string>
     <string name="remote_saved">Saved hosts</string>
     <string name="remote_paired">Paired by QR code</string>
     <string name="remote_this_phone">This phone</string>

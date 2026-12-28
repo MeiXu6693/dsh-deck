@@ -180,7 +180,7 @@
     <string name="remote_official_title">DSH 官方连接</string>
     <string name="remote_official_scan">扫描登录二维码</string>
     <string name="remote_plugin_title">DS Harness Remote</string>
-    <string name="remote_plugin_scan">扫描配对二维码</string>
+    <string name="remote_account_host_info">来源于 DS Harness Remote 账号，不可单独移除。</string>
     <string name="remote_saved">已保存的主机</string>
     <string name="remote_paired">扫码配对</string>
     <string name="remote_this_phone">本机</string>

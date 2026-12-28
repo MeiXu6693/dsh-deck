@@ -242,15 +242,11 @@ internal fun RemoteSetupScreen(
                             GroupCard {
                                 ListRow(DeckIcons.Screens, tr(R.string.remote_official_scan), first = true,
                                     onClick = { scanning = true }) { RowChevron() }
-                                ListRow(DeckIcons.Link, tr(R.string.remote_address),
-                                    onClick = { typing = true }) { RowChevron() }
                             }
                             GroupLabel(tr(R.string.remote_plugin_title), Modifier.padding(top = 16.dp))
                             GroupCard {
-                                ListRow(DeckIcons.Screens, tr(R.string.remote_plugin_scan), first = true,
-                                    onClick = { scanning = true }) { RowChevron() }
                                 val signedIn = data.optBoolean("account")
-                                ListRow(DeckIcons.Person, tr(if (signedIn) R.string.remote_logout else R.string.remote_sign_in),
+                                ListRow(DeckIcons.Person, tr(if (signedIn) R.string.remote_logout else R.string.remote_sign_in), first = true,
                                     onClick = { page.choose(if (signedIn) "logout" else "account") }) { RowChevron() }
                             }
                             if (hosts != null && count > 0) {

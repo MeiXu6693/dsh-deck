@@ -282,7 +282,7 @@ let switching = false
 async function disconnect() {
   const old = link
   link = undefined
-  clearTimeout(old?.phoneRetry)
+  if (old) cancelPhoneRetry(old)
   phone?.close()
   await native('web.close').catch(() => {})
   old?.controller.abort()
@@ -715,7 +715,10 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (job) return native('bundle', { state: 'busy', job })
     return
   }
-  if (!checkOnly) l.checking = true
+  if (!checkOnly) {
+    l.checking = true
+    if (!update) cancelPhoneRetry(l)
+  }
   const { signal } = l.controller
   const direct = l.host.official === true
   const gateway = direct ? null : new RemoteTypertGateway(l.core)
@@ -746,6 +749,10 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (!Array.isArray(bundles)) throw Error()
     return bundles.find(row => row?.name === bundleName)
   }
+  const probe = () => {
+    l.phoneAvailable = undefined
+    return l.core.supportsPhone()
+  }
   let step = 'inventory'
   try {
     const row = await inventory()
@@ -753,7 +760,7 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (direct && (!row?.enabled || !row.installed || row.error || row.availability === 'missing')) {
       l.phoneAvailable = false
     } else if (direct && !checkOnly && !update) {
-      l.phoneAvailable = await l.core.supportsPhone()
+      l.phoneAvailable = await probe()
       if (!l.phoneAvailable) { await report('upgrade'); return false }
     } else if (!direct) l.phoneAvailable = !phoneIssue(row, l.canControl)
     if (!row?.installed || row.availability === 'missing') { await report('missing'); return false }
@@ -813,51 +820,67 @@ async function deckPlugin(l, mode = 'inventory', job) {
     if (after?.error || after?.enabled === false) return await report('activation')
     if (after?.version === installed) return await report('unchanged')
     if (after?.version !== target || !after.enabled) return await report('unverified')
-    l.phoneAvailable = direct ? await l.core.supportsPhone() : !phoneIssue(after, l.canControl)
+    l.phoneAvailable = direct ? await probe() : !phoneIssue(after, l.canControl)
     await report('updated', { installed: target })
   } catch (error) {
+    // Unknown retries read-only discovery. A refused or unsupported probe
+    // stays unavailable until the plugin or login changes.
+    if (direct && !checkOnly && l.phoneAvailable === undefined && !schedulePhoneRetry(l, error)) {
+      l.phoneAvailable = false
+    }
     if (guide || update || checkOnly) await report(guide ? 'unknown' : pluginProblem(step, error))
   } finally {
     if (!checkOnly) l.checking = false
-    void restorePhone(l).catch(() => {})
+    if (l.phoneAvailable || update) void restorePhone(l).catch(() => {})
   }
+}
+
+function cancelPhoneRetry(l) {
+  clearTimeout(l.phoneRetry)
+  l.phoneRetry = undefined
+}
+
+// One timer per official connection. A lost HTTP handle (410) needs a new
+// stream. Never repeat the command, reply or write from the previous stream.
+function schedulePhoneRetry(l, error) {
+  if (l !== link || !l.live || !l.host.official || l.controller.signal.aborted) return false
+  const status = Number(error?.status)
+  if (terminalProblem(error) || pluginProblem('inventory', error) === 'denied' ||
+      (status >= 400 && status < 500 && ![408, 409, 410, 425, 429].includes(status))) return false
+  const session = l.session
+  cancelPhoneRetry(l)
+  const delay = retrySeconds(l.phoneFailures || 0)
+  l.phoneFailures = (l.phoneFailures || 0) + 1
+  l.phoneRetry = setTimeout(() => {
+    l.phoneRetry = undefined
+    if (l === link && l.live && l.session === session) void restorePhone(l).catch(() => {})
+  }, delay * 1000)
+  return true
 }
 
 // The plugin reports the active DSH composer. Only its current session can
 // use the existing phone channel. Per-app permission stays with Android Use.
 async function restorePhone(l) {
-  if (l !== link || !l?.live || !l.phoneAvailable || !l.session || phone || l.checking) return
+  if (l !== link || !l?.live || phone || l.checking || l.phoneRetry != null) return
+  if (l.host.official && l.phoneAvailable === undefined) return deckPlugin(l)
+  if (!l.phoneAvailable || !l.session) return
   const session = l.session
-  clearTimeout(l.phoneRetry)
-  const p = phone = new Phone(session, (active, reason, setup, retryable = true) => {
+  const p = phone = new Phone(session, (active, reason, setup, error) => {
     if (phone !== p) return
     if (!active) phone = undefined
-    // The Web page can stay online while a proxy drops the phone poll.
-    // Reconnect the same live composer after any transient close, including
-    // a first connection that never became ready. Explicit denial, missing
-    // plugins, upgrade and helper failures pass retryable=false. No command
-    // or pending result is carried over to the new connection.
-    if (!active && reason && retryable && p.official) {
-      const delay = retrySeconds(l.phoneFailures || 0)
-      l.phoneFailures = (l.phoneFailures || 0) + 1
-      l.phoneRetry = setTimeout(() => {
-        if (l === link && l.live && l.session === session) void restorePhone(l).catch(() => {})
-      }, delay * 1000)
+    if (!active && reason && reason !== 'helper' && reason !== 'upgrade' &&
+        schedulePhoneRetry(l, error)) {
       reason = ''
-    } else if (active) {
+    } else if (active || reason) {
       l.phoneFailures = 0
-    } else if (!retryable) {
-      l.phoneFailures = 0
+      if (l.host.official && error?.status === 403) reason = '主机拒绝手机连接，请检查当前账号的权限。'
     }
     void native('phone.state', { active, handle: p.handle, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
   })
   try { await p.open(l.core, l.host) }
   catch (error) {
-    const status = Number(error?.status)
-    const denied = Number.isFinite(status) && status >= 400 && status < 500 &&
-      ![408, 409, 425, 429].includes(status)
     p.close(l.host.official ? '未能连接手机，请检查 Android Use 和当前 DSH 登录。' :
-      '未能连接手机，请检查主机的 Deck 插件和 Remote 授权。', !denied)
+      '未能连接手机，请检查主机的 Deck 插件和 Remote 授权。', error)
   }
 }
 
@@ -900,7 +923,7 @@ async function action({ command, session }) {
   }
   if (command === 'revoke') {
     if (link) {
-      clearTimeout(link.phoneRetry)
+      cancelPhoneRetry(link)
       link.phoneFailures = 0
     }
     return phone?.close()
@@ -908,6 +931,7 @@ async function action({ command, session }) {
   if (command === 'sessionClosed' && link) { link.session = undefined; return }
   if (command === 'session' && link && /^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
     const host = link.host
+    if (link.session !== session) cancelPhoneRetry(link)
     link.session = session
     if (link.live) void restorePhone(link).catch(() => {})
     login.resume = { ...login.resume, [host.deviceId]: { membershipId: host.membershipId, session } }

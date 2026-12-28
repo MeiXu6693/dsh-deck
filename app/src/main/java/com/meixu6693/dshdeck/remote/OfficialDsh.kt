@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -42,7 +43,7 @@ internal class OfficialDsh(
     private var siteView: WebView? = null
     private var background = false
     private var bridgeFailures = 0
-    private var bridgeBlocked = false
+    private var bridgeNextAttemptAt = 0L
     private var bridgeTimeout: Runnable? = null
     private val bridgeRequests = mutableSetOf<String>()
     private val main = Handler(Looper.getMainLooper())
@@ -155,7 +156,8 @@ internal class OfficialDsh(
     // and only answers native, already-authorized official requests.
     @SuppressLint("SetJavaScriptEnabled")
     private fun startBridge() {
-        if (closed || !authenticated || bridgeBlocked || bridgeView != null) return
+        if (closed || !authenticated || bridgeView != null) return
+        if (SystemClock.elapsedRealtime() < bridgeNextAttemptAt) return
         val host = keepHost ?: return
         val context = bridgeContext ?: return
         val view = runCatching { WebView(context) }.getOrNull() ?: return
@@ -229,7 +231,7 @@ internal class OfficialDsh(
             if (raw == "page") {
                 if (bridgeView === view && view.url == bridgePage) {
                     bridgePort = reply
-                    bridgeFailures = 0
+                    resetBridgeFailures()
                     clearBridgeTimeout()
                 }
                 return@addWebMessageListener
@@ -254,8 +256,15 @@ internal class OfficialDsh(
     }
 
     private fun recordBridgeFailure() {
-        bridgeFailures++
-        if (bridgeFailures >= MAX_BRIDGE_FAILURES) bridgeBlocked = true
+        bridgeFailures = (bridgeFailures + 1).coerceAtMost(8)
+        val shift = (bridgeFailures - 1).coerceIn(0, 5)
+        bridgeNextAttemptAt = SystemClock.elapsedRealtime() +
+            minOf(BRIDGE_RETRY_MAX_MS, BRIDGE_RETRY_BASE_MS shl shift)
+    }
+
+    private fun resetBridgeFailures() {
+        bridgeFailures = 0
+        bridgeNextAttemptAt = 0L
     }
 
     private fun bridgeFailed(view: WebView) {
@@ -296,29 +305,59 @@ internal class OfficialDsh(
 
     fun setBackground(value: Boolean) {
         background = value
-        if (value && bridgeView == null && !bridgeBlocked) startBridge()
+        if (value && bridgeView == null) startBridge()
     }
 
-    private suspend fun request(path: String, body: Any?, timeout: Long): JSONObject {
-        if (bridgeView != null && bridgePort == null && !bridgeBlocked) {
-            withTimeoutOrNull(BRIDGE_WAIT_MS) {
-                while (bridgePort == null && bridgeView != null && !bridgeBlocked) delay(25)
+    private suspend fun awaitBridge(maxWaitMs: Long): JavaScriptReplyProxy? {
+        if (bridgePort == null && bridgeView != null) {
+            withTimeoutOrNull(maxWaitMs) {
+                while (bridgePort == null && bridgeView != null) delay(25)
             }
         }
-        if (background && bridgePort == null && keepHost != null && !bridgeBlocked) {
-            if (bridgeView == null) startBridge()
-            if (bridgePort == null) throw IOException()
-        }
-        val port = bridgePort ?: document ?: throw IOException()
-        val fromBridge = port === bridgePort
+        return bridgePort
+    }
+
+    private suspend fun bridgeFor(path: String): JavaScriptReplyProxy? {
+        // The phone read is a long poll. Keep it on the always-running bridge even
+        // in foreground so entering background cannot strand it on the hidden page.
+        // Other foreground requests stay on the real page and only move to the
+        // bridge when the Activity is no longer visible.
+        val phone = path == PHONE_PATH
+        if (!background && !phone) return null
+        if (bridgeView == null) startBridge()
+        return awaitBridge(if (background) BRIDGE_READY_WAIT_MS else BRIDGE_WAIT_MS)
+    }
+
+    private suspend fun request(
+        path: String, body: Any?, timeout: Long, direct: Boolean = false,
+    ): JSONObject {
+        val useBridge = !direct && keepHost != null
+        val bridge = if (useBridge) bridgeFor(path) else null
+        if (background && useBridge && bridge == null) throw IOException()
+        val port = bridge ?: document ?: throw IOException()
+        val fromBridge = bridge != null && port === bridge
         val id = UUID.randomUUID().toString()
         val pending = CompletableDeferred<JSONObject>()
         val request = JSONObject().put("id", id).put("path", path).put("body", body).put("timeout", timeout * 1000)
         requests[id] = pending
         if (fromBridge) bridgeRequests += id
         try {
-            runCatching { port.postMessage(request.toString()) }.getOrElse { throw IOException(it) }
-            val result = withTimeoutOrNull(timeout * 1000 + 1000) { pending.await() } ?: throw IOException()
+            val posted = runCatching { port.postMessage(request.toString()) }
+            if (posted.isFailure) {
+                if (fromBridge) {
+                    recordBridgeFailure()
+                    stopBridge()
+                }
+                throw IOException(posted.exceptionOrNull())
+            }
+            val result = withTimeoutOrNull(timeout * 1000 + 1000) { pending.await() }
+            if (result == null) {
+                if (fromBridge) {
+                    recordBridgeFailure()
+                    stopBridge()
+                }
+                throw IOException()
+            }
             val current = if (fromBridge) bridgePort else document
             if (result.optInt("status") == 0 || port !== current) throw IOException()
             if (fromBridge && result.optInt("status") == 401) {
@@ -335,6 +374,8 @@ internal class OfficialDsh(
     // Always navigate to the clean mount first. A forward-auth provider
     // receives that URL, never a login code in the return address. Only
     // redeem a code once the mount has served DSH's sign-in page.
+    // Verification and login exchange always use the real page, even in background;
+    // the bridge requires an authenticated page and cannot bootstrap itself.
     fun prepareLogin(ticket: String, token: String) {
         if (ticket.isEmpty() && token.isEmpty()) return
         require(ticket.isEmpty() != token.isEmpty() && (ticket + token).matches(Regex("[A-Za-z0-9_-]{43}")))
@@ -347,8 +388,8 @@ internal class OfficialDsh(
         pending = null
         val qr = ticket.isNotEmpty()
         val code = try {
-            val response = if (qr) request("?login=qr", ticket, 20)
-                else request("?token=$token", null, 20)
+            val response = if (qr) request("?login=qr", ticket, 20, direct = true)
+                else request("?token=$token", null, 20, direct = true)
             response.getInt("status")
         } catch (_: Exception) { return "network" }
         if (code == (if (qr) 204 else 200)) return "reload"
@@ -375,7 +416,7 @@ internal class OfficialDsh(
         val response = try {
             if (!bind(view)) return "network"
             if (loginForm || unauthorized) return "login"
-            rpc("remoteConnection/status", JSONObject().put("id", JSONObject.NULL))
+            rpc("remoteConnection/status", JSONObject().put("id", JSONObject.NULL), direct = true)
         } catch (_: IOException) { return "network" }
         catch (_: Exception) { return "address" }
         return when (response.optInt("status")) {
@@ -394,8 +435,7 @@ internal class OfficialDsh(
         saved = true
         siteView = view
         bridgeContext = view.context.applicationContext
-        bridgeFailures = 0
-        bridgeBlocked = false
+        resetBridgeFailures()
         WebViewCompat.getProfile(view).cookieManager.flush()
         startBridge()
     }
@@ -409,11 +449,13 @@ internal class OfficialDsh(
         if (!saved) runCatching { clearProfile(address.id) }
     }
 
-    private suspend fun rpc(method: String, args: JSONObject, timeout: Long = 16): JSONObject {
+    private suspend fun rpc(
+        method: String, args: JSONObject, timeout: Long = 16, direct: Boolean = false,
+    ): JSONObject {
         val id = UUID.randomUUID().toString()
         val message = JSONObject().put("type", "client-request").put("rpcId", id)
             .put("method", method).put("payload", JSONObject().put("args", args))
-        val response = request("api/$method", message, timeout)
+        val response = request("api/$method", message, timeout, direct)
         val reply = response.remove("reply") as? JSONObject ?: return response
         require(reply.getString("type") == "server-response" && reply.getString("rpcId") == id)
         return response.put("value", reply.getJSONObject("result"))
@@ -434,7 +476,7 @@ internal class OfficialDsh(
                 require(data.length <= 256 * 1024)
                 frame.put("data", data).put("more", args.getBoolean("more"))
             }
-            val result = request("api/$BUNDLE/phone", frame, if (op == "read") 30 else 16)
+            val result = request(PHONE_PATH, frame, if (op == "read") 30 else 16)
             val reply = result.remove("reply") as? JSONObject
             if (reply == null && result.optInt("status") == 200) result.put("status", 404)
             return result.put("value", reply?.optString("data"))
@@ -461,10 +503,13 @@ internal class OfficialDsh(
     companion object {
         private const val MAX_REPLY = 4 * 1024 * 1024
         private const val BUNDLE = "dsh-deck-bridge"
+        private const val PHONE_PATH = "api/$BUNDLE/phone"
         private const val BRIDGE_HTML = "<!doctype html><meta charset=\"utf-8\">"
         private const val BRIDGE_TIMEOUT_MS = 5_000L
         private const val BRIDGE_WAIT_MS = 1_500L
-        private const val MAX_BRIDGE_FAILURES = 2
+        private const val BRIDGE_READY_WAIT_MS = 6_000L
+        private const val BRIDGE_RETRY_BASE_MS = 1_000L
+        private const val BRIDGE_RETRY_MAX_MS = 30_000L
         // Some WebView versions keep a Profile loaded for the lifetime
         // of the app. Clear its Web data explicitly if deletion is refused.
         private fun clearProfile(id: String): CompletableDeferred<Unit> {

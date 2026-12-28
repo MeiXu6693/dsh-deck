@@ -45,7 +45,9 @@ internal class RemoteKeepAliveHost(context: Context) : Closeable {
     }
 
     private companion object {
-        const val SIZE = 64
+        // Only JavaScript runs here; there is no visual output. One pixel is the
+        // smallest non-zero surface and keeps the virtual display/frame buffers minimal.
+        const val SIZE = 1
         const val DENSITY = 160
     }
 }

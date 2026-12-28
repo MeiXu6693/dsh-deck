@@ -102,8 +102,14 @@ test('only the original DSH document binds the browser request port, with or wit
   const source = await readFile(new URL(
     '../../app/src/main/java/com/meixu6693/dshdeck/remote/OfficialDsh.kt', import.meta.url), 'utf8')
   const base = origin + '/dsh/'
-  const code = source.split('view.evaluateJavascript("""')[1].split('""".trimIndent()')[0]
-    .replace(/const base = .+/, 'const base = ' + JSON.stringify(base) + ';').replaceAll('$MAX_REPLY', '4194304')
+  const template = source.split('private fun bridgeScript(')[1]
+    .split('return """')[1].split('""".trimIndent()')[0]
+  const code = template
+    .replace('${JSONObject.quote(root.toString())}', JSON.stringify(base))
+    .replaceAll('$topGuard', "window !== window.top || location.href.split('#')[0] !== base")
+    .replaceAll('$handlerGuard', "location.href.split('#')[0] !== base || lifetime.signal.aborted")
+    .replaceAll('$MAX_REPLY', '4194304')
+    .replaceAll('$hello', "send(document.querySelector('dsh-device-pairing, #token-form, #qr-notice') ? 'login' : 'page');")
   const ticket = temp()
   const document = (href, login, frame = false) => {
     const messages = [], calls = []

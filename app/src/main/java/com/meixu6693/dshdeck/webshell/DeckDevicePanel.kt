@@ -188,6 +188,11 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
                 if (current === request) info.forEach { attachments[UUID.randomUUID().toString()] = it }
                 return selected()
             }
+            else -> Unit
+        }
+        // Feedback file picking is available on both hosts. Only local DSH manages mounts.
+        if (remote) throw FeedbackError("远程连接不支持管理本地文件")
+        when (request.action) {
             "permission" -> choose {
                 try {
                     storageAccess.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,

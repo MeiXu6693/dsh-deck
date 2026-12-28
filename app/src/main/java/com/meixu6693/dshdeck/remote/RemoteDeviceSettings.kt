@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.remote
 
-import android.content.Intent
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
 import androidx.lifecycle.Lifecycle
@@ -8,7 +7,6 @@ import androidx.webkit.JavaScriptReplyProxy
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
-import com.meixu6693.dshdeck.files.ui.DeviceDirectoriesActivity
 import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
@@ -72,7 +70,6 @@ internal class RemoteDeviceSettings(
                 activity.refreshPhone()
             }
             "details" -> permissions.openAppDetails()
-            "directories" -> activity.startActivity(Intent(activity, DeviceDirectoriesActivity::class.java))
             "preview:on", "preview:off" -> flags.setPreviewAutoHide(command.endsWith(":on"))
             "volume:on", "volume:off" -> {
                 flags.setVolumeKeyDarkScreen(command == "volume:on")

@@ -1,15 +1,24 @@
 DSH Deck
 Copyright 2026 MeiXu6693
 
-This product includes software developed by wangzan101
-(https://github.com/wangzan101/Mika), licensed under the Apache
-License, Version 2.0.
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-As of v0.1.94, Deck is distributed under GNU AGPL version 3 only
-(SPDX-License-Identifier: AGPL-3.0-only). Earlier releases and third-party
-components retain their original licenses. See licenses/Apache-2.0.txt
-and licenses/THIRD_PARTY_NOTICES.md. Corresponding source:
-https://github.com/MeiXu6693/dsh-deck/tree/v0.1.101
+This notice covers Deck's own code and modifications unless otherwise
+specified. Previously published versions retain their original terms.
+The license for a release is recorded in its source revision.
 
+Mika
+Copyright 2026 wangzan101
+Deck includes modified software from https://github.com/wangzan101/Mika.
+The original Mika code remains under the Apache License, Version 2.0.
+Deck changes include package and product renaming, runtime integration
+and remote host support.
+
+Third-party code and assets retain their respective licenses.
+See licenses/Apache-2.0.txt and licenses/THIRD_PARTY_NOTICES.md.
 Appine copyright (C) 2026 Matthew Lee, AGPL-3.0-or-later.
 Portions derived from Fuchsia retain their BSD notices.
+Source and build instructions for release binaries are available at
+https://github.com/MeiXu6693/dsh-deck under the matching tag or commit.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (c) 2026 Deck authors
+# SPDX-License-Identifier: Apache-2.0 AND MPL-2.0
+# Copyright (c) 2026 Mika authors
+# Modified by Deck authors, Copyright (c) 2026
 """Generate app/src/main/assets/mcp/mcp-logos.json — service brand logos (path + brand color).
 
 The catalog is secret-free connection data; logos are presentation data, kept in a separate asset.

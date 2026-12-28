@@ -1,5 +1,10 @@
 # Third-party notices
 
+## Mika
+
+- [Mika](https://github.com/wangzan101/Mika/tree/v0.1.52), Copyright 2026 wangzan101, [Apache-2.0](Apache-2.0.txt).
+- Deck changes include package renaming, runtime integration and remote host support. See [NOTICE](../NOTICE).
+
 ## 通话功能（calls/）实现
 
 - Source: https://github.com/DzsGatsby/FlashPhone（保留原有 Apache-2.0 许可的上游组件）
@@ -310,11 +315,10 @@ SOFTWARE.
 
 ## Appine runtime
 
-- Artifact: `app/src/main/jniLibs/arm64-v8a/libappine.so` (fixed upstream input, SHA-256 `8824a458a20ad4dece527c62293e859639c7e3e5204dfba3eaa2a0d6fd29b319`).
+- The default Janux APK omits `libappine.so`. Returning to an existing Appine installation downloads the verified library. See the [runtime manifest](../app/src/main/assets/appine/MANIFEST.json).
 - Copyright (C) 2026 Matthew Lee. Appine is licensed under AGPL-3.0-or-later.
   [Source and build instructions](https://github.com/mthli/appine/tree/f1157d728691d33fe69e5ad66b33068ca571aa1a).
   The APK includes the license and the Fuchsia BSD notice under assets/licenses.
-  Deck v0.1.94 is distributed under AGPL-3.0-only. Third-party notices and license terms are preserved.
   See [runtime sources and build inputs](../tools/appine/README.md).
 
 ## Node.js

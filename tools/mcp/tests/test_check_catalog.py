@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (c) 2026 Deck authors
+# SPDX-License-Identifier: Apache-2.0 AND MPL-2.0
+# Copyright (c) 2026 Mika authors
+# Modified by Deck authors, Copyright (c) 2026
 """Tests for tools/mcp/check_catalog.py — offline validation and probe classification."""
 
 import json

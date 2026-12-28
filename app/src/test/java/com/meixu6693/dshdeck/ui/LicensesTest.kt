@@ -22,7 +22,11 @@ class LicensesTest {
     @Test
     fun gplSourceOfferPresent() {
         val byName = Licenses.ENTRIES.associateBy { it.name }
-        assertEquals("AGPL-3.0-only", byName.getValue("Deck").license)
+        assertEquals("MPL-2.0", byName.getValue("Deck").license)
+        assertEquals("Apache-2.0", byName.getValue("Mika").license)
+        assertEquals("GPL-3.0", byName.getValue("Janux").license)
+        val projectLicense = File("../LICENSE").takeIf { it.isFile } ?: File("LICENSE")
+        assertEquals(projectLicense.readText(), File("src/main/assets/licenses/MPL-2.0.txt").readText())
         assertEquals("AGPL-3.0-or-later", byName.getValue("Appine runtime").license)
         assertTrue(byName.containsKey("Node.js"))
         assertTrue(byName.containsKey("DeepSeek Harness (DSH)"))

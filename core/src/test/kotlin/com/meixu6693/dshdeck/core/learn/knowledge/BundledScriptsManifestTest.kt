@@ -68,7 +68,8 @@ class BundledScriptsManifestTest {
             assertTrue("$dir/${e.file} is marked runnable but missing", f.isFile)
             assertNotNull("$dir/${e.file}: no interpreter for this type", ScriptManifest.interpreterFor(e.file))
             val head = f.readLines().take(3).joinToString("\n")
-            assertTrue("$dir/${e.file} needs an AGPL-3.0-only header", "SPDX-License-Identifier: AGPL-3.0-only" in head)
+            val license = if ("$dir/${e.file}" == "skills/documents/scripts/extract_pdf.py") "Apache-2.0" else "MPL-2.0"
+            assertTrue("$dir/${e.file} needs a $license header", "SPDX-License-Identifier: $license" in head)
             assertTrue("$dir/${e.file} needs --help", "Usage:" in f.readText())
         }
         // 不可运行的给出原因;要账号授权的统一说法

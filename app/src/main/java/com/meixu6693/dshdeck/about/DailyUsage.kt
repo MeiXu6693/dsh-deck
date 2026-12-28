@@ -26,16 +26,17 @@ internal object DailyUsage {
     fun report(context: Context) {
         val day = LocalDate.now(ZoneOffset.UTC).toEpochDay()
         val prefs = context.getSharedPreferences("daily-usage", Context.MODE_PRIVATE)
-        if (prefs.getLong("reported", -1L) == day) return
+        val version = BuildConfig.VERSION_NAME
+        if (prefs.getLong("reported", -1L) == day && prefs.getString("version", null) == version) return
         val file = File(context.noBackupFilesDir, "usage-install-id")
         val id = if (file.exists()) runCatching { UUID.fromString(file.readText()) }.getOrNull() else null
         val installId = id ?: UUID.randomUUID().also { file.writeText(it.toString()) }
         val body = JSONObject().put("install_id", installId.toString())
-            .put("version", BuildConfig.VERSION_NAME).toString()
+            .put("version", version).toString()
         val request = Request.Builder().url(ENDPOINT)
             .post(body.toRequestBody("application/json".toMediaType())).build()
         client.newCall(request).execute().use {
-            if (it.code == 204) prefs.edit().putLong("reported", day).apply()
+            if (it.code == 204) prefs.edit().putLong("reported", day).putString("version", version).apply()
         }
     }
 }

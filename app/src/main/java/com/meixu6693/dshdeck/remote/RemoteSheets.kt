@@ -224,8 +224,13 @@ internal fun EditHost(host: HostRow, close: () -> Unit, finish: (JSONObject) -> 
                     supportingText = { Text(host.address ?: stringResource(if (local) R.string.remote_local_name_info
                         else R.string.remote_name_info), maxLines = 3) })
                 TextButton({ confirmation = "forgetHost" }) { Text(stringResource(R.string.remote_forget_host)) }
-                if (local) TextButton({ confirmation = "removeHost" }) {
-                    Text(stringResource(R.string.remote_remove_site), color = c.bad)
+                if (local) {
+                    TextButton({ confirmation = "removeHost" }) {
+                        Text(stringResource(R.string.remote_remove_site), color = c.bad)
+                    }
+                } else {
+                    Text(stringResource(R.string.remote_account_host_info),
+                        style = DeckType.Caption, color = c.ink3)
                 }
             }
         },

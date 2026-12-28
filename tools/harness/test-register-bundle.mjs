@@ -22,14 +22,19 @@ function writeBundle(dir, version, withDisabledPhone = false) {
     '      name: dsh-deck-bridge',
     '    - id: dsh-deck-touch',
     '      name: dsh-deck-touch',
-    '    - id: dsh-cua-android',
-    '      name: dsh-cua-android',
-    '      inject: [cuaEnabled, deckPhoneBridge]',
     ...(withDisabledPhone ? [
       '    - id: dsh-deck-phone',
       '      name: dsh-deck-phone',
       '      disabled: true',
     ] : []),
+    '- id: ui-cua',
+    "  name: '@deepseek-ai/dsh-cua'",
+    '  disabled: false',
+    '- id: cua-runtime',
+    '  insert:',
+    '    - id: dsh-cua-android',
+    '      name: dsh-cua-android',
+    '      inject: [cuaEnabled, deckPhoneBridge, computerUse]',
     '',
   ].join('\n'))
   fs.writeFileSync(join(dir, 'lib/index.js'), 'export {}\n')
@@ -141,7 +146,9 @@ try {
   }
   for (const [before, after] of [
     ['disabled: true', 'disabled: false'],
-    ['inject: [cuaEnabled, deckPhoneBridge]', 'inject: [deckPhoneBridge]'],
+    ['inject: [cuaEnabled, deckPhoneBridge, computerUse]', 'inject: [deckPhoneBridge]'],
+    ['id: cua-runtime', 'id: other'],
+    ['disabled: false', 'disabled: true'],
     ['id: dsh-deck-touch', 'id: dsh-cua-android'],
     ['name: dsh-cua-android', 'name: other'],
   ]) {

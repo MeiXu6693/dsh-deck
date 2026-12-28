@@ -231,7 +231,6 @@ internal class OfficialDsh(
             if (raw == "page") {
                 if (bridgeView === view && view.url == bridgePage) {
                     bridgePort = reply
-                    resetBridgeFailures()
                     clearBridgeTimeout()
                 }
                 return@addWebMessageListener
@@ -360,6 +359,7 @@ internal class OfficialDsh(
             }
             val current = if (fromBridge) bridgePort else document
             if (result.optInt("status") == 0 || port !== current) throw IOException()
+            if (fromBridge) resetBridgeFailures()
             if (fromBridge && result.optInt("status") == 401) {
                 authenticated = false
                 siteView?.post { if (!closed) siteView?.loadUrl(root.toString()) }

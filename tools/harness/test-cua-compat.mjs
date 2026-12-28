@@ -35,7 +35,11 @@ test('preload presents both CUA copies and both client read paths together witho
   write(join(profile, 'package.json'), { dependencies: { [name]: 'latest' }, dsh: { profile: { bundles: [name] } } })
   write(join(bridge, 'package.json'), { name, version: '1.0.0', dependencies: { [provider]: '1' },
     bundleDependencies: [provider], dsh: { bundle: { patch: './cordis.patch.yml' } } })
-  write(join(bridge, 'cordis.patch.yml'), [{ insert: [name, provider].map(id => ({ id, name: id })) }])
+  write(join(bridge, 'cordis.patch.yml'), [
+    { insert: [{ id: name, name }] },
+    { id: 'ui-cua', name: target, disabled: false },
+    { id: 'cua-runtime', insert: [{ id: provider, name: provider }] },
+  ])
   write(join(bridge, 'node_modules', provider, 'package.json'), { name: provider, version: '1' })
   const declaration = join('node_modules', provider, 'lib/deck-compat.json')
   write(join(bridge, declaration), manifest)

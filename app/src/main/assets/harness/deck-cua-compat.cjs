@@ -55,7 +55,8 @@ function declaration(profile, runtime, candidate) {
     'unexpected provider')
   const patch = yaml.parse(fs.readFileSync(regular(dir, 'cordis.patch.yml'), 'utf8'))
   for (const id of [bridge, provider]) {
-    const rows = patch[0]?.insert?.filter(row => row.id === id && row.name === id)
+    const group = id === provider ? patch.find(layer => layer.id === 'cua-runtime') : patch[0]
+    const rows = group?.insert?.filter(row => row.id === id && row.name === id)
     requireThat(rows?.length === 1 && !rows[0].disabled, 'disabled bundle member')
   }
   // A registry spec alone is not provenance. The initial seed comes from

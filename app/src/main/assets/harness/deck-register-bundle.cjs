@@ -53,17 +53,22 @@ function validatePackagedBundle(dir, pins) {
   for (const child of children) entry(path.join(dir, 'node_modules', child), child, pins?.children[child])
 
   const patch = load('yaml').parse(fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8'))
-  const rows = patch?.[0]?.insert
-  if (!Array.isArray(patch) || patch.length !== 1 || !Array.isArray(rows) || rows.length !== children.length + 1) {
+  const [base, ui, runtime] = Array.isArray(patch) ? patch : []
+  if (patch?.length !== 3 || !Array.isArray(base?.insert) || base.id != null ||
+      base.insert.length !== children.length || ui?.id !== 'ui-cua' ||
+      ui.name !== '@deepseek-ai/dsh-cua' || ui.disabled !== false || Object.keys(ui).length !== 3 ||
+      runtime?.id !== 'cua-runtime' || !Array.isArray(runtime.insert) ||
+      runtime.insert.length !== 1 || runtime.insert[0]?.id !== 'dsh-cua-android') {
     throw Error('Invalid Deck patch')
   }
+  const rows = [...base.insert, ...runtime.insert]
   for (const id of [name, ...children]) {
     const row = rows.find(item => item?.name === id && item.id === id)
     if (!row || (id === disabled ? row.disabled !== true : (row.disabled ?? false) !== false)) {
       throw Error('Invalid Deck plugin row ' + id)
     }
     if (id === 'dsh-cua-android' && (!Array.isArray(row.inject) ||
-        !row.inject.includes('cuaEnabled') || !row.inject.includes('deckPhoneBridge'))) {
+        !row.inject.includes('computerUse') || !row.inject.includes('cuaEnabled') || !row.inject.includes('deckPhoneBridge'))) {
       throw Error('Missing Android Use dependencies')
     }
   }

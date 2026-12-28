@@ -487,8 +487,14 @@ class RemoteActivity : ComponentActivity() {
             val direct = requireNotNull(owner.official)
             require(activeWeb(owner) && direct.binding == selectedBinding)
             val result = direct.dispatch(msg)
-            require(activeWeb(owner) && direct.binding == selectedBinding)
-            result
+            // A bridge 401 invalidates authentication before dispatch returns.
+            // Preserve only its status so the controller waits for sign-in.
+            if (result.optInt("status") == 401 && !leaving && page === owner && direct.binding == selectedBinding) {
+                JSONObject().put("status", 401)
+            } else {
+                require(activeWeb(owner) && direct.binding == selectedBinding)
+                result
+            }
         }
         "official.reload" -> {
             val owner = requireNotNull(page)

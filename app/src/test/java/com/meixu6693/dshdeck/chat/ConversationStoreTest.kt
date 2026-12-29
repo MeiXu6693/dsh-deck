@@ -305,6 +305,7 @@ class ConversationStoreTest {
     }
 
     // 写过哪个对话就发出它的编号，包括更新回复和补写任务结果。
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun announcesChangedConversations() = kotlinx.coroutines.test.runTest {
         val s = ConversationStore(tmp.newFolder("c"))
         val seen = mutableListOf<String>()
@@ -319,31 +320,6 @@ class ConversationStoreTest {
         assertEquals(listOf("a", "b", "a", "a"), seen)
         // 只有删对话才发 deletions
         assertEquals(emptyList<String>(), deleted)
-    }
-
-    /** 从哪一页开始的对话:记在旁边的 .page 文件里,列表里带着;旧对话没有它照常读;删对话一起删掉。 */
-    @Test fun pageOriginPersistsAndIsOptional() {
-        val dir = tmp.newFolder("c")
-        val a = ConversationStore(dir)
-        val plain = a.newConversation()
-        a.append(plain, Turn("查天气", "晴", "succeeded"))
-        val paged = a.newConversation()
-        assertTrue(a.setPageOrigin(paged, PageOrigin("https://shop.example.com/s?k=1", "shop.example.com", "搜索")))
-        a.append(paged, Turn("挑一个", "好", "succeeded"))
-        val b = ConversationStore(dir)
-        assertEquals(PageOrigin("https://shop.example.com/s?k=1", "shop.example.com", "搜索"), b.pageOrigin(paged))
-        assertEquals(null, b.pageOrigin(plain))
-        val listed = b.list().associateBy { it.id }
-        assertEquals("shop.example.com", listed.getValue(paged).page?.host)
-        assertEquals(null, listed.getValue(plain).page)
-        // 对话文件的格式不变:没有多出来的字段
-        assertFalse(java.io.File(dir, "$paged.json").readText().contains("shop.example.com"))
-        // 坏了的 .page 当作没有
-        java.io.File(dir, "$plain.page").writeText("{not json")
-        assertEquals(null, b.pageOrigin(plain))
-        b.delete(paged)
-        assertFalse(java.io.File(dir, "$paged.page").exists())
-        assertFalse(b.setPageOrigin(paged, PageOrigin("https://a.example/", "a.example")))
     }
 
     /**
@@ -375,158 +351,6 @@ class ConversationStoreTest {
         assertEquals(null, ConversationStore(dir).currentChat())
     }
 
-    /** 分支复制到选定的那一轮(含在内),之后的不复制;源对话原样不动。 */
-    @Test fun branchCopiesThroughTheChosenTurn() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded", atMs = 11L))
-        store.append(source, Turn("二", "乙", "succeeded", atMs = 22L))
-        store.append(source, Turn("三", "丙", "succeeded", atMs = 33L))
-        val target = store.newConversation()
-        assertTrue(store.branch(source, target, throughTurn = 1))
-        assertEquals(
-            listOf(Turn("一", "甲", "succeeded", atMs = 11L), Turn("二", "乙", "succeeded", atMs = 22L)),
-            ConversationStore(dir).turns(target),
-        )
-        // 源对话仍是三轮
-        assertEquals(listOf("一", "二", "三"), store.turns(source).map { it.userText })
-    }
-
-    /** 分支带走标题、网页来源和分支来源,不带走置顶。 */
-    @Test fun branchCopiesTitlePageAndOriginButNotPin() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("查天气", "晴", "succeeded"))
-        store.setTitle(source, "原对话")
-        store.setPinned(source, true, at = 1L)
-        val page = PageOrigin("https://a.example/", "a.example", "示例")
-        store.setPageOrigin(source, page)
-        val target = store.newConversation()
-        val origin = BranchOrigin(source, 0, afterTurn = true, at = 123L)
-        assertTrue(store.branch(source, target, 0, title = "原对话 · 分支", origin = origin))
-        val again = ConversationStore(dir)
-        assertEquals("原对话 · 分支", again.title(target))
-        assertEquals(page, again.pageOrigin(target))
-        assertEquals(origin, again.branchOrigin(target))
-        assertEquals(null, again.pinnedAt(target))
-    }
-
-    /** 源不存在、源文件损坏、轮次越界、目标已有对话文件:都返回 false,什么都不写。 */
-    @Test fun branchRejectsBadInput() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded"))
-        store.append(source, Turn("二", "乙", "succeeded"))
-        val target = store.newConversation()
-
-        assertFalse(store.branch("missing", target, 0))
-        assertFalse(java.io.File(dir, "$target.json").exists())
-
-        java.io.File(dir, "broken.json").writeText("{not json")
-        assertFalse(store.branch("broken", target, 0))
-
-        assertFalse(store.branch(source, target, throughTurn = 2))
-        assertFalse(store.branch(source, target, throughTurn = -1))
-        assertFalse(java.io.File(dir, "$target.json").exists())
-        assertFalse(java.io.File(dir, "$target.branch").exists())
-
-        store.append(target, Turn("已有", "好", "succeeded"))
-        assertFalse(store.branch(source, target, 0))
-        assertEquals(listOf("已有"), store.turns(target).map { it.userText })
-    }
-
-    /** 分支可以再分支,轮数按上一级的分支内容算,来源指向上一个对话。 */
-    @Test fun branchOfBranchWorks() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded"))
-        store.append(source, Turn("二", "乙", "succeeded"))
-        store.append(source, Turn("三", "丙", "succeeded"))
-        val middle = store.newConversation()
-        assertTrue(store.branch(source, middle, 2, origin = BranchOrigin(source, 2, afterTurn = true, at = 1L)))
-        val leaf = store.newConversation()
-        assertTrue(store.branch(middle, leaf, 0, origin = BranchOrigin(middle, 0, afterTurn = true, at = 2L)))
-        assertEquals(listOf("一"), store.turns(leaf).map { it.userText })
-        assertEquals(middle, store.branchOrigin(leaf)?.parentId)
-        assertEquals(source, store.branchOrigin(middle)?.parentId)
-    }
-
-    /** 删对话时分支来源一起删掉。 */
-    @Test fun deleteRemovesBranchSidecar() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded"))
-        val target = store.newConversation()
-        assertTrue(store.branch(source, target, 0, origin = BranchOrigin(source, 0, afterTurn = true, at = 1L)))
-        val origin = java.io.File(dir, "$target.branch")
-        assertTrue(origin.isFile)
-        store.delete(target)
-        assertFalse(origin.exists())
-        assertEquals(null, store.branchOrigin(target))
-    }
-
-    /** 列表带上分支来源;普通对话、没有 .branch 的旧对话为 null。 */
-    @Test fun listExposesBranchOrigin() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded"))
-        val target = store.newConversation()
-        val origin = BranchOrigin(source, 0, afterTurn = true, at = 9L)
-        assertTrue(store.branch(source, target, 0, origin = origin))
-        val listed = ConversationStore(dir).list().associateBy { it.id }
-        assertEquals(origin, listed.getValue(target).branchOf)
-        assertEquals(null, listed.getValue(source).branchOf)
-    }
-
-    /** 从用户消息重新问:只复制这一轮之前的轮次,来源记 after=false。 */
-    @Test fun branchBeforeCopiesOnlyEarlierTurns() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded"))
-        store.append(source, Turn("二", "乙", "succeeded"))
-        store.append(source, Turn("三", "丙", "succeeded"))
-        val page = PageOrigin("https://a.example/", "a.example", "示例")
-        store.setPageOrigin(source, page)
-        val target = store.newConversation()
-        val origin = BranchOrigin(source, 1, afterTurn = false, at = 2L)
-
-        assertTrue(store.branchBefore(source, target, beforeTurn = 1, title = "原对话 · 分支", origin = origin))
-
-        assertEquals(listOf("一"), ConversationStore(dir).turns(target).map { it.userText })
-        assertEquals(origin, store.branchOrigin(target))
-        assertEquals(page, store.pageOrigin(target))
-        assertEquals(listOf("一", "二", "三"), store.turns(source).map { it.userText })
-    }
-
-    /** 第一轮之前没有轮次:分支是空的,不进侧栏;标题和来源已经写好,第一句话存进来后接着用。 */
-    @Test fun branchBeforeTheFirstTurnMakesAnEmptyBranch() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded"))
-        val target = store.newConversation()
-        val origin = BranchOrigin(source, 0, afterTurn = false, at = 3L)
-
-        assertTrue(store.branchBefore(source, target, beforeTurn = 0, title = "一 · 分支", origin = origin))
-
-        assertEquals(emptyList<Turn>(), store.turns(target))
-        assertTrue(java.io.File(dir, "$target.json").isFile)
-        assertTrue(store.list().none { it.id == target })
-        assertEquals("一 · 分支", store.title(target))
-        assertEquals(origin, store.branchOrigin(target))
-        store.append(target, Turn("换个问法", "另一个答", "succeeded"))
-        assertEquals(listOf("换个问法"), store.turns(target).map { it.userText })
-        assertTrue(store.list().any { it.id == target })
-    }
-
-    /** 重新问也拒绝坏输入:源不存在、轮次越界、目标已有文件。 */
     /** 归档的对话默认不进侧栏;要全部时用 includeArchived;换个实例也还在,取消归档后回来。 */
     @Test fun archivedConversationsHiddenUntilRequested() {
         val dir = tmp.newFolder("c")
@@ -580,22 +404,6 @@ class ConversationStoreTest {
         assertTrue(ConversationStore(dir).list(includeArchived = true).isEmpty())
     }
 
-    /** 从归档的对话分出来的分支是新的、活跃的,不继承归档。 */
-    @Test fun branchDoesNotInheritArchive() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        val source = store.newConversation()
-        store.append(source, Turn("一", "甲", "succeeded"))
-        store.setArchived(source, true, at = 1L)
-        val target = store.newConversation()
-
-        assertTrue(store.branch(source, target, 0))
-
-        assertNull(store.archivedAt(target))
-        assertTrue(store.list().any { it.id == target })
-        assertTrue(store.list().none { it.id == source })
-    }
-
     /** 归档旁文件读不懂时当作没归档,不挡住列表。 */
     @Test fun corruptArchiveFileIsTreatedAsActive() {
         val dir = tmp.newFolder("c")
@@ -635,7 +443,7 @@ class ConversationStoreTest {
         assertEquals(audios, ConversationStore(dir).turns("a").single().audios)
     }
 
-    @Test fun projectSidecarPersistsInheritsOnBranchAndCleansOnDelete() {
+    @Test fun projectSidecarPersistsAndCleansOnDelete() {
         val dir = tmp.newFolder("project-sidecar")
         val store = ConversationStore(dir)
         val a = store.newConversation()
@@ -645,20 +453,19 @@ class ConversationStoreTest {
         assertEquals("proj-1", ConversationStore(dir).projectId(a))
         assertEquals("proj-1", store.list().single { it.id == a }.projectId)
 
-        val branched = store.newConversation()
-        assertTrue(store.branch(a, branched, 0))
-        assertEquals("proj-1", ConversationStore(dir).projectId(branched))
+        val other = store.newConversation()
+        assertTrue(store.setProject(other, "proj-1"))
 
-        // 删除源对话连带清掉它的 .project 旁文件,分支保留
+        // 删除源对话连带清掉它的 .project 旁文件,保留其他对话的关联
         store.delete(a)
         assertNull(store.projectId(a))
         assertFalse(File(dir, "$a.project").exists())
         assertFalse(store.setProject(a, "proj-2"))
-        assertEquals("proj-1", store.projectId(branched))
+        assertEquals("proj-1", store.projectId(other))
 
         // 解绑回到独立对话
-        assertTrue(store.setProject(branched, null))
-        assertNull(store.projectId(branched))
-        assertFalse(File(dir, "$branched.project").exists())
+        assertTrue(store.setProject(other, null))
+        assertNull(store.projectId(other))
+        assertFalse(File(dir, "$other.project").exists())
     }
 }

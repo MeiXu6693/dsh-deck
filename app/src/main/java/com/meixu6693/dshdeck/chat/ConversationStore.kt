@@ -41,10 +41,7 @@ class ConversationStore(
 
     private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /**
-     * 写过的对话编号:存进一轮、改了某一轮、去掉记忆提示时各发一次,不管是谁写的(对话页、悬浮胶囊、定时任务)。
-     * 对话页和侧栏据此重读,屏上的就是存下的那份。
-     */
+    /** 写入、更新或删除的对话编号。悬浮窗收到后刷新对应卡片。 */
     val changes: SharedFlow<String> = _changes.asSharedFlow()
 
     private val _deletions = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -92,20 +89,13 @@ class ConversationStore(
     }
 
     /**
-     * 对话列表,最近改过的在前;[ConversationSummary.title] 是标题(用户改的或起好的),没有时是第一句话;
-     * [ConversationSummary.pinnedAt] 是置顶的时间;[ConversationSummary.page] 是从哪一页开始的;
-     * [ConversationSummary.branchOf] 是从哪个对话的第几轮分出来的;[ConversationSummary.archivedAt] 是归档的时间;
+     * 对话列表,最近改过的在前;[ConversationSummary.title] 是标题(已记录的),没有时是第一句话;
+     * [ConversationSummary.archivedAt] 是归档时间。
      * [ConversationSummary.restoredAt] 是最近一次手动取消归档的时间(自动归档据此给一段宽限)。
      * 没有内容的对话不列;归档的对话默认不列,见 [includeArchived]。
      */
     fun list(includeArchived: Boolean = false): List<ConversationSummary> =
         listPage(0, Int.MAX_VALUE, includeArchived = includeArchived)
-
-    /**
-     * 侧栏搜索用的正文索引:标题由调用方连同 [ConversationSummary] 一起传进来,正文按对话文件的修改时间缓存。
-     * 读文件不占本类的锁,不挡正在收尾的任务补写。
-     */
-    val search: ConversationSearch = ConversationSearch(::file) { read(it)?.map { record -> record.first } }
 
     /** 尚未保存首轮的活动对话排在前面，与磁盘上的对话共用一套分页。归档的对话默认不列。 */
     @Synchronized
@@ -126,7 +116,7 @@ class ConversationStore(
                 val id = f.nameWithoutExtension
                 val archivedAt = archivedAt(id)
                 if (!includeArchived && archivedAt != null) return@mapNotNull null
-                ConversationSummary(id, title(id) ?: first, updatedAt, pinnedAt(id), pageOrigin(id), branchOrigin(id), archivedAt, restoredAt(id), projectId(id))
+                ConversationSummary(id, title(id) ?: first, updatedAt, pinnedAt(id), archivedAt, restoredAt(id), projectId(id))
             }
         return (unsaved + saved).drop(offset).take(limit).toList()
     }
@@ -169,7 +159,7 @@ class ConversationStore(
     }
 
     /**
-     * 删掉一个对话存下的一切:对话文件、标题、置顶、网页来源、分支来源,以及写到一半的临时文件和挪到一边的损坏文件。
+     * 删掉一个对话存下的一切:对话文件、标题、置顶、归档、项目关联,以及写到一半的临时文件和挪到一边的损坏文件。
      * 删了什么都发一次 [changes] 和 [deletions]。
      * 对话的工作区、定时任务、在跑的任务不归这里管,见 [ConversationDeleter]。
      */
@@ -178,7 +168,7 @@ class ConversationStore(
         bumpArchiveVersion(conversationId)
         val main = file(conversationId).name
         val metadata = setOf(titleFile(conversationId).name, pinFile(conversationId).name,
-            pageFile(conversationId).name, branchFile(conversationId).name, archiveFile(conversationId).name,
+            archiveFile(conversationId).name,
             restoreFile(conversationId).name,
             projectFile(conversationId).name, projectFile(conversationId).name + ".tmp")
         val files = dir.listFiles { f -> f.name == main || f.name.startsWith("$main.") || f.name in metadata }
@@ -322,28 +312,6 @@ class ConversationStore(
     }
 
     /**
-     * 对话是从哪一页开始的(用户在浏览器页上对着一页问 Deck);不是、读不到为 null。
-     * 放在对话文件旁边的 `.page` 文件里(JSON:url、host、title),不动对话文件的格式;旧对话没有这个文件。
-     */
-    @Synchronized
-    fun pageOrigin(conversationId: String): PageOrigin? = runCatching {
-        val f = pageFile(conversationId).takeIf { it.isFile } ?: return@runCatching null
-        val o = Json.parseToJsonElement(f.readText()) as? JsonObject ?: return@runCatching null
-        PageOrigin(str(o, "url") ?: return@runCatching null, str(o, "host") ?: return@runCatching null, str(o, "title").orEmpty())
-    }.getOrNull()
-
-    /** 记下对话从哪一页开始(之后在同一页上接着问时换成最新的那一页)。删掉的对话不动。写进去了返回 true。 */
-    @Synchronized
-    fun setPageOrigin(conversationId: String, origin: PageOrigin): Boolean {
-        if (safe(conversationId) in deleted) return false
-        dir.mkdirs()
-        val json = buildJsonObject { put("url", origin.url); put("host", origin.host); put("title", origin.title) }
-        val ok = runCatching { pageFile(conversationId).writeText(json.toString()) }.isSuccess
-        if (ok) _changes.tryEmit(conversationId)
-        return ok
-    }
-
-    /**
      * 这个对话所属的项目;没有、读不到、id 不合法为 null。放在 `<id>.project` 里。
      * 项目被删后如果旁文件意外还在,调用方经 [WorkspaceResolver] 核对后再用。
      */
@@ -381,80 +349,6 @@ class ConversationStore(
         return ok
     }
 
-    /**
-     * 把 [sourceId] 的轮次复制成新对话 [targetId],复制到 [throughTurn](0 起,含在内)为止。
-     * 源不存在、源文件损坏、[throughTurn] 越界、目标已有对话文件时返回 false,什么都不写。
-     * [title] 非空白时写成新对话标题;[origin] 非空时写 `<targetId>.branch`。
-     * 标题、网页来源、分支来源都是旁文件,写不进去不影响对话本身已复制好。
-     */
-    @Synchronized
-    fun branch(
-        sourceId: String,
-        targetId: String,
-        throughTurn: Int,
-        title: String? = null,
-        origin: BranchOrigin? = null,
-    ): Boolean = copyBranch(sourceId, targetId, throughTurn, includeTurn = true, title, origin)
-
-    /**
-     * 把 [sourceId] 在 [beforeTurn] 之前的轮次(不含这一轮)复制成新对话 [targetId],给「从用户消息重新问」用。
-     * [beforeTurn] 为 0 时新对话还没有轮次(和刚新开的对话一样,不进侧栏列表),第一句话存进来后才算这个对话的第一轮。
-     * 其余条件同 [branch]。
-     */
-    @Synchronized
-    fun branchBefore(
-        sourceId: String,
-        targetId: String,
-        beforeTurn: Int,
-        title: String? = null,
-        origin: BranchOrigin? = null,
-    ): Boolean = copyBranch(sourceId, targetId, beforeTurn, includeTurn = false, title, origin)
-
-    /** [branch] 和 [branchBefore] 共用:复制 [sourceId] 的前 [turn] 轮([includeTurn] 时连这一轮),再写标题、网页来源、分支来源。 */
-    private fun copyBranch(sourceId: String, targetId: String, turn: Int, includeTurn: Boolean, title: String?, origin: BranchOrigin?): Boolean {
-        val source = file(sourceId)
-        if (!source.isFile) return false
-        val records = read(source) ?: return false
-        if (turn !in records.indices) return false
-        if (file(targetId).exists()) return false
-        deleted -= safe(targetId)
-        write(targetId, records.take(if (includeTurn) turn + 1 else turn))
-        title?.let { writeTitle(targetId, it) }
-        pageOrigin(sourceId)?.let { setPageOrigin(targetId, it) }
-        projectId(sourceId)?.let { setProject(targetId, it) }
-        origin?.let { writeBranchOrigin(targetId, it) }
-        return true
-    }
-
-    /** 分支来源:从哪个对话的第几轮分出来的;没有、读不到为 null。放在 `<id>.branch` 里。 */
-    @Synchronized
-    fun branchOrigin(conversationId: String): BranchOrigin? = runCatching {
-        val f = branchFile(conversationId).takeIf { it.isFile } ?: return@runCatching null
-        val o = Json.parseToJsonElement(f.readText()) as? JsonObject ?: return@runCatching null
-        val parentId = str(o, "parent")?.takeIf(String::isNotEmpty) ?: return@runCatching null
-        val parentTurn = (o["turn"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.takeIf { it >= 0 } ?: return@runCatching null
-        val afterTurn = (o["after"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: return@runCatching null
-        val at = (o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@runCatching null
-        BranchOrigin(parentId, parentTurn, afterTurn, at)
-    }.getOrNull()
-
-    /** 写分支来源;先写临时文件再改名,写到一半被杀不会留下半个文件。 */
-    private fun writeBranchOrigin(conversationId: String, origin: BranchOrigin) {
-        dir.mkdirs()
-        val json = buildJsonObject {
-            put("parent", origin.parentId); put("turn", origin.parentTurn); put("after", origin.afterTurn); put("at", origin.at)
-        }
-        val f = branchFile(conversationId)
-        val tmp = File(dir, "${f.name}.tmp")
-        runCatching {
-            tmp.writeText(json.toString())
-            if (!tmp.renameTo(f)) {
-                f.writeText(json.toString())
-                tmp.delete()
-            }
-        }
-    }
-
     /** 文件损坏时当作空对话,不让它挡住新任务。 */
     @Synchronized
     fun turns(conversationId: String): List<Turn> = records(conversationId).map { it.first }
@@ -469,29 +363,6 @@ class ConversationStore(
         val f = file(conversationId)
         if (!f.isFile) return emptyList()
         return read(f).orEmpty()
-    }
-
-    internal data class RecordsSnapshot(
-        val conversations: List<Pair<String, List<Pair<Turn, List<SharedFile>>>>>,
-        val hasReadFailures: Boolean,
-    )
-
-    /** 读取所有已保存的对话；单个文件读不到时保留其余结果并标记失败。 */
-    @Synchronized
-    internal fun allRecords(): RecordsSnapshot {
-        val exists = runCatching { dir.exists() }.getOrElse { return RecordsSnapshot(emptyList(), true) }
-        if (!exists) return RecordsSnapshot(emptyList(), false)
-        val files = runCatching { dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } }.getOrNull()
-            ?: return RecordsSnapshot(emptyList(), true)
-        var failed = false
-        val conversations = files.sortedBy { it.name }.mapNotNull { f ->
-            val records = runCatching { read(f) }.getOrNull()
-            if (records == null) {
-                failed = true
-                null
-            } else f.nameWithoutExtension to records
-        }
-        return RecordsSnapshot(conversations, failed)
     }
 
     /** 读不懂(不是 JSON 数组)时返回 null。 */
@@ -552,12 +423,12 @@ class ConversationStore(
             // 损坏的文件挪到一边留着,不拿新内容覆盖掉
             f.renameTo(File(dir, "${f.name}.corrupt-${System.currentTimeMillis()}"))
         }
-        // 新的一轮记下存进来的时刻;带时间戳的(分支复制、恢复)照原样保留
+        // 新的一轮记下存进来的时刻;恢复时保留已有时间戳
         val stored = if (turn.atMs == null) turn.copy(atMs = clock()) else turn
         write(conversationId, prior.orEmpty() + (stored to files))
     }
 
-    /** 改运行编号为 [runId] 的那一轮(任务结束后补上判的结局、记忆与技能提示);找不到就不动。 */
+    /** 改运行编号为 [runId] 的那一轮(任务结束后补上结果);找不到就不动。 */
     @Synchronized
     fun updateTurn(conversationId: String, runId: String, transform: (Turn) -> Turn) {
         val f = file(conversationId)
@@ -625,17 +496,12 @@ class ConversationStore(
 
         /** `current` 文件里表示「新开还没说话的对话」的那个值(对话编号只会是字母数字、`-`、`_`,不会撞上)。 */
         private const val CURRENT_FRESH = "fresh"
-
-        /** 人格切换记录最多留这么多条。 */
-        private const val MAX_PERSONA_HISTORY = 50
     }
 
     // id 来自 newConversation 或外部传入,只留安全字符,免得拼出目录外的路径
     private fun file(id: String) = File(dir, "${safe(id)}.json")
     private fun titleFile(id: String) = File(dir, "${safe(id)}.title")
     private fun pinFile(id: String) = File(dir, "${safe(id)}.pin")
-    private fun pageFile(id: String) = File(dir, "${safe(id)}.page")
-    private fun branchFile(id: String) = File(dir, "${safe(id)}.branch")
     private fun archiveFile(id: String) = File(dir, "${safe(id)}.archive")
     private fun restoreFile(id: String) = File(dir, "${safe(id)}.restored")
     private fun projectFile(id: String) = File(dir, "${safe(id)}.project")
@@ -650,8 +516,6 @@ data class ConversationSummary(
     val title: String,
     val updatedAt: Long,
     val pinnedAt: Long? = null,
-    val page: PageOrigin? = null,
-    val branchOf: BranchOrigin? = null,
     val archivedAt: Long? = null,
     /** 最近一次手动取消归档的时间;自动归档给它一段宽限。 */
     val restoredAt: Long? = null,
@@ -660,9 +524,6 @@ data class ConversationSummary(
     /** 这个对话已有的轮数;只读控制台查询时填,普通列表为 0。 */
     val turnCount: Int = 0,
 )
-
-/** 分支来源:从 [parentId] 的第 [parentTurn] 轮(0 起)分出来的;[afterTurn] 为 false 时是复制到这一轮之前(第 2 阶段从用户消息重新问)。 */
-data class BranchOrigin(val parentId: String, val parentTurn: Int, val afterTurn: Boolean, val at: Long)
 
 /**
  * 用户此刻在哪个对话:App 里新开、还没说过话的是 [Fresh],正在看的是 [Open];没有记录(没进过 Deck、旧版本)为 null。
@@ -673,6 +534,3 @@ sealed interface CurrentChat {
 
     data class Open(val id: String) : CurrentChat
 }
-
-/** 对话从哪一页开始:网址、主机名、页面标题(没有为空串)。 */
-data class PageOrigin(val url: String, val host: String, val title: String = "")

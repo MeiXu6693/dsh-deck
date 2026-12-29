@@ -209,21 +209,20 @@ class AutoArchiveTest {
         assertEquals(1, AutoArchive.run(store, 30, now = now))
     }
 
-    @Test fun messageTimeSurvivesUpdatesAndBranchesWhileLegacyFallsBackToFileTime() {
+    @Test fun messageTimeSurvivesUpdatesAndFallsBackWhenMissing() {
         val dir = tmp.newFolder()
         val now = System.currentTimeMillis()
         val store = ConversationStore(dir)
         store.append("old", Turn("旧消息", "好", "succeeded", runId = "run", atMs = now - 40 * day))
         store.updateTurn("old", "run") { it.copy(outcome = "后台补写") }
-        assertTrue(store.branch("old", "branch", 0))
         store.append("legacy", Turn("旧格式", "好", "succeeded", atMs = now - 40 * day))
         val legacy = File(dir, "legacy.json")
         legacy.writeText(legacy.readText().replace(Regex(",\\\"atMs\\\":\\d+"), ""))
         assertTrue(legacy.setLastModified(now - 40 * day))
         store.append("fresh", Turn("新消息", "好", "succeeded", atMs = now))
 
-        assertEquals(3, AutoArchive.run(store, days = 30, now = now))
-        listOf("old", "branch", "legacy").forEach { assertEquals(now, store.archivedAt(it)) }
+        assertEquals(2, AutoArchive.run(store, days = 30, now = now))
+        listOf("old", "legacy").forEach { assertEquals(now, store.archivedAt(it)) }
         assertNull(store.archivedAt("fresh"))
     }
 

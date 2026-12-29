@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck is working in the background · tap to close</string>
     <string name="card_continuing">Continue “%1$s”</string>
     <string name="card_queued_ahead">Finish the other takeover first, then this one</string>
-    <string name="card_hint_answer">Answer Deck…</string>
     <string name="card_hint_continue">Keep talking…</string>
     <plurals name="capsule_behind">
         <item quantity="one">After this, %1$d more is waiting for you</item>
@@ -37,7 +36,6 @@
     <string name="capsule_needs_you">Needs you: %1$s</string>
     <string name="capsule_handle_it">take a look</string>
     <string name="capsule_needs_ok">Needs your OK: %1$s</string>
-    <string name="capsule_asks">Deck asks: %1$s</string>
     <string name="capsule_hold_why">On hold: %1$s</string>
     <string name="capsule_you_handle">Your turn</string>
     <string name="capsule_thinking">Thinking of the next step</string>

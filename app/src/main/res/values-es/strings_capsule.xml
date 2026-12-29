@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck está trabajando en segundo plano · toca para cerrar</string>
     <string name="card_continuing">Continuar “%1$s”</string>
     <string name="card_queued_ahead">Termina primero la otra tarea que te necesita y luego esta</string>
-    <string name="card_hint_answer">Responde a Deck…</string>
     <string name="card_hint_continue">Sigue hablando…</string>
     <plurals name="capsule_behind">
         <item quantity="one">Después de esta, te espera %1$d más</item>
@@ -38,7 +37,6 @@
     <string name="capsule_needs_you">Te necesita: %1$s</string>
     <string name="capsule_handle_it">échale un vistazo</string>
     <string name="capsule_needs_ok">Necesita tu visto bueno: %1$s</string>
-    <string name="capsule_asks">Deck pregunta: %1$s</string>
     <string name="capsule_hold_why">En espera: %1$s</string>
     <string name="capsule_you_handle">Te toca a ti</string>
     <string name="capsule_thinking">Pensando el siguiente paso</string>

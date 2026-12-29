@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">Kapat</string>
     <string name="mcp_notif_body_usb">USB üzerinden %1$d portunda bağlı (yalnızca bu telefon)</string>
     <string name="mcp_notif_body_both">%1$d portu: USB üzerinden ve Wi-Fi ile özel ağlarda</string>
-    <string name="progress_calling_mcp">MCP üzerinden %1$s çağrılıyor…</string>
-    <string name="progress_called_mcp">MCP üzerinden %1$s çağrıldı</string>
 </resources>

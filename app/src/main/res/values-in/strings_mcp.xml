@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">Matikan</string>
     <string name="mcp_notif_body_usb">Terhubung lewat USB di port %1$d (hanya ponsel ini)</string>
     <string name="mcp_notif_body_both">Port %1$d: lewat USB, serta pada Wi-Fi dan jaringan pribadi</string>
-    <string name="progress_calling_mcp">Memanggil %1$s via MCP…</string>
-    <string name="progress_called_mcp">%1$s telah dipanggil via MCP</string>
 </resources>

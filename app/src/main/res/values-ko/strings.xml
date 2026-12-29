@@ -10,7 +10,6 @@
     <string name="takeover_reason_payment">결제</string>
     <string name="takeover_reason_decision">직접 결정</string>
     <string name="takeover_handed_over_hint">앱이 메인 화면으로 넘어왔어요. 끝나면 “완료”를 누르고, 이미 직접 다 마쳤다면 “직접 했어요”를 눌러 주세요.</string>
-    <string name="takeover_web_busy">설정에서 웹사이트 로그인이 열려 있어요. 먼저 거기서 “완료”를 누른 다음 “직접 할게요”를 눌러 주세요.</string>
     <string name="takeover_move_to_main_failed">앱을 메인 화면으로 옮기지 못했어요. “직접 할게요”를 눌러 다시 시도해 주세요.</string>
     <string name="takeover_move_back_failed">앱을 Deck 화면으로 되돌리지 못했어요. 다시 시도해 주세요.</string>
     <string name="action_take_over">직접 할게요</string>
@@ -18,14 +17,9 @@
     <string name="action_finished_myself">직접 했어요</string>
     <string name="action_skip">건너뛰기</string>
     <string name="action_cancel_task">작업 취소</string>
-    <string name="input_title">답변이 필요해요</string>
-    <string name="no_answer_note">%1$d분 안에 답이 없으면 Deck가 답 없이 계속 진행해요.</string>
-    <string name="input_too_late">너무 늦었어요. %1$d분이 지나 Deck가 답 없이 계속 진행했어요.</string>
     <string name="action_approve">승인</string>
     <string name="action_decline">거절</string>
     <string name="confirmation_locked_hint">잠금을 해제하면 받는 사람과 내용을 볼 수 있어요</string>
-    <string name="action_reply">답장</string>
-    <string name="reply_hint">답변을 입력하세요</string>
     <string name="ui_locale">ko</string>
     <string name="list_sep">", "</string>
     <string name="ok_got_it">확인</string>

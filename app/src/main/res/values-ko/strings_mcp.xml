@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">끄기</string>
     <string name="mcp_notif_body_usb">USB로 %1$d번 포트에 연결됨 (이 휴대전화 전용)</string>
     <string name="mcp_notif_body_both">%1$d번 포트: USB, 그리고 Wi-Fi와 사설 네트워크</string>
-    <string name="progress_calling_mcp">MCP로 %1$s 호출 중…</string>
-    <string name="progress_called_mcp">MCP로 %1$s 호출 완료</string>
 </resources>

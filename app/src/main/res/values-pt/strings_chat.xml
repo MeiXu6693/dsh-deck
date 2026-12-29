@@ -63,17 +63,10 @@
     <string name="screen_camera">Capturar esta tela para o Deck</string>
     <string name="screen_remove">Remover esta captura de tela</string>
     <string name="screen_send">Enviar sua tela atual para o Deck</string>
-    <string name="pip_screen">Tela virtual do Deck</string>
     <string name="collapse">Recolher</string>
     <string name="no_app_for_link">Nenhum app consegue abrir este link</string>
     <string name="chat_copy">Copiar</string>
     <string name="chat_copied">Copiado</string>
-    <string name="pip_close">Fechar a miniatura desta tarefa</string>
-    <string name="pip_unmute">Voltar o som</string>
-    <string name="pip_mute">Silenciar</string>
-    <string name="pip_back">Voltar na tela virtual</string>
-    <string name="pip_reopen">Mostrar tela</string>
-    <string name="pip_closed_needs_you">Precisa de você</string>
     <string name="follow_up_steer">Guiar</string>
     <string name="follow_up_queue">Enfileirar</string>
     <string name="follow_up_queue_hint">Começa quando a tarefa atual terminar</string>

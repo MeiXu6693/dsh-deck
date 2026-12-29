@@ -10,7 +10,6 @@
     <string name="takeover_reason_payment">Оплата</string>
     <string name="takeover_reason_decision">Решать вам</string>
     <string name="takeover_handed_over_hint">Приложение сейчас на основном экране. Когда закончите, нажмите «Готово». Если вы уже всё сделали сами, нажмите «Сделано вручную».</string>
-    <string name="takeover_web_busy">В настройках открыт вход на сайт. Сначала нажмите там «Готово», потом «Беру на себя».</string>
     <string name="takeover_move_to_main_failed">Не удалось перенести приложение на основной экран. Нажмите «Беру на себя», чтобы повторить.</string>
     <string name="takeover_move_back_failed">Не удалось вернуть приложение на экран Deck. Попробуйте ещё раз.</string>
     <string name="action_take_over">Беру на себя</string>
@@ -18,14 +17,9 @@
     <string name="action_finished_myself">Сделано вручную</string>
     <string name="action_skip">Пропустить</string>
     <string name="action_cancel_task">Отменить задачу</string>
-    <string name="input_title">Нужен ваш ответ</string>
-    <string name="no_answer_note">Если ответа не будет в течение %1$d мин, Deck продолжит без него.</string>
-    <string name="input_too_late">Поздно: через %1$d мин Deck продолжила без ответа.</string>
     <string name="action_approve">Разрешить</string>
     <string name="action_decline">Отклонить</string>
     <string name="confirmation_locked_hint">Разблокируйте, чтобы увидеть получателя и содержимое</string>
-    <string name="action_reply">Ответить</string>
-    <string name="reply_hint">Введите ответ</string>
     <string name="ui_locale">ru</string>
     <string name="list_sep">", "</string>
     <string name="ok_got_it">Понятно</string>

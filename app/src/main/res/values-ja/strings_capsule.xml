@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck はバックグラウンドで作業中 · タップで閉じる</string>
     <string name="card_continuing">「%1$s」を続ける</string>
     <string name="card_queued_ahead">先に別の引き継ぎを済ませてから、こちらをお願いします</string>
-    <string name="card_hint_answer">Deck に答える…</string>
     <string name="card_hint_continue">会話を続ける…</string>
     <plurals name="capsule_behind">
         <item quantity="other">このあと、あと %1$d 件が待っています</item>
@@ -36,7 +35,6 @@
     <string name="capsule_needs_you">対応が必要: %1$s</string>
     <string name="capsule_handle_it">確認する</string>
     <string name="capsule_needs_ok">許可が必要: %1$s</string>
-    <string name="capsule_asks">Deck からの質問: %1$s</string>
     <string name="capsule_hold_why">保留中: %1$s</string>
     <string name="capsule_you_handle">あなたの番です</string>
     <string name="capsule_thinking">次の一手を考え中</string>

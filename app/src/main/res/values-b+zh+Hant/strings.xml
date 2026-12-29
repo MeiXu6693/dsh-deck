@@ -10,7 +10,6 @@
     <string name="takeover_reason_payment">付款</string>
     <string name="takeover_reason_decision">請你決定</string>
     <string name="takeover_handed_over_hint">這個 App 已移至主螢幕。處理完畢後，點選「處理好了」；如果你已自行完成，點選「我自己做完了」。</string>
-    <string name="takeover_web_busy">設定中有網站登入畫面。請先在該畫面點選「完成」，再點選「我來處理」。</string>
     <string name="takeover_move_to_main_failed">無法將 App 移至主螢幕。請再次點選「我來處理」重試。</string>
     <string name="takeover_move_back_failed">無法將 App 移回 Deck 的螢幕。請重試。</string>
     <string name="action_take_over">我來處理</string>
@@ -18,14 +17,9 @@
     <string name="action_finished_myself">我自己做完了</string>
     <string name="action_skip">跳過</string>
     <string name="action_cancel_task">取消任務</string>
-    <string name="input_title">請你回答</string>
-    <string name="no_answer_note">如果 %1$d 分鐘內沒有收到回答，Deck 將繼續執行。</string>
-    <string name="input_too_late">回答已逾時：已過 %1$d 分鐘，Deck 已在沒有收到回答的情況下繼續執行。</string>
     <string name="action_approve">同意</string>
     <string name="action_decline">不同意</string>
     <string name="confirmation_locked_hint">解鎖後查看收件人和內容</string>
-    <string name="action_reply">回覆</string>
-    <string name="reply_hint">輸入你的回答</string>
     <string name="ui_locale">zh-Hant</string>
     <string name="list_sep">、</string>
     <string name="ok_got_it">知道了</string>

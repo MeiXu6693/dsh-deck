@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck در پس‌زمینه مشغول کار است · برای بستن بزنید</string>
     <string name="card_continuing">ادامهٔ «%1$s»</string>
     <string name="card_queued_ahead">ابتدا مورد دیگری را که به شما واگذار شده انجام دهید، سپس به این مورد رسیدگی کنید</string>
-    <string name="card_hint_answer">به Deck پاسخ دهید…</string>
     <string name="card_hint_continue">به گفتگو ادامه دهید…</string>
     <plurals name="capsule_behind">
         <item quantity="one">پس از این مورد، %1$d مورد دیگر در انتظار شماست</item>
@@ -37,7 +36,6 @@
     <string name="capsule_needs_you">به توجه شما نیاز دارد: %1$s</string>
     <string name="capsule_handle_it">بررسی کنید</string>
     <string name="capsule_needs_ok">به تأیید شما نیاز دارد: %1$s</string>
-    <string name="capsule_asks">پرسش Deck: %1$s</string>
     <string name="capsule_hold_why">در انتظار: %1$s</string>
     <string name="capsule_you_handle">نوبت شماست</string>
     <string name="capsule_thinking">در حال فکر کردن به مرحلهٔ بعد</string>

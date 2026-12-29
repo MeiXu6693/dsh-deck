@@ -57,17 +57,10 @@
     <string name="screen_camera">截当前屏幕发给 Deck</string>
     <string name="screen_remove">不要这张截图</string>
     <string name="screen_send">把此刻的屏幕发给 Deck</string>
-    <string name="pip_screen">Deck 的虚拟屏</string>
     <string name="collapse">收起</string>
     <string name="no_app_for_link">没有能打开这个链接的 App</string>
     <string name="chat_copy">复制</string>
     <string name="chat_copied">已复制</string>
-    <string name="pip_close">这个任务不再显示小画面</string>
-    <string name="pip_unmute">恢复声音</string>
-    <string name="pip_mute">静音</string>
-    <string name="pip_back">在虚拟屏上返回</string>
-    <string name="pip_reopen">显示画面</string>
-    <string name="pip_closed_needs_you">等你处理</string>
     <string name="follow_up_steer">引导</string>
     <string name="follow_up_queue">排队</string>
     <string name="follow_up_queue_hint">当前任务结束后自动开始</string>

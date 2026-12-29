@@ -10,7 +10,6 @@
     <string name="takeover_reason_payment">Thanh toán</string>
     <string name="takeover_reason_decision">Bạn quyết định</string>
     <string name="takeover_handed_over_hint">Ứng dụng hiện đang ở trên màn hình chính của bạn. Nhấn “Xong” khi bạn đã hoàn tất; nếu bạn đã tự làm xong toàn bộ, hãy nhấn “Tôi đã tự làm xong”.</string>
-    <string name="takeover_web_busy">Một phiên đăng nhập trang web đang mở trong Cài đặt. Hãy nhấn “Xong” ở đó trước, rồi nhấn “Để tôi xử lý”.</string>
     <string name="takeover_move_to_main_failed">Không thể chuyển ứng dụng sang màn hình chính. Nhấn “Để tôi xử lý” để thử lại.</string>
     <string name="takeover_move_back_failed">Không thể chuyển ứng dụng trở lại màn hình của Deck. Hãy thử lại.</string>
     <string name="action_take_over">Để tôi xử lý</string>
@@ -18,14 +17,9 @@
     <string name="action_finished_myself">Tôi đã tự làm xong</string>
     <string name="action_skip">Bỏ qua</string>
     <string name="action_cancel_task">Hủy tác vụ</string>
-    <string name="input_title">Cần câu trả lời của bạn</string>
-    <string name="no_answer_note">Nếu không có câu trả lời trong vòng %1$d phút, Deck sẽ tiếp tục mà không cần câu trả lời.</string>
-    <string name="input_too_late">Đã quá muộn: sau %1$d phút, Deck đã tiếp tục mà không có câu trả lời.</string>
     <string name="action_approve">Phê duyệt</string>
     <string name="action_decline">Từ chối</string>
     <string name="confirmation_locked_hint">Mở khóa để xem người nhận và nội dung</string>
-    <string name="action_reply">Trả lời</string>
-    <string name="reply_hint">Nhập câu trả lời của bạn</string>
     <string name="ui_locale">vi</string>
     <string name="list_sep">", "</string>
     <string name="ok_got_it">Đã hiểu</string>

@@ -66,17 +66,10 @@
     <string name="screen_camera">Снять этот экран для Deck</string>
     <string name="screen_remove">Убрать этот снимок экрана</string>
     <string name="screen_send">Отправить Deck ваш текущий экран</string>
-    <string name="pip_screen">Виртуальный экран Deck</string>
     <string name="collapse">Свернуть</string>
     <string name="no_app_for_link">Нет приложения, которое может открыть эту ссылку</string>
     <string name="chat_copy">Копировать</string>
     <string name="chat_copied">Скопировано</string>
-    <string name="pip_close">Закрыть маленькое окно для этой задачи</string>
-    <string name="pip_unmute">Вернуть звук</string>
-    <string name="pip_mute">Выключить звук</string>
-    <string name="pip_back">Назад на виртуальном экране</string>
-    <string name="pip_reopen">Показать экран</string>
-    <string name="pip_closed_needs_you">Нужны вы</string>
     <string name="follow_up_steer">Направить</string>
     <string name="follow_up_queue">В очередь</string>
     <string name="follow_up_queue_hint">Начнётся после текущей задачи</string>

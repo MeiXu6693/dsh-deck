@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck работает в фоне · нажмите, чтобы закрыть</string>
     <string name="card_continuing">Продолжить «%1$s»</string>
     <string name="card_queued_ahead">Сначала завершите передачу управления в другой задаче, затем в этой</string>
-    <string name="card_hint_answer">Ответьте Deck…</string>
     <string name="card_hint_continue">Продолжайте разговор…</string>
     <plurals name="capsule_behind">
         <item quantity="one">После этого вас ждёт ещё %1$d</item>
@@ -39,7 +38,6 @@
     <string name="capsule_needs_you">Нужны вы: %1$s</string>
     <string name="capsule_handle_it">посмотрите</string>
     <string name="capsule_needs_ok">Нужно ваше согласие: %1$s</string>
-    <string name="capsule_asks">Deck спрашивает: %1$s</string>
     <string name="capsule_hold_why">Ожидание: %1$s</string>
     <string name="capsule_you_handle">Ваш ход</string>
     <string name="capsule_thinking">Обдумывает следующий шаг</string>

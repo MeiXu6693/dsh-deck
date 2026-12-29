@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">关闭</string>
     <string name="mcp_notif_body_usb">经 USB 连接,端口 %1$d(只在本机监听)</string>
     <string name="mcp_notif_body_both">端口 %1$d:经 USB,也在 Wi-Fi 和私有网络上</string>
-    <string name="progress_calling_mcp">正在调用 %1$s MCP…</string>
-    <string name="progress_called_mcp">已调用 %1$s MCP</string>
 </resources>

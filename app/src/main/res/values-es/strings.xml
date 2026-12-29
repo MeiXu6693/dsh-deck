@@ -10,7 +10,6 @@
     <string name="takeover_reason_payment">Pago</string>
     <string name="takeover_reason_decision">Tú decides</string>
     <string name="takeover_handed_over_hint">La app ya está en tu pantalla principal. Toca “Listo” cuando termines; si ya lo hiciste todo tú, toca “Lo hice yo”.</string>
-    <string name="takeover_web_busy">Hay un inicio de sesión web abierto en Ajustes. Toca “Listo” allí primero y luego toca “Me encargo yo”.</string>
     <string name="takeover_move_to_main_failed">No se pudo pasar la app a la pantalla principal. Toca “Me encargo yo” para intentarlo de nuevo.</string>
     <string name="takeover_move_back_failed">No se pudo devolver la app a la pantalla de Deck. Inténtalo de nuevo.</string>
     <string name="action_take_over">Me encargo yo</string>
@@ -18,14 +17,9 @@
     <string name="action_finished_myself">Lo hice yo</string>
     <string name="action_skip">Omitir</string>
     <string name="action_cancel_task">Cancelar tarea</string>
-    <string name="input_title">Necesita tu respuesta</string>
-    <string name="no_answer_note">Si no hay respuesta en %1$d min, Deck continuará sin ella.</string>
-    <string name="input_too_late">Demasiado tarde: pasados %1$d min, Deck continuó sin respuesta.</string>
     <string name="action_approve">Aprobar</string>
     <string name="action_decline">Rechazar</string>
     <string name="confirmation_locked_hint">Desbloquea para ver el destinatario y el contenido</string>
-    <string name="action_reply">Responder</string>
-    <string name="reply_hint">Escribe tu respuesta</string>
     <string name="ui_locale">es</string>
     <string name="list_sep">", "</string>
     <string name="ok_got_it">Entendido</string>

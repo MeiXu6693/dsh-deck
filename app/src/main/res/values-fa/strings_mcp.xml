@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">خاموش کردن</string>
     <string name="mcp_notif_body_usb">اتصال از طریق USB روی پورت %1$d (فقط در این گوشی)</string>
     <string name="mcp_notif_body_both">پورت %1$d: از طریق USB و در Wi-Fi و شبکه‌های خصوصی</string>
-    <string name="progress_calling_mcp">در حال فراخوانی %1$s از طریق MCP…</string>
-    <string name="progress_called_mcp">‏%1$s از طریق MCP فراخوانی شد</string>
 </resources>

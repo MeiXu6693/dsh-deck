@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">關閉</string>
     <string name="mcp_notif_body_usb">經 USB 連線,連接埠 %1$d(只在本機監聽)</string>
     <string name="mcp_notif_body_both">連接埠 %1$d:經 USB,也在 Wi-Fi 和私有網路上</string>
-    <string name="progress_calling_mcp">正在呼叫 %1$s MCP…</string>
-    <string name="progress_called_mcp">已呼叫 %1$s MCP</string>
 </resources>

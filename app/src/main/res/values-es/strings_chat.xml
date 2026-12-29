@@ -63,17 +63,10 @@
     <string name="screen_camera">Capturar esta pantalla para Deck</string>
     <string name="screen_remove">Quitar esta captura de pantalla</string>
     <string name="screen_send">Enviar a Deck tu pantalla actual</string>
-    <string name="pip_screen">Pantalla virtual de Deck</string>
     <string name="collapse">Contraer</string>
     <string name="no_app_for_link">Ninguna app puede abrir este enlace</string>
     <string name="chat_copy">Copiar</string>
     <string name="chat_copied">Copiado</string>
-    <string name="pip_close">Cerrar la vista pequeña de esta tarea</string>
-    <string name="pip_unmute">Volver al sonido</string>
-    <string name="pip_mute">Silenciar</string>
-    <string name="pip_back">Atrás en la pantalla virtual</string>
-    <string name="pip_reopen">Mostrar pantalla</string>
-    <string name="pip_closed_needs_you">Te necesita</string>
     <string name="follow_up_steer">Guiar</string>
     <string name="follow_up_queue">En cola</string>
     <string name="follow_up_queue_hint">Empieza cuando termine la tarea actual</string>

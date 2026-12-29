@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">تعمل Deck في الخلفية · انقر للإغلاق</string>
     <string name="card_continuing">متابعة «%1$s»</string>
     <string name="card_queued_ahead">أكمل المهمة الأخرى أولًا، ثم هذه المهمة</string>
-    <string name="card_hint_answer">أجب Deck…</string>
     <string name="card_hint_continue">تابع الحديث…</string>
     <plurals name="capsule_behind">
         <item quantity="zero">بعد هذه المهمة، لا توجد مهام أخرى بانتظارك (%1$d)</item>
@@ -41,7 +40,6 @@
     <string name="capsule_needs_you">تتطلب تدخّلك: %1$s</string>
     <string name="capsule_handle_it">ألقِ نظرة</string>
     <string name="capsule_needs_ok">تتطلب موافقتك: %1$s</string>
-    <string name="capsule_asks">تسأل Deck: %1$s</string>
     <string name="capsule_hold_why">معلّقة: %1$s</string>
     <string name="capsule_you_handle">حان دورك</string>
     <string name="capsule_thinking">جارٍ التفكير في الخطوة التالية</string>

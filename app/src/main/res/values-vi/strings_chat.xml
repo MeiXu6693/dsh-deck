@@ -57,17 +57,10 @@
     <string name="screen_camera">Chụp màn hình này cho Deck</string>
     <string name="screen_remove">Xóa ảnh chụp màn hình này</string>
     <string name="screen_send">Gửi màn hình hiện tại của bạn cho Deck</string>
-    <string name="pip_screen">Màn hình ảo của Deck</string>
     <string name="collapse">Thu gọn</string>
     <string name="no_app_for_link">Không có ứng dụng nào mở được liên kết này</string>
     <string name="chat_copy">Sao chép</string>
     <string name="chat_copied">Đã sao chép</string>
-    <string name="pip_close">Đóng khung nhỏ cho tác vụ này</string>
-    <string name="pip_unmute">Bật lại âm thanh</string>
-    <string name="pip_mute">Tắt âm thanh</string>
-    <string name="pip_back">Quay lại màn hình ảo</string>
-    <string name="pip_reopen">Hiện màn hình</string>
-    <string name="pip_closed_needs_you">Cần bạn xử lý</string>
     <string name="follow_up_steer">Điều hướng</string>
     <string name="follow_up_queue">Xếp hàng</string>
     <string name="follow_up_queue_hint">Bắt đầu sau khi tác vụ hiện tại hoàn thành</string>

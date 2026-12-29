@@ -11,7 +11,6 @@
     <string name="takeover_reason_payment">پرداخت</string>
     <string name="takeover_reason_decision">تصمیم با شماست</string>
     <string name="takeover_handed_over_hint">برنامه اکنون در صفحهٔ اصلی شما باز است. پس از پایان کار روی «تمام شد» بزنید؛ اگر خودتان همهٔ کار را انجام داده‌اید، «خودم انجام دادم» را انتخاب کنید.</string>
-    <string name="takeover_web_busy">ورود به یک وب‌سایت در تنظیمات باز است. ابتدا در آنجا روی «تمام شد» و سپس روی «خودم انجام می‌دهم» بزنید.</string>
     <string name="takeover_move_to_main_failed">انتقال برنامه به صفحهٔ اصلی ممکن نشد. برای تلاش دوباره روی «خودم انجام می‌دهم» بزنید.</string>
     <string name="takeover_move_back_failed">بازگرداندن برنامه به صفحهٔ Deck ممکن نشد. دوباره تلاش کنید.</string>
     <string name="action_take_over">خودم انجام می‌دهم</string>
@@ -19,14 +18,9 @@
     <string name="action_finished_myself">خودم انجام دادم</string>
     <string name="action_skip">رد کردن</string>
     <string name="action_cancel_task">لغو کار</string>
-    <string name="input_title">به پاسخ شما نیاز دارد</string>
-    <string name="no_answer_note">اگر تا %1$d دقیقه پاسخی ندهید، Deck بدون پاسخ ادامه می‌دهد.</string>
-    <string name="input_too_late">دیر شد: پس از %1$d دقیقه Deck بدون پاسخ ادامه داد.</string>
     <string name="action_approve">تأیید</string>
     <string name="action_decline">رد کردن</string>
     <string name="confirmation_locked_hint">برای دیدن گیرنده و محتوا، قفل را باز کنید</string>
-    <string name="action_reply">پاسخ</string>
-    <string name="reply_hint">پاسخ خود را بنویسید</string>
     <string name="ui_locale">fa</string>
     <string name="list_sep">", "</string>
     <string name="ok_got_it">متوجه شدم</string>

@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">Выключить</string>
     <string name="mcp_notif_body_usb">Подключено по USB через порт %1$d (только этот телефон)</string>
     <string name="mcp_notif_body_both">Порт %1$d: по USB, а также в Wi-Fi и частных сетях</string>
-    <string name="progress_calling_mcp">Вызов %1$s через MCP…</string>
-    <string name="progress_called_mcp">Вызван %1$s через MCP</string>
 </resources>

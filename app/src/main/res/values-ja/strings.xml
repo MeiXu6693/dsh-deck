@@ -10,7 +10,6 @@
     <string name="takeover_reason_payment">支払い</string>
     <string name="takeover_reason_decision">ご判断</string>
     <string name="takeover_handed_over_hint">アプリをメイン画面に移しました。終わったら「完了」をタップしてください。すべて自分で済ませた場合は「自分でやった」をタップします。</string>
-    <string name="takeover_web_busy">設定でウェブサイトのログインが開いています。先にそちらで「完了」をタップしてから、「自分でやる」をタップしてください。</string>
     <string name="takeover_move_to_main_failed">アプリをメイン画面に移せませんでした。「自分でやる」をタップして、もう一度お試しください。</string>
     <string name="takeover_move_back_failed">アプリを Deck の画面に戻せませんでした。もう一度お試しください。</string>
     <string name="action_take_over">自分でやる</string>
@@ -18,14 +17,9 @@
     <string name="action_finished_myself">自分でやった</string>
     <string name="action_skip">スキップ</string>
     <string name="action_cancel_task">タスクをキャンセル</string>
-    <string name="input_title">回答が必要です</string>
-    <string name="no_answer_note">%1$d 分以内に回答がない場合、Deck は回答なしで先に進みます。</string>
-    <string name="input_too_late">時間切れ: %1$d 分経過したため、Deck は回答なしで先に進みました。</string>
     <string name="action_approve">許可</string>
     <string name="action_decline">拒否</string>
     <string name="confirmation_locked_hint">ロックを解除すると宛先と内容を確認できます</string>
-    <string name="action_reply">返信</string>
-    <string name="reply_hint">回答を入力</string>
     <string name="ui_locale">ja</string>
     <string name="list_sep">"、"</string>
     <string name="ok_got_it">OK</string>

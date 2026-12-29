@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck đang làm việc ở nền · nhấn để đóng</string>
     <string name="card_continuing">Tiếp tục “%1$s”</string>
     <string name="card_queued_ahead">Hoàn thành lần tiếp quản khác trước, rồi đến lần này</string>
-    <string name="card_hint_answer">Trả lời Deck…</string>
     <string name="card_hint_continue">Tiếp tục trò chuyện…</string>
     <plurals name="capsule_behind">
         <item quantity="other">Sau mục này, còn %1$d mục nữa đang đợi bạn</item>
@@ -36,7 +35,6 @@
     <string name="capsule_needs_you">Cần bạn: %1$s</string>
     <string name="capsule_handle_it">xem qua</string>
     <string name="capsule_needs_ok">Cần bạn xác nhận: %1$s</string>
-    <string name="capsule_asks">Deck hỏi: %1$s</string>
     <string name="capsule_hold_why">Đang tạm giữ: %1$s</string>
     <string name="capsule_you_handle">Đến lượt bạn</string>
     <string name="capsule_thinking">Đang nghĩ bước tiếp theo</string>

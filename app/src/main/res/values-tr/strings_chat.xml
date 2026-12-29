@@ -60,17 +60,10 @@
     <string name="screen_camera">Bu ekranı Deck için yakala</string>
     <string name="screen_remove">Bu ekran görüntüsünü kaldır</string>
     <string name="screen_send">Mevcut ekranınızı Deck\'ya gönderin</string>
-    <string name="pip_screen">Deck\'nın sanal ekranı</string>
     <string name="collapse">Daralt</string>
     <string name="no_app_for_link">Bu bağlantıyı açabilecek uygulama yok</string>
     <string name="chat_copy">Kopyala</string>
     <string name="chat_copied">Kopyalandı</string>
-    <string name="pip_close">Bu görev için küçük görünümü kapat</string>
-    <string name="pip_unmute">Sesi tekrar aç</string>
-    <string name="pip_mute">Sesi kapat</string>
-    <string name="pip_back">Sanal ekranda geri</string>
-    <string name="pip_reopen">Ekranı göster</string>
-    <string name="pip_closed_needs_you">Size ihtiyaç duyuyor</string>
     <string name="follow_up_steer">Yönlendir</string>
     <string name="follow_up_queue">Sıraya al</string>
     <string name="follow_up_queue_hint">Mevcut görev bittikten sonra başlar</string>

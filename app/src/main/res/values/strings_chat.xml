@@ -60,17 +60,10 @@
     <string name="screen_camera">Capture this screen for Deck</string>
     <string name="screen_remove">Remove this screenshot</string>
     <string name="screen_send">Send your current screen to Deck</string>
-    <string name="pip_screen">Deck’s virtual screen</string>
     <string name="collapse">Collapse</string>
     <string name="no_app_for_link">No app can open this link</string>
     <string name="chat_copy">Copy</string>
     <string name="chat_copied">Copied</string>
-    <string name="pip_close">Close the small view for this task</string>
-    <string name="pip_unmute">Turn sound back on</string>
-    <string name="pip_mute">Turn sound off</string>
-    <string name="pip_back">Back on the virtual screen</string>
-    <string name="pip_reopen">Show screen</string>
-    <string name="pip_closed_needs_you">Needs you</string>
     <string name="follow_up_steer">Steer</string>
     <string name="follow_up_queue">Queue</string>
     <string name="follow_up_queue_hint">Starts after the current task finishes</string>

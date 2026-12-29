@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">Tắt</string>
     <string name="mcp_notif_body_usb">Đã kết nối qua USB trên cổng %1$d (chỉ điện thoại này)</string>
     <string name="mcp_notif_body_both">Cổng %1$d: qua USB, và qua Wi-Fi cùng mạng riêng</string>
-    <string name="progress_calling_mcp">Đang gọi %1$s qua MCP…</string>
-    <string name="progress_called_mcp">Đã gọi %1$s qua MCP</string>
 </resources>

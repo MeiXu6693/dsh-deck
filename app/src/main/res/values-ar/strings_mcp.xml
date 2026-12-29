@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">إيقاف</string>
     <string name="mcp_notif_body_usb">متصل عبر USB على المنفذ %1$d (هذا الهاتف فقط)</string>
     <string name="mcp_notif_body_both">المنفذ %1$d: عبر USB، وكذلك عبر Wi-Fi والشبكات الخاصة</string>
-    <string name="progress_calling_mcp">جارٍ استدعاء %1$s عبر MCP…</string>
-    <string name="progress_called_mcp">تم استدعاء %1$s عبر MCP</string>
 </resources>

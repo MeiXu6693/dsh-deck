@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck arka planda çalışıyor · kapatmak için dokunun</string>
     <string name="card_continuing">\“%1$s\” sürdürülüyor</string>
     <string name="card_queued_ahead">Önce diğer devri bitirin, sonra bu</string>
-    <string name="card_hint_answer">Deck\'yı yanıtla…</string>
     <string name="card_hint_continue">Konuşmaya devam…</string>
     <plurals name="capsule_behind">
         <item quantity="one">Bundan sonra %1$d daha sizi bekliyor</item>
@@ -37,7 +36,6 @@
     <string name="capsule_needs_you">Size ihtiyaç duyuyor: %1$s</string>
     <string name="capsule_handle_it">bir bak</string>
     <string name="capsule_needs_ok">Onayınızı gerektiriyor: %1$s</string>
-    <string name="capsule_asks">Deck soruyor: %1$s</string>
     <string name="capsule_hold_why">Beklemede: %1$s</string>
     <string name="capsule_you_handle">Sıra sizde</string>
     <string name="capsule_thinking">Sonraki adımı düşünüyor</string>

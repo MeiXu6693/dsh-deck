@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck가 백그라운드에서 작업 중이에요 · 눌러서 닫기</string>
     <string name="card_continuing">“%1$s” 이어가기</string>
     <string name="card_queued_ahead">다른 직접 처리를 먼저 끝낸 다음 이 작업을 진행하세요</string>
-    <string name="card_hint_answer">Deck에게 답하기…</string>
     <string name="card_hint_continue">이어서 말하기…</string>
     <plurals name="capsule_behind">
         <item quantity="other">이 작업 다음으로 %1$d건이 더 기다리고 있어요</item>
@@ -36,7 +35,6 @@
     <string name="capsule_needs_you">확인이 필요해요: %1$s</string>
     <string name="capsule_handle_it">확인해 보세요</string>
     <string name="capsule_needs_ok">승인이 필요해요: %1$s</string>
-    <string name="capsule_asks">Deck의 질문: %1$s</string>
     <string name="capsule_hold_why">대기 중: %1$s</string>
     <string name="capsule_you_handle">내 차례</string>
     <string name="capsule_thinking">다음 단계를 생각하는 중</string>

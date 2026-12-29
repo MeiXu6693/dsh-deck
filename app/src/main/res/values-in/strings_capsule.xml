@@ -10,7 +10,6 @@
     <string name="card_zoom_hint">Deck bekerja di latar belakang · ketuk untuk menutup</string>
     <string name="card_continuing">Lanjutkan “%1$s”</string>
     <string name="card_queued_ahead">Selesaikan pengambilalihan yang lain dulu, baru yang ini</string>
-    <string name="card_hint_answer">Jawab Deck…</string>
     <string name="card_hint_continue">Lanjut ngobrol…</string>
     <plurals name="capsule_behind">
         <item quantity="other">Setelah ini, masih ada %1$d lagi yang menunggu Anda</item>
@@ -36,7 +35,6 @@
     <string name="capsule_needs_you">Perlu Anda: %1$s</string>
     <string name="capsule_handle_it">silakan lihat</string>
     <string name="capsule_needs_ok">Perlu persetujuan Anda: %1$s</string>
-    <string name="capsule_asks">Deck bertanya: %1$s</string>
     <string name="capsule_hold_why">Ditahan: %1$s</string>
     <string name="capsule_you_handle">Giliran Anda</string>
     <string name="capsule_thinking">Memikirkan langkah berikutnya</string>

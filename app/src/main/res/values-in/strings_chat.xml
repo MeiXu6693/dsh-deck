@@ -57,17 +57,10 @@
     <string name="screen_camera">Tangkap layar ini untuk Deck</string>
     <string name="screen_remove">Hapus tangkapan layar ini</string>
     <string name="screen_send">Kirim layar Anda saat ini ke Deck</string>
-    <string name="pip_screen">Layar virtual Deck</string>
     <string name="collapse">Ciutkan</string>
     <string name="no_app_for_link">Tidak ada aplikasi yang bisa membuka tautan ini</string>
     <string name="chat_copy">Salin</string>
     <string name="chat_copied">Disalin</string>
-    <string name="pip_close">Tutup tampilan kecil untuk tugas ini</string>
-    <string name="pip_unmute">Kembalikan suara</string>
-    <string name="pip_mute">Matikan suara</string>
-    <string name="pip_back">Kembali di layar virtual</string>
-    <string name="pip_reopen">Tampilkan layar</string>
-    <string name="pip_closed_needs_you">Perlu Anda</string>
     <string name="follow_up_steer">Arahkan</string>
     <string name="follow_up_queue">Antrekan</string>
     <string name="follow_up_queue_hint">Dimulai setelah tugas saat ini selesai</string>

@@ -72,17 +72,10 @@
     <string name="screen_camera">التقط صورة لهذه الشاشة لـ Deck</string>
     <string name="screen_remove">إزالة لقطة الشاشة هذه</string>
     <string name="screen_send">أرسل شاشتك الحالية إلى Deck</string>
-    <string name="pip_screen">الشاشة الافتراضية لـ Deck</string>
     <string name="collapse">طيّ</string>
     <string name="no_app_for_link">لا يوجد تطبيق يمكنه فتح هذا الرابط</string>
     <string name="chat_copy">نسخ</string>
     <string name="chat_copied">تم النسخ</string>
-    <string name="pip_close">إغلاق العرض المصغّر لهذه المهمة</string>
-    <string name="pip_unmute">إرجاع الصوت</string>
-    <string name="pip_mute">كتم الصوت</string>
-    <string name="pip_back">الرجوع على الشاشة الافتراضية</string>
-    <string name="pip_reopen">عرض الشاشة</string>
-    <string name="pip_closed_needs_you">تتطلب تدخّلك</string>
     <string name="follow_up_steer">توجيه</string>
     <string name="follow_up_queue">انتظار</string>
     <string name="follow_up_queue_hint">تبدأ بعد انتهاء المهمة الحالية</string>

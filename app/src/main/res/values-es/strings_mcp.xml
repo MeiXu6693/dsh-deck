@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">Desactivar</string>
     <string name="mcp_notif_body_usb">Conectado por USB en el puerto %1$d (solo este teléfono)</string>
     <string name="mcp_notif_body_both">Puerto %1$d: por USB, y por Wi-Fi y redes privadas</string>
-    <string name="progress_calling_mcp">Llamando a %1$s mediante MCP…</string>
-    <string name="progress_called_mcp">%1$s llamado mediante MCP</string>
 </resources>

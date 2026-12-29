@@ -60,17 +60,10 @@
     <string name="screen_camera">گرفتن عکس از این صفحه برای Deck</string>
     <string name="screen_remove">حذف این عکس صفحه</string>
     <string name="screen_send">ارسال صفحهٔ فعلی شما به Deck</string>
-    <string name="pip_screen">صفحهٔ مجازی Deck</string>
     <string name="collapse">جمع کردن</string>
     <string name="no_app_for_link">برنامه‌ای برای باز کردن این پیوند وجود ندارد</string>
     <string name="chat_copy">کپی</string>
     <string name="chat_copied">کپی شد</string>
-    <string name="pip_close">بستن نمای کوچک این کار</string>
-    <string name="pip_unmute">روشن کردن دوبارهٔ صدا</string>
-    <string name="pip_mute">قطع صدا</string>
-    <string name="pip_back">بازگشت در صفحهٔ مجازی</string>
-    <string name="pip_reopen">نمایش صفحه</string>
-    <string name="pip_closed_needs_you">به توجه شما نیاز دارد</string>
     <string name="follow_up_steer">هدایت کار</string>
     <string name="follow_up_queue">قرار دادن در صف</string>
     <string name="follow_up_queue_hint">پس از پایان کار فعلی شروع می‌شود</string>

@@ -5,6 +5,4 @@
     <string name="mcp_turn_off">オフにする</string>
     <string name="mcp_notif_body_usb">USB でポート %1$d に接続中(このスマホのみ)</string>
     <string name="mcp_notif_body_both">ポート %1$d: USB、および Wi-Fi とプライベートネットワーク</string>
-    <string name="progress_calling_mcp">MCP で %1$s を呼び出し中…</string>
-    <string name="progress_called_mcp">MCP で %1$s を呼び出しました</string>
 </resources>

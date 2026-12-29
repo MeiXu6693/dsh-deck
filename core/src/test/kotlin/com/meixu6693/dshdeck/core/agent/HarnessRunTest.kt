@@ -1,0 +1,128 @@
+package com.meixu6693.dshdeck.core.agent
+
+import com.meixu6693.dshdeck.core.action.ConfirmChoice
+import com.meixu6693.dshdeck.core.action.OutwardPacing
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
+import com.meixu6693.dshdeck.core.run.Attendance
+import com.meixu6693.dshdeck.core.run.InputReceipt
+import com.meixu6693.dshdeck.core.run.LocalInteraction
+import com.meixu6693.dshdeck.core.run.RunId
+import com.meixu6693.dshdeck.core.run.RunInbox
+import com.meixu6693.dshdeck.core.run.RunInput
+import com.meixu6693.dshdeck.core.run.RunOrigin
+import com.meixu6693.dshdeck.core.run.RunProvenance
+import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.run.record.RunEvent
+import com.meixu6693.dshdeck.core.run.record.RunSink
+import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
+import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
+import com.meixu6693.dshdeck.core.tool.FakeScreen
+import com.meixu6693.dshdeck.core.tool.ToolExecution
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.*
+import org.junit.Test
+
+class HarnessRunTest {
+    private val spec = RunSpec(RunId("test"), "current input", "thread")
+    private val inbox = RunInbox()
+    private val events = mutableListOf<RunEvent>()
+    private val request = ConfirmationRequest(IrrevAction.other, "test", "read screen", null, "example")
+    private val emptyArgs = JsonObject(emptyMap())
+    private val done = TaskState.Succeeded("done")
+    private val ToolExecution.errorCode get() = content["error"]?.jsonPrimitive?.content
+
+    private fun session(run: RunSpec = spec, steps: Int = 5, agent: ExternalAgent) = HarnessRun(
+        agent, harnessPhoneDispatcher(run, FakeScreen()), gate = {}, interaction = LocalInteraction,
+        selfPackage = "test.app", outwardPacing = OutwardPacing.Off, maxSteps = steps,
+        inputTimeoutMs = 5000, confirmTimeoutMs = 5000, userScreens = null,
+        sink = object : RunSink { override fun event(e: RunEvent) { events += e } }, trace = null,
+    )
+
+    @Test fun cancellationBeforeBindingPreventsStartingTheAgent() = runTest {
+        assertEquals(InputReceipt.Accepted, inbox.cancel())
+        val run = session { throw AssertionError("cancelled before start") }
+        assertEquals(TaskState.Cancelled, run.run(spec, inbox))
+        assertEquals(TaskState.Cancelled, run.state.value)
+        assertEquals("cancelled", events.filterIsInstance<RunEvent.TaskEnded>().single().outcome)
+        assertEquals(InputReceipt.Closed, inbox.cancel())
+    }
+
+    @Test fun onlyTheCurrentTurnMayActOrChangeThePreview() = runTest {
+        val turns = mutableListOf<ExternalTurn>()
+        val run = session { turn ->
+            turns += turn
+            if (turns.size == 1) {
+                assertEquals(InputReceipt.Accepted, inbox.steerCurrent("m2", "second input"))
+                assertEquals("task_paused", turn.call("phone_back", emptyArgs).errorCode)
+            } else {
+                val old = turns.first()
+                assertEquals("task_paused", old.call("phone_back", emptyArgs).errorCode)
+                assertFalse(old.approve(request))
+                old.activity("late", "obsolete", false)
+            }
+            done
+        }
+        assertEquals(done, run.run(spec, inbox))
+        assertEquals(listOf(spec.goal, "second input"), turns.map { it.prompt })
+        assertEquals(1, events.filterIsInstance<RunEvent.State>().count { it.name == "steer_received" })
+        assertTrue(events.none { it is RunEvent.Activity || it is RunEvent.ToolResult })
+        turns.last().preview("obsolete")
+        assertEquals(done, run.state.value)
+        assertFalse(turns.last().approve(request))
+        assertEquals("task_paused", turns.last().call("phone_back", emptyArgs).errorCode)
+    }
+
+    @Test fun unknownToolCannotConsumeTheLastPhoneStep() = runTest {
+        val run = session(steps = 1) { turn ->
+            assertEquals(harnessPhoneToolSpecs().map { it.name }.toSet(), turn.tools.map { it.name }.toSet())
+            assertEquals("unknown_tool", turn.call("other_tool", emptyArgs).errorCode)
+            assertNull(turn.call("phone_list_apps", emptyArgs).errorCode)
+            assertEquals("step_limit", turn.call("phone_list_apps", emptyArgs).errorCode)
+            done
+        }
+        val result = run.run(spec, inbox)
+        assertEquals(FailKind.StepLimit, (result as TaskState.Failed).kind)
+        assertEquals("phone_list_apps", events.filterIsInstance<RunEvent.ToolResult>().single().tool)
+    }
+
+    @Test fun approvalMatchesTheActiveQuestion() = runTest {
+        val run = session { turn ->
+            assertEquals(ConfirmChoice.Once, turn.choosePhonePermission(request))
+            done
+        }
+        val task = async { run.run(spec, inbox) }
+        run.state.first { it is TaskState.WaitingConfirmation }
+        val current = checkNotNull(run.activeAsk).askId
+        assertEquals(InputReceipt.NoPendingInteraction, inbox.send(RunInput.Confirm(ConfirmChoice.Once, "wrong")))
+        assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Confirm(ConfirmChoice.Once, current)))
+        assertEquals(done, task.await())
+        assertNull(run.activeAsk)
+        assertEquals(InputReceipt.Closed, inbox.send(RunInput.Confirm(ConfirmChoice.Once, current)))
+    }
+
+    @Test fun cancellationClearsPendingApproval() = runTest {
+        val run = session { turn -> turn.approve(request); done }
+        val task = async { run.run(spec, inbox) }
+        run.state.first { it is TaskState.WaitingConfirmation }
+        assertEquals(InputReceipt.Accepted, inbox.cancel())
+        assertEquals(TaskState.Cancelled, task.await())
+        assertNull(run.activeAsk)
+        assertEquals(TaskState.Cancelled, run.state.value)
+    }
+
+    @Test fun remoteAndUnattendedRequestsCannotSelfApprove() = runTest {
+        for (source in listOf(RunProvenance(RunOrigin.Mcp), RunProvenance(attendance = Attendance.Unattended))) {
+            val remote = spec.copy(provenance = source)
+            val run = session(remote) { turn ->
+                assertEquals(ConfirmChoice.Deny, turn.choosePhonePermission(request))
+                done
+            }
+            assertEquals(done, run.run(remote, RunInbox()))
+            assertNull(run.activeAsk)
+        }
+    }
+}

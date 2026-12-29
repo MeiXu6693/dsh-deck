@@ -9,7 +9,7 @@ import java.io.File
 import com.meixu6693.dshdeck.core.testing.BATCHABLE
 import com.meixu6693.dshdeck.core.assembly.allTools
 
-/** prompts/ 的分层规矩(见 prompts/README.md):高层不点工具名、每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
+/** prompts/ 的分层规矩:高层不点工具名、每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
 class PromptLayoutTest {
     private val root = File("src/main/resources/prompts")
     private fun files(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
@@ -67,7 +67,7 @@ class PromptLayoutTest {
         val roles = setOf("app_classifier", "describe", "intent_gate", "task_stages", "intent_decision", "locate", "memory_extract", "route_match", "route_decision", "skill_draft", "app_knowledge", "app_knowledge_input", "verifier", "outcome_judge", "user_screen", "view_image", "stop_summary", "conversation_title", "teach_skill", "notice_triage", "notice_learn", "notice_notes", "notice_day", "notice_week", "notice_month", "front_desk", "front_desk_phone")
         assertEquals(roles.map { "$it.md" }.toSet(), files("roles"))
         roles.forEach { assertTrue(Prompts.role(it).isNotBlank()) }
-        assertEquals(setOf("README.md"), root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet())
+        assertEquals(emptySet<String>(), root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet())
     }
 
     /** 写出来给用户看的东西(技能、App 知识、记忆)要跟着用户的语言:这几份角色说明是中文,得明说,否则模型照着写中文。 */

@@ -52,7 +52,9 @@ import org.junit.runner.RunWith
 
 /**
  * Runs selected native tasks on a configured development device. Each run owns
- * a fresh result directory. See eval/README.md for consent and data handling.
+ * a fresh result directory. Run only on a device and account approved for the
+ * selected tasks. Use synthetic data, exclude irreversible actions and keep
+ * screenshots, logs, and conversation contents private.
  */
 @RunWith(AndroidJUnit4::class)
 class EvalRunTest {

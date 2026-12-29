@@ -152,7 +152,6 @@ internal fun ComputerAccessPage(
             if (remoteChoice) listOf(stringResource(R.string.relay_transport)) else emptyList(),
             transport, { transport = it }, Modifier.padding(bottom = 12.dp),
             tags = listOf("computer-usb", "computer-network") + if (remoteChoice) listOf("computer-remote") else emptyList())
-        if (client == 0) CliInstallGuide(onCopy)
         when {
             transport == 2 -> relayGuide?.invoke(client == 1)
             transport == 1 -> NetworkGuide(ui, mcp = client == 1, onNetworkEnabled, onCopy)
@@ -256,13 +255,6 @@ private fun ConnectionStatus(ui: ComputerAccessUi) {
     GroupCard(Modifier.testTag("computer-status")) {
         ListRow(if (received) DeckIcons.Check else DeckIcons.Desktop, title, detail, first = true, tone = tone)
     }
-}
-
-@Composable
-private fun CliInstallGuide(onCopy: (String) -> Unit) {
-    val install = stringResource(R.string.mcp_cli_install_prompt)
-    GuideStep(stringResource(R.string.mcp_cli_install), stringResource(R.string.mcp_cli_install_sub),
-        stringResource(R.string.mcp_copy_install), { onCopy(install) })
 }
 
 @Composable

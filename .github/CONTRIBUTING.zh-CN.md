@@ -12,11 +12,9 @@
 
 按[开发入口](../docs/dev/README.md)运行与 CI 相同的验证。安装和 Android Use 改动要在临时目录里检查真实 Web 配置。构建和设备运行分别报告。使用设备、账号和发布权限前取得明确授权。
 
-## 贡献知识与说明
+## 更新文档
 
-可单独提交[应用与网站知识](../core/src/main/resources/knowledge)或[技能](../core/src/main/resources/skills)。请遵循[知识格式](../docs/dev/knowledge-format.md)，使用他人可复现的公开示例。
-
-会变化的数据直接链接到实现或清单。只有使用方式改变时才修改对应指南。能力缺口集中写在状态页。翻译键由[本地化工具](../tools/i18n/README.md)检查。
+会变化的数据直接链接到实现或清单。只有使用方式改变时才修改对应指南。能力缺口集中写在状态页。翻译键由[本地化工具](../tools/i18n/translations.py)检查。
 
 ## 提交变更
 

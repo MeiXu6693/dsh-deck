@@ -90,14 +90,12 @@ class ComputerAccessScreenTest {
 
     @Test fun cliIsDefaultAndSelectionDoesNotChangeAccessPermissions() {
         page(example.copy(networkEnabled = false, server = McpServerState.Off))
-        compose.onNodeWithText("1. 准备电脑端工具").assertIsDisplayed()
+        compose.onNodeWithText("连接手机").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("mcp-enabled").assertDoesNotExist()
         compose.onNodeWithText("Device settings slot").assertDoesNotExist()
-        tap("复制安装指引")
         compose.onAllNodesWithText("复制命令")[0].performScrollTo().performClick()
         compose.onNodeWithText("deck doctor").assertDoesNotExist()
-        assertTrue(copied[0].contains("docs/cli.md"))
-        assertEquals(listOf("deck connect"), copied.drop(1))
+        assertEquals(listOf("deck connect"), copied)
         networkGuide()
         assertTrue(networkChanges.isEmpty())
         assertTrue(usbChanges.isEmpty())

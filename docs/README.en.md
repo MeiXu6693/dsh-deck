@@ -15,5 +15,5 @@ Deck runs [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (D
 - [Read phone folders or edit originals](features.en.md#phone-folders)
 - [Gestures, sharing, voice and updates](features.en.md)
 - [Troubleshooting](faq.en.md) and [data and privacy](disclaimer.en.md)
-- [Install from a computer](install-with-agent.en.md) and [scope of the developer tools](computer.en.md)
+- [Install from a computer](install-with-agent.en.md)
 - [Design principles](dev/architecture.md), [Development Status](dev/development-status.md) and [contributing](dev/README.en.md)

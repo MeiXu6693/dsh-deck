@@ -3,7 +3,7 @@ package com.meixu6693.dshdeck.core.prompt
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 随 App 发布的提示词,都在资源目录 prompts/ 下,分层见 prompts/README.md:
+ * 原生客户端的提示词存放在 prompts/ 下。
  * system/ 身份(L0)、capabilities/ 各能力一段(L1)、tools/ 每个工具的说明、feedback/ 工具与主循环给模型的反馈、
  * roles/ 内部角色(列标准、核查、描述、定位……)。
  * 文字里的 {{name}} 由调用方填;漏填的直接报错,不把占位符发给模型。

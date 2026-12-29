@@ -58,9 +58,10 @@ class DocsConsistencyTest {
     }
 
     private fun docs(): List<File> {
-        val list = listOf("README.md", "README.en.md", "AGENTS.md", "eval/README.md",
+        val list = listOf("README.md", "README.en.md", "AGENTS.md",
             ".github/CONTRIBUTING.md", ".github/CONTRIBUTING.zh-CN.md")
             .map { File(root, it) }.toMutableList()
+        File(root, "eval").listFiles()?.filter { it.isFile && it.extension == "md" }?.let { list += it }
         File(root, "tools").listFiles()?.filter { it.isDirectory }?.forEach { list += File(it, "README.md") }
         // docs/archive/ 是历史记录（旧分支的集成笔记），引用的是当时的类名，不代表现在的代码。
         File(root, "docs").takeIf { it.isDirectory }?.walkTopDown()

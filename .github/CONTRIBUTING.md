@@ -12,11 +12,9 @@ Start from `main`. Read the [repository guidelines](../AGENTS.md) and [delivery 
 
 Use [the same verification targets as CI](../docs/dev/README.en.md). A change to installation or Android Use should exercise the real Web profile in a disposable directory. Distinguish an APK build from a device run. Obtain explicit authorization for any device, account or publishing operation.
 
-## Contribute knowledge or documentation
+## Update documentation
 
-[App and site knowledge](../core/src/main/resources/knowledge) and [skills](../core/src/main/resources/skills) can be contributed independently. Follow the [knowledge format](../docs/dev/knowledge-format.en.md). Use public examples that other people can reproduce.
-
-Link to the code or manifest for changing data. Update instructions when the user workflow changes. Keep capability gaps on the status page. The [localization tools](../tools/i18n/README.md) check translation keys.
+Link to the code or manifest for changing data. Update instructions when the user workflow changes. Keep capability gaps on the status page. The [localization tools](../tools/i18n/translations.py) check translation keys.
 
 ## Submit
 

@@ -36,7 +36,7 @@ import kotlin.system.exitProcess
 
 /**
  * 桌面上把「用 ChatGPT 登录」整条路走一遍:用 App 同一套登录、列模型和 Responses 代码,对着 OpenAI 的真实服务,
- * 好在上手机之前先确认服务端这一侧没问题。用法见 docs/dev/chatgpt-signin-check.md。
+ * 好在上手机之前先确认服务端这一侧没问题。
  *
  * 本机标识和注册到的 client_id 存在 ~/.deck-dev/chatgpt-check/(目录 0700),多次运行沿用,和 App 一样。
  * 令牌、授权码、ID 令牌一律不打印;默认只在内存里,`--keep` 才写到同一目录的 session.json(0600)。

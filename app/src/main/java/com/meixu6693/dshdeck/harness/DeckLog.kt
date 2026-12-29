@@ -35,6 +35,12 @@ object DeckLog {
         }
     }
 
+    /** Stage changes only. Do not record prompts, decisions, text, tokens or session IDs. */
+    internal fun overlay(stage: String) {
+        event(stage)
+        Log.i("DeckApprovals", stage)
+    }
+
     internal fun feedback(context: Context): String = buildString {
         appendLine("Deck ${BuildConfig.VERSION_NAME} commit=${BuildConfig.GIT_HASH} Android API=${Build.VERSION.SDK_INT}")
         if (Build.VERSION.SDK_INT >= 30) {

@@ -540,7 +540,8 @@ internal class RemoteDshWeb(
             if (data.opt("waiting") is Boolean) {
                 val current = navigation
                 WebApprovals.update(indicatorOwner, root.host, data) { answer ->
-                    if (navigation == current && accept(source, from, main)) reply.postMessage(answer)
+                    check(navigation == current && accept(source, from, main))
+                    reply.postMessage(answer)
                 }
                 return@addWebMessageListener
             }

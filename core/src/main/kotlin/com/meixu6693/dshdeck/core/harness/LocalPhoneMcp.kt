@@ -208,6 +208,10 @@ class LocalPhoneMcp(
                         ownsPhone?.invoke(owner.session, owner.token, owner.generation) == true)
                 }
                 val captureWindow = androidUse && (name == "phone_observe" || name == "phone_screenshot")
+                // Basic control exposes observe solely for DSH's verified-window capture path.
+                if (web && name == "phone_observe" && PhoneCapabilities.isBasicControl(available) &&
+                    (expected == null || meta?.get("captureOnly") != JsonPrimitive(true)))
+                    return phoneError(id, "phone_metadata_unavailable")
                 if (meta != null && "captureOnly" in meta &&
                     (!captureWindow || expected == null || meta["captureOnly"] != JsonPrimitive(true)))
                     return phoneError(id, "invalid_arguments")

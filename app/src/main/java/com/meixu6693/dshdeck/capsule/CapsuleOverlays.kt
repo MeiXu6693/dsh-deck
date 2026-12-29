@@ -59,7 +59,7 @@ internal fun CapsuleController.CapsuleOverlay() {
     val voiceLabel = PreviewVoice.label.takeIf { PreviewVoice.fromCapsule }
     val v = when {
         voiceLabel != null -> shown.copy(text = voiceLabel, detail = null, count = 0, needCount = 0, pill = true)
-        waiting && (shown.kind == CapsuleKind.Idle || shown.kind == CapsuleKind.Running || shown.kind == CapsuleKind.Notice) ->
+        waiting != null && (shown.kind == CapsuleKind.Idle || shown.kind == CapsuleKind.Running || shown.kind == CapsuleKind.Notice) ->
             shown.copy(kind = CapsuleKind.NeedTakeover)
         shown.kind == CapsuleKind.Idle && PhonePreviewPopup.awaitingTakeover -> shown.copy(kind = CapsuleKind.NeedTakeover)
         shown.kind == CapsuleKind.Idle && PhonePreviewPopup.showRunningMark -> shown.copy(kind = CapsuleKind.Running)

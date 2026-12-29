@@ -213,7 +213,7 @@ class CapsuleController(
             service.takeIf { enabled && m != CapsuleMode.Off }
         }.flatMapLatest { service -> service?.overlays()?.fullscreenChanges() ?: flowOf(false) }
         val pending = snapshotFlow { WebApprovals.waiting || PhonePreviewPopup.awaitingTakeover }
-            .combine(WebPhoneTurns.awaitingHandoff) { card, handoff -> card || handoff }
+            .combine(WebPhoneTurns.awaitingHandoff) { card, handoff -> card || handoff != null }
         scope.launch {
             combine(
                 combine(

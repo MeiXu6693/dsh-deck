@@ -65,7 +65,7 @@ internal object WebPhoneTurns {
     private val activeWire = MutableStateFlow<String?>(null)
     internal val previewOwner = activeWire.asStateFlow()
     // A main-screen handoff has no preview bitmap. Observe the same state as the DSH card.
-    private val handoffWaiting = MutableStateFlow(false)
+    private val handoffWaiting = MutableStateFlow<PhoneControl.Handoff?>(null)
     internal val awaitingHandoff = handoffWaiting.asStateFlow()
     private val takeoverRequests = MutableStateFlow<List<String>>(emptyList())
     internal val takeoverChanges = takeoverRequests.asStateFlow()
@@ -73,7 +73,7 @@ internal object WebPhoneTurns {
     init {
         control.onChange { snapshot ->
             activeWire.value = snapshot.lease.owner.takeIf { snapshot.lease.turn != null }
-            handoffWaiting.value = snapshot.handoff?.phase == PhoneControl.HandoffPhase.Waiting
+            handoffWaiting.value = snapshot.handoff?.takeIf { it.phase == PhoneControl.HandoffPhase.Waiting }
             takeoverRequests.value = snapshot.waiting.mapNotNull(control::takeoverId)
         }
     }
@@ -173,6 +173,15 @@ internal object WebPhoneTurns {
 
     private fun dismissTakeover(app: Context) {
         runCatching { app.getSystemService(NotificationManager::class.java)?.cancel(TAKEOVER_NOTICE) }
+    }
+
+    /** The overlay must refer to the same waiting call as the DSH conversation card. */
+    internal fun handoffRun(request: PhoneControl.Handoff): TaskRun? {
+        if (request != awaitingHandoff.value || handoffCalls[request.session] != request.callId) return null
+        val run = pending[request.session]?.run ?: return null
+        val takeover = run.takeover ?: return null
+        return run.takeIf { it.job?.isActive == true && takeover.stage.value == Takeover.Stage.Waiting &&
+            request.key == "${request.session}.${takeover.waitKey}" }
     }
 
     fun trackHandoff(wire: String, callId: String): AutoCloseable? {

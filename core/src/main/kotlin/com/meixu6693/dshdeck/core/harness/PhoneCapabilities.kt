@@ -24,7 +24,9 @@ object PhoneCapabilities {
         "phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back", "hand_to_user",
     )
 
-    private val basicWithCapture = basicControl + "phone_screenshot"
+    // DSH already captures through phone_observe with captureOnly and window metadata.
+    // The external tool catalogue excludes standalone image verbs such as phone_screenshot.
+    private val basicWithCapture = basicControl + "phone_observe"
 
     fun isBasicControl(tools: Set<String>) = tools == basicControl || tools == basicWithCapture
 

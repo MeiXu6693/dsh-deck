@@ -342,16 +342,21 @@ class WebShellActivity : ComponentActivity() {
     private val interactionOwner = Any()
     private val voicePage = VoicePageActivity()
 
-    internal fun setVoiceActive(active: Boolean) {
+    // The same DSH page receives both pending requests and their answers. Keep it
+    // responsive while a turn runs outside Deck, then resume the idle pause policy.
+    private inline fun updatePageActivity(change: () -> Unit) {
         val wasActive = voicePage.active
-        voicePage.dictating = active
+        change()
         if (wasActive == voicePage.active || rendererGone || !::webView.isInitialized || isDestroyed) return
         if (voicePage.active) webView.onResume() else webView.onPause()
     }
 
+    internal fun setVoiceActive(active: Boolean) = updatePageActivity { voicePage.dictating = active }
+
     private fun revokePageAccess() {
         if (::webView.isInitialized) devicePanel.revoke(webView)
         WebApprovals.clear(interactionOwner)
+        updatePageActivity { voicePage.running = false; voicePage.pending = false }
         pageAccess.revoke()
         composer.value = null
         PreviewVoice.reset(this)
@@ -814,8 +819,10 @@ class WebShellActivity : ComponentActivity() {
             listen("DeckPreviewSessions") { raw, reply, ticket ->
                 val update = runCatching { org.json.JSONObject(raw) }.getOrNull()
                 if (update?.opt("waiting") is Boolean && raw.length <= 65536) {
+                    updatePageActivity { voicePage.pending = update.optBoolean("waiting") }
                     WebApprovals.update(interactionOwner, null, update) { answer ->
-                        if (pageAccess.accepts(ticket) && !isDestroyed && !isFinishing) reply.postMessage(answer)
+                        check(pageAccess.accepts(ticket) && !isDestroyed && !isFinishing)
+                        reply.postMessage(answer)
                     }
                     return@listen
                 }
@@ -823,6 +830,7 @@ class WebShellActivity : ComponentActivity() {
                     com.meixu6693.dshdeck.share.ShareEntryActivity.rememberTargets(this, it)
                 }
                 update?.optJSONArray("active")?.let { ids ->
+                    updatePageActivity { voicePage.running = ids.length() > 0 }
                     PhonePreviewPopup.runningChanged(buildSet {
                         for (i in 0 until ids.length()) (ids.opt(i) as? String)?.let(::add)
                     })

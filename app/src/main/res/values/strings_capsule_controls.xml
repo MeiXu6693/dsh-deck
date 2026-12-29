@@ -15,6 +15,17 @@
     <string name="deck_local_dsh">Local DSH</string>
     <string name="deck_reject">Deny</string>
     <string name="deck_remember_choice">Remember this decision</string>
-    <string name="deck_reply">Submit choice</string>
-    <string name="deck_reply_time">Submit choice · %1$d s</string>
+    <string name="deck_reply">Submit</string>
+    <string name="deck_reply_time">Submit · %1$d s</string>
+    <string name="deck_reply_failed">Could not submit. Check the connection and try again.</string>
+    <string name="deck_answer_extra">Add a comment (optional)</string>
+    <string name="deck_answer_hint">Type your answer</string>
+    <string name="deck_reply_obscured">Move any overlays away from this card and tap again.</string>
+    <string name="deck_reply_stale">This request has changed. Review it again.</string>
+    <string name="deck_reply_waiting">Waiting for DSH…</string>
+    <string name="deck_reply_sending">Sending to DSH…</string>
+    <string name="deck_reply_incomplete">Answer all questions to submit</string>
+    <string name="deck_handoff_main">Finish in the current app, then tap Done to return control.</string>
+    <string name="deck_handoff_preview">Tap I’ll handle it to take over the secondary display.</string>
+    <string name="deck_handoff_finish">Use the floating Done button to return control.</string>
 </resources>

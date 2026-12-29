@@ -135,6 +135,7 @@ class OverlayHost internal constructor(private val service: ScreenAccessibility)
         touchable: Boolean = true,
         secure: Boolean = false,
         ignoreOverlayTouches: Boolean = false,
+        filterObscuredTouches: Boolean = secure,
         content: @Composable () -> Unit,
     ): OverlayWindow? {
         val owners = OverlayOwners()
@@ -146,7 +147,7 @@ class OverlayHost internal constructor(private val service: ScreenAccessibility)
                 ComposeView(AppLanguage.wrap(service)).apply { setContent(content) },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
-            if (secure) filterTouchesWhenObscured = true
+            if (filterObscuredTouches) filterTouchesWhenObscured = true
             this.onOutside = onOutside?.let { outside ->
                 { down ->
                     if (!ignoreOverlayTouches) outside()

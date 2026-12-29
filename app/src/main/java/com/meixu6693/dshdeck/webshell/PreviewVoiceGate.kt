@@ -51,9 +51,11 @@ internal class PreviewVoiceGate {
     }
 }
 
-/** A user-held capsule can use the WebView while its Activity is paused. */
+/** A background turn and its floating interactions use the same page as dictation. */
 internal class VoicePageActivity {
     var foreground = false
     var dictating = false
-    val active get() = foreground || dictating
+    var running = false
+    var pending = false
+    val active get() = foreground || dictating || running || pending
 }

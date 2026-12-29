@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.core.harness
 
+import com.meixu6693.dshdeck.core.agent.harnessPhoneToolSpecs
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -17,7 +18,11 @@ class PhoneCapabilitiesTest {
             assertEquals(basicControl, primaryTools(true, true, false, true))
             assertEquals(basicControl, primaryTools(true, true, true, true))
             val captured = primaryTools(true, true, false, true, canCaptureWindow = true)
-            assertEquals(basicControl + "phone_screenshot", captured)
+            assertEquals(basicControl + "phone_observe", captured)
+            val offered = harnessPhoneToolSpecs().map { it.name }.toSet()
+            assertEquals(setOf("phone_list_elements", "phone_observe"),
+                captured.intersect(offered).intersect(observations))
+            assertFalse("phone_screenshot" in offered)
             assertEquals(true, isBasicControl(captured))
             assertFalse(isBasicControl(webTools))
             assertEquals(readOnlyWindow, primaryTools(true, true, true, false, canCaptureWindow = true))

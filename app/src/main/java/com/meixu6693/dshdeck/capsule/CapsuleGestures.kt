@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
+import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import com.meixu6693.dshdeck.task.TaskRun
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.ui.theme.animationsOff
@@ -24,8 +25,13 @@ internal fun CapsuleController.tapCapsule() {
         resetTaps()
         return
     }
-    if (WebApprovals.open()) {
+    if (WebApprovals.open() || PhonePreviewPopup.openWaitingPreview()) {
         resetTaps()
+        return
+    }
+    if (view?.kind?.needsYou == true) {
+        resetTaps()
+        expand()
         return
     }
     tap(touch)

@@ -158,6 +158,14 @@ object PhonePreviewPopup {
     internal val showRunningMark get() = hasRunningSessions || remoteIndicator != null
     internal val awaitingTakeover get() = frame != null && needsYou && !done && mainInput == null
 
+    internal fun openWaitingPreview(): Boolean {
+        if (!awaitingTakeover || moving) return false
+        expand()
+        return expanded
+    }
+
+    internal fun handlingOnMain(run: TaskRun) = previewRun === run && mainInput != null
+
     internal fun showRemoteActivity(owner: Any, running: Boolean) {
         if (running) remoteIndicator = owner else if (remoteIndicator === owner) remoteIndicator = null
     }

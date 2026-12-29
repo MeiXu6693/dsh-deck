@@ -5,6 +5,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewVoiceGateTest {
+    @Test fun aBackgroundTurnStaysActiveUntilTheLastPendingQuestionIsGone() {
+        val page = VoicePageActivity()
+        page.foreground = true
+        page.running = true
+        page.foreground = false
+        assertTrue(page.active)
+        page.pending = true
+        page.running = false
+        assertTrue(page.active)
+        page.pending = false
+        assertFalse(page.active)
+    }
+
     @Test fun backgroundPressResumesOnlyForTheLifetimeOfTheGestureAndReview() {
         val page = VoicePageActivity()
         assertFalse(page.active)

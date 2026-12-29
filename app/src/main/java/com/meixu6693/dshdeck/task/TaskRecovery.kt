@@ -6,6 +6,7 @@ import android.util.Log
 import com.meixu6693.dshdeck.settings.KeyCipher
 import com.meixu6693.dshdeck.settings.KeystoreKeyCipher
 import com.meixu6693.dshdeck.shell.IDeckShell
+import com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader
 import com.meixu6693.dshdeck.cap.phone.shell.AppAudioKey
 import com.meixu6693.dshdeck.cap.phone.shell.SharedShell
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,8 @@ class ShellAudio(private val shell: IDeckShell) : AudioPort {
 
     override fun mute(packageName: String): Boolean = runCatching {
         val (pkg, user) = AppAudioKey.parse(packageName) ?: return false
+        // Also guard the manual PiP action and a move during launch.
+        if (shell.visibleOnMainScreen(pkg, user ?: AppCopyReader.myUser)) return false
         if (user == null) shell.setAudioMuted(pkg, true) else shell.setAudioMutedInUser(pkg, user, true)
     }.getOrDefault(false)
 
@@ -84,35 +87,41 @@ class ShellAudio(private val shell: IDeckShell) : AudioPort {
  * 任务期间关掉目标 App 的声音。静音前把原模式写进持久化记录:shell 服务随 Deck 进程一起结束,
  * 它内存里的原值会丢,只有这份记录能让下次启动时恢复。
  */
-class AudioMute(private val port: AudioPort, private val store: MarkerStore) {
-    @Synchronized
-    fun mute(packageName: String): Boolean {
+class AudioMute(
+    private val port: AudioPort,
+    private val store: MarkerStore,
+    private val guard: Any = Any(),
+    private val original: (String) -> String? = { null },
+    private val heldByPeer: (String) -> Boolean = { false },
+) {
+    fun mute(packageName: String): Boolean = synchronized(guard) {
         val saved = store.load().orEmpty()
         if (packageName !in saved) {
-            val prior = port.mode(packageName) ?: return false
+            // PLAY_AUDIO is shared by displays. A second run must not
+            // preserve the first run's temporary deny as the user's setting.
+            val prior = original(packageName) ?: port.mode(packageName) ?: return false
             store.save(saved + (packageName to prior))
         }
-        return port.mute(packageName)
+        port.mute(packageName)
     }
 
     /** 只恢复一个 App(用户接管时让它能出声);恢复不了就留在记录里。没静音过的视为已恢复。 */
-    @Synchronized
-    fun restore(packageName: String): Boolean {
+    fun restore(packageName: String, forUser: Boolean = false): Boolean = synchronized(guard) {
         val saved = store.load().orEmpty()
         if (packageName !in saved) return true
-        if (!port.setMode(packageName, saved[packageName] ?: "default")) return false
+        if ((forUser || !heldByPeer(packageName)) &&
+            !port.setMode(packageName, saved[packageName] ?: "default")) return false
         val left = saved - packageName
         if (left.isEmpty()) store.clear() else store.save(left)
-        return true
+        true
     }
 
     /** 恢复记录里的全部 App;恢复不了的留在记录里下次再试。 */
-    @Synchronized
-    fun restoreAll(setMode: (String, String) -> Boolean = port::setMode): Boolean {
+    fun restoreAll(setMode: (String, String) -> Boolean = port::setMode): Boolean = synchronized(guard) {
         val saved = store.load() ?: return true
-        val left = saved.filterNot { (pkg, mode) -> setMode(pkg, mode ?: "default") }
+        val left = saved.filterNot { (pkg, mode) -> heldByPeer(pkg) || setMode(pkg, mode ?: "default") }
         if (left.isEmpty()) store.clear() else store.save(left)
-        return left.isEmpty()
+        left.isEmpty()
     }
 }
 
@@ -153,7 +162,18 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
     /** 还在跑的任务;进程被杀后为空,所有记录都归恢复处理。 */
     private val live = ConcurrentHashMap.newKeySet<String>()
 
-    fun audioMute(shell: IDeckShell, runKey: String) = AudioMute(ShellAudio(shell), marker(runKey))
+    private val audioGuard = Any()
+
+    fun audioMute(shell: IDeckShell, runKey: String): AudioMute {
+        val own = "${MUTED}_$runKey"
+        fun peers(names: Collection<String>) = names.asSequence()
+            .filter { it != own }.mapNotNull { PrefsMarker(prefs(), it).load() }
+        return AudioMute(
+            ShellAudio(shell), marker(runKey), audioGuard,
+            original = { key -> peers(markerNames()).firstOrNull { key in it }?.let { it[key] ?: "default" } },
+            heldByPeer = { key -> peers(liveNames()).any { key in it } },
+        )
+    }
 
     private fun marker(runKey: String) = PrefsMarker(prefs(), "${MUTED}_$runKey")
 
@@ -195,8 +215,10 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
 
     /** 已持有 [lock] 时调用。 */
     fun recoverWith(shell: IDeckShell) {
-        val records = markerNames().associateWith { PrefsMarker(prefs(), it) }
-        if (!restoreRuns(records, ShellAudio(shell), liveNames())) Log.w(TAG, "muted apps not restored yet")
+        synchronized(audioGuard) {
+            val records = markerNames().associateWith { PrefsMarker(prefs(), it) }
+            if (!restoreRuns(records, ShellAudio(shell), liveNames())) Log.w(TAG, "muted apps not restored yet")
+        }
         if (live.isNotEmpty()) return
         // shell 进程还在就还原它记着的原剪贴板(剪贴板已被用户换掉时它不会动);
         // shell 也被杀过就按加密留底还原,两步都只在剪贴板仍是 Deck 的时才换
@@ -242,10 +264,11 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
 
         /** 恢复 [records](记录名 → 记录)里不属于 [live] 的全部静音;都恢复了返回 true。 */
         fun restoreRuns(records: Map<String, MarkerStore>, port: AudioPort, live: Set<String>): Boolean {
+            val activeKeys = live.flatMapTo(HashSet()) { records[it]?.load()?.keys.orEmpty() }
             // 同一包和用户的相同原值只试一次。若遇到不同的原值，仍按记录顺序恢复。
             val attempts = HashMap<String, Pair<String, Boolean>>()
             return records.filterKeys { it !in live }.values.map { store ->
-                AudioMute(port, store).restoreAll { pkg, mode ->
+                AudioMute(port, store, heldByPeer = activeKeys::contains).restoreAll { pkg, mode ->
                     val previous = attempts[pkg]
                     if (previous?.first == mode) previous.second
                     else port.setMode(pkg, mode).also { attempts[pkg] = mode to it }

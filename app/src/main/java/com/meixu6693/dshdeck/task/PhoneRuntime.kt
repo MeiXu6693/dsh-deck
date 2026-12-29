@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.filterNotNull
@@ -54,6 +55,7 @@ internal class PipInputImpl(
     private val display: AgentDisplay,
     private val control: ManualControl,
     override val sessionId: String?,
+    private val moved: (task: Int, toMain: Boolean) -> Unit,
 ) : PreviewPhoneInput {
     @Volatile private var handedTask = -1
     override val onMain: Boolean get() = handedTask >= 0
@@ -73,6 +75,7 @@ internal class PipInputImpl(
                 }
                 handedTask = task
                 if (shell.moveTask(task, Display.DEFAULT_DISPLAY)) {
+                    moved(task, true)
                     Log.i("DeckHandoff", "takeToMain moved task=$task display=${display.displayId}")
                     true
                 } else {
@@ -93,13 +96,14 @@ internal class PipInputImpl(
                 returned = when (shell.displayOfTask(handedTask)) {
                     Display.DEFAULT_DISPLAY -> {
                         val before = display.frames.value
-                        val moved = shell.moveTask(handedTask, display.displayId)
-                        if (moved) {
+                        val returnedToDisplay = shell.moveTask(handedTask, display.displayId)
+                        if (returnedToDisplay) {
                             // Keep the hand-back chip visible while the virtual display redraws.
                             // A static or closed app must not keep manual control indefinitely.
                             withTimeoutOrNull(1_000) { display.frames.first { it != null && it !== before } }
+                            moved(handedTask, false)
                         }
-                        moved
+                        returnedToDisplay
                     }
                     -1, display.displayId -> true
                     else -> false
@@ -252,6 +256,20 @@ internal class PhoneRuntime(
      * 目标 App 换了就静音(启动前多半已静上,这里补上没静成的),并盯着它有没有被用户挪到主屏。
      */
     fun watchTarget(p: PhoneSide, states: DeviceStateWatcher, side: CoroutineScope) {
+        // A task may be running, paused, or waiting for the next Web command.
+        // The user can open a second task for the same package on display 0
+        // without changing the foreground app on the virtual display.
+        side.launch(Dispatchers.IO) {
+            p.a11y.windowChanges().conflate().collect {
+                if (!p.audio.releaseShownOnMain()) {
+                    // Retry once after the move settles. A missing helper must
+                    // not turn idle time into an unbounded wake-up loop.
+                    delay(700L)
+                    p.audio.releaseShownOnMain()
+                }
+                delay(MAIN_CHECK_GAP_MS)
+            }
+        }
         side.launch(Dispatchers.IO) {
             p.screen.foregroundApps().collect { t ->
                 if (handoverRef()?.handedOver != true) p.audio.opened(t.packageName, copyUser(t.userId))
@@ -330,5 +348,6 @@ internal class PhoneRuntime(
         const val TAG = "DeckTask"
         /** Deck 屏上的前台 App 两次重读之间至少隔这么久。 */
         const val FOREGROUND_GAP_MS = 300L
+        const val MAIN_CHECK_GAP_MS = 400L
     }
 }

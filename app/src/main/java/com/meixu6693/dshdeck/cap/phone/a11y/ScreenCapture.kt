@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,13 +193,15 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
     fun foregroundApps(): Flow<AndroidScreen.TargetApp> = flow {
         emit(Unit)
         emitAll(screen.a11y.windowChanges())
-    }.conflate().mapNotNull {
-        if (!screen.hasDisplay) return@mapNotNull null
+    }.conflate().map {
+        if (!screen.hasDisplay) return@map null
         val task = runCatching { screen.shell.topTaskId(screen.displayId) }.getOrDefault(-1)
-        if (task < 0) return@mapNotNull null
-        val pkg = runCatching { screen.shell.packageOfTask(task) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        if (task < 0) return@map null
+        val pkg = runCatching { screen.shell.packageOfTask(task) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@map null
         AndroidScreen.TargetApp(pkg, task, screen.userOf(task))
-    }.distinctUntilChanged { a, b -> a.packageName == b.packageName && a.userId == b.userId }
+    // An empty display separates two visits by the very same app.
+    }.distinctUntilChanged { a, b -> a?.packageName == b?.packageName && a?.userId == b?.userId }
+        .filterNotNull()
 
     suspend fun screenshotPng(): ByteArray? = withContext(Dispatchers.IO) {
         if (screen.mainScreen) {

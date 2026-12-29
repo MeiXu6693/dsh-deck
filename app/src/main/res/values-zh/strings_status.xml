@@ -78,7 +78,6 @@
     <string name="explain_notif">允许通知</string>
     <string name="explain_notif_body">允许后，任务进度和「需要你处理」的提醒会出现在通知栏和锁屏上。不允许也能用，只是看不到这些提醒。</string>
     <string name="sandbox_command_prefix">正在处理文件:</string>
-    <string name="sandbox_script">正在运行脚本</string>
     <string name="sandbox_online">可联网</string>
     <string name="runtime_preparing">正在准备</string>
 </resources>

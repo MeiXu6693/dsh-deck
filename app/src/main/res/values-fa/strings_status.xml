@@ -80,7 +80,6 @@
     <string name="explain_notif">اجازه به اعلان‌ها</string>
     <string name="explain_notif_body">پس از صدور اجازه، پیشرفت کار و اعلان‌های نیازمند توجه در فهرست اعلان‌ها و صفحهٔ قفل نمایش داده می‌شوند. میکا بدون آن‌ها نیز کار می‌کند، اما این اعلان‌ها را نمی‌بینید.</string>
     <string name="sandbox_command_prefix">"کار با فایل‌ها: "</string>
-    <string name="sandbox_script">در حال اجرای اسکریپت</string>
     <string name="sandbox_online">آنلاین</string>
     <string name="runtime_preparing">در حال آماده‌سازی</string>
 </resources>

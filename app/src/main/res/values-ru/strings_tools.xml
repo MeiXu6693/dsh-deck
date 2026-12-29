@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">Просмотр файлов устройства</string>
     <string name="tool_copy_device_file">Копирование файла устройства</string>
     <string name="tool_process_files">Работа с файлами</string>
-    <string name="tool_run_script">Запустить встроенный скрипт</string>
     <string name="tool_read_file">Прочитать файл</string>
     <string name="tool_view_image">Просмотр изображения</string>
     <string name="tool_write_file">Записать файл</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">Проверить сетевые данные страницы</string>
     <string name="tool_wait_page">Ждать изменения страницы</string>
     <string name="tool_read_script">Прочитать данные страницы</string>
-    <string name="tool_site_command">Выполнить команду сайта</string>
     <string name="tool_upload">Загрузить файл</string>
     <string name="tool_obstacle">Встретилось препятствие</string>
-    <string name="tool_find_knowledge">Найти сведения о приложении или сайте</string>
     <string name="tool_find_skill">Найти навыки</string>
-    <string name="tool_read_knowledge">Прочитать сведения о приложении или сайте</string>
     <string name="tool_read_skill">Прочитать навык</string>
     <string name="tool_list_settings">Прочитать настройки</string>
     <string name="tool_set_setting">Изменить настройку</string>

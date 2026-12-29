@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">기기 파일 보기</string>
     <string name="tool_copy_device_file">기기 파일 복사</string>
     <string name="tool_process_files">파일 다루기</string>
-    <string name="tool_run_script">내장 스크립트 실행</string>
     <string name="tool_read_file">파일 읽기</string>
     <string name="tool_view_image">이미지 보기</string>
     <string name="tool_write_file">파일 쓰기</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">페이지 네트워크 데이터 확인</string>
     <string name="tool_wait_page">페이지 변화 기다리기</string>
     <string name="tool_read_script">페이지 데이터 읽기</string>
-    <string name="tool_site_command">사이트 명령 실행</string>
     <string name="tool_upload">파일 업로드</string>
     <string name="tool_obstacle">장애물을 만남</string>
-    <string name="tool_find_knowledge">앱/사이트 지식 찾기</string>
     <string name="tool_find_skill">스킬 찾기</string>
-    <string name="tool_read_knowledge">앱/사이트 지식 읽기</string>
     <string name="tool_read_skill">스킬 읽기</string>
     <string name="tool_list_settings">설정 읽기</string>
     <string name="tool_set_setting">설정 변경</string>

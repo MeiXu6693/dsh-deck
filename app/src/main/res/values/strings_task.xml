@@ -9,8 +9,6 @@
     <string name="skill_suspended">This skill hasn’t been working lately, so it’s paused: %1$s</string>
     <string name="skill_verified">Skill worked, now in regular use: %1$s</string>
     <string name="skill_learned">Deck learned a skill: %1$s</string>
-    <string name="skill_app_draft">Deck noted a few facts about %1$s for you to review</string>
-    <string name="skill_app_revised">Deck revised its notes on %1$s for you to review</string>
     <string name="recovered_result">Recovered task result</string>
     <string name="recover_delivery_failed">The last task finished, but its result notification failed. Check the chat.</string>
     <string name="recover_maybe_delivered">The last result may already have been delivered. Check the chat first to avoid doing it twice.</string>

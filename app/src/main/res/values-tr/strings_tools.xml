@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">Cihaz dosyalarına göz at</string>
     <string name="tool_copy_device_file">Cihaz dosyasını kopyala</string>
     <string name="tool_process_files">Dosyalarla çalış</string>
-    <string name="tool_run_script">Yerleşik betiği çalıştır</string>
     <string name="tool_read_file">Dosyayı oku</string>
     <string name="tool_view_image">Görüntüyü görüntüle</string>
     <string name="tool_write_file">Dosya yaz</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">Sayfa ağ verisini kontrol et</string>
     <string name="tool_wait_page">Sayfa değişimini bekle</string>
     <string name="tool_read_script">Sayfa verisini oku</string>
-    <string name="tool_site_command">Site komutu çalıştır</string>
     <string name="tool_upload">Dosya yükle</string>
     <string name="tool_obstacle">Bir engele takıldı</string>
-    <string name="tool_find_knowledge">Uygulama/site bilgisine bak</string>
     <string name="tool_find_skill">Becerilere bak</string>
-    <string name="tool_read_knowledge">Uygulama/site bilgisini oku</string>
     <string name="tool_read_skill">Beceriyi oku</string>
     <string name="tool_list_settings">Ayarları oku</string>
     <string name="tool_set_setting">Bir ayarı değiştir</string>

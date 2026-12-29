@@ -78,7 +78,6 @@
     <string name="explain_notif">Izinkan notifikasi</string>
     <string name="explain_notif_body">Setelah diizinkan, kemajuan tugas dan peringatan “Perlu Anda” tampil di panel notifikasi dan layar kunci. Deck tetap bekerja tanpanya, hanya saja Anda tidak melihat peringatan ini.</string>
     <string name="sandbox_command_prefix">"Mengolah berkas: "</string>
-    <string name="sandbox_script">Menjalankan skrip</string>
     <string name="sandbox_online">online</string>
     <string name="runtime_preparing">Menyiapkan</string>
 </resources>

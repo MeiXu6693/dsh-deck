@@ -9,8 +9,6 @@
     <string name="skill_suspended">Этот навык в последнее время не срабатывал, поэтому он приостановлен: %1$s</string>
     <string name="skill_verified">Навык сработал и теперь используется постоянно: %1$s</string>
     <string name="skill_learned">Deck выучила навык: %1$s</string>
-    <string name="skill_app_draft">Deck записала несколько фактов о приложении «%1$s», чтобы вы их просмотрели</string>
-    <string name="skill_app_revised">Deck переработала свои заметки о приложении «%1$s», чтобы вы их просмотрели</string>
     <string name="recovered_result">Восстановленный результат задачи</string>
     <string name="recover_delivery_failed">Последняя задача завершена, но уведомление с результатом не отправилось. Проверьте чат.</string>
     <string name="recover_maybe_delivered">Последний результат, возможно, уже был доставлен. Сначала проверьте чат, чтобы не сделать всё дважды.</string>

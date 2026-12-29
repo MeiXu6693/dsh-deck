@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">Duyệt tệp trên thiết bị</string>
     <string name="tool_copy_device_file">Sao chép tệp trên thiết bị</string>
     <string name="tool_process_files">Làm việc với tệp</string>
-    <string name="tool_run_script">Chạy tập lệnh tích hợp sẵn</string>
     <string name="tool_read_file">Đọc tệp</string>
     <string name="tool_view_image">Xem hình ảnh</string>
     <string name="tool_write_file">Ghi tệp</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">Kiểm tra dữ liệu mạng của trang</string>
     <string name="tool_wait_page">Chờ trang thay đổi</string>
     <string name="tool_read_script">Đọc dữ liệu trang</string>
-    <string name="tool_site_command">Chạy lệnh của trang</string>
     <string name="tool_upload">Tải tệp lên</string>
     <string name="tool_obstacle">Gặp trở ngại</string>
-    <string name="tool_find_knowledge">Tra cứu kiến thức ứng dụng/trang</string>
     <string name="tool_find_skill">Tra cứu kỹ năng</string>
-    <string name="tool_read_knowledge">Đọc kiến thức ứng dụng/trang</string>
     <string name="tool_read_skill">Đọc kỹ năng</string>
     <string name="tool_list_settings">Đọc cài đặt</string>
     <string name="tool_set_setting">Thay đổi một cài đặt</string>

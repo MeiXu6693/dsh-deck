@@ -84,7 +84,6 @@
     <string name="explain_notif">Разрешите уведомления</string>
     <string name="explain_notif_body">Когда уведомления разрешены, ход задач и сообщения «Нужны вы» показываются в шторке и на экране блокировки. Deck работает и без них, вы просто не будете видеть эти сообщения.</string>
     <string name="sandbox_command_prefix">"Работает с файлами: "</string>
-    <string name="sandbox_script">Выполняет скрипт</string>
     <string name="sandbox_online">онлайн</string>
     <string name="runtime_preparing">Подготовка</string>
 </resources>

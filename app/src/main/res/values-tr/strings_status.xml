@@ -80,7 +80,6 @@
     <string name="explain_notif">Bildirimlere izin verin</string>
     <string name="explain_notif_body">İzin verildiğinde görev ilerlemesi ve \“Size ihtiyaç duyuyor\” uyarıları gölgede ve kilit ekranında görünür. Deck onlarsız da çalışır, yalnızca bu uyarıları göremezsiniz.</string>
     <string name="sandbox_command_prefix">"Dosyalar üzerinde çalışılıyor: "</string>
-    <string name="sandbox_script">Bir betik çalıştırılıyor</string>
     <string name="sandbox_online">çevrimiçi</string>
     <string name="runtime_preparing">Hazırlanıyor</string>
 </resources>

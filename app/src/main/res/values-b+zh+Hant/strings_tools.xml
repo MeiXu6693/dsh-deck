@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">檢視裝置檔案</string>
     <string name="tool_copy_device_file">複製裝置檔案</string>
     <string name="tool_process_files">處理檔案</string>
-    <string name="tool_run_script">執行內建腳本</string>
     <string name="tool_read_file">讀檔案</string>
     <string name="tool_view_image">看圖</string>
     <string name="tool_write_file">寫檔案</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">檢視網頁收到的資料</string>
     <string name="tool_wait_page">等網頁變化</string>
     <string name="tool_read_script">讀取網頁資料</string>
-    <string name="tool_site_command">執行站點命令</string>
     <string name="tool_upload">上傳檔案</string>
     <string name="tool_obstacle">遇到障礙</string>
-    <string name="tool_find_knowledge">查詢 App/網站知識</string>
     <string name="tool_find_skill">查詢技能</string>
-    <string name="tool_read_knowledge">檢視 App/網站知識</string>
     <string name="tool_read_skill">檢視技能</string>
     <string name="tool_list_settings">檢視設定</string>
     <string name="tool_set_setting">修改設定</string>

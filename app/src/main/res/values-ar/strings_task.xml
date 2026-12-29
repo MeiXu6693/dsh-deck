@@ -9,8 +9,6 @@
     <string name="skill_suspended">لم تكن هذه المهارة تعمل مؤخرًا، لذا أُوقفت مؤقتًا: %1$s</string>
     <string name="skill_verified">نجحت المهارة، وهي الآن قيد الاستخدام المعتاد: %1$s</string>
     <string name="skill_learned">تعلّم Deck مهارة: %1$s</string>
-    <string name="skill_app_draft">دوّن Deck بعض المعلومات عن %1$s لمراجعتها</string>
-    <string name="skill_app_revised">راجع Deck ملاحظاته عن %1$s لمراجعتها</string>
     <string name="recovered_result">نتيجة المهمة المستعادة</string>
     <string name="recover_delivery_failed">انتهت المهمة الأخيرة، لكن تعذّر إرسال إشعار نتيجتها. تحقق من المحادثة.</string>
     <string name="recover_maybe_delivered">ربما أُرسلت النتيجة الأخيرة بالفعل. تحقق من المحادثة أولًا لتجنب تكرارها.</string>

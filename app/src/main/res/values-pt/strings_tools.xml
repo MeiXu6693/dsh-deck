@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">Explorar arquivos do dispositivo</string>
     <string name="tool_copy_device_file">Copiar arquivo do dispositivo</string>
     <string name="tool_process_files">Trabalhar com arquivos</string>
-    <string name="tool_run_script">Executar script integrado</string>
     <string name="tool_read_file">Ler arquivo</string>
     <string name="tool_view_image">Ver imagem</string>
     <string name="tool_write_file">Gravar arquivo</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">Verificar dados de rede da página</string>
     <string name="tool_wait_page">Aguardar mudança na página</string>
     <string name="tool_read_script">Ler dados da página</string>
-    <string name="tool_site_command">Executar comando do site</string>
     <string name="tool_upload">Enviar arquivo</string>
     <string name="tool_obstacle">Encontrou um obstáculo</string>
-    <string name="tool_find_knowledge">Consultar conhecimento de apps/sites</string>
     <string name="tool_find_skill">Consultar habilidades</string>
-    <string name="tool_read_knowledge">Ler conhecimento de apps/sites</string>
     <string name="tool_read_skill">Ler habilidade</string>
     <string name="tool_list_settings">Ler configurações</string>
     <string name="tool_set_setting">Alterar uma configuração</string>

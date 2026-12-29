@@ -9,8 +9,6 @@
     <string name="skill_suspended">Esta habilidad no ha funcionado bien últimamente, así que está en pausa: %1$s</string>
     <string name="skill_verified">La habilidad funcionó y ahora está en uso normal: %1$s</string>
     <string name="skill_learned">Deck aprendió una habilidad: %1$s</string>
-    <string name="skill_app_draft">Deck anotó algunos datos sobre %1$s para que los revises</string>
-    <string name="skill_app_revised">Deck revisó sus notas sobre %1$s para que las revises</string>
     <string name="recovered_result">Resultado de la tarea recuperado</string>
     <string name="recover_delivery_failed">La última tarea terminó, pero falló la notificación de su resultado. Mira el chat.</string>
     <string name="recover_maybe_delivered">Puede que el último resultado ya se haya entregado. Mira primero el chat para no hacerlo dos veces.</string>

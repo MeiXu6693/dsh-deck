@@ -78,7 +78,6 @@
     <string name="explain_notif">允許通知</string>
     <string name="explain_notif_body">允許後，任務進度和「需要你處理」的提醒會出現在通知欄和螢幕鎖定上。不允許也能用，只是看不到這些提醒。</string>
     <string name="sandbox_command_prefix">正在處理檔案:</string>
-    <string name="sandbox_script">正在執行腳本</string>
     <string name="sandbox_online">可聯網</string>
     <string name="runtime_preparing">正在準備</string>
 </resources>

@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">Jelajahi berkas perangkat</string>
     <string name="tool_copy_device_file">Salin berkas perangkat</string>
     <string name="tool_process_files">Olah berkas</string>
-    <string name="tool_run_script">Jalankan skrip bawaan</string>
     <string name="tool_read_file">Baca berkas</string>
     <string name="tool_view_image">Lihat gambar</string>
     <string name="tool_write_file">Tulis berkas</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">Periksa data jaringan halaman</string>
     <string name="tool_wait_page">Tunggu perubahan halaman</string>
     <string name="tool_read_script">Baca data halaman</string>
-    <string name="tool_site_command">Jalankan perintah situs</string>
     <string name="tool_upload">Unggah berkas</string>
     <string name="tool_obstacle">Terhalang</string>
-    <string name="tool_find_knowledge">Cari pengetahuan aplikasi/situs</string>
     <string name="tool_find_skill">Cari keterampilan</string>
-    <string name="tool_read_knowledge">Baca pengetahuan aplikasi/situs</string>
     <string name="tool_read_skill">Baca keterampilan</string>
     <string name="tool_list_settings">Baca pengaturan</string>
     <string name="tool_set_setting">Ubah pengaturan</string>

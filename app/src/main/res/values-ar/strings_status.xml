@@ -88,7 +88,6 @@
     <string name="explain_notif">السماح بالإشعارات</string>
     <string name="explain_notif_body">بعد السماح بها، يظهر تقدّم المهام وتنبيهات «بحاجة إليك» في لوحة الإشعارات وعلى شاشة القفل. يعمل Deck من دونها، لكنك لن ترى هذه التنبيهات.</string>
     <string name="sandbox_command_prefix">"جارٍ العمل على الملفات: "</string>
-    <string name="sandbox_script">جارٍ تشغيل نص برمجي</string>
     <string name="sandbox_online">متصل</string>
     <string name="runtime_preparing">جارٍ التحضير</string>
 </resources>

@@ -78,7 +78,6 @@
     <string name="explain_notif">通知を許可</string>
     <string name="explain_notif_body">許可すると、タスクの進行状況と「対応が必要」の通知が、通知シェードとロック画面に表示されます。通知がなくても Deck は動作しますが、これらの通知が表示されません。</string>
     <string name="sandbox_command_prefix">"ファイルを処理中: "</string>
-    <string name="sandbox_script">スクリプトを実行中</string>
     <string name="sandbox_online">オンライン</string>
     <string name="runtime_preparing">準備中</string>
 </resources>

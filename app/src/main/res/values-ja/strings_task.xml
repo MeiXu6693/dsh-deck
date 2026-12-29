@@ -9,8 +9,6 @@
     <string name="skill_suspended">このスキルは最近うまく動いていないため、一時停止しました: %1$s</string>
     <string name="skill_verified">スキルが有効でした。通常の利用に移りました: %1$s</string>
     <string name="skill_learned">Deck がスキルを学習しました: %1$s</string>
-    <string name="skill_app_draft">Deck が %1$s についてのメモを作りました。ご確認ください</string>
-    <string name="skill_app_revised">Deck が %1$s についてのメモを改訂しました。ご確認ください</string>
     <string name="recovered_result">復旧したタスクの結果</string>
     <string name="recover_delivery_failed">前回のタスクは完了しましたが、結果の通知に失敗しました。チャットをご確認ください。</string>
     <string name="recover_maybe_delivered">前回の結果は、すでに届いている可能性があります。二重に実行しないよう、先にチャットをご確認ください。</string>

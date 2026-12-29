@@ -82,7 +82,6 @@
     <string name="explain_notif">Permitir notificaciones</string>
     <string name="explain_notif_body">Una vez permitidas, el progreso de las tareas y los avisos de “Te necesita” se muestran en el panel y en la pantalla de bloqueo. Deck funciona sin ellas, pero no verás estos avisos.</string>
     <string name="sandbox_command_prefix">"Trabajando con archivos: "</string>
-    <string name="sandbox_script">Ejecutando un script</string>
     <string name="sandbox_online">con conexión</string>
     <string name="runtime_preparing">Preparando</string>
 </resources>

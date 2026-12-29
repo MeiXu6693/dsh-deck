@@ -78,7 +78,6 @@
     <string name="explain_notif">Cho phép thông báo</string>
     <string name="explain_notif_body">Sau khi cho phép, tiến trình tác vụ và cảnh báo “Cần bạn” sẽ hiện trong khay thông báo và trên màn hình khóa. Deck vẫn hoạt động khi không có chúng, chỉ là bạn sẽ không thấy các cảnh báo này.</string>
     <string name="sandbox_command_prefix">"Đang xử lý tệp: "</string>
-    <string name="sandbox_script">Đang chạy một script</string>
     <string name="sandbox_online">trực tuyến</string>
     <string name="runtime_preparing">Đang chuẩn bị</string>
 </resources>

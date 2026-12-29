@@ -9,8 +9,6 @@
     <string name="skill_suspended">Keterampilan ini belakangan tidak berhasil, jadi dijeda: %1$s</string>
     <string name="skill_verified">Keterampilan berhasil, kini dipakai secara rutin: %1$s</string>
     <string name="skill_learned">Deck mempelajari keterampilan: %1$s</string>
-    <string name="skill_app_draft">Deck mencatat beberapa fakta tentang %1$s untuk Anda tinjau</string>
-    <string name="skill_app_revised">Deck merevisi catatannya tentang %1$s untuk Anda tinjau</string>
     <string name="recovered_result">Hasil tugas yang dipulihkan</string>
     <string name="recover_delivery_failed">Tugas terakhir selesai, tetapi notifikasi hasilnya gagal. Periksa obrolan.</string>
     <string name="recover_maybe_delivered">Hasil terakhir mungkin sudah terkirim. Periksa obrolan dulu agar tidak dikerjakan dua kali.</string>

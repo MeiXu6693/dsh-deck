@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">查看设备文件</string>
     <string name="tool_copy_device_file">复制设备文件</string>
     <string name="tool_process_files">处理文件</string>
-    <string name="tool_run_script">运行自带脚本</string>
     <string name="tool_read_file">读文件</string>
     <string name="tool_view_image">看图</string>
     <string name="tool_write_file">写文件</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">查看网页收到的数据</string>
     <string name="tool_wait_page">等网页变化</string>
     <string name="tool_read_script">读取网页数据</string>
-    <string name="tool_site_command">运行站点命令</string>
     <string name="tool_upload">上传文件</string>
     <string name="tool_obstacle">遇到障碍</string>
-    <string name="tool_find_knowledge">查找 App/网站知识</string>
     <string name="tool_find_skill">查找技能</string>
-    <string name="tool_read_knowledge">查看 App/网站知识</string>
     <string name="tool_read_skill">查看技能</string>
     <string name="tool_list_settings">查看设置</string>
     <string name="tool_set_setting">改设置</string>

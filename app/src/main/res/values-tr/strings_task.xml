@@ -9,8 +9,6 @@
     <string name="skill_suspended">Bu beceri son zamanlarda çalışmıyor, bu yüzden duraklatıldı: %1$s</string>
     <string name="skill_verified">Beceri işe yaradı, artık normal kullanımda: %1$s</string>
     <string name="skill_learned">Deck bir beceri öğrendi: %1$s</string>
-    <string name="skill_app_draft">Deck, %1$s hakkında incelemeniz için birkaç olgu not etti</string>
-    <string name="skill_app_revised">Deck, %1$s hakkındaki notlarını incelemeniz için düzeltti</string>
     <string name="recovered_result">Kurtarılan görev sonucu</string>
     <string name="recover_delivery_failed">Son görev bitti, ancak sonuç bildirimi başarısız oldu. Sohbeti kontrol edin.</string>
     <string name="recover_maybe_delivered">Son sonuç zaten teslim edilmiş olabilir. İki kez yapmamak için önce sohbeti kontrol edin.</string>

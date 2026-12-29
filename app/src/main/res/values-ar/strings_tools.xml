@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">تصفح ملفات الجهاز</string>
     <string name="tool_copy_device_file">نسخ ملف من الجهاز</string>
     <string name="tool_process_files">العمل مع الملفات</string>
-    <string name="tool_run_script">تشغيل نص برمجي مضمّن</string>
     <string name="tool_read_file">قراءة ملف</string>
     <string name="tool_view_image">عرض الصورة</string>
     <string name="tool_write_file">كتابة ملف</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">التحقق من بيانات شبكة الصفحة</string>
     <string name="tool_wait_page">انتظار تغيّر الصفحة</string>
     <string name="tool_read_script">قراءة بيانات الصفحة</string>
-    <string name="tool_site_command">تشغيل أمر الموقع</string>
     <string name="tool_upload">تحميل ملف</string>
     <string name="tool_obstacle">مواجهة عائق</string>
-    <string name="tool_find_knowledge">البحث عن معلومات التطبيق/الموقع</string>
     <string name="tool_find_skill">البحث عن المهارات</string>
-    <string name="tool_read_knowledge">قراءة معلومات التطبيق/الموقع</string>
     <string name="tool_read_skill">قراءة مهارة</string>
     <string name="tool_list_settings">قراءة الإعدادات</string>
     <string name="tool_set_setting">تغيير إعداد</string>

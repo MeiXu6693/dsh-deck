@@ -23,7 +23,6 @@
     <string name="tool_list_device_files">مرور فایل‌های دستگاه</string>
     <string name="tool_copy_device_file">کپی فایل دستگاه</string>
     <string name="tool_process_files">کار با فایل‌ها</string>
-    <string name="tool_run_script">اجرای اسکریپت داخلی</string>
     <string name="tool_read_file">خواندن فایل</string>
     <string name="tool_view_image">مشاهده تصویر</string>
     <string name="tool_write_file">نوشتن فایل</string>
@@ -39,12 +38,9 @@
     <string name="tool_network">بررسی داده‌های شبکهٔ صفحه</string>
     <string name="tool_wait_page">انتظار برای تغییر صفحه</string>
     <string name="tool_read_script">خواندن داده‌های صفحه</string>
-    <string name="tool_site_command">اجرای دستور سایت</string>
     <string name="tool_upload">بارگذاری فایل</string>
     <string name="tool_obstacle">برخورد با مانع</string>
-    <string name="tool_find_knowledge">جست‌وجوی دانش برنامه یا سایت</string>
     <string name="tool_find_skill">جست‌وجوی مهارت‌ها</string>
-    <string name="tool_read_knowledge">خواندن دانش برنامه یا سایت</string>
     <string name="tool_read_skill">خواندن مهارت</string>
     <string name="tool_list_settings">خواندن تنظیمات</string>
     <string name="tool_set_setting">تغییر تنظیم</string>

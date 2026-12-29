@@ -82,7 +82,6 @@
     <string name="explain_notif">Permitir notificações</string>
     <string name="explain_notif_body">Depois de permitidas, o andamento das tarefas e os alertas de “Precisa de você” aparecem na barra de notificações e na tela de bloqueio. O Deck funciona sem elas, mas você não verá esses alertas.</string>
     <string name="sandbox_command_prefix">"Trabalhando com arquivos: "</string>
-    <string name="sandbox_script">Executando um script</string>
     <string name="sandbox_online">online</string>
     <string name="runtime_preparing">Preparando</string>
 </resources>

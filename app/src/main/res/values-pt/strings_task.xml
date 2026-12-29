@@ -9,8 +9,6 @@
     <string name="skill_suspended">Esta habilidade não tem funcionado bem ultimamente, então foi pausada: %1$s</string>
     <string name="skill_verified">A habilidade funcionou e agora está em uso regular: %1$s</string>
     <string name="skill_learned">O Deck aprendeu uma habilidade: %1$s</string>
-    <string name="skill_app_draft">O Deck anotou alguns fatos sobre %1$s para você revisar</string>
-    <string name="skill_app_revised">O Deck revisou as notas dele sobre %1$s para você revisar</string>
     <string name="recovered_result">Resultado de tarefa recuperado</string>
     <string name="recover_delivery_failed">A última tarefa terminou, mas a notificação do resultado falhou. Veja a conversa.</string>
     <string name="recover_maybe_delivered">O último resultado pode já ter sido entregue. Veja primeiro a conversa para não fazer duas vezes.</string>

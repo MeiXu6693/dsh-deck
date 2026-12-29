@@ -22,7 +22,7 @@ internal fun CapsuleController.render(s: Snapshot) {
     val inputs = CapsuleInputs(
         s.runs, s.mode, s.deckInForeground, screenInteractive = !s.locked,
         serviceAvailable = service != null && service !== failedOn, cardOpen = expanded, fullscreen = s.fullscreen,
-        notices = s.notices, webWaiting = s.webWaiting,
+        webWaiting = s.webWaiting,
     )
     val shown = model.update(inputs, System.currentTimeMillis()) as? CapsuleView.Shown
     schedule(model.nextChangeAt)

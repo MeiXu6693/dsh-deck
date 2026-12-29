@@ -229,11 +229,9 @@ class CapsuleController(
                         opacity = settings.opacity, hideAtEdge = settings.hideAtEdge, cardScale = settings.cardScale)
                 }.combine(fullscreen) { s, full -> s.copy(fullscreen = full) },
                 ticks,
-                // 主动能力判为值得提醒、还没看的条数(只要个数)
-                com.meixu6693.dshdeck.proactive.NoticeHintList.unseenCount(context),
                 pending,
-            ) { s, _, notices, waiting ->
-                s.copy(notices = notices, webWaiting = waiting)
+            ) { s, _, waiting ->
+                s.copy(webWaiting = waiting)
             }.collect(::render)
         }
         scope.launch {
@@ -296,7 +294,6 @@ class CapsuleController(
         val runs: List<CapsuleRun>, val mode: CapsuleMode, val deckInForeground: Boolean, val locked: Boolean,
         val service: ScreenAccessibility?,
         val opacity: CapsuleIdleOpacity = CapsuleIdleOpacity.DEFAULT,
-        val notices: Int = 0,
         /** 展开卡片的缩放档位,改了当场生效(见 [CardOverlay])。 */
         val cardScale: CapsuleCardScale = CapsuleCardScale.DEFAULT,
         val hideAtEdge: Boolean = false,

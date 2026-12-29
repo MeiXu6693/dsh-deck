@@ -456,31 +456,7 @@ class CapsuleModelTest {
         assertEquals(CapsuleCopy.IDLE, CapsuleCopy.describe(CapsuleView.Shown(CapsuleKind.Idle, "")))
     }
 
-    // ---------- 值得提醒 ----------
-
-    private fun notices(n: Int, vararg runs: CapsuleRun, mode: CapsuleMode = CapsuleMode.Always,
-        foreground: Boolean = false, interactive: Boolean = true, service: Boolean = true) =
-        inputs(*runs, mode = mode, foreground = foreground, interactive = interactive, service = service).copy(notices = n)
-
-    @Test fun noticeShowsOnlyCountOnTheIcon() {
-        val v = shown(model.update(notices(3), 0))
-        assertEquals(CapsuleKind.Notice, v.kind)
-        assertEquals(3, v.count)
-        // 胶囊上不写任何字(更不会有通知里的字),也不展开、不定时变
-        assertEquals("", v.text)
-        assertNull(v.detail)
-        assertTrue(!v.pill)
-        assertNull(v.runKey)
-        assertNull(v.conversationId)
-        assertNull(model.nextChangeAt)
-        assertTrue(!CapsuleKind.Notice.active && !CapsuleKind.Notice.needsYou)
-        // 读屏只说条数
-        assertEquals("Deck，3 条值得提醒", CapsuleCopy.describe(v))
-        // 没有了回到空闲图标
-        assertEquals(CapsuleKind.Idle, shown(model.update(notices(0), 1)).kind)
-    }
-
-    @Test fun noticeRanksAboveIdleBelowEverythingElse() {
+    @Test fun taskStatesTakePriorityAndResultsReturnToIdle() {
         val live = listOf(
             run("a", running("在搜")) to CapsuleKind.Running,
             run("a", takeover, Takeover.Stage.Waiting) to CapsuleKind.NeedTakeover,
@@ -491,27 +467,23 @@ class CapsuleModelTest {
             run("a", TaskState.Held(GateReason("pick", "选一个", needsYou = true))) to CapsuleKind.NeedStep,
         )
         for (mode in listOf(CapsuleMode.Always, CapsuleMode.DuringTasks)) for ((r, kind) in live) {
-            assertEquals(kind, shown(CapsuleModel().update(notices(2, r, mode = mode), 0)).kind)
+            assertEquals(kind, shown(CapsuleModel().update(inputs(r, mode = mode), 0)).kind)
         }
-        // 刚结束的结果(办好了、没办成、已停止)先停着,停完才是提醒
         for (end in listOf(TaskState.Succeeded("好了"), TaskState.Failed("不行", FailKind.Model), TaskState.Cancelled)) {
             val m = CapsuleModel()
             val done = run("a", end)
-            assertNotEquals(CapsuleKind.Notice, shown(m.update(notices(2, done), 10)).kind)
-            assertEquals(CapsuleKind.Notice, shown(m.update(notices(2, done), 10 + CapsuleModel.LINGER_MS)).kind)
+            assertNotEquals(CapsuleKind.Idle, shown(m.update(inputs(done, mode = CapsuleMode.Always), 10)).kind)
+            assertEquals(CapsuleKind.Idle, shown(m.update(inputs(done, mode = CapsuleMode.Always), 10 + CapsuleModel.LINGER_MS)).kind)
         }
-        assertTrue(CapsuleKind.Notice.ordinal < CapsuleKind.Idle.ordinal)
     }
 
-    @Test fun noticeOnlyWhenAlwaysAndHiddenUnderEveryHideRule() {
-        // 「有任务时显示」只管任务:没有任务时不为提醒出现(从主动能力页进列表)
-        assertEquals(CapsuleView.Hidden, model.update(notices(2, mode = CapsuleMode.DuringTasks), 0))
-        assertEquals(CapsuleView.Hidden, model.update(notices(2, mode = CapsuleMode.Off), 0))
-        assertEquals(CapsuleView.Hidden, model.update(notices(2, foreground = true), 0))
-        assertEquals(CapsuleView.Hidden, model.update(notices(2, interactive = false), 0))
-        assertEquals(CapsuleView.Hidden, model.update(notices(2, service = false), 0))
+    @Test fun idleRespectsModeAndAllHideRules() {
+        assertEquals(CapsuleView.Hidden, model.update(inputs(mode = CapsuleMode.DuringTasks), 0))
+        assertEquals(CapsuleView.Hidden, model.update(inputs(mode = CapsuleMode.Off), 0))
+        assertEquals(CapsuleView.Hidden, model.update(inputs(mode = CapsuleMode.Always, foreground = true), 0))
+        assertEquals(CapsuleView.Hidden, model.update(inputs(mode = CapsuleMode.Always, interactive = false), 0))
+        assertEquals(CapsuleView.Hidden, model.update(inputs(mode = CapsuleMode.Always, service = false), 0))
         assertNull(model.nextChangeAt)
-        // 有任务时照旧是任务
-        assertEquals(CapsuleKind.Running, shown(model.update(notices(2, run("a", running("在搜")), mode = CapsuleMode.DuringTasks), 0)).kind)
+        assertEquals(CapsuleKind.Running, shown(model.update(inputs(run("a", running("在搜")), mode = CapsuleMode.DuringTasks), 0)).kind)
     }
 }

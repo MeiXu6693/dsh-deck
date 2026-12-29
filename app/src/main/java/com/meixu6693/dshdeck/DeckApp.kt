@@ -36,8 +36,6 @@ import com.meixu6693.dshdeck.settings.ApprovalControl
 import com.meixu6693.dshdeck.settings.ApprovalStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderStore
-import com.meixu6693.dshdeck.settings.proactiveTarget
-import com.meixu6693.dshdeck.settings.proactiveTargeted
 import com.meixu6693.dshdeck.task.FileOutboxStore
 import com.meixu6693.dshdeck.task.FileRunStateStore
 import com.meixu6693.dshdeck.task.LocalChannel
@@ -54,9 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -233,18 +229,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         com.meixu6693.dshdeck.settings.AppAccessStore(java.io.File(filesDir, "app-access.json"))
     }
 
-    /** 主动能力:通知白名单、监听与本机收件箱。 */
-    val proactive by lazy {
-        com.meixu6693.dshdeck.proactive.ProactiveRuntime.create(this,
-            { com.meixu6693.dshdeck.proactive.AppGate.of(appAccess.current()) },
-            appAccess.state.map { com.meixu6693.dshdeck.proactive.AppGate.of(it) }.distinctUntilChanged(),
-            com.meixu6693.dshdeck.proactive.TriageHooks(
-            target = { providers.proactiveTarget() }, model = { call -> providers.proactiveTargeted(call) },
-            tokensToday = { usage.proactiveTokensToday() }, callsToday = { usage.proactiveCallsToday() },
-            usageVersion = { usage.version }, busy = taskState.busy,
-        )) { phone.shellManager.commandRunner }
-    }
-
     /** 全局的询问 / 自主和各任务自己的那一份;开发者选项里的「自主模式」经它改。 */
     val approvalControl: ApprovalControl by lazy { ApprovalControl(approvals) }
 
@@ -370,7 +354,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         if (!quit) runRecovery.recover().let { if (it.isNotEmpty()) Log.w("DeckTask", "${it.size} runs interrupted by process restart") }
         // 用户已绑定并打开微信渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
         wechat.ensureRunning()
-        if (flags.proactive()) proactive.start(paused = quit)
         // 先对一下设备时区;退出期间不排闹钟,重新打开时再补排
         if (!quit) scope.launch(Dispatchers.IO) { runCatching { restoreScheduleAlarms() } }
         // 自动归档:太久没新消息的对话收进归档(设置里开着才跑);退出期间等下次打开再补
@@ -442,7 +425,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         autoArchiveNow()
         mcp.ensureRunning()
         wechat.ensureRunning()
-        if (FeatureFlags.get(this).proactive()) proactive.start(paused = false)
         scope.launch(Dispatchers.IO) {
             runCatching {
                 restoreScheduleAlarms()

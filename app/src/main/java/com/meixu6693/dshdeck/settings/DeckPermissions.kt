@@ -15,13 +15,11 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.core.app.NotificationManagerCompat
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.a11y.DeckAccessibilityService
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
-import com.meixu6693.dshdeck.proactive.NoticeListenerService
 
 private const val GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
 
@@ -54,8 +52,6 @@ internal enum class DeckPermission(
         R.string.setup_permission_microphone, R.string.setup_permission_microphone_help),
     Camera("camera", DeckPermissionGroup.Optional,
         R.string.setup_permission_camera, R.string.setup_permission_camera_help),
-    NotificationAccess("notificationListener", DeckPermissionGroup.Optional,
-        R.string.setup_permission_notification_access, R.string.setup_permission_notification_access_help),
     ;
 
     fun supported(context: Context): Boolean = when (this) {
@@ -152,9 +148,6 @@ internal object DeckPermissions {
                 DeckPermission.InstalledApps -> DeckPermissionRow(permission, granted(context, GET_INSTALLED_APPS))
                 DeckPermission.Microphone -> DeckPermissionRow(permission, granted(context, Manifest.permission.RECORD_AUDIO))
                 DeckPermission.Camera -> DeckPermissionRow(permission, granted(context, Manifest.permission.CAMERA))
-                DeckPermission.NotificationAccess -> DeckPermissionRow(
-                    permission, context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context),
-                )
             }
         }
 }
@@ -189,7 +182,6 @@ internal class DeckPermissionRequests(
             DeckPermission.InstalledApps -> requestOrOpenSettings(GET_INSTALLED_APPS)
             DeckPermission.Microphone -> requestOrOpenSettings(Manifest.permission.RECORD_AUDIO)
             DeckPermission.Camera -> requestOrOpenSettings(Manifest.permission.CAMERA)
-            DeckPermission.NotificationAccess -> openNotificationAccess()
         }
     }
 
@@ -209,7 +201,6 @@ internal class DeckPermissionRequests(
             DeckPermission.Assistant -> openAssistant()
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
             DeckPermission.InstalledApps, DeckPermission.Microphone, DeckPermission.Camera -> request(permission)
-            DeckPermission.NotificationAccess -> openNotificationAccess()
             DeckPermission.PhoneHelper -> return false
         }
         return true
@@ -258,15 +249,5 @@ internal class DeckPermissionRequests(
         } else {
             openSettings(fallback)
         }
-    }
-
-    private fun openNotificationAccess() {
-        val detail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                ComponentName(context, NoticeListenerService::class.java).flattenToString(),
-            )
-        } else null
-        openSettings(listOfNotNull(detail, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), appDetails))
     }
 }

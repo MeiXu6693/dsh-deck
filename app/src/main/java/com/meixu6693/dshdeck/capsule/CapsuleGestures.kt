@@ -58,17 +58,6 @@ internal fun CapsuleController.tap(touch: Touch) {
 /** 展开卡片(空闲图标是空闲卡片)。每次展开都按用户此刻在哪个对话重读一次空闲卡片,不拿上次那份。 */
 internal fun CapsuleController.expand() {
     val v = view ?: return
-    // 值得提醒:展开通知卡片时把挑出来的几条通知写进今天的提醒对话(Deck 的一条消息,不调模型),那个对话成为当前对话;
-    // 再和空闲时一样展开卡片,卡片接着的就是它。没写成(出了错)也照常展开。双击发屏幕、长按说话和空闲时一样
-    if (v.kind == CapsuleKind.Notice) {
-        scope.launch {
-            com.meixu6693.dshdeck.proactive.NoticeHintList.openTalk(context)
-            idle = loadIdle()
-            open()
-            refresh()
-        }
-        return
-    }
     if (v.kind == CapsuleKind.Idle) {
         openIdle()
         return

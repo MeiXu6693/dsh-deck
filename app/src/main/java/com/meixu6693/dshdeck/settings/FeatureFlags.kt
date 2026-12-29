@@ -302,23 +302,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putInt(AUTO_ARCHIVE_DAYS, days.takeIf { it in AutoArchive.DAYS } ?: 0).commit()
     }
 
-    /** 主动能力(见 [com.meixu6693.dshdeck.proactive.ProactiveRuntime]):读所选 App 的通知;默认关。 */
-    fun proactive(): Boolean = prefs.getBoolean(PROACTIVE, false)
-
-    fun setProactive(on: Boolean) {
-        prefs.edit().putBoolean(PROACTIVE, on).commit()
-    }
-
-    /** 主动能力开关的当前值,之后每次改动再发一次(胶囊据此才去取「值得提醒」的条数,关着时不建主动能力)。 */
-    fun proactiveChanges(): Flow<Boolean> = callbackFlow {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key == PROACTIVE) trySend(proactive())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        send(proactive())
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
-
     /** 人格:默认开。开关留着,出问题时能整体关掉(关掉后界面不显示入口,任务也不读对话上的绑定)。 */
     fun persona(): Boolean = prefs.getBoolean(PERSONA, true)
 
@@ -544,7 +527,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val AUTO_ARCHIVE_DAYS = "auto_archive_days"
         private const val DEVICE_FILES = "device_files"
         private const val PIP_OPERATE = "pip_operate"
-        private const val PROACTIVE = "proactive"
         private const val PERSONA = "persona"
         private const val THEME_MODE = "theme_mode"
         private const val THEME_ACCENT = "theme_accent"

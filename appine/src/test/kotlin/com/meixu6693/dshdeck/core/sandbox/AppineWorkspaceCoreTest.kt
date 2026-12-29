@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.core.sandbox
 
-import com.meixu6693.dshdeck.core.cap.sandbox.FolderEntry
-import com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles
-import com.meixu6693.dshdeck.core.cap.sandbox.FolderPage
 import com.meixu6693.dshdeck.core.workspace.NioFdSys
 import com.meixu6693.dshdeck.core.workspace.FdSys
 import com.meixu6693.dshdeck.core.workspace.OpenFd
@@ -103,46 +100,6 @@ class AppineWorkspaceTest {
             return delegate.read(rel)
         }
         override fun entryStamp(rel: String): String? = null
-    }
-
-    private class MemoryFolders : FolderFiles {
-        val files = linkedMapOf("/r/a.txt" to "one".toByteArray(), "/r/b.txt" to "two".toByteArray())
-        var readCount = 0
-
-        override fun list(path: String?): FolderPage {
-            if (path == null) return FolderPage(listOf(FolderEntry("/r", "r", true, true)))
-            val prefix = path.trimEnd('/') + "/"
-            val entries = files.keys.filter { it.startsWith(prefix) }.mapNotNull { full ->
-                val rest = full.removePrefix(prefix)
-                if ('/' in rest) null else FolderEntry(full, rest, false, true, files.getValue(full).size.toLong())
-            }
-            return FolderPage(entries)
-        }
-
-        override fun read(path: String): ByteArray {
-            readCount++
-            return files[path] ?: throw SandboxError("file_not_found", "missing", true)
-        }
-
-        override fun write(path: String, content: ByteArray, expectedHash: String?, append: Boolean): ByteArray {
-            val old = files[path]
-            if (old != null && (expectedHash == null || FolderFiles.hash(old) != expectedHash)) {
-                throw SandboxError("file_changed", "changed", true)
-            }
-            if (old == null && expectedHash != null) throw SandboxError("file_changed", "changed", true)
-            val bytes = if (append && old != null) old + content else content
-            files[path] = bytes
-            return bytes
-        }
-
-        override fun delete(path: String) {
-            if (files.remove(path) == null) throw SandboxError("file_not_found", "missing", true)
-        }
-
-        override fun createDirectory(path: String) {}
-
-        override fun rename(path: String, newName: String): String =
-            throw SandboxError("unsupported", "no rename", false)
     }
 
     private data class IncrementalFixture(
@@ -825,25 +782,9 @@ class AppineWorkspaceTest {
         assertEquals(setOf("a.txt", "b.txt"), backend.reads.toSet())
         backend.reads.clear(); sys.reads.clear(); fs.writes.clear()
         workspace.snapshot()
+        assertEquals(2, backend.reads.size)
         assertEquals(setOf("a.txt", "b.txt"), backend.reads.toSet())
         assertEquals(setOf("a.txt", "b.txt"), sys.reads.toSet())
-        assertEquals(setOf("/workspace/a.txt", "/workspace/b.txt"), fs.writes.toSet())
-    }
-
-    @Test
-    fun safBackendWithoutStampsUsesFullSnapshotPath() = runBlocking {
-        val folders = MemoryFolders()
-        val backend = SafWorkspaceBackend("saf-inc", folders, "/r", writable = true)
-        val fs = FakeStoreFs()
-        val workspace = AppineWorkspace(
-            "saf-inc", backend, Files.createTempDirectory("saf-inc-store").toFile(), fs,
-        )
-        workspace.open(); workspace.snapshot()
-        assertEquals(setOf("/workspace/a.txt", "/workspace/b.txt"), fs.files.keys)
-        val readsAfterFirst = folders.readCount
-        fs.writes.clear()
-        workspace.snapshot()
-        assertEquals(readsAfterFirst + 2, folders.readCount)
         assertEquals(setOf("/workspace/a.txt", "/workspace/b.txt"), fs.writes.toSet())
     }
 

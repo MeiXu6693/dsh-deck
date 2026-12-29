@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.setup.ui
 
 import android.content.Context
-import com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts
 import com.meixu6693.dshdeck.cap.sandbox.GuestBackend
 import com.meixu6693.dshdeck.harness.HarnessChannel
 import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
@@ -46,11 +45,7 @@ internal class ChannelSetup(context: Context) {
 
     // 只在首次确认和 Web 宿主就绪之间交接选择，绝不作为后续启动的工作区偏好。
     private val pendingKey get() = "$channelKey-pending-workspace"
-    // 旧版 App 兼容：在首次确认后、宿主首次接收前升级。旧 APK 退出使用后删除路径转换。
-    val pendingWorkspace: String? get() = prefs.getString(pendingKey, null)?.let { path ->
-        val old = NativeDirectoryMounts.OLD_PHONE_STORAGE_ROOT
-        if (path.startsWith("$old/")) NativeDirectoryMounts.PHONE_STORAGE_ROOT + path.removePrefix(old) else path
-    }
+    val pendingWorkspace: String? get() = prefs.getString(pendingKey, null)
 
     fun markCompleted(workspace: String?) {
         check(prefs.edit().putBoolean(KEY_COMPLETED, true).putString(pendingKey, workspace).commit())
@@ -60,7 +55,7 @@ internal class ChannelSetup(context: Context) {
         prefs.edit().remove(pendingKey).apply()
     }
 
-    /** 这次进入 DSH 之前要不要先下载运行环境。只问 npm:目录那条通路已退役。 */
+    /** 进入 DSH 前根据所选通道及本地运行时决定是否安装。 */
     suspend fun plan(): Plan {
         val runtime = HarnessRuntime(app)
         val active = runtime.reusableIdentity

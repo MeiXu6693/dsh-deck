@@ -66,17 +66,7 @@ internal class NativeDirectoryMounts private constructor(
             val view = "phone-view"
             dirs.gate.deleteTree(dirs.root, view)
             for (target in targets) dirs.gate.mkdirs(dirs.root, view + target.target.removePrefix(PHONE_STORAGE_ROOT))
-            val mounts = listOf(GuestDirectory(File(dirs.root, view), PHONE_STORAGE_ROOT)) + targets
-            // 旧版 App 兼容：仅复用旧安装留下的空挂载点；既不创建旧目录，也不覆盖私人文件。
-            // Both names have the same read-only parent and identical per-folder grants.
-            val old = OLD_PHONE_STORAGE_ROOT
-            val legacy = runCatching {
-                old.substringAfterLast('/') in dirs.gate.list(dirs.rootfs, "workspace") &&
-                    dirs.gate.list(dirs.rootfs, old.drop(1)).isEmpty()
-            }.getOrDefault(false)
-            if (!legacy) mounts else mounts + mounts.map {
-                it.copy(target = old + it.target.removePrefix(PHONE_STORAGE_ROOT))
-            }
+            listOf(GuestDirectory(File(dirs.root, view), PHONE_STORAGE_ROOT)) + targets
         } catch (_: Exception) {
             statuses = entries.associate { it.path to "denied" }
             emptyList()
@@ -102,9 +92,6 @@ internal class NativeDirectoryMounts private constructor(
 
     companion object {
         const val PHONE_STORAGE_ROOT = "/workspace/storage"
-        // 旧版 App 兼容：Dev.14 以前的会话记录了旧 cwd。旧 APK 退出使用且旧会话无引用后，
-        // 与 prepare 中的别名和 deck-host-control.mjs 中的迁移一并删除。
-        const val OLD_PHONE_STORAGE_ROOT = "/workspace/手机存储"
         private val refresh = MutableStateFlow(0L)
         val enabled get() = GuestBackend.selected == GuestBackend.Janux
         fun hasAccess() = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()

@@ -34,8 +34,8 @@ internal class RunAssembler(private val providers: List<CapabilityProvider>) {
             .mapNotNull { it.open(spec) }
         val general = generalTools.filterNot { (spec.readOnly || child) && it.verb == Verb.MemoryEdit }
             .filterNot { spec.provenance.attendance == Attendance.Unattended &&
-            it.verb in setOf(Verb.AskUser, Verb.RequestConfirmation, Verb.HandToUser, Verb.ScheduleTask, Verb.ProfileEdit, Verb.MemoryEdit) }
-            .filterNot { spec.provenance.origin == RunOrigin.Child && it.verb in setOf(Verb.SpawnAgent, Verb.MemorySave, Verb.MemoryEdit, Verb.ProfileEdit, Verb.ScheduleTask,
+            it.verb in setOf(Verb.AskUser, Verb.RequestConfirmation, Verb.HandToUser, Verb.ProfileEdit, Verb.MemoryEdit) }
+            .filterNot { spec.provenance.origin == RunOrigin.Child && it.verb in setOf(Verb.SpawnAgent, Verb.MemorySave, Verb.MemoryEdit, Verb.ProfileEdit,
                 Verb.AskUser, Verb.RequestConfirmation, Verb.HandToUser) }
             .filter { !readOnly || it.risk == Risk.Read }
         val capabilityTools = capabilities.flatMap { it.tools() }.filter { !readOnly || it.risk == Risk.Read ||

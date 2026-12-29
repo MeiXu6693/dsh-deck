@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.run
 
-import com.meixu6693.dshdeck.core.trigger.Scheduled
 import com.meixu6693.dshdeck.core.agent.AgentLoop
 import com.meixu6693.dshdeck.core.agent.FakeModel
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
@@ -48,7 +47,7 @@ class ChildRunsTest {
             provenance = RunProvenance(RunOrigin.Child, Attendance.Present),
             capabilities = null, readOnly = false, parent = RunId("parent"))
         val tools = toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = spec,
-            childHost = ChildRunHost { _, _ -> error("must not spawn") }, scheduleTrigger = { Scheduled(true) })
+            childHost = ChildRunHost { _, _ -> error("must not spawn") })
         val names = tools.definitions().map { it.name }
         assertTrue("web_read_page" in names)
         assertFalse(names.any { it.startsWith("phone_") || it == "web_interact" || it == "write_file" ||

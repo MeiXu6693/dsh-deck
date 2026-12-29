@@ -9,9 +9,6 @@ import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import com.meixu6693.dshdeck.core.screen.visual.Shots
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
-import com.meixu6693.dshdeck.core.trigger.Scheduled
-import com.meixu6693.dshdeck.core.trigger.TriggerDefinition
-import com.meixu6693.dshdeck.core.trigger.ScheduleAdmin
 import com.meixu6693.dshdeck.core.run.ChildRunHost
 import com.meixu6693.dshdeck.core.run.RunSpec
 
@@ -28,9 +25,6 @@ internal class ToolConfig(
     val utterances: UserUtterances?,
     val conversationId: String?,
     val imageOps: ImageOps?,
-    /** 存下一个定时任务,并说明能不能准时(见 [Scheduled])。 */
-    val scheduleTrigger: ((TriggerDefinition) -> Scheduled)? = null,
-    val scheduleAdmin: ScheduleAdmin? = null,
     val runSpec: RunSpec? = null,
     val childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;没有时不提供 view_user_screen。 */

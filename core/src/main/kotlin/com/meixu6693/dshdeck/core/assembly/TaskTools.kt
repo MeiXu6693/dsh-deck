@@ -42,9 +42,6 @@ import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunOrigin
-import com.meixu6693.dshdeck.core.trigger.Scheduled
-import com.meixu6693.dshdeck.core.trigger.TriggerDefinition
-import com.meixu6693.dshdeck.core.trigger.ScheduleAdmin
 import com.meixu6693.dshdeck.core.run.ChildRunHost
 import com.meixu6693.dshdeck.core.screen.user.UserScreenSource
 
@@ -112,9 +109,6 @@ fun toolDispatcher(
     runSpec: RunSpec = RunSpec(RunId("legacy"), "legacy", "legacy"),
     /** 这次任务接上的所有外部 MCP 端点(不分来源,调用方在一处拼好);每个成为一个能力,按 serverId 区分。 */
     mcpServers: List<McpConnection> = emptyList(),
-    /** 存下一个定时任务,并说明能不能准时(见 [Scheduled])。 */
-    scheduleTrigger: ((TriggerDefinition) -> Scheduled)? = null,
-    scheduleAdmin: ScheduleAdmin? = null,
     childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;给了而这次的话或之前几轮里带着屏幕时提供 view_user_screen。 */
     userScreens: UserScreenSource? = null,
@@ -171,7 +165,7 @@ fun toolDispatcher(
             (runSpec.capabilities == null || "sandbox" in runSpec.capabilities)
     }?.let { com.meixu6693.dshdeck.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
     val config = ToolConfig(visionEnabled, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
-        imageOps, scheduleTrigger, scheduleAdmin, runSpec, childHost, userScreens, selfConfig, runRecords, webSearch, self, selfOperate,
+        imageOps, runSpec, childHost, userScreens, selfConfig, runRecords, webSearch, self, selfOperate,
         screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory, notices = notices)
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {

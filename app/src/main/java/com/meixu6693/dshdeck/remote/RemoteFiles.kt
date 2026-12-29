@@ -14,7 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.chat.ui.AttachFiles
+import com.meixu6693.dshdeck.chat.AttachFilesProvider
 import com.meixu6693.dshdeck.webshell.ShellPage
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -74,7 +74,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
             photos.add(uri)
             finish(arrayOf(uri))
         } else {
-            uri?.let { AttachFiles.discardCamera(activity, it) }
+            uri?.let { AttachFilesProvider.discardCamera(activity, it) }
             finish(null)
         }
     }
@@ -107,13 +107,13 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
             if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 permission.launch(Manifest.permission.CAMERA)
             } else {
-                val uri = AttachFiles.newCameraUri(activity)
+                val uri = AttachFilesProvider.newCameraUri(activity)
                 cameraUri = uri
                 picture.launch(uri)
             }
         } catch (_: Exception) {
             awaitingPicker = false
-            cameraUri?.let { AttachFiles.discardCamera(activity, it) }
+            cameraUri?.let { AttachFilesProvider.discardCamera(activity, it) }
             cameraUri = null
             error()
             finish(null)
@@ -172,7 +172,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
 
     fun cancel(owner: RemoteDshWeb) {
         if (upload?.owner === owner) finish(null)
-        photos.forEach { AttachFiles.discardCamera(activity, it) }
+        photos.forEach { AttachFilesProvider.discardCamera(activity, it) }
         photos.clear()
         download?.takeIf { it.owner === owner }?.let {
             download = null

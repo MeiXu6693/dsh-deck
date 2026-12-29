@@ -111,7 +111,7 @@ class ShareIntentsTest {
             malformedStream = false,
         )
         assertEquals(
-            ParsedShare.Files("batch", uris.take(AttachTray.LIMIT), "image/*", uris.toSet(), overLimit = 3),
+            ParsedShare.Files("batch", uris.take(9), "image/*", uris.toSet(), overLimit = 3),
             parsed,
         )
     }

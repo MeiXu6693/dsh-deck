@@ -35,20 +35,6 @@ fun steerLabel(state: SteerState, paused: Boolean = false): String? = when (stat
     SteerState.Cancelled -> tr(R.string.steer_cancelled)
 }
 
-/**
- * 选好、等着随下一句话发出去的附件:内容地址([uri])、名字和大小;发送时才复制进对话工作区。
- * [photo] 的在输入框上方是缩略图,其余是文件小卡片。
- */
-data class PendingAttachment(
-    val uri: String,
-    val name: String,
-    val size: Long,
-    val photo: Boolean = AttachmentMessage.isPhoto(name),
-    val workspaceConversationId: String? = null,
-    val workspacePath: String? = null,
-    val retainedShare: Boolean = false,
-)
-
 /** 胶囊中发送的补充消息可以插入当前任务，也可以排入本会话的下一项任务。 */
 enum class FollowUpMode { Steer, Queue }
 

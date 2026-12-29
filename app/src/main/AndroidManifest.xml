@@ -34,19 +34,11 @@
     <!-- 「重启后自动恢复」:开机时重新打开无线调试。这个授权普通安装拿不到,只在用户打开那个开关后
          经已配对的连接授予;不在这里声明的话连授予都做不了 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 对话页附件面板里的「最近的照片」:安卓 13 起读照片,14 起可以只给部分照片,12 及以前读外部存储。
-         不给也能用系统照片选择器、文件选择器;拍照走系统相机,不要相机权限 -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- 对话页附件可以拍照(走系统相机),声明用到相机、但不是必需:没有相机的设备照常安装。
-         有的系统按 APK 特征给应用分类,不声明时 Deck 可能被当成游戏、限制刷新率;这条声明要留着 -->
+    <!-- Web 拍照使用系统相机，没有相机的设备仍可安装。 -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -354,7 +346,6 @@
                 android:resource="@xml/web_files" />
         </provider>
 
-        <!-- 对话页附件:相机把照片写进缓存里的 camera/,点开已发附件时复制出的一份在 viewing/;不对外导出,用到时临时授权 -->
         <provider
             android:name=".chat.AttachFilesProvider"
             android:authorities="${applicationId}.attachfiles"

@@ -1,16 +1,13 @@
 package com.meixu6693.dshdeck.chat
 
 import android.content.ContentValues
+import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.content.FileProvider
+import java.io.File
 
-/**
- * 对话页附件用的 content:// 地址(见 res/xml/attach_files.xml),不对外导出,只在用到时临时授权:
- * - camera/:系统相机拍的照片写到这里(拍照时授权相机 App 写这一个文件),发送时再复制进对话工作区;
- * - viewing/:点开已发出的照片、文件时从工作区复制出来的一份,交给 App 里的查看页(或用户选的别的 App)只读打开。
- * 工作区本身不开放。除 camera/ 外只读;不许删、不许插入。
- */
+/** 仅供 Web 上传时的系统相机临时写入单张照片，不开放工作区。 */
 class AttachFilesProvider : FileProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
         if (mode != "r" && uri.pathSegments.firstOrNull() != CAMERA) throw SecurityException("read-only")
@@ -25,8 +22,25 @@ class AttachFilesProvider : FileProvider() {
 
     companion object {
         /** 和 attach_files.xml 里的 name 一致:地址的第一段。 */
-        const val CAMERA = "camera"
+        private const val CAMERA = "camera"
 
-        fun authority(packageName: String) = "$packageName.attachfiles"
+        private fun authority(packageName: String) = "$packageName.attachfiles"
+
+        fun newCameraUri(context: Context): Uri {
+            val dir = File(context.cacheDir, "attach/camera").apply { mkdirs() }
+            val stale = System.currentTimeMillis() - 24 * 3600_000L
+            dir.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.delete() }
+            val file = File.createTempFile("IMG_", ".jpg", dir)
+            return FileProvider.getUriForFile(context, authority(context.packageName), file)
+        }
+
+        fun discardCamera(context: Context, uri: Uri) {
+            if (uri.authority != authority(context.packageName)) return
+            val path = uri.pathSegments
+            if (path.size != 2 || path.first() != CAMERA) return
+            val name = path.last()
+            if (!name.startsWith("IMG_") || !name.endsWith(".jpg") || '/' in name) return
+            File(context.cacheDir, "attach/camera/$name").delete()
+        }
     }
 }

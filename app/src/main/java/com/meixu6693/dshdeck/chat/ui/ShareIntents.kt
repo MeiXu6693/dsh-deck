@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 
+internal const val MAX_SHARE_ATTACHMENTS = 9
 private const val MAX_SHARE_TEXT_CHARS = 100_000
 
 /** 系统分享进来的内容:一段文字,或带附言的一个或多个文件;对不上、过长、非法的一律拒收。 */
@@ -43,7 +44,7 @@ internal fun <U> parseShareInput(
     clipUris: List<U>,
     clipItemCount: Int,
     malformedStream: Boolean,
-    maxAttachments: Int = AttachTray.LIMIT,
+    maxAttachments: Int = MAX_SHARE_ATTACHMENTS,
 ): ParsedShare<U> {
     val normalizedType = type?.substringBefore(';')?.trim()?.lowercase()
     if (text.length > MAX_SHARE_TEXT_CHARS) return ParsedShare.Rejected

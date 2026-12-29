@@ -38,8 +38,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.core.agent.QuoteMessage
-import com.meixu6693.dshdeck.core.agent.AttachedPage
 import com.meixu6693.dshdeck.core.screen.user.UserScreen
 import com.meixu6693.dshdeck.core.screen.user.UserScreenMessage
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
@@ -71,14 +69,10 @@ object ScreenCopy {
     /** 附件条上的第二行:「设置 · 19:42」。 */
     fun detail(screen: UserScreen): String = "${screen.app} · ${clock(screen.takenAt)}"
 
-    /**
-     * 用这句话称呼对话、写在列表里:附言;只发了屏幕时是「你此刻的屏幕」。引用的那几行([QuoteMessage])和网页说明([AttachedPage])不算。
-     * 不带屏幕的原样返回。
-     */
+    /** 通知使用原文或屏幕附言。仅有截图时显示屏幕标签。 */
     fun plain(raw: String): String {
-        val text = QuoteMessage.words(AttachedPage.words(raw))
-        val p = UserScreenMessage.parse(text)
-        return if (!p.hasScreen) text else p.words.ifEmpty { TAG }
+        val p = UserScreenMessage.parse(raw)
+        return if (!p.hasScreen) raw else p.words.ifEmpty { TAG }
     }
 }
 
@@ -138,11 +132,9 @@ fun rememberShownScreen(conversationId: String?, id: String): ShownScreen? {
  */
 @Composable
 fun UserMessage(conversationId: String?, raw: String, thumbWidth: Dp, modifier: Modifier = Modifier, bubble: @Composable (String) -> Unit) {
-    // 在浏览器页上对着一页问的:页面说明那几行不显示(对话页在上面另画「网页 · 网站」);只带着选中的字时显示那段字
-    val text = AttachedPage.parse(raw).let { pg -> pg.words.ifEmpty { pg.page?.selection?.let { "“$it”" }.orEmpty() } }
-    val p = UserScreenMessage.parse(text)
+    val p = UserScreenMessage.parse(raw)
     if (!p.hasScreen) {
-        bubble(text)
+        bubble(raw)
         return
     }
     Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -20,7 +20,6 @@ import org.commonmark.ext.gfm.tables.TableHead
 import org.commonmark.ext.gfm.tables.TableRow
 import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.BlockQuote
-import org.commonmark.node.BulletList
 import org.commonmark.node.Code
 import org.commonmark.node.Emphasis
 import org.commonmark.node.FencedCodeBlock
@@ -42,7 +41,6 @@ import org.commonmark.node.Text
 import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.Parser
 import com.meixu6693.dshdeck.ui.theme.LightColors
-import java.net.URLDecoder
 import com.meixu6693.dshdeck.ui.theme.DeckColors
 
 /** 回答里的 Markdown 解析成的显示模型:块级结构 + 带样式的行内文字。纯数据,不依赖界面。 */
@@ -99,56 +97,6 @@ object MarkdownModel {
 
     /** 流式片段可停在语法中间；只在显示时补全尾部，不修改实际回答。 */
     fun parseStreaming(markdown: String, styles: Styles = Styles.Light): List<MdBlock> = parse(StreamingMarkdown.preview(markdown), styles)
-
-    /**
-     * 回答去掉 Markdown 符号后的纯文字(复制、引用用):段落、标题、代码照原文,各块之间空一行;
-     * 列表每项一行,前面「• 」或「1. 」;引用每行前面「> 」;表格每行一行、格子之间用制表符;分隔线不要。
-     */
-    fun toPlainText(markdown: String): String = blocksText(parse(markdown)).trim()
-
-    /**
-     * 回复里 Markdown 图片 `![..]` 与链接 `[..]` 的地址中以 `/workspace` 开头者,按出现顺序去重返回。
-     * 地址里的百分号转义解出来(带空格、非 ASCII 的文件名按 CommonMark 要写成 `%20`、`%E6` 这样的形式);
-     * 解不了的非法序列原样保留,字面 `+` 也不是空格。
-     */
-    fun workspaceRefs(markdown: String): List<String> = try {
-        val out = LinkedHashSet<String>()
-        fun visit(n: Node) {
-            val dest = when (n) {
-                is Image -> n.destination
-                is Link -> n.destination
-                else -> null
-            }
-            if (dest != null && dest.startsWith("/workspace")) out.add(percentDecoded(dest))
-            var c = n.firstChild
-            while (c != null) { visit(c); c = c.next }
-        }
-        visit(parser.parse(markdown))
-        out.toList()
-    } catch (e: Exception) {
-        emptyList()
-    } catch (e: StackOverflowError) {
-        emptyList()
-    }
-
-    /** 链接地址是按 URI 规则写的:合法 `%HH` 按 UTF-8 解;非法转义不动,`+` 是文件名里的字面加号,不当空格。 */
-    private fun percentDecoded(dest: String): String =
-        runCatching { URLDecoder.decode(dest.replace("+", "%2B"), "UTF-8") }.getOrDefault(dest)
-
-    private fun blocksText(blocks: List<MdBlock>, sep: String = "\n\n"): String = blocks.mapNotNull { b ->
-        when (b) {
-            is MdBlock.Para -> b.text.text
-            is MdBlock.Heading -> b.text.text
-            is MdBlock.Code -> b.code
-            is MdBlock.Quote -> blocksText(b.blocks).lines().joinToString("\n") { "> $it".trimEnd() }
-            is MdBlock.ListBlock -> b.items.mapIndexed { i, item ->
-                val mark = if (b.start == null) "• " else "${b.start + i}. "
-                mark + blocksText(item, "\n").lines().joinToString("\n" + " ".repeat(mark.length))
-            }.joinToString("\n")
-            is MdBlock.Table -> (listOf(b.header) + b.rows).joinToString("\n") { r -> r.joinToString("\t") { it.text } }
-            MdBlock.Rule -> null
-        }?.takeIf { it.isNotBlank() }
-    }.joinToString(sep)
 
     private fun plain(s: String): List<MdBlock> = if (s.isBlank()) emptyList() else listOf(MdBlock.Para(AnnotatedString(s.trim())))
 

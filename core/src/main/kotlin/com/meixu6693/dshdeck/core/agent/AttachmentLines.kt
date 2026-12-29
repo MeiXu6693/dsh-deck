@@ -1,10 +1,6 @@
 package com.meixu6693.dshdeck.core.agent
 
-/**
- * 用户的话里带的附件怎么写:消息末尾每个附件一行「附件:/workspace/inbox/<名字>(<大小>)」,这几行原样存进对话、交给任务。
- * 对话页据此把附件画成照片格子和文件卡片(app 的 AttachmentMessage);语言提示、回答的语言检查和记忆、技能的引文都不算这几行(见 [UserWords])。
- * 旧对话里的消息也是这个写法。
- */
+/** 消息中的附件行，用于将工作区路径交给 DSH。 */
 object AttachmentLines {
     private const val PREFIX = "附件:"
 

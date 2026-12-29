@@ -92,6 +92,8 @@ class ScreenSendTest {
     }
 
     @Test fun plainTitles() {
+        val quote = "> 第一行\n请检查这一段"
+        assertEquals(quote, ScreenCopy.plain(quote))
         assertEquals("第三条有没有坑?", ScreenCopy.plain("[[screen:s1]]\n第三条有没有坑?"))
         assertEquals(ScreenCopy.TAG, ScreenCopy.plain("[[screen:s1]]"))
         assertEquals("普通的一句话", ScreenCopy.plain("普通的一句话"))

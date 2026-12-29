@@ -61,7 +61,6 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     val personaLabel = pr.personaLabel
     val runSpec = pr.runSpec
     val runApproval = t.runApproval
-    val promptHook = t.promptHook
     val tools = t.tools
     // 主动能力从通知里攒下、够格带进任务的那一段:只给用户在手机上发起的任务(不给定时、渠道、电脑交来的,也不给条件检查和子任务);
     // 主动能力没开时不去碰它(连对象都不建)
@@ -85,7 +84,6 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     val agent = AgentLoop(
         model, tools,
         basePrompt,
-        promptTransform = { promptHook.transform(it) },
         // 助手断开、被挪走只在这一步用的是手机时才查
         gate = { w ->
             if (ph.acquired && dispatcher?.surface != WEB) phone?.screen?.let { phoneRuntime.awaitUserPick(it, taskGate, w) }

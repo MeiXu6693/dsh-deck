@@ -134,4 +134,4 @@ internal class RunMemory(
 
 internal class RunPrompt(val userScreens: UserScreenSource, val basePrompt: String, val personaLabel: String?, val runSpec: RunSpec)
 
-internal class RunTools(val runApproval: RunApproval, val promptHook: com.meixu6693.dshdeck.plugin.PluginPromptHook, val tools: ToolDispatcher)
+internal class RunTools(val runApproval: RunApproval, val tools: ToolDispatcher)

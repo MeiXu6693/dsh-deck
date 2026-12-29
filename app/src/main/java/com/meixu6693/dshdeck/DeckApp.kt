@@ -185,11 +185,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             packageProvisioner = com.meixu6693.dshdeck.mcp.McpPackageManager(AndroidSandbox(this, SandboxState.get(this))),
         )
     }
-    /** 已安装的插件:zip 安装、启停与只读技能;任务开始时给技能目录一份固定快照。 */
-    val plugins by lazy {
-        com.meixu6693.dshdeck.plugin.PluginRegistry(filesDir, scope,
-            log = { msg, e -> Log.w("DeckPlugin", msg, e) })
-    }
 
     /** 人格:命名的自定义提示词层,存在 settings 目录;不加密,不含密钥。 */
     val personas by lazy { com.meixu6693.dshdeck.settings.PersonaStore(java.io.File(filesDir, "settings")) }

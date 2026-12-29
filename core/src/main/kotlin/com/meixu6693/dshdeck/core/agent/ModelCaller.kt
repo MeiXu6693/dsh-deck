@@ -75,8 +75,6 @@ internal class ModelCaller(
     /** 本任务的系统提示词:开工时按发给模型的同一份工具列表拼([SystemPrompt.assemble]),任务内不变。 */
     var systemPrompt: String = ""
 
-    /** 插件提示词钩子:拼好的系统提示词发模型前过它;为 null 时原样发。 */
-    var promptTransform: (suspend (String) -> String)? = null
 
     /** 最近一次调用在成功那次请求之前花掉的时间(失败的请求、退避、换成员);从第一次真正发出请求起算。 */
     var lastRetryWaitMs = 0L
@@ -331,7 +329,7 @@ internal class ModelCaller(
                 lastRetryWaitMs = clock.firstAttemptAt?.let { sentAt - it } ?: 0L
                 if (clock.firstAttemptAt == null) clock.firstAttemptAt = sentAt
                 suspend fun invokeModel(): ModelReply {
-                    val prompt = promptTransform?.invoke(systemPrompt) ?: systemPrompt
+                    val prompt = systemPrompt
                     return if (onText == null) using.complete(prompt, sent.messages, specs)
                     else if (using is StreamingChatModel) using.completeStreaming(prompt, sent.messages, specs, onText)
                     else using.complete(prompt, sent.messages, specs).also { result ->

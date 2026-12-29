@@ -109,10 +109,8 @@ internal suspend fun TaskRun.assembleMemory(ph: RunPhone, external: Boolean): Ru
     } else emptyList()
     // 用户本次说的话:记忆的引文、按用户要求写下技能的引文都据此核对(只在内存里,任务开始清空)
     val utterances = UserUtterances()
-    // 插件技能取任务开始时的快照:任务中途启停插件,下一次任务才生效
     val catalog = GuideCatalog(
         personal = memoryRuntime.skills(),
-        plugins = (service.application as DeckApp).plugins.skillsSnapshot(),
     )
     return RunMemory(apps, speed, switches, memory, taskMemory, profileSnapshot, utterances, catalog)
 }

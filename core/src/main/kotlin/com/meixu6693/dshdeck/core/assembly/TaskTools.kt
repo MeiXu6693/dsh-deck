@@ -25,10 +25,6 @@ import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.core.cap.web.PagePacing
 import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
 import com.meixu6693.dshdeck.core.cap.mcp.McpConnection
-import com.meixu6693.dshdeck.core.tool.PluginCapability
-import com.meixu6693.dshdeck.core.tool.PluginScriptTool
-import com.meixu6693.dshdeck.core.tool.PluginToolSpec
-import com.meixu6693.dshdeck.core.tool.ScriptRunner
 import com.meixu6693.dshdeck.core.general.GeneralGroup
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
@@ -53,7 +49,6 @@ import com.meixu6693.dshdeck.core.trigger.TriggerDefinition
 import com.meixu6693.dshdeck.core.trigger.ScheduleAdmin
 import com.meixu6693.dshdeck.core.run.ChildRunHost
 import com.meixu6693.dshdeck.core.screen.user.UserScreenSource
-import java.io.File
 
 private val helperFileTools = DeviceFilesGroup.withSearchAndCopy(searchAndCopyTools(DEVICE_FILES))
 
@@ -171,12 +166,6 @@ fun toolDispatcher(
     deviceFiles: com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesPort? = null,
     /** 把任务结果投递到机主绑定微信的出口;为空(任务没明确要发微信)时不提供 wechat_send_owner。没绑定时出口照样在,发送照实回报不可用。 */
     wechatOwner: com.meixu6693.dshdeck.core.cap.wechat.WechatOwnerPort? = null,
-    /** 启用的插件工具(名字已拼成 plugin_<id>_<name>);给了 [pluginScriptRunner] 才放进任务。 */
-    pluginTools: List<PluginToolSpec> = emptyList(),
-    /** 在 App 进程内跑插件脚本的入口;为空时插件工具不登记。 */
-    pluginScriptRunner: ScriptRunner? = null,
-    /** 插件脚本参数临时文件放哪;App 用 cacheDir,JVM 测试用 java.io.tmpdir。 */
-    pluginArgsDir: File = File(System.getProperty("java.io.tmpdir"), "deck-plugin-args"),
     /** Streams a document from a system-granted folder to this task's workspace. */
     folderFileImporter: FolderFileImporter? = null,
 ): ToolDispatcher {
@@ -246,11 +235,6 @@ fun toolDispatcher(
         object : CapabilityProvider {
             override val id = DEVICE_FILES
             override fun open(spec: RunSpec) = DeviceFilesCapability(port, workspace, helperFileTools)
-        }
-    }, pluginScriptRunner?.takeIf { pluginTools.isNotEmpty() }?.let { runner ->
-        object : CapabilityProvider {
-            override val id = "plugin"
-            override fun open(spec: RunSpec) = PluginCapability(pluginTools.map { PluginScriptTool(it, runner, pluginArgsDir) })
         }
     }) + mcpServers.map(::McpClientProvider)
     return RunAssembler(providers).assemble(runSpec, config, stableRefs)

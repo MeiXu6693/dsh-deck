@@ -136,11 +136,11 @@ class RunMetricsTest {
         assertEquals(2_500L, m.firstFeedbackMs)
     }
 
-    @Test fun replayedStepIsFeedbackWithoutAnyModelCall() {
+    @Test fun phoneActionIsFeedbackWithoutAnyModelCall() {
         val m = RunMetrics.of(listOf(
             started(0),
-            result(900, 0, "phone_launch_app", 600, "r1", source = "replay"),
-            activity(900, 0, "act", "phone_launch_app", "r1", source = "replay"),
+            result(900, 0, "phone_launch_app", 600, "r1", source = "model"),
+            activity(900, 0, "act", "phone_launch_app", "r1", source = "model"),
             RunEvent.TaskEnded(1_000, "succeeded", "x"),
         ))!!
         assertEquals(900L, m.firstFeedbackMs)

@@ -87,7 +87,7 @@ data class EvalTask(
     val probesBefore: Map<String, String> = emptyMap(),
     /** 给评审看的说明(这道题为什么这样出),评测器不用。 */
     val note: String? = null,
-    /** 回放评测用的变体:换说法或换参数的同一件事;`evalVariants on` 时先跑原题记下路线,再跑这些。 */
+    /** 同一件事的不同说法或参数。 */
     val variants: List<Variant> = emptyList(),
     /** 强制渠道:"web" 或 "app";非空时目标前加「用网页」/「用 App」(两条路线对比用)。 */
     val channel: String? = null,
@@ -152,7 +152,7 @@ object AppCapabilities {
 val CHANNEL_PREFIX = mapOf("web" to "用网页", "app" to "用 App")
 
 /**
- * 原题的一个变体。[checks] 为空沿用原题的核对项。换参数时参数要在 [goal] 里逐字写出(回放只认原话里出现的槽值)。
+ * 原题的一个变体。[checks] 为空沿用原题的核对项。换参数时参数要在 [goal] 里逐字写出。
  * 其余字段(App、类别、步数、时限、标记等)都沿用原题。
  */
 @Serializable

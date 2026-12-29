@@ -43,8 +43,6 @@ interface ToolInfo {
     val capability: String?
     /** 能放进一次多步(do_steps)。 */
     val batchable: Boolean
-    /** 经验路线记它、回放它。 */
-    val routable: Boolean
     /** 界面上的说法;没有时显示工具名。 */
     val label: String?
     /** 沙箱里的 `deck phone <操作>` 能调它(手机能力、结果是文字);其余一律拒绝。 */
@@ -77,7 +75,6 @@ internal interface AgentTool : ToolInfo {
     val def: ToolDef
     override val capability: String? get() = null
     override val batchable: Boolean get() = false
-    override val routable: Boolean get() = false
     override val label: String? get() = null
     /** 不动屏幕(沙箱一类):不过锁屏关卡、不进屏幕守卫,结果里的图是文件不是屏幕画面。 */
     val offScreen: Boolean get() = false

@@ -1,17 +1,12 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.learn.replay.Anchors
-import com.meixu6693.dshdeck.core.learn.replay.RouteAnchors
-import com.meixu6693.dshdeck.core.learn.replay.Selector
 import com.meixu6693.dshdeck.core.tool.LOCATED_REF
 import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.tool.argStr
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.math.roundToInt
 
 /**
  * 给执行入口(不可逆判定、运行记录、路线)看的一次调用的目标:按哪一屏判、@vN 换成什么坐标、端口编号是什么、
@@ -81,33 +76,5 @@ internal class GateView {
         val ref = args.argStr("ref")?.takeIf(LOCATED_REF::matches) ?: return null
         val sid = args.argStr("snapshotId") ?: return null
         return ref to sid
-    }
-
-    /** 路线用:写操作执行前从当时的读屏取的目标元素、锚点和那一屏。 */
-    class Capture(val target: Selector?, val before: Anchors, val snapshot: ScreenSnapshot?)
-    var capture: Capture? = null
-
-    fun anchorsAfter(after: ScreenSnapshot): Anchors? = capture?.let { RouteAnchors.after(it.snapshot, after) }
-
-    fun captureTarget(session: ScreenSession, verb: Verb, o: JsonObject): Capture {
-        // @vN 按登记的坐标认
-        val checked = gateArgs(session, verb, o)
-        val ref = checked.argStr("ref")
-        val own = snapshotFor(session, checked)
-        val s = own ?: session.lastSnapshot
-        fun coord(k: String): Int? = when (val v = checked[k]) {
-            is JsonPrimitive -> v.content.toDoubleOrNull()?.roundToInt()
-            is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.content?.toDoubleOrNull() }.takeIf { it.size == 2 }?.average()?.roundToInt()
-            else -> null
-        }
-        val x = coord("x"); val y = coord("y")
-        val el = when {
-            ref != null -> own?.elements?.firstOrNull { it.ref == ref }
-            verb == Verb.Tap && x != null && y != null -> s?.let { RouteAnchors.elementAt(it, x, y) }
-            // 输入、清空作用在有焦点的输入框
-            verb == Verb.TypeText || verb == Verb.ClearText -> s?.elements?.firstOrNull { it.focused && it.editable }
-            else -> null
-        }
-        return Capture(el?.let { RouteAnchors.selector(s!!, it) }, RouteAnchors.before(s, el), s)
     }
 }

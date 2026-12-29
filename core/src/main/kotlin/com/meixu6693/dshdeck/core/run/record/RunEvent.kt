@@ -1,7 +1,5 @@
 package com.meixu6693.dshdeck.core.run.record
 
-import com.meixu6693.dshdeck.core.learn.replay.Anchors
-import com.meixu6693.dshdeck.core.learn.replay.Selector
 import com.meixu6693.dshdeck.core.model.usage.DeepSeekCost
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -106,36 +104,9 @@ sealed interface RunEvent {
         val callId: String? = null,
     ) : RunEvent
 
-    /** 回放路线走到第 [step]/[total] 步;[matched] 为 false 表示在此交还给模型。 */
-    @Serializable @SerialName("replay")
-    data class Replay(override val atMs: Long, val routeId: String, val step: Int, val total: Int, val matched: Boolean, val detail: String) : RunEvent
-
     /** 一批动作走到第 [step]/[total] 步;[stopped] 时 [reason] 说明为何停在这里。 */
     @Serializable @SerialName("batch")
     data class Batch(override val atMs: Long, val step: Int, val total: Int, val stopped: Boolean, val reason: String?) : RunEvent
-
-    /**
-     * 一次写操作当时的目标元素与前后锚点(工具结果截短后元素列表不全,路线靠它);[argsJson] 已脱敏。
-     * [effective]:ok 且界面变了,或输入回读一致,或启动成功。[callId] 与同一调用的 [ToolResult.callId] 相同;
-     * [protected]:动作前那一屏受系统防截屏保护。
-     */
-    @Serializable @SerialName("action_target")
-    data class ActionTarget(
-        override val atMs: Long,
-        val step: Int,
-        val tool: String,
-        val argsJson: String,
-        val target: Selector?,
-        val before: Anchors,
-        val after: Anchors,
-        val effective: Boolean,
-        val callId: String? = null,
-        val protected: Boolean = false,
-        /** model | batch */
-        val source: String = "model",
-        /** 取不到这一步的目标和锚点(批里的子步);路线不能缺步,整条不记。 */
-        val incomplete: Boolean = false,
-    ) : RunEvent
 
     /**
      * 存下了一帧画面(可视化用:回看、来源里的截图):第 [step] 步的第 [mediaId] 张,[place] 是那时在哪(包名或「网站 域名」)。
@@ -200,7 +171,7 @@ sealed interface RunEvent {
     ) : RunEvent
 
     /**
-     * 一次对外、不可逆或要花钱的动作的审批结论(代码判的,不是模型自述)。[source] 是谁发起的(model / batch / script / replay);
+     * 一次对外、不可逆或要花钱的动作的审批结论(代码判的,不是模型自述)。[source] 是谁发起的(model / batch / script);
      * [payment] 为 true 时这一步要花钱(询问时只有它要用户同意);[decision] allowed / required / mismatch / denied。
      */
     @Serializable @SerialName("approval")

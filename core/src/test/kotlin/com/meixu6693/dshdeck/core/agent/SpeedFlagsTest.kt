@@ -12,19 +12,17 @@ class SpeedFlagsTest {
     }
 
     @Test fun parseRoundTripsDescribe() {
-        val f = SpeedFlags.parse("replay=on,inlineScreen=on,batchSteps=off")
-        assertEquals(SpeedFlags(inlineScreen = true, replay = true), f)
-        assertEquals("inlineScreen,replay", f.describe())
+        val f = SpeedFlags.parse("parallelTasks=on,inlineScreen=on,adaptiveVision=off")
+        assertEquals(SpeedFlags(inlineScreen = true, parallelTasks = true), f)
+        assertEquals("inlineScreen,parallelTasks", f.describe())
         assertEquals(f, SpeedFlags.parse(f.describe()))
-        val all = SpeedFlags(true, true, true, true, true, true, true)
+        val all = SpeedFlags(true, true, true)
         assertEquals(all, SpeedFlags.parse(all.describe()))
         assertEquals(SpeedFlags(adaptiveVision = true), SpeedFlags.parse("adaptiveVision"))
-        val tables = SpeedFlags(tablesAtBirth = true)
-        assertEquals(tables, SpeedFlags.parse(tables.describe()))
     }
 
     @Test fun unknownKeyRejected() {
         assertThrows(IllegalArgumentException::class.java) { SpeedFlags.parse("warpSpeed=on") }
-        assertThrows(IllegalArgumentException::class.java) { SpeedFlags.parse("replay=maybe") }
+        assertThrows(IllegalArgumentException::class.java) { SpeedFlags.parse("parallelTasks=maybe") }
     }
 }

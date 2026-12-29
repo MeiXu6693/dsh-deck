@@ -50,7 +50,7 @@ class ManualControlExecutionTest {
     }
 
     @Test fun everyActionOriginNeedsAFreshScreenAfterManualControl() = runTest {
-        for (origin in listOf(Origin.Model(1), Origin.Batch(1), Origin.Script(1), Origin.Replay)) {
+        for (origin in listOf(Origin.Model(1), Origin.Batch(1), Origin.Script(1))) {
             var taps = 0
             val screen = object : ScreenPort by FakeScreen() {
                 override suspend fun tapXY(x: Int, y: Int): ActionResult {

@@ -23,17 +23,11 @@ internal interface SurfaceLayer {
     /** 用另一块屏的编号操作这块屏的工具时给模型的结果(不执行);认不出或没用错为 null。 */
     fun misaimed(tool: AgentTool, args: JsonObject, tools: ToolIndex): ToolExecution?
 
-    /** 这次调用不是界面上的(或没走到 [around]):上一次留下的动作目标不留。 */
-    fun skip()
-
     /**
      * 包住一次工具执行:之前做界面上的准备,[body] 拿到「这次由界面一侧报实际效果」与否,之后做界面上的收尾
      * (按 [inlineScreen] 附界面差异、附画面、报效果、清掉看图得来的点)。
      */
     suspend fun around(tool: AgentTool, args: JsonObject, inlineScreen: Boolean, body: suspend (reportsEffect: Boolean) -> ToolExecution): ToolExecution
-
-    /** 开着时写操作执行前取目标元素与锚点(回放开关打开时由循环设置)。 */
-    var captureTargets: Boolean
 
     /** 运行记录用:模型编号此刻对应的端口编号;没有为空。 */
     fun portRecord(tool: AgentTool?, args: JsonObject): JsonObject

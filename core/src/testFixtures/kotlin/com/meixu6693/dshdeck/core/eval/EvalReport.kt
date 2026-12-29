@@ -26,7 +26,7 @@ object EvalReport {
         totalWallMs: Long? = null,
         /** 同时跑几题(evalParallel);1 为串行。 */
         parallel: Int = 1,
-        /** 回放评测(evalVariants)里先跑、用来记下路线的原题;单列一节,不计入指标。 */
+        /** 变体评测中单独执行的原题;单列一节,不计入指标。 */
         originals: List<Pair<TaskScore, Observed>> = emptyList(),
     ): String {
         val n = scores.size
@@ -75,14 +75,6 @@ object EvalReport {
         // 模型、工具之外:等用户回答或同意、重试退避、界面开销;三项加起来是 100%
         val otherT = (wallT - scores.sumOf { it.second.modelMs } - scores.sumOf { it.second.toolMs }).coerceAtLeast(0)
         sb.appendLine("| 其他/等用户占比 | ${percent(otherT, wallT)} |")
-        sb.appendLine("| 回放命中 | ${scores.sumOf { it.second.replayHits }} |")
-        sb.appendLine("| 回放交还 | ${scores.sumOf { it.second.replayHandBacks }} |")
-        if (scores.any { it.second.replayHits + it.second.replayHandBacks > 0 }) {
-            val handedBack = scores.filter { it.second.replayHandBacks > 0 }
-            sb.appendLine("| 回放命中率(走完路线的题) | ${ratio(scores.count { it.second.replayHits > 0 }, n)} |")
-            sb.appendLine("| 回放交还率(中途交还模型的题) | ${ratio(handedBack.size, n)} |")
-            sb.appendLine("| 交还后办成率 | ${ratio(handedBack.count { it.first.passed }, handedBack.size)} |")
-        }
         sb.appendLine("| 输入 token | $inT |")
         sb.appendLine("| 其中缓存 token | $cachedT |")
         sb.appendLine("| 输出 token | $outT |")
@@ -122,7 +114,7 @@ object EvalReport {
         sb.appendLine()
 
         if (originals.isNotEmpty()) {
-            sb.appendLine("## 原题(记下路线用,不计入上面的指标)")
+            sb.appendLine("## 原题(不计入上面的指标)")
             sb.appendLine()
             sb.appendLine("| id | 结局 | 通过 | 步数 | 秒数 |")
             sb.appendLine("|---|---|---|---|---|")

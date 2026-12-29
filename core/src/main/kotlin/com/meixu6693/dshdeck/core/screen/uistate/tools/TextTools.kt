@@ -84,7 +84,6 @@ private fun located(ctx: ToolContext, aim: FieldAim?, r: ToolExecution): ToolExe
 internal class TypeText(f: ScreenFamily) : ScreenTool(f, "type_text") {
     override val verb = Verb.TypeText
     override val batchable = true
-    override val routable = f.routable
     override val label = "输入文字"
     override val risk = Risk.External
     override val gateTarget = GateTarget.Enter
@@ -158,7 +157,6 @@ internal class TypeText(f: ScreenFamily) : ScreenTool(f, "type_text") {
 internal class ClearText(f: ScreenFamily) : ScreenTool(f, "clear_text") {
     override val verb = Verb.ClearText
     override val batchable = true
-    override val routable = f.routable
     override val label = "清空输入框"
     override val risk = Risk.Write
     override val showsScreenAfter = true

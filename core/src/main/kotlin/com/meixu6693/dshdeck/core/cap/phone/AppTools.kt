@@ -74,7 +74,6 @@ internal object ListApps : PhoneTool {
 internal object LaunchApp : PhoneTool {
     override val verb = Verb.LaunchApp
     override val batchable = true
-    override val routable = true
     override val label = "打开 App"
     override val risk = Risk.Write
     override val entry = Entry.Opens

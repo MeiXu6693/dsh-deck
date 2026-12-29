@@ -35,9 +35,6 @@ data class Observed(
     val toolMs: Long = 0,
     /** 其中等界面稳定的部分(各 ToolResult.waitMs 之和)。 */
     val waitMs: Long = 0,
-    /** 回放走完的路线数 / 中途交还给模型的路线数。 */
-    val replayHits: Int = 0,
-    val replayHandBacks: Int = 0,
     /** 键为 [Checks.webKey]。 */
     val webHas: Map<String, Boolean> = emptyMap(),
     /** 紧挨在接管之前报告、而且那一屏上看得出来的障碍(见 [RunFacts.takeoverBarrier]);没有为 null。 */

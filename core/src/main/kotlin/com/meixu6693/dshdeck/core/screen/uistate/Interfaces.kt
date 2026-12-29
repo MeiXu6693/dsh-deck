@@ -3,8 +3,6 @@ package com.meixu6693.dshdeck.core.screen.uistate
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.net.UrlHost
 import com.meixu6693.dshdeck.core.prompt.Feedback
-import com.meixu6693.dshdeck.core.learn.replay.Anchors
-import com.meixu6693.dshdeck.core.learn.replay.Selector
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.LOCATED_REF
 import com.meixu6693.dshdeck.core.tool.SurfaceLayer
@@ -109,9 +107,6 @@ internal class Interfaces(
 
     override fun leave(succeeded: Boolean) = focus.leave(succeeded)
 
-    /** 开着时写操作执行前取目标元素与锚点(回放开关打开时由循环设置)。 */
-    override var captureTargets: Boolean = false
-
     /** 工具 [tool] 那块屏的读屏状态;不是屏幕工具时是最近操作的那块。 */
     private fun sessionFor(tool: AgentTool?): ScreenSession = tool?.capability?.let(sessions::get) ?: session
 
@@ -170,7 +165,6 @@ internal class Interfaces(
 
     private suspend fun prepare(tool: AgentTool, o: JsonObject): Prep {
         val session = this.session
-        gateView.capture = if (captureTargets && tool.routable) gateView.captureTarget(session, tool.verb, o) else null
         // 改变界面的动作:动作前先看一眼(元素表 + 画面),动作后比出实际效果
         val probe = if (tool.reportsEffect) session.probe(o.argStr("snapshotId")) else null
         val aimed = probe?.let { effectTarget(session, tool.verb, o, it.before) }
@@ -184,9 +178,6 @@ internal class Interfaces(
         } else null
         return Prep(session, probe, aimed, playback)
     }
-
-    /** 调用不是界面上的(或没走到 [prepare]):路线目标不留。 */
-    override fun skip() { gateView.capture = null }
 
     /**
      * 一次调用之后:成功的动作按 [inlineScreen] 附界面差异;画面按观察策略附上,并报回实际效果;
@@ -344,21 +335,6 @@ internal class Interfaces(
 
     /** 运行记录用:模型编号此刻对应的端口编号;稳定编号关着、没有 @eN 或编号已过期时为空。 */
     override fun portRecord(tool: AgentTool?, args: JsonObject): JsonObject = gateView.portRecord(sessionFor(tool), args)
-
-    /** 上一次调用是写操作时,它的目标元素(没有或认不出为 null)与动作前锚点;否则为 null。 */
-    fun lastActionTarget(): Pair<Selector?, Anchors>? = gateView.capture?.let { it.target to it.before }
-
-    /** 上一次写操作前的那一屏受系统防截屏保护。 */
-    fun lastActionProtected(): Boolean = gateView.capture?.snapshot?.protected == true
-
-    /** 上一次写操作之后此刻读一屏(不登记编号),取动作后新出现的文字;不是写操作或读不到为 null。 */
-    suspend fun actionAfter(): Anchors? {
-        if (gateView.capture == null) return null
-        return peek()?.let(::anchorsAfter)
-    }
-
-    /** 同上,用调用方已经读好的动作后一屏。 */
-    fun anchorsAfter(after: ScreenSnapshot): Anchors? = gateView.anchorsAfter(after)
 
     /** 此刻重新读最近操作的那块屏,不登记编号、不改模型手里的读屏;读不到为 null。 */
     suspend fun peek(): ScreenSnapshot? = session.peek()

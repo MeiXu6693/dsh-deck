@@ -12,12 +12,8 @@ import com.meixu6693.dshdeck.core.safety.guard.GuardScope
 import com.meixu6693.dshdeck.core.safety.guard.elementsHash
 import com.meixu6693.dshdeck.core.safety.guard.resultFingerprint
 import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.run.record.Redactor
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.learn.replay.Anchors
-import com.meixu6693.dshdeck.core.learn.replay.effectiveWrite
 import com.meixu6693.dshdeck.core.screen.uistate.Described
-import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.screen.uistate.interfaces
 import com.meixu6693.dshdeck.core.tool.ActionPass
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
@@ -140,9 +136,8 @@ class ActionExecutor(
             else -> guards.beforeAction(call.name, args, verb in DIAGNOSTIC_VERBS)
         }
         if (guards.stop != null) return refuse("guard_stopped", origin, before)
-        if (policy.stopOnGuardWarning && before.isNotEmpty()) return refuse("guard_warning", origin, before)
         val writing = tools.writesScreen(call.name)
-        if (writing && !policy.gatedByCaller) try {
+        if (writing) try {
             gate()
         } catch (_: com.meixu6693.dshdeck.core.safety.gate.ScreenRecoveryRequired) {
             // 等关卡时锁过屏:这一步按的是锁屏前的屏幕,不做;让模型重读现在的屏幕再决定
@@ -294,12 +289,11 @@ class ActionExecutor(
 
         if (!s.offScreen) onScreenAction?.invoke(s.verb, s.args, exec)
 
-        // 画面:模型单步交给调用方按它的顺序存;子步界面变了才当场存;回放不存
+        // 画面:模型单步交给调用方按它的顺序存;子步界面变了才当场存
         val picture = if (policy.frames == Frames.Caller && s.verb != Verb.ViewPastScreens && !s.offScreen) exec.image ?: exec.frame else null
         val shotId = when (policy.frames) {
             Frames.Caller -> picture?.let { recorder.nextShot() }
             Frames.WhenChanged -> (exec.image ?: exec.frame)?.takeIf { exec.changed != false }?.let(recorder::saveFrame)
-            Frames.None -> null
         }
         recorder.result(n, call.name, s.verb, content, exec.record, exec.changed, shotId, durationMs, policy.source, call.id, exec.waitMs)
         if (recorder.savesScreens) exec.playback?.let { capture ->
@@ -310,9 +304,8 @@ class ActionExecutor(
         }
         ActivityRecord.of(tools, call.name, s.args, exec, n, policy.source, call.id, recorder.now(), s.outward)?.let(recorder::event)
         if (policy.frames == Frames.WhenChanged && shotId != null) recorder.event(RunEvent.Media(recorder.now(), shotId, n, RunEvent.placeLabel(exec.place)))
-        val seen = if (policy.routeTargets) routeTarget(call, s.verb, s.origin, exec) else null
         s.traced?.let { recorder.event(RunEvent.State(recorder.now(), "gate_unresolved", "${call.name} $it")) }
-        return ActionOutcome.Ran(exec, s.before, after, content, durationMs, shotId.takeIf { picture != null }, picture, seen)
+        return ActionOutcome.Ran(exec, s.before, after, content, durationMs, shotId.takeIf { picture != null }, picture)
     }
 
     private suspend fun execute(s: Step, sub: SubActions?): ToolExecution {
@@ -322,32 +315,6 @@ class ActionExecutor(
         return withTimeoutOrNull(cap) { tools.execute(call, pass, s.origin.step, sub) } ?: ToolExecution(buildJsonObject {
             put("ok", false); put("error", "action_timeout"); put("message", "the action did not finish within ${cap / 1000} s; read the screen before going on")
         })
-    }
-
-    /**
-     * 开着回放时记路线要的目标元素和前后锚点(动作后多读一屏,返回它)。
-     * 取不到目标、动作却生效了:路线不能缺步,标 incomplete,整条路线不记。
-     */
-    private suspend fun routeTarget(call: Part.ToolCall, verb: Verb?, origin: Origin, exec: ToolExecution): ScreenSnapshot? {
-        if (!tools.captureTargets || tools.index[call.name]?.routable != true) return null
-        // 只有端口明确说「不是密码框」才记原文
-        val secret = (exec.content["secret"] as? JsonPrimitive)?.booleanOrNull != false
-        val args = Redactor.args(verb, call.argsJson, secret)
-        val effective = effectiveWrite(verb, exec.content)
-        val source = origin.policy.source
-        val none = Anchors(null, emptyList())
-        val ui = tools.interfaces
-        val captured = ui.lastActionTarget()
-        if (captured == null) {
-            if (effective) recorder.event(RunEvent.ActionTarget(recorder.now(), origin.step, call.name, args, null, none, none, true,
-                callId = call.id, source = source, incomplete = true))
-            return null
-        }
-        val seen = if (effective) ui.peek() else null
-        val after = seen?.let(ui::anchorsAfter) ?: none
-        recorder.event(RunEvent.ActionTarget(recorder.now(), origin.step, call.name, args, captured.first, captured.second, after, effective,
-            callId = call.id, protected = ui.lastActionProtected(), source = source))
-        return seen
     }
 
     /** 作用在 Deck 自己身上:不做;模型单步照常拿到说明、记进运行记录。 */

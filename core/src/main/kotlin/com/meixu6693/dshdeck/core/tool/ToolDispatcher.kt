@@ -299,7 +299,6 @@ class ToolDispatcher internal constructor(
     }
 
     private suspend fun dispatchAutomatic(call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
-        surfaces.skip()
         val tool = registry[call.name] ?: return unknown(call.name)
         // 收着的组里的工具(入口,或模型凭记忆调了没给它看的)照常执行;它那一组就此展开,结果里说一句,下一次调用起看得到整组
         val group = groupOf(tool)
@@ -440,11 +439,6 @@ class ToolDispatcher internal constructor(
         return Evidence(look?.observations.orEmpty(), look?.image, e.ledger.copy(), e.actionLog.toList(), look?.protected == true, ctx.appOpened,
             e.takeovers.toList(), userFacts = e.userFacts.toList())
     }
-
-    /** 开着时写操作执行前取目标元素与锚点(回放开关打开时由循环设置)。 */
-    var captureTargets: Boolean
-        get() = surfaces.captureTargets
-        set(v) { surfaces.captureTargets = v }
 
     /** 运行记录用:模型编号此刻对应的端口编号(界面一侧给的;没有为空)。 */
     fun portRecord(tool: String, args: JsonObject): JsonObject = surfaces.portRecord(registry.declared(tool), args)

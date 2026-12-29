@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.safety.guard.GuardVerdict
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
 import com.meixu6693.dshdeck.core.safety.gate.Irreversible
-import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -21,7 +20,7 @@ sealed interface ActionOutcome {
     /**
      * 没有执行。[code]:guard_stopped / guard_warning / confirmation_required / confirmation_mismatch / confirmation_declined /
      * approval_unavailable / target_unresolved / own_app。
-     * [content] 是交给这次调用方的结果(脚本子步、模型单步照它回;批和回放按 [code] 自己说明)。
+     * [content] 是交给这次调用方的结果(脚本子步、模型单步照它回;批按 [code] 自己说明)。
      */
     data class Refused(
         val code: String, val content: JsonObject, override val before: List<GuardVerdict>, val hit: Irreversible? = null,
@@ -30,11 +29,11 @@ sealed interface ActionOutcome {
     /**
      * 执行了。[exec] 是最终结果(模型单步可能已换成等用户之后的结果或核查退回);[after] 是执行后的守卫结论
      * (页面脚本的子步结论排在前面);[content] 是交给模型、也记进运行记录的内容。
-     * [shotId]、[picture]:[Frames.Caller] 时留给调用方存的画面;[seen] 是记路线锚点时动作后读的一屏(没读为 null)。
+     * [shotId]、[picture]:[Frames.Caller] 时留给调用方存的画面。
      */
     data class Ran(
         val exec: ToolExecution, override val before: List<GuardVerdict>, val after: List<GuardVerdict>, val content: JsonObject,
-        val durationMs: Long, val shotId: Int? = null, val picture: ByteArray? = null, val seen: ScreenSnapshot? = null,
+        val durationMs: Long, val shotId: Int? = null, val picture: ByteArray? = null,
     ) : ActionOutcome {
         val verdicts: List<GuardVerdict> get() = before + after
     }

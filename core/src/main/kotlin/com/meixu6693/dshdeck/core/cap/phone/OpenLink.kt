@@ -22,7 +22,6 @@ import com.meixu6693.dshdeck.core.screen.uistate.session
 internal object OpenLink : PhoneTool {
     override val verb = Verb.OpenLink
     override val batchable = true
-    override val routable = true
     override val risk = Risk.Write
     override val showsScreenAfter = true
     override val logged = true

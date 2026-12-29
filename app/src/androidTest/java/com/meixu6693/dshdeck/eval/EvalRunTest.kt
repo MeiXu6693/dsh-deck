@@ -125,7 +125,7 @@ class EvalRunTest {
         val parallel = args.getString("evalParallel")?.toInt() ?: 1
         require(parallel > 0 && (parallel == 1 || flags.parallelTasks)) { "evalParallel needs evalFlags parallelTasks=on" }
         val variants = args.getString("evalVariants") == "on"
-        // 变体要用原题刚记下的路线,只能一题接一题跑
+        // 变体和对应的原题按顺序执行
         require(!variants || parallel == 1) { "evalVariants runs serially; drop evalParallel" }
         val scores = mutableListOf<Pair<TaskScore, Observed>>()
         val skipped = mutableListOf<Pair<String, String>>()
@@ -147,7 +147,7 @@ class EvalRunTest {
                 continue
             }
             if (variants && t.variants.isEmpty()) {
-                skipped += t.id to "回放评测只跑带变体的题"
+                skipped += t.id to "该模式只评测带变体的题"
                 continue
             }
             runnable += t
@@ -391,9 +391,6 @@ class EvalRunTest {
             modelMs = events.filterIsInstance<RunEvent.ModelReply>().sumOf { it.latencyMs },
             toolMs = events.filterIsInstance<RunEvent.ToolResult>().sumOf { it.durationMs },
             waitMs = events.filterIsInstance<RunEvent.ToolResult>().sumOf { it.waitMs },
-            // 一条路线最后一步匹配上算走完;任一步没匹配上算交还
-            replayHits = events.filterIsInstance<RunEvent.Replay>().count { it.matched && it.step == it.total },
-            replayHandBacks = events.filterIsInstance<RunEvent.Replay>().count { !it.matched },
             askedUser = events.count { it is RunEvent.ModelReply && it.acted && it.tool == "ask_user" },
             takeoverBarrier = RunFacts.takeoverBarrier(events, harnessPhoneToolIndex()),
             judged = events.filterIsInstance<RunEvent.OutcomeJudged>().lastOrNull()?.outcome,

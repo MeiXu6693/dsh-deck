@@ -1,19 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_off">لا شيء</string>
-    <string name="save">حفظ</string>
-    <string name="refresh">تحديث</string>
 
     <!-- 用 ChatGPT 登录 -->
-    <string name="chatgpt_manage_usage">إدارة الاستخدام</string>
-    <string name="chatgpt_signin_notif_title">جارٍ تسجيل الدخول إلى ChatGPT</string>
-    <string name="chatgpt_signin_notif_body">بانتظار تسجيل دخولك إلى ChatGPT في المتصفح</string>
 
-    <string name="speech_system">مدمج في الهاتف</string>
-    <string name="speech_system_offline">يعمل دون اتصال بالإنترنت</string>
-    <string name="speech_system_online">يتطلب الإنترنت</string>
-    <string name="speech_system_gone">غير موجود على هذا الهاتف</string>
-    <string name="speech_system_silent">لا يستجيب</string>
     <string name="tool_speak">Speak</string>
     <string name="tool_audio_generate">Generate speech</string>
     <string name="tool_audio_save">Save audio</string>

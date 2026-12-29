@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">Telefonunuzdaki kişisel asistanınız, işlerinizi sizin için halleder</string>
     <string name="about_check">Güncellemeleri denetle</string>
-    <string name="drawer_update">Güncelle</string>
     <string name="about_check_sub">Yeni sürümleri GitHub Releases\'tan alın</string>
     <string name="about_check_sub_new">Yeni sürüm mevcut</string>
     <string name="about_up_to_date">Güncel</string>
@@ -31,15 +30,6 @@
     <string name="about_author">Wang Zan tarafından yapıldı · © 2026</string>
     <string name="about_license_title">MPL 2.0 Lisansı</string>
     <string name="about_update_download">GitHub\'dan indir</string>
-    <string name="about_update_download_in_app">Güncellemeyi indir</string>
-    <string name="about_update_downloading">İndiriliyor…</string>
-    <string name="about_update_progress">%1$d%% indiriliyor</string>
-    <string name="about_update_install">Güncellemeyi yükle</string>
-    <string name="about_update_retry">Tekrar indir</string>
-    <string name="about_update_cancel">İndirmeyi sil</string>
-    <string name="about_update_working">Çalışıyor…</string>
-    <string name="about_update_install_hint">İndirildiğinde \“Güncellemeyi yükle\”ye dokunun ve sistem yükleyicisinde onaylayın. Önce Deck\'nın bilinmeyen uygulamaları yüklemesine izin vermeniz gerekebilir.</string>
-    <string name="about_update_error">İndirme veya kurulum tamamlanmadı. Lütfen daha sonra tekrar deneyin.</string>
     <string name="about_update_bad_file">İndirilen paket eksik veya sürümle eşleşmiyor. Silindi; lütfen tekrar indirin.</string>
     <string name="about_update_not_newer">İndirilen paket, yüklü Deck\'dan daha yeni değil. Silindi.</string>
     <string name="about_update_bad_signer">Bu paket, yüklü Deck\'dan farklı imzalanmış, bu yüzden onu güncelleyemez. Silindi. Deck\'yı kendiniz derlediyseniz, önce kaldırıp sonra resmi sürümü kurun.</string>
@@ -51,7 +41,6 @@
     <string name="about_update_title">Yeni sürüm %1$s</string>
     <string name="about_current">Mevcut %1$s</string>
     <string name="about_released_on">" · %1$s tarihinde yayımlandı"</string>
-    <string name="about_released_under">%1$s altında yayımlandı</string>
     <string name="issue_body">- Cihaz: %1$s\n- Android sürümü: %2$s (SDK %3$d)\n- Deck sürümü: %4$s (derleme %5$s)\n\n### Ne ters gitti\n\n\n### Attığınız adımlar\n\n\n### Beklediğiniz\n\n\n### Tanılamalar\n(İsteğe bağlı) Deck\'da Hakkında › Geri bildirim gönder › Tanılamaları kopyala\'yı açın, sonra buraya yapıştırın\n\n</string>
     <string name="licenses_third_party">Üçüncü taraf bileşenler · %1$d</string>
     <string name="licenses_footer">Tam lisans metinleri ve telif hakkı bildirimleri, kaynak deposunun LICENSE dosyasında ve licenses/ klasöründe (THIRD_PARTY_NOTICES.md dahil) bulunur.</string>
@@ -63,9 +52,4 @@
     <string name="diagnostics_share">Paylaş</string>
     <string name="diagnostics_copied">Kopyalandı</string>
     <string name="diagnostics_loading">Toplanıyor…</string>
-    <string name="about_auto_update">Otomatik güncelleme</string>
-    <string name="about_auto_update_detail">Yeni sürümleri yalnızca Wi-Fi üzerinden arka planda indirin. Deck, yüklemeden önce sorar.</string>
-    <string name="about_mirror_download">Güncellemeler için yansıları kullan</string>
-    <string name="about_mirror_download_detail">Güncellemeleri yansılar ve GitHub kullanarak denetleyin; indirmeler önce yansıları dener. Paketler yine de imza denetiminden geçer.</string>
-    <string name="about_mirror_sources">Güncelleme yansıları</string>
 </resources>

@@ -1,20 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_off">不用</string>
-    <string name="save">儲存</string>
-    <string name="refresh">重新整理</string>
 
     <!-- 用 ChatGPT 登入 -->
-    <string name="chatgpt_manage_usage">管理用量</string>
-    <string name="chatgpt_signin_notif_title">正在登入 ChatGPT</string>
-    <string name="chatgpt_signin_notif_body">正在等你在瀏覽器裡登入 ChatGPT</string>
 
     <!-- 設定 › 模型：語音轉文字這個用途和它的選擇頁 -->
-    <string name="speech_system">手機自帶</string>
-    <string name="speech_system_offline">可離線</string>
-    <string name="speech_system_online">需連網</string>
-    <string name="speech_system_gone">這臺手機沒有</string>
-    <string name="speech_system_silent">沒有回應</string>
     <string name="tool_speak">Speak</string>
     <string name="tool_audio_generate">Generate speech</string>
     <string name="tool_audio_save">Save audio</string>

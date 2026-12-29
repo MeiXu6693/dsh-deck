@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">Your personal assistant on your phone, getting things done for you</string>
     <string name="about_check">Check for updates</string>
-    <string name="drawer_update">Update</string>
     <string name="about_check_sub">Get new versions from GitHub Releases</string>
     <string name="about_check_sub_new">New version available</string>
     <string name="about_up_to_date">Up to date</string>
@@ -31,15 +30,6 @@
     <string name="about_author">Made by Wang Zan · © 2026</string>
     <string name="about_license_title">MPL 2.0 License</string>
     <string name="about_update_download">Download from GitHub</string>
-    <string name="about_update_download_in_app">Download update</string>
-    <string name="about_update_downloading">Downloading…</string>
-    <string name="about_update_progress">Downloading %1$d%%</string>
-    <string name="about_update_install">Install update</string>
-    <string name="about_update_retry">Download again</string>
-    <string name="about_update_cancel">Delete download</string>
-    <string name="about_update_working">Working…</string>
-    <string name="about_update_install_hint">When downloaded, tap “Install update” and confirm in the system installer. You may first need to allow Deck to install unknown apps.</string>
-    <string name="about_update_error">Download or installation did not complete. Please try again later.</string>
     <string name="about_update_bad_file">The downloaded package is incomplete or does not match the release. It was deleted; please download again.</string>
     <string name="about_update_different_package">This build is a development or test package and cannot install the official release in place. Download the official app from the release page.</string>
     <string name="about_update_not_newer">The downloaded package is not newer than the installed Deck. It was deleted.</string>
@@ -52,7 +42,6 @@
     <string name="about_update_title">New version %1$s</string>
     <string name="about_current">Current %1$s</string>
     <string name="about_released_on">" · released %1$s"</string>
-    <string name="about_released_under">Released under %1$s</string>
     <string name="issue_body">- Device: %1$s\n- Android version: %2$s (SDK %3$d)\n- Deck version: %4$s (build %5$s)\n\n### What went wrong\n\n\n### Steps you took\n\n\n### What you expected\n\n\n### Diagnostics\n(Optional) In Deck, open About › Send feedback › Copy diagnostics, then paste it here\n\n</string>
     <string name="licenses_third_party">Third-party components · %1$d</string>
     <string name="licenses_footer">Full license texts and copyright notices are in LICENSE and the licenses/ folder (including THIRD_PARTY_NOTICES.md) of the source repository.</string>
@@ -64,10 +53,4 @@
     <string name="diagnostics_share">Share</string>
     <string name="diagnostics_copied">Copied</string>
     <string name="diagnostics_loading">Collecting…</string>
-    <string name="about_auto_update">Auto-update</string>
-    <string name="about_auto_update_detail">Download new versions in the background on Wi-Fi only. Deck asks before installing.</string>
-    <string name="about_mirror_download">Use mirrors for updates</string>
-    <string name="about_mirror_download_detail">Check for updates using mirrors and GitHub; downloads try mirrors first. Packages are still signature-checked.</string>
-    <string name="about_mirror_sources">Update mirrors</string>
-    <string name="about_mirrors_count" translatable="false">%1$d</string>
 </resources>

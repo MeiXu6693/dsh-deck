@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="voicecall_standard_title">듣기·말하기 모델을 먼저 고르세요</string>
-    <string name="voicecall_standard_body">음성 통화는 듣기 → 생각 → 말하기입니다. 서비스 인식 모델이 듣고, 채팅 모델이 답하고, 합성 모델이 읽어 줍니다.</string>
-</resources>

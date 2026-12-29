@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="voicecall_standard_title">Выберите, как Deck слушает и говорит</string>
-    <string name="voicecall_standard_body">Голосовой звонок: слушать → думать → говорить. Модель распознавания слышит вас, модель чата отвечает, модель синтеза читает ответ.</string>
-</resources>

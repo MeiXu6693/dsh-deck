@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">Asisten pribadi di ponsel Anda, yang mengerjakan banyak hal untuk Anda</string>
     <string name="about_check">Periksa pembaruan</string>
-    <string name="drawer_update">Perbarui</string>
     <string name="about_check_sub">Dapatkan versi baru dari GitHub Releases</string>
     <string name="about_check_sub_new">Versi baru tersedia</string>
     <string name="about_up_to_date">Sudah terbaru</string>
@@ -31,15 +30,6 @@
     <string name="about_author">Dibuat oleh Wang Zan · © 2026</string>
     <string name="about_license_title">Lisensi MPL 2.0</string>
     <string name="about_update_download">Unduh dari GitHub</string>
-    <string name="about_update_download_in_app">Unduh pembaruan</string>
-    <string name="about_update_downloading">Mengunduh…</string>
-    <string name="about_update_progress">Mengunduh %1$d%%</string>
-    <string name="about_update_install">Instal pembaruan</string>
-    <string name="about_update_retry">Unduh lagi</string>
-    <string name="about_update_cancel">Hapus unduhan</string>
-    <string name="about_update_working">Memproses…</string>
-    <string name="about_update_install_hint">Setelah selesai diunduh, ketuk “Instal pembaruan” dan konfirmasi di penginstal sistem. Anda mungkin perlu mengizinkan Deck menginstal aplikasi tidak dikenal terlebih dahulu.</string>
-    <string name="about_update_error">Pengunduhan atau penginstalan belum selesai. Silakan coba lagi nanti.</string>
     <string name="about_update_bad_file">Paket yang diunduh tidak lengkap atau tidak cocok dengan rilisnya. Paket sudah dihapus; silakan unduh ulang.</string>
     <string name="about_update_not_newer">Paket yang diunduh tidak lebih baru dari Deck yang terpasang. Paket sudah dihapus.</string>
     <string name="about_update_bad_signer">Paket ini ditandatangani berbeda dari Deck yang terpasang, jadi tidak bisa memperbaruinya. Paket sudah dihapus. Jika Anda membangun Deck sendiri, copot dulu, lalu instal versi resmi.</string>
@@ -51,7 +41,6 @@
     <string name="about_update_title">Versi baru %1$s</string>
     <string name="about_current">Saat ini %1$s</string>
     <string name="about_released_on">" · dirilis %1$s"</string>
-    <string name="about_released_under">Dirilis di bawah %1$s</string>
     <string name="issue_body">- Perangkat: %1$s\n- Versi Android: %2$s (SDK %3$d)\n- Versi Deck: %4$s (build %5$s)\n\n### Apa yang salah\n\n\n### Langkah yang Anda lakukan\n\n\n### Yang Anda harapkan\n\n\n### Diagnostik\n(Opsional) Di Deck, buka Tentang › Kirim masukan › Salin diagnostik, lalu tempel di sini\n\n</string>
     <string name="licenses_third_party">Komponen pihak ketiga · %1$d</string>
     <string name="licenses_footer">Teks lisensi lengkap dan pemberitahuan hak cipta ada di LICENSE dan folder licenses/ (termasuk THIRD_PARTY_NOTICES.md) pada repositori kode sumber.</string>
@@ -63,9 +52,4 @@
     <string name="diagnostics_share">Bagikan</string>
     <string name="diagnostics_copied">Disalin</string>
     <string name="diagnostics_loading">Mengumpulkan…</string>
-    <string name="about_auto_update">Pembaruan otomatis</string>
-    <string name="about_auto_update_detail">Unduh versi baru di latar belakang hanya melalui Wi-Fi dan minta konfirmasi sebelum memasang</string>
-    <string name="about_mirror_download">Gunakan mirror untuk pembaruan</string>
-    <string name="about_mirror_download_detail">Pemeriksaan pembaruan menggunakan mirror dan GitHub; unduhan mencoba mirror terlebih dahulu. Paket tetap diperiksa tanda tangannya sebelum dipasang.</string>
-    <string name="about_mirror_sources">Mirror pembaruan</string>
 </resources>

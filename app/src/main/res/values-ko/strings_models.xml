@@ -1,18 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_off">없음</string>
-    <string name="save">저장</string>
-    <string name="refresh">새로고침</string>
 
-    <string name="chatgpt_manage_usage">사용량 관리</string>
-    <string name="chatgpt_signin_notif_title">ChatGPT에 로그인하는 중</string>
-    <string name="chatgpt_signin_notif_body">브라우저에서 ChatGPT에 로그인하기를 기다리는 중</string>
-
-    <string name="speech_system">휴대전화 내장</string>
-    <string name="speech_system_offline">오프라인에서 작동</string>
-    <string name="speech_system_online">인터넷 필요</string>
-    <string name="speech_system_gone">이 휴대전화에 없음</string>
-    <string name="speech_system_silent">응답 없음</string>
     <string name="tool_speak">Speak</string>
     <string name="tool_audio_generate">Generate speech</string>
     <string name="tool_audio_save">Save audio</string>

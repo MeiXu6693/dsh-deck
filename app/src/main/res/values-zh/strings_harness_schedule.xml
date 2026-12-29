@@ -7,7 +7,6 @@
     <string name="harness_schedule_in_progress">这项任务已有一次待处理的投递。</string>
     <string name="harness_schedule_missing">找不到这项定时任务。</string>
     <string name="harness_schedule_runtime_needed">请在设置中安装签名的 Harness 运行时。</string>
-    <string name="harness_schedule_provider_needed">请在设置中配置 Harness 模型供应商。</string>
     <string name="harness_schedule_network_needed">请为本机 ARM64 环境启用联网。</string>
     <string name="harness_schedule_delivered">任务已投递给 Harness</string>
     <string name="harness_schedule_result_complete">定时会话已完成本轮</string>

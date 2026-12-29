@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="voicecall_standard_title">Escolha como Deck ouve e fala</string>
-    <string name="voicecall_standard_body">As chamadas de voz ouvem → pensam → falam: um modelo de reconhecimento ouve você, seu modelo de chat responde e um modelo de voz lê em voz alta.</string>
-</resources>

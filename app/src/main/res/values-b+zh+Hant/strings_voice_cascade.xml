@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="voicecall_standard_title">先選好聽和說的模型</string>
-    <string name="voicecall_standard_body">語音通話是 聽 → 想 → 說：一個服務商的辨識模型聽你說話，聊天模型回答，合成模型讀出來。</string>
-</resources>

@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">مساعدك الشخصي على هاتفك، ينجز المهام نيابةً عنك</string>
     <string name="about_check">التحقق من وجود تحديثات</string>
-    <string name="drawer_update">تحديث</string>
     <string name="about_check_sub">احصل على الإصدارات الجديدة من GitHub Releases</string>
     <string name="about_check_sub_new">يتوفر إصدار جديد</string>
     <string name="about_up_to_date">محدّث</string>
@@ -31,15 +30,6 @@
     <string name="about_author">من إعداد Wang Zan · © 2026</string>
     <string name="about_license_title">ترخيص MPL 2.0</string>
     <string name="about_update_download">التنزيل من GitHub</string>
-    <string name="about_update_download_in_app">تنزيل التحديث</string>
-    <string name="about_update_downloading">جارٍ التنزيل…</string>
-    <string name="about_update_progress">جارٍ التنزيل %1$d%%</string>
-    <string name="about_update_install">تثبيت التحديث</string>
-    <string name="about_update_retry">إعادة التنزيل</string>
-    <string name="about_update_cancel">حذف التنزيل</string>
-    <string name="about_update_working">جارٍ العمل…</string>
-    <string name="about_update_install_hint">بعد التنزيل، انقر على «تثبيت التحديث» وأكّد ذلك في أداة تثبيت النظام. قد تحتاج أولاً إلى السماح لـ Deck بتثبيت تطبيقات غير معروفة.</string>
-    <string name="about_update_error">لم يكتمل التنزيل أو التثبيت. يُرجى المحاولة مجدداً لاحقاً.</string>
     <string name="about_update_bad_file">الحزمة التي تم تنزيلها غير مكتملة أو لا تطابق الإصدار. حُذفت؛ يُرجى تنزيلها مجدداً.</string>
     <string name="about_update_not_newer">الحزمة التي تم تنزيلها ليست أحدث من Deck المثبتة. حُذفت.</string>
     <string name="about_update_bad_signer">وُقّعت هذه الحزمة بطريقة مختلفة عن Deck المثبتة، لذا لا يمكنها تحديثها. حُذفت. إذا أنشأت Deck بنفسك، فأزل تثبيتها أولاً ثم ثبّت الإصدار الرسمي.</string>
@@ -51,7 +41,6 @@
     <string name="about_update_title">الإصدار الجديد %1$s</string>
     <string name="about_current">الحالي %1$s</string>
     <string name="about_released_on">" · صدر في %1$s"</string>
-    <string name="about_released_under">صدر بموجب %1$s</string>
     <string name="issue_body">- الجهاز: %1$s\n- إصدار Android: %2$s (SDK %3$d)\n- إصدار Deck: %4$s (البنية %5$s)\n\n### ما المشكلة؟\n\n\n### خطوات إعادة المشكلة\n\n\n### ما الذي توقعته؟\n\n\n### معلومات التشخيص\n(اختياري) في Deck، افتح «حول» › «إرسال ملاحظات» › «نسخ معلومات التشخيص»، ثم ألصقها هنا\n\n</string>
     <string name="licenses_third_party">مكونات الجهات الخارجية · %1$d</string>
     <string name="licenses_footer">توجد النصوص الكاملة للتراخيص وإشعارات حقوق النشر في LICENSE ومجلد licenses/ (بما في ذلك THIRD_PARTY_NOTICES.md) في مستودع المصدر.</string>
@@ -63,9 +52,4 @@
     <string name="diagnostics_share">مشاركة</string>
     <string name="diagnostics_copied">تم النسخ</string>
     <string name="diagnostics_loading">جارٍ الجمع…</string>
-    <string name="about_auto_update">التحديث التلقائي</string>
-    <string name="about_auto_update_detail">تنزيل الإصدارات الجديدة في الخلفية عبر Wi-Fi فقط وطلب التأكيد قبل التثبيت</string>
-    <string name="about_mirror_download">استخدام المرايا للتحديثات</string>
-    <string name="about_mirror_download_detail">يستخدم التحقق من التحديثات المرايا وGitHub، ويجرب التنزيل المرايا أولًا. لا يزال يتم التحقق من توقيع الحزمة قبل التثبيت.</string>
-    <string name="about_mirror_sources">مرايا التحديث</string>
 </resources>

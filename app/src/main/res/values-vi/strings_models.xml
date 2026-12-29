@@ -1,19 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_off">Không có</string>
-    <string name="save">Lưu</string>
-    <string name="refresh">Làm mới</string>
 
     <!-- 用 ChatGPT 登录 -->
-    <string name="chatgpt_manage_usage">Quản lý mức sử dụng</string>
-    <string name="chatgpt_signin_notif_title">Đang đăng nhập vào ChatGPT</string>
-    <string name="chatgpt_signin_notif_body">Đang chờ bạn đăng nhập vào ChatGPT trong trình duyệt</string>
 
-    <string name="speech_system">Tích hợp sẵn trong điện thoại</string>
-    <string name="speech_system_offline">Hoạt động ngoại tuyến</string>
-    <string name="speech_system_online">Cần internet</string>
-    <string name="speech_system_gone">Không có trên điện thoại này</string>
-    <string name="speech_system_silent">Không phản hồi</string>
     <string name="tool_speak">Nói</string>
     <string name="tool_audio_generate">Tạo giọng nói</string>
     <string name="tool_audio_save">Lưu âm thanh</string>

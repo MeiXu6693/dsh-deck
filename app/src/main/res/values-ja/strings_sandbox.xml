@@ -13,10 +13,4 @@
     <string name="sandbox_reset_failed">リセットに失敗しました: %1$s</string>
     <string name="sandbox_incomplete">環境のファイルが不完全です。「設定 → 詳細設定」でリセットできます</string>
     <string name="sandbox_not_finished">セットアップが完了しませんでした。もう一度お試しください</string>
-    <string name="sandbox_network">スクリプトのネットワーク接続を許可</string>
-    <string name="sandbox_network_sub">デフォルトではオン</string>
-    <string name="sandbox_network_explain">デフォルトでは、Deck はファイルの操作とスクリプトの実行をオンラインで行います。これをオンにすると、スクリプトがネットワークを使えるようになり(論文や地図の検索など)、チャット内のファイルを外部に送信することもできてしまいます。</string>
-    <string name="sandbox_isolation_unavailable">この端末では、スクリプトをオフラインに保てません。Deck がファイルの操作やスクリプトの実行をするには、「スクリプトのネットワーク接続を許可」をオンにする必要があります</string>
-    <string name="sandbox_reset_title">環境をリセットしますか？</string>
-    <string name="sandbox_broken">セットアップが完了しませんでした: %1$s</string>
 </resources>

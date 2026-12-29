@@ -6,9 +6,6 @@
     <string name="parallel_second_display_failed">İkinci bir sanal ekran oluşturulamadı, bu yüzden şimdilik aynı anda yalnızca bir görev çalışıyor</string>
     <string name="parallel_needs_14">Aynı anda birkaç görev çalıştırmak Android 14 veya üstü gerektirir</string>
     <string name="parallel_low_ram">Bu telefonda az bellek var, bu yüzden aynı anda bir görev çalışıyor</string>
-    <string name="skill_suspended">Bu beceri son zamanlarda çalışmıyor, bu yüzden duraklatıldı: %1$s</string>
-    <string name="skill_verified">Beceri işe yaradı, artık normal kullanımda: %1$s</string>
-    <string name="skill_learned">Deck bir beceri öğrendi: %1$s</string>
     <string name="recovered_result">Kurtarılan görev sonucu</string>
     <string name="recover_delivery_failed">Son görev bitti, ancak sonuç bildirimi başarısız oldu. Sohbeti kontrol edin.</string>
     <string name="recover_maybe_delivered">Son sonuç zaten teslim edilmiş olabilir. İki kez yapmamak için önce sohbeti kontrol edin.</string>
@@ -25,8 +22,6 @@
         <item quantity="one">Sırada: %1$d görev önde</item>
         <item quantity="other">Sırada: %1$d görev önde</item>
     </plurals>
-    <string name="fail_no_task_model">Bu görev için kullanılabilir model yok.</string>
-    <string name="fail_no_web">Bu cihazda web kullanılamıyor, bu yüzden koşul denetimi çalışamaz</string>
     <string name="task_waiting_display">Sırada: diğer görev bitince başlar</string>
     <string name="task_no_phone_helper">Telefon kontrolü hazır değil. Deck\'da \“Telefon kontrolünü kur\”u tamamlayın. Web ve dosya görevleri etkilenmez.</string>
     <string name="task_no_a11y">Deck\'nın erişilebilirlik hizmeti kapalı. Sistem ayarlarında Erişilebilirlik altında Deck\'yı açın.</string>
@@ -37,8 +32,6 @@
     <string name="task_app_access_unavailable">Uygulama erişim ayarları okunamıyor. Ayarlar › Uygulama erişimi\'nde sıfırlayın ve tekrar deneyin.</string>
     <string name="task_app_protected">Bu ekranı kendiniz halletmeniz gerekiyor; Deck onu otomatikleştiremez.</string>
     <string name="task_app_unverified">Hangi uygulamanın önde olduğu doğrulanamadı, bu yüzden daha fazla işlem yapılmadı. Tekrar deneyin ya da önce hedef uygulamayı açın.</string>
-    <string name="task_condition_interrupted">Koşul denetimi kesildi</string>
-    <string name="task_check_unfinished">Zamanlanmış denetim bitmedi: %1$s</string>
     <string name="task_may_make_sound">Bu uygulama ses çıkarabilir</string>
     <string name="task_notif_title">Deck: %1$s</string>
     <plurals name="task_active">
@@ -65,22 +58,7 @@
     <string name="task_stopped_body">Bu görevi siz durdurdunuz</string>
     <string name="gate_user_on_page">Sayfayı siz kullanıyorsunuz, bu yüzden Deck durakladı</string>
     <string name="task_no_phone_helper_usb">Telefon yardımcısı durdu (genellikle telefon yeniden başladığında). Deck\'yı açın ve USB başlatma komutunu tekrar çalıştırın; \“Telefon kontrolünü kur\”da kopyalayabilirsiniz. Web ve dosya görevleri etkilenmez.</string>
-    <string name="drawer_screens">Arka plan ekranları</string>
-    <string name="screens_title">Arka plan ekranları</string>
-    <string name="screens_empty">Şu an çalışan görev yok.</string>
-    <string name="screens_note">Çalışan her görev kendi arka plan ekranında çalışır, böylece sizinki serbest kalır. Sohbetine dönmek için bir göreve dokunun.</string>
-    <string name="screens_using_app">%1$s kullanılıyor</string>
-    <string name="screens_using_browser">Tarayıcı kullanılıyor</string>
-    <string name="screens_no_app">Henüz uygulama açmadı</string>
-    <string name="screens_app_unknown">Şu an hangi uygulamanın açık olduğu görülemiyor</string>
-    <string name="screens_preview">Canlı ekranı göster</string>
-    <string name="screens_hide_preview">Canlı ekranı gizle</string>
-    <string name="screens_waiting">Bekleniyor</string>
     <string name="screens_needs_you">Size ihtiyaç duyuyor</string>
-    <string name="screens_zoom">Bu ekranı büyüt</string>
-    <string name="task_trigger_time_limit">Zamanlanmış görev %1$d dakikadan uzun sürdü, bu yüzden durdu.</string>
-    <string name="trigger_failed_streak">Zamanlanmış görev art arda %1$d kez başarısız oldu</string>
-    <string name="trigger_failed_streak_hint">Bu planı Zamanlanmış görevler sayfasından duraklatabilir veya değiştirebilirsiniz.</string>
     <string name="chip_thinking">Düşünüyor</string>
     <string name="chip_take_over">Devral</string>
     <string name="task_no_phone_helper_shizuku">Telefon kontrolü hazır değil. Shizuku\'yu başlatın ve Deck\'ya izin verin (veya Ayarlar\'daki Telefon kontrolünü kontrol edin). Web ve dosya görevleri etkilenmez.</string>

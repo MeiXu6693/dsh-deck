@@ -7,7 +7,6 @@
     <string name="harness_schedule_in_progress">This task already has a pending delivery.</string>
     <string name="harness_schedule_missing">This task is no longer available.</string>
     <string name="harness_schedule_runtime_needed">Install a signed Harness runtime in Settings.</string>
-    <string name="harness_schedule_provider_needed">Configure a Harness model provider in Settings.</string>
     <string name="harness_schedule_network_needed">Enable networking for the local ARM64 environment.</string>
     <string name="harness_schedule_delivered">Task delivered to Harness</string>
     <string name="harness_schedule_result_complete">Scheduled turn completed</string>

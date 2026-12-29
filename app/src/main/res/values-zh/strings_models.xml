@@ -1,22 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_off">不用</string>
-    <string name="save">保存</string>
-    <string name="refresh">刷新</string>
 
     <!-- 用 ChatGPT 登录 -->
-    <string name="chatgpt_manage_usage">管理用量</string>
-    <string name="chatgpt_signin_notif_title">正在登录 ChatGPT</string>
-    <string name="chatgpt_signin_notif_body">正在等你在浏览器里登录 ChatGPT</string>
 
     <!-- 账号登录：xAI / Grok（设备码）。 -->
 
     <!-- 设置 › 模型:语音转文字这个用途和它的选择页 -->
-    <string name="speech_system">手机自带</string>
-    <string name="speech_system_offline">可离线</string>
-    <string name="speech_system_online">需联网</string>
-    <string name="speech_system_gone">这台手机没有</string>
-    <string name="speech_system_silent">没有响应</string>
     <string name="tool_speak">说话</string>
     <string name="tool_audio_generate">生成语音</string>
     <string name="tool_audio_save">保存音频</string>

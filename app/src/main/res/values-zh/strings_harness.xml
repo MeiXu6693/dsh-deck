@@ -1,6 +1,5 @@
 <resources>
     <string name="phone_selected_transport_unavailable">所选手机连接当前不可用，请在 Deck 中检查手机操作设置。</string>
-    <string name="drawer_harness_workspace_no_chats">这个工作区还没有对话，点「新对话」开始。</string>
     <string name="guest_mode_title">容器执行端</string>
     <string name="guest_mode_running">正在等待已配对的宿主 Deck</string>
     <string name="guest_status_title">来宾连接</string>

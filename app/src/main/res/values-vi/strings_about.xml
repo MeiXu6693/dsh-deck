@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">Trợ lý cá nhân trên điện thoại của bạn, giúp bạn hoàn thành mọi việc</string>
     <string name="about_check">Kiểm tra cập nhật</string>
-    <string name="drawer_update">Cập nhật</string>
     <string name="about_check_sub">Nhận phiên bản mới từ GitHub Releases</string>
     <string name="about_check_sub_new">Có phiên bản mới</string>
     <string name="about_up_to_date">Đã là bản mới nhất</string>
@@ -31,15 +30,6 @@
     <string name="about_author">Được tạo bởi Wang Zan · © 2026</string>
     <string name="about_license_title">Giấy phép MPL 2.0</string>
     <string name="about_update_download">Tải xuống từ GitHub</string>
-    <string name="about_update_download_in_app">Tải bản cập nhật</string>
-    <string name="about_update_downloading">Đang tải xuống…</string>
-    <string name="about_update_progress">Đang tải xuống %1$d%%</string>
-    <string name="about_update_install">Cài đặt bản cập nhật</string>
-    <string name="about_update_retry">Tải lại</string>
-    <string name="about_update_cancel">Xóa bản đã tải</string>
-    <string name="about_update_working">Đang xử lý…</string>
-    <string name="about_update_install_hint">Khi tải xong, nhấn “Cài đặt bản cập nhật” và xác nhận trong trình cài đặt hệ thống. Có thể bạn cần cho phép Deck cài đặt ứng dụng không rõ nguồn gốc trước.</string>
-    <string name="about_update_error">Tải xuống hoặc cài đặt chưa hoàn tất. Vui lòng thử lại sau.</string>
     <string name="about_update_bad_file">Gói đã tải không đầy đủ hoặc không khớp với bản phát hành. Gói đã bị xóa; vui lòng tải lại.</string>
     <string name="about_update_not_newer">Gói đã tải không mới hơn Deck đã cài đặt. Gói đã bị xóa.</string>
     <string name="about_update_bad_signer">Gói này được ký khác với Deck đã cài đặt nên không thể cập nhật cho Deck. Gói đã bị xóa. Nếu bạn tự build Deck, hãy gỡ cài đặt trước, rồi cài phiên bản chính thức.</string>
@@ -51,7 +41,6 @@
     <string name="about_update_title">Phiên bản mới %1$s</string>
     <string name="about_current">Hiện tại %1$s</string>
     <string name="about_released_on">" · phát hành %1$s"</string>
-    <string name="about_released_under">Phát hành theo %1$s</string>
     <string name="issue_body">- Thiết bị: %1$s\n- Phiên bản Android: %2$s (SDK %3$d)\n- Phiên bản Deck: %4$s (bản dựng %5$s)\n\n### Điều gì đã xảy ra\n\n\n### Các bước bạn đã thực hiện\n\n\n### Điều bạn mong đợi\n\n\n### Thông tin chẩn đoán\n(Tùy chọn) Trong Deck, mở Giới thiệu › Gửi phản hồi › Sao chép thông tin chẩn đoán, rồi dán vào đây\n\n</string>
     <string name="licenses_third_party">Thành phần bên thứ ba · %1$d</string>
     <string name="licenses_footer">Toàn văn giấy phép và thông báo bản quyền nằm trong LICENSE và thư mục licenses/ (bao gồm THIRD_PARTY_NOTICES.md) của kho mã nguồn.</string>
@@ -63,9 +52,4 @@
     <string name="diagnostics_share">Chia sẻ</string>
     <string name="diagnostics_copied">Đã sao chép</string>
     <string name="diagnostics_loading">Đang thu thập…</string>
-    <string name="about_auto_update">Tự động cập nhật</string>
-    <string name="about_auto_update_detail">Tải phiên bản mới trong nền, chỉ qua Wi-Fi. Deck sẽ hỏi trước khi cài đặt.</string>
-    <string name="about_mirror_download">Dùng mirror để cập nhật</string>
-    <string name="about_mirror_download_detail">Kiểm tra cập nhật bằng mirror và GitHub; tải xuống thử mirror trước. Các gói vẫn được kiểm tra chữ ký.</string>
-    <string name="about_mirror_sources">Mirror cập nhật</string>
 </resources>

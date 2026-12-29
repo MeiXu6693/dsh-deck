@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_completed_notification_channel">AI call notifications</string>
-    <string name="calls_completed_notification_title">AI answered a call</string>
-    <string name="calls_completed_notification_title_outgoing">AI call completed</string>
-    <string name="calls_completed_notification_text">Tap to view call details</string>
-    <string name="calls_summary_cloud_consent">When enabled, the transcript is sent to your selected AI model service for summarization. The original transcript remains encrypted on this device. No transcript is sent while this is off.</string>
-    <string name="calls_summary_failed">Could not generate a summary. You can retry from this call\'s details.</string>
-    <string name="calls_summary_generating">Generating summary…</string>
-    <string name="calls_summary_retry">Retry summary</string>
-    <string name="calls_summary_purpose">Call purpose</string>
-    <string name="calls_summary_highlights">Highlights</string>
-    <string name="calls_summary_conclusion">Conclusion</string>
-    <string name="calls_summary_uncertainties">Unconfirmed details</string>
-    <string name="calls_summary_actions">Follow-ups and status</string>
-    <string name="calls_summary_pending">Pending</string>
-    <string name="calls_summary_done">Done</string>
-    <string name="calls_summary_unknown">Unknown</string>
     <string name="app_name" translatable="false">DSH Deck</string>
     <string name="a11y_service_description">This system permission lets Deck read and operate what\'s on any screen. Deck uses it only on its own virtual screen to do the tasks you give it, and acts on your main screen only when you hand it a task there.</string>
     <string name="channel_attention">Needs you</string>
@@ -45,36 +29,7 @@
     <string name="reply_hint">Type your answer</string>
     <string name="ui_locale">en</string>
     <string name="list_sep">", "</string>
-    <string name="date_month_day">%2$s %3$d</string>
-    <string name="date_year_month_day">%3$s %4$d, %1$d</string>
     <string name="ok_got_it">Got it</string>
     <string name="cancel">Cancel</string>
-    <string name="speech_doubao_provider">Volcengine · speech recognition</string>
-    <string name="speech_doubao_model">Doubao streaming ASR 2.0</string>
-    <string name="speech_doubao_missing">Configure the Doubao speech credentials in Settings › Model › Speech to text.</string>
-    <string name="speech_funasr_model">Qwen (self-hosted)</string>
-    <string name="speech_bailian_provider">Alibaba Cloud Bailian</string>
-    <string name="speech_bailian_beijing">Beijing</string>
-    <string name="speech_bailian_singapore">Singapore</string>
-    <string name="speech_bailian_missing">Set the Bailian API key in Settings › Model › Speech to text.</string>
-    <string name="speech_live_auth">The service rejected the key. Check the key and that it belongs to the chosen region.</string>
-    <string name="speech_live_refused">The service refused the request (%1$s).</string>
-    <string name="speech_live_unreachable">Couldn\'t reach the service. Check the address and that the service is running.</string>
-    <string name="drawer_projects">Projects</string>
-    <string name="drawer_new_project">New project</string>
-    <string name="drawer_project_new_chat">New chat in project</string>
-    <string name="drawer_project_empty">No chats yet</string>
-    <string name="drawer_project_actions">Project actions</string>
-    <string name="chat_project_shared">Project</string>
-    <string name="desk_report_line">%1$s: %2$s</string>
-    <string name="desk_report_started">Started</string>
-    <string name="desk_report_needs_answer">Asking you: %1$s</string>
-    <string name="desk_report_needs_confirm">Needs your OK on the phone</string>
-    <string name="desk_report_needs_takeover">Needs you to take over on the phone</string>
-    <string name="desk_report_needs_prerequisite">Needs you to sort something out on the phone first</string>
-    <string name="desk_report_succeeded">Done: %1$s</string>
-    <string name="desk_report_failed">Didn\'t work out: %1$s</string>
-    <string name="desk_report_cancelled">Cancelled</string>
-    <string name="desk_task_not_started">The task never started. Open Deck and try again.</string>
     <string name="preview_hide">Hide phone preview</string>
 </resources>

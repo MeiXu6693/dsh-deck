@@ -13,10 +13,4 @@
     <string name="sandbox_reset_failed">Gagal mereset: %1$s</string>
     <string name="sandbox_incomplete">Berkas lingkungan tidak lengkap; Anda bisa meresetnya di Pengaturan → Lanjutan</string>
     <string name="sandbox_not_finished">Penyiapan belum selesai; Anda bisa mencoba lagi</string>
-    <string name="sandbox_network">Izinkan skrip online</string>
-    <string name="sandbox_network_sub">Aktif secara default</string>
-    <string name="sandbox_network_explain">Secara default Deck mengolah berkas dan menjalankan skrip secara online. Dengan ini aktif, skrip bisa memakai jaringan (misalnya untuk mencari makalah atau peta) dan juga bisa mengirim keluar berkas dari obrolan.</string>
-    <string name="sandbox_isolation_unavailable">Perangkat ini tidak bisa menjaga skrip tetap offline: Deck hanya bisa mengolah berkas dan menjalankan skrip jika “Izinkan skrip online” aktif</string>
-    <string name="sandbox_reset_title">Reset lingkungan?</string>
-    <string name="sandbox_broken">Penyiapan belum selesai: %1$s</string>
 </resources>

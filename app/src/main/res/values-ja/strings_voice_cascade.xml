@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="voicecall_standard_title">聞く・話すモデルを選んでください</string>
-    <string name="voicecall_standard_body">音声通話は 聞く → 考える → 話す：サービスの認識モデルが聞き、チャットモデルが答え、音声合成モデルが読み上げます。</string>
-</resources>

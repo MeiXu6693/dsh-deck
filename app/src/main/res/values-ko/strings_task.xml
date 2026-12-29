@@ -6,9 +6,6 @@
     <string name="parallel_second_display_failed">두 번째 가상 화면을 만들지 못해서 지금은 작업을 하나씩만 실행해요</string>
     <string name="parallel_needs_14">여러 작업을 동시에 실행하려면 Android 14 이상이 필요해요</string>
     <string name="parallel_low_ram">이 휴대전화는 메모리가 적어서 작업을 하나씩 실행해요</string>
-    <string name="skill_suspended">이 스킬이 최근에 잘 동작하지 않아서 일시 중지했어요: %1$s</string>
-    <string name="skill_verified">스킬이 잘 동작해서 이제 정식으로 사용해요: %1$s</string>
-    <string name="skill_learned">Deck가 스킬을 배웠어요: %1$s</string>
     <string name="recovered_result">복구된 작업 결과</string>
     <string name="recover_delivery_failed">지난 작업은 끝났지만 결과 알림을 보내지 못했어요. 채팅을 확인하세요.</string>
     <string name="recover_maybe_delivered">지난 결과가 이미 전달됐을 수 있어요. 두 번 하지 않도록 채팅을 먼저 확인하세요.</string>
@@ -24,8 +21,6 @@
     <plurals name="queue_ahead">
         <item quantity="other">대기 중: 앞에 작업 %1$d개</item>
     </plurals>
-    <string name="fail_no_task_model">이 작업에 사용할 수 있는 모델이 없습니다.</string>
-    <string name="fail_no_web">이 기기에서는 웹을 쓸 수 없어서 조건 확인을 실행할 수 없어요</string>
     <string name="task_waiting_display">대기 중: 다른 작업이 끝나면 시작해요</string>
     <string name="task_no_phone_helper">휴대전화 제어가 준비되지 않았어요. Deck에서 “휴대전화 제어 설정”을 마치세요. 웹과 파일 작업은 영향이 없어요.</string>
     <string name="task_no_a11y">Deck의 접근성 서비스가 꺼져 있어요. 시스템 설정의 접근성에서 Deck를 켜세요.</string>
@@ -36,8 +31,6 @@
     <string name="task_app_access_unavailable">앱 접근 설정을 읽을 수 없어요. 설정 › 앱 접근에서 초기화한 뒤 다시 시도하세요.</string>
     <string name="task_app_protected">이 화면은 직접 처리해야 해요. Deck가 자동으로 할 수 없어요.</string>
     <string name="task_app_unverified">어떤 앱이 앞에 있는지 확인하지 못해서 더 이상 진행하지 않았어요. 다시 시도하거나 대상 앱을 먼저 여세요.</string>
-    <string name="task_condition_interrupted">조건 확인이 중단됐어요</string>
-    <string name="task_check_unfinished">예약된 확인이 끝나지 않았어요: %1$s</string>
     <string name="task_may_make_sound">이 앱에서 소리가 날 수 있어요</string>
     <string name="task_notif_title">Deck: %1$s</string>
     <plurals name="task_active">
@@ -64,21 +57,6 @@
     <string name="task_stopped_body">이 작업을 중지했어요</string>
     <string name="gate_user_on_page">페이지를 사용 중이라 Deck가 멈췄어요</string>
     <string name="task_no_phone_helper_usb">휴대전화 도우미가 멈췄어요(보통 휴대전화를 재부팅한 뒤에 생겨요). Deck를 열고 USB 시작 명령을 다시 실행하세요. “휴대전화 제어 설정”에서 명령을 복사할 수 있어요. 웹과 파일 작업은 영향이 없어요.</string>
-    <string name="drawer_screens">백그라운드 화면</string>
-    <string name="screens_title">백그라운드 화면</string>
-    <string name="screens_empty">지금 실행 중인 작업이 없어요.</string>
-    <string name="screens_note">실행 중인 작업은 각자 백그라운드 화면에서 일해서 내 화면은 자유로워요. 작업을 누르면 그 채팅으로 돌아가요.</string>
-    <string name="screens_using_app">%1$s 사용 중</string>
-    <string name="screens_using_browser">브라우저 사용 중</string>
-    <string name="screens_no_app">아직 앱을 열지 않았어요</string>
-    <string name="screens_app_unknown">지금 어떤 앱이 열려 있는지 알 수 없어요</string>
-    <string name="screens_preview">실시간 화면 보기</string>
-    <string name="screens_hide_preview">실시간 화면 숨기기</string>
-    <string name="screens_waiting">대기 중</string>
     <string name="screens_needs_you">확인 필요</string>
-    <string name="screens_zoom">이 화면 확대</string>
-    <string name="task_trigger_time_limit">예약 작업이 %1$d분을 넘겨서 멈췄어요.</string>
-    <string name="trigger_failed_streak">예약 작업이 %1$d번 연속 실패했어요</string>
-    <string name="trigger_failed_streak_hint">예약 작업 페이지에서 이 계획을 일시 중지하거나 바꿀 수 있어요.</string>
     <string name="task_no_phone_helper_shizuku">휴대전화 제어가 준비되지 않았습니다. Shizuku를 시작하고 Deck에 권한을 부여하세요(또는 설정에서 휴대전화 제어 확인). 웹 및 파일 작업에는 영향이 없습니다.</string>
 </resources>

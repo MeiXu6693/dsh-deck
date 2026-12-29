@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">دستیار شخصی شما در گوشی، برای انجام کارهایتان</string>
     <string name="about_check">بررسی به‌روزرسانی‌ها</string>
-    <string name="drawer_update">به‌روزرسانی</string>
     <string name="about_check_sub">دریافت نسخه‌های جدید از GitHub Releases</string>
     <string name="about_check_sub_new">نسخهٔ جدید موجود است</string>
     <string name="about_up_to_date">به‌روز است</string>
@@ -31,15 +30,6 @@
     <string name="about_author">ساختهٔ Wang Zan · © 2026</string>
     <string name="about_license_title">مجوز MPL 2.0</string>
     <string name="about_update_download">دانلود از GitHub</string>
-    <string name="about_update_download_in_app">دانلود به‌روزرسانی</string>
-    <string name="about_update_downloading">در حال دانلود…</string>
-    <string name="about_update_progress">در حال دانلود %1$d%%</string>
-    <string name="about_update_install">نصب به‌روزرسانی</string>
-    <string name="about_update_retry">دانلود دوباره</string>
-    <string name="about_update_cancel">حذف دانلود</string>
-    <string name="about_update_working">در حال انجام…</string>
-    <string name="about_update_install_hint">پس از دانلود، روی «نصب به‌روزرسانی» بزنید و در نصب‌کنندهٔ سیستم تأیید کنید. ممکن است ابتدا لازم باشد به میکا اجازهٔ نصب برنامه‌های ناشناس بدهید.</string>
-    <string name="about_update_error">دانلود یا نصب کامل نشد. لطفاً بعداً دوباره تلاش کنید.</string>
     <string name="about_update_bad_file">بستهٔ دانلودشده ناقص است یا با نسخهٔ منتشرشده مطابقت ندارد. بسته حذف شد؛ لطفاً دوباره دانلود کنید.</string>
     <string name="about_update_not_newer">بستهٔ دانلودشده جدیدتر از میکای نصب‌شده نیست و حذف شد.</string>
     <string name="about_update_bad_signer">امضای این بسته با میکای نصب‌شده متفاوت است، بنابراین نمی‌تواند آن را به‌روزرسانی کند و حذف شد. اگر میکا را خودتان ساخته‌اید، ابتدا آن را حذف و سپس نسخهٔ رسمی را نصب کنید.</string>
@@ -51,7 +41,6 @@
     <string name="about_update_title">نسخهٔ جدید %1$s</string>
     <string name="about_current">نسخهٔ فعلی %1$s</string>
     <string name="about_released_on">" · انتشار %1$s"</string>
-    <string name="about_released_under">منتشرشده تحت %1$s</string>
     <string name="issue_body">- دستگاه: %1$s\n- نسخهٔ اندروید: %2$s (SDK %3$d)\n- نسخهٔ میکا: %4$s (ساخت %5$s)\n\n### چه مشکلی رخ داد\n\n\n### مراحل انجام‌شده\n\n\n### انتظار شما\n\n\n### اطلاعات عیب‌یابی\n(اختیاری) در میکا به درباره ← ارسال بازخورد ← کپی اطلاعات عیب‌یابی بروید و سپس آن را اینجا جای‌گذاری کنید\n\n</string>
     <string name="licenses_third_party">اجزای شخص ثالث · %1$d</string>
     <string name="licenses_footer">متن کامل مجوزها و اعلامیه‌های حق نشر در فایل LICENSE و پوشهٔ licenses/ مخزن کد منبع، از جمله THIRD_PARTY_NOTICES.md، قرار دارند.</string>
@@ -63,9 +52,4 @@
     <string name="diagnostics_share">اشتراک‌گذاری</string>
     <string name="diagnostics_copied">کپی شد</string>
     <string name="diagnostics_loading">در حال جمع‌آوری…</string>
-    <string name="about_auto_update">به‌روزرسانی خودکار</string>
-    <string name="about_auto_update_detail">نسخه‌های جدید فقط از طریق Wi-Fi در پس‌زمینه دانلود می‌شوند. میکا پیش از نصب از شما می‌پرسد.</string>
-    <string name="about_mirror_download">استفاده از آینه‌ها برای به‌روزرسانی</string>
-    <string name="about_mirror_download_detail">بررسی به‌روزرسانی از آینه‌ها و GitHub استفاده می‌کند؛ دانلود ابتدا آینه‌ها را امتحان می‌کند. بسته پیش از نصب همچنان از نظر امضا بررسی می‌شود.</string>
-    <string name="about_mirror_sources">آینه‌های به‌روزرسانی</string>
 </resources>

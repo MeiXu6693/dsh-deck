@@ -1,18 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_off">Tidak ada</string>
-    <string name="save">Simpan</string>
-    <string name="refresh">Segarkan</string>
 
-    <string name="chatgpt_manage_usage">Kelola penggunaan</string>
-    <string name="chatgpt_signin_notif_title">Masuk ke ChatGPT</string>
-    <string name="chatgpt_signin_notif_body">Menunggu Anda masuk ke ChatGPT di browser</string>
-
-    <string name="speech_system">Bawaan ponsel</string>
-    <string name="speech_system_offline">Bisa offline</string>
-    <string name="speech_system_online">Perlu internet</string>
-    <string name="speech_system_gone">Tidak ada di ponsel ini</string>
-    <string name="speech_system_silent">Tidak merespons</string>
     <string name="tool_speak">Speak</string>
     <string name="tool_audio_generate">Generate speech</string>
     <string name="tool_audio_save">Save audio</string>

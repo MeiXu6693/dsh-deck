@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">Seu assistente pessoal no celular, resolvendo as coisas por você</string>
     <string name="about_check">Verificar atualizações</string>
-    <string name="drawer_update">Atualizar</string>
     <string name="about_check_sub">Baixe novas versões pelo GitHub Releases</string>
     <string name="about_check_sub_new">Nova versão disponível</string>
     <string name="about_up_to_date">Atualizado</string>
@@ -31,15 +30,6 @@
     <string name="about_author">Feito por Wang Zan · © 2026</string>
     <string name="about_license_title">Licença MPL 2.0</string>
     <string name="about_update_download">Baixar do GitHub</string>
-    <string name="about_update_download_in_app">Baixar atualização</string>
-    <string name="about_update_downloading">Baixando…</string>
-    <string name="about_update_progress">Baixando %1$d%%</string>
-    <string name="about_update_install">Instalar atualização</string>
-    <string name="about_update_retry">Baixar de novo</string>
-    <string name="about_update_cancel">Excluir download</string>
-    <string name="about_update_working">Processando…</string>
-    <string name="about_update_install_hint">Quando o download terminar, toque em “Instalar atualização” e confirme no instalador do sistema. Talvez seja preciso antes permitir que o Deck instale apps desconhecidos.</string>
-    <string name="about_update_error">O download ou a instalação não foi concluído. Tente de novo mais tarde.</string>
     <string name="about_update_bad_file">O pacote baixado está incompleto ou não corresponde à versão publicada. Ele foi excluído; baixe de novo.</string>
     <string name="about_update_not_newer">O pacote baixado não é mais novo que o Deck instalado. Ele foi excluído.</string>
     <string name="about_update_bad_signer">Este pacote tem uma assinatura diferente da do Deck instalado, então não pode atualizá-lo. Ele foi excluído. Se você compilou o Deck por conta própria, desinstale-o primeiro e depois instale a versão oficial.</string>
@@ -51,7 +41,6 @@
     <string name="about_update_title">Nova versão %1$s</string>
     <string name="about_current">Atual %1$s</string>
     <string name="about_released_on">" · lançada em %1$s"</string>
-    <string name="about_released_under">Lançado sob %1$s</string>
     <string name="issue_body">- Dispositivo: %1$s\n- Versão do Android: %2$s (SDK %3$d)\n- Versão do Deck: %4$s (build %5$s)\n\n### O que deu errado\n\n\n### O que você fez\n\n\n### O que você esperava\n\n\n### Diagnóstico\n(Opcional) No Deck, abra Sobre › Enviar feedback › Copiar diagnóstico e cole aqui\n\n</string>
     <string name="licenses_third_party">Componentes de terceiros · %1$d</string>
     <string name="licenses_footer">Os textos completos das licenças e os avisos de direitos autorais estão em LICENSE e na pasta licenses/ (incluindo THIRD_PARTY_NOTICES.md) do repositório do código-fonte.</string>
@@ -63,9 +52,4 @@
     <string name="diagnostics_share">Compartilhar</string>
     <string name="diagnostics_copied">Copiado</string>
     <string name="diagnostics_loading">Coletando…</string>
-    <string name="about_auto_update">Atualização automática</string>
-    <string name="about_auto_update_detail">Baixa novas versões em segundo plano apenas por Wi-Fi e pede confirmação antes de instalar</string>
-    <string name="about_mirror_download">Usar espelhos para atualizar</string>
-    <string name="about_mirror_download_detail">Verifica atualizações usando os espelhos e o GitHub; os downloads tentam primeiro os espelhos. Os pacotes continuam a ser verificados por assinatura.</string>
-    <string name="about_mirror_sources">Espelhos de atualização</string>
 </resources>

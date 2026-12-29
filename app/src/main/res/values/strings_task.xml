@@ -6,9 +6,6 @@
     <string name="parallel_second_display_failed">Couldn’t create a second virtual screen, so only one task runs at a time for now</string>
     <string name="parallel_needs_14">Running several tasks at once needs Android 14 or later</string>
     <string name="parallel_low_ram">This phone has little memory, so one task runs at a time</string>
-    <string name="skill_suspended">This skill hasn’t been working lately, so it’s paused: %1$s</string>
-    <string name="skill_verified">Skill worked, now in regular use: %1$s</string>
-    <string name="skill_learned">Deck learned a skill: %1$s</string>
     <string name="recovered_result">Recovered task result</string>
     <string name="recover_delivery_failed">The last task finished, but its result notification failed. Check the chat.</string>
     <string name="recover_maybe_delivered">The last result may already have been delivered. Check the chat first to avoid doing it twice.</string>
@@ -25,8 +22,6 @@
         <item quantity="one">Queued: %1$d task ahead</item>
         <item quantity="other">Queued: %1$d tasks ahead</item>
     </plurals>
-    <string name="fail_no_task_model">No model is available for this task.</string>
-    <string name="fail_no_web">Web isn’t available on this device, so the condition check can’t run</string>
     <string name="task_waiting_display">Queued: starts after the other task finishes</string>
     <string name="task_no_phone_helper">Phone control isn’t ready. Finish “Set up phone control” in Deck. Web and file tasks aren’t affected.</string>
     <string name="task_no_a11y">Deck’s accessibility service is off. Turn on Deck under Accessibility in system settings.</string>
@@ -37,8 +32,6 @@
     <string name="task_app_access_unavailable">Application access settings can’t be read. Reset them in Settings › Application access and try again.</string>
     <string name="task_app_protected">This screen needs you to handle it yourself; Deck can’t automate it.</string>
     <string name="task_app_unverified">Couldn’t confirm which app is in front, so nothing more was done. Try again, or open the target app first.</string>
-    <string name="task_condition_interrupted">Condition check interrupted</string>
-    <string name="task_check_unfinished">Scheduled check didn’t finish: %1$s</string>
     <string name="task_may_make_sound">This app may make sound</string>
     <string name="task_notif_title">Deck: %1$s</string>
     <plurals name="task_active">
@@ -67,21 +60,6 @@
     <string name="task_stopped_body">You stopped this task</string>
     <string name="gate_user_on_page">You’re using the page, so Deck paused</string>
     <string name="task_no_phone_helper_usb">The phone helper has stopped (usually after a phone restart). Open Deck and run the USB start command again; you can copy it in “Set up phone control”. Web and file tasks aren’t affected.</string>
-    <string name="drawer_screens">Background screens</string>
-    <string name="screens_title">Background screens</string>
-    <string name="screens_empty">No task is running right now.</string>
-    <string name="screens_note">Each running task works on its own background screen, so yours stays free. Tap a task to go back to its chat.</string>
-    <string name="screens_using_app">Using %1$s</string>
-    <string name="screens_using_browser">Using the browser</string>
-    <string name="screens_no_app">Hasn’t opened an app yet</string>
-    <string name="screens_app_unknown">Can’t see which app is open right now</string>
-    <string name="screens_preview">Show the live screen</string>
-    <string name="screens_hide_preview">Hide the live screen</string>
-    <string name="screens_waiting">Waiting</string>
     <string name="screens_needs_you">Needs you</string>
-    <string name="screens_zoom">Enlarge this screen</string>
-    <string name="task_trigger_time_limit">The scheduled task ran longer than %1$d minutes, so it stopped.</string>
-    <string name="trigger_failed_streak">Scheduled task failed %1$d times in a row</string>
-    <string name="trigger_failed_streak_hint">You can pause or change this plan on the Scheduled tasks page.</string>
     <string name="task_no_phone_helper_shizuku">Phone control isn’t ready. Start Shizuku and grant Deck permission (or check Phone control in Settings). Web and file tasks aren’t affected.</string>
 </resources>

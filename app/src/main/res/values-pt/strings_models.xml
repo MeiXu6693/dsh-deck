@@ -1,18 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_off">Nenhum</string>
-    <string name="save">Salvar</string>
-    <string name="refresh">Atualizar</string>
 
-    <string name="chatgpt_manage_usage">Gerenciar uso</string>
-    <string name="chatgpt_signin_notif_title">Entrando no ChatGPT</string>
-    <string name="chatgpt_signin_notif_body">Aguardando você entrar no ChatGPT pelo navegador</string>
-
-    <string name="speech_system">Integrado ao celular</string>
-    <string name="speech_system_offline">Funciona offline</string>
-    <string name="speech_system_online">Precisa de internet</string>
-    <string name="speech_system_gone">Não está neste celular</string>
-    <string name="speech_system_silent">Sem resposta</string>
     <string name="tool_speak">Speak</string>
     <string name="tool_audio_generate">Generate speech</string>
     <string name="tool_audio_save">Save audio</string>

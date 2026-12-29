@@ -6,9 +6,6 @@
     <string name="parallel_second_display_failed">تعذّر إنشاء شاشة افتراضية ثانية، لذا لا يمكن تشغيل أكثر من مهمة واحدة في الوقت الحالي</string>
     <string name="parallel_needs_14">يتطلب تشغيل عدة مهام في آنٍ واحد Android 14 أو أحدث</string>
     <string name="parallel_low_ram">ذاكرة هذا الهاتف قليلة، لذا تُشغّل مهمة واحدة في كل مرة</string>
-    <string name="skill_suspended">لم تكن هذه المهارة تعمل مؤخرًا، لذا أُوقفت مؤقتًا: %1$s</string>
-    <string name="skill_verified">نجحت المهارة، وهي الآن قيد الاستخدام المعتاد: %1$s</string>
-    <string name="skill_learned">تعلّم Deck مهارة: %1$s</string>
     <string name="recovered_result">نتيجة المهمة المستعادة</string>
     <string name="recover_delivery_failed">انتهت المهمة الأخيرة، لكن تعذّر إرسال إشعار نتيجتها. تحقق من المحادثة.</string>
     <string name="recover_maybe_delivered">ربما أُرسلت النتيجة الأخيرة بالفعل. تحقق من المحادثة أولًا لتجنب تكرارها.</string>
@@ -29,8 +26,6 @@
         <item quantity="many">في قائمة الانتظار: %1$d مهمة قبلك</item>
         <item quantity="other">في قائمة الانتظار: %1$d مهمة قبلك</item>
     </plurals>
-    <string name="fail_no_task_model">لا يوجد نموذج متاح لهذه المهمة.</string>
-    <string name="fail_no_web">الويب غير متاح على هذا الجهاز، لذا لا يمكن تشغيل فحص الشرط</string>
     <string name="task_waiting_display">في قائمة الانتظار: تبدأ بعد انتهاء المهمة الأخرى</string>
     <string name="task_no_phone_helper">التحكم بالهاتف غير جاهز. أكمل «إعداد التحكم بالهاتف» في Deck. لا تتأثر مهام الويب والملفات.</string>
     <string name="task_no_a11y">خدمة إمكانية الوصول في Deck متوقفة. فعّل Deck ضمن إمكانية الوصول في إعدادات النظام.</string>
@@ -41,8 +36,6 @@
     <string name="task_app_access_unavailable">تعذّرت قراءة إعدادات الوصول إلى التطبيقات. أعد ضبطها من الإعدادات › الوصول إلى التطبيقات ثم حاول مجددًا.</string>
     <string name="task_app_protected">يتطلب هذا التطبيق أن تتولى الأمر بنفسك؛ لا يستطيع Deck أتمتته.</string>
     <string name="task_app_unverified">تعذّر التحقق من التطبيق الظاهر، لذا لم يُتخذ أي إجراء آخر. حاول مجددًا أو افتح التطبيق المطلوب أولًا.</string>
-    <string name="task_condition_interrupted">توقف فحص الشرط</string>
-    <string name="task_check_unfinished">لم يكتمل الفحص المجدول: %1$s</string>
     <string name="task_may_make_sound">قد يصدر هذا التطبيق صوتًا</string>
     <string name="task_notif_title">Deck: %1$s</string>
     <plurals name="task_active">
@@ -79,21 +72,6 @@
     <string name="task_stopped_body">أوقفت هذه المهمة</string>
     <string name="gate_user_on_page">أنت تستخدم الصفحة، لذا أوقف Deck مؤقتًا</string>
     <string name="task_no_phone_helper_usb">توقف مساعد الهاتف (عادةً بعد إعادة تشغيل الهاتف). افتح Deck وشغّل أمر بدء USB مجددًا؛ يمكنك نسخه من «إعداد التحكم بالهاتف». لا تتأثر مهام الويب والملفات.</string>
-    <string name="drawer_screens">الشاشات الخلفية</string>
-    <string name="screens_title">الشاشات الخلفية</string>
-    <string name="screens_empty">لا توجد مهمة قيد التشغيل الآن.</string>
-    <string name="screens_note">تعمل كل مهمة قيد التشغيل على شاشة خلفية مستقلة، لتبقى شاشتك متاحة. انقر على مهمة للعودة إلى محادثتها.</string>
-    <string name="screens_using_app">يستخدم %1$s</string>
-    <string name="screens_using_browser">يستخدم المتصفح</string>
-    <string name="screens_no_app">لم يفتح تطبيقًا بعد</string>
-    <string name="screens_app_unknown">تعذّر معرفة التطبيق المفتوح الآن</string>
-    <string name="screens_preview">عرض الشاشة مباشرة</string>
-    <string name="screens_hide_preview">إخفاء الشاشة المباشرة</string>
-    <string name="screens_waiting">بانتظار</string>
     <string name="screens_needs_you">تحتاج إليك</string>
-    <string name="screens_zoom">تكبير هذه الشاشة</string>
-    <string name="task_trigger_time_limit">استغرقت المهمة المجدولة أكثر من %1$d دقيقة، لذا توقفت.</string>
-    <string name="trigger_failed_streak">المهمة المجدولة: عدد مرات الفشل المتتالية %1$d</string>
-    <string name="trigger_failed_streak_hint">يمكنك إيقاف هذه الخطة مؤقتًا أو تغييرها من صفحة المهام المجدولة.</string>
     <string name="task_no_phone_helper_shizuku">التحكم بالهاتف غير جاهز. ابدأ Shizuku وامنح Deck الإذن (أو تحقق من التحكم بالهاتف في الإعدادات). مهام الويب والملفات غير متأثرة.</string>
 </resources>

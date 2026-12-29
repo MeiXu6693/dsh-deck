@@ -1,6 +1,5 @@
 <resources>
     <string name="phone_selected_transport_unavailable">The selected phone connection is unavailable. Check phone setup in Deck.</string>
-    <string name="drawer_harness_workspace_no_chats">No chats here yet. Tap New chat to start one.</string>
     <string name="guest_mode_title">Container execution mode</string>
     <string name="guest_mode_running">Deck is available to the paired host</string>
     <string name="guest_status_title">Guest connection</string>

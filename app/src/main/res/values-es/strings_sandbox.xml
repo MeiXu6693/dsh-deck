@@ -13,10 +13,4 @@
     <string name="sandbox_reset_failed">No se pudo restablecer: %1$s</string>
     <string name="sandbox_incomplete">Los archivos del entorno están incompletos; puedes restablecerlo en Ajustes → Avanzado</string>
     <string name="sandbox_not_finished">La configuración no terminó; puedes reintentarlo</string>
-    <string name="sandbox_network">Permitir que los scripts se conecten a internet</string>
-    <string name="sandbox_network_sub">Activado por defecto</string>
-    <string name="sandbox_network_explain">Por defecto Deck trabaja con archivos y ejecuta scripts con conexión. Con esto activado, los scripts pueden usar la red (por ejemplo, para buscar artículos o mapas) y también podrían enviar al exterior archivos del chat.</string>
-    <string name="sandbox_isolation_unavailable">Este dispositivo no puede mantener los scripts sin conexión: Deck solo puede trabajar con archivos y ejecutar scripts si “Permitir que los scripts se conecten a internet” está activado</string>
-    <string name="sandbox_reset_title">¿Restablecer el entorno?</string>
-    <string name="sandbox_broken">La configuración no terminó: %1$s</string>
 </resources>

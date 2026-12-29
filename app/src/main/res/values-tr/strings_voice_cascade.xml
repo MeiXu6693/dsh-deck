@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="voicecall_standard_title">Deck\'nın nasıl dinleyip konuşacağını seç</string>
-    <string name="voicecall_standard_body">Sesli arama dinler → düşünür → konuşur: bir servisin tanıma modeli seni duyar, sohbet modelin yanıtlar, ses modeli yanıtı okur.</string>
-</resources>

@@ -2,7 +2,6 @@
 <resources>
     <string name="about_tagline">Ваш личный помощник в телефоне: делает дела за вас</string>
     <string name="about_check">Проверить обновления</string>
-    <string name="drawer_update">Обновить</string>
     <string name="about_check_sub">Новые версии берутся из GitHub Releases</string>
     <string name="about_check_sub_new">Доступна новая версия</string>
     <string name="about_up_to_date">Установлена последняя версия</string>
@@ -31,15 +30,6 @@
     <string name="about_author">Автор: Wang Zan · © 2026</string>
     <string name="about_license_title">Лицензия MPL 2.0</string>
     <string name="about_update_download">Скачать с GitHub</string>
-    <string name="about_update_download_in_app">Скачать обновление</string>
-    <string name="about_update_downloading">Загрузка…</string>
-    <string name="about_update_progress">Загрузка %1$d%%</string>
-    <string name="about_update_install">Установить обновление</string>
-    <string name="about_update_retry">Скачать заново</string>
-    <string name="about_update_cancel">Удалить загрузку</string>
-    <string name="about_update_working">Подождите…</string>
-    <string name="about_update_install_hint">Когда загрузка завершится, нажмите «Установить обновление» и подтвердите в системном установщике. Возможно, сначала придётся разрешить Deck установку неизвестных приложений.</string>
-    <string name="about_update_error">Загрузка или установка не завершена. Попробуйте позже.</string>
     <string name="about_update_bad_file">Скачанный пакет неполный или не совпадает с релизом. Он удалён, скачайте его заново.</string>
     <string name="about_update_not_newer">Скачанный пакет не новее установленной Deck. Он удалён.</string>
     <string name="about_update_bad_signer">Подпись этого пакета отличается от подписи установленной Deck, поэтому обновить её им нельзя. Пакет удалён. Если вы собирали Deck сами, сначала удалите её, а затем установите официальную версию.</string>
@@ -51,7 +41,6 @@
     <string name="about_update_title">Новая версия %1$s</string>
     <string name="about_current">Сейчас %1$s</string>
     <string name="about_released_on">" · выпущена %1$s"</string>
-    <string name="about_released_under">Лицензия: %1$s</string>
     <string name="issue_body">- Устройство: %1$s\n- Версия Android: %2$s (SDK %3$d)\n- Версия Deck: %4$s (сборка %5$s)\n\n### Что пошло не так\n\n\n### Что вы делали\n\n\n### Что ожидали\n\n\n### Диагностика\n(По желанию) В Deck откройте «О приложении» › «Отправить отзыв» › «Скопировать диагностику» и вставьте её сюда\n\n</string>
     <string name="licenses_third_party">Сторонние компоненты · %1$d</string>
     <string name="licenses_footer">Полные тексты лицензий и уведомления об авторских правах находятся в файле LICENSE и папке licenses/ (включая THIRD_PARTY_NOTICES.md) в репозитории с исходным кодом.</string>
@@ -63,9 +52,4 @@
     <string name="diagnostics_share">Поделиться</string>
     <string name="diagnostics_copied">Скопировано</string>
     <string name="diagnostics_loading">Сбор данных…</string>
-    <string name="about_auto_update">Автообновление</string>
-    <string name="about_auto_update_detail">Скачивать новые версии в фоне только по Wi-Fi и запрашивать подтверждение перед установкой</string>
-    <string name="about_mirror_download">Использовать зеркала для обновлений</string>
-    <string name="about_mirror_download_detail">Для проверки обновлений используются зеркала и GitHub; при загрузке сначала пробуются зеркала. Перед установкой пакет по-прежнему проверяется по подписи.</string>
-    <string name="about_mirror_sources">Зеркала обновлений</string>
 </resources>

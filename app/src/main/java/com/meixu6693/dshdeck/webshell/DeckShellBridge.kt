@@ -43,7 +43,8 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun setPreviewAutoHide(proof: String?, enabled: Boolean) {
-        setFloatingPreference(proof, "previewAutoHide", enabled)
+        if (!authorized(proof)) return
+        connections.setFloatingPreference("previewAutoHide", enabled)
     }
 
     @JavascriptInterface

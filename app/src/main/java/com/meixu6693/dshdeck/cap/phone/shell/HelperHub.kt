@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import android.os.ParcelFileDescriptor
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import com.meixu6693.dshdeck.shell.IDeckShell
@@ -79,12 +78,6 @@ class HelperHub internal constructor(
 
     /** 本次启动尝试的交接拒绝;不含口令、Binder、包路径或具体 UID。 */
     val lastHandoffRejection: String? get() = handoffDiagnostics.lastRejection
-
-    /** 经助手代连本进程的 WebView 调试套接字;助手不在时抛 IOException,助手拒绝或连不上为 null。 */
-    fun openDevtoolsSocket(endpoint: String): ParcelFileDescriptor? {
-        val sh = shell.value ?: throw IOException("phone helper is not running")
-        return sh.openDevtoolsSocket(endpoint)
-    }
 
     private val deviceFilesLock = Any()
     private var deviceFilesSession = java.util.UUID.randomUUID().toString()

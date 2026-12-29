@@ -49,9 +49,6 @@ interface IDeckShell {
     int[] identity() = 21;
     // 撤掉 Deck 这次绑定留下的改动(还原剪贴板、解除静音、释放所有虚拟屏),进程不退出;内置助手解绑时用
     void releaseAll() = 22;
-    // 以 shell 身份连 Deck 自己 WebView 的调试套接字(抽象名 webview_devtools_remote_<pid>,pid 须是 Deck 的进程),
-    // 把连好的套接字交回;名字不合规矩或连不上返回 null。Deck 自己直连被系统拦下时用
-    ParcelFileDescriptor openDevtoolsSocket(String name) = 23;
     // 在本任务已建好的虚拟屏上下文中，以 shell 身份执行命令；返回 exitCode 和 output。
     Bundle runSystemCommand(int displayId, String command) = 24;
     // 当前虚拟屏最上面 Activity 的完整类名；没有任务时返回 null。

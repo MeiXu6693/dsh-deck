@@ -109,9 +109,6 @@ class ShizukuShellUserService : IDeckShell.Stub {
 
     override fun releaseAll() = delegate.releaseAll()
 
-    override fun openDevtoolsSocket(name: String): ParcelFileDescriptor? =
-        delegate.openDevtoolsSocket(name)
-
     override fun runSystemCommand(displayId: Int, command: String): Bundle =
         delegate.runSystemCommand(displayId, command)
 

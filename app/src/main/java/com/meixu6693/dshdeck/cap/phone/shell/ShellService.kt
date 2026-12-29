@@ -8,8 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import android.net.Uri
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -32,7 +30,6 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
-import com.meixu6693.dshdeck.core.device.shell.DevtoolsSocket
 import com.meixu6693.dshdeck.core.screen.uistate.AppCopies
 import com.meixu6693.dshdeck.core.screen.uistate.PressKeys
 import java.io.File
@@ -999,27 +996,6 @@ class ShellService(
     override fun revealDeviceCredential(): Boolean = deviceUnlock.reveal()
     override fun revealDeviceCredentialTap(x: Int, y: Int): Boolean = deviceUnlock.tap(x, y)
     override fun enterDeviceCredential(kind: Int, credential: ByteArray, clear: Int): Boolean = deviceUnlock.enter(kind, credential, clear)
-
-    override fun openDevtoolsSocket(name: String): ParcelFileDescriptor? {
-        val pid = DevtoolsSocket.pidOf(name) ?: return null
-        // 只连 Deck 自己进程的调试套接字:别的 App 的网页不经这里
-        val uid = runCatching { DevtoolsSocket.procUid(File("/proc/$pid/status").readText()) }.getOrNull()
-        if (uid != allowedUid) {
-            Log.w(TAG, "devtools socket refused: pid $pid is not Deck's (uid $uid)")
-            return null
-        }
-        val socket = LocalSocket()
-        return try {
-            socket.connect(LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT))
-            ParcelFileDescriptor.dup(socket.fileDescriptor)
-        } catch (e: Exception) {
-            Log.w(TAG, "devtools socket $name: ${e.message}")
-            null
-        } finally {
-            // 交出去的是复制的 fd,这一份关掉
-            runCatching { socket.close() }
-        }
-    }
 
     private fun clearWorkspaceLocked() {
         directories.clear()

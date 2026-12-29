@@ -5,6 +5,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +31,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayHost
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayPlacement
@@ -43,6 +50,7 @@ import com.meixu6693.dshdeck.ui.components.DeckTextField
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -55,13 +63,14 @@ internal object WebApprovals {
     private val pages = mutableStateMapOf<Any, Page>()
     val waiting get() = pages.isNotEmpty()
     private var popup: OverlayWindow? = null
-    private var touched = 0L
+    private var inPage: Pair<Any, ComponentDialog>? = null
+    private val overlayTouch = Touch()
     private var editing = false
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val expire = Runnable { refresh() }
 
     fun update(owner: Any, host: String?, data: JSONObject, reply: (String) -> Unit) {
-        if (data.opt("waiting") != true) return clear(owner)
+        if (data.opt("waiting") != true) return clearCards(owner)
         val rows = data.optJSONArray("cards")
         val cards = buildMap {
             for (index in 0 until (rows?.length() ?: 0)) {
@@ -84,6 +93,11 @@ internal object WebApprovals {
     }
 
     fun clear(owner: Any) {
+        inPage?.takeIf { it.first === owner }?.second?.dismiss()
+        clearCards(owner)
+    }
+
+    private fun clearCards(owner: Any) {
         if (pages.remove(owner) == null) return
         DeckLog.overlay("overlay cleared")
         refresh()
@@ -112,16 +126,16 @@ internal object WebApprovals {
 
     fun dismiss() {
         editing = false
-        touched = 0L
+        overlayTouch.reset()
         popup?.close()
         popup = null
     }
 
     fun open(): Boolean {
-        // A phone handoff belongs to the active turn, not to pendingInteractions.
+        // The DSH pending entry mirrors this same wait. It can outlive the page.
         val handoff = WebPhoneTurns.awaitingHandoff.value
         if (!waiting && handoff == null) return false
-        if (popup?.isOpen == true) return true
+        if (popup?.isOpen == true || inPage?.second?.isShowing == true) return true
         val service = ScreenAccessibility.instance.value ?: return false
         val overlays = service.overlays()
         // The keyboard is a separate Android window. Its taps must not discard an answer.
@@ -132,17 +146,77 @@ internal object WebApprovals {
         popup = window
         window.onBack(::dismiss)
         DeckLog.overlay(if (handoff == null) "overlay opened" else "overlay handoff opened")
-        window.onTouch { event ->
-            val obscured = MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
-            touched = if (event.flags and obscured == 0 && !overlays.sendingGesture) event.eventTime else 0L
-        }
+        window.onTouch { event -> overlayTouch.record(event, overlays.sendingGesture) }
         return true
     }
 
-    private fun consumeTouch(): Boolean {
-        val at = touched
-        touched = 0L
-        return at != 0L && SystemClock.uptimeMillis() - at in 0L..1500L
+    private class Touch {
+        private var at = 0L
+        fun reset() { at = 0L }
+        fun record(event: MotionEvent, automated: Boolean) {
+            val obscured = MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
+            at = if (event.flags and obscured == 0 && !automated) event.eventTime else 0L
+        }
+        fun consume(): Boolean {
+            val time = at
+            reset()
+            return time != 0L && SystemClock.uptimeMillis() - time in 0L..1500L
+        }
+    }
+
+    /** Both DSH pages can only show the current phone request. Confirmation stays on Android,
+     * including when the user has turned off the floating window. */
+    fun showHandoff(activity: ComponentActivity, owner: Any, request: PhoneControl.Handoff, owns: () -> Boolean): Boolean {
+        fun active() = !activity.isFinishing && !activity.isDestroyed &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && owns()
+        if (!active() || WebPhoneTurns.handoffRun(request) == null) return false
+        if (popup?.isOpen == true || inPage?.second?.isShowing == true) return true
+        val touch = Touch()
+        val dialog = object : ComponentDialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar) {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                touch.record(event, ScreenAccessibility.instance.value?.overlays()?.sendingGesture == true)
+                return super.dispatchTouchEvent(event)
+            }
+        }
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.setContentView(ComposeView(activity).apply {
+            filterTouchesWhenObscured = true
+            setContent {
+                DeckTheme {
+                    val config = LocalConfiguration.current
+                    Panel((config.screenHeightDp - 32).coerceAtLeast(1).dp, dialog::dismiss) {
+                        Handoff(request, touch, ::active, dialog::dismiss, activity.lifecycleScope)
+                    }
+                }
+            }
+        })
+        val observer = object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) = dialog.dismiss()
+        }
+        dialog.setOnDismissListener {
+            activity.lifecycle.removeObserver(observer)
+            if (inPage?.second === dialog) inPage = null
+        }
+        dialog.show()
+        inPage = owner to dialog
+        activity.lifecycle.addObserver(observer)
+        return true
+    }
+
+    @Composable
+    private fun Panel(height: androidx.compose.ui.unit.Dp, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+        val colors = DeckTheme.colors
+        val width = (LocalConfiguration.current.screenWidthDp - 24).coerceIn(1, 368).dp
+        Column(Modifier.width(width).heightIn(max = minOf(610.dp, height))
+            .clip(DeckShapes.Card).background(colors.surface).border(1.dp, colors.edge, DeckShapes.Card)
+            .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.deck_waiting), Modifier.weight(1f), fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold, color = colors.ink)
+                DeckButton(stringResource(R.string.deck_collapse), close, kind = ButtonKind.Text, size = ButtonSize.Small)
+            }
+            body()
+        }
     }
 
     @Composable
@@ -165,17 +239,9 @@ internal object WebApprovals {
             LaunchedEffect(request) { dismiss() }
             return
         }
-        Column(Modifier.width((config.screenWidthDp - 24).coerceIn(1, 368).dp)
-            .heightIn(max = minOf(610.dp, maxOf(1.dp, height - 16.dp)))
-            .clip(DeckShapes.Card).background(colors.surface).border(1.dp, colors.edge, DeckShapes.Card)
-            .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.deck_waiting), Modifier.weight(1f), fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold, color = colors.ink)
-                DeckButton(stringResource(R.string.deck_collapse), ::dismiss, kind = ButtonKind.Text, size = ButtonSize.Small)
-            }
+        Panel(maxOf(1.dp, height - 16.dp), ::dismiss) {
             if (handoff != null) {
-                Handoff(handoff)
+                Handoff(handoff, overlayTouch, { ScreenAccessibility.instance.value != null }, ::dismiss, rememberCoroutineScope())
             } else if (request == null || page == null || card == null) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,10 +263,12 @@ internal object WebApprovals {
     }
 
     @Composable
-    private fun ColumnScope.Handoff(request: PhoneControl.Handoff) {
+    private fun ColumnScope.Handoff(
+        request: PhoneControl.Handoff, touch: Touch, active: () -> Boolean, close: () -> Unit, scope: CoroutineScope,
+    ) {
         val waiting by WebPhoneTurns.awaitingHandoff.collectAsState()
         if (waiting != request) {
-            LaunchedEffect(request) { dismiss() }
+            LaunchedEffect(request) { close() }
             return
         }
         val run = WebPhoneTurns.handoffRun(request)
@@ -213,7 +281,6 @@ internal object WebApprovals {
         val main = run.controllingMainScreen
         val moved = PhonePreviewPopup.handlingOnMain(run)
         val app = LocalContext.current.applicationContext
-        val scope = rememberCoroutineScope()
         var busy by remember { mutableStateOf(false) }
         var problem by remember { mutableIntStateOf(0) }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -229,11 +296,11 @@ internal object WebApprovals {
         if (moved) return
         DeckButton(stringResource(if (main) R.string.action_hand_back else R.string.action_take_over), {
             if (busy) return@DeckButton
-            if (!consumeTouch()) {
+            if (!touch.consume()) {
                 problem = R.string.deck_reply_obscured
                 return@DeckButton
             }
-            if (ScreenAccessibility.instance.value == null || WebPhoneTurns.handoffRun(request) !== run ||
+            if (!active() || WebPhoneTurns.handoffRun(request) !== run ||
                 PhonePreviewPopup.handlingOnMain(run)) {
                 problem = R.string.phone_handoff_not_waiting
                 return@DeckButton
@@ -241,7 +308,7 @@ internal object WebApprovals {
             busy = true
             scope.launch {
                 val error = WebPhoneTurns.openHandoff(app, request.session, request.callId, main)
-                if (error == null) dismiss() else {
+                if (error == null) close() else {
                     problem = error
                     busy = false
                 }
@@ -368,7 +435,7 @@ internal object WebApprovals {
         }
         DeckButton(label, {
             if (busy || !ready) return@DeckButton
-            if (!consumeTouch()) {
+            if (!overlayTouch.consume()) {
                 problem = R.string.deck_reply_obscured
                 DeckLog.overlay("overlay blocked touch")
                 return@DeckButton

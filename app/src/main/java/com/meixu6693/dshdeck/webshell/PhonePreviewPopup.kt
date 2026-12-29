@@ -220,6 +220,9 @@ object PhonePreviewPopup {
         if (moving) return
         val previous = mainInput
         val input = previous ?: pipInput as? PreviewPhoneInput ?: return
+        // Returning the task can suspend while Android redraws. Never answer a newer wait.
+        val returning = previewRun?.takeover?.takeIf { previous != null && it.stage.value == Takeover.Stage.Waiting }
+        val waitKey = returning?.waitKey
         moving = true
         scope.launch {
             try {
@@ -242,8 +245,7 @@ object PhonePreviewPopup {
                     Log.i(HANDOFF_TAG, "switchDisplay back to preview ok")
                     mainInput = null
                     endInlineControl()
-                    val takeover = previewRun?.takeover
-                    if (takeover?.stage?.value == Takeover.Stage.Waiting && !takeover.handBack(takeover.waitKey))
+                    if (returning != null && waitKey != null && !returning.handBack(waitKey))
                         message("接管请求已结束")
                 } else {
                     Log.i(HANDOFF_TAG, "switchDisplay back to preview failed")
@@ -344,7 +346,7 @@ object PhonePreviewPopup {
             return false
         }
         val input = (run.pipInput.value as? PreviewPhoneInput)
-            ?: (pipInput as? PreviewPhoneInput)
+            ?: (pipInput as? PreviewPhoneInput)?.takeIf { previewRun === run }
             ?: run {
                 Log.i(HANDOFF_TAG, "handoff to main no preview input: run=${run.key}")
                 return false

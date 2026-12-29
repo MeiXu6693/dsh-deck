@@ -247,6 +247,18 @@ internal class RemoteDshWeb(
         }
     }
 
+    /** An in-page button and the remote settings menu reveal the same native confirmation. */
+    fun showHandoff(id: String): Boolean {
+        val activity = connection.ui ?: return false
+        val live = WebPhoneTurns.awaitingHandoff.value ?: return false
+        if (live.callId != id) return false
+        val current = navigation
+        return WebApprovals.showHandoff(activity, indicatorOwner, live) {
+            !closed && !broken && navigation == current && connection.ui === activity &&
+                connection.ownsHandoff(this, live.session, id)
+        }
+    }
+
     private fun clearInteractions() {
         handoffWatch?.cancel()
         handoffWatch = null
@@ -560,11 +572,8 @@ internal class RemoteDshWeb(
             }
             // The remote renderer can only reveal the native sheet. It cannot hand the phone back.
             if (data.has("showHandoff")) {
-                val live = WebPhoneTurns.awaitingHandoff.value ?: return@addWebMessageListener
-                if (connection.foreground && com.meixu6693.dshdeck.settings.FeatureFlags.get(connection).floatingWindows() &&
-                    data.opt("showHandoff") == live.callId &&
-                    data.opt("sessionId") == session && connection.ownsHandoff(this, live.session, live.callId)
-                ) WebApprovals.open()
+                val id = data.opt("showHandoff") as? String ?: return@addWebMessageListener
+                if (data.opt("sessionId") == session) showHandoff(id)
                 return@addWebMessageListener
             }
             if (data.opt("waiting") is Boolean) {

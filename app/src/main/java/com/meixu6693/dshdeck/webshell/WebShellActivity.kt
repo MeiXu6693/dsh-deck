@@ -818,7 +818,12 @@ class WebShellActivity : ComponentActivity() {
                     com.meixu6693.dshdeck.remote.RemoteActivity.chooseFromLocal(this) { pageAccess.accepts(ticket) }
                 }
             }
-            listen("DeckPhoneHandoffBridge") { raw, _, _ -> openPhoneHandoff(raw) }
+            // Android Use before 0.6.17-dev.19 sent callId here. Keep the old request display-only.
+            listen("DeckPhoneHandoffBridge") { raw, _, ticket ->
+                if (raw.length <= 2048) runCatching { org.json.JSONObject(raw) }.getOrNull()?.let {
+                    showPhoneHandoff(it.opt("sessionId"), it.opt("callId"), ticket)
+                }
+            }
             listen("DeckPreviewSessions") { raw, reply, ticket ->
                 val update = runCatching { org.json.JSONObject(raw) }.getOrNull()
                 if (update?.opt("watchHandoff") is Boolean && raw.length < 64) {
@@ -832,6 +837,10 @@ class WebShellActivity : ComponentActivity() {
                             check(pageAccess.accepts(ticket) && !isDestroyed && !isFinishing)
                             reply.postMessage(data)
                         }
+                    return@listen
+                }
+                if (update?.has("showHandoff") == true) {
+                    showPhoneHandoff(update.opt("sessionId"), update.opt("showHandoff"), ticket)
                     return@listen
                 }
                 if (update?.opt("waiting") is Boolean && raw.length <= 65536) {
@@ -1152,16 +1161,11 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
-    private fun openPhoneHandoff(payload: String) {
-        if (payload.length > 2048) return
-        val parsed = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return
-        val wire = phoneWire(parsed.opt("sessionId") as? String) ?: return
-        val call = parsed.opt("callId") as? String ?: return
-        val ticket = pageAccess.ticket ?: return
-        lifecycleScope.launch {
-            if (!pageAccess.accepts(ticket) || wire != phoneWire()) return@launch
-            val problem = WebPhoneTurns.openHandoff(this@WebShellActivity, wire, call, parsed.opt("mainDone") == true) ?: return@launch
-            android.widget.Toast.makeText(this@WebShellActivity, problem, android.widget.Toast.LENGTH_SHORT).show()
+    private fun showPhoneHandoff(session: Any?, callId: Any?, ticket: Any) {
+        val live = WebPhoneTurns.awaitingHandoff.value ?: return
+        if (session !is String || callId != live.callId) return
+        WebApprovals.showHandoff(this, interactionOwner, live) {
+            pageAccess.accepts(ticket) && phoneWire(session) == live.session
         }
     }
 

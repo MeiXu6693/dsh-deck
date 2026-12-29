@@ -83,15 +83,13 @@ internal class RemotePhone(private val connection: RemoteConnection) {
             callId in grant.requests && callId !in grant.cancelled
     }
 
-    suspend fun handoff(msg: JSONObject): Boolean {
+    fun handoff(msg: JSONObject): Boolean {
         val grant = requireNotNull(lease)
         val id = msg.getString("requestId")
         require(grant.handle == msg.getString("handle") && id in grant.requests && id !in grant.cancelled)
         if ("hand_to_user" !in PhoneControlSettings.get(connection).webTools() ||
             !connection.phoneSession(grant.session)) return false
-        val wire = requireNotNull(grant.bridge).hostId + "." + grant.session
-        val main = PhoneControlSettings.get(connection).operationScreen == "main"
-        return WebPhoneTurns.openHandoff(connection.ui?.takeIf { connection.foreground } ?: return false, wire, id, main) == null
+        return connection.page?.showHandoff(id) == true
     }
 
     suspend fun cancel(msg: JSONObject) {

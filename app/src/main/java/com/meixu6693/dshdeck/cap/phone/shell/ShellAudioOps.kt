@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.cap.phone.shell
 
-import android.os.Binder
 import com.meixu6693.dshdeck.cap.phone.shell.ShellService.Companion.MODE_RE
 import com.meixu6693.dshdeck.cap.phone.shell.ShellService.Companion.parsePlayAudioMode
 
@@ -54,9 +53,4 @@ internal fun ShellService.audioMode(packageName: String, user: Int?, mode: Strin
     val ok = restoreAudioMode(packageName, user, AudioMuteLedger.restoreMode(mode))
     if (ok) synchronized(muted) { muted.remove(AppAudioKey.of(packageName, user)) }
     return ok
-}
-
-internal inline fun <T> ShellService.asCallAudioShell(block: () -> T): T {
-    val identity = Binder.clearCallingIdentity()
-    return try { block() } finally { Binder.restoreCallingIdentity(identity) }
 }

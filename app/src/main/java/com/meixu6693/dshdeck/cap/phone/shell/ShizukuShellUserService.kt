@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Binder
 import android.os.Bundle
-import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
@@ -183,16 +182,6 @@ class ShizukuShellUserService : IDeckShell.Stub {
 
     override fun revealDeviceCredentialTap(x: Int, y: Int): Boolean =
         delegate.revealDeviceCredentialTap(x, y)
-
-    override fun probeCallAudio(mode: Int): Bundle = delegate.probeCallAudio(mode)
-
-    override fun openCallAudio(mode: Int, owner: IBinder): Bundle = delegate.openCallAudio(mode, owner)
-
-    override fun stopCallAudio(owner: IBinder) = delegate.stopCallAudio(owner)
-
-    override fun flushCallAudio(owner: IBinder): Boolean = delegate.flushCallAudio(owner)
-
-    override fun callAudioStats(owner: IBinder): Bundle = delegate.callAudioStats(owner)
 
     override fun listFiles(path: String?, afterName: String?, limit: Int): Bundle =
         delegate.listFiles(path, afterName, limit)

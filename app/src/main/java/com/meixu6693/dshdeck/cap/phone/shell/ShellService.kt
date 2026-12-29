@@ -14,7 +14,6 @@ import android.hardware.display.VirtualDisplay
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
-import android.os.IBinder
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.Process
@@ -58,10 +57,9 @@ class ShellService(
     internal val requestedOrientations = ConcurrentHashMap<Int, Int>()
     /** 被静音的包 → 静音前的 PLAY_AUDIO 模式("default" 表示原先未设置),落在 [stateDir] 里,进程被杀后下次启动接着恢复。 */
     internal val muted = AudioMuteLedger(File(stateDir, "deck_audio_mute_$allowedUid"))
-    internal val callAudio = ShellCallAudio(context)
-    // Bundle 将嵌套的 PFD 复制到 reply，但不会关掉服务端原件。写完 reply 后关闭，
-    // 否则客户端关掉管道时，音频线程永远收不到 EOF。
-    internal val returnedCallPipes = ThreadLocal<List<ParcelFileDescriptor>>()
+
+    // Binder 复制 Bundle 内的描述符，服务端原件要在写完 reply 后关闭。
+    internal val returnedFile = ThreadLocal<ParcelFileDescriptor>()
     internal data class FilePolicyState(val session: String, val revision: Long, val roots: List<String>, val recursive: List<Boolean>, val policy: DeviceFilePolicy)
     private val directories = WorkspaceDirectories { android.os.SystemClock.elapsedRealtime() }
     private val handles = WorkspaceHandles()
@@ -810,14 +808,14 @@ class ShellService(
         try {
             return super.onTransact(code, data, reply, flags)
         } finally {
-            returnedCallPipes.get()?.let { pipes ->
-                returnedCallPipes.remove()
-                pipes.forEach { runCatching { it.close() } }
+            returnedFile.get()?.let { descriptor ->
+                returnedFile.remove()
+                runCatching { descriptor.close() }
             }
         }
     }
 
-    override fun setDeviceFilePolicy(protocol: Int, session: String?, revision: Long, roots: Array<out String>?, recursive: BooleanArray?): Bundle = asCallAudioShell {
+    override fun setDeviceFilePolicy(protocol: Int, session: String?, revision: Long, roots: Array<out String>?, recursive: BooleanArray?): Bundle = withShellIdentity {
         synchronized(filePolicyLock) {
             fun reply(status: String) = Bundle().apply { putString("status", status); putInt("protocol", 1); putString("session", session); putLong("revision", revision) }
             if (protocol != 1 || session.isNullOrBlank() || session.length > 64 || revision < 0 || roots == null || recursive == null) return@synchronized reply("invalid")
@@ -845,7 +843,7 @@ class ShellService(
     override fun openFile(path: String?): Bundle = deviceFileCall { ShellFiles.open(path, myUser, it) }
 
     override fun workspaceFile(session: String?, revision: Long, writable: BooleanArray?, request: String?): Bundle =
-        asCallAudioShell {
+        withShellIdentity {
             synchronized(filePolicyLock) {
                 val state = filePolicy
                 if (state == null || state.session != session || state.revision != revision) {
@@ -859,7 +857,7 @@ class ShellService(
         }
 
     override fun workspaceIo(session: String?, revision: Long, writable: BooleanArray?, op: Int, handle: Long,
-                             offset: Long, size: Int, data: ByteArray?): Bundle = asCallAudioShell {
+                             offset: Long, size: Int, data: ByteArray?): Bundle = withShellIdentity {
         synchronized(filePolicyLock) {
             val state = filePolicy
             if (state == null || state.session != session || state.revision != revision) {
@@ -897,24 +895,6 @@ class ShellService(
             if (session != null && filePolicy?.session == session) clearWorkspaceLocked()
         }
     }
-
-    override fun probeCallAudio(mode: Int): Bundle = asCallAudioShell { callAudio.probe(mode) }
-
-    override fun openCallAudio(mode: Int, owner: IBinder): Bundle = asCallAudioShell {
-        callAudio.open(mode, owner).also { result ->
-            if (result.getBoolean("ready")) {
-                val down = result.getParcelable<ParcelFileDescriptor>("downlink")
-                val up = result.getParcelable<ParcelFileDescriptor>("uplink")
-                returnedCallPipes.set(listOfNotNull(down, up))
-            }
-        }
-    }
-
-    override fun stopCallAudio(owner: IBinder) = asCallAudioShell { callAudio.stop(owner) }
-
-    override fun flushCallAudio(owner: IBinder): Boolean = asCallAudioShell { callAudio.flush(owner) }
-
-    override fun callAudioStats(owner: IBinder): Bundle = asCallAudioShell { callAudio.stats(owner) }
 
     override fun identity(): IntArray = intArrayOf(Process.myUid(), Process.myPid(), HELPER_API)
 
@@ -1006,7 +986,6 @@ class ShellService(
     private fun releaseCommon() {
         terminal.close()
         restoreDisplayOnRelease()
-        asCallAudioShell { callAudio.stopAll() }
         restoreClip()
         synchronized(muted) { muted.packages() }.forEach { key ->
             AppAudioKey.parse(key)?.let { (pkg, user) -> audioMuted(pkg, user, false) } ?: synchronized(muted) { muted.remove(key) }

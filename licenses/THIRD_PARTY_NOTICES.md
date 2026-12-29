@@ -5,27 +5,6 @@
 - [Mika](https://github.com/wangzan101/Mika/tree/v0.1.52), Copyright 2026 wangzan101, [Apache-2.0](Apache-2.0.txt).
 - Deck changes include package renaming, runtime integration and remote host support. See [NOTICE](../NOTICE).
 
-## 通话功能（calls/）实现
-
-- Source: https://github.com/DzsGatsby/FlashPhone（保留原有 Apache-2.0 许可的上游组件）
-- License: Apache-2.0
-- Usage: 通话功能（拨号、接听、挂断、AI 接听、人工接管、PCM 音频桥、实时语音客户端）按上游
-  Apache-2.0 许可并入,涉及:
-  - `app/src/main/java/com/meixu6693/dshdeck/calls/`
-  - `app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/ShellCallAudio.kt`
-  - `core/src/main/kotlin/com/meixu6693/dshdeck/core/calls/`
-  - `app/src/test/java/com/meixu6693/dshdeck/calls/`
-  - `app/src/test/java/com/meixu6693/dshdeck/cap/phone/shell/ShellCallAudioTest.kt`
-  - `core/src/test/kotlin/com/meixu6693/dshdeck/core/mcp/McpCallToolsTest.kt`
-- Modifications: 默认问候语等产品文案按 DSH Deck 调整为「DSH Deck AI 电话助手」,相关测试断言随之同步。
-- Additional port: FlashPhone v1.1.6–v1.1.12 (through `8bcd8d89a20141f47d4d24c61debc42dabaa2676`):
-  call-bound DTMF (CallDtmfExecutor), protocol and ASR fixes, adapted to Deck's voice
-  providers, with corresponding unit tests.
-- Follow-up port: FlashPhone v1.1.13 (`554e69207de151329f71821f915cde997f8e69fc`),
-  per-carrier-call task binding and compact latest-transcript context, with tests
-  for ownership and lifetime.
-- Service: 通话通过配置的实时语音服务或语音级联处理。火山引擎通道使用 Volcengine WebSocket 接口。
-
 ## scrcpy
 
 - Project: https://github.com/Genymobile/scrcpy

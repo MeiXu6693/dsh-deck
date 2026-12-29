@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.cap.phone.shell
 import android.app.AppOpsManager
 import android.content.ClipData
 import android.content.pm.PackageManager
+import android.os.Binder
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
@@ -57,15 +58,20 @@ internal fun ShellService.markSensitive(clip: ClipData): ClipData {
     return clip
 }
 
-internal inline fun ShellService.deviceFileCall(block: (DeviceFilePolicy) -> Bundle): Bundle = asCallAudioShell {
-    val snapshot = filePolicy ?: return@asCallAudioShell Bundle().apply { putString("status", "policy_unsynced") }
+internal inline fun <T> ShellService.withShellIdentity(block: () -> T): T {
+    val identity = Binder.clearCallingIdentity()
+    return try { block() } finally { Binder.restoreCallingIdentity(identity) }
+}
+
+internal inline fun ShellService.deviceFileCall(block: (DeviceFilePolicy) -> Bundle): Bundle = withShellIdentity {
+    val snapshot = filePolicy ?: return@withShellIdentity Bundle().apply { putString("status", "policy_unsynced") }
     val response = block(snapshot.policy)
     synchronized(filePolicyLock) {
         if (filePolicy !== snapshot) {
             response.getParcelable<ParcelFileDescriptor>("fd")?.close()
             Bundle().apply { putString("status", "policy_changed") }
         } else {
-            response.getParcelable<ParcelFileDescriptor>("fd")?.let { returnedCallPipes.set(listOf(it)) }
+            response.getParcelable<ParcelFileDescriptor>("fd")?.let { returnedFile.set(it) }
             response
         }
     }

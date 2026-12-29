@@ -6,8 +6,6 @@ import android.util.Log
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.mcp.McpTaskHost
-import com.meixu6693.dshdeck.core.mcp.McpTaskLink
 import com.meixu6693.dshdeck.core.remote.RemoteSteer
 import com.meixu6693.dshdeck.core.remote.RemoteTask
 import com.meixu6693.dshdeck.core.remote.RemoteTaskError
@@ -17,12 +15,7 @@ import com.meixu6693.dshdeck.core.remote.RemoteTaskService
 import com.meixu6693.dshdeck.core.remote.RemoteTasks
 import com.meixu6693.dshdeck.core.remote.RunRecordExport
 import com.meixu6693.dshdeck.core.remote.StartOutcome
-import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.Attendance
-import com.meixu6693.dshdeck.core.run.RunEventBus
-import com.meixu6693.dshdeck.core.run.RunId
-import com.meixu6693.dshdeck.core.run.RunOrigin
-import com.meixu6693.dshdeck.core.run.RunSpec
 import org.json.JSONArray
 import java.io.IOException
 import java.util.UUID
@@ -32,10 +25,9 @@ class RemoteTaskHub(
     private val context: Context,
     private val runs: () -> List<TaskRun> = { (context.applicationContext as com.meixu6693.dshdeck.DeckApp).taskState.runs.value },
     private val clock: () -> Long = System::currentTimeMillis,
-) : McpTaskHost, RemoteTasks, RemoteRunIndex {
+) : RemoteTasks, RemoteRunIndex {
     private val receipts by lazy { RemoteTaskReceipts(context) }
     internal fun migrateUsbOwner(previousOwner: String) = receipts.migrateUsbOwner(previousOwner)
-    private val buses = HashMap<RunId, RunEventBus>()
     /** 同一 request_id 的附件任务必须把查重和单次消费放在同一把稳定锁里;scope() 每次返回新包装,不能拿它当锁。 */
     private val fileStartLock = Any()
     private data class PendingEnd(val state: TaskState.Terminal, val steers: List<RemoteSteer>, val runId: String?, val files: List<SharedFile>)
@@ -60,21 +52,12 @@ class RemoteTaskHub(
         override fun taskForRun(runId: String) = taskForRunOwned(owner, runId)
     }
 
-    @Synchronized override fun submit(spec: RunSpec): McpTaskLink {
-        require(spec.provenance.origin == RunOrigin.Mcp)
-        val thread = spec.threadId.takeIf(RemoteTaskService::isConversation)
-        val bus = buses.getOrPut(spec.id) { RunEventBus() }
-        try { launch(null, spec.id.value, spec.goal, thread, spec.provenance.attendance) }
-        catch (e: Exception) { buses.remove(spec.id); throw e }
-        return McpTaskLink(spec.id, bus) { cancel(spec.id.value) }
-    }
-
     override fun start(goal: String, conversation: String?, requestId: String?, attachments: List<String>) =
         startOwned(null, goal, conversation, requestId, attachments)
 
     private fun startOwned(owner: String?, goal: String, conversation: String?, requestId: String?, attachments: List<String>): StartOutcome = try {
         val id = requestId ?: UUID.randomUUID().toString()
-        val task = if (attachments.isEmpty()) launch(owner, id, goal, conversation, Attendance.Reachable)
+        val task = if (attachments.isEmpty()) launch(owner, id, goal, conversation)
             else startWithFiles(owner, id, goal, conversation, attachments)
         StartOutcome.Started(task)
     } catch (e: IOException) {
@@ -94,20 +77,20 @@ class RemoteTaskHub(
             val target = conversation ?: RemoteTaskService.newConversation()
             access.uploads.consume(attachments) { uploads ->
                 access.start(target, goal, uploads) { withPaths ->
-                    launch(owner, id, withPaths, conversation, Attendance.Reachable, request, target)
+                    launch(owner, id, withPaths, conversation, request, target)
                 }
             }
         }
     }
 
-    @Synchronized private fun launch(owner: String?, id: String, goal: String, conversation: String?, attendance: Attendance,
+    @Synchronized private fun launch(owner: String?, id: String, goal: String, conversation: String?,
         fileRequest: String? = null, target: String? = conversation): RemoteTask {
         if (owner != null && conversation != null && !receipts.conversationAvailable(conversation, owner))
             throw RemoteTaskError.General(RemoteTaskError.Code.NOT_FOUND, "Conversation not found")
         receipts.find(id, goal, conversation, fileRequest, owner)?.let { return current(it) }
         val task = RemoteTask(id, target ?: RemoteTaskService.newConversation(), goal, clock(), null, owner = owner)
         receipts.insert(task, newChat = conversation == null, fileRequest = fileRequest)
-        try { TaskService.startMcp(context, goal, task.conversation, id, attendance) }
+        try { TaskService.startMcp(context, goal, task.conversation, id, Attendance.Reachable) }
         catch (e: Exception) {
             receipts.finish(id, TaskState.Failed("Deck could not start the task on the phone.", FailKind.Environment), emptyList())
             throw e
@@ -203,9 +186,6 @@ class RemoteTaskHub(
             steers = run?.let { remoteSteers(it.steers.value) }.orEmpty())
     }
 
-    @Synchronized fun attach(id: String, source: RunEventBus): AutoCloseable? =
-        buses[RunId(id)]?.let { sink -> source.subscribe(sink) }
-
     @Synchronized fun ended(id: String, end: TaskState, steers: List<SteerNote>, runId: String? = null, files: List<SharedFile> = emptyList()) {
         require(end is TaskState.Terminal)
         val result = unsaved[id] ?: PendingEnd(end, remoteSteers(steers, finished = true), runId, files)
@@ -217,7 +197,6 @@ class RemoteTaskHub(
             unsaved[id] = result
             Log.e(TAG, "Could not commit remote task result", e)
         }
-        buses.remove(RunId(id))?.event(RunEvent.State(clock(), "mcp_task_ended", end::class.simpleName.orEmpty()))
     }
 
     private companion object {

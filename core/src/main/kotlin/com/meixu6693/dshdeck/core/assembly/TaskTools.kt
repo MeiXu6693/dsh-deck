@@ -24,7 +24,6 @@ import com.meixu6693.dshdeck.core.cap.web.WebPort
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.core.cap.web.PagePacing
 import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
-import com.meixu6693.dshdeck.core.cap.mcp.McpConnection
 import com.meixu6693.dshdeck.core.general.GeneralGroup
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.run.record.RunRecords
@@ -107,8 +106,6 @@ fun toolDispatcher(
     imageOps: ImageOps? = vision?.ops,
     /** 开局约束允许的能力；旧调用方不传时仍得到今天的工具。 */
     runSpec: RunSpec = RunSpec(RunId("legacy"), "legacy", "legacy"),
-    /** 这次任务接上的所有外部 MCP 端点(不分来源,调用方在一处拼好);每个成为一个能力,按 serverId 区分。 */
-    mcpServers: List<McpConnection> = emptyList(),
     childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;给了而这次的话或之前几轮里带着屏幕时提供 view_user_screen。 */
     userScreens: UserScreenSource? = null,
@@ -214,7 +211,7 @@ fun toolDispatcher(
             override val id = DEVICE_FILES
             override fun open(spec: RunSpec) = DeviceFilesCapability(port, workspace, helperFileTools)
         }
-    }) + mcpServers.map(::McpClientProvider)
+    })
     return RunAssembler(providers).assemble(runSpec, config, stableRefs)
 }
 

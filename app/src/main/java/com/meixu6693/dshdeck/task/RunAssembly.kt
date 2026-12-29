@@ -41,7 +41,6 @@ internal class RunAssembly(
     var afterTask: com.meixu6693.dshdeck.core.screen.uistate.AfterTaskMarks? = null
     var record: RunHandle? = null
     var runStore: RunStore? = null
-    var mcpEvents: AutoCloseable? = null
     var liveFeed: AutoCloseable? = null
     // 应用访问边界:工具和预览画面共用一份(接手机端口时建),窗口没变时核对结果直接沿用,预览不必每一帧都问窗口
     var accessGuard: com.meixu6693.dshdeck.core.screen.uistate.AppAccessScreenPort? = null

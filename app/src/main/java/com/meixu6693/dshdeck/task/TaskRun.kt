@@ -425,7 +425,6 @@ class TaskRun(
         awake?.close()
         awake = null
         loop = null
-        c.mcpEvents?.close()
         c.liveFeed?.close()
         gate = null
         takeover = null

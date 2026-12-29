@@ -58,7 +58,6 @@ internal suspend fun TaskRun.assembleAgent(
     )
     loop = agent
     a.liveFeed = agent.events.subscribe(liveEvents)
-    mcpExternalId?.let { a.mcpEvents = app.remoteTasks.attach(it, agent.events) }
     assembleTakeover(a, agent, ph)
     return agent
 }

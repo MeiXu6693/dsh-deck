@@ -7,6 +7,10 @@ description: 构建、签名和交付 DSH Deck 的 dev APK。用于 meixu 或 To
 
 按[交付分工](../../../docs/dev/delivery.md)执行用户要求的步骤。开发版联调默认在 meixu 本地完成，Tower 可作备用。无需打标签、发布或等待云端 APK。仅在用户指定云端联调时使用 `main` 上开发工作流的 `device_only` 模式。公开发布见[发布技能](../deck-release/SKILL.md)。
 
+## 提交署名
+
+在 MeiXu6693 的 Deck App、配套插件和服务仓库中，代用户创建的新提交统一使用 `MeiXu6693 <35057911+MeiXu6693@users.noreply.github.com>`。提交前用 `git var GIT_AUTHOR_IDENT` 与 `git var GIT_COMMITTER_IDENT` 核对两项身份，必要时只在当前仓库设定 `user.name` 和 `user.email`。提交后用 `git log -1 --format='%an <%ae> | %cn <%ce>'` 复核。不要用 Codex、构建机用户名或临时邮箱署名。移植他人补丁时保留原作者。
+
 ## 构建和签名
 
 1. 在 Deck 仓库根目录核对 `main` 的目标提交、基础版本和下一个未使用的开发序号。联调包没有标签，核对已交付版本和目标机现有版本，避免重号。

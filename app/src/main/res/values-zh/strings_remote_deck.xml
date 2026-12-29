@@ -21,7 +21,9 @@
     <string name="remote_required">需下载</string>
     <string name="remote_offline">离线</string>
     <string name="remote_sign_in">登录 DS Harness Remote</string>
-    <string name="remote_reconnect">自动重连（%1$d）</string>
+    <string name="deck_assistant">默认数字助理</string>
+    <string name="deck_assistant_set">已设置</string>
+    <string name="deck_assistant_unset">未设置</string>
 
     <string name="remote_public">DSH 正在运行</string>
     <string name="remote_here">本地</string>

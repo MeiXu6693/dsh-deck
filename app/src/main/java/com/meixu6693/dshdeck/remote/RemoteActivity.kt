@@ -446,7 +446,9 @@ class RemoteActivity : ComponentActivity() {
         "logout" -> confirm(getString(R.string.remote_forget), getString(R.string.remote_forget_detail))
         "connect" -> {
             val binding = msg.getString("binding")
-            val continuing = selectedBinding == binding && msg.optBoolean("automatic")
+            // Accept automatic recovery only for the exact saved membership and pin.
+            val continuing = msg.optBoolean("automatic") && (selectedBinding == binding ||
+                selectedBinding == null && withContext(Dispatchers.IO) { store.matches(binding) })
             val detail = if (msg.has("address")) {
                 val fields = JSONArray(binding)
                 val mount = OfficialAddress(fields.getString(1), msg.getString("address"))
@@ -455,7 +457,7 @@ class RemoteActivity : ComponentActivity() {
             } else getString(R.string.remote_risk, msg.getString("fingerprint"))
             val ok = continuing || confirm(getString(R.string.remote_connect, label(msg.getString("host"))),
                 detail,
-                automatic = msg.optBoolean("automatic"), connect = true)
+                connect = true)
             confirmedBinding = if (ok) binding else null
             if (!ok && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) "background" else ok
         }
@@ -567,10 +569,10 @@ class RemoteActivity : ComponentActivity() {
 
     private suspend fun confirm(
         title: String, detail: String,
-        automatic: Boolean = false, connect: Boolean = false,
+        connect: Boolean = false,
     ): Boolean {
         if (prompt != null || locationBusy || leaving || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
-        val next = RemotePrompt(title, detail, automatic, connect)
+        val next = RemotePrompt(title, detail, connect)
         prompt = next
         return try {
             next.answer.await() && !leaving && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)

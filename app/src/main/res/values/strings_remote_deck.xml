@@ -21,7 +21,9 @@
     <string name="remote_required">Download required</string>
     <string name="remote_offline">Offline</string>
     <string name="remote_sign_in">Sign in to DS Harness Remote</string>
-    <string name="remote_reconnect">Reconnect (%1$d)</string>
+    <string name="deck_assistant">Default digital assistant</string>
+    <string name="deck_assistant_set">Set</string>
+    <string name="deck_assistant_unset">Not set</string>
 
     <string name="remote_public">DSH is running</string>
     <string name="remote_here">this phone</string>

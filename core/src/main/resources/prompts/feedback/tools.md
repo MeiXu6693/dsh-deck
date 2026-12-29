@@ -277,7 +277,7 @@ There is no open page dialog on this tab. Observe to see the page as it is now.
 The page has a dialog open and is paused, so nothing was done. Read it (it is in the screen read as dialog) and answer it with web_interact action dialog first.
 
 ## failure.page_limit
-Not done: this task has already opened as many pages on this site, or screens in this app, as DSH Deck allows in one go (some sites and apps limit how much one visitor browses). Do not look for another way to open more pages here. Reading what is already open still works. Answer with what you have read so far and say what is still left; if the user wants you to go on, ask them with ask_user, and once they agree you can open more pages.
+This task reached the browsing limit. Do not try to open more screens here. You can read the current screen. Report what you found and which items remain unchecked.
 
 ## failure.skipped_for_new_message
 Not done: the user sent a new message before this call finished, so it stopped and nothing was done on the screen (it was only waiting, pausing before a page change or before another send or submit on the same site, or asking the vision model). Read the new message first. If this call is still needed, call it again; any pause still owed is kept first.
@@ -322,7 +322,7 @@ inProfile other: this is the other copy of the app (clone or other profile), not
 This command taps or swipes through the shell, which is not checked. phone_tap and phone_swipe do that on DSH Deck's screen and report the effect: use them instead.
 
 ## system_command.use_type
-Typing through the shell is not checked and cannot enter most non-ASCII text. Use phone_type_text: tap the input box first (by ref, visibleText center or a phone_find_visually point), then type; it also works when the element list has no field. To get text into an app whose box cannot be typed into (a message, a note), use phone_share_text to that app.
+Use phone_type_text to enter and verify text. Select the field by ref or use its visibleText center. If you cannot identify the field, use hand_to_user.
 
 ## system_command.use_key
 Key presses through the shell are not checked. phone_press_key and phone_back do that on DSH Deck's screen and report the effect: use them instead.
@@ -331,10 +331,10 @@ Key presses through the shell are not checked. phone_press_key and phone_back do
 Starting activities through the shell skips the launch checks (whether it reached the front, a chooser, the user using it). Use phone_launch_app to open an app.
 
 ## system_command.use_share
-Share intents through the shell skip the launch checks. Use phone_share_text with the app's package: it opens that app's share screen with the text on DSH Deck's screen; pick the recipient and confirm sending there.
+Share intents through the shell skip launch checks. Open the app with phone_launch_app and use its controls to choose the recipient and check the text before sending. If the app cannot be operated, use hand_to_user.
 
 ## system_command.refused
-Not run: after the first such hint, shell commands that tap, type, press keys or launch are refused in this task, and text shares always are. {{use}} Do not rewrite the command another way.
+Not run. Shell text shares are refused, as are taps, swipes, key presses and app launches after a UI command hint. {{use}} Do not rewrite the command another way.
 
 ## system_command.failed_again
 Shell commands have now failed more than once in a row. Stop trying variations: use the dedicated phone tool for the step, or call hand_to_user if none can do it.
@@ -415,7 +415,7 @@ The element list has no field here, so the text was pasted into the box that hol
 The element list has no field, so the text was pasted, but nothing on the screen changed and no keyboard was up: the input box probably does not hold focus. Tap the input box first (a visibleText center or a found point), then type again without a ref. Do not just repeat the paste.
 
 ## type.point_not_typed
-The point was tapped and the text pasted, but nothing on the screen changed: that point is probably not an input box, or it did not get focus. Nothing was typed. Find the input box again (observe, or phone_find_visually) and type at its point; do not repeat the same point.
+The screen did not change after the text was pasted. The point may have missed the input box or the box may not have focus. Check the field with phone_observe before typing again. Do not repeat the same point.
 
 ## type.point_switched
 Tapping that point opened {{pkg}} instead of focusing an input box, so nothing was typed. Go back and find the input box again.

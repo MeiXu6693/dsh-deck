@@ -88,13 +88,14 @@ class CommandSteerTest {
         assertEquals(listOf("input -d 7 tap 500 900", "input -d 7 text hi", "settings get system screen_off_timeout", "dumpsys window | grep mCurrentFocus"), screen.ran)
     }
 
-    @Test fun textSharesAreAlwaysPointedToTheShareTool() = runTest {
+    @Test fun textSharesAlwaysRequireTheAppsControls() = runTest {
         val screen = Counting()
         val r = toolDispatcher(screen).run("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT hi -p com.example.chat")
         assertFalse(r.ok())
         assertEquals("use_phone_tool", r.error())
         val hint = r.hint()!!
-        assertTrue(hint, Feedback["system_command.use_share"] in hint && "phone_share_text" in hint)
+        assertTrue(hint, Feedback["system_command.use_share"] in hint && "phone_launch_app" in hint && "hand_to_user" in hint
+            && "phone_share_text" !in hint)
         assertTrue(screen.ran.isEmpty())
     }
 

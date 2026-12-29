@@ -31,6 +31,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -39,8 +41,11 @@ import kotlinx.serialization.json.longOrNull
 /** Only the next wake instant is projected into Android's alarm manager. */
 internal object HarnessAlarm {
     private const val REQUEST = 0x445348
-    private var pollJob: Job? = null
-    private var scope: CoroutineScope? = null
+    const val CHANGED = "[deck-schedule] changed"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+    private val read = Mutex()
+    private var observer: Job? = null
     @Volatile private var nextAt: Long? = null
     @Volatile private var loaded = false
     @Volatile private var awake = false
@@ -52,32 +57,34 @@ internal object HarnessAlarm {
         val app = context.applicationContext
         // A deferred startup can reach here after the user has already quit.
         if (FeatureFlags.get(app).quitRequested()) return
-        val coroutineScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
-        if (pollJob?.isActive != true) {
-            pollJob = coroutineScope.launch {
-                while (isActive && !FeatureFlags.get(app).quitRequested()) {
-                    reload(app)
-                    delay(5_000L)
-                }
-            }
+        if (observer?.isActive != true) {
+            observer = scope.launch { for (change in changes) reload(app) }
         }
-        rearm(app)
+        refresh(app)
     }
 
     /** Re-read the derived alarm time from the active DSH home and re-arm. */
-    suspend fun reload(context: Context) {
-        val result = runCatching { DshHomeStores.get(context.applicationContext).readAlarm() }
-        if (result.isSuccess) {
-            nextAt = result.getOrNull()
-            loaded = true
-            rearm(context.applicationContext)
+    suspend fun reload(context: Context) = read.withLock {
+        val app = context.applicationContext
+        if (FeatureFlags.get(app).quitRequested()) return@withLock
+        val next = try {
+            DshHomeStores.get(app).readAlarm()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            return@withLock
+        }
+        synchronized(this) {
+            if (!FeatureFlags.get(app).quitRequested()) {
+                nextAt = next
+                loaded = true
+                rearm(app)
+            }
         }
     }
 
     fun refresh(context: Context) {
-        val app = context.applicationContext
-        val coroutineScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
-        coroutineScope.launch { reload(app) }
+        if (!FeatureFlags.get(context.applicationContext).quitRequested()) changes.trySend(Unit)
     }
 
     @Synchronized
@@ -115,8 +122,10 @@ internal object HarnessAlarm {
 
     @Synchronized
     fun suspend(context: Context) {
-        pollJob?.cancel()
-        pollJob = null
+        observer?.cancel()
+        observer = null
+        nextAt = null
+        retryAt = 0L
         loaded = false
         context.getSystemService(AlarmManager::class.java).cancel(pending(context))
         context.stopService(Intent(context, HarnessWakeService::class.java))
@@ -166,13 +175,15 @@ class HarnessWakeService : Service() {
 
     private suspend fun runMonitor() {
         val settings = HarnessSettings(this)
-        HarnessAlarm.refresh(this)
         do {
             retry = false
             HarnessAlarm.working(this, true)
             withCpu { acquire(SERVICE_LIMIT + 30_000) }
             try {
+                // A cold broadcast can arrive before Application's async read.
+                HarnessAlarm.reload(this)
                 observeDelivery()
+                HarnessAlarm.reload(this)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
@@ -183,7 +194,9 @@ class HarnessWakeService : Service() {
                 HarnessAlarm.working(this, false, retry = retry)
             }
             if (!settings.keepResident || !scope.isActive) break
-            withTimeoutOrNull(if (retry) 5 * 60_000L else 30_000L) { wake.receive() }
+            // AlarmManager and explicit requests already deliver new starts.
+            // Leave an idle resident service asleep until one of those events.
+            if (retry) withTimeoutOrNull(5 * 60_000L) { wake.receive() } else wake.receive()
         } while (settings.keepResident && scope.isActive)
         stopSelf()
     }

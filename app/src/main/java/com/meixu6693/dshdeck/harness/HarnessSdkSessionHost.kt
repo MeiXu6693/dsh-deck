@@ -266,7 +266,6 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
             HarnessHost(context, sandbox).open(
                 workspace, "/workspace", configuration.credentials + buildMap {
                     configuration.permissionMode?.let { put("DSH_PERMISSION_MODE", it) }
-                    put("DECK_ALARM_PROJECTION", "1")
                 }, HarnessHost.Profile.Sdk, sharedWorkspaces = true,
                 protectedChannels = protectedChannels,
             )
@@ -344,6 +343,10 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
             fun mirror() {
                 val text = line.toString("UTF-8")
                 line.reset()
+                if (text == HarnessAlarm.CHANGED) {
+                    HarnessAlarm.refresh(context)
+                    return
+                }
                 if (mirrored >= STDERR_MIRROR_LIMIT || !STDERR_MIRROR.containsMatchIn(text)) return
                 mirrored += 1
                 Log.w(TAG, "sdk stderr: " + text.trim().take(STDERR_MIRROR_LENGTH))

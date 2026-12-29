@@ -3,9 +3,15 @@ package com.meixu6693.dshdeck.harness
 import android.content.Context
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.setup.ui.ChannelSetup
+import com.meixu6693.dshdeck.webshell.HostState
+import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -86,8 +92,24 @@ internal class HarnessSchedules(private val context: Context) {
     }
 
     suspend fun <T> control(block: suspend (HarnessHostControl) -> T): T = withContext(Dispatchers.IO) {
+        // Both profiles share DSH_HOME. Never open a second scheduler to
+        // inspect the first one, or retry a mutation on a different host.
+        val host = WebShellHostKeeper
+        val sdk = HarnessSdkSessionHost.get(context)
+        if (!host.isActive() && !sdk.liveStatus().running && HarnessAlarm.workingNow &&
+            HarnessAlarm.dueSoon(context, 2_000) && ChannelSetup(context).completed) {
+            withContext(Dispatchers.Main.immediate) {
+                if (!FeatureFlags.get(context).quitRequested()) host.startForEntry(context)
+            }
+        }
+        check(!FeatureFlags.get(context).quitRequested())
+        if (host.isActive()) {
+            val ready = withTimeoutOrNull(90_000) { host.state.first { it !is HostState.Starting } }
+            check(ready is HostState.Ready)
+            return@withContext block(checkNotNull(host.current()?.scheduleControl))
+        }
         val access = HarnessAccess.open(context)
-        HarnessSdkSessionHost.get(context).withControl(access.sandbox, access.configuration, block)
+        sdk.withControl(access.sandbox, access.configuration, block)
     }
 
     private fun checkResult(result: JsonObject) {

@@ -6,6 +6,7 @@ import com.meixu6693.dshdeck.harness.DeckLog
 import android.content.Context
 import android.util.Log
 import com.meixu6693.dshdeck.harness.HarnessAccess
+import com.meixu6693.dshdeck.harness.HarnessAlarm
 import com.meixu6693.dshdeck.harness.HarnessHost
 import java.io.BufferedReader
 import java.io.InputStream
@@ -69,6 +70,7 @@ internal class WebShellHost private constructor(
     }
 
     val webPhoneHostId: String? get() = process.webHostId
+    val scheduleControl get() = process.control?.takeIf { !rescue && isAlive() }
 
 
 
@@ -192,6 +194,7 @@ internal class WebShellHost private constructor(
             val tail = ArrayDeque<String>()
             var compatible = !rescue
             val onLine: (String) -> Unit = { line ->
+                if (line == HarnessAlarm.CHANGED) HarnessAlarm.refresh(app)
                 synchronized(tail) {
                     if (line.trim() == "[deck-cua-compat] unavailable") compatible = false
                     if (line.startsWith("[deck-start] nodeMs=")) elapsed("preloaded")

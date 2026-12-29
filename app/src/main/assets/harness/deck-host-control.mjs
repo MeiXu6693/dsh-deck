@@ -1,4 +1,5 @@
 import { dshModule } from './deck-runtime.mjs'
+import { randomUUID } from 'node:crypto'
 import { mkdir, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
@@ -117,6 +118,7 @@ function projectNextAlarm(ctx) {
   if (process.env.DECK_ALARM_PROJECTION !== '1') return
   const alarm = join(process.env.DSH_HOME || '/opt/deck-dsh-home', 'deck-next-alarm.json')
   let update = Promise.resolve()
+  let published
   const publish = () => {
     update = update.catch(() => {}).then(async () => {
       const entries = await ctx.schedule.catalog()
@@ -125,8 +127,14 @@ function projectNextAlarm(ctx) {
         .map(entry => Math.max(Date.parse(entry.scheduledAt), Date.parse(entry.deliveryFloorEndsAt ?? entry.scheduledAt)))
       if (entries.some(entry => entry.executionActive)) times.push(now)
       const nextAt = times.filter(Number.isFinite).reduce((next, at) => Math.min(next, at), Infinity)
-      await writeFile(alarm + '.tmp', JSON.stringify({ nextAt: Number.isFinite(nextAt) ? nextAt : null }), { mode: 0o600 })
-      await rename(alarm + '.tmp', alarm)
+      const value = Number.isFinite(nextAt) ? nextAt : null
+      if (value === published) return
+      const tmp = alarm + '.' + randomUUID() + '.tmp'
+      await writeFile(tmp, JSON.stringify({ nextAt: value }), { mode: 0o600, flag: 'wx' })
+      await rename(tmp, alarm)
+      published = value
+      // A hint only. Both Android host readers reload the private projection.
+      process.stderr.write('[deck-schedule] changed\n')
     })
     update.catch(() => ctx.logger.warn('Unable to publish the Android alarm time'))
   }

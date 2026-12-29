@@ -282,12 +282,11 @@ private class AppineDshHomeStore(
     }
 
     override suspend fun readAlarm(): Long? = withStore { store ->
-        val bytes = runCatching { fs.read(store, "/opt/deck-dsh-home/deck-next-alarm.json") }.getOrNull() ?: return@withStore null
-        if (bytes.isEmpty() || bytes.size > 512) return@withStore null
-        runCatching {
-            val row = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
-            row["nextAt"]?.jsonPrimitive?.longOrNull
-        }.getOrNull()
+        val bytes = fs.read(store, "/opt/deck-dsh-home/deck-next-alarm.json") ?: return@withStore null
+        // A transient read/parse failure must not cancel a previously armed task.
+        require(bytes.size in 1..512)
+        val next = Json.parseToJsonElement(bytes.decodeToString()).jsonObject.getValue("nextAt")
+        if (next is kotlinx.serialization.json.JsonNull) null else next.jsonPrimitive.long
     }
 
     override suspend fun listSkills(): List<String> = withStore { store ->

@@ -346,7 +346,13 @@ internal class RemoteConnection private constructor(context: Context, private va
         }
         val registered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
         try {
-            withTimeoutOrNull(msg.optInt("seconds").coerceIn(1, 30) * 1000L) { wake.await() }
+            // No network means a timed retry cannot help. Register first so
+            // the transition back online cannot fall between check and wait.
+            if (registered && before == null && connectivity.activeNetwork == null) {
+                wake.await()
+            } else {
+                withTimeoutOrNull(msg.optInt("seconds").coerceIn(1, 30) * 1000L) { wake.await() }
+            }
         } finally {
             if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) }
             if (wakeRetry === wake) wakeRetry = null

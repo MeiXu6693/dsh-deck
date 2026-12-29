@@ -15,6 +15,12 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 
 Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
 
+### 后台和定时唤醒
+
+系统单独绑定默认数字助理时，只有 `:assistant` 接收系统回调。实际手势的会话服务在主进程恢复原位置。窗口退到后台时暂停可见页面的渲染，保留运行中的宿主、任务和连接。远程断网时按系统默认网络回调恢复，在线连接失败仍走原有退避。
+
+DSH 管理计划、投递和补投。Web 和 SDK 使用同一个 DSH 目录。宿主在启动或 `schedule/changed` 时查询 `schedule.catalog()`，只在下次时间变化或新宿主启动时原子更新唤醒文件。已有标准错误流只传变更信号，Android 忽略日志中的参数并从私有目录读取时间。开机、时间变化和精确闹钟权限变化也会重新读取。优先使用现有 Web 宿主的控制通道，完全退出时取消系统闹钟，用户重新进入后恢复。
+
 ### 反馈的数据范围
 
 [Android Use](https://github.com/MeiXu6693/dsh-deck-bridge) 在 DSH 设置中显示当前主机的会话。只有提交时才从当前网页同源读取上游 `session.export`，指定单份会话并关闭子会话导出。Android 按需拉取分块，核对首个根 JSONL 的会话 ID 并原样复制，停止读取其余 ZIP 条目。另选的文件由系统选择器交给 Android，网页只持有临时编号、名称和大小。离开页面取消读取、清空选择。

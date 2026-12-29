@@ -691,7 +691,10 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
 
     override fun onCreate() {
         super.onCreate()
-        if (Application.getProcessName() == "$packageName:runtime_restart") return
+        // The always-bound voice service has no guest, WebView or phone helper.
+        when (Application.getProcessName()) {
+            "$packageName:runtime_restart", "$packageName:assistant" -> return
+        }
         DeckLog.init(this)
         GuestBackend.initialize(this)
         if (GuestBackend.selected == GuestBackend.Janux) {

@@ -166,7 +166,10 @@ internal class HarnessHost(
                     }
                 }
                 put("DSH_HOME", if (hasHome) "/opt/deck-dsh-home" else "/workspace/.dsh")
-                if (hasHome) put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
+                if (hasHome) {
+                    put("DECK_ATTACHMENT_HOME", "/opt/deck-dsh-home")
+                    put("DECK_ALARM_PROJECTION", "1")
+                }
                 put("DECK_HARNESS_RUNTIME", root)
                 put("DECK_WORK_ROOT", "/workspace")
                 put("NODE_EXTRA_CA_CERTS", ca)

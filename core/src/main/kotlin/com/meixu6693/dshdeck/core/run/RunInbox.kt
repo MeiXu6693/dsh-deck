@@ -96,6 +96,14 @@ class RunInbox {
         out
     }
 
+    /** 领取下一轮输入或关闭。检查和取出之间不可撤回最后一条消息。 */
+    internal fun takeSteersOrClose(): List<UserSteer> = synchronized(lock) {
+        if (closed || stopRequested || steers.isEmpty()) {
+            close()
+            emptyList()
+        } else takeSteers()
+    }
+
     /** 收尾以后还没消费的插话交给宿主作为下一任务。 */
     internal fun close(): List<UserSteer> = synchronized(lock) {
         if (closed) return@synchronized remaining

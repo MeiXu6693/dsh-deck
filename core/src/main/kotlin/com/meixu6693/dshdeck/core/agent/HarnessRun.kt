@@ -34,6 +34,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,13 +144,21 @@ class HarnessRun(
     }
 
     private suspend fun runExternal(raw: String, provenance: RunProvenance, inbox: RunInbox): TaskState {
+        // A Web or SDK callback can run on a different job while the agent is still cleaning up.
+        val owner = currentCoroutineContext().job
+        fun accepts(turn: ExternalTurn) = activeTurn === turn && owner.isActive && !inbox.wasCancelled
+
         val offered = tools.offeredNow(all = true).filter { spec ->
             HarnessPhoneTools.allows(tools.index[spec.name])
         }
         val offeredNames = offered.mapTo(hashSetOf()) { it.name }
         val guards = OperationGuards(maxSteps)
         val recorder = ActionRecorder(sink, clock, saveScreen = { id, png -> sink.media(id, png) })
-        val executor = ActionExecutor(tools, guards, confirmations, gate = ::awaitGate,
+        val executor = ActionExecutor(tools, guards, confirmations, gate = {
+            owner.ensureActive()
+            awaitGate()
+            owner.ensureActive()
+        },
             recorder = recorder, offScreen = null, approvals = ApprovalSettings.ASK,
             provenance = provenance, selfPackage = selfPackage, autonomous = false, pacing = outwardPacing)
         val lock = Mutex()
@@ -162,7 +173,7 @@ class HarnessRun(
             override val prompt = text
             override val tools = offered
             override fun activity(name: String, summary: String, failed: Boolean) {
-                if (activeTurn !== this) return
+                if (!accepts(this)) return
                 val stepNumber = externalStep.getAndIncrement()
                 val kind = if (name in setOf("read", "grep", "glob", "ls")) "observe" else "act"
                 emit(
@@ -175,7 +186,7 @@ class HarnessRun(
                 )
             }
             override fun preview(text: String) {
-                if (activeTurn !== this) return
+                if (!accepts(this)) return
                 // Updates can arrive while an approval or action is in flight.
                 val state = _state.value as? TaskState.Running ?: return
                 if (state.tool == null) _state.compareAndSet(state, state.copy(preview = text))
@@ -183,11 +194,11 @@ class HarnessRun(
             override suspend fun approve(request: ConfirmationRequest): Boolean = choosePhonePermission(request).approved
 
             override suspend fun choosePhonePermission(request: ConfirmationRequest): ConfirmChoice = lock.withLock {
-                if (activeTurn !== this || terminal != null || inbox.hasSteers()) return@withLock ConfirmChoice.Deny
+                if (!accepts(this) || terminal != null || inbox.hasSteers()) return@withLock ConfirmChoice.Deny
                 user.awaitConfirmation(request, running()) ?: ConfirmChoice.Deny
             }
             override suspend fun call(name: String, arguments: JsonObject): ToolExecution = lock.withLock {
-                if (activeTurn !== this || terminal != null || inbox.hasSteers()) return@withLock error("task_paused")
+                if (!accepts(this) || terminal != null || inbox.hasSteers()) return@withLock error("task_paused")
                 if (name !in offeredNames) return@withLock error("unknown_tool")
                 if (step > maxSteps) {
                     terminal = TaskState.Failed("Step limit reached", FailKind.StepLimit)
@@ -226,13 +237,14 @@ class HarnessRun(
                         }
                     }
                 } finally {
-                    _state.value = running()
+                    if (accepts(this)) _state.value = running()
                 }
             }
         }
         var prompt = screens.render(raw)?.said ?: raw
         while (true) {
             _state.value = running()
+            owner.ensureActive()
             val next = turn(prompt)
             activeTurn = next
             val end = try {
@@ -245,8 +257,9 @@ class HarnessRun(
                 activeTurn = null
             }
             terminal?.let { return it }
-            if (end !is TaskState.Succeeded || inbox.closeUnlessSteered()) return end
-            val updates = inbox.takeSteers()
+            if (end !is TaskState.Succeeded) return end
+            val updates = inbox.takeSteersOrClose()
+            if (updates.isEmpty()) return if (inbox.wasCancelled) TaskState.Cancelled else end
             val messages = updates.map { update ->
                 emit(RunEvent.State(now(), "steer_received", detail(update.messageId)))
                 screens.render(update.text)?.said ?: update.text

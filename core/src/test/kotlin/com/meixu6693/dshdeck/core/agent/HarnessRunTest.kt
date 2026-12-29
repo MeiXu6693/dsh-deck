@@ -18,7 +18,11 @@ import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.ToolExecution
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -74,6 +78,40 @@ class HarnessRunTest {
         assertEquals(done, run.state.value)
         assertFalse(turns.last().approve(request))
         assertEquals("task_paused", turns.last().call("phone_back", emptyArgs).errorCode)
+    }
+
+    @Test fun callbacksAreRejectedWhileCancelledAgentIsStillCleaningUp() = runTest {
+        val started = CompletableDeferred<ExternalTurn>()
+        val cleaning = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val run = session { turn ->
+            started.complete(turn)
+            try {
+                awaitCancellation()
+            } finally {
+                withContext(NonCancellable) {
+                    cleaning.complete(Unit)
+                    finish.await()
+                }
+            }
+        }
+        val task = async { run.run(spec, inbox) }
+        val turn = started.await()
+        try {
+            assertEquals(InputReceipt.Accepted, inbox.cancel())
+            cleaning.await()
+            val before = run.state.value
+            turn.activity("read", "stale", false)
+            turn.preview("stale")
+            assertEquals(before, run.state.value)
+            assertFalse(turn.approve(request))
+            assertEquals("task_paused", turn.call("phone_back", emptyArgs).errorCode)
+            assertTrue(events.none { it is RunEvent.Activity || it is RunEvent.ToolResult })
+            assertNull(run.activeAsk)
+        } finally {
+            finish.complete(Unit)
+        }
+        assertEquals(TaskState.Cancelled, task.await())
     }
 
     @Test fun unknownToolCannotConsumeTheLastPhoneStep() = runTest {

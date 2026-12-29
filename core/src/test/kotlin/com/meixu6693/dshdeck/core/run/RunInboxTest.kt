@@ -48,6 +48,27 @@ class RunInboxTest {
         assertEquals(listOf(RunInbox.UserSteer("r", "电脑追加", currentTaskOnly = true)), inbox.takeSteers())
     }
 
+    @Test fun finalPickupClosesOnlyAfterEveryMessageHasBeenClaimedOrWithdrawn() {
+        val inbox = RunInbox()
+        inbox.steer("a", "first")
+        inbox.steer("b", "second")
+        assertEquals(listOf("a", "b"), inbox.takeSteersOrClose().map { it.messageId })
+        assertFalse(inbox.withdrawSteer("b"))
+        assertEquals(InputReceipt.Accepted, inbox.steer("c", "third"))
+        assertTrue(inbox.withdrawSteer("c"))
+        assertTrue(inbox.takeSteersOrClose().isEmpty())
+        assertEquals(InputReceipt.NextTask, inbox.steer("d", "next task"))
+        assertEquals(InputReceipt.Closed, inbox.steerCurrent("e", "current task only"))
+    }
+
+    @Test fun cancellationLeavesUnconsumedInputsForHandoff() {
+        val inbox = RunInbox()
+        inbox.steer("a", "first")
+        inbox.cancel()
+        assertTrue(inbox.takeSteersOrClose().isEmpty())
+        assertEquals(listOf("a"), inbox.handoffUnconsumed().map { it.messageId })
+    }
+
     @Test fun withdrawalAndModelPickupHaveOnlyOneWinner() {
         repeat(100) {
             val inbox = RunInbox()

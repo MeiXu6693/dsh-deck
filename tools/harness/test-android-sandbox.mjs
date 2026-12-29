@@ -19,15 +19,28 @@ const home = join(tmp, 'home')
 const bundle = process.env.DECK_TEST_BUNDLE
 const preloads = []
 const rpc = []
+let claimed
 const authorization = randomBytes(32).toString('hex')
 const server = createServer(async (req, res) => {
   if (req.headers.authorization !== authorization) return res.writeHead(403).end()
   let body = ''
   for await (const chunk of req) body += chunk
-  const { method, id } = JSON.parse(body)
+  const { method, id, params } = JSON.parse(body)
   rpc.push(method)
   const tools = [{ name: 'hand_to_user', description: 'Pause for the user', inputSchema: { type: 'object' } }]
-  res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result: { tools } }))
+  let result
+  if (method === 'deck/claimTurn' && !claimed && typeof params?.token === 'string' && params.token) {
+    claimed = params.token
+    result = {}
+  } else if (method === 'phone/capabilities' && claimed) {
+    result = { schemaVersion: 1, tools: ['phone_list_apps', 'hand_to_user'] }
+  } else if (method === 'tools/list' && claimed) {
+    result = { tools }
+  } else if (method === 'deck/releaseTurn' && claimed && params?.token === claimed) {
+    claimed = undefined
+    result = {}
+  } else return res.writeHead(400).end()
+  res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }))
 })
 try {
   await mkdir(work, { recursive: true })
@@ -39,7 +52,10 @@ try {
   const fixture = join(import.meta.dirname, 'fixtures/android-host.mjs')
   const patch = join(config, 'deck-web.yml')
   const base = (await readFile(join(assets, 'deck-web.yml'), 'utf8')).replaceAll('__DECK_CONFIG__', config)
-  await writeFile(patch, base + `\n- insert:\n    - id: deck-sandbox-fixture\n      name: ${JSON.stringify(fixture)}\n`)
+  // Use the provider's native method surface in this loopback fixture.
+  // The capability check must also run when the OS cannot launch PTC.
+  const nativeCua = bundle ? '\n- id: dsh-cua-android\n  config:\n    cua:\n      agentPreset: false\n' : ''
+  await writeFile(patch, base + nativeCua + `\n- insert:\n    - id: deck-sandbox-fixture\n      name: ${JSON.stringify(fixture)}\n`)
   if (bundle) {
     const release = join(tmp, 'release')
     await cp(bundle, join(release, 'node_modules', 'dsh-deck-bridge'), { recursive: true })
@@ -72,7 +88,8 @@ try {
   assert.equal(code, 0, log + '\n' + error.replace(/https?:\/\/\S+/g, '[URL]'))
   assert.match(log, /PASS\n$/)
   if (bundle) {
-    assert.deepEqual(rpc, ['tools/list'])
+    assert.deepEqual(rpc, ['deck/claimTurn', 'phone/capabilities', 'tools/list', 'deck/releaseTurn'])
+    assert.equal(claimed, undefined, 'phone turn must be released with its original token')
     console.log('PASS profile registration, CUA provider, handoff discovery, authenticated host control')
   }
   console.log(log.trim().split('\n').filter(line => line.startsWith('bash ') || line === 'PASS').join('\n'))

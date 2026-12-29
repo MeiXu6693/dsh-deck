@@ -34,6 +34,45 @@ async function checkControl() {
   assert.equal((await request(control.authorization, 'credentials/list')).error?.code, 'unsupported_operation')
 }
 
+// CUA discovers handoff only on the first capability negotiation in an
+// interactive turn. Exercise the standard agent's registered read-only tool,
+// without running a model, a user program or an Android application.
+async function checkHandoff(ctx, cwd) {
+  const handle = await ctx.agents.create({
+    sessionId: randomUUID(),
+    meta: { cwd, agentPreset: 'standard' },
+    setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'standard') },
+  })
+  const agent = handle.agent
+  try {
+    const tools = agent.ctx.tools
+    const visible = () => !!tools.get('mcp__deck_phone__hand_to_user', agent)
+    assert.equal(visible(), false)
+    agent.session.append('turn/start', { turn: 1 })
+    agent.session.append('user/message', {
+      id: randomUUID(), role: 'user', source: { kind: 'user' },
+      content: [{ type: 'text', text: 'Check the fixture phone capabilities.' }],
+    }, { surfaceOp: 'append' })
+    try {
+      const { results } = await tools.execute({
+        calls: [{ type: 'tool-call', id: 'capabilities', name: 'cua',
+          arguments: JSON.stringify({ method: 'getCapabilities', params: {} }) }],
+        signal: AbortSignal.timeout(12_000), agent,
+      })
+      const result = results[0].result
+      assert.equal(result.isError, false, result.content[0]?.text?.slice(0, 180))
+      assert.equal(result.value.platform, 'android')
+      assert.ok(result.value.methods.includes('listApps'))
+      assert.equal(visible(), true)
+    } finally {
+      agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    }
+    assert.equal(visible(), false)
+  } finally {
+    await handle.dispose()
+  }
+}
+
 async function test(ctx) {
   if (process.env.DECK_TEST_PROVIDER === '1') {
     await checkControl()
@@ -94,6 +133,7 @@ async function test(ctx) {
     await ctx.sessions.flush(agent.session)
     assert.equal(policy().workspaceRoot, cwd)
     assert.equal(policy().mode, 'workspace-write')
+    if (process.env.DECK_TEST_PROVIDER === '1') await checkHandoff(ctx, cwd)
     approval.request = async request => {
       approvals.push(request.reason)
       assert.equal(request.toolName, 'write')

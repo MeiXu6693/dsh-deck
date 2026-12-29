@@ -27,7 +27,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.screen.uistate.interfaces
 
 /** 每次读屏换下一份元素清单;端口编号每屏从 @e1 起,snapshotId 是 p1、p2…;同名元素位置不变。 */
@@ -58,7 +58,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun observeShowsModelRefsAndSnapshotIds() = runTest {
         val s = ScriptedScreen(listOf("搜索", "返回"), listOf("新的", "搜索", "返回"))
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         val a = d.execute(call("phone_observe")).content
         val b = d.execute(call("phone_list_elements")).content
         assertEquals("p1", a.s("snapshotId")); assertEquals("p2", b.s("snapshotId"))
@@ -68,7 +68,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun tapTranslatesToPortRef() = runTest {
         val s = ScriptedScreen(listOf("搜索", "返回"), listOf("新的", "搜索", "返回"))
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe")); d.execute(call("phone_observe"))
         val r = d.execute(call("phone_tap", """{"ref":"@e2","snapshotId":"p2"}"""))
         // 模型的 @e2(返回)在端口第二屏是 @e3
@@ -78,14 +78,18 @@ class ToolDispatcherStableRefTest {
         assertNull(r.content["portRef"]) // 端口编号不给模型
         assertEquals("@e3", r.record.s("portRef"))
         assertEquals("p2", r.record.s("portSnapshotId"))
-        d.execute(call("phone_type_text", """{"ref":"@e1","snapshotId":"p2","text":"x"}"""))
-        d.execute(call("phone_clear_text", """{"ref":"@e1","snapshotId":"p2"}"""))
-        assertEquals(listOf("tapRef @e3 p2", "type @e2 p2", "clear @e2 p2"), s.calls)
+        val afterTap = r.content.getValue("screen").jsonObject.s("snapshotId")
+        assertEquals("p3", afterTap)
+        val typed = d.execute(call("phone_type_text", """{"ref":"@e1","snapshotId":"$afterTap","text":"x"}"""))
+        val afterType = typed.content.getValue("screen").jsonObject.s("snapshotId")
+        assertEquals("p4", afterType)
+        d.execute(call("phone_clear_text", """{"ref":"@e1","snapshotId":"$afterType"}"""))
+        assertEquals(listOf("tapRef @e3 p2", "type @e2 p3", "clear @e2 p4"), s.calls)
     }
 
     @Test fun olderSnapshotStillCurrentIsRelocated() = runTest {
         val s = ScriptedScreen(listOf("搜索", "返回"), listOf("新的", "搜索", "返回"))
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe")); d.execute(call("phone_observe"))
         val r = d.execute(call("phone_tap", """{"ref":"@e1","snapshotId":"p1"}"""))
         assertEquals(listOf("tapRef @e2 p2"), s.calls)
@@ -94,7 +98,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun staleRefReturnsStaleError() = runTest {
         val s = ScriptedScreen(listOf("搜索", "返回"), listOf("新的"))
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe")); d.execute(call("phone_observe"))
         for (args in listOf("""{"ref":"@e1","snapshotId":"p1"}""")) {
             val r = d.execute(call("phone_tap", args))
@@ -107,7 +111,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun gateSeesModelRefsInTheirSnapshot() = runTest {
         val s = ScriptedScreen(listOf("发送", "返回"), listOf("新的", "发送", "返回"))
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe")); d.execute(call("phone_observe"))
         val args = Json.parseToJsonElement("""{"ref":"@e1","snapshotId":"p2"}""").jsonObject
         val snap = d.interfaces.actionTarget(d.declared("phone_tap"), args).aimed
@@ -122,7 +126,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun flagOffPassesRefsThrough() = runTest {
         val s = ScriptedScreen(listOf("搜索"))
-        val d = toolDispatcher(s)
+        val d = phoneDispatcher(s)
         assertEquals("p1", d.execute(call("phone_observe")).content.s("snapshotId"))
         val r = d.execute(call("phone_tap", """{"ref":"@e1","snapshotId":"p1"}"""))
         assertEquals(listOf("tapRef @e1 p1"), s.calls)
@@ -174,7 +178,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun ordinaryAdmissionKeepsTheSnapshotForItsCurrentStep() = runTest {
         val s = ScriptedScreen(listOf("搜索", "返回"), listOf("新的", "搜索", "返回"))
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe"))
         val r = withContext(PhoneCallAdmission("t", { true }, androidUse = false)) {
             d.execute(call("phone_tap", """{"ref":"@e1","snapshotId":"p1"}"""))
@@ -188,7 +192,7 @@ class ToolDispatcherStableRefTest {
             listOf("搜索", "返回"),
             listOf("新的", "搜索", "返回"),
         )
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe")) // p1: 搜索=@e1
         val admission = PhoneCallAdmission("t", { true }, androidUse = true)
         val r = withContext(admission) {
@@ -205,7 +209,7 @@ class ToolDispatcherStableRefTest {
             listOf("搜索", "返回"),
             listOf("新的"),
         )
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe"))
         val admission = PhoneCallAdmission("t", { true }, androidUse = true)
         val r = withContext(admission) {
@@ -217,7 +221,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun oneElementActionNeverInvokesThePortTwiceOnFailure() = runTest {
         val s = ScriptedScreen(listOf("Send"))
-        val d = toolDispatcher(s, stableRefs = true)
+        val d = phoneDispatcher(s, inlineScreen = true)
         d.execute(call("phone_observe"))
         s.result = ActionResult.Failed("ref_expired")
         val result = withContext(PhoneCallAdmission("t", { true }, androidUse = true)) {
@@ -229,7 +233,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun lowerScreenScrollAvoidsBottomInsetWithoutReadingOrRetrying() = runTest {
         val screen = ScriptedScreen(listOf("List"))
-        val d = toolDispatcher(screen)
+        val d = phoneDispatcher(screen)
         val window = AndroidUseMetadata("com.x", 0, 3, 1, "a", 1080, 2400, AndroidUseBounds(0, 0, 1080, 2400), "display:3:gen:1")
         withContext(PhoneCallAdmission("turn", { true }, window)) {
             for (y in listOf(666, 750)) {
@@ -257,7 +261,7 @@ class ToolDispatcherStableRefTest {
                 return tree.copy(androidUseWindow = window, elements = listOf(outer, inner))
             }
         }
-        val d = toolDispatcher(port)
+        val d = phoneDispatcher(port)
         val request = call("phone_scroll", """{"x":500,"y":750,"direction":"down","amount":10}""")
         withContext(PhoneCallAdmission("turn", { true }, window)) {
             d.execute(call("phone_list_elements"))
@@ -277,7 +281,7 @@ class ToolDispatcherStableRefTest {
 
     @Test fun scrollStaysInsideTheSelectedDialogAndKeepsItsAxis() = runTest {
         val s = ScriptedScreen(listOf("List"))
-        val d = toolDispatcher(s)
+        val d = phoneDispatcher(s)
         val window = AndroidUseMetadata("com.x", 0, 3, 1, "a", 1000, 1000, AndroidUseBounds(2, 10, 180, 150), "display:3:gen:1")
         withContext(PhoneCallAdmission("turn", { true }, window)) {
             d.execute(call("phone_scroll", """{"x":15,"y":80,"direction":"down"}"""))

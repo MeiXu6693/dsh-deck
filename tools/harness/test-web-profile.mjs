@@ -60,13 +60,13 @@ test('Deck uses the installed DSH presets and appends only host services', t => 
 })
 
 test('Android backend uses the DSH session policy before opening a device connection', async () => {
-  const { apply } = await import('../../app/src/main/assets/harness/deck-android-terminal.mjs')
+  const { apply, inject } = await import('../../app/src/main/assets/harness/deck-android-terminal.mjs')
+  assert.deepEqual(inject, ['terminals', 'sandboxPolicy'])
   let backend
   const owner = { session: { header: { origin: 'subagent' } } }
   let mode = 'workspace-write'
   apply({
     terminals: { registerBackend(value) { backend = value } },
-    systemPrompt: { getSectionOrder: () => 0, section() {} },
     sandboxPolicy: { resolve({ session }) { assert.equal(session, owner.session); return { mode } } },
   })
   assert.equal(backend.type, 'android')

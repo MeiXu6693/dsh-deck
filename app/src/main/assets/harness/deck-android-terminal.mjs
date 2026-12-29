@@ -2,16 +2,11 @@ import { createConnection } from 'node:net'
 import channel from './deck-phone-channel.cjs'
 
 export const name = 'deck-android-terminal'
-export const inject = ['terminals', 'systemPrompt', 'sandboxPolicy']
+export const inject = ['terminals', 'sandboxPolicy']
 
 export function apply(ctx) {
+  // Android Use supplies the on-demand skill on both local and remote hosts.
   ctx.terminals.registerBackend({ type: 'android', spawn: spec => spawn(ctx, spec) })
-  ctx.systemPrompt.section({
-    name: 'tool:deck-android',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_PTY'),
-    text: '__DECK_PROMPT_terminal__',
-    retirement: '__DECK_PROMPT_retirement__',
-  })
 }
 
 const settings = '自动电脑操作 → Android 设备与权限'

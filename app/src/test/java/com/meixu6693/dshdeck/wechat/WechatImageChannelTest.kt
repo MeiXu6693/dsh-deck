@@ -55,9 +55,9 @@ class WechatImageChannelTest {
             val workspace = tmp.newFolder()
             val files = StoredWechatImages(tmp.newFolder(), api::downloadImage, { PreparedWechatImage(it.bytes, it.extension) },
                 { workspace }, JVM_GATE, SandboxTree(), { true }, { null })
-            val inputs = mutableListOf<ChannelInput.Text>()
+            val inputs = mutableListOf<ChannelInput>()
             val channel = WechatChannel(store, api, log = {}, imageFiles = files)
-            channel.start(ChannelInputSink { inputs += it as ChannelInput.Text })
+            channel.start(ChannelInputSink { inputs += it })
             server.enqueue(json(update(server)))
             server.enqueue(MockResponse().setBody(okio.Buffer().write(png)))
             channel.pollOnce()
@@ -69,7 +69,7 @@ class WechatImageChannelTest {
 
             val reopened = WechatStore(dir, cipher)
             val recovered = WechatChannel(reopened, api, log = {}, imageFiles = files)
-            recovered.start(ChannelInputSink { inputs += it as ChannelInput.Text; recovered.acknowledge(it.messageId) })
+            recovered.start(ChannelInputSink { inputs += it; recovered.acknowledge(it.messageId) })
             server.enqueue(json(update(server)))
             recovered.pollOnce()
             assertEquals(listOf(text, text), inputs.map { it.text })
@@ -86,9 +86,9 @@ class WechatImageChannelTest {
             val workspace = tmp.newFolder()
             val files = StoredWechatImages(tmp.newFolder(), api::downloadImage, { PreparedWechatImage(it.bytes, it.extension) },
                 { workspace }, JVM_GATE, SandboxTree(), { true }, { null })
-            val inputs = mutableListOf<ChannelInput.Text>()
+            val inputs = mutableListOf<ChannelInput>()
             val channel = WechatChannel(store(server), api, log = {}, imageFiles = files)
-            channel.start(ChannelInputSink { inputs += it as ChannelInput.Text })
+            channel.start(ChannelInputSink { inputs += it })
             server.enqueue(json("""{"msgs":[{"message_id":1,"from_user_id":"owner","message_type":1,"item_list":[
                 {"type":1,"text_item":{"text":"看看这张图"},"ref_msg":{"message_item":{
                     "type":2,"image_item":{"media":{"full_url":"${server.url("/picture")}"}}}}}]}]}"""))
@@ -110,12 +110,12 @@ class WechatImageChannelTest {
             val workspace = tmp.newFolder()
             val files = StoredWechatImages(tmp.newFolder(), api::downloadImage, { PreparedWechatImage(it.bytes, it.extension) },
                 { workspace }, JVM_GATE, SandboxTree(), { true }, { null })
-            val inputs = mutableListOf<ChannelInput.Text>()
+            val inputs = mutableListOf<ChannelInput>()
             val failures = mutableListOf<Delivery.Notice>()
             fun start(state: WechatStore): WechatChannel {
                 val channel = WechatChannel(state, api, log = {}, imageFiles = files,
                     reportImageFailure = { _, notice -> failures += notice })
-                channel.start(ChannelInputSink { inputs += it as ChannelInput.Text; channel.acknowledge(it.messageId) })
+                channel.start(ChannelInputSink { inputs += it; channel.acknowledge(it.messageId) })
                 return channel
             }
 

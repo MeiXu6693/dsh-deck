@@ -262,7 +262,6 @@ class TaskRun(
     /** 用户点了停止:还没交给模型的插话一起作废,不当成下一件事。 */
     @Volatile internal var stopPressed = false
     @Volatile internal var loop: HarnessRun? = null
-    val activeAsk: Delivery.Ask? get() = runControl.activeAsk
     @Volatile internal var gate: TaskGate? = null
     @Volatile var takeover: Takeover? = null
         internal set
@@ -316,12 +315,6 @@ class TaskRun(
 
     /** 回答提问;已经不在等(超时后才答、已答过)时调 [tooLate] 告诉用户这条回答没用上。 */
     fun answer(text: String, tooLate: () -> Unit) = runControl.answer(text, tooLate)
-
-    /** 渠道已经核对过提问编号；仍由同一个收件箱回答，避免绕过运行生命周期。 */
-    suspend fun answerFromChannel(text: String, askId: String): Boolean = runControl.answerFromChannel(text, askId)
-
-    /** 新指令取代尚未回答的普通提问；旧任务按取消收尾，排队的新指令随后执行。 */
-    fun cancelAsk(askId: String): Boolean = runControl.cancelAsk(askId)
 
     /** 同一对话在任务进行中的新原话，交给下一次模型步；准备阶段也会先排在 Inbox。 */
     fun steer(text: String, messageId: String = UUID.randomUUID().toString()) = steerCoordinator.steer(text, messageId)

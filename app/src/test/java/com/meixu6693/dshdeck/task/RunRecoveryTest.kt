@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunRecords
 import com.meixu6693.dshdeck.core.run.Channel
-import com.meixu6693.dshdeck.core.run.ChannelInputSink
 import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.MemoryRunStore
@@ -36,9 +35,7 @@ class RunRecoveryTest {
     private class RecordingChannel(override val id: String = LocalChannel.ID) : Channel {
         val sent = mutableListOf<Delivery>()
         val peers = mutableListOf<ChannelPeer>()
-        override val confirms = true
         override val supportsImages get() = id == "wechat"
-        override fun start(sink: ChannelInputSink) = AutoCloseable { }
         override suspend fun send(peer: ChannelPeer, delivery: Delivery): SendOutcome { peers += peer; sent += delivery; return SendOutcome.Delivered }
     }
 

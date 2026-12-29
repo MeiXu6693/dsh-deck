@@ -1,13 +1,10 @@
 package com.meixu6693.dshdeck.wechat
 
-import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.run.ChannelGateway
 import com.meixu6693.dshdeck.core.run.ChannelInput
 import com.meixu6693.dshdeck.core.run.ChannelInputSink
-import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.MemoryOwnerIdentity
-import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.SendOutcome
 import com.meixu6693.dshdeck.core.cap.wechat.WechatAccount
 import com.meixu6693.dshdeck.core.cap.wechat.WechatApi
@@ -41,72 +38,6 @@ class WechatChannelTest {
 
     private fun response(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
-    @Test fun imageReplyWhoseQuestionChangesDuringImportIsDiscarded() = runBlocking {
-        MockWebServer().use { server ->
-            server.start(InetAddress.getByName("127.0.0.1"), 0)
-            val store = WechatStore(tmp.newFolder(), cipher)
-            store.saveAccount(WechatAccount("token", server.url("/").toString(), "bot", "owner"))
-            store.setEnabled(true)
-            val peer = store.peer("owner")
-            val original = Delivery.Ask("first", peer.threadId, "first", Delivery.Ask.Kind.Input, "Which photo?")
-            var active = original
-            var imported: Boolean? = null
-            val images = object : WechatImageFiles {
-                override suspend fun receive(peer: ChannelPeer, images: List<WechatImageSource>,
-                    accept: (List<SavedWechatImage>) -> Boolean): Boolean {
-                    active = original.copy(id = "replacement", askId = "replacement")
-                    return accept(emptyList()).also { imported = it }
-                }
-
-                override suspend fun read(image: Delivery.Image): ByteArray = error("Unexpected image export")
-            }
-            val channel = WechatChannel(store, WechatApi(OkHttpClient(), "test"), { active }, {}, images)
-            rejectUnexpectedRouting(peer) { active }.start(channel).use {
-                server.enqueue(response("""{"get_updates_buf":"next","msgs":[{
-                    "message_id":"image-reply","from_user_id":"owner","message_type":1,"context_token":"ctx",
-                    "item_list":[{"type":1,"text_item":{"text":"this one"}},{"type":2,"image_item":{}}]}]}"""))
-                channel.pollOnce()
-            }
-
-            assertEquals(false, imported)
-            assertTrue(store.hasMessage("image-reply"))
-            assertTrue(store.pending().isEmpty())
-            assertEquals("next", store.cursor())
-        }
-    }
-
-    @Test fun journaledImageReplyFromBeforeUpgradeDoesNotStartAnotherTaskOnReplay() = runBlocking {
-        MockWebServer().use { server ->
-            server.start(InetAddress.getByName("127.0.0.1"), 0)
-            val dir = tmp.newFolder()
-            val original = WechatStore(dir, cipher)
-            original.saveAccount(WechatAccount("token", server.url("/").toString(), "bot", "owner"))
-            original.setEnabled(true)
-            val peer = original.peer("owner")
-            assertTrue(original.journal("image-reply", peer, "附件:/workspace/inbox/wechat-1 (2).jpg(25 B)", "old"))
-            val store = WechatStore(dir, cipher)
-            val active = Delivery.Ask("current", peer.threadId, "current", Delivery.Ask.Kind.Input, "Which photo?")
-            val channel = WechatChannel(store, WechatApi(OkHttpClient(), "test"), { active }, {})
-
-            rejectUnexpectedRouting(peer) { active }.start(channel).use {
-                server.enqueue(response("""{"get_updates_buf":"next"}"""))
-                channel.pollOnce()
-            }
-
-            assertTrue(store.hasMessage("image-reply"))
-            assertTrue(store.pending().isEmpty())
-        }
-    }
-
-    private fun rejectUnexpectedRouting(peer: ChannelPeer, activeAsk: () -> Delivery.Ask) =
-        ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }, { activeAsk() }, object : ChannelGateway.Route {
-            override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String): Unit = error("Unexpected task")
-            override suspend fun answer(threadId: String, askId: String, text: String): Boolean = error("Unexpected answer")
-            override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
-            override suspend fun stop(runId: RunId) = Unit
-            override suspend fun cancelAsk(threadId: String): Unit = error("Unexpected question cancellation")
-        })
-
     @Test fun pollingJournalsOnlyOwnerTextAndAcknowledgesAfterTaskRegistration() = runTest {
         MockWebServer().use { server ->
             server.start(InetAddress.getByName("127.0.0.1"), 0)
@@ -123,7 +54,7 @@ class WechatChannelTest {
 
             channel.pollOnce()
 
-            val input = received.single() as ChannelInput.Text
+            val input = received.single()
             assertEquals("1", input.messageId)
             assertEquals("任务", input.text)
             assertEquals("wechat", input.peer.channelId)
@@ -135,7 +66,7 @@ class WechatChannelTest {
         }
     }
 
-    @Test fun pendingFollowUpKeepsAskIdAcrossReopenAndRedeliversUntilAcknowledged() = runTest {
+    @Test fun pendingTextKeepsIdAcrossReopenAndRedeliversUntilAcknowledged() = runTest {
         MockWebServer().use { server ->
             server.start(InetAddress.getByName("127.0.0.1"), 0)
             val dir = tmp.newFolder()
@@ -143,7 +74,7 @@ class WechatChannelTest {
             first.saveAccount(WechatAccount("token", server.url("/").toString(), "bot", "owner"))
             first.setEnabled(true)
             val peer = first.peer("owner")
-            assertTrue(first.journal("reply-1", peer, "答案", replyToAskId = "ask-1"))
+            assertTrue(first.journal("reply-1", peer, "答案"))
             val store = WechatStore(dir, cipher)
             val channel = WechatChannel(store, WechatApi(OkHttpClient(), "0.1.35"), log = {})
             val received = mutableListOf<ChannelInput>()
@@ -154,8 +85,8 @@ class WechatChannelTest {
             channel.pollOnce()
             channel.pollOnce()
 
-            assertEquals(listOf("reply-1", "reply-1"), received.map { (it as ChannelInput.Text).messageId })
-            assertEquals(listOf("ask-1", "ask-1"), received.map { (it as ChannelInput.Text).replyToAskId })
+            assertEquals(listOf("reply-1", "reply-1"), received.map { it.messageId })
+            assertEquals(listOf("答案", "答案"), received.map { it.text })
             channel.acknowledge("reply-1")
             server.enqueue(response("""{"get_updates_buf":"next","msgs":[]}"""))
             channel.pollOnce()
@@ -163,23 +94,20 @@ class WechatChannelTest {
         }
     }
 
-    @Test fun acceptedLiveFollowUpIsAcknowledgedThroughGenericGateway() = runTest {
+    @Test fun gatewayStartsNewTaskAndLeavesReceiptToRegistration() = runTest {
         MockWebServer().use { server ->
             server.start(InetAddress.getByName("127.0.0.1"), 0)
             val store = WechatStore(tmp.newFolder(), cipher)
             store.saveAccount(WechatAccount("token", server.url("/").toString(), "bot", "owner"))
             store.setEnabled(true)
             val peer = store.peer("owner")
-            val ask = Delivery.Ask("ask-delivery", peer.threadId, "ask-1", Delivery.Ask.Kind.Input, "问题")
-            val channel = WechatChannel(store, WechatApi(OkHttpClient(), "0.1.35"), activeAsk = { ask }, log = {})
+            val channel = WechatChannel(store, WechatApi(OkHttpClient(), "0.1.35"), log = {})
             val events = mutableListOf<String>()
-            val gateway = ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }, { ask }, object : ChannelGateway.Route {
-                override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String) { events += "new:$text" }
-                override suspend fun answer(threadId: String, askId: String, text: String): Boolean { events += "answer:$text"; return true }
-                override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
-                override suspend fun stop(runId: RunId) = Unit
-                override suspend fun cancelAsk(threadId: String) = Unit
-            })
+            val gateway = ChannelGateway(MemoryOwnerIdentity().also { it.bind(peer) }) { sender, id, text ->
+                assertEquals(peer, sender)
+                assertEquals("reply-1", id)
+                events += text
+            }
             gateway.start(channel)
             server.enqueue(response("""{"get_updates_buf":"next","msgs":[
                 {"message_id":"reply-1","from_user_id":"owner","message_type":1,"item_list":[{"type":1,"text_item":{"text":"答案"}}]}
@@ -187,9 +115,11 @@ class WechatChannelTest {
 
             channel.pollOnce()
 
-            assertEquals(listOf("answer:答案"), events)
+            assertEquals(listOf("答案"), events)
+            assertEquals("reply-1", store.pending().single().messageId)
+            channel.acknowledge("reply-1")
             assertEquals(emptyList<PendingWechatMessage>(), store.pending())
-            assertFalse(store.journal("reply-1", peer, "答案", replyToAskId = "ask-1"))
+            assertFalse(store.journal("reply-1", peer, "答案"))
         }
     }
 
@@ -235,7 +165,7 @@ class WechatChannelTest {
             channel.pollOnce()
             channel.pollOnce()
 
-            assertEquals(listOf("2"), received.map { (it as ChannelInput.Text).messageId })
+            assertEquals(listOf("2"), received.map { it.messageId })
             assertEquals("message", store.cursor())
             assertEquals(2, server.requestCount)
         }
@@ -305,7 +235,7 @@ class WechatChannelTest {
             assertFalse(channel.isAlive(oldPeer))
             server.enqueue(response("""{"get_updates_buf":"new","msgs":[{"message_id":2,"from_user_id":"new-owner","message_type":1,"item_list":[{"type":1,"text_item":{"text":"新账号"}}]}]}"""))
             channel.pollOnce()
-            assertEquals(listOf("2"), received.map { (it as ChannelInput.Text).messageId })
+            assertEquals(listOf("2"), received.map { it.messageId })
             assertEquals("new", store.cursor())
         }
     }

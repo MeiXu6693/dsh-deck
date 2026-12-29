@@ -9,13 +9,11 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
-import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.net.NetProxy
 import com.meixu6693.dshdeck.core.run.ChannelGateway
 import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.MemoryOwnerIdentity
-import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.cap.wechat.WechatAccount
 import com.meixu6693.dshdeck.core.cap.wechat.WechatApi
 import com.meixu6693.dshdeck.core.cap.wechat.WechatHttpException
@@ -60,25 +58,11 @@ class WechatRuntime(
     private val api = WechatApi(http, BuildConfig.VERSION_NAME)
     private val owners = MemoryOwnerIdentity()
     private val app get() = context.applicationContext as DeckApp
-    private val gateway = ChannelGateway(owners,
-        { threadId -> app.taskState.run(threadId)?.activeAsk },
-        object : ChannelGateway.Route {
-            override suspend fun newTask(peer: ChannelPeer, messageId: String, text: String) =
-                TaskService.startChannel(context, peer, messageId, text)
-
-            override suspend fun answer(threadId: String, askId: String, text: String): Boolean =
-                app.taskState.run(threadId)?.answerFromChannel(text, askId) == true
-
-            override suspend fun confirm(threadId: String, askId: String, choice: ConfirmChoice) = false
-            override suspend fun stop(runId: RunId) = TaskService.cancel(context, runId.value)
-            override suspend fun cancelAsk(threadId: String) {
-                val run = app.taskState.run(threadId) ?: return
-                run.activeAsk?.askId?.let(run::cancelAsk)
-            }
-        })
+    private val gateway = ChannelGateway(owners) { peer, messageId, text ->
+        TaskService.startChannel(context, peer, messageId, text)
+    }
 
     val channel = WechatChannel(store, api,
-        activeAsk = { threadId -> app.taskState.run(threadId)?.activeAsk },
         imageFiles = androidWechatImages(context, api),
         imageFailureText = { tr(R.string.wechat_image_receive_failed) },
         reportImageFailure = ::reportImageFailure)

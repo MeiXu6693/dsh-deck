@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.agent.HarnessRun
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.InputReceipt
 import com.meixu6693.dshdeck.core.run.RunInbox
 import com.meixu6693.dshdeck.core.run.RunInput
@@ -74,15 +73,6 @@ internal class TaskRunControl(
         }
         else tooLate()
     }
-
-    /** 渠道已经核对过提问编号；仍由同一个收件箱回答，避免绕过运行生命周期。 */
-    suspend fun answerFromChannel(text: String, askId: String): Boolean =
-        inbox.send(RunInput.Answer(text, askId)) == InputReceipt.Accepted
-
-    /** 新指令取代尚未回答的普通提问；旧任务按取消收尾，排队的新指令随后执行。 */
-    fun cancelAsk(askId: String): Boolean = loop()?.cancelInput(askId) == true
-
-    val activeAsk: Delivery.Ask? get() = loop()?.activeAsk
 
     /** 通知和卡片的按钮都带着它所属的申报 [key];点在已经换掉的旧通知、旧卡片上不算数。 */
     fun confirm(choice: ConfirmChoice, key: Int?) {

@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.Channel
-import com.meixu6693.dshdeck.core.run.ChannelInputSink
 import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.DeliveryState
@@ -25,9 +24,7 @@ class ResultDeliveryTest {
 
     private class RecordingChannel(override val supportsImages: Boolean = true, val outcome: (Delivery) -> SendOutcome = { SendOutcome.Delivered }) : Channel {
         override val id = "wechat"
-        override val confirms = false
         val sent = mutableListOf<Delivery>()
-        override fun start(sink: ChannelInputSink) = AutoCloseable {}
         override suspend fun send(peer: ChannelPeer, delivery: Delivery): SendOutcome { sent += delivery; return outcome(delivery) }
     }
 

@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.run
 
-import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -30,14 +29,11 @@ sealed interface Delivery {
     data class Notice(override val id: String, override val threadId: String, val text: String) : Delivery
 }
 
-sealed interface ChannelInput {
-    val peer: ChannelPeer
-    data class Text(
-        override val peer: ChannelPeer, val messageId: String, val text: String, val replyToAskId: String? = null,
-        val requireMatchingAsk: Boolean = false,
-    ) : ChannelInput
-    data class Confirm(override val peer: ChannelPeer, val askId: String, val choice: ConfirmChoice) : ChannelInput
-    data class Stop(override val peer: ChannelPeer, val runId: RunId) : ChannelInput
+/** 机主发来的普通消息只能新建任务，无法批准或取消运行中的操作。 */
+data class ChannelInput(val peer: ChannelPeer, val messageId: String, val text: String)
+
+interface InboundChannel : Channel {
+    fun start(sink: ChannelInputSink): AutoCloseable
 }
 
 fun interface ChannelInputSink { suspend fun receive(input: ChannelInput) }
@@ -48,10 +44,7 @@ enum class SendOutcome { Delivered, Failed, Uncertain }
 interface Channel {
     val id: String
     val supportsImages: Boolean get() = false
-    /** 能在这个渠道里回答付款确认(只有付款要问,只在手机上同意)。 */
-    val confirms: Boolean
     fun isAlive(peer: ChannelPeer): Boolean = true
-    fun start(sink: ChannelInputSink): AutoCloseable
     /** 入站消息已持久化为任务后确认；没有待处理账本的渠道无需实现。 */
     fun acknowledge(messageId: String) = Unit
     suspend fun send(peer: ChannelPeer, delivery: Delivery): SendOutcome

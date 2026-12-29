@@ -2,7 +2,7 @@ package com.meixu6693.dshdeck.wechat
 
 import android.util.Log
 import com.meixu6693.dshdeck.core.agent.AttachmentLines
-import com.meixu6693.dshdeck.core.run.Channel
+import com.meixu6693.dshdeck.core.run.InboundChannel
 import com.meixu6693.dshdeck.core.run.ChannelInput
 import com.meixu6693.dshdeck.core.run.ChannelInputSink
 import com.meixu6693.dshdeck.core.run.ChannelPeer
@@ -20,18 +20,16 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-/** 微信只适配收发；主人校验、提问路由和任务执行都在通用渠道层。 */
+/** 微信只适配收发；通道网关核对机主，由任务服务登记任务。 */
 class WechatChannel(
     private val store: WechatStore,
     private val api: WechatApi,
-    private val activeAsk: (String) -> Delivery.Ask? = { null },
     private val log: (String) -> Unit = { Log.i(TAG, it) },
     private val imageFiles: WechatImageFiles? = null,
     private val imageFailureText: () -> String = { "The images could not be received. No task was started. Please resend fewer or smaller images." },
     private val reportImageFailure: (suspend (ChannelPeer, Delivery.Notice) -> Unit)? = null,
-) : Channel {
+) : InboundChannel {
     override val id = ID
-    override val confirms = false
     override val supportsImages = true
     @Volatile private var sink: ChannelInputSink? = null
     private val pollLock = Mutex()
@@ -117,25 +115,19 @@ class WechatChannel(
             // Check before downloading/importing: replay must reuse the journal's workspace paths.
             if (store.hasMessage(messageId)) return@forEach
             if (store.account() != account || sink !== input || !store.enabled()) return@withLock null
-            val askId = activeInputAskId(peer.threadId)
             val images = resolveImages(content, peer, account)
             if (images != null && images.isEmpty()) {
                 if (content.text.isBlank()) return@forEach
-                store.journal(messageId, peer, content.text, askId, expectedAccount = account,
-                    requireMatchingAsk = false, sourceImages = emptyList())
+                store.journal(messageId, peer, content.text, expectedAccount = account,
+                    sourceImages = emptyList())
             } else {
                 try {
                     if (images == null) throw IOException("The original quoted message is unavailable")
                     val files = imageFiles ?: throw IOException("Image storage unavailable")
                     files.receive(peer, images) { stored ->
                         if (!current(account, input)) return@receive false
-                        if (askId != null && activeInputAskId(peer.threadId) != askId) {
-                            store.acknowledge(messageId, account)
-                            return@receive false
-                        }
                         val text = AttachmentLines.composeBytes(content.text, stored.map { it.path to it.bytes })
-                        store.journal(messageId, peer, text, askId, expectedAccount = account,
-                            requireMatchingAsk = askId != null,
+                        store.journal(messageId, peer, text, expectedAccount = account,
                             sourceImages = if (content.images.isEmpty()) emptyList() else stored)
                     }
                 } catch (e: CancellationException) { throw e }
@@ -171,9 +163,6 @@ class WechatChannel(
     private fun current(account: WechatAccount, input: ChannelInputSink) =
         store.account() == account && sink === input && store.enabled()
 
-    private fun activeInputAskId(threadId: String): String? =
-        activeAsk(threadId)?.takeIf { it.kind == Delivery.Ask.Kind.Input }?.askId
-
     private suspend fun dispatchPending(pending: PendingWechatMessage, account: WechatAccount, input: ChannelInputSink) {
         if (!current(account, input) || !store.accepts(pending.peer, account)) return
         if (pending.imageFailure) {
@@ -182,16 +171,12 @@ class WechatChannel(
             if (reportImageFailure != null) reportImageFailure.invoke(pending.peer, notice) else send(pending.peer, notice)
             if (current(account, input)) store.acknowledge(pending.messageId, account)
         } else {
-            val requireMatchingAsk = pending.requireMatchingAsk ?: (pending.replyToAskId != null &&
-                AttachmentLines.parse(pending.text).files.any { (path, _) -> LEGACY_IMAGE_PATH.matches(path) })
-            input.receive(ChannelInput.Text(pending.peer, pending.messageId, pending.text,
-                pending.replyToAskId, requireMatchingAsk))
+            input.receive(ChannelInput(pending.peer, pending.messageId, pending.text))
         }
     }
 
     companion object {
         const val ID = "wechat"
         private const val TAG = "DeckWechat"
-        private val LEGACY_IMAGE_PATH = Regex("""/workspace/inbox/wechat-\d+(?: \(\d+\))?\.(?:png|jpe?g|gif|webp)""")
     }
 }

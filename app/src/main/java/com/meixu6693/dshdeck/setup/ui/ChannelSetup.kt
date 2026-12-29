@@ -19,10 +19,11 @@ internal class ChannelSetup(context: Context) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** 用户完成首次引导后，下次直接进入 DSH。 */
-    val completed: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false) && HarnessRuntime(app).reusableIdentity != null
+    val localSetupDone: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false)
+    val completed: Boolean get() = localSetupDone && HarnessRuntime(app).reusableIdentity != null
 
     /** 本机和远程共用首次授权步骤。已有本机配置的用户无需重新授权。 */
-    val deviceSetupDone: Boolean get() = prefs.getBoolean(KEY_DEVICE_SETUP, false) || prefs.getBoolean(KEY_COMPLETED, false)
+    val deviceSetupDone: Boolean get() = prefs.getBoolean(KEY_DEVICE_SETUP, false) || localSetupDone
 
     fun finishDeviceSetup() {
         prefs.edit().putBoolean(KEY_DEVICE_SETUP, true).apply()
@@ -42,8 +43,16 @@ internal class ChannelSetup(context: Context) {
         channel = value
     }
 
-    fun markCompleted() {
-        prefs.edit().putBoolean(KEY_COMPLETED, true).apply()
+    // 只在首次确认和 Web 宿主就绪之间交接选择，绝不作为后续启动的工作区偏好。
+    private val pendingKey get() = "$channelKey-pending-workspace"
+    val pendingWorkspace: String? get() = prefs.getString(pendingKey, null)
+
+    fun markCompleted(workspace: String?) {
+        check(prefs.edit().putBoolean(KEY_COMPLETED, true).putString(pendingKey, workspace).commit())
+    }
+
+    fun workspaceDelivered() {
+        prefs.edit().remove(pendingKey).apply()
     }
 
     /** 这次进入 DSH 之前要不要先下载运行环境。只问 npm:目录那条通路已退役。 */

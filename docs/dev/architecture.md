@@ -15,6 +15,8 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 
 Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
 
+本机 Web 进程在 `/workspace` 启动。首次安装选中的手机目录由现有授权机制映射到 `/workspace/手机存储/<相对路径>`。按下「体验全新DSH」才提交目录授权并通过一次性启动参数将目录交给 DSH。启动交接完成即清除临时选择。工作区身份、创建与后续目录由上游 `workspaceRegistry.initializeDefault` 和注册表负责，Deck 不按路径重建或重命名。远程主机不使用本机目录。
+
 ### 手机能力与当前授权
 
 本机和远程都通过 `PhoneServices.interactiveTools` 获取当前工具。可用工具变化会使旧的轮次授权失效。手机助手的连接方式只在手机设置中展示，应用审批、会话、当前屏幕和用户接管仍分别由 DSH 和原有手机通道校验。

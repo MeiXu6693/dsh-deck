@@ -1,6 +1,6 @@
 import { dshModule } from './deck-runtime.mjs'
 import { randomUUID } from 'node:crypto'
-import { mkdir, realpath, rename, stat, writeFile } from 'node:fs/promises'
+import { realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { isAbsolute, join, relative } from 'node:path'
@@ -12,7 +12,7 @@ export const inject = ['agents', 'sessions', 'schedule', 'sessionPersistence', '
 
 const requestLimit = 64 * 1024
 const responseLimit = 8 * 1024 * 1024
-const { control } = createRequire(import.meta.url)('./deck-phone-channel.cjs').read() ?? {}
+const { control, initialWorkspace } = createRequire(import.meta.url)('./deck-phone-channel.cjs').read() ?? {}
 
 /** A refusal with a stable machine code for the Android caller. */
 class ControlError extends Error {
@@ -620,21 +620,27 @@ export async function apply(ctx) {
   const timing = process.env.DECK_SESSION_CONTROLLER_SHIM === '0'
     ? createRequire(import.meta.url)('./deck-cua-compat.cjs').startup : undefined
   timing?.control(ctx)
-  // Register the app's shared work root before the Web client creates its
-  // first-use Workspace. DSH's built-in default would otherwise append
-  // `deepseek-harness/default-workspace`, leaving the shared root `/workspace`
-  // outside the session's writable workspace boundary.
-  const root = process.env.DECK_WORK_ROOT || '/workspace'
-  const registry = ctx.workspaceRegistry
-  const target = await registry.resolveByPath(root).catch(() => undefined)
-  if (target === undefined) {
-    await mkdir(root, { recursive: true })
-    await registry.create(root, 'default-workspace')
-  }
-  const legacyPath = root.replace(/\/+$/, '') + '/deepseek-harness/default-workspace'
-  const legacy = await registry.resolveByPath(legacyPath).catch(() => undefined)
-  if (legacy !== undefined && legacy.title === 'default-workspace') {
-    await legacy.setTitle('默认工作区（旧）')
+  // Only the registry decides first-use eligibility. A changed or removed workspace
+  // must never cause Deck to register the process cwd or rename an existing entry.
+  if (ctx.workspaceRegistry.list().length === 0) {
+    let privateRoot = false
+    const first = await ctx.workspaceRegistry.initializeDefault(async () => {
+      const root = process.env.DECK_WORK_ROOT || '/workspace'
+      if (initialWorkspace) {
+        const mounted = join(root, '手机存储')
+        const rel = relative(mounted, initialWorkspace)
+        if (!rel || rel === '..' || rel.startsWith('../') || isAbsolute(rel)
+          || join(mounted, rel) !== initialWorkspace) throw Error('Invalid initial workspace')
+        // Existing authorized folders only. Never create a stand-in if mounting failed.
+        if (!(await stat(initialWorkspace)).isDirectory() || await realpath(initialWorkspace) !== initialWorkspace) {
+          throw Error('Phone workspace unavailable')
+        }
+        return initialWorkspace
+      }
+      privateRoot = true
+      return root
+    })
+    if (privateRoot && first) await first.setTitle('default-workspace')
   }
   // The SDK owns session activation and the selected model. Its profile lacks
   // the Web controller that Schedule uses to persist a reserved session.

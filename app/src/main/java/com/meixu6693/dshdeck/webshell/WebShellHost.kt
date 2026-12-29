@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.webshell
 
 import com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts
+import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 import com.meixu6693.dshdeck.harness.DeckLog
 
 import android.content.Context
@@ -177,6 +178,8 @@ internal class WebShellHost private constructor(
             elapsed("runtime")
             onProgress(Stage.Host, 0f)
             val phoneMounts = NativeDirectoryMounts.snapshot(app)
+            val setup = ChannelSetup(app)
+            val initialWorkspace = if (rescue) null else setup.pendingWorkspace
             val process = stage(Stage.Host) {
                 HarnessHost(app, sandbox).open(
                     workspace = WORKSPACE,
@@ -185,6 +188,7 @@ internal class WebShellHost private constructor(
                     profile = HarnessHost.Profile.Web,
                     sharedWorkspaces = true,
                     phoneMounts = phoneMounts,
+                    protectedChannels = initialWorkspace?.let { mapOf("initialWorkspace" to it) }.orEmpty(),
                     rescue = rescue,
                 )
             }
@@ -209,6 +213,7 @@ internal class WebShellHost private constructor(
                         ShellProbe.checkEndpoint(url, PROBE_TIMEOUT_MS).isSuccess
                     }
                 }
+                if (initialWorkspace != null) setup.workspaceDelivered()
                 synchronized(tail) { WebShellHost(process, phoneMounts, endpoint, tail.toList(), compatible, rescue) }
             } catch (failure: Throwable) {
                 process.close()

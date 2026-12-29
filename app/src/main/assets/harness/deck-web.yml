@@ -11,9 +11,6 @@
   insert:
     - id: deck-android-terminal
       name: __DECK_CONFIG__/deck-android-terminal.mjs
-- id: workspace-controller
-  config:
-    documentsDirectory: !!js "process.env.DECK_WORK_ROOT || '/workspace'"
 # A network change must not disconnect a loopback WebView.
 - id: connection
   config:

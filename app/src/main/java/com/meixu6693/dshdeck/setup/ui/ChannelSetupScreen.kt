@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +92,10 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
         )
     }
     val current by state.collectAsState()
+    val localState = rememberSaveableStateHolder()
+    var local by rememberSaveable { mutableStateOf(current.stage == SetupStage.Ready) }
+    var folders by rememberSaveable { mutableStateOf(current.stage == SetupStage.Ready) }
+    val firstLocal = remember { !setup.localSetupDone }
     val onboarding = rememberSaveable {
         !returnToRemote && !setup.deviceSetupDone && current.stage != SetupStage.Ready &&
             DeckPermission.PhoneHelper.supported(context)
@@ -130,11 +135,11 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
     fun enter() {
         if (entered) return
         entered = true
-        setup.markCompleted()
         onEnter()
     }
 
     fun start(picked: HarnessChannel) {
+        local = true
         if (state.value.stage.busy || state.value.stage == SetupStage.Ready) return
         setup.choose(picked)
         job?.cancel()
@@ -154,7 +159,9 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         val version = installer.install(picked, plan.version) { phase, progress ->
                             val snapshot = state.value
                             state.value = when (phase) {
-                                HarnessNpmInstaller.Phase.Preparing -> snapshot.copy(stage = SetupStage.Preparing)
+                                HarnessNpmInstaller.Phase.Preparing -> snapshot.copy(
+                                    stage = if (snapshot.stage == SetupStage.Installing) SetupStage.Verifying else SetupStage.Preparing,
+                                )
                                 HarnessNpmInstaller.Phase.Installing ->
                                     snapshot.copy(stage = SetupStage.Installing, npmProgress = progress)
                                 HarnessNpmInstaller.Phase.Done -> snapshot
@@ -179,20 +186,30 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
         }
     }
 
-    BackHandler(
-        enabled = returnToRemote && current.stage == SetupStage.Choosing,
-        onBack = onRemote,
-    )
-    val canGoBack = onboarding && !busy && current.stage != SetupStage.Ready
+    // Picker launches can outlive a download. Keep the whole step in place until explicit confirmation.
+    androidx.compose.runtime.LaunchedEffect(current.stage) {
+        if (current.stage == SetupStage.Installing || current.stage == SetupStage.Ready) folders = true
+        if (local && current.stage == SetupStage.Choosing) start(current.channel)
+    }
+    if (local) {
+        localState.SaveableStateProvider("local-install") {
+            FirstRunWorkspace(
+                setup = setup,
+                showFolders = firstLocal && (folders || current.stage == SetupStage.Ready),
+                ready = current.stage == SetupStage.Ready,
+                onRetry = if (current.retryable) ({ start(current.channel) }) else null,
+                onBack = { local = false },
+                onEnter = ::enter,
+            ) { ProgressCard(current, Modifier.padding(top = 12.dp)) }
+        }
+        return
+    }
+    BackHandler(enabled = returnToRemote, onBack = onRemote)
+    val canGoBack = onboarding && !busy
     fun previousPage() {
         page = if (offerAssistant) IntroPage.Assistant else IntroPage.Phone
     }
     BackHandler(enabled = canGoBack, onBack = ::previousPage)
-
-    if (current.stage == SetupStage.Ready) {
-        androidx.compose.runtime.LaunchedEffect(Unit) { enter() }
-        return
-    }
 
     PageBackground {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -222,7 +239,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         subtitle = tr(R.string.channel_setup_latest_help),
                         badge = tr(R.string.channel_setup_recommended),
                         selected = current.channel == HarnessChannel.Latest,
-                        enabled = !busy,
+                        enabled = (!busy && current.stage != SetupStage.Ready) || current.channel == HarnessChannel.Latest,
                         first = true,
                         tag = "channel-setup-latest",
                         onClick = { start(HarnessChannel.Latest) },
@@ -232,14 +249,15 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         subtitle = tr(R.string.channel_setup_alpha_help),
                         badge = null,
                         selected = current.channel == HarnessChannel.Alpha,
-                        enabled = !busy,
+                        enabled = (!busy && current.stage != SetupStage.Ready) || current.channel == HarnessChannel.Alpha,
                         first = false,
                         tag = "channel-setup-alpha",
                         onClick = { start(HarnessChannel.Alpha) },
                     )
                 }
-                if (current.stage != SetupStage.Choosing) {
-                    ProgressCard(current, Modifier.padding(top = 16.dp))
+                if (busy || current.stage == SetupStage.Ready) {
+                    DeckButton(tr(R.string.setup_resume_install), { local = true },
+                        Modifier.padding(top = 12.dp).fillMaxWidth())
                 } else {
                     FooterNote(tr(R.string.channel_setup_pick_hint), Modifier.padding(top = 12.dp))
                 }
@@ -253,26 +271,14 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                     com.meixu6693.dshdeck.ui.RuntimeSwitch(setup = true) { !state.value.stage.busy && !entered }
                 }
             }
-            when {
-                current.stage == SetupStage.Problem && current.retryable -> Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    DeckButton(
-                        tr(R.string.channel_setup_retry),
-                        { start(current.channel) },
-                        Modifier.fillMaxWidth().testTag("channel-setup-retry"),
-                    )
-                }
-            }
         }
     }
 }
 
 private enum class SetupStage {
-    Choosing, Checking, Preparing, Installing, Ready, Problem;
+    Choosing, Checking, Preparing, Installing, Verifying, Ready, Problem;
 
-    val busy: Boolean get() = this == Checking || this == Preparing || this == Installing
+    val busy: Boolean get() = this == Checking || this == Preparing || this == Installing || this == Verifying
 }
 
 private data class SetupState(
@@ -357,6 +363,7 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
             else -> tr(R.string.channel_setup_preparing_local)
         }
         SetupStage.Installing -> tr(R.string.channel_setup_installing)
+        SetupStage.Verifying -> tr(R.string.setup_verifying_dsh)
         SetupStage.Ready -> tr(R.string.channel_setup_ready)
         SetupStage.Problem -> tr(R.string.channel_setup_failed)
         SetupStage.Choosing -> ""
@@ -390,6 +397,7 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         }.joinToString(" · ").ifBlank { null }
     }
     val detail = when (state.stage) {
+        SetupStage.Ready -> state.version?.let { tr(R.string.channel_setup_ready_help, it) }
         SetupStage.Preparing -> runtimeDetail
         SetupStage.Installing -> state.npmProgress.let { progress ->
             if (progress.hasActivity) tr(

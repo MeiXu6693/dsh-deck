@@ -210,6 +210,16 @@
     <string name="channel_setup_pick_hint">点选通道开始本机安装。远程连接无需下载本机运行时。</string>
     <string name="channel_setup_checking">正在检查 %1$s 通道…</string>
     <string name="channel_setup_installing">正在从 npm 下载并安装 DSH 及依赖…</string>
+    <string name="setup_local_dsh">在本机运行 DSH</string>
+    <string name="setup_resume_install">继续本机设置</string>
+    <string name="setup_workspace_title">选择默认工作区</string>
+    <string name="setup_workspace_private">Deck 私有目录</string>
+    <string name="setup_workspace_help">可以使用私有目录，也可以选择手机中的文件夹。以后可在 DSH 中更改工作区。</string>
+    <string name="setup_workspace_grant">进入后，本机 DSH 可读取所选目录及子目录。开启修改后，操作会直接影响手机原文件。</string>
+    <string name="setup_workspace_helper">需保持手机助手连接。进入后允许读取所选目录及子目录。开启修改后会直接影响原文件。</string>
+    <string name="setup_workspace_unavailable">无法访问这个目录。请检查权限、手机连接和目录是否重叠，或改用私有目录。</string>
+    <string name="setup_verifying_dsh">正在校验 DSH 和插件…</string>
+    <string name="setup_experience_dsh">体验全新DSH</string>
     <string name="channel_setup_ready">运行环境已就绪</string>
     <string name="channel_setup_ready_help">DSH %1$s</string>
     <string name="channel_setup_failed">运行环境没有准备好</string>

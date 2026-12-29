@@ -5,10 +5,12 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.cap.phone.shell.DeviceFilePolicy
 import com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts
 import com.meixu6693.dshdeck.settings.AuthorizedDeviceDirectory
 import com.meixu6693.dshdeck.settings.DeviceDirectory
 import com.meixu6693.dshdeck.settings.DeviceDirectoryStore
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,7 +20,9 @@ internal class DeviceDirectories(private val context: Context) {
     private val native get() = NativeDirectoryMounts.enabled
     private val user get() = android.os.Process.myUid() / 100000
 
-    fun add(uri: Uri) {
+    fun add(uri: Uri) = store.save(pickedDirectory(uri))
+
+    fun pickedDirectory(uri: Uri): DeviceDirectory {
         require(uri.scheme == "content" && uri.authority == "com.android.externalstorage.documents")
         val id = DocumentsContract.getTreeDocumentId(uri)
         require(id.startsWith("primary:"))
@@ -26,7 +30,38 @@ internal class DeviceDirectories(private val context: Context) {
         require(relative.isNotBlank() && !relative.endsWith('/'))
         val path = "/sdcard/$relative"
         if (native) NativeDirectoryMounts.relativePaths(listOf(AuthorizedDeviceDirectory(path, false)), user)
-        store.save(DeviceDirectory(path, relative.substringAfterLast('/').trim().take(100), "", "user"))
+        return DeviceDirectory(path, relative.substringAfterLast('/').trim().take(100), "", "user")
+    }
+
+    fun choices(): List<DeviceDirectory> = store.directories()
+
+    /** Only called after the user confirms a phone workspace. Selecting another row grants nothing. */
+    fun useForWorkspace(path: String, writable: Boolean): String {
+        val item = store.directories().firstOrNull { it.path == path }
+        val others = store.authorizationSnapshot().directories.filterNot { it.path == path }
+        val relative = NativeDirectoryMounts.relativePaths(others + AuthorizedDeviceDirectory(path, writable), user).last()
+        val hub = if (native) {
+            require(NativeDirectoryMounts.hasAccess())
+            val host = File(DeviceFilePolicy.create(arrayOf(path), booleanArrayOf(true), user).roots.single().path)
+            require(host.isDirectory && host.canRead() && (!writable || host.canWrite()))
+            null
+        } else {
+            val phone = PhoneServices.of(context)
+            require(phone.helperConnected())
+            phone.hub
+        }
+        if (item == null) store.save(DeviceDirectory(path, relative.substringAfterLast('/').trim().take(100), "", "user"))
+        val changed = item?.allowed != true || item.writable != writable
+        if (changed) store.setAuthorization(path, allowed = true, writable = writable)
+        if (hub != null) {
+            try {
+                check(hub.syncDeviceFiles() && hub.listFiles(path, null, 1).getString("status") == "ok")
+            } catch (failure: Exception) {
+                if (changed) store.setAuthorization(path, item?.allowed == true, item?.writable == true)
+                throw failure
+            }
+        }
+        return "${NativeDirectoryMounts.PHONE_STORAGE_ROOT}/$relative"
     }
 
     fun edit(input: JSONObject) {

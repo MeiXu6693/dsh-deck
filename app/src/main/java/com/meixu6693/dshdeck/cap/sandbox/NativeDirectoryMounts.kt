@@ -51,22 +51,22 @@ internal class NativeDirectoryMounts private constructor(
                     !host.isDirectory -> "not_found"
                     !host.canRead() || (grant.writable && !host.canWrite()) -> "denied"
                     else -> {
-                        targets.add(GuestDirectory(host, "$ROOT/$rel", grant.writable))
+                        targets.add(GuestDirectory(host, "$PHONE_STORAGE_ROOT/$rel", grant.writable))
                         "ok"
                     }
                 }
                 grant.path to status
             }
             if (targets.isEmpty()) return emptyList()
-            val point = ROOT.drop(1)
+            val point = PHONE_STORAGE_ROOT.drop(1)
             dirs.gate.mkdirs(dirs.rootfs, point)
             check(dirs.gate.list(dirs.rootfs, point).isEmpty())
             // Static binds do not add entries to readdir(). Only empty directories
             // live here. The Janux parent bind is read-only even for writable children.
             val view = "phone-view"
             dirs.gate.deleteTree(dirs.root, view)
-            for (target in targets) dirs.gate.mkdirs(dirs.root, view + target.target.removePrefix(ROOT))
-            listOf(GuestDirectory(File(dirs.root, view), ROOT)) + targets
+            for (target in targets) dirs.gate.mkdirs(dirs.root, view + target.target.removePrefix(PHONE_STORAGE_ROOT))
+            listOf(GuestDirectory(File(dirs.root, view), PHONE_STORAGE_ROOT)) + targets
         } catch (_: Exception) {
             statuses = entries.associate { it.path to "denied" }
             emptyList()
@@ -91,7 +91,7 @@ internal class NativeDirectoryMounts private constructor(
     }
 
     companion object {
-        private const val ROOT = "/workspace/手机存储"
+        const val PHONE_STORAGE_ROOT = "/workspace/手机存储"
         private val refresh = MutableStateFlow(0L)
         val enabled get() = GuestBackend.selected == GuestBackend.Janux
         fun hasAccess() = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()

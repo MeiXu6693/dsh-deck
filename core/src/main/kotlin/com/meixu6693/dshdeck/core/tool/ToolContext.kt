@@ -33,8 +33,6 @@ internal class ToolConfig(
     val selfConfig: com.meixu6693.dshdeck.core.self.SelfConfig? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read。 */
     val runRecords: com.meixu6693.dshdeck.core.run.record.RunRecords? = null,
-    /** 用户配置并启用的网页搜索;为空时不提供 web_search。 */
-    val webSearch: com.meixu6693.dshdeck.core.search.WebSearch? = null,
     /** 读 Deck 自己的状态;只对手机上、有用户的 UI 主任务给。 */
     val self: com.meixu6693.dshdeck.core.self.SelfPort? = null,
     /** 操作 Deck 自己的界面/文件/通知/剪贴板;用户打开「允许 Deck 操作自己的界面」时才给。 */

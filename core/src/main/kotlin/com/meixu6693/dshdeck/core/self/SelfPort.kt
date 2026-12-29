@@ -140,7 +140,6 @@ data class SelfStatus(
     val notificationsAllowed: Boolean = false,
     val batteryUnrestricted: Boolean? = null,
     val browserAvailable: Boolean = false,
-    val webSearchConfigured: Boolean = false,
     /** 本对话正在跑的任务状态;没有为 null。 */
     val taskState: String? = null,
     val taskStep: Int? = null,
@@ -181,7 +180,6 @@ fun SelfStatus.toJson(): JsonObject = buildJsonObject {
     }
     putJsonObject("web") {
         put("browser", browserAvailable)
-        put("webSearch", webSearchConfigured)
     }
     putJsonObject("sandbox") { put("status", sandbox) }
     putJsonObject("mcp") {

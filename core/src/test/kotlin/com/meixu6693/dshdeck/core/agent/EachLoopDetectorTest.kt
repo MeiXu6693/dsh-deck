@@ -59,7 +59,7 @@ class EachLoopDetectorTest {
     @Test fun nonScreenVerbBreaksTheStreak() {
         val d = EachLoopDetector()
         d.feedAll(List(2) { listOf(Verb.Tap, Verb.Back) }.flatten())
-        d.feed(Verb.WebSearch, true)
+        d.feed(Verb.Wait, true)
         val fired = d.feedAll(List(3) { listOf(Verb.Tap, Verb.Back) }.flatten())
         assertEquals(listOf(5), fired.indices.filter { fired[it] })
     }

@@ -138,8 +138,6 @@ fun toolDispatcher(
     imageMaxPerTask: Int = 8,
     /** 以 root 跑命令(已 root 的手机上用户打开了「允许 Deck 执行 root 命令」才给);为空时 root 工具不登记。 */
     root: RootPort? = null,
-    /** 用户配置并启用的通用网页搜索;为空时保持原有浏览器搜索路径。 */
-    webSearch: com.meixu6693.dshdeck.core.search.WebSearch? = null,
     /** 读 Deck 自己的状态;只对手机上、有用户的 UI 主任务给。 */
     self: com.meixu6693.dshdeck.core.self.SelfPort? = null,
     /** 操作 Deck 自己的界面/文件/通知/剪贴板;用户打开「允许 Deck 操作自己的界面」时才给。 */
@@ -162,7 +160,7 @@ fun toolDispatcher(
             (runSpec.capabilities == null || "sandbox" in runSpec.capabilities)
     }?.let { com.meixu6693.dshdeck.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
     val config = ToolConfig(visionEnabled, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
-        imageOps, runSpec, childHost, userScreens, selfConfig, runRecords, webSearch, self, selfOperate,
+        imageOps, runSpec, childHost, userScreens, selfConfig, runRecords, self, selfOperate,
         screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory)
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {

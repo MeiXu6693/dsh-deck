@@ -35,7 +35,7 @@ enum class Verb {
     ImageGenerate, ImageEdit, ImageSave,
     RootCommand,
     Wait, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
-    MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, WebSearch, WechatSendOwner,
+    MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, WechatSendOwner,
     TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStep,
     SpawnAgent, SettingsList, SettingsSet,
     SelfStatus, SelfOpenScreen, SelfOpenFile, SelfNotify, SelfCopy,

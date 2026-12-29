@@ -9,6 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhoneErrorCatalogTest {
+    @Test
+    fun `window changes cannot claim backgrounding or prescribe task termination`() {
+        for (code in listOf("phone_target_changed", "TARGET_MISMATCH", "phone_screen_changed",
+            "phone_metadata_unavailable", "phone_app_not_ready", "manual_control_changed")) {
+            val message = checkNotNull(PhoneErrorCatalog.message(code)).lowercase()
+            assertTrue(code, listOf("foreground", "stop and report", "app.getwindows", "cua.getapp").none { it in message })
+        }
+        val session = PhoneErrorCodes.normalizeContent(buildJsonObject { put("error", "phone_unavailable_for_session") })
+        assertEquals("phone_setup_required", session["error"]!!.jsonPrimitive.content)
+        assertEquals(PhoneErrorCatalog.message("phone_unavailable_for_session"),
+            PhoneErrorCatalog.enrich(session)["agentMessage"]!!.jsonPrimitive.content)
+    }
+
     private val phoneCodes = listOf(
         PhoneErrorCodes.APP_UNREACHABLE,
         PhoneErrorCodes.APP_NOT_READY,

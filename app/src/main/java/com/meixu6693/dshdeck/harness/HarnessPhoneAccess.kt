@@ -481,7 +481,11 @@ internal class HarnessPhoneAccess(
                 target = candidate
             }
             AndroidUseWindowGate.expectedError(name, app?.packageName, app?.user, expected, current)?.let { code ->
-                return failure(code, "The device window or target no longer matches the trusted Android Use metadata.")
+                // Log only equality flags. Never record window content, app or profile identifiers.
+                DeckLog.phone("window gate $code appMatch=${expected?.packageName == current?.packageName} " +
+                    "userMatch=${expected?.user == current?.user} displayMatch=${expected?.displayId == current?.displayId} " +
+                    "instanceMatch=${expected?.displayInstance == current?.displayInstance}")
+                return failure(code)
             }
             if (!valid()) return failure("phone_permission_changed")
 

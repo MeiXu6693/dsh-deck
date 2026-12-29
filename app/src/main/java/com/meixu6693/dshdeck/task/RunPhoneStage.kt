@@ -174,6 +174,11 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
                 if (target != null && !opensDisplay) {
                     val foreground = withContext(Dispatchers.IO) { screen.foregroundTaskPackage() }
                     if (foreground != null && foreground != target.packageName) {
+                        // Match BasicScreen: a read cannot see the selected app. Do not
+                        // expose the other app or change focus while observing.
+                        if (reading && currentCoroutineContext()[PhoneCallAdmission]?.androidUse == true) {
+                            return@prepare PhoneDisplay(phoneDisplayGeneration.get(), true, null)
+                        }
                         throw PhoneDispatch.Refused("phone_target_changed")
                     }
                 }

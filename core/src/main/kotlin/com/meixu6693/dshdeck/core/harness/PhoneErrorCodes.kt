@@ -6,7 +6,7 @@ import kotlinx.serialization.json.contentOrNull
 object PhoneErrorCodes {
     /** 插件侧：连不上 App（传输未送达），可安全重试。 */
     const val APP_UNREACHABLE = "phone_app_unreachable"
-    /** 插件侧：App 在启动中，服务未就绪，可短退避重试。 */
+    /** 尚未取得可用窗口。调用方应先观察，不据此重放输入。 */
     const val APP_NOT_READY = "phone_app_not_ready"
 
     const val PLUGIN_DISABLED = "phone_plugin_disabled"
@@ -60,7 +60,7 @@ object PhoneErrorCodes {
         else -> code
     }
 
-    /** 统一出口：改写错误码，并补上插件需要的 retryable 标记。 */
+    /** 兼容旧调用方的分类，并保留会话不可用的具体原因。 */
     fun normalizeContent(content: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject {
         val error = (content["error"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
             ?: (content["reason"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
@@ -68,10 +68,13 @@ object PhoneErrorCodes {
         val normalized = normalize(error) ?: return content
         if (normalized == error && content["retryable"] != null) return content
         return kotlinx.serialization.json.JsonObject(
-            content + mapOf(
-                "error" to kotlinx.serialization.json.JsonPrimitive(normalized),
-                "retryable" to kotlinx.serialization.json.JsonPrimitive(retryable(normalized)),
-            ),
+            content + buildMap {
+                put("error", kotlinx.serialization.json.JsonPrimitive(normalized))
+                put("retryable", kotlinx.serialization.json.JsonPrimitive(retryable(normalized)))
+                if (error == "phone_unavailable_for_session" && "reason" !in content) {
+                    put("reason", kotlinx.serialization.json.JsonPrimitive(error))
+                }
+            },
         )
     }
 }

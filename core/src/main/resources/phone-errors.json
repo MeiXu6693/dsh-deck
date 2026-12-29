@@ -91,7 +91,7 @@
       "executed": false,
       "retry": "observe",
       "handoff": "none",
-      "message": "No usable window is available for the authorized app. Check app.getWindows() once. If a window exists, read its current state. If empty and no input is uncertain, reselect with cua.getApp(id) once. Stop if the app exits again. Never replay input."
+      "message": "No usable window was found for the selected application on this display. This does not establish whether it exited."
     },
     "phone_plugin_disabled": {
       "category": "permission",
@@ -105,15 +105,17 @@
       "executed": false,
       "retry": "never",
       "handoff": "user",
-      "message": "Phone control is not ready. Explain the setup problem to the user and complete phone control setup before retrying; do not repeat app launches or clicks in a loop.",
+      "message": "The requested phone capability is not ready. Check the current capabilities and explain any missing requirement. Do not repeat launches or clicks.",
       "reasons": {
         "accessibility_disconnected": "手机助手的无障碍服务已断开，请用户重新开启无障碍。",
-        "accessibility_required": "当前窗口不提供可读取的文字，手机助手也无法操作控件。请停止尝试，告知用户如需操作请开启无障碍服务。",
+        "accessibility_required": "当前窗口没有可读取的文字，现有授权也不支持控件操作。如需基础控制，请用户开启无障碍服务。受保护内容仍不可读取。",
         "not_connected": "Phone control is not connected. Ask the user to check the phone connection.",
-        "backend_not_ready": "The phone display is still starting after the automatic wait. Retry later; do not repeat app launches or clicks.",
-        "phone_screen_missing": "No usable phone display window is available. Ask the user to light and unlock the phone screen, then retry; do not repeat app launches or clicks.",
+        "backend_not_ready": "The phone display is still starting after the automatic wait. Check its state later with a read-only observation. Do not repeat launches or input.",
+        "phone_screen_missing": "The phone display has no usable window. Check whether it is available and ask the user to unlock it only if locked.",
         "retried_no_app_open": "The phone display is still not ready. Retry only read-only observation later; do not repeat app launches or clicks.",
-        "retried_disconnected": "The phone display is still not ready. Retry only read-only observation later; do not repeat app launches or clicks."
+        "retried_disconnected": "The phone display is still not ready. Retry only read-only observation later; do not repeat app launches or clicks.",
+        "capability_unavailable": "The requested capability is unavailable for this session. Check the current tool list for an authorized equivalent.",
+        "phone_unavailable_for_session": "This session has no active phone connection. Check this session before attempting further phone operations."
       }
     },
     "phone_permission_denied": {
@@ -121,14 +123,14 @@
       "executed": false,
       "retry": "never",
       "handoff": "user",
-      "message": "The user denied or revoked phone access for this action. The action was not run. Stop and ask the user before trying again."
+      "message": "The user denied or revoked access. Stop this operation. Do not seek another route or ask again without explicit user permission."
     },
     "phone_permission_changed": {
       "category": "permission",
       "executed": false,
       "retry": "never",
       "handoff": "user",
-      "message": "Phone access or the authorized application changed. The action was not run. Stop; the user must authorize or select the application again before continuing.",
+      "message": "The previous authorization, session or application selection is no longer valid. Check current capabilities and access before continuing. Never bypass a refusal.",
       "reasons": {
         "accessibility_disconnected": "手机助手的无障碍服务已断开，请用户重新开启无障碍。"
       }
@@ -138,21 +140,21 @@
       "executed": false,
       "retry": "never",
       "handoff": "user",
-      "message": "This action needs the user to approve phone access. The action was not run. Ask the user to approve and retry the same call after approval."
+      "message": "The request was not executed. Approval is required for this operation. Follow the existing approval flow."
     },
     "manual_control_changed": {
       "category": "state",
       "executed": "unknown",
       "retry": "observe",
       "handoff": "none",
-      "message": "The user operated the phone and returned control. Observe the current window again before continuing. Retry only steps still needed. Do not repeat a possibly dispatched input without verifying its outcome."
+      "message": "Control returned after the user operated the phone. Old observations are invalid. Verify the current state before any new input. Never replay an uncertain action."
     },
     "phone_screen_changed": {
       "category": "state",
       "executed": "unknown",
       "retry": "observe",
       "handoff": "none",
-      "message": "The verified target is no longer the authorized application foreground. Read win.getAccessibilityTree() once; do not call getWindows in a loop or replay the previous input."
+      "message": "The observed window or its geometry has changed. Read the current state before acting. Do not replay uncertain input."
     },
     "phone_execution_unconfirmed": {
       "category": "state",
@@ -173,7 +175,7 @@
       "executed": "unknown",
       "retry": "observe",
       "handoff": "none",
-      "message": "The authorized app is no longer foreground. Do not continue automatic input; observe once if needed, or stop and report. Do not replay the previous input."
+      "message": "The previous app, user or display binding can no longer be verified. Do not use the old window for input. The previous action may have executed."
     },
     "phone_ref_expired": {
       "category": "state",
@@ -201,10 +203,10 @@
       "executed": false,
       "retry": "never",
       "handoff": "none",
-      "message": "This operation is not supported by the phone backend. The action was not run. Do not retry the same call; choose a supported alternative or report to the user.",
+      "message": "This action is unavailable on the current device. No action was sent. Use an authorized equivalent if available.",
       "reasons": {
-        "system_input_required": "该控件未提供点击动作，尚未派发。若目标明确且操作可逆，重新读取当前窗口并确认编号后，可用 win.click(id, {useSystemInput:true}) 请求一次系统输入。审批被拒绝、超时或目标不明确时请用户接管。不要猜坐标。",
-        "no_clickable_control": "所选位置没有可点击的控件，未执行点击。请使用当前窗口标为 clickable 的控件或 clickable-ancestor 指向的编号。没有匹配项时请用户接管，不要猜坐标或重试。",
+        "system_input_required": "该控件没有默认点击动作，尚未派发。目标明确且操作可逆时，重读控件树确认编号后，可通过 win.click(id, {useSystemInput:true}) 请求一次系统输入。拒绝或超时后不得绕过审批。不要猜坐标。",
+        "no_clickable_control": "所选位置没有可点击的控件，未执行点击。请核对当前窗口的 clickable 控件或 clickable-ancestor 编号。确需本人操作时再请用户接管，不要猜坐标或重复点击。",
         "no_scroll_action": "该区域不支持继续向这个方向滚动，可能已到边界。未执行滚动。请查看当前窗口的其他控件，不要重复同方向滚动。"
       }
     },
@@ -220,7 +222,7 @@
       "executed": false,
       "retry": "observe",
       "handoff": "none",
-      "message": "No usable window is available for the authorized app. Check app.getWindows() once. If a window exists, read its current state. If empty and no input is uncertain, reselect with cua.getApp(id) once. Stop if the app exits again. Never replay input."
+      "message": "The selected window could not be verified on this display. Old references and coordinates are unsafe."
     },
     "phone_connection_lost": {
       "category": "connection",
@@ -241,7 +243,7 @@
       "executed": "unknown",
       "retry": "never",
       "handoff": "user",
-      "message": "An internal error occurred inside Deck's phone request. The action may not have run. Report this failure to the user; do not retry the same call blindly."
+      "message": "A phone request failed internally. The outcome is unknown. Verify the current state before deciding what remains. Do not replay the action."
     },
     "handoff_already_pending": {
       "category": "state",
@@ -262,7 +264,7 @@
       "executed": false,
       "retry": "never",
       "handoff": "user",
-      "message": "Phone tools are not available for this session. Stop and tell the user; do not retry."
+      "message": "This session has no active phone connection. Check this session before attempting further phone operations."
     },
     "task_paused": {
       "category": "state",
@@ -290,7 +292,7 @@
       "executed": false,
       "retry": "never",
       "handoff": "none",
-      "message": "The target app was not found on this phone. Do not retry until the app is available."
+      "message": "No installed application matched this request. Verify the exact application and profile before continuing. Never substitute a similar name."
     },
     "invalid_link": {
       "category": "input",
@@ -339,7 +341,7 @@
       "executed": false,
       "retry": "never",
       "handoff": "none",
-      "message": "The device metadata no longer matches the authorized target. Call app.getWindows() once and read the unique authorized window again."
+      "message": "The current window does not match the selected app or display. The previous binding cannot be used for input."
     },
     "STALE_GENERATION": {
       "category": "state",

@@ -27,9 +27,4 @@ class SpeedFlagsTest {
         assertThrows(IllegalArgumentException::class.java) { SpeedFlags.parse("warpSpeed=on") }
         assertThrows(IllegalArgumentException::class.java) { SpeedFlags.parse("replay=maybe") }
     }
-
-    @Test fun retiredKeyIgnored() {
-        // 阶梯式裁剪已转正,存着的旧设置照样读得出其余开关
-        assertEquals(SpeedFlags(replay = true), SpeedFlags.parse("cacheFriendlyPrune,replay"))
-    }
 }

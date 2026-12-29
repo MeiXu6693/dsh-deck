@@ -12,17 +12,16 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class FeatureFlagsDeviceTest {
-    @Test fun upgradesOldSpeedSettingsOnceThenRespectsUserChoice() {
+    @Test fun readsDefaultsWithoutWritingAndKeepsExplicitOptions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val prefs = context.getSharedPreferences("feature_flags_batch_migration_test", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("feature_flags_device_test", Context.MODE_PRIVATE)
         try {
-            prefs.edit().clear().putString("speed_flags", "none").commit()
+            prefs.edit().clear().commit()
             val flags = FeatureFlags(prefs)
-            assertTrue(flags.speedFlags().batchSteps)
             assertTrue(flags.speedFlags().adaptiveVision)
             assertTrue(flags.speedFlags().inlineScreen)
-            flags.setSpeed(flags.speedFlags().copy(batchSteps = false, adaptiveVision = false))
-            assertFalse(flags.speedFlags().batchSteps)
+            assertTrue(prefs.all.isEmpty())
+            flags.setSpeed(flags.speedFlags().copy(adaptiveVision = false))
             assertFalse(flags.speedFlags().adaptiveVision)
         } finally {
             prefs.edit().clear().commit()

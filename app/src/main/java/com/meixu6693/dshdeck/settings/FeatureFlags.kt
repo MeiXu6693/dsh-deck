@@ -51,20 +51,13 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean(PREVIEW_AUTO_HIDE, on).apply()
     }
 
-    /** 还没做过的默认值升级(见 [SPEED_UPGRADES])各做一次;升级之后用户手动关掉就保持关闭。 */
-    fun speedFlags(): SpeedFlags {
-        val flags = prefs.getString(SPEED_FLAGS, null)?.let { runCatching { SpeedFlags.parse(it) }.getOrNull() } ?: SpeedFlags.OFF
-        val pending = SPEED_UPGRADES.filter { (key, _) -> !prefs.getBoolean(key, false) }
-        if (pending.isEmpty()) return flags
-        val upgraded = pending.fold(flags) { f, (_, upgrade) -> upgrade(f) }
-        setSpeed(upgraded)
-        return upgraded
-    }
+    /** 读取不产生写入。评测可显式关闭默认项。 */
+    fun speedFlags(): SpeedFlags = prefs.getString(SPEED_FLAGS, null)
+        ?.let { runCatching { SpeedFlags.parse(it) }.getOrNull() }
+        ?: DEFAULT_SPEED
 
     fun setSpeed(flags: SpeedFlags) {
-        val edit = prefs.edit().putString(SPEED_FLAGS, flags.describe())
-        SPEED_UPGRADES.forEach { (key, _) -> edit.putBoolean(key, true) }
-        edit.commit()
+        prefs.edit().putString(SPEED_FLAGS, flags.describe()).commit()
     }
 
     /** 并行任务时最多同时跑几个(用户设定,1–3);真正的上限还要看设备,见 ParallelCapability。 */
@@ -79,46 +72,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
 
     fun setTaskStepLimit(limit: Int?) {
         prefs.edit().putInt(TASK_STEP_LIMIT, (limit ?: 0).coerceIn(0, MAX_TASK_STEP_LIMIT)).commit()
-    }
-
-    /**
-     * 一个任务里沙箱命令累计最多跑多少分钟(装依赖、编译这类活容易超);只认 [SANDBOX_BUDGET_MINUTES] 里的几档,
-     * 没设或存了别的值按默认(与 [SANDBOX_BUDGET_MS] 一致)算,下一个任务起生效。
-     */
-    fun sandboxBudgetMinutes(): Int =
-        prefs.getInt(SANDBOX_BUDGET_LIMIT, 0).takeIf { it in SANDBOX_BUDGET_MINUTES } ?: DEFAULT_SANDBOX_BUDGET_MINUTES
-
-    fun setSandboxBudgetMinutes(minutes: Int) {
-        prefs.edit().putInt(SANDBOX_BUDGET_LIMIT, minutes.takeIf { it in SANDBOX_BUDGET_MINUTES } ?: 0).commit()
-    }
-
-    /**
-     * 单个上传文件(聊天附件、微信图片、电脑发任务带的文件)最大多少 MB;只认 [ATTACHMENT_FILE_LIMIT_MB] 里的几档,
-     * 没设或存了别的值按默认(与 Attachments.MAX_BYTES 一致)算,改完下一次导入生效。
-     */
-    fun attachmentMaxMb(): Int =
-        prefs.getInt(ATTACHMENT_FILE_LIMIT, 0).takeIf { it in ATTACHMENT_FILE_LIMIT_MB } ?: DEFAULT_ATTACHMENT_FILE_LIMIT_MB
-
-    fun attachmentMaxBytes(): Long = attachmentMaxMb().toLong() shl 20
-
-    fun setAttachmentMaxMb(mb: Int) {
-        prefs.edit().putInt(ATTACHMENT_FILE_LIMIT, mb.takeIf { it in ATTACHMENT_FILE_LIMIT_MB } ?: 0).commit()
-    }
-
-    /**
-     * 一个工作区(对话沙箱目录)最多占多少 GB;只认 [WORKSPACE_LIMIT_GB] 里的几档,
-     * 没设或存了别的值按默认(与 Attachments.WORKSPACE_MAX 一致)算。
-     */
-    fun workspaceMaxGb(): Int =
-        prefs.getInt(WORKSPACE_LIMIT, 0).takeIf { it in WORKSPACE_LIMIT_GB } ?: DEFAULT_WORKSPACE_LIMIT_GB
-
-    fun workspaceMaxBytes(): Long = workspaceMaxGb().toLong() shl 30
-
-    /** 聊天附件与设备文件导入共用的体积档位,每次取用都是当前设置。 */
-    fun attachmentLimits() = com.meixu6693.dshdeck.cap.sandbox.AttachmentLimits(attachmentMaxBytes(), workspaceMaxBytes())
-
-    fun setWorkspaceMaxGb(gb: Int) {
-        prefs.edit().putInt(WORKSPACE_LIMIT, gb.takeIf { it in WORKSPACE_LIMIT_GB } ?: 0).commit()
     }
 
     /** 干活时屏幕保持常亮;默认开,用户可以关。 */
@@ -234,23 +187,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
             .putBoolean(SKIN_ACCENT_FOLLOW, spec.accentFromImage)
             .also { e -> if (spec.hue == null) e.remove(SKIN_HUE) else e.putFloat(SKIN_HUE, spec.hue) }
             .commit()
-    }
-
-    /**
-     * 允许用户在对话里的虚拟屏小窗直接操作(点 / 滑 / 返回),不用把 App 整个挪到主屏。
-     * 默认关:开着时小窗展开后点画面会真实注入到虚拟屏,手滑一下可能点歪 AI 正在跑的任务。
-     */
-    fun pipOperate(): Boolean = prefs.getBoolean(PIP_OPERATE, false)
-
-    fun setPipOperate(on: Boolean) {
-        prefs.edit().putBoolean(PIP_OPERATE, on).commit()
-    }
-
-    /** 设备文件导入是实验功能,默认关闭,下次任务生效。 */
-    fun deviceFiles(): Boolean = prefs.getBoolean(DEVICE_FILES, false)
-
-    fun setDeviceFiles(on: Boolean) {
-        prefs.edit().putBoolean(DEVICE_FILES, on).commit()
     }
 
     /** The tile and recovery policy must see the same effective mode as the renderer. */
@@ -403,35 +339,10 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val SCHEDULED_QUIET_HOURS = "scheduled_quiet_hours"
         /** 每个任务步数上限能设的最大值;0/null 表示不限制。 */
         const val MAX_TASK_STEP_LIMIT = 500
-        /** 每任务沙箱命令累计时长可选的几档(分钟)。 */
-        val SANDBOX_BUDGET_MINUTES = listOf(30, 60, 120, 240)
-        /** 每任务沙箱命令累计时长没设(或存了档位外的值)时按这个算,与 core 的 [SANDBOX_BUDGET_MS] 一致。 */
-        val DEFAULT_SANDBOX_BUDGET_MINUTES = (com.meixu6693.dshdeck.core.cap.sandbox.SANDBOX_BUDGET_MS / 60_000L).toInt()
-        /** 单个上传文件体积可选的几档(MB)。 */
-        val ATTACHMENT_FILE_LIMIT_MB = listOf(200, 512, 1024, 2048)
-        /** 单文件上限没设(或存了档位外的值)时按这个算,与 Attachments.MAX_BYTES 一致。 */
-        val DEFAULT_ATTACHMENT_FILE_LIMIT_MB = (com.meixu6693.dshdeck.cap.sandbox.Attachments.MAX_BYTES shr 20).toInt()
-        /** 单个工作区空间可选的几档(GB)。 */
-        val WORKSPACE_LIMIT_GB = listOf(4, 8, 16, 32)
-        /** 工作区上限没设(或存了档位外的值)时按这个算,与 Attachments.WORKSPACE_MAX 一致。 */
-        val DEFAULT_WORKSPACE_LIMIT_GB = (com.meixu6693.dshdeck.cap.sandbox.Attachments.WORKSPACE_MAX shr 30).toInt()
         private const val SPEED_FLAGS = "speed_flags"
-        /**
-         * 提速开关默认值的升级,按先后各做一次(键记下做过没有):v2 打开分级读屏、连续操作、按需看图;
-         * v3 打开经验回放(学习改看结局判定之后路线才记得下来);v4 打开大小模型分工(没配轻量模型时空转,配了就省钱);
-         * v5 打开界面元素压成表(重复字段首屏压成列,省 token)。
-         */
-        private val SPEED_UPGRADES: List<Pair<String, (SpeedFlags) -> SpeedFlags>> = listOf(
-            "speed_defaults_applied_v2" to { f -> f.copy(inlineScreen = true, batchSteps = true, adaptiveVision = true) },
-            "speed_defaults_applied_v3" to { f -> f.copy(replay = true) },
-            "speed_defaults_applied_v4" to { f -> f.copy(lightSteps = true) },
-            "speed_defaults_applied_v5" to { f -> f.copy(tablesAtBirth = true) },
-        )
+        private val DEFAULT_SPEED = SpeedFlags(inlineScreen = true, adaptiveVision = true)
         private const val PARALLEL_MAX = "parallel_max"
         private const val TASK_STEP_LIMIT = "task_step_limit"
-        private const val SANDBOX_BUDGET_LIMIT = "sandbox_budget_limit_minutes"
-        private const val ATTACHMENT_FILE_LIMIT = "attachment_file_limit_mb"
-        private const val WORKSPACE_LIMIT = "workspace_limit_gb"
         private const val FLOATING_WINDOWS = "floating_windows"
         private const val PREVIEW_VISIBLE = "phone_preview_visible"
         private const val PREVIEW_OUTSIDE = "phone_preview_outside"
@@ -444,8 +355,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val MUTE_TARGET = "mute_target"
         private const val OPERATING_PACE = "operating_pace"
         private const val APP_PACE_OVERRIDES = "app_pace_overrides"
-        private const val DEVICE_FILES = "device_files"
-        private const val PIP_OPERATE = "pip_operate"
         private const val THEME_MODE = "theme_mode"
         private const val THEME_ACCENT = "theme_accent"
         private const val SKIN_VERSION = "skin_version"

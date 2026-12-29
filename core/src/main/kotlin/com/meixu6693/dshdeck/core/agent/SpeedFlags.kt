@@ -28,8 +28,6 @@ data class SpeedFlags(
         private const val NONE = "none"
         val OFF = SpeedFlags()
         private val KEYS = OFF.on().keys
-        /** 已转正或撤掉的开关:存着的设置、评测参数里还可能有,读到就略过。 */
-        private val RETIRED = setOf("cacheFriendlyPrune")
 
         /** "none"(或空)= 全关;否则逗号分隔的 `键=on|off` 或只写键名(= on)。未知键或值抛 [IllegalArgumentException]。 */
         fun parse(spec: String): SpeedFlags {
@@ -39,7 +37,6 @@ data class SpeedFlags(
             for (item in s.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
                 val key = item.substringBefore('=').trim()
                 val value = if ('=' in item) item.substringAfter('=').trim() else "on"
-                if (key in RETIRED) continue
                 require(key in KEYS) { "unknown speed flag: $key" }
                 set[key] = when (value) {
                     "on" -> true

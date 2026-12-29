@@ -19,7 +19,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
  * - 限制浏览快慢的 App([capped] 为真)换到新的一屏的次数照样记;给了 [screenCap] 时一个任务里换屏至多这么多次,到了之后 [capReached] 为真,
  *   调用方不再换屏;用户答过话([userAnswered])后重新计数;本任务在这个 App 里做成过对外动作([outwardDone],发送、提交一类)
  *   之后不再设上限。默认不设上限([screenCap] 为 null):硬停下来问人会让读、汇总一类的任务和没人在旁边的任务做不完,
- *   被拦的风险靠更久的停留去压。和网页一页一页看的节奏([com.meixu6693.dshdeck.core.cap.web.PagePacing])是同一套说法。
+ *   被拦的风险靠更久的停留去压。
  *
  * [Off] 从不等待,也不设上限(「快」、测试、不需要节奏的调用方用它)。
  */

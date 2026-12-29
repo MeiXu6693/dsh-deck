@@ -4,10 +4,7 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.random.Random
 
-/**
- * 网页鼠标([com.meixu6693.dshdeck.core.cap.web.cdp.InputPacing])和手机手势([com.meixu6693.dshdeck.core.cap.phone.GesturePacing])
- * 共用的节奏原件:区间里有界地随机取值、略带弧度的二次贝塞尔、两头慢中间快的缓动。
- */
+/** 手机手势中的有界随机取值、二次贝塞尔曲线和缓动。 */
 object Pace {
     /** [r] 里随机取一个(含两端);区间只有一个值时就是它。 */
     fun pick(random: Random, r: LongRange): Long = if (r.first >= r.last) r.first else random.nextLong(r.first, r.last + 1)

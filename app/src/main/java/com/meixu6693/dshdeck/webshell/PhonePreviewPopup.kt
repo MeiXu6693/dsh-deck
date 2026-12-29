@@ -11,8 +11,6 @@ import com.meixu6693.dshdeck.capsule.WebApprovals
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.height
-import com.meixu6693.dshdeck.chat.ui.PipButton
-import com.meixu6693.dshdeck.chat.ui.PipSizeButton
 import com.meixu6693.dshdeck.ui.components.floatShadow
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
@@ -27,7 +25,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -117,7 +114,7 @@ object PhonePreviewPopup {
     @Volatile var suppressed = false
 
     // 界面状态:Compose 直接读,改了就重组。
-    private var frame by mutableStateOf<Bitmap?>(null)
+    private var frameSize by mutableStateOf<PopupSize?>(null)
     private var needsYou by mutableStateOf(false)
     private var displayFinished by mutableStateOf(false)
     private var activeSessions by mutableStateOf<Set<String>?>(null)
@@ -129,7 +126,7 @@ object PhonePreviewPopup {
         previewVisible = visible
         if (!visible && !moving && !changingControl && mainInput == null && manualRun == null) {
             closeWindows()
-            frame = null
+            frameSize = null
             latestFrame = null
             pipInput = null
             previewRun = null
@@ -156,7 +153,7 @@ object PhonePreviewPopup {
     // Remote reports are decorative only. They cannot finish local previews or block a runtime switch.
     private var remoteIndicator by mutableStateOf<Any?>(null)
     internal val showRunningMark get() = hasRunningSessions || remoteIndicator != null
-    internal val awaitingTakeover get() = frame != null && needsYou && !done && mainInput == null
+    internal val awaitingTakeover get() = frameSize != null && needsYou && !done && mainInput == null
 
     internal fun openWaitingPreview(): Boolean {
         if (!awaitingTakeover || moving) return false
@@ -458,8 +455,7 @@ object PhonePreviewPopup {
         appContext = context
         // Both window views observe the latest frame; only size changes affect layout.
         latestFrame = bitmap
-        val aspectChanged = frame == null || frame!!.width != bitmap.width || frame!!.height != bitmap.height
-        if (aspectChanged) frame = bitmap
+        frameSize = PopupSize(bitmap.width, bitmap.height)
         needsYou = needs
         releaseFinishedInput()
         displayFinished = finished || (input as? PreviewPhoneInput)?.closed == true
@@ -611,13 +607,13 @@ object PhonePreviewPopup {
     }
 
     private fun bubbleSize(context: Context): PopupSize {
-        val bitmap = frame
+        val dimensions = frameSize
         val density = context.resources.displayMetrics.density
         val window = bubble
         if (mainInput != null && window != null && window.width > 0 && window.height > 0) {
             return PopupSize(window.width, window.height)
         }
-        return PopupSizing.small(bitmap?.width ?: 1, bitmap?.height ?: 1, density)
+        return PopupSizing.small(dimensions?.width ?: 1, dimensions?.height ?: 1, density)
     }
 
     /**
@@ -963,42 +959,11 @@ object PhonePreviewPopup {
         }
     }
 
-    /**
-     * 画面用自绘 View 画:每帧只 [invalidate],不走 Compose 的重组和布局。
-     * 和薄荷小窗一样按长宽比塞满、不裁不拉伸。
-     */
-    private class FrameView(context: Context) : android.view.View(context) {
-        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
-        private val dst = android.graphics.RectF()
-
-        var bitmap: Bitmap? = null
-            set(value) {
-                if (field === value) return
-                field = value
-                invalidate()
-            }
-
-        override fun onDraw(canvas: android.graphics.Canvas) {
-            val source = bitmap ?: return
-            if (source.isRecycled || width == 0 || height == 0) return
-            val fit = minOf(width.toFloat() / source.width, height.toFloat() / source.height)
-            val drawWidth = source.width * fit
-            val drawHeight = source.height * fit
-            dst.set(
-                (width - drawWidth) / 2f,
-                (height - drawHeight) / 2f,
-                (width + drawWidth) / 2f,
-                (height + drawHeight) / 2f,
-            )
-            canvas.drawBitmap(source, null, dst, paint)
-        }
-    }
-
     @Composable
     private fun FrameCanvas(modifier: Modifier) {
         androidx.compose.ui.viewinterop.AndroidView(
             modifier = modifier,
-            factory = ::FrameView,
+            factory = ::PhonePreviewFrame,
             update = { view -> view.bitmap = latestFrame },
         )
     }
@@ -1021,10 +986,10 @@ object PhonePreviewPopup {
 
     @Composable
     private fun Bubble() {
-        val bitmap = frame ?: return
+        val dimensions = frameSize ?: return
         val context = LocalContext.current
         val density = context.resources.displayMetrics.density
-        val size = PopupSizing.small(bitmap.width, bitmap.height, density)
+        val size = PopupSizing.small(dimensions.width, dimensions.height, density)
         // 尺寸算出来是像素,Compose 要 dp:用 LocalDensity 转,别把像素再乘一次密度。
         val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
         val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
@@ -1054,17 +1019,17 @@ object PhonePreviewPopup {
 
     @Composable
     private fun Panel() {
-        val bitmap = frame ?: return
+        val dimensions = frameSize ?: return
         val context = LocalContext.current
         // 转屏、折叠时跟着重算。
         LocalConfiguration.current
         val area = host?.area() ?: return
         val density = context.resources.displayMetrics.density
-        // 展开后可以按 ± 缩放(0.65–1.8 倍),和薄荷小窗一致;倍率留在下次。
+        // 展开后可以按 ± 缩放(0.65–1.8 倍);倍率留在下次。
         val flags = FeatureFlags.get(context)
         var scale by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(flags.phonePreviewScale()) }
         val size = PopupSizing.expanded(
-            bitmap.width, bitmap.height, area.width, area.height, density,
+            dimensions.width, dimensions.height, area.width, area.height, density,
             area.insetLeft, area.insetTop, area.insetRight, area.insetBottom,
             zoom = scale,
         )
@@ -1082,7 +1047,7 @@ object PhonePreviewPopup {
                     onClosed = { panelClosed() },
                 ) {
                     PreviewCard(
-                        frameAspect = bitmap.width.toFloat() / bitmap.height,
+                        frameAspect = dimensions.width.toFloat() / dimensions.height,
                         scale = scale,
                         onScale = { next ->
                             scale = PopupSizing.scale(next)
@@ -1143,10 +1108,10 @@ object PhonePreviewPopup {
             }
             Row(Modifier.align(Alignment.TopStart).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PipButton(DeckIcons.EyeOff, stringResource(R.string.preview_hide), ::dismissPreview, "preview-hide")
+                PreviewButton(DeckIcons.EyeOff, stringResource(R.string.preview_hide), ::dismissPreview, "preview-hide")
             }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                PipButton(DeckIcons.Close, stringResource(R.string.collapse), ::collapse, "preview-collapse")
+                PreviewButton(DeckIcons.Close, stringResource(R.string.collapse), ::collapse, "preview-collapse")
             }
             if (pipInput is PreviewPhoneInput) {
                 val action = when {
@@ -1163,12 +1128,7 @@ object PhonePreviewPopup {
                         style = DeckType.Hint, color = colors.ink)
                 }
             }
-            Column(Modifier.align(Alignment.CenterEnd).padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    PipSizeButton("+", stringResource(R.string.pip_size_larger), "preview-larger") { onScale(scale * 1.2f) }
-                    PipSizeButton("−", stringResource(R.string.pip_size_smaller), "preview-smaller") { onScale(scale / 1.2f) }
-                    PipSizeButton("↺", stringResource(R.string.pip_size_reset), "preview-reset") { onScale(1f) }
-            }
+            PreviewZoomControls(scale, onScale, Modifier.align(Alignment.CenterEnd).padding(6.dp))
         }
     }
 }

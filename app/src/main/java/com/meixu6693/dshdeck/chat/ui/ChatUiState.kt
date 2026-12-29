@@ -151,20 +151,6 @@ data class PendingAttachment(
     val retainedShare: Boolean = false,
 )
 
-enum class PipMode { Running, NeedsYou, Done }
-
-/**
- * 画中画只放画面:状态只靠边框光(绿色在干活、橙色呼吸要你处理),要你做的事在对话卡片里。
- * [closed]:用户把这个任务的小画面关掉了,只剩右下角一个小按钮(点它再打开;要你处理时它变橙色)。
- * 关掉只管这一个任务,下一个任务照常出小画面。
- */
-data class PipUi(
-    val visible: Boolean = false,
-    val mode: PipMode = PipMode.Running,
-    val expanded: Boolean = false,
-    val closed: Boolean = false,
-)
-
 enum class ComposerMode {
     /** 没有任务,发出去就是新任务。 */
     Idle,

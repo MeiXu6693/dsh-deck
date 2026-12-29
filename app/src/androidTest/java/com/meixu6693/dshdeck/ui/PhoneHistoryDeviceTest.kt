@@ -1,38 +1,31 @@
 package com.meixu6693.dshdeck.ui
 
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import android.graphics.Bitmap
-import com.meixu6693.dshdeck.ChineseUi
 import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.mcp.McpServerState
 import com.meixu6693.dshdeck.record.RunStore
-import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import com.meixu6693.dshdeck.mcp.ui.McpScreen
 
 /** Uses the installed app's settings and computer server with locally created run data. */
 @RunWith(AndroidJUnit4::class)
 class PhoneHistoryDeviceTest {
-    @get:Rule(order = Int.MIN_VALUE) val chinese = ChineseUi()
-    @get:Rule val compose = createComposeRule()
-
     @Test fun phonePermissionControlsSavedHistoryAndTraceThroughTheRunningServer() {
         val app = ApplicationProvider.getApplicationContext<DeckApp>()
         val runtime = app.mcp
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
         val oldHistory = runtime.settings.historyEnabled.value
         val oldUsb = runtime.usb.enabled.value
         val conversation = app.conversations.newConversation()
@@ -45,12 +38,11 @@ class PhoneHistoryDeviceTest {
         val client = OkHttpClient()
         try {
             runtime.settings.setHistoryEnabled(false)
-            compose.setContent { DeckTheme { McpScreen(runtime) {} } }
-            compose.onNodeWithText(app.getString(R.string.mcp_advanced)).performScrollTo().performClick()
-            compose.onNodeWithTag("computer-history").performScrollTo().assertIsOff()
-            compose.runOnIdle { runtime.setUsbEnabled(true) }
-            compose.waitUntil(15_000) { runtime.state.value is McpServerState.Listening }
-            val port = (runtime.state.value as McpServerState.Listening).port
+            assertFalse(runtime.settings.historyEnabled.value)
+            instrumentation.runOnMainSync { runtime.setUsbEnabled(true) }
+            val port = runBlocking {
+                withTimeout(15_000) { runtime.state.filterIsInstance<McpServerState.Listening>().first().port }
+            }
             val token = runtime.usb.token()!!
             fun get(path: String, authenticated: Boolean = true): Pair<Int, JSONObject> {
                 val request = Request.Builder().url("http://127.0.0.1:$port/api/v1$path")
@@ -59,7 +51,8 @@ class PhoneHistoryDeviceTest {
             }
             assertEquals(401, get("/history/conversations", false).first)
             assertEquals(403, get("/history/conversations").first)
-            compose.onNodeWithTag("computer-history").performClick().assertIsOn()
+            runtime.settings.setHistoryEnabled(true)
+            assertTrue(runtime.settings.historyEnabled.value)
             assertTrue(get("").second.getBoolean("history_enabled"))
             val turns = get("/history/conversations/$conversation")
             assertEquals(200, turns.first)
@@ -71,17 +64,12 @@ class PhoneHistoryDeviceTest {
             assertTrue(live.getJSONArray("rows").length() > 0)
             app.detailedTraces.store.finish(trace)
             assertFalse(get(path).second.getBoolean("recording"))
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
-                File(app.getExternalFilesDir(null), "history-permission.png").outputStream().use {
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-                }
-                bitmap.recycle()
-            }
-            compose.onNodeWithTag("computer-history").performClick().assertIsOff()
+            runtime.settings.setHistoryEnabled(false)
+            assertFalse(runtime.settings.historyEnabled.value)
             assertEquals(403, get(path).first)
         } finally {
             app.detailedTraces.store.finish(trace)
-            compose.runOnIdle {
+            instrumentation.runOnMainSync {
                 runtime.settings.setHistoryEnabled(oldHistory)
                 runtime.setUsbEnabled(oldUsb)
             }

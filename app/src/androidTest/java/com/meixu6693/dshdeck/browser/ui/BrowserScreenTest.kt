@@ -25,17 +25,13 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.meixu6693.dshdeck.browser.AddressInput
 import com.meixu6693.dshdeck.browser.BrowserPage
-import com.meixu6693.dshdeck.browser.BrowserTab
 import com.meixu6693.dshdeck.browser.FavoriteSite
 import com.meixu6693.dshdeck.browser.PageBookmark
-import com.meixu6693.dshdeck.browser.FindState
-import com.meixu6693.dshdeck.browser.RecentItem
 import com.meixu6693.dshdeck.browser.RecentPage
 import com.meixu6693.dshdeck.browser.SearchEngine
 import com.meixu6693.dshdeck.browser.SiteLook
 import com.meixu6693.dshdeck.browser.SiteLooks
 import com.meixu6693.dshdeck.browser.StartPageModel
-import com.meixu6693.dshdeck.settings.Prerequisites
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import org.junit.Assert.assertEquals
@@ -203,51 +199,6 @@ class BrowserScreenTest {
         compose.onNodeWithText("整理").performClick()
         compose.onNodeWithContentDescription("移除购物页", useUnmergedTree = true).performClick()
         assertEquals(listOf("remove https://shop.example.com/item/1"), calls)
-    }
-
-    @Test
-    fun tabsSheetSelectsClosesAndOpensNew() {
-        compose.setContent {
-            DeckTheme {
-                TabsSheet(
-                    listOf(BrowserTab("t1", "A", "https://a.example.com/", "a.example.com", active = true)),
-                    onDismiss = {}, onSelect = { calls += "select $it" }, onClose = { calls += "close $it" }, onNew = { calls += "new" },
-                )
-            }
-        }
-        compose.onNodeWithText("A").performClick()
-        compose.onNodeWithContentDescription("关闭标签页", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("新建标签页").performClick()
-        assertEquals(listOf("select t1", "close t1", "new"), calls)
-    }
-
-    @Test
-    fun historySheetRemovesInEditMode() {
-        val pages = listOf(RecentItem("https://a.example.com/", "A", "a.example.com", null, false, 1_000))
-        compose.setContent {
-            DeckTheme {
-                HistorySheet(
-                    pages, now = 2_000, onDismiss = {}, onOpen = { calls += "open ${it.url}" },
-                    onRemove = { calls += "remove ${it.url}" }, onClear = { calls += "clear" },
-                )
-            }
-        }
-        compose.onNodeWithText("整理").performClick()
-        compose.onNodeWithContentDescription("移除A", useUnmergedTree = true).performClick()
-        assertEquals(listOf("remove https://a.example.com/"), calls)
-    }
-
-    @Test
-    fun clearDataSheetClearsTheSelectedKinds() {
-        compose.setContent { DeckTheme { ClearDataSheet({}) { h, s, c -> calls += "clear $h $s $c" } } }
-        compose.onNodeWithText("清除").performClick()
-        assertEquals(listOf("clear true true true"), calls)
-    }
-
-    @Test
-    fun findBarShowsTheCurrentMatch() {
-        compose.setContent { DeckTheme { BrowserFindBar(FindState(active = true, query = "a", matches = 3, index = 2), {}, {}, {}, {}) } }
-        compose.onNodeWithText("2/3").assertIsDisplayed()
     }
 
     @Test

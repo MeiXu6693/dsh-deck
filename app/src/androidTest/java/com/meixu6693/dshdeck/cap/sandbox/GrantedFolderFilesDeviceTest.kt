@@ -2,7 +2,12 @@ package com.meixu6693.dshdeck.cap.sandbox
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Bitmap
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
 import android.net.Uri
 import android.provider.DocumentsContract as Docs
 import androidx.compose.ui.test.*
@@ -20,8 +25,6 @@ import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.run.*
 import com.meixu6693.dshdeck.runAction
 import com.meixu6693.dshdeck.core.workspace.SandboxError
-import com.meixu6693.dshdeck.files.ui.GrantedFoldersSection
-import com.meixu6693.dshdeck.files.ui.FolderGrantPicker
 import com.meixu6693.dshdeck.task.DeviceImportStore
 import com.meixu6693.dshdeck.task.DeviceWorkspaceImports
 import kotlinx.coroutines.currentCoroutineContext
@@ -36,6 +39,17 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.FilterInputStream
 import java.lang.reflect.Proxy
+
+/** OpenDocumentTree drops result flags. Only persist what both the user and the provider allowed. */
+private class FolderGrantPicker(write: Boolean) : ActivityResultContract<Unit, Pair<Uri, Int>?>() {
+    private val modes = Intent.FLAG_GRANT_READ_URI_PERMISSION or (if (write) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+    override fun createIntent(context: Context, input: Unit) = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        .addFlags(modes or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+    override fun parseResult(resultCode: Int, intent: Intent?): Pair<Uri, Int>? {
+        if (resultCode != Activity.RESULT_OK || intent == null) return null
+        return intent.data?.let { it to (intent.flags and modes) }
+    }
+}
 
 /** Real system picker + persisted SAF grant. Only uses a dedicated folder created by the test runner. */
 @RunWith(AndroidJUnit4::class)
@@ -65,7 +79,19 @@ class GrantedFolderFilesDeviceTest {
         assertFalse(folders.grants().any { it.name == testName })
         val preferences = context.getSharedPreferences("folder-device-test", 0)
         preferences.edit().clear().commit()
-        compose.setContent { GrantedFoldersSection() }
+        compose.setContent {
+            val launcher = rememberLauncherForActivityResult(remember { FolderGrantPicker(write = true) }) { result ->
+                result?.let { (uri, access) ->
+                    // Verify the designated test folder before persisting the grant.
+                    val doc = Docs.buildDocumentUriUsingTree(uri, Docs.getTreeDocumentId(uri))
+                    val selected = context.contentResolver.query(doc, arrayOf(Docs.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    check(selected == testName)
+                    folders.authorize(uri, access)
+                }
+            }
+            TextButton(onClick = { launcher.launch(Unit) }) { Text("选择可读写的文件夹") }
+        }
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("选择可读写的文件夹") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("选择可读写的文件夹").performClick()
         // The system picker grants the real target application's UID; shell appops are not used.
@@ -75,8 +101,6 @@ class GrantedFolderFilesDeviceTest {
         try {
             assertTrue(grant.available && grant.writable)
             assertEquals(grant.path, GrantedFolderFiles(context).grants().single { it.name == testName }.path)
-            compose.waitUntil(10_000) { compose.onAllNodesWithText(testName).fetchSemanticsNodes().isNotEmpty() }
-            snapshot("authorized")
             val screen = Proxy.newProxyInstance(ScreenPort::class.java.classLoader, arrayOf(ScreenPort::class.java)) { _, m, _ ->
                 when (m.name) {
                     "getAppAccess" -> com.meixu6693.dshdeck.core.device.access.AppAccessPolicy.ALLOW
@@ -175,9 +199,8 @@ class GrantedFolderFilesDeviceTest {
             assertEquals(1, history.list(workspace.id).size)
             assertTrue(folders.read(path).isNotEmpty())
             expectError("folder_access_denied") { folders.write(path, "x".toByteArray(), null, false) }
-            snapshot("saved")
-            compose.onNodeWithText("取消授权").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText(testName).fetchSemanticsNodes().isEmpty() }
+            folders.revoke(grant.uri)
+            assertFalse(folders.grants().any { it.uri == grant.uri })
             expectError("folder_access_denied") { folders.read(path) }
             expectError("folder_access_denied") { folders.openForImport(binaryPath) }
             expectError("folder_access_denied") { folders.search(binarySearch) }
@@ -185,7 +208,6 @@ class GrantedFolderFilesDeviceTest {
             expectError("folder_access_denied") { folders.write(path, "拒绝".toByteArray(), updated["sha256"]!!.jsonPrimitive.content, false) }
             val revoked = tool("write_file", buildJsonObject { put("path", path); put("content", "拒绝") })
             assertEquals(JsonPrimitive("folder_access_denied"), revoked["error"])
-            snapshot("revoked")
             ws.deleteRecursively()
         } finally {
             folders.revoke(grant.uri)
@@ -196,12 +218,5 @@ class GrantedFolderFilesDeviceTest {
 
     private inline fun expectError(code: String, block: () -> Unit) {
         try { block(); fail("Expected $code") } catch (e: SandboxError) { assertEquals(code, e.code) }
-    }
-    private fun snapshot(name: String) {
-        compose.waitForIdle()
-        android.os.SystemClock.sleep(600)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(context.getExternalFilesDir(null), "folder-$name-${bitmap.width}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
     }
 }

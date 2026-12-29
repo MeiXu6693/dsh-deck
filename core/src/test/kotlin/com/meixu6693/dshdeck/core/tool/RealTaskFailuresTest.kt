@@ -1,10 +1,6 @@
 package com.meixu6693.dshdeck.core.tool
 
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.cap.web.DownloadInfo
-import com.meixu6693.dshdeck.core.cap.web.FakeWebPort
-import com.meixu6693.dshdeck.core.cap.web.NavResult
-import com.meixu6693.dshdeck.core.cap.web.WebPort
 import com.meixu6693.dshdeck.core.safety.gate.IrreversibleDetector
 import com.meixu6693.dshdeck.core.safety.gate.classify
 import com.meixu6693.dshdeck.core.model.Part
@@ -70,30 +66,6 @@ class RealTaskFailuresTest {
         assertTrue(r.s("message"), "did not come to the foreground" in r.s("message") && "com.launcher" in r.s("message"))
     }
 
-    private class NavWeb(val inner: FakeWebPort = FakeWebPort(), var shape: (NavResult) -> NavResult) : WebPort by inner {
-        override suspend fun navigate(url: String, newTab: Boolean) = shape(inner.navigate(url, newTab))
-    }
-
-    @Test fun navigationErrorsAreNotReportedAsSuccess() = runTest {
-        val web = NavWeb { it.copy(loaded = false, httpStatus = null, netError = "net::ERR_NAME_NOT_RESOLVED") }
-        val r = toolDispatcher(FakeScreen(), web = web).execute(call("web_navigate", """{"url":"https://nope.example.com/"}""")).content
-        assertEquals("false", r.s("ok")); assertEquals("navigation_failed", r.s("error"))
-        assertEquals("net::ERR_NAME_NOT_RESOLVED", r.s("netError"))
-        assertTrue(r.s("message"), "net::ERR_NAME_NOT_RESOLVED" in r.s("message"))
-    }
-
-    @Test fun cleartextUpgradeAndDownloadsAreSaid() = runTest {
-        val up = NavWeb { it.copy(upgradedFrom = "http://shop.example.com/") }
-        val u = toolDispatcher(FakeScreen(), web = up).execute(call("web_navigate", """{"url":"http://shop.example.com/"}""")).content
-        assertEquals("true", u.s("ok")); assertEquals("true", u.s("upgradedToHttps")); assertEquals("http://shop.example.com/", u.s("requestedUrl"))
-        val dl = NavWeb { it.copy(loaded = false, download = DownloadInfo("/workspace/downloads/a.pdf", 0, "application/pdf", "running", null)) }
-        val d = toolDispatcher(FakeScreen(), web = dl).execute(call("web_navigate", """{"url":"https://shop.example.com/a.pdf"}""")).content
-        assertEquals("true", d.s("ok")); assertEquals("false", d.s("loaded"))
-        val info = d["download"]!!.jsonObject
-        assertEquals("/workspace/downloads/a.pdf", info.s("file")); assertEquals("running", info.s("status"))
-        assertTrue(d.s("hint"), "downloaded instead of opened" in d.s("hint") && "status=done" in d.s("hint"))
-    }
-
     private fun el(name: String, role: String = "EditText", hint: Boolean = false, placeholder: String? = null, search: Boolean = false) =
         UiElement("@e1", role, name, 540, 50, listOf(0, 0, 999, 100), null, true, true, false, hint = hint, focused = true, placeholder = placeholder, searchField = search)
     private fun snap(vararg e: UiElement) = ScreenSnapshot("p1", "com.app", e.toList(), 1080, 2400)
@@ -109,21 +81,5 @@ class RealTaskFailuresTest {
         // 别的输入框里回车照旧按发送
         assertEquals(IrrevAction.send, IrreversibleDetector.classify("phone_type_text", enter, snap(el("耳机", placeholder = "说点什么")))?.action)
         assertEquals(IrrevAction.send, IrreversibleDetector.classify("phone_type_text", enter, snap(el("帮我搜索一下")))?.action)
-    }
-
-    /** 用错了屏的编号、被拒的调用不改「最近操作的屏」:之后不点名屏幕的确认、接管照旧说的是原来那块。 */
-    @Test fun misaimedCallsDoNotMoveTheRememberedScreen() = runTest {
-        val d = toolDispatcher(FakeScreen(), web = FakeWebPort())
-        val ex = com.meixu6693.dshdeck.core.action.ActionExecutor(d, com.meixu6693.dshdeck.core.safety.guard.OperationGuards(), null, gate = {},
-            recorder = com.meixu6693.dshdeck.core.action.ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE))
-        d.execute(call("web_navigate", """{"url":"https://shop.example.com/"}"""))
-        val webSid = d.execute(call("web_observe")).content.s("snapshotId")
-        d.execute(call("phone_observe"))
-        assertEquals("phone", d.surface)
-        // 交给另一块屏的工具:被拒,不改
-        val wrong = ex.run(call("web_tap", """{"ref":"@e1","snapshotId":"${d.execute(call("phone_observe")).content.s("snapshotId")}"}"""), com.meixu6693.dshdeck.core.action.Origin.Model(2))
-        assertTrue(wrong.toString(), "wrong_surface" in wrong.toString())
-        assertEquals("phone", d.surface)
-        assertTrue(webSid.startsWith("w"))
     }
 }

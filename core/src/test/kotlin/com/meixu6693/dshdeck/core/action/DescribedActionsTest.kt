@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.action
 
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.cap.web.FakeWebPort
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.model.Part
@@ -10,13 +9,10 @@ import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
 import com.meixu6693.dshdeck.core.testing.button
 import com.meixu6693.dshdeck.core.testing.field
 import com.meixu6693.dshdeck.core.tool.FakeScreen
-import com.meixu6693.dshdeck.core.tool.execute
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
-import com.meixu6693.dshdeck.core.screen.uistate.PageDialog
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -114,56 +110,9 @@ class DescribedActionsTest {
         assertTrue(screen.calls.isEmpty())
     }
 
-    @Test fun describedTapWithAnOpenPageDialogIsRefused() = runTest {
-        val web = FakeWebPort().apply { dialog = PageDialog(PageDialog.ALERT, "已保存") }
-        val c = content(run(executor(toolDispatcher(FakeScreen(), web = web)), "web_tap", """{"element":"搜索"}"""))
-        assertEquals(JsonPrimitive("dialog_open"), c["error"])
-        assertTrue(web.calls.none { it.startsWith("tap") })
-    }
-
-    @Test fun acceptingAnEmptyLeavePageDialogIsNotGated() = runTest {
-        val web = FakeWebPort().apply { dialog = PageDialog(PageDialog.BEFORE_UNLOAD, "") }
-        val o = run(executor(toolDispatcher(FakeScreen(), web = web)), "web_interact", """{"action":"dialog","answer":"accept"}""")
-        assertTrue("$o", o is ActionOutcome.Ran)
-        assertTrue(web.calls.toString(), "dialog true -" in web.calls)
-    }
-
     @Test fun doubleTap() = runTest {
         val screen = Shop()
         run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"登录","clicks":2}""")
         assertEquals(listOf("double @e1"), screen.calls)
-    }
-
-    @Test fun webDescriptionAndDoubleTapUseTheSameShape() = runTest {
-        val web = FakeWebPort()
-        val e = executor(toolDispatcher(FakeScreen(), web = web))
-        run(e, "web_tap", """{"element":"搜索","role":"button","clicks":2}""")
-        assertTrue(web.calls.toString(), web.calls.any { it.startsWith("doubleTapRef @e1 ") })
-    }
-
-    @Test fun mirroredVerbsKeepTheSameArguments() {
-        val specs = toolDispatcher(FakeScreen(), web = FakeWebPort()).definitions().associateBy { it.name }
-        fun props(name: String) = (Json.parseToJsonElement(specs.getValue(name).parametersJsonSchema) as JsonObject)["properties"] as JsonObject
-        for (verb in listOf("tap", "type_text")) {
-            val phone = props("phone_$verb"); val web = props("web_$verb")
-            assertEquals(verb, phone.keys, web.keys)
-            assertTrue(verb, "element" in phone.keys && "role" in phone.keys)
-            assertEquals(verb, phone.mapValues { (it.value as JsonObject)["type"] }, web.mapValues { (it.value as JsonObject)["type"] })
-        }
-        val actions = (props("web_interact")["action"] as JsonObject)["enum"].toString()
-        assertTrue(actions, "\"dialog\"" in actions)
-    }
-
-    @Test fun pageDialogIsShownAndAnsweredWithoutAskingWhenItSpendsNoMoney() = runTest {
-        val web = FakeWebPort().apply { dialog = PageDialog(PageDialog.CONFIRM, "确定删除这条记录吗?") }
-        val tools = toolDispatcher(FakeScreen(), web = web)
-        val seen = tools.execute(Part.ToolCall("o", "web_observe", "{}")).content
-        assertEquals(JsonPrimitive("确定删除这条记录吗?"), (seen["dialog"] as JsonObject)["message"])
-        val e = executor(tools)
-        val accept = run(e, "web_interact", """{"action":"dialog","answer":"accept"}""")
-        assertTrue("$accept", accept is ActionOutcome.Ran)
-        assertTrue(web.calls.toString(), "dialog true -" in web.calls)
-        val none = content(run(e, "web_interact", """{"action":"dialog","answer":"accept"}"""))
-        assertEquals(JsonPrimitive("no_dialog"), none["error"])
     }
 }

@@ -14,13 +14,7 @@ import com.meixu6693.dshdeck.core.cap.sandbox.FolderFileImporter
 import com.meixu6693.dshdeck.core.cap.devicefiles.DEVICE_FILES
 import com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesCapability
 import com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesGroup
-import com.meixu6693.dshdeck.core.cap.web.WEB
-import com.meixu6693.dshdeck.core.cap.web.WebCapability
-import com.meixu6693.dshdeck.core.cap.web.WebGroup
-import com.meixu6693.dshdeck.core.cap.web.WebPort
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
-import com.meixu6693.dshdeck.core.cap.web.PagePacing
-import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
 import com.meixu6693.dshdeck.core.general.GeneralGroup
 import com.meixu6693.dshdeck.core.run.record.RunRecords
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
@@ -30,7 +24,6 @@ import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.screen.vision.VisionService
-import com.meixu6693.dshdeck.core.workspace.WorkspacePathCheck
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.run.Attendance
@@ -40,7 +33,7 @@ import com.meixu6693.dshdeck.core.screen.user.UserScreenSource
 private val helperFileTools = DeviceFilesGroup.withSearchAndCopy(searchAndCopyTools(DEVICE_FILES))
 
 /**
- * 一个任务的工具:装上手机、网页、沙箱三种能力和核心工具。这是唯一同时认识几种能力的地方。
+ * 一个任务的工具:装上手机、沙箱能力和核心工具。这是唯一同时认识几种能力的地方。
  * 没给端口的能力照样装上(工具都不提供),按名字查声明时它们的工具也查得到。
  */
 fun toolDispatcher(
@@ -50,16 +43,6 @@ fun toolDispatcher(
     recordFrames: Boolean = false,
     /** 看图模型;为空(设置里没有能看图的模型)时不提供视觉类工具。 */
     vision: VisionService? = null,
-    /** 内置浏览器;为空时不提供任何网页工具,只有手机界面。 */
-    web: WebPort? = null,
-    /** 网页上传的工作区路径检查(规范化、符号链接解析由 app 侧做)。 */
-    workspacePath: ((String) -> WorkspacePathCheck)? = null,
-    /** 网页一页一页看的节奏(换页前补足停留,见 [PagePacing]);默认不等。 */
-    webPacing: () -> PagePacing = { PagePacing.Off },
-    /** 网站对浏览快慢的要求(按主机名)。 */
-    webPlacePace: (String) -> PlacePace = { PlacePace.NORMAL },
-    /** 网页停留时轻轻滚几下页面(见 [IdleScroll]);默认不滚。 */
-    webIdleScroll: () -> IdleScroll? = { null },
     /** 在 App 里一步一步操作的节奏(改动屏幕的动作之前补足停留,见 [AppPacing]);默认不等。 */
     appPacing: () -> AppPacing = { AppPacing.Off },
     /** App 的实际操作节奏(按包名,见 [AppTempo])。 */
@@ -120,10 +103,6 @@ fun toolDispatcher(
             override fun open(spec: RunSpec) = PhoneCapability(screen, deepLinks, appPacing(), appTempo, appCapped, appIdleScroll(), smsLogin)
         },
         object : CapabilityProvider {
-            override val id = WEB
-            override fun open(spec: RunSpec) = WebCapability(web, workspacePath, webPacing(), webPlacePace, webIdleScroll())
-        },
-        object : CapabilityProvider {
             override val id = SANDBOX
             override fun open(spec: RunSpec) = SandboxCapability(sandbox, workspace, visionEnabled,
                 onSandboxCommand, onSandboxProgress, onSandboxPreparing,
@@ -150,7 +129,7 @@ fun toolDispatcher(
 
 /** Deck 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
+    GeneralGroup.tools + PhoneCapability.tools() + SandboxGroup.tools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
 
 /** Deck 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())

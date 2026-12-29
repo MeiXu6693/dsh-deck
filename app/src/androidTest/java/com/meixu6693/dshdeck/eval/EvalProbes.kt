@@ -21,7 +21,7 @@ import com.meixu6693.dshdeck.core.eval.AppCapabilities
 import com.meixu6693.dshdeck.core.eval.PROBE_ALLOWLIST
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.cap.phone.display.AgentDisplay
-import com.meixu6693.dshdeck.core.cap.web.DownloadAddressPolicy
+import com.meixu6693.dshdeck.core.eval.DownloadAddressPolicy
 import com.meixu6693.dshdeck.remote.RemoteKeepAliveHost
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

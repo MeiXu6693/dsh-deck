@@ -1,4 +1,4 @@
-package com.meixu6693.dshdeck.core.cap.web
+package com.meixu6693.dshdeck.core.eval
 
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -7,11 +7,7 @@ import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.UnknownHostException
 
-/**
- * 下载能取哪些地址:先过 [WebUrlPolicy.checkNavigable](与 web_navigate 同一条规则),再不许本机、局域网与保留地址。
- * 下载是 App 自己在后台发请求,页面借它就能摸到手机所在局域网里的设备,所以比打开网页更严。
- * 每一次跳转、每一次域名解析都按这条规则查([guardedDns] 挡住解析到内网的域名)。
- */
+/** 评测探针在每次请求、跳转和解析域名时检查地址，禁止访问本机、局域网和保留地址。 */
 object DownloadAddressPolicy {
     /** 不能取的原因;能取为 null。 */
     fun refusal(url: String): String? {

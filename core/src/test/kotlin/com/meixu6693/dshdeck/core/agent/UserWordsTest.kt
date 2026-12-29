@@ -1,15 +1,13 @@
 package com.meixu6693.dshdeck.core.agent
 
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.agent.AttachedPage
-import com.meixu6693.dshdeck.core.cap.web.FakeWebPort
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 用户一句话里他自己的话:这次打的字([UserWords.typed])和记忆、技能的引文认的那份([UserWords.said]),按对话页和浏览器页的拼法。 */
+/** 区分用户新输入、自己的引文和附件文本。 */
 class UserWordsTest {
-    private val tools = toolDispatcher(FakeScreen(), web = FakeWebPort())
+    private val tools = toolDispatcher(FakeScreen())
     private val deck = QuoteMessage.Quote(QuoteMessage.From.Deck, "你常用的收货地址是幸福路 8 号")
     private val own = QuoteMessage.Quote(QuoteMessage.From.You, "我家猫叫团子")
     private val pdf = listOf("/workspace/inbox/a.pdf" to "2 KB")
@@ -26,12 +24,6 @@ class UserWordsTest {
     @Test fun anOwnQuoteIsSaidButNotTyped() {
         assertEquals("这个记一下" to "我家猫叫团子\n这个记一下", words(AttachmentLines.compose(QuoteMessage.compose(own, "这个记一下"), pdf)))
         assertEquals("" to "我家猫叫团子", words(AttachmentLines.compose(QuoteMessage.compose(own, ""), pdf)))
-    }
-
-    // 浏览器页上问:页面说明照旧去掉
-    @Test fun thePageDescriptionIsNotTheUserWords() {
-        val page = AttachedPage.Page("https://shop.example.com/address", "收货地址是幸福路 8 号 - 地址管理")
-        assertEquals("这一页的地址对不对" to "这一页的地址对不对", words(AttachedPage.compose(page, "这一页的地址对不对")))
     }
 
     // 没有引用和附件的话原样;以「>」开头的普通话、引用之后打的以「>」开头的字都不当成引用

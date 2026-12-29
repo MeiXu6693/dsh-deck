@@ -12,7 +12,6 @@ import com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles
 import com.meixu6693.dshdeck.core.cap.sandbox.FolderPage
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxPort
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import com.meixu6693.dshdeck.core.cap.web.FakeWebPort
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunId
@@ -95,7 +94,7 @@ class FolderFileRoutingTest {
         attendance: Attendance = Attendance.Present,
         readOnly: Boolean = false,
     ) = toolDispatcher(
-        FakeScreen(), web = FakeWebPort(), sandbox = if (saf) sandbox else null,
+        FakeScreen(), sandbox = if (saf) sandbox else null,
         deviceFiles = if (deviceHelper) helper else null, folderFileImporter = if (saf) importer else null,
         workspace = { "notes" },
         runSpec = RunSpec(RunId("files"), "files", "notes", provenance = RunProvenance(origin, attendance),

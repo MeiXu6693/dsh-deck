@@ -12,43 +12,12 @@ import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ManualControlExecutionTest {
-    @Test fun longScriptCanBeTakenOverBetweenStepsAndOldScriptStops() = runTest {
-        val firstStep = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val nextStep = kotlinx.coroutines.CompletableDeferred<Unit>()
-        var continued = false
-        val web = com.meixu6693.dshdeck.core.tool.ScriptWebPort { bridge ->
-            bridge.call("snapshot", kotlinx.serialization.json.JsonObject(emptyMap()))
-            firstStep.complete(Unit)
-            nextStep.await()
-            bridge.call("snapshot", kotlinx.serialization.json.JsonObject(emptyMap()))
-            continued = true
-            com.meixu6693.dshdeck.core.cap.web.ScriptRun.Done(null)
-        }
-        val control = ManualControl()
-        val tools = toolDispatcher(FakeScreen(), web = web).also { it.manualControl = control }
-        tools.execute(Part.ToolCall("nav", "web_navigate", """{"url":"https://example.com"}"""))
-        val executor = ActionExecutor(tools, OperationGuards(), null, gate = {},
-            recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE), autonomous = true)
-        val script = async {
-            executor.run(Part.ToolCall("script", com.meixu6693.dshdeck.core.testing.WEB_SCRIPT_TOOL, """{"code":"wait"}"""), Origin.Model(1))
-        }
-        firstStep.await()
-        assertTrue(control.begin(timeoutMs = 100))
-        control.end()
-        nextStep.complete(Unit)
-        val result = script.await() as ActionOutcome.Ran
-        assertEquals(kotlinx.serialization.json.JsonPrimitive(ManualControl.CHANGED), result.exec.content["error"])
-        org.junit.Assert.assertFalse(continued)
-        assertTrue(executor.run(Part.ToolCall("fresh", "web_observe", "{}"), Origin.Model(2)) is ActionOutcome.Ran)
-    }
-
     @Test fun everyActionOriginNeedsAFreshScreenAfterManualControl() = runTest {
         for (origin in listOf(Origin.Model(1), Origin.Batch(1), Origin.Script(1))) {
             var taps = 0

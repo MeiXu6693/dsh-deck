@@ -41,6 +41,7 @@ dependencies {
     // 测试里的 TLS 1.3 与导出密钥:用和 Android 平台同源的 TLS 实现,只进测试类路径
     testImplementation(libs.conscrypt.openjdk.uber)
     testFixturesImplementation(libs.junit)
+    testFixturesImplementation(libs.okhttp)
     testFixturesImplementation(libs.kotlinx.serialization.json)
 }
 

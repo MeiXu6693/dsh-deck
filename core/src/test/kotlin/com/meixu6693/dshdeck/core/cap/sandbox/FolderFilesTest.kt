@@ -29,7 +29,7 @@ class FolderFilesTest {
     private val sandbox = object : SandboxPort by fake { override val folderFiles = port }
     private fun spec(origin: RunOrigin = RunOrigin.Ui, attendance: Attendance = Attendance.Present, readOnly: Boolean = false) =
         RunSpec(RunId("test"), "test", "test", provenance = RunProvenance(origin, attendance), readOnly = readOnly)
-    private fun dispatcher(spec: RunSpec = spec()) = toolDispatcher(FakeScreen(), web = com.meixu6693.dshdeck.core.cap.web.FakeWebPort(), sandbox = sandbox, runSpec = spec, workspace = { "notes" })
+    private fun dispatcher(spec: RunSpec = spec()) = toolDispatcher(FakeScreen(), sandbox = sandbox, runSpec = spec, workspace = { "notes" })
     private fun call(name: String, args: JsonObject) = Part.ToolCall("test", name, args.toString())
 
     @Test fun locationIdentifiesTheGrantWhileItsToolPathRemainsOpaque() = runTest {

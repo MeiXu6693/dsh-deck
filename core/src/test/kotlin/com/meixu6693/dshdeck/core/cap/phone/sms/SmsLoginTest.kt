@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.core.cap.phone.sms
 
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.cap.phone.PhoneSmsLogin
-import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.*
 import com.meixu6693.dshdeck.core.screen.uistate.*
 import kotlinx.coroutines.test.runTest
@@ -130,7 +129,6 @@ class SmsLoginTest {
         val base = com.meixu6693.dshdeck.core.run.RunSpec(com.meixu6693.dshdeck.core.run.RunId("test"), "login", "test")
         for (origin in com.meixu6693.dshdeck.core.run.RunOrigin.entries.filter { it != com.meixu6693.dshdeck.core.run.RunOrigin.Ui }) {
             assertFalse(PhoneSmsLogin.available(toolDispatcher(FakeScreen(), smsLogin = port,
-                web = com.meixu6693.dshdeck.core.cap.web.FakeWebPort(),
                 runSpec = base.copy(provenance = com.meixu6693.dshdeck.core.run.RunProvenance(origin))).ctx))
         }
         assertFalse(PhoneSmsLogin.available(toolDispatcher(FakeScreen(), smsLogin = port, runSpec = base.copy(readOnly = true)).ctx))

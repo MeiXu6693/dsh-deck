@@ -30,7 +30,7 @@ MAX_RESPONSE = 4 * 1024 * 1024
 FILE_CHUNK = 128 * 1024
 MAX_ATTACH_BYTES = 200 * 1024 * 1024
 MAX_ATTACH_FILES = 9
-HANDOFF = {"waiting_for_answer", "waiting_on_phone"}
+HANDOFF = {"waiting_on_phone"}
 TERMINAL = {"done", "failed", "cancelled"}
 STATUSES = TERMINAL | HANDOFF | {"starting", "queued", "running", "paused"}
 RETRY_HINT = "Unlock the phone, open Deck once, then retry connect."
@@ -548,7 +548,7 @@ def execute(args, secrets):
                         raise ValueError
                 except ValueError:
                     raise CliError("arguments", "request_id must be a canonical lowercase UUID.") from None
-        if args.action in {"answer", "steer"}:
+        if args.action == "steer":
             args.text = text_input(args.text, args.text_file, args.action)
         if hasattr(args, "task_id") and not re.fullmatch(r"[A-Za-z0-9_-]+", args.task_id):
             name = "id" if args.action == "export" else "task_id"
@@ -591,7 +591,7 @@ def execute(args, secrets):
                 return {**result, "changed": False}
             return task_snapshot(client.request("POST", path + "/wait", {"timeout_s": args.timeout},
                                                timeout=max(client.timeout, args.timeout + 5)), client, task_id=args.task_id)
-        body = {"text": args.text} if action in {"answer", "steer"} else {}
+        body = {"text": args.text} if action == "steer" else {}
         result = client.request("POST", path + "/" + action, body, mutation=True, task_id=args.task_id)
         if result.get("task_id") != args.task_id or type(result.get("accepted")) is not bool:
             client.unknown(args.task_id)
@@ -711,15 +711,15 @@ def parser():
     download.add_argument("--output", required=True, help="New file path on this computer")
     run.add_argument("--conversation", help="Continue a conversation returned by a previous remote task")
     run.add_argument("--request-id", help="A lowercase UUID chosen before submission. Query it as the task ID after a lost receipt.")
-    for name in ["status", "wait", "answer", "steer", "cancel"]:
+    for name in ["status", "wait", "steer", "cancel"]:
         cmd = actions.add_parser(name, parents=[connection_options])
         cmd.add_argument("task_id")
         if name == "wait":
             cmd.add_argument("--timeout", type=bounded_int(1, 50), default=30, help="One bounded wait, 1–50 seconds; never cancels the task")
-        if name in {"answer", "steer"}:
-            answer = cmd.add_mutually_exclusive_group(required=True)
-            answer.add_argument("--text")
-            answer.add_argument("--text-file", help="UTF-8 file, or - for stdin")
+        if name == "steer":
+            steer = cmd.add_mutually_exclusive_group(required=True)
+            steer.add_argument("--text")
+            steer.add_argument("--text-file", help="UTF-8 file, or - for stdin")
     listing = actions.add_parser("list", parents=[connection_options])
     listing.add_argument("--limit", type=bounded_int(1, 50), default=10)
     export = actions.add_parser("export", parents=[connection_options], help="Export a redacted run by task ID or run ID")

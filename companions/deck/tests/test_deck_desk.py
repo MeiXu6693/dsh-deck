@@ -65,7 +65,7 @@ class DeskTest(unittest.TestCase):
         def respond(method, path, body):
             if path.endswith("/tasks?limit=50"):
                 return 200, {"tasks": [SNAPSHOT]}, {}
-            if path.endswith(("/answer", "/cancel")):
+            if path.endswith("/cancel"):
                 return 202, {"task_id": "t1", "accepted": True}, {}
             if path.endswith("/steer"):
                 return 202, {"task_id": "t1", "accepted": True, "message_id": "s1"}, {}
@@ -81,13 +81,13 @@ class DeskTest(unittest.TestCase):
             self.assertEqual({}, overview["device"])
             self.assertEqual((200, SNAPSHOT), request(url, {"action": "run", "goal": "中文任务"}))
             self.assertEqual((200, SNAPSHOT), request(url, {"action": "status", "task_id": "t1"}))
-            for action in ["answer", "steer", "cancel"]:
+            for action in ["steer", "cancel"]:
                 fields = {} if action == "cancel" else {"text": "补充"}
                 code, receipt = request(url, {"action": action, "task_id": "t1", **fields})
                 self.assertEqual(200, code)
                 self.assertTrue(receipt["accepted"])
                 self.assertNotIn("status", receipt)
-            self.assertEqual(["/api/v1/tasks", "/api/v1/tasks/t1/answer", "/api/v1/tasks/t1/steer",
+            self.assertEqual(["/api/v1/tasks", "/api/v1/tasks/t1/steer",
                               "/api/v1/tasks/t1/cancel"], [path for method, path, _ in phone.calls if method == "POST"])
 
     def test_watch_returns_recent_tasks_after_a_bounded_read_even_if_the_watched_id_expired(self):
@@ -161,7 +161,7 @@ class DeskTest(unittest.TestCase):
             if method == "POST":
                 return "drop"
         with api(respond) as phone, self.launch(phone) as url:
-            code, outcome = request(url, {"action": "answer", "task_id": "t1", "text": "yes"})
+            code, outcome = request(url, {"action": "cancel", "task_id": "t1"})
             self.assertEqual(502, code)
             self.assertEqual("outcome_unknown", outcome["error"]["code"])
             self.assertEqual("t1", outcome["error"]["task_id"])

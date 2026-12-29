@@ -28,7 +28,7 @@ ASSETS = {
 }
 WATCH_SECONDS = 4
 FIELDS = {"overview": set(), "watch": {"task_id"}, "select": {"device"}, "run": {"goal"}, "status": {"task_id"}, "cancel": {"task_id"},
-          "answer": {"task_id", "text"}, "steer": {"task_id", "text"},
+          "steer": {"task_id", "text"},
           "download": {"task_id", "file_id"}, "discard_upload": {"upload_id"},
           "history_list": {"offset"}, "history_turns": {"conversation", "offset"},
           "history_run": {"conversation", "run_id", "offset"},

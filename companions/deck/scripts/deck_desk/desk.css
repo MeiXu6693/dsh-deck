@@ -420,9 +420,6 @@ dd { margin: 0; }
   background: var(--action);
 }
 #submit-goal:enabled:hover { filter: brightness(1.15); }
-#options { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-#options:not(:empty) { padding-bottom: 7px; }
-#options button { padding: 4px 10px; font-size: 12px; border: 1px solid var(--line); }
 .process-panel {
   flex: 0 0 clamp(222px, 25vw, 322px);
   min-width: 0;

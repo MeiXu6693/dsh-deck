@@ -16,7 +16,7 @@ class HistoryPhone:
         self.block_run = None
         self.entered = threading.Event()
         self.release = threading.Event()
-        self.tasks = [snapshot("current", "mcp-session", "Continue", "waiting_for_answer", question="Which date?", run_id="current-run"),
+        self.tasks = [snapshot("current", "mcp-session", "Continue", "running", progress="Checking dates", run_id="current-run"),
                       snapshot("previous", "mcp-session", "Read sources", answer="Saved result", run_id="previous-run")]
 
     def respond(self, method, url, body):
@@ -70,7 +70,7 @@ class DeskHistoryTest(unittest.TestCase):
         fixture = HistoryPhone()
         with browser_desk(fixture.respond) as (page, phone):
             expect(page.locator("#thread-title")).to_have_text("远程对话")
-            expect(page.locator("#compose-mode")).to_contain_text("回答追问")
+            expect(page.locator("#compose-mode")).to_contain_text("追加要求")
             page.locator("#goal").fill("Keep this draft")
             page.get_by_role("button", name="手机采集", exact=True).click()
             expect(page.locator(".turn")).to_have_count(2)

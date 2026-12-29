@@ -39,7 +39,7 @@ def hide(page):
 class DeskNotificationsTest(unittest.TestCase):
     def test_quiet_transitions_background_click_and_draft(self):
         target = snapshot("first", "multi", "First request", "running")
-        sibling = snapshot("second", "multi", "Next request", "waiting_for_answer", question="Another question")
+        sibling = snapshot("second", "multi", "Next request", "waiting_on_phone", waiting_for="confirmation")
         tasks = [snapshot("old", "elsewhere", "Other conversation"), sibling, target]
         with browser_desk(lambda _, path, __: read_tasks(tasks, path)) as (page, phone):
             toggle = prepare(page)
@@ -60,18 +60,18 @@ class DeskNotificationsTest(unittest.TestCase):
                 self.assertEqual(count, page.evaluate("notices.length"))
 
             change(0, step=4, progress="ordinary progress")
-            change(1, status="waiting_for_answer", question="Which file?")
-            change(1, progress="unchanged question")
+            change(1, status="waiting_on_phone", waiting_for="hand_to_user", message="Choose a file")
+            change(1, progress="unchanged handoff")
             page.evaluate("notices[0].onclick()")
             row = page.locator('.turn[data-id="first"]')
             expect(row).to_be_focused()
             expect(row).to_be_in_viewport()
             expect(page.locator("#compose-mode")).to_contain_text("第 1 轮")
-            expect(page.locator("#goal")).to_have_attribute("placeholder", "回答 Deck 的问题…")
+            expect(page.locator("#goal")).to_be_disabled()
             page.locator('[data-group="chat:elsewhere"]').click()
             expect(page.locator("#goal")).to_have_value("keep this draft")
 
-            change(2, question="Which folder?")
+            change(2, message="Choose a folder")
             change(3, status="waiting_on_phone", waiting_for="confirmation", app="Example")
             change(3, step=5, progress="still waiting")
             change(4, status="done", answer="Complete")
@@ -82,7 +82,7 @@ class DeskNotificationsTest(unittest.TestCase):
             new_task = snapshot("third", "third", "New task", "failed", reason="Unavailable")
             tasks.insert(0, new_task)
             page.wait_for_function("() => notices.length === 5")
-            self.assertEqual(["Deck · 等你回答"] * 2 + ["Deck · 需手机接管", "Deck · 已返回结果", "Deck · 未能完成"],
+            self.assertEqual(["Deck · 需手机接管"] * 3 + ["Deck · 已返回结果", "Deck · 未能完成"],
                              page.evaluate("notices.map(n => n.title)"))
             sibling.update(status="cancelled")
             page.locator("#connection-details summary").click()
@@ -104,7 +104,7 @@ class DeskNotificationsTest(unittest.TestCase):
             second.wait_for_function("async () => (await navigator.locks.query()).pending.length === 1")
             hide(first)
             hide(second)
-            task.update(status="waiting_for_answer", question="A question")
+            task.update(status="waiting_on_phone", waiting_for="confirmation")
             first.wait_for_function("() => notices.length === 1")
             self.assertEqual(0, second.evaluate("notices.length"))
             # A change made while the previous owner is closing belongs to its successor.

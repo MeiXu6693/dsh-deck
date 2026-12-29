@@ -31,8 +31,8 @@ const tx = navigator.language.toLowerCase().startsWith("zh")
     };
 
 const statusText = navigator.language.toLowerCase().startsWith("zh")
-  ? { running: "进行中", queued: "排队中", paused: "已暂停", waiting_for_answer: "等你回答", waiting_on_phone: "需在手机上处理", starting: "准备中", done: "完成", failed: "没办成", cancelled: "已停止" }
-  : { running: "Running", queued: "Queued", paused: "Paused", waiting_for_answer: "Waiting for you", waiting_on_phone: "On the phone", starting: "Starting", done: "Done", failed: "Failed", cancelled: "Cancelled" };
+  ? { running: "进行中", queued: "排队中", paused: "已暂停", waiting_on_phone: "需在手机上处理", starting: "准备中", done: "完成", failed: "没办成", cancelled: "已停止" }
+  : { running: "Running", queued: "Queued", paused: "Paused", waiting_on_phone: "On the phone", starting: "Starting", done: "Done", failed: "Failed", cancelled: "Cancelled" };
 
 const $ = id => document.getElementById(id);
 const login = $("login");
@@ -83,7 +83,7 @@ function formatRelative(ms) {
 
 function statusClass(status) {
   if (status === "running" || status === "starting") return "running";
-  if (status === "waiting_for_answer" || status === "waiting_on_phone" || status === "queued" || status === "paused") return "need";
+  if (status === "waiting_on_phone" || status === "queued" || status === "paused") return "need";
   if (status === "done") return "done";
   if (status === "failed" || status === "cancelled") return "bad";
   return "";
@@ -225,13 +225,7 @@ function renderRunning() {
     if (typeof task.step === "number") head.appendChild(el("span", "sub", tx.step.replace("{n}", task.step)));
     card.appendChild(head);
     card.appendChild(el("p", "run-goal", clean(task.goal)));
-    if (task.question) card.appendChild(el("p", "run-question", clean(task.question)));
-    else if (task.progress) card.appendChild(el("p", "run-progress", clean(task.progress)));
-    if (task.options && task.options.length) {
-      const options = el("div", "options");
-      for (const option of task.options) options.appendChild(el("span", "option", clean(option)));
-      card.appendChild(options);
-    }
+    if (task.progress) card.appendChild(el("p", "run-progress", clean(task.progress)));
     card.addEventListener("click", () => {
       if (task.conversation) openConversation(task.conversation);
     });

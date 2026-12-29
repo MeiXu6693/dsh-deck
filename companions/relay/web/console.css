@@ -117,13 +117,7 @@ button { cursor: pointer; }
 .status.done { background: #e8f6ee; color: var(--green); }
 .status.bad { background: #fdecea; color: var(--red); }
 .run-goal { font-size: 15px; font-weight: 600; line-height: 1.45; margin: 2px 0 0; }
-.run-progress, .run-question { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
-.run-question { color: var(--ink); }
-.options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.option {
-  padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px;
-  background: var(--surface-2); color: var(--ink); font-size: 12px;
-}
+.run-progress { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
 .empty { color: var(--muted); font-size: 13px; padding: 10px 4px; }
 
 .conversations { display: flex; flex-direction: column; gap: 8px; }

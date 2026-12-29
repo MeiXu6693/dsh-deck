@@ -279,9 +279,9 @@ else:
             self.assertEqual("task_files", body["error"]["capability"])
             self.assertIn("task_files", body["error"]["message"])
 
-    def test_unknown_answer_preserves_known_task_id(self):
+    def test_unknown_cancellation_preserves_known_task_id(self):
         with api(lambda method, path, body: "drop" if method == "POST" else None) as server:
-            result, body = self.invoke("task", "answer", "t1", "--text", "answer", server=server)
+            result, body = self.invoke("task", "cancel", "t1", server=server)
             self.assertEqual(4, result.returncode)
             self.assertEqual("t1", body["error"]["task_id"])
 
@@ -327,19 +327,19 @@ else:
     def test_known_rejection_is_reported_without_retry(self):
         response = (409, {"error": {"code": "conflict", "message": "Use the phone"}}, {})
         with api(lambda method, path, body: response if method == "POST" else None) as server:
-            result, body = self.invoke("task", "answer", "t1", "--text", "yes", server=server)
+            result, body = self.invoke("task", "steer", "t1", "--text", "yes", server=server)
             self.assertEqual(1, result.returncode)
             self.assertEqual("conflict", body["error"]["code"])
             self.assertEqual(1, len([c for c in server.calls if c[0] == "POST"]))
 
-    def test_wait_surfaces_an_existing_question_or_phone_handoff_immediately(self):
-        for state in ["waiting_for_answer", "waiting_on_phone"]:
-            with self.subTest(state=state), api(lambda method, path, body: (200, {**SNAPSHOT, "status": state}, {}) if path.endswith("/t1") else None) as server:
-                result, body = self.invoke("task", "wait", "t1", "--timeout", "45", server=server)
-                self.assertEqual(0, result.returncode)
-                self.assertEqual(state, body["status"])
-                self.assertFalse(body["changed"])
-                self.assertFalse(any(c[0] == "POST" for c in server.calls))
+    def test_wait_surfaces_an_existing_phone_handoff_immediately(self):
+        snapshot = {**SNAPSHOT, "status": "waiting_on_phone"}
+        with api(lambda method, path, body: (200, snapshot, {}) if path.endswith("/t1") else None) as server:
+            result, body = self.invoke("task", "wait", "t1", "--timeout", "45", server=server)
+            self.assertEqual(0, result.returncode)
+            self.assertEqual("waiting_on_phone", body["status"])
+            self.assertFalse(body["changed"])
+            self.assertFalse(any(c[0] == "POST" for c in server.calls))
 
     def test_wait_budget_expiry_keeps_running_task(self):
         with api(lambda method, path, body: (200, {**SNAPSHOT, "changed": False}, {}) if path.endswith("/wait") else None) as server:

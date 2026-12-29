@@ -16,7 +16,7 @@ const STRINGS = {
   heading: ["会话桌面", "Conversation desk"],
   displayLanguage: ["界面语言", "Language"],
   desktopAlerts: ["电脑提醒", "Desktop notifications"],
-  alertScope: ["追问、手机接管、完成或失败时提醒。任务台在后台也有效，关闭所有任务台标签页或退出浏览器后暂停。", "Get alerts for questions, phone takeovers, completions and failures, even in a background tab. Closing all desk tabs or quitting the browser pauses alerts."],
+  alertScope: ["手机接管、完成或失败时提醒。任务台在后台也有效，关闭所有任务台标签页或退出浏览器后暂停。", "Get alerts for phone takeovers, completions and failures, even in a background tab. Closing all desk tabs or quitting the browser pauses alerts."],
   alertBlocked: ["通知已被阻止。请在浏览器的网站设置中允许通知，再开启提醒。", "Notifications are blocked. Allow them in your browser’s site settings, then turn alerts on."],
   alertUnavailable: ["此浏览器无法发送任务台提醒。", "Desk notifications are unavailable in this browser."],
   alertFailed: ["浏览器未能显示通知。请检查系统是否允许浏览器发送通知。", "The browser could not show a notification. Check its notification settings on your computer."],
@@ -54,7 +54,7 @@ const STRINGS = {
   recentHint: ["按对话归集最近 50 个远程任务", "Grouped from the latest 50 remote tasks"],
   noChats: ["还没有近期会话", "No recent conversations"],
   newHeading: ["想让手机帮你做什么？", "What can your phone do for you?"],
-  newHint: ["把要做的事告诉 Deck。它的进展、追问和答复会出现在这里。", "Tell Deck what you want done. Its updates, questions, and replies will appear here."],
+  newHint: ["把要做的事告诉 Deck。它的进展和答复会出现在这里。", "Tell Deck what you want done. Its updates and replies will appear here."],
   connectHint: ["连接手机后就可以派任务。", "Connect a phone to send a task."],
   loading: ["正在读取会话…", "Reading conversations…"],
   unavailableChat: ["这段会话不在近期任务中", "This conversation is no longer available"],
@@ -62,14 +62,12 @@ const STRINGS = {
   remoteTask: ["远程任务", "Remote task"],
   rounds: ["{n} 轮", "{n} turns"],
   round: ["第 {n} 轮", "Turn {n}"],
-  attention: ["待回答", "Answer"],
   handoff: ["接管", "On phone"],
   active: ["进行中", "Active"],
   starting: ["正在启动", "Starting"],
   queued: ["排队中", "Queued"],
   running: ["进行中", "Running"],
   paused: ["已暂停", "Paused"],
-  waiting_for_answer: ["等你回答", "Needs your answer"],
   waiting_on_phone: ["需手机接管", "Needs you on the phone"],
   done: ["已返回结果", "Result returned"],
   failed: ["未能完成", "Not completed"],
@@ -79,7 +77,6 @@ const STRINGS = {
   msgQueued: ["排在前面的任务做完后自动开始。", "Starts by itself once the tasks ahead finish."],
   msgPaused: ["正在等待手机继续执行。", "Waiting for the phone to continue."],
   waitingCondition: ["等待条件", "Waiting for"],
-  msgQuestion: ["Deck 正在等你回答。", "Deck is waiting for your answer."],
   msgConfirm: ["请在手机上确认这一步。", "Confirm this step on the phone."],
   msgHandoff: ["请在手机上接管这一步。", "Take over this step on the phone."],
   msgNoAnswer: ["手机没有附上答复正文。", "The phone returned no answer text."],
@@ -105,16 +102,13 @@ const STRINGS = {
   message: ["给 Deck 的消息", "Message to Deck"],
   newPlaceholder: ["把任务交给手机…", "Give your phone a task…"],
   followPlaceholder: ["接着这段对话说…", "Continue this conversation…"],
-  askPlaceholder: ["回答 Deck 的问题…", "Answer Deck’s question…"],
   steerPlaceholder: ["补充这轮任务的要求…", "Add instructions to this turn…"],
   onPhonePlaceholder: ["请在手机上完成这一步…", "Complete this step on the phone…"],
   waitingPlaceholder: ["等待手机继续…", "Waiting for the phone…"],
   noConversation: ["要发送新的要求，请选「新对话」。", "Start a new chat to send another request."],
   continueChat: ["继续此对话", "Continue this conversation"],
-  reply: ["回答追问", "Answer question"],
   steer: ["追加要求", "Add instructions"],
   submit: ["交给手机", "Send to phone"],
-  sendAnswer: ["发送回答", "Send answer"],
   sendSteer: ["追加到本轮", "Add to this turn"],
   sendContinue: ["在此对话继续", "Continue in this conversation"],
   startAt: ["开始时间", "Started"],
@@ -132,8 +126,6 @@ const STRINGS = {
   received: ["手机已收到", "Received by the phone"],
   joined: ["已加入任务上下文", "Added to the task context"],
   not_applied: ["未被采用", "Not applied"],
-  questionFromPhone: ["Deck 的追问", "Deck asked"],
-  yourAnswer: ["你的回答", "Your answer"],
   yourSteer: ["你的追加要求", "Your instructions"],
   cancelSent: ["已送出取消请求，以手机返回的状态为准。", "Cancellation requested. The phone will report the final state."],
   notAccepted: ["手机未接受这次操作，请查看当前状态。", "The phone did not accept this request. Check the current state."],
@@ -220,7 +212,6 @@ const tones = {
   queued: "active",
   running: "active",
   paused: "",
-  waiting_for_answer: "attention",
   waiting_on_phone: "attention",
   done: "",
   failed: "bad",
@@ -405,8 +396,6 @@ function taskMessage(task) {
       return task.progress || t("msgQueued");
     case "paused":
       return task.progress || task.waiting_for || t("msgPaused");
-    case "waiting_for_answer":
-      return task.question || t("msgQuestion");
     case "waiting_on_phone":
       return (
         task.message ||
@@ -435,8 +424,8 @@ function noteProgress(tasks) {
     // Finished snapshots are results, not an archive of earlier phone steps.
     if (!isActive(task)) continue;
     // Compare phone fields. Translating a fallback message does not change what the phone reported.
-    const { status, step, progress, question, message, reason, waiting_for } = task;
-    const item = { status, step, progress, question, message, reason, waiting_for };
+    const { status, step, progress, message, reason, waiting_for } = task;
+    const item = { status, step, progress, message, reason, waiting_for };
     let history = observed.get(task.task_id);
     if (!history) {
       history = { rows: [], trimmed: false };
@@ -646,7 +635,7 @@ function renderNav() {
   $("count").title = t(overview?.history_enabled ? "historyHint" : "recentHint");
   const rows = groups.map(g => {
     const task = g.primary;
-    const shortLabel = { waiting_for_answer: "attention", waiting_on_phone: "handoff" }[task?.status];
+    const shortLabel = task?.status === "waiting_on_phone" ? "handoff" : null;
     const marker = task && isActive(task) ? t(shortLabel || task.status) : "";
     return { key: g.key, name: g.title || label(g.turns[0]), count: g.turns.length, marker, archived: g.archived };
   });
@@ -731,10 +720,9 @@ function addTurn(task, index) {
     request.append(b);
   }
   node.append(request);
-  for (const item of exchanges.get(id) || []) {
-    if (item.question) node.append(el("p", "guidance", item.question));
+  for (const text of exchanges.get(id) || []) {
     const msg = el("div", "request extra-input");
-    msg.append(el("small", "", t(item.mode === "answer" ? "yourAnswer" : "yourSteer")), el("p", "", item.text));
+    msg.append(el("small", "", t("yourSteer")), el("p", "", text));
     node.append(msg);
   }
   const author = el("div", "author"),
@@ -785,8 +773,7 @@ function addTurn(task, index) {
   if (isActive(task) && !task.read_only) {
     if (
       currentTask()?.task_id !== id &&
-      (task.status === "waiting_for_answer" ||
-        (task.status === "running" && overview?.capabilities.includes("task_steer")))
+      task.status === "running" && overview?.capabilities.includes("task_steer")
     )
       tools.append(commandButton("target", t("targetTurn"), "reply", id));
     const stop = commandButton("cancel", t("cancelTask"), "", id);
@@ -1023,17 +1010,6 @@ function composeTarget() {
   if (task.read_only && (isActive(task) || !task.conversation?.startsWith("mcp-")))
     return { kind: "wait", mode: "phoneReadOnly", hint: "phoneReadOnly" };
   const turn = g.turns.indexOf(task) + 1;
-  if (task.status === "waiting_for_answer")
-    return {
-      kind: "answer",
-      key: JSON.stringify(["answer", task.task_id, task.question]),
-      task,
-      turn,
-      mode: "reply",
-      hint: "askPlaceholder",
-      send: "sendAnswer",
-      options: task.options
-    };
   if (task.status === "running" && overview?.capabilities.includes("task_steer"))
     return {
       kind: "steer",
@@ -1138,7 +1114,6 @@ $("goal").addEventListener("paste", event => {
   }));
 });
 
-let optionsSignature = "";
 function syncComposer() {
   const route = composeTarget(),
     goal = $("goal"),
@@ -1148,7 +1123,7 @@ function syncComposer() {
     composerKey = key;
   }
   goal.placeholder = t(route.hint);
-  goal.maxLength = route.kind === "answer" ? 2000 : 4000;
+  goal.maxLength = 4000;
   goal.readOnly = busy;
   goal.disabled = route.kind === "wait";
   $("compose-mode").textContent = (route.turn ? t("round", { n: route.turn }) + " · " : "") + t(route.mode);
@@ -1159,25 +1134,6 @@ function syncComposer() {
   goal.required = !attached;
   $("submit-goal").disabled = !online || busy || route.kind === "wait" || (route.kind === "run" && !!pendingRun) || (!goal.value.trim() && !attached) ||
     (!!attached && !overview?.capabilities.includes("task_files"));
-  const opts = Array.isArray(route.options) ? route.options : [];
-  const sig = JSON.stringify([key, opts, busy, online]);
-  if (sig === optionsSignature) return;
-  optionsSignature = sig;
-  const box = $("options"),
-    focused = box.contains(document.activeElement) ? document.activeElement.textContent : null;
-  box.replaceChildren();
-  for (const option of opts) {
-    const b = el("button", "", option);
-    b.type = "button";
-    b.disabled = busy || !online;
-    b.addEventListener("click", () => {
-      goal.value = option;
-      goal.dispatchEvent(new Event("input"));
-      goal.focus();
-    });
-    box.append(b);
-    if (focused === option && !b.disabled) b.focus({ preventScroll: true });
-  }
 }
 
 function render() {
@@ -1568,7 +1524,7 @@ async function submit() {
         drafts.delete(key);
         goal.value = "";
         const turns = exchanges.get(id) || [];
-        turns.push({ mode: route.kind, text, question: route.kind === "answer" ? route.task.question : null });
+        turns.push(text);
         exchanges.set(id, turns);
       }
     }
@@ -1607,7 +1563,7 @@ $("language").addEventListener("change", () => {
   else localStorage.setItem("deckDeskLanguage", value);
   applyLanguage();
   alerts.sync();
-  navSignature = transcriptSignature = processSignature = optionsSignature = "";
+  navSignature = transcriptSignature = processSignature = "";
   if (online) updateDevice(overview);
   else
     connectionState($("connection-details").dataset.phase || "retry", $("pick").hidden ? "offline" : "choosing");

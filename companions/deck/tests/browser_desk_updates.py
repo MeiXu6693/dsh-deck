@@ -222,17 +222,12 @@ class DeskUpdatesTest(unittest.TestCase):
             expect(page.locator(".events li")).to_have_count(3, timeout=9500)
             expect(page.locator(".event-choice").first).to_be_focused()
             expect(page.locator(".event-reading")).to_contain_text("Read folder")
-            update(status="waiting_for_answer", question="Which receipt?", options=["Green"])
-            expect(page.locator(".answer")).to_have_text("Which receipt?", timeout=9500)
-            expect(field).to_have_value("")
-            field.fill("pending answer")
             with changed:
                 tasks.insert(0, snapshot("other", "mcp-other", "External task"))
             expect(page.locator("#threads")).to_contain_text("External task", timeout=12000)
-            expect(field).to_have_value("pending answer")
+            expect(field).to_have_value("draft for steering")
             update(status="waiting_on_phone", message="On phone")
             expect(field).to_be_disabled(timeout=9500)
-            expect(page.locator("#options button")).to_have_count(0)
             update(status="done", answer="Result")
             expect(page.locator(".answer")).to_have_text("Result", timeout=9500)
             expect(page.locator(".turn #process-content")).to_contain_text("Read folder")
@@ -240,15 +235,12 @@ class DeskUpdatesTest(unittest.TestCase):
             expect(field).to_have_value("draft for a new chat")
             self.assertEqual([], mutations(phone))
 
-    def test_answer_steer_and_cancel_target_the_existing_run(self):
+    def test_steer_and_cancel_target_the_existing_run(self):
         task = snapshot(
-            "a", "mcp-one", "A note", "waiting_for_answer", question="Which note?", options=["Monday"]
+            "a", "mcp-one", "A note", "running", step=2, progress="Reading"
         )
 
         def respond(method, path, body):
-            if path.endswith("/answer"):
-                task.update(status="running", step=2, progress="Reading")
-                return 200, {"task_id": "a", "accepted": True}, {}
             if path.endswith("/steer"):
                 task.update(steers=[{"message_id": "s", "state": "joined"}])
                 return 202, {"task_id": "a", "message_id": "s", "accepted": True}, {}
@@ -257,14 +249,11 @@ class DeskUpdatesTest(unittest.TestCase):
             return read_tasks([task], path)
 
         with browser_desk(respond) as (page, phone):
-            page.get_by_role("button", name="Monday", exact=True).click()
-            expect(page.locator("#goal")).to_have_value("Monday")
             self.assertEqual([], mutations(phone))
-            page.get_by_role("button", name="发送回答", exact=True).click()
             expect(page.locator("#compose-mode")).to_contain_text("追加要求")
             page.locator("#goal").fill("only the first page")
             page.locator("#goal").press("Enter")
-            expect(page.locator(".extra-input")).to_have_count(2)
+            expect(page.locator(".extra-input")).to_have_count(1)
             page.locator("#toggle-process").click()
             expect(page.locator(".turn #process-content")).to_contain_text("已加入任务上下文")
             page.once("dialog", lambda d: d.accept())
@@ -277,7 +266,6 @@ class DeskUpdatesTest(unittest.TestCase):
             expect(page.locator(".state[data-tone]")).to_have_text("已取消")
             self.assertEqual(
                 [
-                    ("/api/v1/tasks/a/answer", {"text": "Monday"}),
                     ("/api/v1/tasks/a/steer", {"text": "only the first page"}),
                     ("/api/v1/tasks/a/cancel", {}),
                 ],

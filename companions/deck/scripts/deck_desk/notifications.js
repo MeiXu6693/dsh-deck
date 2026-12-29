@@ -6,7 +6,7 @@
 function deskNotifications(ticket, openTurn, reschedule) {
   const toggle = $("notifications");
   const preference = "deckDeskNotifications", checkpoint = "deckDeskNotificationStates";
-  const notify = new Set(["waiting_for_answer", "waiting_on_phone", "done", "failed"]);
+  const notify = new Set(["waiting_on_phone", "done", "failed"]);
   const live = new Map();
   const supported = window.isSecureContext && "Notification" in window && navigator.locks && crypto.subtle;
   let scope, election, owner, previous, recent, sequence = 0, suspended = false, unavailable = !supported;
@@ -44,7 +44,6 @@ function deskNotifications(ticket, openTurn, reschedule) {
       // Two consecutive questions or handoffs can arrive between reads. Keep
       // their identity across tabs without storing task text in browser storage.
       let detail;
-      if (task.status === "waiting_for_answer") detail = [task.question, task.options];
       if (task.status === "waiting_on_phone") detail = [task.waiting_for, task.app, task.reason, task.message];
       return [task.task_id, detail ? task.status + "/" + await digest(JSON.stringify(detail)) : task.status];
     }));

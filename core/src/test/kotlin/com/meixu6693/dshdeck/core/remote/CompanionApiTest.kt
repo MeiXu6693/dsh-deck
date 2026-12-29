@@ -45,7 +45,7 @@ class CompanionApiTest {
 
         override fun running(): List<RemoteRunning> = listOf(
             RemoteRunning("c1", "帮我订一张票", RemoteStatus.RUNNING, runId = "r9", step = 4, progress = "正在填写", truncated = false),
-            RemoteRunning("c3", "回答问题", RemoteStatus.WAITING_FOR_ANSWER, runId = "r8", question = "选哪个？", options = listOf("A", "B"), needsYou = true),
+            RemoteRunning("c3", "查看订单", RemoteStatus.WAITING_ON_PHONE, runId = "r8", progress = "请在手机查看", needsYou = true),
         )
     }
 
@@ -124,7 +124,7 @@ class CompanionApiTest {
         assertEquals(400, get("/api/v1/running?limit=1").first)
     }
 
-    @Test fun runningTasksCarryQuestionAndPhoneNote() {
+    @Test fun runningTasksCarryProgressAndPhoneHandoff() {
         val (code, body) = get("/api/v1/running")
         assertEquals(200, code)
         val running = body["running"]!!.jsonArray.map { it.jsonObject }
@@ -132,9 +132,9 @@ class CompanionApiTest {
         assertEquals("running", running[0]["status"]!!.jsonPrimitive.content)
         assertEquals(4, running[0]["step"]!!.jsonPrimitive.int)
         assertEquals("正在填写", running[0]["progress"]!!.jsonPrimitive.content)
-        assertEquals("waiting_for_answer", running[1]["status"]!!.jsonPrimitive.content)
-        assertEquals("选哪个？", running[1]["question"]!!.jsonPrimitive.content)
-        assertEquals("A", running[1]["options"]!!.jsonArray[0].jsonPrimitive.content)
+        assertEquals("waiting_on_phone", running[1]["status"]!!.jsonPrimitive.content)
+        assertEquals("请在手机查看", running[1]["progress"]!!.jsonPrimitive.content)
+        assertFalse("question" in running[1] || "options" in running[1])
         assertTrue(running[1]["needs_you"]!!.jsonPrimitive.boolean)
     }
 

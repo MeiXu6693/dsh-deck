@@ -102,7 +102,7 @@ class DocsConsistencyTest {
      * 远程调用名不能再靠「前缀不认识」自动放过,逐个列出来。
      */
     private val remoteApiNames = setOf(
-        "deck_run_task", "deck_task_status", "deck_wait_task", "deck_answer", "deck_steer_task",
+        "deck_run_task", "deck_task_status", "deck_wait_task", "deck_steer_task",
         "deck_cancel_task", "deck_list_tasks", "deck_device_state", "deck_wake_device", "deck_unlock_device",
         // 电脑侧控制 API 使用的字段名。
         "task_steer", "task_id", "task_recovery", "task_files", "task_interrupted", "task_result_v2",

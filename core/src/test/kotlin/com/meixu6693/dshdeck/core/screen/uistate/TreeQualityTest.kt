@@ -1,12 +1,11 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.tool.captureScreen
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.screen.vision.JvmTestImageOps
 import com.meixu6693.dshdeck.core.tool.FakeScreen
-import com.meixu6693.dshdeck.core.screen.vision.VisionService
-import com.meixu6693.dshdeck.core.screen.vision.says
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -116,9 +115,9 @@ class TreeQualityTest {
 
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content
 
-    @Test fun unusableTreeForTextOnlyModelGetsFilteredOcrWithCentersAndHint() = runTest {
+    @Test fun unusableTreeGetsFilteredOcrWithCentersAndHint() = runTest {
         val s = OcrScreen(emptyList(), chat)
-        val r = toolDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        val r = phoneDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         assertEquals("unusable", r.content.s("treeQuality"))
         assertEquals(Feedback["tree_poor"], r.content.s("hint"))
         val text = r.content["visibleText"]!!.jsonArray.map { it.jsonObject }
@@ -127,44 +126,33 @@ class TreeQualityTest {
         assertNull(r.image)
     }
 
-    @Test fun visionToolsAddFindVisuallyAdvice() = runTest {
-        val r = toolDispatcher(OcrScreen(emptyList(), chat), vision = VisionService(says(), JvmTestImageOps))
-            .executeRead(Part.ToolCall("o", "phone_observe", "{}"))
-        val hint = r.content.s("hint")!!
-        assertTrue(hint, hint.startsWith(Feedback["tree_poor"]) && "phone_find_visually" in hint)
-    }
-
     @Test fun adequateTreeSkipsOcr() = runTest {
         val s = OcrScreen(rows(8), chat)
-        val r = toolDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        val r = phoneDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         assertEquals(0, s.ocrReads)
         assertFalse("visibleText" in r.content)
         assertFalse("treeQuality" in r.content)
         assertFalse("hint" in r.content)
     }
 
-    @Test fun seeingModelGetsScreenshotForUnusableTreeAndStillTheText() = runTest {
+    @Test fun explicitCaptureIncludesBothImageAndVisibleText() = runTest {
         val s = OcrScreen(emptyList(), chat)
-        val r = toolDispatcher(s, visionEnabled = true, adaptiveVision = true).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
-        assertEquals("empty_elements", r.content.s("imageReason"))
+        val r = phoneDispatcher(s).captureScreen(pixelsOnly = false, app = "com.example")
         assertEquals("unusable", r.content.s("treeQuality"))
         assertTrue(r.image != null)
         assertEquals(3, r.content["visibleText"]!!.jsonArray.size)
     }
 
-    @Test fun elementListAndFreshLookReadTextOnDemandWhenTreeIsPoor() = runTest {
+    @Test fun elementListReadsTextOnDemandWhenTreeIsPoor() = runTest {
         val s = OcrScreen(emptyList(), chat)
-        val d = toolDispatcher(s)
+        val d = phoneDispatcher(s)
         // phone_collect 逐屏读的就是 list_elements:树不够用时照样带上屏上文字
         val listed = d.executeRead(Part.ToolCall("l", "phone_list_elements", "{}"))
         assertEquals(3, listed.content["visibleText"]!!.jsonArray.size)
-        // 核查前再看一眼也读屏上文字
-        val fresh = d.evidence().fresh.joinToString("\n") { it.text }
-        assertTrue(fresh, "明天见" in fresh)
         // 树够用时不读字
         s.elements = rows(8)
         val before = s.ocrReads
-        d.evidence()
+        d.executeRead(Part.ToolCall("rich", "phone_list_elements", "{}"))
         assertEquals(before, s.ocrReads)
     }
 }

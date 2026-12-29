@@ -1,12 +1,10 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.screen.vision.JvmTestImageOps
-import com.meixu6693.dshdeck.core.screen.vision.VisionService
-import com.meixu6693.dshdeck.core.screen.vision.says
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -34,26 +32,23 @@ class OcrStatusTest {
 
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content
 
-    private suspend fun observe(screen: ScreenPort, vision: Boolean = false) =
-        toolDispatcher(screen, vision = if (vision) VisionService(says(), JvmTestImageOps) else null)
+    private suspend fun observe(screen: ScreenPort) =
+        phoneDispatcher(screen)
             .executeRead(Part.ToolCall("o", "phone_observe", "{}")).content
 
-    @Test fun emptyOcrIsReportedWithFindVisuallyAdvice() = runTest {
-        val r = observe(Screen({ emptyList() }), vision = true)
+    @Test fun emptyOcrIsReportedWithoutVisualToolAdvice() = runTest {
+        val r = observe(Screen({ emptyList() }))
         assertEquals("unusable", r.s("treeQuality"))
         assertEquals("empty", r.s("ocr"))
-        assertEquals(Feedback.format("tree_poor.no_text.visual", "ocr" to "empty"), r.s("hint"))
-        // 没配看图模型时不提看图工具
-        val plain = observe(Screen({ emptyList() }))
-        assertEquals(Feedback.format("tree_poor.no_text", "ocr" to "empty"), plain.s("hint"))
+        assertEquals(Feedback.format("tree_poor.no_text", "ocr" to "empty"), r.s("hint"))
     }
 
-    @Test fun unreadableWindowStillLeadsToVisualFallback() = runTest {
-        val r = observe(Screen({ emptyList() }, unreadableApp = "com.example"), vision = true)
+    @Test fun unreadableWindowReportsOcrStatus() = runTest {
+        val r = observe(Screen({ emptyList() }, unreadableApp = "com.example"))
         assertEquals("false", r.s("readable"))
         assertEquals("unusable", r.s("treeQuality"))
-        val visual = Feedback.format("tree_poor.no_text.visual", "ocr" to "empty")
-        assertEquals(Feedback.format("unreadable_window.fallback", "app" to "com.example", "fallback" to visual), r.s("hint"))
+        val fallback = Feedback.format("tree_poor.no_text", "ocr" to "empty")
+        assertEquals(Feedback.format("unreadable_window.fallback", "app" to "com.example", "fallback" to fallback), r.s("hint"))
         assertTrue(r.s("hint")!!.contains("do not launch it again"))
         assertFalse(r.s("hint")!!.contains("press back"))
     }

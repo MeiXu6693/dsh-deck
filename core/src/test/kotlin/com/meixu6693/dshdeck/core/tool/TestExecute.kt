@@ -16,8 +16,8 @@ internal suspend fun ToolDispatcher.execute(call: Part.ToolCall, step: Int? = nu
 internal fun isWritingTool(name: String, @Suppress("UNUSED_PARAMETER") args: JsonObject): Boolean = phoneDispatcher(FakeScreen()).writesScreen(name)
 
 /** 与 FakeScreen 的显示尺寸、包名一致。受信任窗口信息由调用环境提供。 */
-internal suspend fun ToolDispatcher.captureScreen(pixelsOnly: Boolean): ToolExecution {
-    val window = AndroidUseMetadata("com.x", 0, 3, 1, "a", 1080, 2400, AndroidUseBounds(0, 0, 1080, 2400), "display:3:gen:1")
+internal suspend fun ToolDispatcher.captureScreen(pixelsOnly: Boolean, app: String = "com.x", width: Int = 1080, height: Int = 2400): ToolExecution {
+    val window = AndroidUseMetadata(app, 0, 3, 1, "a", width, height, AndroidUseBounds(0, 0, width, height), "display:3:gen:1")
     return withContext(PhoneCallAdmission("turn", { true }, window, captureWindow = true, captureOnly = pixelsOnly)) {
         execute(Part.ToolCall("capture", "phone_observe", "{}"))
     }

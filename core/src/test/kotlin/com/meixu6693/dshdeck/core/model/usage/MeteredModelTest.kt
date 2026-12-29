@@ -74,7 +74,7 @@ class MeteredModelTest {
         val noCacheField = Plain { reply(Usage(900, 8)) }.metered(source, sink)
         val explicitMiss = Streaming(reply(Usage(300, 4, cacheReported = true))).metered(source, sink) as StreamingChatModel
         val ctx = com.meixu6693.dshdeck.core.agent.ContextBuilder()
-        val messages = ctx.start("hello", memory = "memory", taskImages = listOf(Part.Image("private", width = 30, height = 25))).messages
+        val messages = ctx.start("hello", memory = "memory", taskImages = listOf(Part.Image("private", width = 30, height = 25)))
         withContext(meter) {
             withContext(ConversationMeter.MainRequest(1)) { main.complete("abcd", messages, emptyList()) }
             val first = totals.latest!!

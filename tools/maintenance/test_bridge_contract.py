@@ -24,7 +24,7 @@ class BridgeContract(unittest.TestCase):
 
     def test_debug_switches_do_not_enable_process_wide_access_in_release(self):
         # One process-wide switch. Signed development APKs keep android:debuggable false.
-        owner = SHELL.parent / 'cap/web/cdp/WebDevtools.kt'
+        owner = SHELL / 'WebViewDebugging.kt'
         switches = [
             (path, argument)
             for path in SHELL.parent.rglob('*.kt')
@@ -37,7 +37,9 @@ class BridgeContract(unittest.TestCase):
             'BuildConfig.VERSION_NAME) == AppUpdateChannel.Dev '
             'WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG || dev)')
         for entry in (SHELL / 'WebShellActivity.kt', SHELL.parent / 'remote/RemoteConnection.kt'):
-            self.assertIn('WebDevtools.configureWebViewDebugging()', entry.read_text())
+            self.assertEqual(len(re.findall(r"(?m)^\s+configureWebViewDebugging\(\)\s*$", entry.read_text())), 1, entry)
+        self.assertIn("import com.meixu6693.dshdeck.webshell.configureWebViewDebugging",
+                      (SHELL.parent / 'remote/RemoteConnection.kt').read_text())
 
     def test_connect_never_grants_phone_control(self):
         source = (SHELL / 'DeckShellBridge.kt').read_text()

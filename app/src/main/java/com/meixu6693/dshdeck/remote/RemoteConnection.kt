@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.withTimeoutOrNull
-import com.meixu6693.dshdeck.cap.web.cdp.WebDevtools
+import com.meixu6693.dshdeck.webshell.configureWebViewDebugging
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
@@ -90,7 +90,7 @@ internal class RemoteConnection private constructor(context: Context, private va
     private var wakeRetry: CompletableDeferred<Unit>? = null
 
     private fun start() {
-        WebDevtools.configureWebViewDebugging()
+        configureWebViewDebugging()
         val view = WebView(applicationContext)
         web = view
         configureController(view, gone = { lostController() }) { raw, reply ->

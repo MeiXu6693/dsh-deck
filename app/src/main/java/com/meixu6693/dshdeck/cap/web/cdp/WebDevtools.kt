@@ -13,8 +13,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
-import com.meixu6693.dshdeck.about.AppUpdateChannel
-import com.meixu6693.dshdeck.about.AppUpdateChannelRule
+import com.meixu6693.dshdeck.webshell.configureWebViewDebugging
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpDiscovery
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpSession
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpTransport
@@ -578,12 +577,6 @@ class WebDevtools(private val relay: ((String) -> ParcelFileDescriptor?)?) {
         runCatching { CdpDiscovery.version(t, socketName, timeoutMs = PROBE_TIMEOUT_MS) }.isSuccess
 
     companion object {
-        /** Shared by the local host, remote pages and browser tabs. Never make a signed APK debuggable. */
-        internal fun configureWebViewDebugging() {
-            val dev = AppUpdateChannelRule.of(BuildConfig.APPLICATION_ID, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME) == AppUpdateChannel.Dev
-            WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG || dev)
-        }
-
         private const val TAG = "DeckDevtools"
         private const val ATTACH_TIMEOUT_MS = 3_000L
         /** 第一次导航前等会话的上限:连不上也不能把打开网页拖太久。 */

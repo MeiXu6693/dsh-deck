@@ -1,5 +1,7 @@
 package com.meixu6693.dshdeck.ui
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.browser.ui.findActivity
 import com.meixu6693.dshdeck.cap.sandbox.GuestBackend
 import com.meixu6693.dshdeck.cap.sandbox.LegacyAppine
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
@@ -43,7 +44,7 @@ private fun DeckApp.busyForSwitch() =
 /** The local chooser and the pre-download recovery link use the same native confirmation. */
 @Composable
 internal fun RuntimeSwitch(setup: Boolean = false, active: () -> Boolean) {
-    val activity = LocalContext.current.findActivity() as? ComponentActivity ?: return
+    val activity = LocalContext.current.findComponentActivity() ?: return
     val app = activity.application as DeckApp
     val target = remember(app) { GuestBackend.switchTarget(app) } ?: return
     var removed by remember { mutableStateOf(false) }
@@ -177,4 +178,10 @@ internal fun RuntimeSwitch(setup: Boolean = false, active: () -> Boolean) {
             TextButton(::change, enabled = job == null && !restarting) { Text(stringResource(R.string.runtime_confirm)) }
         },
     )
+}
+
+private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> baseContext.findComponentActivity()
+    else -> null
 }

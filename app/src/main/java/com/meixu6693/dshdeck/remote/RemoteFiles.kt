@@ -120,82 +120,6 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
         }
     }
 
-    fun attach(owner: RemoteDshWeb, origin: String) {
-        val view = owner.view
-        view.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>,
-                params: FileChooserParams): Boolean {
-                if (webView !== view || !activity.activeWeb(owner) || busy() ||
-                    params.mode !in listOf(FileChooserParams.MODE_OPEN, FileChooserParams.MODE_OPEN_MULTIPLE)) return false
-                upload = Upload(owner, callback, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
-                if (params.isCaptureEnabled && params.acceptTypes.orEmpty().any { it.startsWith("image/") }) {
-                    takePhoto()
-                } else {
-                    awaitingPicker = true
-                    try {
-                        choose.launch(ShellPage.filePicker(params))
-                    } catch (_: Exception) {
-                        awaitingPicker = false
-                        error()
-                        finish(null)
-                    }
-                }
-                return true
-            }
-        }
-        // Use the WebView's own same-origin fetch. The app never exports cookies.
-        WebViewCompat.addWebMessageListener(view, "DeckSave", setOf(origin)) { source, msg, from, main, reply ->
-            if (source !== view || !main || from.toString().trimEnd('/') != origin ||
-                !activity.activeWeb(owner)) return@addWebMessageListener
-            val data = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
-            val item = download
-            if (data.startsWith("save:") && data.length <= 512) {
-                if (busy()) {
-                    if (download == null) runCatching { reply.postMessage("cancel") }
-                    activity.toast(activity.getString(R.string.remote_file_busy))
-                    return@addWebMessageListener
-                }
-                val name = activity.label(data.drop(5)).replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
-                    .trim(' ', '.').ifBlank { "download" }
-                val next = Download(owner, reply, name)
-                download = next
-                activity.lifecycleScope.launch {
-                    if (next !== download || !activity.activeWeb(owner)) {
-                        if (next === download) download = null
-                        next.reply("cancel")
-                        return@launch
-                    }
-                    awaitingPicker = true
-                    try { save.launch(name) } catch (_: Exception) {
-                        awaitingPicker = false
-                        download = null
-                        next.reply("cancel")
-                        error()
-                    }
-                }
-            } else if (item?.owner === owner && item.port === reply) {
-                item.pull?.complete(if (data.length <= 65537) data else "error")
-            }
-        }
-        WebViewCompat.addDocumentStartJavaScript(view, DOWNLOAD, setOf(origin))
-        fun request(url: String, name: String) {
-            if (url.length > 8192 || !activity.activeWeb(owner) || !(url.startsWith("$origin/") || url.startsWith("blob:$origin/"))) return
-            view.evaluateJavascript("window.deckSaveFile?.(${JSONObject.quote(url)},${JSONObject.quote(name)})", null)
-        }
-        view.setDownloadListener { url, _, disposition, type, _ ->
-            request(url, URLUtil.guessFileName(url, disposition, type))
-        }
-        view.setOnLongClickListener {
-            val hit = view.hitTestResult
-            val url = hit.extra
-            if (url == null || hit.type !in listOf(WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)) false
-            else if (url.startsWith("$origin/") || url.startsWith("blob:$origin/")) {
-                request(url, URLUtil.guessFileName(url, null, "image/png"))
-                true
-            } else false
-        }
-    }
-
     private fun write(item: Download, destination: Uri) {
         item.job = activity.lifecycleScope.launch {
             var total = 0L
@@ -267,7 +191,89 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
         }.onFailure { activity.toast(activity.getString(R.string.remote_no_browser)) }
     }
 
-    private companion object {
+    companion object {
+        fun attach(owner: RemoteDshWeb, origin: String, current: () -> RemoteFiles?) {
+            val view = owner.view
+            view.webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>,
+                    params: FileChooserParams): Boolean {
+                    val files = current() ?: return false
+                    with(files) {
+                        if (webView !== view || !activity.activeWeb(owner) || busy() ||
+                            params.mode !in listOf(FileChooserParams.MODE_OPEN, FileChooserParams.MODE_OPEN_MULTIPLE)) return false
+                        upload = Upload(owner, callback, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                        if (params.isCaptureEnabled && params.acceptTypes.orEmpty().any { it.startsWith("image/") }) {
+                            takePhoto()
+                        } else {
+                            awaitingPicker = true
+                            try {
+                                choose.launch(ShellPage.filePicker(params))
+                            } catch (_: Exception) {
+                                awaitingPicker = false
+                                error()
+                                finish(null)
+                            }
+                        }
+                        return true
+                    }
+                }
+            }
+            // Use the WebView's own same-origin fetch. The app never exports cookies.
+            WebViewCompat.addWebMessageListener(view, "DeckSave", setOf(origin)) { source, msg, from, main, reply ->
+                val files = current() ?: return@addWebMessageListener
+                with(files) {
+                    if (source !== view || !main || from.toString().trimEnd('/') != origin ||
+                        !activity.activeWeb(owner)) return@addWebMessageListener
+                    val data = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
+                    val item = download
+                    if (data.startsWith("save:") && data.length <= 512) {
+                        if (busy()) {
+                            if (download == null) runCatching { reply.postMessage("cancel") }
+                            activity.toast(activity.getString(R.string.remote_file_busy))
+                            return@addWebMessageListener
+                        }
+                        val name = activity.label(data.drop(5)).replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
+                            .trim(' ', '.').ifBlank { "download" }
+                        val next = Download(owner, reply, name)
+                        download = next
+                        activity.lifecycleScope.launch {
+                            if (next !== download || !activity.activeWeb(owner)) {
+                                if (next === download) download = null
+                                next.reply("cancel")
+                                return@launch
+                            }
+                            awaitingPicker = true
+                            try { save.launch(name) } catch (_: Exception) {
+                                awaitingPicker = false
+                                download = null
+                                next.reply("cancel")
+                                error()
+                            }
+                        }
+                    } else if (item?.owner === owner && item.port === reply) {
+                        item.pull?.complete(if (data.length <= 65537) data else "error")
+                    }
+                }
+            }
+            WebViewCompat.addDocumentStartJavaScript(view, DOWNLOAD, setOf(origin))
+            fun request(url: String, name: String) {
+                if (url.length > 8192 || current()?.activity?.activeWeb(owner) != true || !(url.startsWith("$origin/") || url.startsWith("blob:$origin/"))) return
+                view.evaluateJavascript("window.deckSaveFile?.(${JSONObject.quote(url)},${JSONObject.quote(name)})", null)
+            }
+            view.setDownloadListener { url, _, disposition, type, _ ->
+                request(url, URLUtil.guessFileName(url, disposition, type))
+            }
+            view.setOnLongClickListener {
+                val hit = view.hitTestResult
+                val url = hit.extra
+                if (url == null || hit.type !in listOf(WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)) false
+                else if (url.startsWith("$origin/") || url.startsWith("blob:$origin/")) {
+                    request(url, URLUtil.guessFileName(url, null, "image/png"))
+                    true
+                } else false
+            }
+        }
+
         const val LIMIT = 256L * 1024 * 1024
         // Capture blob URLs before the page revokes them. Pull one bounded chunk
         // per completed write. Native responses carry no paths or file contents.

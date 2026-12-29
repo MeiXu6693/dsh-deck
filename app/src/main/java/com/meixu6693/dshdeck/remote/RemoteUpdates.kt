@@ -3,8 +3,6 @@ package com.meixu6693.dshdeck.remote
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
@@ -24,8 +22,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** One DSH document. Never share jobs or the local runtime's selection between hosts. */
-internal class RemoteUpdates(private val activity: RemoteActivity, private val page: RemoteDshWeb) {
-    private val app get() = activity.application as DeckApp
+internal class RemoteUpdates(private val connection: RemoteConnection, private val page: RemoteDshWeb) {
+    private val app get() = connection.applicationContext as DeckApp
     private var apk = Row(current = BuildConfig.VERSION_NAME)
     private var plugin = Row()
     private var release: ReleaseInfo? = null
@@ -92,15 +90,15 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
             release = null
         }
         publish()
-        task = activity.lifecycleScope.launch {
+        task = connection.scope.launch {
             launch {
                 try {
                     val reply = withTimeoutOrNull(55000L) { page.checkPlugin() }
                     plugin = when {
-                        reply == null -> Row(phase = Phase.CheckFailed, message = activity.getString(R.string.remote_plugin_check_timeout))
+                        reply == null -> Row(phase = Phase.CheckFailed, message = connection.getString(R.string.remote_plugin_check_timeout))
                         !reply.optBoolean("ok") -> {
                             val message = issue(reply.optString("state")) ?: R.string.remote_plugin_check
-                            Row(phase = Phase.CheckFailed, message = activity.getString(message))
+                            Row(phase = Phase.CheckFailed, message = connection.getString(message))
                         }
                         else -> {
                             val installed = reply.getString("installed")
@@ -111,7 +109,7 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
                         }
                     }
                 } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { plugin = Row(phase = Phase.CheckFailed, message = activity.getString(R.string.remote_plugin_check)) }
+                catch (_: Exception) { plugin = Row(phase = Phase.CheckFailed, message = connection.getString(R.string.remote_plugin_check)) }
                 publish()
             }
             if (apk.phase == Phase.Checking) launch {
@@ -122,13 +120,13 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
                     apk = result.first
                     release = result.second
                 } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { apk = apk.copy(phase = Phase.CheckFailed, message = activity.getString(R.string.about_offline_toast)) }
+                catch (_: Exception) { apk = apk.copy(phase = Phase.CheckFailed, message = connection.getString(R.string.about_offline_toast)) }
                 publish()
             }
         }
     }
 
-    fun owns(msg: JSONObject) = pending?.id == msg.optString("job") && activity.activeWeb(page)
+    fun owns(msg: JSONObject) = pending?.id == msg.optString("job") && connection.activeWeb(page)
 
     fun webFailure(reason: String) {
         pending?.takeUnless { it.verified.isCompleted }?.issue = issue(reason)
@@ -162,18 +160,18 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
         if (task?.isActive == true || key !in setOf("apk", "plugin", "all")) return
         val items = DeckUpdateCoordinator.request(key, Phase.Unavailable, plugin.phase, apk.phase)
         if (items.isEmpty()) return
-        task = activity.lifecycleScope.launch {
+        task = connection.scope.launch {
             if (Item.Plugin in items) {
                 plugin = plugin.copy(phase = Phase.Applying, message = "")
                 publish()
                 val job = PluginUpdate()
                 pending = job
-                activity.updatePlugin(job.id)
+                connection.updatePlugin(job.id)
                 val verified = withTimeoutOrNull(210000L) { job.verified.await() }
                 pending = null
                 plugin = when {
                     verified == true -> Row(plugin.version, plugin.version, Phase.Done)
-                    else -> plugin.copy(phase = Phase.CheckFailed, message = activity.getString(
+                    else -> plugin.copy(phase = Phase.CheckFailed, message = connection.getString(
                         job.issue ?: if (verified == null) R.string.remote_plugin_result_timeout else R.string.remote_plugin_verify))
                 }
                 publish()
@@ -201,16 +199,16 @@ internal class RemoteUpdates(private val activity: RemoteActivity, private val p
             if (!foreground()) return
             if (!app.packageManager.canRequestPackageInstalls()) {
                 apk = apk.copy(phase = Phase.Permission)
-                activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)))
+                connection.ui?.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)))
                 return
             }
             val intent = withContext(Dispatchers.IO) { app.apkUpdater.installIntent(candidate) }
-            if (foreground()) activity.startActivity(intent)
+            if (foreground()) connection.ui?.startActivity(intent)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { apk = apk.copy(phase = Phase.Failed, message = "") }
         finally { publish() }
     }
 
-    private fun foreground() = activity.activeWeb(page) &&
-        activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    private fun foreground() = connection.activeWeb(page) &&
+        connection.foreground
 }

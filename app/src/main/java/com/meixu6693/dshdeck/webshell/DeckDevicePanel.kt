@@ -93,60 +93,81 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
         owner?.let(::revoke)
         if (owner === view) script?.remove()
         owner = view
-        val name = "DeckDevicePanelPort"
-        val key = UUID.randomUUID().toString()
-        WebViewCompat.removeWebMessageListener(view, name)
-        WebViewCompat.addWebMessageListener(view, name, setOf(origin)) { source, msg, from, main, reply ->
-            if (source !== view || owner !== view || !main || from.toString().trimEnd('/') != origin || !active()) {
-                return@addWebMessageListener
-            }
-            val raw = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
-            if (!raw.startsWith(key) || raw.length > 160_000) return@addWebMessageListener
-            val request = runCatching { JSONObject(raw.substring(key.length)) }.getOrNull()
-                ?: return@addWebMessageListener
-            val id = request.optInt("id", -1)
-            val action = request.optString("action")
-            if (action == "chunk") {
-                current?.takeIf { it.id == id && it.action == "submit" && it.port === reply }
-                    ?.chunks?.offer(request.optString("data", "!"))
-                return@addWebMessageListener
-            }
-            val next = Request(id, action, reply) { owner === view && active() }
-            if (action == "discard") {
-                discard()
-                next.reply(JSONObject())
-                return@addWebMessageListener
-            }
-            if (current != null) {
-                next.reply(JSONObject().put("error", "上次操作尚未完成。"))
-                return@addWebMessageListener
-            }
-            current = next
-            next.job = activity.lifecycleScope.launch {
-                try {
-                    val data = request.optJSONObject("data") ?: JSONObject()
-                    val value = perform(next, data)
-                    if (current === next) next.reply(JSONObject().put("value", value))
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (failure: Exception) {
-                    val error = when {
-                        failure is FeedbackError -> failure.message
-                        action == "about" -> "无法读取应用信息。"
-                        action == "add" -> "请选择手机内部存储中尚未添加的子目录。"
-                        action == "edit" -> "无法保存，请检查名称、存储权限和目录是否重叠。"
-                        action == "submit" -> "无法打包反馈，请检查可用空间和附件。"
-                        action == "pick" -> "无法读取文件，请重新选择。"
-                        else -> "无法更新手机目录，请重试。"
-                    }
-                    if (current === next) next.reply(JSONObject().put("error", error))
-                } finally {
-                    if (current === next) current = null
+        script = installPort(view, origin, { this }, active)
+    }
+
+    fun bind(view: WebView) {
+        if (owner !== view) {
+            owner?.let(::detach)
+            owner = view
+        }
+    }
+
+    companion object {
+        // A process-owned remote document retains the port, never the Activity
+        // that happened to be attached when the document was created.
+        fun installPort(view: WebView, origin: String, resolve: () -> DeckDevicePanel?, active: () -> Boolean): ScriptHandler {
+            val name = "DeckDevicePanelPort"
+            val key = UUID.randomUUID().toString()
+            WebViewCompat.removeWebMessageListener(view, name)
+            WebViewCompat.addWebMessageListener(view, name, setOf(origin)) { source, msg, from, main, reply ->
+                val panel = resolve() ?: return@addWebMessageListener
+                if (source !== view || panel.owner !== view || !main || from.toString().trimEnd('/') != origin || !active()) {
+                    return@addWebMessageListener
                 }
+                val raw = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
+                if (!raw.startsWith(key) || raw.length > 160_000) return@addWebMessageListener
+                val request = runCatching { JSONObject(raw.substring(key.length)) }.getOrNull()
+                    ?: return@addWebMessageListener
+                panel.handle(view, request, reply, active)
+            }
+            val js = view.context.assets.open("webshell/device-panel.js").bufferedReader().use { it.readText() }
+            return WebViewCompat.addDocumentStartJavaScript(view, js.replace("__DECK_PANEL_KEY__", key), setOf(origin))
+        }
+
+    }
+
+    private fun handle(view: WebView, request: JSONObject, reply: JavaScriptReplyProxy, active: () -> Boolean) {
+        val id = request.optInt("id", -1)
+        val action = request.optString("action")
+        if (action == "chunk") {
+            current?.takeIf { it.id == id && it.action == "submit" && it.port === reply }
+                ?.chunks?.offer(request.optString("data", "!"))
+            return
+        }
+        val next = Request(id, action, reply) { owner === view && active() }
+        if (action == "discard") {
+            discard()
+            next.reply(JSONObject())
+            return
+        }
+        if (current != null) {
+            next.reply(JSONObject().put("error", "上次操作尚未完成。"))
+            return
+        }
+        current = next
+        next.job = activity.lifecycleScope.launch {
+            try {
+                val data = request.optJSONObject("data") ?: JSONObject()
+                val value = perform(next, data)
+                if (current === next) next.reply(JSONObject().put("value", value))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                val error = when {
+                    failure is FeedbackError -> failure.message
+                    action == "about" -> "无法读取应用信息。"
+                    action == "add" -> "请选择手机内部存储中尚未添加的子目录。"
+                    action == "edit" -> "无法保存，请检查名称、存储权限和目录是否重叠。"
+                    action == "submit" -> "无法打包反馈，请检查可用空间和附件。"
+                    action == "pick" -> "无法读取文件，请重新选择。"
+                    else -> "无法更新手机目录，请重试。"
+                }
+                if (current === next) next.reply(JSONObject().put("error", error))
+            } finally {
+                if (current === next) current = null
             }
         }
-        val js = activity.assets.open("webshell/device-panel.js").bufferedReader().use { it.readText() }
-        script = WebViewCompat.addDocumentStartJavaScript(view, js.replace("__DECK_PANEL_KEY__", key), setOf(origin))
     }
 
     fun revoke(view: WebView) {

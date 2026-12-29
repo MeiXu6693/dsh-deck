@@ -14,7 +14,6 @@ import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import android.util.Log
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.task.ConfirmationCopy
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.core.agent.AgentLoop
@@ -33,15 +32,12 @@ import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.ui.MainActivity
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.time.LocalTime
@@ -95,7 +91,6 @@ class TaskService : Service() {
     /** 前台常驻通知属于哪个任务;收尾后留着,直到换成别的任务。 */
     @Volatile internal var foreground: TaskRun? = null
     internal val notifyLock = Any()
-    internal val workflowStarts = AtomicInteger()
     @Volatile internal var lastStartId = 0
     /** DSH Web 会话专用的 run（见 WebPhoneTurns）：按 wire 找，host 关闭时取消。 */
     private val webPhoneRuns = ConcurrentHashMap<String, TaskRun>()
@@ -138,7 +133,7 @@ class TaskService : Service() {
 
     /** 一个 web-phone run 收尾：都收完了、也没有别的活时才退服务。 */
     internal fun endWebPhoneRun() {
-        if (webPhoneRunCount.decrementAndGet() == 0 && workflowStarts.get() == 0 &&
+        if (webPhoneRunCount.decrementAndGet() == 0 &&
             !taskState._busy.value && keeper.page.value == null) {
             stopSelf(lastStartId)
         }
@@ -241,35 +236,6 @@ class TaskService : Service() {
                 val requestId = intent.data?.lastPathSegment
                 if (wire != null && requestId != null) WebPhoneTurns.grantTakeover(wire, requestId)
             }
-            ACTION_START_WORKFLOW -> {
-                workflowStarts.incrementAndGet()
-                keepForeground()
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    val workflows = (application as com.meixu6693.dshdeck.DeckApp).workflows
-                    val attemptId = intent.getStringExtra(EXTRA_WORKFLOW_ATTEMPT).orEmpty()
-                    try {
-                        val dispatch = withContext(Dispatchers.IO) {
-                            workflows.store.claim(attemptId)?.also {
-                                ConversationStore.shared(this@TaskService).setTitle(it.conversationId, it.step.title)
-                            }
-                        }
-                        if (dispatch != null) {
-                            withContext(Dispatchers.Main) {
-                                begin(getString(R.string.workflow_step_prompt, dispatch.step.instruction, dispatch.input, dispatch.previous),
-                                    dispatch.conversationId, workflowAttemptId = dispatch.attemptId)
-                            }
-                        }
-                    } catch (e: CancellationException) {
-                        (application as com.meixu6693.dshdeck.DeckApp).workflowInterrupted(attemptId)
-                        throw e
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.IO) { workflows.complete(attemptId, false, "", "start_failed") }
-                    } finally {
-                        if (workflowStarts.decrementAndGet() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(lastStartId)
-                    }
-                }
-                return START_NOT_STICKY
-            }
             ACTION_START_MCP -> intent.getStringExtra(EXTRA_MCP_ID)?.let { id ->
                 if ((application as com.meixu6693.dshdeck.DeckApp).remoteTasks.claimStart(id)) {
                     begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
@@ -342,7 +308,7 @@ class TaskService : Service() {
                 }
             }
         }
-        if (workflowStarts.get() == 0 && webPhoneRunCount.get() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(startId)
+        if (webPhoneRunCount.get() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -386,7 +352,6 @@ class TaskService : Service() {
             // 标中断后当场善后(补送、告知、写进对话):进程还在,不等下次启动;用 App 级作用域,服务没了也做完
             center.store.interruptUnfinished()
             val app = application as com.meixu6693.dshdeck.DeckApp
-            center.runs().forEach { r -> r.workflowAttemptId?.let(app::workflowInterrupted) }
             center.runs().forEach { r -> r.mcpExternalId?.let { app.remoteTasks.ended(it, TaskState.Failed(tr(R.string.task_interrupted), FailKind.Interrupted), r.steers.value, r.runId.value, r.sharedFiles.value) } }
             (application as com.meixu6693.dshdeck.DeckApp).runRecovery.settleInterrupted()
             taskState._state.value = TaskState.Failed(tr(R.string.task_interrupted), FailKind.Interrupted)
@@ -462,8 +427,6 @@ class TaskService : Service() {
         internal const val EXTRA_WEB_PHONE_REQUEST = "web_phone_request"
         internal const val ACTION_PHONE_TAKEOVER = "com.meixu6693.dshdeck.task.PHONE_TAKEOVER"
         internal const val EXTRA_PHONE_TAKEOVER_WIRE = "phone_takeover_wire"
-        internal const val ACTION_START_WORKFLOW = "com.meixu6693.dshdeck.task.START_WORKFLOW"
-        internal const val EXTRA_WORKFLOW_ATTEMPT = "workflow_attempt"
         const val ACTION_START_MCP = "com.meixu6693.dshdeck.task.START_MCP"
         const val ACTION_START_CHANNEL = "com.meixu6693.dshdeck.task.START_CHANNEL"
         const val ACTION_CANCEL_MCP = "com.meixu6693.dshdeck.task.CANCEL_MCP"
@@ -537,13 +500,6 @@ class TaskService : Service() {
 
         /** 循环的状态里哪些可以由发布写出去。 */
         internal fun loopMayPublish(state: TaskState) = state.isActive()
-
-        /** Starts only the persisted, claimable workflow attempt named by this ID. */
-        fun startWorkflow(context: Context, attemptId: String) {
-            check(!FeatureFlags.get(context).quitRequested())
-            context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_START_WORKFLOW)
-                .putExtra(EXTRA_WORKFLOW_ATTEMPT, attemptId))
-        }
 
         /**
          * 开始任务;其他对话忙时排队。messageId 非空时按插话处理。

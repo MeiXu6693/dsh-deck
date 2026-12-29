@@ -47,7 +47,6 @@ import com.meixu6693.dshdeck.i18n.UiText
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.memory.MemoryRuntime
 import com.meixu6693.dshdeck.record.DetailedTraces
-import com.meixu6693.dshdeck.knowledge.FileRouteStore
 import com.meixu6693.dshdeck.settings.ApprovalControl
 import com.meixu6693.dshdeck.settings.ApprovalStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
@@ -89,7 +88,7 @@ import kotlinx.coroutines.launch
  * 其余代码经构造参数拿到。助手进程(HelperMain、ShellService)没有这个对象,不用这里的任何服务。
  */
 class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, PhoneServices.Owner,
-    MemoryRuntime.Owner, ProviderStore.Owner, FileRouteStore.Owner, TaskRecovery.Owner,
+    MemoryRuntime.Owner, ProviderStore.Owner, TaskRecovery.Owner,
     com.meixu6693.dshdeck.settings.VoiceSettings.Owner {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -112,18 +111,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     val detailedTraces by lazy { DetailedTraces(this) }
 
     val remoteTasks by lazy { RemoteTaskHub(this) }
-    internal fun workflowInterrupted(attemptId: String) {
-        scope.launch(Dispatchers.IO) { workflows.complete(attemptId, false, "", "interrupted") }
-    }
-    val workflows by lazy {
-        com.meixu6693.dshdeck.workflow.WorkflowRuntime(
-            com.meixu6693.dshdeck.workflow.WorkflowStore(
-                java.io.File(filesDir, com.meixu6693.dshdeck.workflow.WorkflowStore.FILE),
-                com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-workflows"),
-            ),
-        ) { dispatch -> TaskService.startWorkflow(this, dispatch.attemptId) }
-    }
-
 
     /** 通话功能：设置页负责开关与凭证；CallRuntime 是本地状态与实时语音的宿主，AndroidPhoneCallPort 是交给模型的工具入口。 */
     private val callRuntime = lazy { com.meixu6693.dshdeck.calls.CallRuntime(this) }
@@ -233,9 +220,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             keepAlive = { com.meixu6693.dshdeck.settings.ChatGptSignInService.start(this) },
             log = { msg, e -> Log.w("DeckChatGpt", msg, e) })
     }
-
-    /** 经验路线。 */
-    override val routes: FileRouteStore by lazy { FileRouteStore.create(this) }
 
     /** 异常退出后留下的系统改动的恢复;在跑的任务登记在这里。 */
     override val taskRecovery: TaskRecovery by lazy { TaskRecovery(this, phone.sharedShell) }

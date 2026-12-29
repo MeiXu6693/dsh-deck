@@ -8,7 +8,6 @@ import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.core.agent.FailKind
-import com.meixu6693.dshdeck.core.agent.RunOutcome
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Channel
@@ -17,7 +16,6 @@ import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -30,14 +28,13 @@ import com.meixu6693.dshdeck.task.TaskService.Companion.ID_ATTENTION
 import com.meixu6693.dshdeck.task.TaskService.Companion.TAG
 import com.meixu6693.dshdeck.task.TaskService.Companion.SHELL_DIED
 import com.meixu6693.dshdeck.task.TaskService.Companion.cancel
-import com.meixu6693.dshdeck.task.TaskService.Companion.answer
 import com.meixu6693.dshdeck.task.TaskService.Companion.describe
 
 // 任务服务:新任务开始、命名对话与运行启动
 internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
     provenance: RunProvenance = RunProvenance(),
     mcpExternalId: String? = null, messageId: String? = null,
-    channelPeer: ChannelPeer? = null, channelMessageId: String? = null, workflowAttemptId: String? = null,
+    channelPeer: ChannelPeer? = null, channelMessageId: String? = null,
     brief: String? = null) {
     parallel = FeatureFlags.get(this).speedFlags().parallelTasks
     // 同一对话里正在执行或排队的任务收到新原话时，交给它的 Inbox。
@@ -58,7 +55,7 @@ internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
         return
     }
     startNew(newGoal, requestedConversation, provenance, mcpExternalId,
-        channelPeer = channelPeer, channelMessageId = channelMessageId, workflowAttemptId = workflowAttemptId,
+        channelPeer = channelPeer, channelMessageId = channelMessageId,
         brief = brief)
 }
 
@@ -70,7 +67,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
     provenance: RunProvenance = RunProvenance(),
     mcpExternalId: String? = null,
     followUp: QueuedFollowUp? = null,
-    channelPeer: ChannelPeer? = null, channelMessageId: String? = null, workflowAttemptId: String? = null,
+    channelPeer: ChannelPeer? = null, channelMessageId: String? = null,
     brief: String? = null, harnessSchedule: com.meixu6693.dshdeck.harness.HarnessScheduledAttachment? = null) {
     parallel = FeatureFlags.get(this).speedFlags().parallelTasks
     // 别的对话的任务正在跑、并行关着(或已到上限)时不丢:登记处让它排在后面,那个任务收尾时放出来。
@@ -89,7 +86,6 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             r.run.provenance = provenance
             r.run.mcpExternalId = mcpExternalId
             r.run.harnessScheduleAttachment = harnessSchedule
-            r.run.workflowAttemptId = workflowAttemptId
             r.run.brief = brief
             r.run.channelPeer = channelPeer
             r.run.channelMessageId = channelMessageId
@@ -112,7 +108,6 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             run.provenance = provenance
             run.mcpExternalId = mcpExternalId
             run.harnessScheduleAttachment = harnessSchedule
-            run.workflowAttemptId = workflowAttemptId
             run.brief = brief
             run.channelPeer = channelPeer
             run.channelMessageId = channelMessageId
@@ -193,17 +188,6 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
             return@launch
         }
         recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.audios.value, run.photos.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
-        // Sequential workflows must know whether the step actually completed before dispatching the next one.
-        // Reuse the existing outcome judge once; unknown/partial results remain for the user to resolve.
-        val workflowJudged = if (run.workflowAttemptId != null) runCatching { run.settleOutcome(end, store) }.getOrNull() else null
-        run.workflowAttemptId?.let { attempt ->
-            withContext(Dispatchers.IO) {
-                (application as DeckApp).workflows.complete(attempt,
-                    end is TaskState.Succeeded && workflowJudged?.outcome == RunOutcome.Done,
-                    (end as? TaskState.Succeeded)?.answer.orEmpty(),
-                    (end as? TaskState.Failed)?.reason ?: workflowJudged?.reason.orEmpty())
-            }
-        }
         stopRunId?.let { summarizeStop(run, it, draft, store) }
         if (end is TaskState.Failed) run.runId.value?.let { summarizeFailure(run, it, end.reason, store) }
         val deliveryId = "result:${run.key}"
@@ -216,12 +200,6 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
             val delivery = prepareResult(run, end, deliveryId)
             center.markResult(run, describe(end).second, deliveryId)
             delivered = notifyResult(run, delivery) == DeliveryState.Delivered
-            if (run.workflowAttemptId == null) {
-                (application as DeckApp).appScope.launch(meter) {
-                    runCatching { run.settleOutcome(end, store) }
-                        .onFailure { Log.w(TAG, "outcome judging failed", it) }
-                }
-            }
         }.onFailure { Log.w(TAG, "result notification failed", it) }
         if (delivered) center.markDelivered(run)
         if (LockTriggerPolicy.shouldCheck(end)) {

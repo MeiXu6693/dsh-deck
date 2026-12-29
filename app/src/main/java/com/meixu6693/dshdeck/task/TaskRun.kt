@@ -27,21 +27,14 @@ import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
-import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.agent.JudgedOutcome
-import com.meixu6693.dshdeck.core.agent.LearnGate
 import com.meixu6693.dshdeck.core.agent.NoticeTurn
-import com.meixu6693.dshdeck.core.agent.OutcomeJudge
-import com.meixu6693.dshdeck.core.agent.RunOutcome
-import com.meixu6693.dshdeck.core.agent.StopSummary
 import com.meixu6693.dshdeck.core.agent.TaskStages
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.Turn
-import com.meixu6693.dshdeck.core.model.ModelSession
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.run.ChannelPeer
@@ -51,7 +44,6 @@ import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.model.usage.DeepSeekPriceCache
 import com.meixu6693.dshdeck.i18n.tr
-import com.meixu6693.dshdeck.knowledge.FileRouteStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.settings.imageModel
@@ -223,7 +215,6 @@ class TaskRun(
     internal var webPhoneWire: String? = null
     internal var webPhoneWorkspace: WorkspaceKey? = null
     internal val phoneDisplayGeneration = java.util.concurrent.atomic.AtomicLong()
-    internal var workflowAttemptId: String? = null
     /** 前台派活时附的补充说明;进任务上下文时是 Deck 的说明,不是用户原话。没有为 null。 */
     internal var brief: String? = null
     internal var channelPeer: ChannelPeer? = null
@@ -234,14 +225,10 @@ class TaskRun(
     /** 本次任务使用的沙箱工作区(同项目对话共用 `p:<projectId>`,其余沿用对话工作区)。 */
     internal val workspaceKey: WorkspaceKey by lazy { webPhoneWorkspace ?: WorkspaceResolver.resolveFor(service, conversationId) }
 
-    /** 自己的一份;显示中时同步写到服务对外的那份。[show] 时整份抄过去。 */
     /** App 给的模型来源、评测钩子、屏幕画面的开关。 */
     internal val env = TaskEnvironment.of(service)
-    /** 这段对话对外的会话号:这次运行建的模型(主、轻量、看图,及核查、意图判断、停止交代等旁路)都用它。 */
-    internal val session = ModelSession.of(conversationId)
-    /** App 给的手机服务(共用的 shell 连接、「去设置」提示)、经验路线、异常退出后的恢复。 */
+    /** App 给的手机服务(共用的 shell 连接、「去设置」提示)、异常退出后的恢复。 */
     internal val phoneServices = PhoneServices.of(service)
-    internal val routeStore = FileRouteStore.shared(service)
     internal val recovery = TaskRecovery.of(service)
 
     /** 本任务的界面可见状态(14 个 Mirrored 状态流 + 发布锁 + 结束标志)。 */
@@ -264,13 +251,6 @@ class TaskRun(
         shownRef = { service.taskState.shownRun === this },
         publish = ::publish,
         setStopPressed = { stopPressed = it },
-    )
-    /** 收尾后的交代与学习。 */
-    private val runTeardown = RunTeardown(
-        service, conversationId, goal, runState,
-        resultContext = { resultContext },
-        routeStore = routeStore,
-        workflowAttemptId = { workflowAttemptId },
     )
     /** 手机侧运行时(浮层声音、静音、目标监视、浏览器页触摸暂停)。 */
     internal val phoneRuntime = PhoneRuntime(
@@ -748,28 +728,11 @@ class TaskRun(
     @Volatile internal var handoverRef: Takeover? = null
     @Volatile private var sideScope: CoroutineScope? = null
 
-    @Volatile internal var resultContext: RunResultContext? = null
-
     /** 停下时正在写的那段字(模型请求已流出的可见文字);收尾前取,收尾后状态就换成终态了。 */
     fun draftText(): String? = runState.draftText()
 
     /** 停止后有没有可交代的:做过至少一件事,或停下时已经写出了字。 */
     fun hasStopMaterial(draft: String?): Boolean = runState.hasStopMaterial(draft)
-
-    /** 真正失败后的断点交代:只按记录拼,不再请模型,也不把短失败原因改写成成功。 */
-    suspend fun checkpointSummary(): String? = runTeardown.checkpointSummary()
-
-    /**
-     * 用户停止之后:按这次已经做了的事写几行交代(见 [StopSummary]),只读运行记录,不再操作任何东西。
-     */
-    suspend fun stopSummary(draft: String?): String? = runTeardown.stopSummary(draft)
-
-    /**
-     * 结果交给用户之后调用(不拖慢、不改交出的回答):回答按用户的要求判结局([OutcomeJudge],轻量模型优先),
-     * 记进运行记录和这一轮对话;只有办成的([LearnGate])才记路线、给回放的路线记成功。
-     * 放弃、失败、取消的不判(结局已经清楚),返回 null;判不成是 [RunOutcome.Unknown]。
-     */
-    suspend fun settleOutcome(end: TaskState, conversations: ConversationStore): JudgedOutcome? = runTeardown.settleOutcome(end, conversations)
 
     /** 开工时这段对话里有没有通知提醒(见 [NoticeTurn]);[execute] 一开始按存着的全部轮次定。 */
     @Volatile internal var noticeTainted = false

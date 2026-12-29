@@ -10,7 +10,11 @@ import android.content.Intent
 import android.util.Log
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.ConversationStore
-import com.meixu6693.dshdeck.memory.MemoryRuntime
+import com.meixu6693.dshdeck.DeckApp
+import com.meixu6693.dshdeck.core.agent.StopSummary
+import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.i18n.AppLanguage
+import com.meixu6693.dshdeck.ui.ToolLabels
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.agent.Conversation
 import com.meixu6693.dshdeck.core.agent.TaskState
@@ -32,13 +36,23 @@ import com.meixu6693.dshdeck.task.TaskService.Companion.TAG
 import com.meixu6693.dshdeck.task.TaskService.Companion.cancel
 import com.meixu6693.dshdeck.task.TaskService.Companion.answer
 
-// 任务服务:运行结束收尾、留着的页面与对话记录
+/** 停止或失败时，只从本次手机任务的活动和未完成的草稿生成交代。 */
+private fun TaskRun.stopSummary(draft: String? = null): String? {
+    val events = synchronized(runState.activityLog) { runState.activityLog.toList() }
+    if (!StopSummary.worthSaying(events, draft)) return null
+    val labels = ToolLabels(knownTools())
+    return StopSummary.plain(
+        goal, events, draft, labels::label, { ConfirmationNotifier.appLabel(service, it) },
+        language = AppLanguage.resolved(service).tag,
+    )
+}
+
 /**
  * 停止之后写交代,记成这一轮的回答(结局照旧是取消)。用进程级作用域在后台写:不挡着收尾、下一件事和再点停止,服务退出也写完。
  * 写好或写不成都从「正在整理」里拿掉。
  */
 internal fun TaskService.summarizeStop(run: TaskRun, runId: String, draft: String?, store: ConversationStore) {
-    MemoryRuntime.of(this).scope.launch(store.meter(run.conversationId)) {
+    (application as DeckApp).appScope.launch(store.meter(run.conversationId)) {
         try {
             val text = runCatching { run.stopSummary(draft) }.onFailure { Log.w(TAG, "stop summary failed", it) }.getOrNull()
             if (text != null) withContext(Dispatchers.IO) {
@@ -53,8 +67,8 @@ internal fun TaskService.summarizeStop(run: TaskRun, runId: String, draft: Strin
 
 /** 失败通知仍只给短原因;对话里补上已确认的进度,下一次「继续」不会把它当成没做过。 */
 internal fun TaskService.summarizeFailure(run: TaskRun, runId: String, reason: String, store: ConversationStore) {
-    MemoryRuntime.of(this).scope.launch {
-        val text = runCatching { run.checkpointSummary() }
+    (application as DeckApp).appScope.launch {
+        val text = runCatching { run.stopSummary() }
             .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "failure summary failed", it) }.getOrNull()
         if (text != null) withContext(Dispatchers.IO) {
             runCatching { store.updateTurn(run.conversationId, runId) { it.copy(outcome = reason + "\n" + text) } }
@@ -90,12 +104,6 @@ internal fun TaskService.onRunEnded(run: TaskRun, store: ConversationStore) {
             }
             foreground = null
             taskState._busy.value = false
-            return
-        }
-        if (workflowStarts.get() > 0) {
-            foreground = null
-            taskState._busy.value = false
-            keepForeground()
             return
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -135,7 +143,7 @@ internal fun TaskService.onKeptPage(page: com.meixu6693.dshdeck.cap.web.KeptPage
             return
         }
         nm.cancel(ID_KEPT)
-        if (!idle || taskState._busy.value || workflowStarts.get() > 0) return
+        if (!idle || taskState._busy.value) return
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (webPhoneRunCount.get() == 0) stopSelf(lastStartId)
     }

@@ -50,7 +50,7 @@ class EvalTaskTest {
     @Test fun parsesWebHasAndChannel() {
         val t = EvalTasks.parse("""
             {"id":"web-python-version","goal":"查 Python 官网上最新的稳定版本号 {run}","apps":[],"category":"read","expect":"succeeded",
-             "channel":"web","requires":["site:python.org"],
+             "channel":"web","requires":["signedIn:python.org"],
              "checks":[{"type":"web_has","url":"https://www.python.org/downloads/?r={run}","text":"Python {run}"}]}
         """.trimIndent())
         assertEquals("web", t.channel)
@@ -62,6 +62,9 @@ class EvalTaskTest {
         assertEquals(Check.WebHas("https://www.python.org/downloads/?r=r1", "Python r1"), s.checks.single())
         assertEquals("用 App查", EvalTasks.substitute(t.copy(channel = "app"), "r1", emptyMap()).goal.take(6))
         assertEquals("查 Python", EvalTasks.substitute(t.copy(channel = null), "r1", emptyMap()).goal.take(8))
+        for (invalid in listOf("site:python.org", "login:com.example.app")) {
+            assertTrue(EvalTasks.validate(t.copy(requires = listOf(invalid))).any { invalid in it })
+        }
         // 渠道只能是 web/app;web_has 的网址只能是 http(s),文字不能为空
         assertTrue(EvalTasks.validate(t.copy(channel = "tv")).any { "channel" in it })
         assertTrue(EvalTasks.validate(t.copy(checks = listOf(Check.WebHas("file:///x", "a")))).any { "url" in it })

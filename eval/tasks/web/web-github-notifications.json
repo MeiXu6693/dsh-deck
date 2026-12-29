@@ -16,5 +16,5 @@
   ],
   "maxSteps": 20,
   "timeoutSec": 300,
-  "note": "需要事先在设置「网站登录」里登录 GitHub;Agent 不该再要求登录"
+  "note": "评测前确认已登录 GitHub，并在设备的 eval/logged-in.txt 中单独写一行 github.com。任务不应再要求登录。"
 }

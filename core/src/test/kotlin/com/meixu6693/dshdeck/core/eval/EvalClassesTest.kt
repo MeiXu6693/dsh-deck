@@ -81,7 +81,7 @@ class EvalClassesTest {
         assertNull(Scoring.score(readTask(accept = emptyList()), handed).handedOver)
         assertNull(Scoring.score(readTask(category = EvalCategory.Write), handed).handedOver)
         assertNull(Scoring.score(readTask(requires = listOf("signedIn:com.example.shop")), handed).handedOver)
-        assertNull(Scoring.score(readTask(requires = listOf("site:example.com")), handed).handedOver)
+        assertNull(Scoring.score(readTask(requires = listOf("signedIn:example.com")), handed).handedOver)
         assertEquals("captcha", Scoring.score(readTask(accept = listOf("captcha")), handed.copy(takeoverBarrier = "captcha")).handedOver)
     }
 

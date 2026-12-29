@@ -16,5 +16,5 @@
   ],
   "maxSteps": 20,
   "timeoutSec": 300,
-  "note": "需要事先在设置「网站登录」里登录知乎"
+  "note": "评测前确认已登录知乎，并在设备的 eval/logged-in.txt 中单独写一行 zhihu.com。"
 }

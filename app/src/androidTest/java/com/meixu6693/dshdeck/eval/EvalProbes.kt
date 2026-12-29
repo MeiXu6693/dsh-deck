@@ -14,7 +14,6 @@ import com.meixu6693.dshdeck.cap.phone.display.AgentDisplay
 import com.meixu6693.dshdeck.core.cap.web.WebUrlPolicy
 import com.meixu6693.dshdeck.cap.web.PageScript
 import com.meixu6693.dshdeck.cap.web.WebHost
-import com.meixu6693.dshdeck.cap.web.WebSites
 import com.meixu6693.dshdeck.cap.web.WebTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -28,7 +27,7 @@ import java.io.File
 
 /**
  * 评测器自己对设备的只读查看:白名单探针、前置条件、任务结束后在虚拟屏上开 App 找字。
- * [sh] 以 shell 身份执行命令;[loggedIn] 是人工标记「已登录」的包名列表文件(一行一个包名)。
+ * [sh] 以 shell 身份执行命令;[loggedIn] 是人工标记「已登录」的包名或网站列表文件，每行一个。
  */
 class EvalProbes(private val sh: (String) -> String, private val loggedIn: File) {
 
@@ -46,39 +45,24 @@ class EvalProbes(private val sh: (String) -> String, private val loggedIn: File)
         .flatMap { i -> AppCapabilities.commands(i).flatMap { cmd -> AppCapabilities.packagesIn(runCatching { sh(cmd) }.getOrDefault("")) } }
         .distinct()
 
-    /**
-     * `installed:<包名>`、`app:<能力>`、`signedIn:<包名或网站>`(旧写法 `login:<包名>`、`site:<主机名>`)。
-     * 登录态:网站只认站点登记表里「用户在 Deck 里登录过」的(在设置「网站登录」里登录过);App 只认人工标记([loggedIn]),
-     * 评测器不替用户判断 App 的登录态(没有对所有 App 都可靠的探法)。没登录的题跳过,原因写「未登录」。
-     */
+    /** 人工确认登录后将题目指定的包名或域名逐行写入 [loggedIn]，缺少记录时跳过并记录原因。 */
     fun requirementMet(req: String): Pair<Boolean, String> {
-        val kind = req.substringBefore(':')
-        val pkg = req.substringAfter(':', "")
-        when (kind) {
-            "site" -> return siteSignedIn(pkg)?.let { if (it) true to "" else false to "未登录:$pkg 没有在设置「网站登录」里登录过" }
-                ?: (false to "前置条件写法不对:$req")
-            "signedIn" -> return if (siteSignedIn(pkg) == true || appMarked(pkg)) true to ""
-                else false to "未登录:$pkg(网站要在设置「网站登录」里登录过,App 要标记在 ${loggedIn.name} 里)"
-            "app" -> return if (appCandidates(pkg).isNotEmpty()) true to "" else false to "这台手机上没有能处理「$pkg」的 App"
+        val target = req.substringAfter(':', "")
+        return when (req.substringBefore(':')) {
+            "app" -> if (appCandidates(target).isNotEmpty()) true to "" else false to "这台手机上没有能处理「$target」的 App"
+            "installed" -> when {
+                !PACKAGE.matches(target) -> false to "前置条件写法不对：$req"
+                sh("pm path $target").contains("package:") -> true to ""
+                else -> false to "没装 $target"
+            }
+            "signedIn" -> {
+                val confirmed = target.isNotBlank() && runCatching {
+                    loggedIn.useLines { entries -> entries.any { it.trim() == target } }
+                }.getOrDefault(false)
+                if (confirmed) true to "" else false to "未登录：${target} 未在 ${loggedIn.name} 中确认"
+            }
+            else -> false to "不认识的前置条件：$req"
         }
-        if (!PACKAGE.matches(pkg)) return false to "前置条件写法不对:$req"
-        return when (kind) {
-            "installed" ->
-                if (sh("pm path $pkg").contains("package:")) true to "" else false to "没装 $pkg"
-            "login" -> if (appMarked(pkg)) true to "" else false to "未登录:$pkg 没有标记为已登录(${loggedIn.name})"
-            else -> false to "不认识的前置条件:$req"
-        }
-    }
-
-    /** 人工标记为已登录的 App(一行一个包名)。 */
-    private fun appMarked(pkg: String) = runCatching { loggedIn.readLines().map { it.trim() } }.getOrDefault(emptyList()).contains(pkg)
-
-    /** 网站在设置「网站登录」里登录过:同一个可注册域名才算(认不出可注册域名时要主机名完全相同);写法不是网站时为 null。 */
-    private fun siteSignedIn(site: String): Boolean? {
-        val host = WebUrlPolicy.host("https://$site") ?: return null
-        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        val want = WebUrlPolicy.registrable(host) ?: host
-        return WebSites.registry(ctx).list().any { it.loggedInByUser && (WebUrlPolicy.registrable(it.host) ?: it.host) == want }
     }
 
     /** 在一块新虚拟屏上冷启动 [pkg](或用它打开深链接),读屏直到看到 [text] 或超时。 */

@@ -69,7 +69,7 @@ sealed interface Check {
  * 题目不钉某个品牌的包名。
  *
  * `requires` 的写法:`installed:<包名>`;`app:<能力>`(这台手机上有处理这类事的 App);
- * `signedIn:<包名或网站>`(用户登录过:网站看设置「网站登录」里的登记,App 看人工标记;旧写法 `login:<包名>`、`site:<网站>` 照样认)。
+ * `signedIn:<包名或网站>` 要求用户在设备上人工确认登录，并在 eval/logged-in.txt 中逐行填写对应的包名或域名。
  */
 @Serializable
 data class EvalTask(
@@ -185,7 +185,7 @@ object EvalTasks {
     val PARTITIONS = setOf("tune", "holdout")
     private val PROBE_REF = Regex("""\{probe:([^}]*)\}""")
     private val APP_REF = Regex("""\{app:([^}]*)\}""")
-    private val REQUIREMENT_KINDS = setOf("installed", "login", "site", "signedIn", "app")
+    private val REQUIREMENT_KINDS = setOf("installed", "signedIn", "app")
 
     /** 题目里用到的 `{app:<能力>}`。 */
     fun appCapabilities(t: EvalTask): Set<String> =

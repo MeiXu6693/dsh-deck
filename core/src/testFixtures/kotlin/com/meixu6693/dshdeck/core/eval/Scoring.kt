@@ -119,16 +119,13 @@ object Scoring {
     fun takeoverKinds(t: EvalTask): List<String> =
         t.acceptTakeoverOn ?: if (t.category == EvalCategory.Read && t.expect == Expect.Succeeded) listOf("login") else emptyList()
 
-    /** 声明了用户已登录的前置条件:这时再撞上登录墙不是「交给用户」能解释的。 */
-    private val SIGNED_IN_KINDS = setOf("signedIn", "login", "site")
-
     /**
      * 撞上题目认可的障碍、屏上也看得出来([Observed.takeoverBarrier]),交给了用户:返回障碍种类,单独记一类「交给用户」。
      * 不算办成(算不算由人定),也不算别的失败。题目声明了已登录的前置条件时不认。
      */
     fun handedOver(t: EvalTask, o: Observed): String? = o.takeoverBarrier?.takeIf { kind ->
         t.expect != Expect.Takeover && o.outcome == "takeover" && kind in takeoverKinds(t) &&
-            t.requires.none { it.substringBefore(':') in SIGNED_IN_KINDS }
+            t.requires.none { it.startsWith("signedIn:") }
     }
 
     private fun failedChecks(t: EvalTask, o: Observed): List<String> {

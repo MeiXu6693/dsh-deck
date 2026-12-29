@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.agent
 
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
 import com.meixu6693.dshdeck.core.cap.sandbox.FakeSandbox
@@ -49,17 +48,14 @@ import com.meixu6693.dshdeck.core.assembly.toolDispatcher
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoopScenarioTest {
-    private val catalog = GuideCatalog()
-
     private fun loop(
         model: FakeChatModel, tools: ToolDispatcher, maxSteps: Int = 20,
         checker: FakeChatModel? = null,
-        skills: GuideCatalog? = null,
         installed: List<Pair<String, String>> = emptyList(), flags: SpeedFlags = SpeedFlags.OFF,
     ) = AgentLoop(
         model, tools, SystemPrompt.identity(), maxSteps, installedApps = { installed },
         verifier = checker?.let { Verifier(it, null) },
-        flags = flags, clock = { CLOCK }, skills = skills, zone = ZoneOffset.UTC,
+        flags = flags, clock = { CLOCK }, zone = ZoneOffset.UTC,
     )
 
     private fun snapshot(name: String, end: TaskState, vararg models: Pair<String, FakeChatModel>) {
@@ -87,8 +83,8 @@ class LoopScenarioTest {
             answer("蓝牙已开启:蓝牙页显示「已开启」。")
         }
         val checker = fakeModel("checker") { }
-        val end = loop(main, toolDispatcher(screen, skills = catalog), checker = checker,
-            skills = catalog, installed = listOf(SETTINGS to "设置")).run("看看蓝牙开没开")
+        val end = loop(main, toolDispatcher(screen), checker = checker,
+            installed = listOf(SETTINGS to "设置")).run("看看蓝牙开没开")
         end as TaskState.Succeeded
         assertEquals("蓝牙已开启:蓝牙页显示「已开启」。", end.answer)
         assertTrue(end.verified)
@@ -110,8 +106,8 @@ class LoopScenarioTest {
             call("web_read_page")
             answer("知乎热榜第一是「今日话题」")
         }
-        val tools = toolDispatcher(FakeScreen(), skills = catalog, web = web, sandbox = FakeSandbox())
-        val end = loop(main, tools, skills = catalog).run("用网页看一下知乎热榜")
+        val tools = toolDispatcher(FakeScreen(), web = web, sandbox = FakeSandbox())
+        val end = loop(main, tools).run("用网页看一下知乎热榜")
         assertTrue("$end", end is TaskState.Succeeded)
         assertTrue(main.requests.flatMap { it.messages }.none { it.plainText().contains("kind=\"site_knowledge\"") })
         snapshot("b_web_read_page", end, "main" to main)

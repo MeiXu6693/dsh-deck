@@ -54,7 +54,6 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
     val memory = mem.memory
     val taskMemory = mem.taskMemory
     val utterances = mem.utterances
-    val catalog = mem.catalog
     val sink = rec.sink
     val userScreens = pr.userScreens
     val basePrompt = pr.basePrompt
@@ -117,7 +116,7 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
             limits = { FeatureFlags.get(service).attachmentLimits() }) // 每次导入现取档位,与聊天附件同一套
     } else null
     val folders = sandbox.folderFiles as? GrantedFolderFiles
-    val tools = toolDispatcher(privatePhone, model.capabilities.vision, catalog, recordFrames = true,
+    val tools = toolDispatcher(privatePhone, model.capabilities.vision, recordFrames = true,
         vision = vision?.let {
             VisionService(it, BitmapImageOps, fallbacks = visionFallbacks, onModelSwitch = { from, to, _ ->
                 sink.event(RunEvent.State(System.currentTimeMillis(), "vision_fallback", "${from.name} -> ${to.name}"))
@@ -179,7 +178,6 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
         scheduleAdmin = if (provenance.origin == RunOrigin.Ui) LocalScheduleAdmin(service) else null,
         childHost = childRunner,
         // 用户要求时写下或改写个人技能(和自学收下的放在同一处,设置里立刻能看到)
-        personalSkills = memoryRuntime.skills(),
         // 这个对话之前几轮的运行记录(只读;history_read 只认 runSpec 里这个对话的轮次)
         runRecords = RunStore(service).reader(),
         // 这两天的通知原文和存着的各天、各周、各月的归纳(主动能力攒下的):只给用户在手机上发起的任务;主动能力没开时不去碰它

@@ -13,7 +13,6 @@ import com.meixu6693.dshdeck.core.device.access.AppAccessDenied
 import com.meixu6693.dshdeck.core.agent.SpeedFlags
 import com.meixu6693.dshdeck.core.cap.phone.AppPacePlan
 import com.meixu6693.dshdeck.core.model.decision.DecisionModel
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.learn.memory.ProfileEntry
 import com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore
@@ -129,7 +128,6 @@ internal class RunMemory(
     val taskMemory: TaskMemoryStore?,
     val profileSnapshot: List<ProfileEntry>,
     val utterances: UserUtterances,
-    val catalog: GuideCatalog,
 )
 
 internal class RunPrompt(val userScreens: UserScreenSource, val basePrompt: String, val personaLabel: String?, val runSpec: RunSpec)

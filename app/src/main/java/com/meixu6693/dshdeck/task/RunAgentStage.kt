@@ -53,7 +53,6 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     val speed = mem.speed
     val memory = mem.memory
     val profileSnapshot = mem.profileSnapshot
-    val catalog = mem.catalog
     val sink = rec.sink
     val trace = rec.trace
     val userScreens = pr.userScreens
@@ -113,7 +112,6 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         routes = if (native && speed.replay) RouteMatcher(light ?: model, routeStore, decision) { detail ->
             sink.event(RunEvent.State(System.currentTimeMillis(), "jev_route", detail))
         } else null,
-        skills = catalog,
         memory = memory,
         interaction = service.interaction(conversationId, channelPeer),
         profileSnapshot = profileSnapshot,

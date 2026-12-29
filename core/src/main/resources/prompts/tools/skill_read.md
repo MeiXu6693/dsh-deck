@@ -1,1 +1,0 @@
-Read a personal or plugin skill from the skill list or skill_search. Pass the returned name, optionally prefixed with personal: or plugin:. Omit file_path for the main text. For a plugin attachment, use a relative path listed in files.

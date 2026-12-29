@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.core.tool
 
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
-import com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills
-import com.meixu6693.dshdeck.core.learn.skills.personalSkill
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
@@ -378,29 +375,9 @@ class ToolDispatcherTest {
         assertEquals("screenshot_unavailable", d.execute(call("phone_screenshot")).content.s("error"))
     }
 
-    private val lookupTools = listOf("skill_search", "skill_read")
-
-    @Test fun lookupToolsListedOnlyWithCatalogAndAreReadOnly() = runTest {
-        assertFalse(toolDispatcher(FakeScreen()).definitions().any { it.name in lookupTools })
-        val d = toolDispatcher(FakeScreen(), skills = GuideCatalog())
-        assertTrue(d.definitions().map { it.name }.containsAll(lookupTools))
-        for (t in lookupTools) assertFalse(t, isWritingTool(t, JsonObject(emptyMap())))
-    }
-
-    @Test fun personalSkillLookupsThroughDispatcher() = runTest {
-        val skills = InMemoryPersonalSkills(personalSkill("trip", display = "行程", body = "查看行程"))
-        val d = toolDispatcher(FakeScreen(), skills = GuideCatalog(skills))
-        val matches = d.execute(call("skill_search", """{"query":"行程"}""")).content["matches"]!!.jsonArray
-        assertEquals(1, matches.size)
-        assertEquals(setOf("name", "display", "kind", "description"), matches[0].jsonObject.keys)
-        assertEquals("personal", matches.single().jsonObject.s("kind"))
-        val view = d.execute(call("skill_read", """{"name":"personal:trip"}""")).content
-        assertTrue(view["ok"]!!.jsonPrimitive.boolean)
-        assertEquals("查看行程", view.s("content"))
-        assertEquals("skill_not_found", d.execute(call("skill_read", """{"name":"nope"}""")).content.s("error"))
-        assertEquals("invalid_arguments", d.execute(call("skill_read", """{"name":"x","file":"y"}""")).content.s("error"))
-        assertEquals("invalid_arguments", d.execute(call("skill_search", """{"query":" "}""")).content.s("error"))
-        for (name in listOf("knowledge_search", "knowledge_read", "run_bundled_script", "web_run_site_command")) {
+    @Test fun removedNativeToolsAreNotAvailable() = runTest {
+        val d = toolDispatcher(FakeScreen())
+        for (name in listOf("skill_search", "skill_read", "skill_save", "knowledge_search", "knowledge_read", "run_bundled_script", "web_run_site_command")) {
             assertFalse(d.definitions().any { it.name == name })
             assertEquals("unknown_tool", d.execute(call(name)).content.s("error"))
         }

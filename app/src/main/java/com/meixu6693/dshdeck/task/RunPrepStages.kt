@@ -14,7 +14,6 @@ import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.run.RunOrigin
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.record.RunStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
@@ -109,10 +108,7 @@ internal suspend fun TaskRun.assembleMemory(ph: RunPhone, external: Boolean): Ru
     } else emptyList()
     // 用户本次说的话:记忆的引文、按用户要求写下技能的引文都据此核对(只在内存里,任务开始清空)
     val utterances = UserUtterances()
-    val catalog = GuideCatalog(
-        personal = memoryRuntime.skills(),
-    )
-    return RunMemory(apps, speed, switches, memory, taskMemory, profileSnapshot, utterances, catalog)
+    return RunMemory(apps, speed, switches, memory, taskMemory, profileSnapshot, utterances)
 }
 
 internal suspend fun TaskRun.assembleWeb(a: RunAssembly, ph: RunPhone): LazyWebPort? {

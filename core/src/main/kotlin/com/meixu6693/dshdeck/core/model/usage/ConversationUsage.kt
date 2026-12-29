@@ -43,7 +43,7 @@ data class RequestComposition(
                                 (it == ContextKind.RuntimeState && part === message.parts.last() && message.parts.size > 1)
                         }
                         when (kind) {
-                            ContextKind.Memory, ContextKind.SkillsIndex -> references += size
+                            ContextKind.Memory -> references += size
                             ContextKind.UserScreen -> toolsAndMedia += size
                             ContextKind.Notice, ContextKind.RuntimeState, ContextKind.Observed, ContextKind.DeskNote -> runtime += size
                             ContextKind.PriorTurns -> dialogue += size

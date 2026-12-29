@@ -2,9 +2,6 @@ package com.meixu6693.dshdeck.core.agent
 
 import com.meixu6693.dshdeck.core.screen.observation.Place
 import com.meixu6693.dshdeck.core.model.Author
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
-import com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills
-import com.meixu6693.dshdeck.core.learn.skills.personalSkill
 import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.ModelReply
 import com.meixu6693.dshdeck.core.model.Part
@@ -42,29 +39,29 @@ class ContextBuilderTest {
     }
 
     @Test fun startOrdersMessagesAndOnlyTaskIsPlain() {
-        val s = ContextBuilder().start("帮我查天气", priorTurns = "之前", memory = "记忆", skillsIndex = "索引")
+        val s = ContextBuilder().start("帮我查天气", priorTurns = "之前", memory = "记忆", screens = listOf("screen" to "页面"))
         assertEquals(
-            listOf(ContextKind.PriorTurns, ContextKind.Memory, null, ContextKind.SkillsIndex),
+            listOf(ContextKind.PriorTurns, ContextKind.Memory, null, ContextKind.UserScreen),
             s.map { ContextBuilder.kindOf(it) },
         )
         assertEquals("帮我查天气", text(s[2]))
         assertTrue(s.all { it.role == Role.User })
-        assertEquals("索引", ContextBuilder.bodyOf(s[3]))
-        assertEquals("skills index", ContextBuilder.sourceOf(s[3]))
-        assertTrue(Trust.Reference.label in text(s[3]) && Trust.UserMemory.label in text(s[1]))
+        assertEquals("页面", ContextBuilder.bodyOf(s[3]))
+        assertEquals("screen", ContextBuilder.sourceOf(s[3]))
+        assertTrue(Trust.Screen.label in text(s[3]) && Trust.UserMemory.label in text(s[1]))
     }
 
     @Test fun totalBudgetTrimsPriorTurnsBeforeMemory() {
         val b = ContextBuilder(ContextBudget(total = 4_000))
         val memory = "忆".repeat(3_000)
-        val s = b.start("t", memory = memory, priorTurns = "前".repeat(3_000), skillsIndex = "索".repeat(800))
-        assertEquals(listOf(ContextKind.PriorTurns, ContextKind.Memory, null, ContextKind.SkillsIndex), s.map { ContextBuilder.kindOf(it) })
+        val s = b.start("t", memory = memory, priorTurns = "前".repeat(3_000), screens = listOf("screen" to "画".repeat(800)))
+        assertEquals(listOf(ContextKind.PriorTurns, ContextKind.Memory, null, ContextKind.UserScreen), s.map { ContextBuilder.kindOf(it) })
         val prior = ContextBuilder.bodyOf(s.first())!!
         val available = 4_000 - TokenEstimate.of(memory)
         assertTrue(prior.endsWith(ContextBuilder.CLIPPED_HINT))
         assertTrue(TokenEstimate.of(prior) in available - 5..available)
         assertEquals(memory, ContextBuilder.bodyOf(s[1]))
-        assertEquals(800, ContextBuilder.bodyOf(s[3])!!.length)
+        assertEquals("画".repeat(800), ContextBuilder.bodyOf(s[3]))
         val big = ContextBuilder(ContextBudget(total = 100)).start("t", priorTurns = "前".repeat(500), memory = "忆".repeat(500))
         assertEquals(listOf(ContextKind.PriorTurns, ContextKind.Memory, null), big.map { ContextBuilder.kindOf(it) })
         assertEquals("忆".repeat(500), ContextBuilder.bodyOf(big[1]))
@@ -241,25 +238,5 @@ class RuntimeStateHistoryTest {
         assertEquals(2, systems.distinct().size)
         assertEquals(systems[1], systems[2])
         assertEquals("Current place: no screen or page read yet", m.requests[0].runtimeStates().single().lines()[0])
-    }
-}
-
-/** 开局已列出全部技能:前台到了关联技能的 App 也不再补技能索引,开局那份不改。 */
-class ForegroundAddsNoSkillsIndexTest {
-    @Test fun foregroundAppAddsNoSkillLines() = runBlocking {
-        val catalog = GuideCatalog(InMemoryPersonalSkills(personalSkill("messaging", extraMeta = "apps: [com.tencent.mm]\n")))
-        val screen = object : com.meixu6693.dshdeck.core.screen.uistate.ScreenPort by FakeScreen() {
-            override suspend fun snapshot() = com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot("s", "com.tencent.mm", emptyList(), 1080, 2400)
-        }
-        fun tools(vararg c: Part.ToolCall) = ModelReply(c.toList(), StopReason.ToolUse, null)
-        val m = FakeModel(tools(Part.ToolCall("o1", "phone_observe", "{}")), tools(Part.ToolCall("o2", "phone_observe", "{}")),
-            com.meixu6693.dshdeck.core.testing.answerReply("ok"))
-        AgentLoop(m, toolDispatcher(screen, skills = catalog), "B", skills = catalog).run("看看")
-        val first = m.requests.first().filter { ContextBuilder.kindOf(it) == ContextKind.SkillsIndex }
-        val last = m.requests.last().filter { ContextBuilder.kindOf(it) == ContextKind.SkillsIndex }
-        assertEquals(1, first.size)
-        assertEquals(first, last)
-        assertTrue(m.requests.flatten().none { it.plainText().contains("kind=\"app_knowledge\"") })
-        assertTrue(ContextBuilder.bodyOf(first.single())!!.contains("- personal:messaging("))
     }
 }

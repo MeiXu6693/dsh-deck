@@ -66,7 +66,7 @@ class ConversationSearchTest {
         store.append("d", Turn(UserScreenMessage.compose("s1", "屏幕上这个按钮是干嘛的"), "是设置", "succeeded"))
         store.append("e", Turn(AttachmentLines.compose("", listOf("/workspace/inbox/IMG_0001.jpg" to "2 MB")), "收到", "succeeded"))
         store.setTitle("e", "照片")
-        // 候选的标题和侧栏一样先去掉附件行、网页说明(ChatDrawer)
+        // 候选的标题和侧栏一样先去掉附件行、网页说明
         val shown = store.list().map { it.copy(title = ChatCopy.plainTitle(it.title)) }
         fun found(q: String) = hits(store, q, shown).hits.map { it.id }
         for (q in listOf("workspace", "inbox", "KB", "附件", "done", "browser", "Title", "End of page", "Quoting", "https", "screen", "IMG", "jpg")) {

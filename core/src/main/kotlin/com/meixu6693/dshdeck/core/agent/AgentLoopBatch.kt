@@ -93,12 +93,11 @@ internal fun AgentLoop.previewFor(step: Int): ((String) -> Unit)? = if (!streamR
 internal fun AgentLoop.ranAnyStep(content: JsonObject): Boolean =
     (content["steps"] as? JsonArray)?.any { (it as? JsonObject)?.get("executed") != JsonPrimitive(false) } == true
 
-/** 运行记录里按结果另记的事:报告的障碍(供评测按 barrier 类归因;参数不对被拒的不算)、看过的个人技能、存下的记忆。 */
+/** 运行记录里按结果另记的事:报告的障碍(供评测按 barrier 类归因;参数不对被拒的不算)、存下的记忆。 */
 internal fun AgentLoop.noteResultEvents(verb: Verb?, content: JsonObject) {
     if (verb == Verb.HandleObstacle && content["ok"] == JsonPrimitive(true)) {
         (content["kind"] as? JsonPrimitive)?.contentOrNull?.let { emit(RunEvent.Barrier(now(), it)) }
     }
-    GuideRecommender.viewedPersonal(verb, content)?.let { emit(RunEvent.SkillUsed(now(), it, "viewed")) }
     if (verb == Verb.MemorySave && content["ok"] == JsonPrimitive(true)) emit(RunEvent.MemorySaved(now(),
         content["id"]?.jsonPrimitive?.content ?: "", content["kind"]?.jsonPrimitive?.content ?: "", content["status"]?.jsonPrimitive?.content ?: ""))
 }

@@ -22,7 +22,6 @@ import com.meixu6693.dshdeck.core.device.access.AppAccessDenied
 import com.meixu6693.dshdeck.core.model.Author
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.ProfileEntry
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.model.ChatModel
@@ -97,8 +96,8 @@ internal fun cleanReplyParts(parts: List<Part>, text: String): List<Part> {
  */
 private val MEMORY_WRITE_VERBS = setOf(Verb.MemorySave, Verb.MemoryEdit)
 private val MEMORY_VERBS = setOf(Verb.MemorySearch, Verb.MemorySave, Verb.MemoryEdit)
-/** 讨论历史时仍可查本地记忆与技能资料、之前几轮的记录；这些调用不会打开 App 或网站。 */
-private val DISCUSSION_LOOKUP_VERBS = setOf(Verb.MemorySearch, Verb.SkillSearch, Verb.SkillRead, Verb.HistoryRead, Verb.NoticesRead)
+/** 讨论历史时仍可查本地记忆、之前几轮的记录；这些调用不会打开 App 或网站。 */
+private val DISCUSSION_LOOKUP_VERBS = setOf(Verb.MemorySearch, Verb.HistoryRead, Verb.NoticesRead)
 
 /**
  * 驱动“模型 ↔ 工具”的循环,只做调度:问模型([ModelCaller])→ 交执行入口([ActionExecutor])→
@@ -144,9 +143,6 @@ class AgentLoop(
     intentDecision: com.meixu6693.dshdeck.core.model.decision.DecisionModel? = null,
     /** 经验回放的路线匹配;只在 flags.replay 打开时用。 */
     routes: RouteMatcher? = null,
-    /** 任务开始时列出可用的个人技能和插件技能。为 null 或 [recommendSkills] 关着时不给索引。 */
-    internal val skills: GuideCatalog? = null,
-    internal val recommendSkills: Boolean = true,
     /** 记忆;为 null(或总开关关)时不检索、不注入、不提供 memory_* 工具。 */
     internal val memory: MemoryStore? = null,
     /** 运行时状态里的本地时间按这个时区写。 */
@@ -212,7 +208,7 @@ class AgentLoop(
         internal set
     /**
      * 用户最近一句话(开局原话或插话)里他这次打的字,见 [ownWords];插话里没打字(只发了屏幕、只选了字)时沿用上一句的。
-     * 语言提示和回答的语言检查按它;记忆、技能的引文收的是 [UserWords.said](还认他引的自己说过的话)。
+     * 语言提示和回答的语言检查按它;记忆的引文收的是 [UserWords.said](还认他引的自己说过的话)。
      */
     internal var latestWords = ""
 
@@ -229,7 +225,7 @@ class AgentLoop(
     /** 本次任务真的用过的能力组(记进这一轮,下一轮开局预先展开);任务结束后读取。 */
     val usedGroups: Set<String> get() = tools.used
 
-    /** 用户本次说的话(memory_save、skill_save 的引文校验用);给了就收集,只在内存里、每个任务开始清空。 */
+    /** 用户本次说的话(memory_save 的引文校验用);给了就收集,只在内存里、每个任务开始清空。 */
     internal val utterances get() = tools.utterances
 
     internal val user = UserExchange(tools, confirmations, confirmTimeoutMs, inputTimeoutMs, { utterances }, { _state.value = it }, ::emit, ::now)

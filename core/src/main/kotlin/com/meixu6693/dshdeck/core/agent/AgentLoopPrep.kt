@@ -66,7 +66,6 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
     val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     val labels = installed.toMap()
     stages?.prepare(latestWords, installed)
-    val index = if (skills != null && recommendSkills) GuideRecommender.index(skills) else null
     val start = ctx.start(
         opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
             // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)
@@ -75,7 +74,6 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
         memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
         observed = observed,
         deskNote = deskNote,
-        skillsIndex = index,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
     )
     val history = start.toMutableList()

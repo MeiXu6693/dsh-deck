@@ -26,12 +26,10 @@ import com.meixu6693.dshdeck.core.cap.web.PagePacing
 import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
 import com.meixu6693.dshdeck.core.cap.mcp.McpConnection
 import com.meixu6693.dshdeck.core.general.GeneralGroup
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.run.record.RunRecords
 import com.meixu6693.dshdeck.core.learn.memory.ProfileStore
 import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
-import com.meixu6693.dshdeck.core.learn.skills.PersonalSkills
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolConfig
@@ -59,8 +57,6 @@ private val helperFileTools = DeviceFilesGroup.withSearchAndCopy(searchAndCopyTo
 fun toolDispatcher(
     screen: ScreenPort,
     visionEnabled: Boolean = false,
-    /** 个人技能与插件技能目录。 */
-    skills: GuideCatalog? = null,
     /** 读屏时另截一张画面给运行记录(看不了图的模型也留画面)。 */
     recordFrames: Boolean = false,
     /** 看图模型;为空(设置里没有能看图的模型)时不提供视觉类工具。 */
@@ -122,8 +118,6 @@ fun toolDispatcher(
     childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;给了而这次的话或之前几轮里带着屏幕时提供 view_user_screen。 */
     userScreens: UserScreenSource? = null,
-    /** 用户的个人技能;和 [skills]、[utterances] 都给了才提供 skill_save(用户要求时写下或改一份个人技能)。 */
-    personalSkills: PersonalSkills? = null,
     /** 改 Deck 自己设置的白名单入口;为空时不提供 settings_list、settings_set(见 [SelfConfig])。 */
     selfConfig: com.meixu6693.dshdeck.core.self.SelfConfig? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read(查之前几轮读到的东西)。 */
@@ -176,8 +170,8 @@ fun toolDispatcher(
             !runSpec.readOnly && runSpec.provenance.origin != com.meixu6693.dshdeck.core.run.RunOrigin.Child &&
             (runSpec.capabilities == null || "sandbox" in runSpec.capabilities)
     }?.let { com.meixu6693.dshdeck.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
-    val config = ToolConfig(visionEnabled, skills, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
-        imageOps, scheduleTrigger, scheduleAdmin, runSpec, childHost, userScreens, personalSkills, selfConfig, runRecords, webSearch, self, selfOperate,
+    val config = ToolConfig(visionEnabled, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
+        imageOps, scheduleTrigger, scheduleAdmin, runSpec, childHost, userScreens, selfConfig, runRecords, webSearch, self, selfOperate,
         screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory, notices = notices)
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {
@@ -247,5 +241,5 @@ internal fun allTools(): List<AgentTool> =
 /** Deck 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())
 
-/** Deck 所有可能提供的工具名(技能文档里提到的工具名据此校验)。 */
+/** 供工具清单和文档校验使用的完整工具名。 */
 fun knownToolNames(): Set<String> = knownTools().names + DO_STEPS_TOOL

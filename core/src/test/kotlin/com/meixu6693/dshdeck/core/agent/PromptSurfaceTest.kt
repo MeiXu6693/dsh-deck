@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.core.agent
 
 import com.meixu6693.dshdeck.core.cap.root.RootPort
 import com.meixu6693.dshdeck.core.cap.root.RootRun
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.MemoryItem
 import com.meixu6693.dshdeck.core.learn.memory.MemoryPersistence
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
@@ -52,10 +51,9 @@ class PromptSurfaceTest {
         "everything" to MemoryStore(Mem(), clock = { 1L }, ids = { "m" }).let { mem ->
             Combo({
                 toolDispatcher(
-                    FakeScreen(), visionEnabled = true, skills = GuideCatalog(), vision = VisionService(says(), JvmTestImageOps),
+                    FakeScreen(), visionEnabled = true, vision = VisionService(says(), JvmTestImageOps),
                     web = FakeWebPort(), inlineScreen = true, deepLinks = true,
                     memory = mem, utterances = UserUtterances(), sandbox = FakeSandbox(SandboxStatus.Ready(network = false)), workspace = { "w" },
-                    personalSkills = com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills(),
                     // 子任务和之前几轮的记录:之前有记过运行的一轮时才有 history_read
                     runSpec = com.meixu6693.dshdeck.core.run.RunSpec(com.meixu6693.dshdeck.core.run.RunId("t"), "t", "thread",
                         priorTurns = listOf(Turn("之前", "好", "succeeded", runId = "r1"))),

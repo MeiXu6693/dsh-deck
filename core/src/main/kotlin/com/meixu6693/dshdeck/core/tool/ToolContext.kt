@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.tool
 
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.Change
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.learn.memory.ProfileStore
@@ -19,7 +18,6 @@ import com.meixu6693.dshdeck.core.run.RunSpec
 /** 本任务的配置(模型、技能、记忆、开关);能力各自的端口与开关在能力里。 */
 internal class ToolConfig(
     val visionEnabled: Boolean,
-    val skills: GuideCatalog?,
     val recordFrames: Boolean,
     val vision: VisionService?,
     val inlineScreen: Boolean,
@@ -37,8 +35,6 @@ internal class ToolConfig(
     val childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;没有时不提供 view_user_screen。 */
     val userScreens: com.meixu6693.dshdeck.core.screen.user.UserScreenSource? = null,
-    /** 用户的个人技能;给了(且有技能目录、用户本次说的话)才提供 skill_save。 */
-    val personalSkills: com.meixu6693.dshdeck.core.learn.skills.PersonalSkills? = null,
     /** 改 Deck 自己设置的白名单入口;为空(用户没允许)时不提供 settings_list、settings_set。 */
     val selfConfig: com.meixu6693.dshdeck.core.self.SelfConfig? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read。 */

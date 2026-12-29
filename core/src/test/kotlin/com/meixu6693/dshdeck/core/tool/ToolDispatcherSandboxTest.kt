@@ -118,17 +118,6 @@ class ToolDispatcherSandboxTest {
         assertTrue(d.execute(call("read_file", buildJsonObject { put("path", "nope.txt") })).content.s("networkNote").contains("turned off"))
     }
 
-    @Test fun personalSkillViewWithSandboxReady() = runTest {
-        val catalog = com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog(
-            com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills(com.meixu6693.dshdeck.core.learn.skills.personalSkill("my-trip")),
-        )
-        val d = toolDispatcher(FakeScreen(), false, catalog, sandbox = sb, workspace = { "conv1" })
-        val r = d.execute(call("skill_read", buildJsonObject { put("name", "my-trip") })).content
-        assertEquals("true", r.s("ok"))
-        assertNull(r["scripts"])
-        assertNull(r["scriptSource"])
-    }
-
     @Test fun writeOutsideWorkspaceRejected() = runTest {
         val d = dispatcher()
         fun write(p: String) = call("write_file", buildJsonObject { put("path", p); put("content", "x") })

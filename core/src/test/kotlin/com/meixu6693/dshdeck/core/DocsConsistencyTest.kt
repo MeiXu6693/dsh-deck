@@ -205,7 +205,7 @@ class DocsConsistencyTest {
     @Test fun inputsAreFound() {
         assertTrue("找不到仓库根目录(工作目录应为 core/)", File(root, "settings.gradle.kts").isFile)
         assertTrue("没找到文档", docs().size >= 5)
-        assertTrue(toolNames.containsAll(listOf("skill_search", "skill_read")))
+        assertTrue(toolNames.containsAll(listOf("phone_observe", "phone_tap")))
         assertTrue(classExists("ToolDef"))
         // 前台的工具(聊天、通话都注册)文档里提到时算存在
         assertTrue(sessionToolNames.containsAll(listOf("dispatch_task", "add_to_task", "answer_task", "cancel_task", "ask_owner")))

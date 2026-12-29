@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.learn.memory.ProfileStore
 import com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore
 import com.meixu6693.dshdeck.settings.KeystoreKeyCipher
 import com.meixu6693.dshdeck.settings.MemorySettings
-import com.meixu6693.dshdeck.skills.PersonalSkillFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,7 +13,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * 记忆存储与个人技能。由 App 建一份、经 [Owner] 给出:并行的几个任务共用同一个 [MemoryStore],
+ * 记忆存储。由 App 建一份、经 [Owner] 给出:并行的几个任务共用同一个 [MemoryStore],
  * 写入由它自己的锁串行。第一次取用会读盘解密,别在主线程上调。
  */
 class MemoryRuntime(context: Context) {
@@ -22,7 +21,6 @@ class MemoryRuntime(context: Context) {
 
     private var file: EncryptedMemoryFile? = null
     private var store: MemoryStore? = null
-    private var skills: PersonalSkillFiles? = null
     private var settings: MemorySettings? = null
     private var profile: ProfileStore? = null
     private var taskMemoryFile: TaskMemoryFile? = null
@@ -39,9 +37,6 @@ class MemoryRuntime(context: Context) {
             file(), System::currentTimeMillis, { UUID.randomUUID().toString() },
             inferenceAllowed = { settings().switches.value.inferMemories },
         ).also { store = it }
-
-    @Synchronized fun skills(): PersonalSkillFiles =
-        skills ?: PersonalSkillFiles(app.filesDir).also { skills = it }
 
     @Synchronized fun profile(): ProfileStore =
         profile ?: ProfileStore(FileProfileBackend(File(app.filesDir, "memory/profile.bin"), KeystoreKeyCipher(KEY_ALIAS)), ids = { UUID.randomUUID().toString() }).also { profile = it }

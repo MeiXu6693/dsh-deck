@@ -23,7 +23,7 @@ import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
@@ -203,9 +203,9 @@ internal object WebPhoneTurns {
                 .put("callId", request.callId)
                 .put("main", run.controllingMainScreen)
             JSONObject().put("phoneHandoff", value).toString()
-        }.distinctUntilChanged().collect { data ->
-            // A detached document can no longer accept replies. The next page gets the current wait.
-            if (runCatching { send(data) }.isFailure) return@launch
+        }.distinctUntilChanged().first { data ->
+            // Stop at the first detached document. The next page gets the current wait.
+            runCatching { send(data) }.isFailure
         }
     }
 

@@ -44,13 +44,11 @@ class ToolRiskTest {
 
     @Test fun readCallsRefuseWhatTheOldListsRefused() = runTest {
         val refused = oldWriting + oldSandbox + WEB_SCRIPT_TOOL +
-            setOf("phone_find", "phone_collect", "phone_dialog", "phone_run", "do_each", "phone_system_command", "phone_calendar_bulk_insert", "root_run_command",
+            setOf("phone_find", "phone_collect", "phone_dialog", "phone_run", "do_each", "phone_system_command", "phone_calendar_bulk_insert",
                 "list_device_files", "copy_device_file", "search_device_files", "list_device_directory_hints", "update_device_directory_description",
                 "wechat_send_owner")
         assertEquals(refused, allTools().filter { !it.readOnly }.map { it.name }.toSet())
-        val d = toolDispatcher(FakeScreen(), root = object : com.meixu6693.dshdeck.core.cap.root.RootPort {
-            override suspend fun run(command: String, timeoutMs: Long) = com.meixu6693.dshdeck.core.cap.root.RootRun.Unavailable
-        }, deviceFiles = object : com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesPort {
+        val d = toolDispatcher(FakeScreen(), deviceFiles = object : com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesPort {
             override suspend fun search(query: com.meixu6693.dshdeck.core.workspace.DeviceFileSearchQuery): com.meixu6693.dshdeck.core.workspace.DeviceFileSearchResult = error("read call reached device files")
             override suspend fun list(path: String?, cursor: String?, limit: Int): com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilePage = error("read call reached device files")
             override suspend fun importFile(path: String, workspace: String): com.meixu6693.dshdeck.core.workspace.DeviceFileImport = error("read call reached device files")

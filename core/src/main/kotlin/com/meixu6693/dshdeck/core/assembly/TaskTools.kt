@@ -5,9 +5,6 @@ import com.meixu6693.dshdeck.core.cap.phone.AppPacing
 import com.meixu6693.dshdeck.core.cap.phone.AppTempo
 import com.meixu6693.dshdeck.core.cap.phone.PHONE
 import com.meixu6693.dshdeck.core.cap.phone.PhoneCapability
-import com.meixu6693.dshdeck.core.cap.root.RootCapability
-import com.meixu6693.dshdeck.core.cap.root.RootGroup
-import com.meixu6693.dshdeck.core.cap.root.RootPort
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxCapability
 import com.meixu6693.dshdeck.core.cap.sandbox.SANDBOX
 import com.meixu6693.dshdeck.core.cap.sandbox.SANDBOX_BUDGET_MS
@@ -47,7 +44,7 @@ private val helperFileTools = DeviceFilesGroup.withSearchAndCopy(searchAndCopyTo
 
 /**
  * 一个任务的工具:装上手机、网页、沙箱三种能力和核心工具。这是唯一同时认识几种能力的地方。
- * 没给端口的能力照样装上(工具都不提供),按名字查声明时它们的工具也查得到。root 命令例外:没给端口就整个不装。
+ * 没给端口的能力照样装上(工具都不提供),按名字查声明时它们的工具也查得到。
  */
 fun toolDispatcher(
     screen: ScreenPort,
@@ -109,8 +106,6 @@ fun toolDispatcher(
     userScreens: UserScreenSource? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read(查之前几轮读到的东西)。 */
     runRecords: RunRecords? = null,
-    /** 以 root 跑命令(已 root 的手机上用户打开了「允许 Deck 执行 root 命令」才给);为空时 root 工具不登记。 */
-    root: RootPort? = null,
     smsLogin: com.meixu6693.dshdeck.core.cap.phone.sms.SmsLoginPort? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
     taskMemory: com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore? = null,
@@ -156,12 +151,7 @@ fun toolDispatcher(
             override fun open(spec: RunSpec) =
                 wechatOwner?.let { com.meixu6693.dshdeck.core.cap.wechat.WechatOwnerCapability(it) }
         },
-    ) + listOfNotNull(root?.let { port ->
-        object : CapabilityProvider {
-            override val id = RootCapability.KEY.name
-            override fun open(spec: RunSpec) = RootCapability(port)
-        }
-    }, helper?.let { port ->
+    ) + listOfNotNull(helper?.let { port ->
         object : CapabilityProvider {
             override val id = DEVICE_FILES
             override fun open(spec: RunSpec) = DeviceFilesCapability(port, workspace, helperFileTools)
@@ -172,7 +162,7 @@ fun toolDispatcher(
 
 /** Deck 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + RootGroup.tools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
+    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
 
 /** Deck 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())

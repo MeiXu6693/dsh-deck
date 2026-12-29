@@ -320,18 +320,8 @@ object PhoneSetupCopy {
     val ROOT_AVAILABLE: String get() = tr(R.string.phone_root_available)
     val ROOT_AUTO: String get() = tr(R.string.phone_root_auto)
     val ROOT_START: String get() = tr(R.string.phone_root_start)
-    val ROOT_COMMANDS_GROUP: String get() = tr(R.string.phone_root_commands_group)
-    val ROOT_COMMANDS: String get() = tr(R.string.phone_root_commands)
-    val ROOT_COMMANDS_TITLE: String get() = tr(R.string.phone_root_commands_title)
-    val ROOT_COMMANDS_WARNING: String get() = tr(R.string.phone_root_commands_warning)
-    val ROOT_COMMANDS_CONFIRM: String get() = tr(R.string.phone_root_commands_confirm)
     val ROOT_NOTE: String get() = tr(R.string.phone_root_note)
-    val ROOT_COMMANDS_NOTE: String get() = tr(R.string.phone_root_commands_note)
     val ROOT_PENDING: String get() = tr(R.string.phone_root_pending)
-
-    /** 高级与其他里的 Root 入口:助手自动启动是一项能力,命令开关状态单独说明。 */
-    fun rootEntryLine(commands: Boolean): String =
-        tr(if (commands) R.string.phone_root_entry_on else R.string.phone_root_entry_off)
 
     /** Root 状态卡只说能力和助手授权;失败后的重试动作放在下面可点的助手行,不在这里写「点这里」。 */
     fun rootStatusLine(grant: RootGrant): String =
@@ -347,13 +337,6 @@ object PhoneSetupCopy {
         RootGrant.Granted -> tr(R.string.phone_root_start_sub)
     }
 
-    /** 「允许 Deck 执行 root 命令」那一行下面的说明。 */
-    fun rootCommandsLine(on: Boolean, grant: RootGrant): String = when {
-        grant == RootGrant.Pending -> ROOT_PENDING
-        !on && (grant == RootGrant.Denied || grant == RootGrant.NoAnswer) -> tr(R.string.phone_root_commands_denied)
-        on -> tr(R.string.phone_root_commands_on)
-        else -> tr(R.string.phone_root_commands_sub)
-    }
     val WIFI_NOT_ALLOWED_LINE: String get() = tr(R.string.phone_wifi_not_allowed_line)
 
     val REPAIR: String get() = tr(R.string.phone_repair)

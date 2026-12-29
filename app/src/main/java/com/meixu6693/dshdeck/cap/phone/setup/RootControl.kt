@@ -25,8 +25,6 @@ class RootControl(context: Context, private val scope: CoroutineScope, private v
         val missing: Boolean = false,
         val startRequested: Boolean = false,
         val startGrant: RootGrant = RootGrant.Unknown,
-        val commands: Boolean = false,
-        val commandsGrant: RootGrant = RootGrant.Unknown,
     ) {
         val enabled get() = startRequested && startGrant == RootGrant.Granted
         internal val startHint get() = when (startGrant) {
@@ -44,14 +42,11 @@ class RootControl(context: Context, private val scope: CoroutineScope, private v
             suPresent = prefs.getBoolean(KEY_START, false) && answer(KEY_START_ANSWER) == SuAnswer.Granted,
             startRequested = prefs.getBoolean(KEY_START, false),
             startGrant = RootGrant.of(answer(KEY_START_ANSWER)),
-            commands = prefs.getBoolean(KEY_COMMANDS, false),
-            commandsGrant = RootGrant.of(answer(KEY_COMMANDS_ANSWER)),
         ),
     )
     val state: StateFlow<State> = _state.asStateFlow()
 
     private val startRequest = AtomicInteger(0)
-    private val commandsRequest = AtomicInteger(0)
 
     fun rootStart(): RootStart = if (state.value.enabled) RootStart.Ready else RootStart.Off
 
@@ -86,45 +81,12 @@ class RootControl(context: Context, private val scope: CoroutineScope, private v
         _state.update { it.copy(startRequested = false, startGrant = RootGrant.Unknown, missing = false, suPresent = false) }
     }
 
-    /** Agent 能用 root 工具:用户打开了、su 答应过、su 还在。 */
-    fun commandsAllowed(): Boolean = _state.value.commands && answer(KEY_COMMANDS_ANSWER) == SuAnswer.Granted && RootShell.su() != null
-
-    /** 打开或关掉「允许 Deck 执行 root 命令」。打开时以 root 问 su 一次,答应了才打开。 */
-    fun setCommands(on: Boolean) {
-        if (!on) {
-            commandsRequest.incrementAndGet()
-            prefs.edit().putBoolean(KEY_COMMANDS, false).apply()
-            _state.update { it.copy(commands = false, commandsGrant = RootGrant.Unknown) }
-            return
-        }
-        if (_state.value.commandsGrant == RootGrant.Pending) return
-        val request = commandsRequest.incrementAndGet()
-        _state.update { it.copy(commandsGrant = RootGrant.Pending) }
-        scope.launch {
-            val a = withContext(Dispatchers.IO) { RootShell.ask(0, ASK_TIMEOUT_MS) }
-            if (request != commandsRequest.get()) return@launch
-            if (a == null) suGone()
-            val ok = a == SuAnswer.Granted
-            prefs.edit().putBoolean(KEY_COMMANDS, ok).putString(KEY_COMMANDS_ANSWER, a?.name).apply()
-            _state.update { it.copy(commands = ok, commandsGrant = RootGrant.of(a)) }
-        }
-    }
-
-    /** 执行 root 命令时 su 拒绝了:关掉这一项并记下(下次打开时再问)。 */
-    fun commandsDenied(a: SuAnswer) {
-        commandsRequest.incrementAndGet()
-        prefs.edit().putBoolean(KEY_COMMANDS, false).putString(KEY_COMMANDS_ANSWER, a.name).apply()
-        _state.update { it.copy(commands = false, commandsGrant = RootGrant.of(a)) }
-    }
-
     private fun answer(key: String): SuAnswer? = prefs.getString(key, null)?.let { n -> SuAnswer.entries.firstOrNull { it.name == n } }
 
     private companion object {
         const val PREFS = "root"
         const val KEY_START = "start"
         const val KEY_START_ANSWER = "startAnswer"
-        const val KEY_COMMANDS = "commands"
-        const val KEY_COMMANDS_ANSWER = "commandsAnswer"
         /** 用户明确请求授权时等待系统授权框,给看清并点一下的时间。 */
         const val ASK_TIMEOUT_MS = 60_000L
     }

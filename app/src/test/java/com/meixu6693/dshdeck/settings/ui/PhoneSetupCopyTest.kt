@@ -31,13 +31,11 @@ class PhoneSetupCopyTest {
         statuses.forEach { add(PhoneSetupCopy.statusLine(it, rootStart = true)); add(PhoneSetupCopy.statusLine(it, shizukuStart = true)) }
         RootGrant.entries.forEach {
             add(PhoneSetupCopy.rootStartLine(it)); add(PhoneSetupCopy.rootStatusLine(it))
-            add(PhoneSetupCopy.rootCommandsLine(true, it)); add(PhoneSetupCopy.rootCommandsLine(false, it))
         }
         addAll(listOf(
-            PhoneSetupCopy.ROOT_START, PhoneSetupCopy.ROOT_COMMANDS, PhoneSetupCopy.ROOT_COMMANDS_TITLE, PhoneSetupCopy.ROOT_COMMANDS_WARNING,
-            PhoneSetupCopy.ROOT_NOTE, PhoneSetupCopy.ROOT_COMMANDS_NOTE, PhoneSetupCopy.ROOT_AVAILABLE, PhoneSetupCopy.ROOT_AUTO,
-            PhoneSetupCopy.ROOT_STATUS_TITLE, PhoneSetupCopy.ROOT_COMMANDS_GROUP,
-            PhoneSetupCopy.rootEntryLine(false), PhoneSetupCopy.rootEntryLine(true),
+            PhoneSetupCopy.ROOT_START,
+            PhoneSetupCopy.ROOT_NOTE, PhoneSetupCopy.ROOT_AVAILABLE, PhoneSetupCopy.ROOT_AUTO,
+            PhoneSetupCopy.ROOT_STATUS_TITLE,
         ))
         addAll(
             listOf(
@@ -196,13 +194,6 @@ class PhoneSetupCopyTest {
         assertTrue(PhoneSetupCopy.rootStatusLine(RootGrant.Unknown).contains("检测到 su"))
         assertTrue(PhoneSetupCopy.rootStatusLine(RootGrant.Granted).contains("已授权"))
         assertFalse(PhoneSetupCopy.rootStatusLine(RootGrant.Denied).contains("再问一次"))
-        assertTrue(PhoneSetupCopy.rootCommandsLine(false, RootGrant.Unknown).contains("默认关闭"))
-        assertTrue(PhoneSetupCopy.rootCommandsLine(true, RootGrant.Granted).contains("已开启"))
-        assertTrue(PhoneSetupCopy.rootCommandsLine(false, RootGrant.Denied).contains("保持关闭"))
-        assertTrue(PhoneSetupCopy.rootEntryLine(false).contains("已关闭"))
-        assertTrue(PhoneSetupCopy.rootEntryLine(true).contains("已开启"))
-        assertTrue(PhoneSetupCopy.ROOT_COMMANDS_WARNING.contains("其他 App 的数据"))
-        assertEquals("允许 Deck 执行 root 命令", PhoneSetupCopy.ROOT_COMMANDS)
         assertEquals("用 root 启动手机助手", PhoneSetupCopy.ROOT_START)
     }
 

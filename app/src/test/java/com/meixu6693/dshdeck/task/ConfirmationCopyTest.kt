@@ -2,7 +2,7 @@ package com.meixu6693.dshdeck.task
 
 import org.junit.Rule
 import com.meixu6693.dshdeck.i18n.ChineseTexts
-import com.meixu6693.dshdeck.core.cap.root.ROOT_CONFIRM_APP
+import com.meixu6693.dshdeck.core.safety.gate.PhoneApproval
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
 import org.junit.Assert.assertEquals
@@ -38,14 +38,11 @@ class ConfirmationCopyTest {
         assertTrue(ConfirmationNotifier.intentData(1, true) != ConfirmationNotifier.intentData(1, false))
     }
 
-    /** root 命令的确认卡片:标题说是 root 命令,「在哪里」是整部手机,展开时命令整条显示,不截断。 */
-    @Test fun rootCommandCardShowsTheWholeCommand() {
-        val command = "rm -rf /sdcard/Download/" + "x".repeat(300)
-        val r = ConfirmationRequest(IrrevAction.other, "", command, null, ROOT_CONFIRM_APP)
-        assertEquals("要你同意:root 命令", ConfirmationCopy.title(r))
-        val detail = ConfirmationCopy.detail(r, "root")
-        assertTrue(detail, detail.startsWith("在 整部手机(root)\n内容:rm -rf"))
-        assertTrue(detail, detail.endsWith("x".repeat(300)))
-        assertFalse(detail, "对象" in detail)
+    @Test fun phoneCommandCardShowsTheWholeCommand() {
+        val command = "echo " + "x".repeat(300)
+        for (approval in listOf(PhoneApproval.Command, PhoneApproval.CommandOnce)) {
+            val request = ConfirmationRequest(IrrevAction.other, "手机命令", command, null, "test", phoneApproval = approval)
+            assertEquals("手机命令\n$command", ConfirmationCopy.detail(request, "test"))
+        }
     }
 }

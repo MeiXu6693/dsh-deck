@@ -78,7 +78,7 @@ class BuiltinShellManager(context: Context, private val hub: HelperHub, private 
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** 已 root 的手机上「用 root 启动手机助手」「允许 Deck 执行 root 命令」两个开关;变了就让看门狗按新的情况再试。 */
+    /** 用户更改 root 启动授权后重新检查助手状态。 */
     val root = RootControl(app, scope) { engine.rootChanged() }
 
     /** Shizuku 官方 API 通道:检查安装/运行/授权并绑定 UserService。 */

@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.capability.CapabilityStatus
 import com.meixu6693.dshdeck.core.capability.Paced
 import com.meixu6693.dshdeck.core.screen.uistate.DwellStop
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
-import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
 import com.meixu6693.dshdeck.core.screen.uistate.dwellStopped
 import com.meixu6693.dshdeck.core.capability.PromptEnv
 import com.meixu6693.dshdeck.core.screen.uistate.Surface
@@ -24,6 +23,8 @@ import com.meixu6693.dshdeck.core.screen.uistate.sessions
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+
+internal const val PHONE_TARGET_NOTE = "the exact package name of the app"
 
 /**
  * 手机:手机那一套屏幕工具、打开 App 与链接。
@@ -57,7 +58,7 @@ internal class PhoneCapability(
     override val surface = Surface(PHONE_FAMILY, screen, declaredTarget = { app ->
         if (!PACKAGE_NAME_RE.matches(app)) throw ArgError("app", "must be an Android package name")
         app
-    }, targetNote = "the exact package name of the app")
+    }, targetNote = PHONE_TARGET_NOTE)
 
     /**
      * 手机一段跟着打开、列出 App 的工具走;手机那一组收着时不给。

@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.core.general
 
+import com.meixu6693.dshdeck.core.cap.phone.PHONE_TARGET_NOTE
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
 import com.meixu6693.dshdeck.core.prompt.Prompts
@@ -39,7 +40,7 @@ internal object RequestConfirmation : SurfaceAware {
             "target" to str("Who or where the money goes (shop, seller, service), as shown on screen. At most $CONFIRM_FIELD_MAX characters."),
             "content" to str("What is bought: item, spec, quantity. At most $CONFIRM_FIELD_MAX characters."),
             "amount" to str("Amount and currency the user will pay, as shown on screen."),
-            "app" to str(APP_NOTE),
+            "app" to str("$APP_NOTE: $PHONE_TARGET_NOTE."),
         ), listOf("action", "target", "content", "amount", "app"))
 
     /** app 参数写什么按本任务的屏说:一块屏时写那块的写法,几块屏时各写一句。 */

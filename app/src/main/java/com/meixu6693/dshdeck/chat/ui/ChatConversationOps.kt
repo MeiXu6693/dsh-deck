@@ -8,7 +8,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.meixu6693.dshdeck.settings.ui.models.refresh
 
 /** 对话与项目:打开、切换、新建、跳转、删除、归档、改名、置顶。 */
 internal class ChatConversationOps(private val vm: ChatViewModel, private val session: ChatSession) {

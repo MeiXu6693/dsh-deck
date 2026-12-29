@@ -35,11 +35,7 @@ data class ProviderConfig(
     enum class Kind {
         OpenAiCompat, Anthropic, Gemini, OpenAiResponses, ChatGpt, Xai;
 
-        /**
-         * 这个接口类型发请求走哪种协议。用它筛掉接口写明了不支持的模型,见 [com.meixu6693.dshdeck.settings.ui.models.ModelSetupViewModel]
-         * 的试调用。账号登录的两家(ChatGpt、Xai)都走 Responses;这两家不走那张表单的试调用(登录时已经核对过),
-         * 所以这里只求写对,不影响筛谁。
-         */
+        /** 原生客户端发请求时使用的协议。 */
         val protocol: ModelProtocol
             get() = when (this) {
                 OpenAiCompat -> ModelProtocol.ChatCompletions

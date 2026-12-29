@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 /**
  * 一个品牌标志:24×24 视口里的若干 path(`d` 为旧版单 path 写法)、图形颜色、填充规则。

@@ -119,8 +119,6 @@ import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import com.meixu6693.dshdeck.chat.ui.SITE_PREFIX
 import com.meixu6693.dshdeck.chat.ui.draft
 import com.meixu6693.dshdeck.chat.ui.exchange
-import com.meixu6693.dshdeck.settings.ui.models.Page
-import com.meixu6693.dshdeck.settings.ui.models.pick
 import com.meixu6693.dshdeck.ui.ToolLabels
 
 /** 浏览器页上「问 Deck」那一块的固定说法。 */

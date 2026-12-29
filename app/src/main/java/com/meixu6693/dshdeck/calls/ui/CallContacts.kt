@@ -21,7 +21,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.browser.ui.findActivity
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 internal data class CallContact(val id: Long, val name: String, val number: String, val key: String)
 

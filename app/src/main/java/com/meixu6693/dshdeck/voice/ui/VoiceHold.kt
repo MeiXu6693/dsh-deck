@@ -110,7 +110,6 @@ import com.meixu6693.dshdeck.browser.ui.findActivity
 import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.chat.ui.ComposerMode
 import com.meixu6693.dshdeck.chat.ui.Spinner
-import com.meixu6693.dshdeck.settings.ui.models.edit
 
 /**
  * 对话输入栏的按住说话:输入框上的手势([holdToTalk])、按住时整条变蓝的输入栏([VoiceBarCover])、

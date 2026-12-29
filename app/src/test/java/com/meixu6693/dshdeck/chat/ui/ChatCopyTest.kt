@@ -13,7 +13,6 @@ import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
 import com.meixu6693.dshdeck.settings.ui.SandboxCopy
-import com.meixu6693.dshdeck.settings.ui.models.Page
 
 class ChatCopyTest {
     @get:Rule val texts = ChineseTexts()

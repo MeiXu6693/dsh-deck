@@ -82,7 +82,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckSpace
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.settings.ui.models.Page
 
 val BROWSER_SEARCH_HINT: String get() = tr(R.string.browser_search_hint)
 val BROWSER_LOGIN_LEGEND: String get() = tr(R.string.browser_login_legend)

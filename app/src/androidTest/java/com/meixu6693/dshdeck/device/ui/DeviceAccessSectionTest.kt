@@ -21,7 +21,6 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import javax.crypto.KeyGenerator
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 class DeviceAccessSectionTest {
     @get:Rule(order = Int.MIN_VALUE) val chinese = ChineseUi()

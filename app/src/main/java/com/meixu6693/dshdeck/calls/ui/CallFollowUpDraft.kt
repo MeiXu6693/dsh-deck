@@ -21,7 +21,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.meixu6693.dshdeck.chat.ui.draft
 import com.meixu6693.dshdeck.memory.ui.Row
-import com.meixu6693.dshdeck.settings.ui.models.edit
 
 /** A local draft only: no contact lookup, WeChat launch or send action. */
 @Composable

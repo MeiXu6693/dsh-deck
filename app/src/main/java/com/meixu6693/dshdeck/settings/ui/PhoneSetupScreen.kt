@@ -93,7 +93,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.meixu6693.dshdeck.chat.ui.StepRow
 import com.meixu6693.dshdeck.memory.ui.Link
-import com.meixu6693.dshdeck.settings.ui.models.refresh
 import com.meixu6693.dshdeck.setup.ui.Onboarding
 import com.meixu6693.dshdeck.setup.ui.OnboardingStep
 import com.meixu6693.dshdeck.ui.DiagnosticsSheet

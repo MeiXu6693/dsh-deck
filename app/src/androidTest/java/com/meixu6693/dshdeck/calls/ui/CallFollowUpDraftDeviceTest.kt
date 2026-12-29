@@ -25,8 +25,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import com.meixu6693.dshdeck.chat.ui.draft
-import com.meixu6693.dshdeck.settings.ui.models.edit
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 @RunWith(AndroidJUnit4::class)
 class CallFollowUpDraftDeviceTest {

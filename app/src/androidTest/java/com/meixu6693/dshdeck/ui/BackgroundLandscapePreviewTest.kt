@@ -21,7 +21,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import com.meixu6693.dshdeck.chat.ui.AgentPip
 import com.meixu6693.dshdeck.chat.ui.PipUi
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 /** 真实后台 Activity → ImageReader → Task 预览帧 → 应用内画中画,检查整条链路。 */
 @RunWith(AndroidJUnit4::class)

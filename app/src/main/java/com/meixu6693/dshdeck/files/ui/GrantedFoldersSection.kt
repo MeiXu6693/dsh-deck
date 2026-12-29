@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import com.meixu6693.dshdeck.settings.ui.models.refresh
 
 /** OpenDocumentTree drops result flags. Only persist what both the user and the provider allowed. */
 internal class FolderGrantPicker(write: Boolean) : ActivityResultContract<Unit, Pair<Uri, Int>?>() {

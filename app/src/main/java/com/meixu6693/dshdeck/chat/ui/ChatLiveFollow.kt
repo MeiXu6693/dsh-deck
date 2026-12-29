@@ -16,7 +16,6 @@ import com.meixu6693.dshdeck.chat.ui.ChatReduce.needsUser
 import com.meixu6693.dshdeck.chat.ui.ChatReduce.reduce
 import com.meixu6693.dshdeck.chat.ui.ChatReduce.rows
 import com.meixu6693.dshdeck.chat.ui.ChatReduce.state
-import com.meixu6693.dshdeck.settings.ui.models.refresh
 
 /** 跟着屏上这个对话的任务:状态、步骤、文件、插话的去向,切走时停到一边,切回来接上。 */
 internal class ChatLiveFollow(private val vm: ChatViewModel, private val session: ChatSession) {

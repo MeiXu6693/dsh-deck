@@ -32,7 +32,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 @RunWith(AndroidJUnit4::class)
 class MemoryScreenTest {

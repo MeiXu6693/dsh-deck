@@ -20,7 +20,6 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneId
 import com.meixu6693.dshdeck.chat.ui.draft
-import com.meixu6693.dshdeck.settings.ui.models.edit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MemoryViewModelTest {

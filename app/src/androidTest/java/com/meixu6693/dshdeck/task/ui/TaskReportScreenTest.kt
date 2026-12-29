@@ -21,7 +21,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 /** 使用独立测试记录，不操作真实设备或调用模型。 */
 @RunWith(AndroidJUnit4::class)

@@ -93,7 +93,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.meixu6693.dshdeck.settings.ui.models.refresh
 
 val BROWSER_DESKTOP_TAG: String get() = tr(R.string.browser_desktop)
 val BROWSER_LOGIN_DONE: String get() = tr(R.string.browser_login_done)

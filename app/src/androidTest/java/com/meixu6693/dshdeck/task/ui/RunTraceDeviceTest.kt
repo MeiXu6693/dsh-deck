@@ -25,8 +25,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.meixu6693.dshdeck.settings.ui.models.edit
-import com.meixu6693.dshdeck.settings.ui.models.use
 import androidx.activity.ComponentActivity
 
 /** Exercise trace settings, a local Responses request and the real trace component. */

@@ -81,7 +81,6 @@ import java.math.RoundingMode
 import java.time.LocalDate
 import com.meixu6693.dshdeck.i18n.uiLocale
 import kotlin.math.roundToInt
-import com.meixu6693.dshdeck.settings.ui.models.pick
 
 /** 用量页顶上的五段:前四段是固定的范围,[Custom] 打开日期选择。 */
 enum class UsagePreset(private val labelRes: Int) {

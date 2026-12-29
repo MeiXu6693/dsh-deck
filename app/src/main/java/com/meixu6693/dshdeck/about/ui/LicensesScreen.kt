@@ -24,7 +24,6 @@ import com.meixu6693.dshdeck.ui.components.DeckCard
 import com.meixu6693.dshdeck.ui.components.SubPage
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 /** 许可证页上第三方组件的数据;与仓库 licenses/THIRD_PARTY_NOTICES.md 的条目一一对应(LicensesTest 核对)。 */
 object Licenses {

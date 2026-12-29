@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.calls.ui
 
 import com.meixu6693.dshdeck.calls.CallPolicy
-import com.meixu6693.dshdeck.settings.ui.models.edit
 
 /** Both tabs edit the same text, including unfinished manual entries. */
 internal class CallNumberDraft(private val text: String) {

@@ -23,8 +23,6 @@ import java.util.UUID
 import com.meixu6693.dshdeck.chat.ui.AttachFiles
 import com.meixu6693.dshdeck.chat.ui.ChatViewModel
 import com.meixu6693.dshdeck.chat.ui.PendingAttachment
-import com.meixu6693.dshdeck.settings.ui.models.use
-import com.meixu6693.dshdeck.voice.ui.nameOf
 
 /** 文件库的来源；工作区路径必须是 /workspace/ 下的路径。 */
 sealed interface LibraryFileHandle {

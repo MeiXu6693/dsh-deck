@@ -23,7 +23,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import com.meixu6693.dshdeck.mcp.ui.McpScreen
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 /** Uses the installed app's settings and computer server with locally created run data. */
 @RunWith(AndroidJUnit4::class)

@@ -29,8 +29,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import com.meixu6693.dshdeck.settings.ui.models.Page
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 /** 运行还在录 Trace 时,多久重读一次。 */
 private const val TRACE_REFRESH_MS = 1_000L

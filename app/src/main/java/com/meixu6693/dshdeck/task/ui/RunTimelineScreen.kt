@@ -77,7 +77,6 @@ import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.chat.ui.ChatTokensCopy
 import com.meixu6693.dshdeck.settings.ui.UsageCopy
-import com.meixu6693.dshdeck.settings.ui.models.use
 import com.meixu6693.dshdeck.ui.MarkdownModel
 import com.meixu6693.dshdeck.ui.MarkdownText
 

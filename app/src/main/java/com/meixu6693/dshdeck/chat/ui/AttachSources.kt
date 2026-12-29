@@ -39,8 +39,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import com.meixu6693.dshdeck.settings.ui.models.edit
-import com.meixu6693.dshdeck.settings.ui.models.use
 
 /** 对话页附件要读的东西:选中文件的名字大小、相机落点、点开已发出的附件。读盘的都在后台线程。 */
 object AttachFiles {

@@ -97,7 +97,6 @@ import java.time.format.TextStyle
 import java.util.UUID
 import kotlin.math.roundToInt
 import com.meixu6693.dshdeck.chat.ui.draft
-import com.meixu6693.dshdeck.settings.ui.models.pick
 
 /** 新建和编辑共用一份草稿；预览不另猜时间，直接显示将要保存的计划。 */
 @OptIn(ExperimentalLayoutApi::class)

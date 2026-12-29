@@ -77,7 +77,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import kotlinx.coroutines.launch
 import com.meixu6693.dshdeck.browser.ui.findActivity
-import com.meixu6693.dshdeck.settings.ui.models.refresh
 
 /** 对话页附件的说法。 */
 object AttachCopy {

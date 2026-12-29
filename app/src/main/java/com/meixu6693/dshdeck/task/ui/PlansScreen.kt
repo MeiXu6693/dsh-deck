@@ -61,7 +61,6 @@ import com.meixu6693.dshdeck.i18n.uiLocale
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.meixu6693.dshdeck.chat.ui.draft
-import com.meixu6693.dshdeck.settings.ui.models.refresh
 
 /**
  * 已保存的定时任务:分「进行中」「已停用」两段,每条三行(做什么、什么时候与下次、上次结果),右边开关。

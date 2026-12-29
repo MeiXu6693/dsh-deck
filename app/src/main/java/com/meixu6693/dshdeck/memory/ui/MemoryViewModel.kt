@@ -38,8 +38,6 @@ import java.util.UUID
 import com.meixu6693.dshdeck.i18n.uiLocale
 import com.meixu6693.dshdeck.core.assembly.knownTools
 import com.meixu6693.dshdeck.core.tool.Verb
-import com.meixu6693.dshdeck.settings.ui.models.edit
-import com.meixu6693.dshdeck.voice.ui.nameOf
 
 /** 页面三段:已记下的、个人技能、等你确认的(待批准的做法 + 技能与 App 知识草稿)。 */
 enum class Segment { Memories, Skills, Pending }

@@ -99,7 +99,7 @@ class ConversationDeleterTest {
     /** 工作区删不掉(设备不支持运行环境等)也照样删记录。 */
     @Test fun recordsAreDeletedEvenIfTheWorkspaceFails() = runTest {
         val store = store()
-        ConversationDeleter(store, active, {}, { emptyList() }, { error("no sandbox") }, io = EmptyCoroutineContext).delete("a")
+        ConversationDeleter(store, active, cancelTasks = {}, deleteWorkspace = { error("no sandbox") }, io = EmptyCoroutineContext).delete("a")
         assertEquals(listOf("b"), store.list().map { it.id })
     }
 

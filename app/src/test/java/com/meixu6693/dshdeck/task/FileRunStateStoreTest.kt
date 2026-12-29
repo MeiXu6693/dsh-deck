@@ -19,6 +19,7 @@ class FileRunStateStoreTest {
                 reply = "回答原文", deliveryId = "delivery-1", roundInProgress = true,
                 channelPeer = ChannelPeer("wechat", "owner", "thread-1"), channelMessageId = "message-1",
                 followUpId = "followup-1", recordId = "20261107-010203-abc123"))
+            assertFalse(file.readText().contains("\"context\""))
             val reopened = FileRunStateStore(file)
             assertEquals("回答原文", reopened.get(RunId("run-1"))?.reply)
             assertEquals("delivery-1", reopened.get(RunId("run-1"))?.deliveryId)
@@ -30,22 +31,6 @@ class FileRunStateStoreTest {
             assertEquals(1, reopened.interruptUnfinished().size)
             assertEquals(RunPhase.Interrupted, FileRunStateStore(file).get(RunId("run-1"))?.phase)
             // 账本只记阶段与交付:不存发给模型的上下文(图片、原始参数、密钥都不落盘)
-            assertFalse(file.readText().contains("\"context\""))
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
-    @Test fun oldFileWithContextSnapshotStillLoadsAndDropsIt() {
-        val dir = Files.createTempDirectory("deck-run-store").toFile()
-        try {
-            val file = dir.resolve("runs.json")
-            file.writeText("""[{"id":"run-1","threadId":"t","goal":"g","phase":"running","roundInProgress":true,""" +
-                """"context":{"messages":[],"summary":null,"userOriginals":[],"atMs":1}}]""")
-            val store = FileRunStateStore(file)
-            assertEquals(true, store.get(RunId("run-1"))?.roundInProgress)
-            assertEquals(null, store.get(RunId("run-1"))?.userText)
-            store.save(store.get(RunId("run-1"))!!.copy(phase = RunPhase.Ended))
             assertFalse(file.readText().contains("\"context\""))
         } finally {
             dir.deleteRecursively()

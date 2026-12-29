@@ -11,16 +11,10 @@ import com.meixu6693.dshdeck.core.model.Role
  * 一轮对话:用户说了什么、结果如何。[outcome] 是成功时的答案或失败原因;
  * [status] 为 succeeded / unverified(办完了但没能核实,[note] 是原因,[unconfirmed] 是标成未确认的几处)/ failed / cancelled。
  * [runId] 是这轮的运行记录;没开起记录或更早的轮次为 null。
- */
-/**
- * [memoryNotes]/[usedMemory]/[skillNotes]:结果卡片下的记忆与技能提示,任务结束后补上;不进给模型的上文。
  * [result]:交出回答后判的结局([RunOutcome.wire]),后台补上;没判过为 null。
  */
 data class Turn(
     val userText: String, val outcome: String, val status: String, val note: String? = null, val runId: String? = null,
-    val memoryNotes: List<com.meixu6693.dshdeck.core.learn.memory.MemoryNote> = emptyList(),
-    val usedMemory: List<String> = emptyList(),
-    val skillNotes: List<com.meixu6693.dshdeck.core.learn.skills.SkillNote> = emptyList(),
     val unconfirmed: List<String> = emptyList(),
     val result: String? = null,
     /** 任务进行中用户插的、已交给这个任务的话(界面在那一轮下面显示)。 */

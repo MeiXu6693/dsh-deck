@@ -179,7 +179,6 @@ internal object ChatReduce {
             else -> ExchangeStatus.Failed(t.outcome)
         }
         return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId,
-            memoryNotes = t.memoryNotes, usedMemory = t.usedMemory, skillNotes = t.skillNotes,
             audios = t.audios,
             photos = t.photos,
             keptPage = t.keptPage, keptPageClosed = t.keptPageClosed, atMs = t.atMs,

@@ -10,9 +10,7 @@ import com.meixu6693.dshdeck.core.agent.QuoteMessage
 import com.meixu6693.dshdeck.core.agent.GoalChecklist
 import com.meixu6693.dshdeck.core.agent.NoticeTurn
 import com.meixu6693.dshdeck.core.agent.Turn
-import com.meixu6693.dshdeck.core.learn.memory.MemoryNote
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.learn.skills.SkillNote
 import com.meixu6693.dshdeck.settings.Problem
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.SteerNote
@@ -109,12 +107,6 @@ data class Exchange(
     val waitingForModel: Boolean = false,
     /** 模型这次请求已经给出的可见文字；完成前可能成为进度说明或答复。 */
     val draft: String? = null,
-    /** 结果卡片下的记忆提示(记住了 / 更新了 / 忘掉了 / 要我以后都这样做吗)。 */
-    val memoryNotes: List<MemoryNote> = emptyList(),
-    /** 这次用到的记忆条目编号(代码记录的,不是模型自述)。 */
-    val usedMemory: List<String> = emptyList(),
-    /** 结果卡片下的技能提示(学会了 / 最近不灵先停用了)。 */
-    val skillNotes: List<SkillNote> = emptyList(),
     /** 这一轮导出到「下载/Deck」的文件,显示成文件卡片。 */
     val files: List<SharedFile> = emptyList(),
     /** 这一轮 Deck 生成并留在工作区里的音频,显示成音频卡片。 */

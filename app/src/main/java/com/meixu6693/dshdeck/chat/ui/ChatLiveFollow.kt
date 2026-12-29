@@ -41,7 +41,6 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
     private val activeConversations = vm.activeConversations
     private val runGoal = vm.runGoal
     private val runState = vm.runState
-    private val runNotes = vm.runNotes
     private val sharedFiles = vm.sharedFiles
     private val generatedAudios = vm.generatedAudios
     private val generatedPhotos = vm.generatedPhotos
@@ -283,8 +282,8 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
                     if (live != null) it.copy(runId = live) else it
                 }
                 // 收尾时还没交到任务手里的插话:服务把它当成这个对话的下一件事
-                else session.withSummarizing(session.withNotes(it.copy(runId = endedRunFor(ui.conversationId), elapsedMs = elapsedOf(old),
-                    steers = it.steers.map { n -> if (n.state.unconsumed) n.copy(state = SteerState.Next) else n }), runNotes.value))
+                else session.withSummarizing(it.copy(runId = endedRunFor(ui.conversationId), elapsedMs = elapsedOf(old),
+                    steers = it.steers.map { n -> if (n.state.unconsumed) n.copy(state = SteerState.Next) else n }))
             }
             val exchanges = ui.exchanges.toMutableList().also { it[liveIndex] = ex }
             ui.copy(

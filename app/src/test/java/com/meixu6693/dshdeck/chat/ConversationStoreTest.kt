@@ -384,25 +384,6 @@ class ConversationStoreTest {
         assertEquals(listOf("20261023-120000-abc123", null), ConversationStore(dir).turns(id).map { it.runId })
     }
 
-    @Test fun memoryNotesStoredWithoutContentAndStripped() {
-        val dir = tmp.newFolder()
-        val store = ConversationStore(dir)
-        val note = com.meixu6693.dshdeck.core.learn.memory.MemoryNote(com.meixu6693.dshdeck.core.learn.memory.NoteKind.added, "m1", "t1", null)
-        val other = com.meixu6693.dshdeck.core.learn.memory.MemoryNote(com.meixu6693.dshdeck.core.learn.memory.NoteKind.pending, "m2", "t2", "m2")
-        store.append("c1", Turn("点外卖", "ok", "succeeded", runId = "r1"))
-        store.updateTurn("c1", "r1") { it.copy(memoryNotes = listOf(note, other), usedMemory = listOf("m1", "m3")) }
-        val raw = java.io.File(dir, "c1.json").readText()
-        assertTrue(raw.contains("\"memoryId\":\"m1\""))
-        assertFalse(raw.contains("text"))
-        assertEquals(listOf(note, other), ConversationStore(dir).turns("c1").single().memoryNotes)
-        store.stripMemory(setOf("m1"))
-        val t = ConversationStore(dir).turns("c1").single()
-        assertEquals(listOf(other), t.memoryNotes)
-        assertEquals(listOf("m3"), t.usedMemory)
-        store.stripMemory(null)
-        assertTrue(ConversationStore(dir).turns("c1").single().memoryNotes.isEmpty())
-    }
-
     @Test fun filesKeptPerTurn() {
         val dir = tmp.newFolder("c")
         val a = ConversationStore(dir)
@@ -415,32 +396,29 @@ class ConversationStoreTest {
         assertEquals(2, b.turns(id).size)
     }
 
-    // 任务结束后补记忆提示、删记忆时,这一轮的文件卡片不能丢
-    @Test fun filesSurviveNoteUpdatesAndStrip() {
+    @Test fun filesSurviveResultUpdates() {
         val dir = tmp.newFolder("d")
         val store = ConversationStore(dir)
         val f = SharedFile("表.csv", 10, "Download/Deck/表.csv", "content://media/external/downloads/8")
         store.append("c1", Turn("导出", "好了", "succeeded", runId = "r1"), listOf(f))
-        val note = com.meixu6693.dshdeck.core.learn.memory.MemoryNote(com.meixu6693.dshdeck.core.learn.memory.NoteKind.added, "m1", "t1", null)
-        store.updateTurn("c1", "r1") { it.copy(memoryNotes = listOf(note)) }
-        store.stripMemory(null)
+        store.updateTurn("c1", "r1") { it.copy(result = "done") }
         val r = ConversationStore(dir).records("c1").single()
         assertEquals(listOf(f), r.second)
-        assertTrue(r.first.memoryNotes.isEmpty())
+        assertEquals("done", r.first.result)
     }
 
-    // 写过哪个对话就发出它的编号:存进一轮、改一轮、去掉记忆提示
+    // 写过哪个对话就发出它的编号，包括更新回复和补写任务结果。
     @Test fun announcesChangedConversations() = kotlinx.coroutines.test.runTest {
         val s = ConversationStore(tmp.newFolder("c"))
         val seen = mutableListOf<String>()
         val deleted = mutableListOf<String>()
         backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { s.changes.collect { seen += it } }
         backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { s.deletions.collect { deleted += it } }
-        s.append("a", Turn("查天气", "晴", "succeeded", runId = "r1", usedMemory = listOf("m1")))
+        s.append("a", Turn("查天气", "晴", "succeeded", runId = "r1"))
         s.append("b", Turn("订票", "好了", "succeeded"))
         s.updateTurn("a", "r1") { it.copy(outcome = "晴转多云") }
         s.updateTurn("a", "missing") { it }
-        s.stripMemory(setOf("m1"))
+        s.updateTurn("a", "r1") { it.copy(result = "done") }
         assertEquals(listOf("a", "b", "a", "a"), seen)
         // 只有删对话才发 deletions
         assertEquals(emptyList<String>(), deleted)

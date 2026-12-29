@@ -22,11 +22,7 @@ import com.meixu6693.dshdeck.cap.sandbox.AttachmentFailure
 import com.meixu6693.dshdeck.cap.sandbox.ImportResult
 import com.meixu6693.dshdeck.core.agent.QuoteMessage
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.learn.memory.MemoryItem
-import com.meixu6693.dshdeck.core.learn.memory.MemoryNote
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.learn.skills.SkillNote
-import com.meixu6693.dshdeck.memory.RunNotes
 import com.meixu6693.dshdeck.settings.Prerequisites
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.SteerNote
@@ -108,11 +104,6 @@ class ChatViewModel(
     internal val runState: (String) -> StateFlow<TaskState>? = { null },
     /** 该对话正在跑的任务自己的接管进度;主聊天的问题卡替正在办的一件事画接管按钮时用。 */
     internal val runStage: (String) -> StateFlow<Takeover.Stage>? = { null },
-    /** 任务结束后补上的记忆与技能提示,按运行编号。 */
-    internal val runNotes: StateFlow<Map<String, RunNotes>> = MutableStateFlow(emptyMap()),
-    internal val learning: LearningActions? = null,
-    /** 此刻的记忆条目(从加密存储读出);提示的文字和「用到」的内容从这里现取,对话文件里不存内容。 */
-    internal val memoryItems: StateFlow<List<MemoryItem>> = MutableStateFlow(emptyList()),
     /** 沙箱是否就绪。 */
     internal val sandboxReady: StateFlow<Boolean> = MutableStateFlow(false),
     /** 当前任务导出的文件;任务开始时由服务清空。 */
@@ -193,7 +184,6 @@ class ChatViewModel(
     internal val attaching = ChatAttachmentOps(this, session)
     internal val drafting = ChatDraftOps(this, session)
     internal val sending = ChatSendOps(this, session)
-    internal val noting = ChatNoteOps(this, session)
     internal val desking: ChatDesk? = desk?.let { ChatDesk(this, session, it) }
 
     private var autoReadKey by session::autoReadKey
@@ -299,7 +289,6 @@ class ChatViewModel(
         scope.launch { autoRead.collect { if (!it) autoReadKey = null } }
         scope.launch { generatedAudios.collect { if (session.ownTask()) live.onAudios(it) } }
         scope.launch { generatedPhotos.collect { if (session.ownTask()) live.onPhotos(it) } }
-        scope.launch { runNotes.collect { notes -> _ui.update { ui -> ui.copy(exchanges = ui.exchanges.map { session.withNotes(it, notes) }) } } }
         scope.launch { activities.collect { if (session.ownTask()) live.onActivities(it) } }
         scope.launch { steers.collect { if (session.ownTask()) live.onSteers(it) } }
         // 任务登记进任务列表(原话可以取了)可能晚于它的第一个状态:那时接上的那一问一答补上原话
@@ -459,16 +448,6 @@ class ChatViewModel(
         approve = { actions.approveIn(taskId, it) }, decline = { actions.declineIn(taskId, it) },
         remember = { actions.approvePhoneScopeIn(taskId, it) },
     )
-
-    // ChatNoteOps
-    fun noteText(note: MemoryNote): String = noting.noteText(note)
-    fun undoNote(runId: String, note: MemoryNote) = noting.undoNote(runId, note)
-    fun approveNote(runId: String, note: MemoryNote) = noting.approveNote(runId, note)
-    fun rejectNote(runId: String, note: MemoryNote) = noting.rejectNote(runId, note)
-    fun usedMemoryTexts(ids: List<String>): List<String> = noting.usedMemoryTexts(ids)
-    fun viewSkill(note: SkillNote) = noting.viewSkill(note)
-    fun restoreSkill(runId: String, note: SkillNote) = noting.restoreSkill(runId, note)
-    fun deleteSkill(runId: String, note: SkillNote) = noting.deleteSkill(runId, note)
 
     companion object {
         const val DONE_LINGER_MS = 3_000L

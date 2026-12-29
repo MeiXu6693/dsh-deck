@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.chat.CurrentChat
 import com.meixu6693.dshdeck.chat.DeleteBatch
 import com.meixu6693.dshdeck.chat.SharedDraft
 import com.meixu6693.dshdeck.chat.SharedDraftAttachment
-import com.meixu6693.dshdeck.memory.RunNotes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -20,7 +19,6 @@ internal class ChatSession(private val vm: ChatViewModel) {
     private val parallelFlag = vm.parallelFlag
     private val shownTask = vm.shownTask
     private val activeConversations = vm.activeConversations
-    private val runNotes = vm.runNotes
     private val summarizing = vm.summarizing
     private val sharedDrafts = vm.sharedDrafts
     private val sharedDraftUri = vm.sharedDraftUri
@@ -154,11 +152,6 @@ internal class ChatSession(private val vm: ChatViewModel) {
     /** 服务对外的那几项(接管进度、有没有屏、导出的文件)此刻是不是屏上这个对话的任务的:并行时看显示中的是谁。 */
     fun ownTask() = !parallel() || shownTask.value?.first == _ui.value.conversationId
 
-    fun withNotes(ex: Exchange, notes: Map<String, RunNotes>): Exchange {
-        val n = ex.runId?.let(notes::get) ?: return ex
-        return ex.copy(memoryNotes = n.memoryNotes, usedMemory = n.usedMemory, skillNotes = n.skillNotes)
-    }
-
     /**
      * 能不能加附件:接了前台时随时能加(带附件的一句派成一件新任务,有没有任务在跑都一样);
      * 没接前台(只在测试里)时附件随新任务直接开,只在这条会话没有任务在跑时能加。
@@ -177,7 +170,7 @@ internal class ChatSession(private val vm: ChatViewModel) {
 
     /** 这个对话存下的轮次,连同各轮导出的文件和此刻的记忆与技能提示。 */
     fun saved(conversationId: String): List<Exchange> =
-        runCatching { store.records(conversationId) }.getOrDefault(emptyList()).map { (t, files) -> withSummarizing(withNotes(fromTurn(t).copy(files = files), runNotes.value)) }
+        runCatching { store.records(conversationId) }.getOrDefault(emptyList()).map { (t, files) -> withSummarizing(fromTurn(t).copy(files = files)) }
 
     /** 这个对话存下的项目 id;项目不存在时回落为 null。 */
     fun projectFor(conversationId: String?): String? =

@@ -10,9 +10,6 @@ import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.settings.PersonaStore
 import com.meixu6693.dshdeck.core.chat.GeneratedAudio
 import com.meixu6693.dshdeck.core.chat.GeneratedPhoto
-import com.meixu6693.dshdeck.core.learn.memory.MemoryNote
-import com.meixu6693.dshdeck.core.learn.memory.NoteKind
-import com.meixu6693.dshdeck.core.learn.skills.SkillNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -680,12 +677,6 @@ class ConversationStore(
             fun field(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
             val turn = Turn(
                 field("userText") ?: return@mapNotNull null, field("outcome").orEmpty(), field("status") ?: return@mapNotNull null, field("note"), field("runId"),
-                memoryNotes = objects(o, "memoryNotes").mapNotNull { n ->
-                    val kind = NoteKind.entries.find { it.name == str(n, "kind") } ?: return@mapNotNull null
-                    MemoryNote(kind, str(n, "memoryId") ?: return@mapNotNull null, str(n, "undoToken"), str(n, "pendingId"))
-                },
-                usedMemory = (o["usedMemory"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
-                skillNotes = objects(o, "skillNotes").map { n -> SkillNote(str(n, "text").orEmpty(), str(n, "draftId"), str(n, "suspended")) },
                 unconfirmed = (o["unconfirmed"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
                 result = field("result"),
                 steers = (o["steers"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
@@ -756,17 +747,6 @@ class ConversationStore(
         write(conversationId, records.map { (t, fs) -> (if (t.runId == runId) transform(t) else t) to fs })
     }
 
-    /** 记忆删了或全部清除时:去掉指向这些条目的提示和「用到」记录;[ids] 为 null 时去掉全部。 */
-    @Synchronized
-    fun stripMemory(ids: Set<String>?) {
-        dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().forEach { f ->
-            val records = read(f) ?: return@forEach
-            fun keep(id: String) = ids != null && id !in ids
-            val stripped = records.map { (t, fs) -> t.copy(memoryNotes = t.memoryNotes.filter { keep(it.memoryId) }, usedMemory = t.usedMemory.filter(::keep)) to fs }
-            if (stripped != records) write(f.name.removeSuffix(".json"), stripped)
-        }
-    }
-
     private fun write(conversationId: String, all: List<Pair<Turn, List<SharedFile>>>) {
         bumpArchiveVersion(conversationId)
         messageTimes.remove(file(conversationId).name)
@@ -778,14 +758,6 @@ class ConversationStore(
                 it.verified?.let { v -> put("verified", v) }
                 it.remoteTaskId?.let { id -> put("remoteTaskId", id) }
                 it.outcomeSystemType?.let { type -> put("outcomeSystemType", type) }
-                // 只存种类和编号:记忆内容只在加密的记忆文件里,界面现取
-                if (it.memoryNotes.isNotEmpty()) put("memoryNotes", JsonArray(it.memoryNotes.map { n ->
-                    buildJsonObject {
-                        put("kind", n.kind.name); put("memoryId", n.memoryId)
-                        n.undoToken?.let { t -> put("undoToken", t) }; n.pendingId?.let { p -> put("pendingId", p) }
-                    }
-                }))
-                if (it.usedMemory.isNotEmpty()) put("usedMemory", JsonArray(it.usedMemory.map(::JsonPrimitive)))
                 if (it.unconfirmed.isNotEmpty()) put("unconfirmed", JsonArray(it.unconfirmed.map(::JsonPrimitive)))
                 if (it.steers.isNotEmpty()) put("steers", JsonArray(it.steers.map(::JsonPrimitive)))
                 if (it.interruptedReplies.any(String::isNotEmpty)) put("interruptedReplies", JsonArray(it.interruptedReplies.map(::JsonPrimitive)))
@@ -807,9 +779,6 @@ class ConversationStore(
                         p.prompt?.let { text -> put("prompt", text) }
                         p.atMs?.let { t -> put("atMs", t) }
                     }
-                }))
-                if (it.skillNotes.isNotEmpty()) put("skillNotes", JsonArray(it.skillNotes.map { n ->
-                    buildJsonObject { put("text", n.text); n.draftId?.let { d -> put("draftId", d) }; n.suspended?.let { x -> put("suspended", x) } }
                 }))
                 if (fs.isNotEmpty()) put("files", JsonArray(fs.map { f ->
                     buildJsonObject {

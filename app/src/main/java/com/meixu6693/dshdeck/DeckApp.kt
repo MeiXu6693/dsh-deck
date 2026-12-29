@@ -45,7 +45,6 @@ import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.i18n.ResourceTexts
 import com.meixu6693.dshdeck.i18n.UiText
 import com.meixu6693.dshdeck.i18n.tr
-import com.meixu6693.dshdeck.memory.AppLearningActions
 import com.meixu6693.dshdeck.memory.MemoryRuntime
 import com.meixu6693.dshdeck.record.DetailedTraces
 import com.meixu6693.dshdeck.knowledge.FileRouteStore
@@ -564,9 +563,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             runGoal = { taskState.run(it)?.goal },
             runState = { taskState.run(it)?.state },
             runStage = { taskState.run(it)?.takeoverStage },
-            runNotes = memory.notes,
-            learning = AppLearningActions(app, memory),
-            memoryItems = memory.items(),
             // 附件进对话的工作区,不需要运行环境已准备好:设备支持就给附件按钮
             sandboxReady = SandboxState.get(app).status.map { it !is SandboxStatus.Unsupported }
                 .stateIn(scope, SharingStarted.Eagerly, SandboxState.get(app).status.value !is SandboxStatus.Unsupported),

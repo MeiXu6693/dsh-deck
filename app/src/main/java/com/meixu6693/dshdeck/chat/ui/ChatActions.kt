@@ -1,7 +1,5 @@
 package com.meixu6693.dshdeck.chat.ui
 
-import com.meixu6693.dshdeck.memory.RunNotes
-
 /** 界面对任务服务能做的事;真机上由 TaskService 实现,测试里换成记录调用。 */
 interface TaskActions {
     fun start(goal: String, conversationId: String)
@@ -44,17 +42,4 @@ interface TaskActions {
     fun declineIn(conversationId: String, key: Int) = decline(key)
     /** 切换这个对话任务当前 App 的声音(恢复/再静上);没有任务就不动。 */
     fun togglePipSoundIn(conversationId: String) {}
-}
-
-/** 结果卡片上记忆与技能提示的按钮;真机上由记忆存储与个人技能实现(读写在后台线程),测试里换成记录调用。 */
-interface LearningActions {
-    suspend fun undo(token: String): Boolean
-    suspend fun approve(pendingId: String): Boolean
-    /** 撤销令牌已失效(重启过)时「不要」直接删掉那条待批准的做法。 */
-    suspend fun forget(memoryId: String): Boolean
-    fun viewSkill(draftId: String)
-    suspend fun restoreSkill(name: String)
-    suspend fun deleteSkill(name: String)
-    /** 提示改了(撤销、批准后去掉那一行):存进对话并通知界面。 */
-    suspend fun save(notes: RunNotes)
 }

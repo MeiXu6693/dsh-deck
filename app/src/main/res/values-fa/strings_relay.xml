@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="relay_notif_body">دسترسی از راه دور فعال است. برای بررسی اتصال درگاه، میکا را باز کنید.</string>
+    <string name="relay_notif_body">دسترسی از راه دور فعال است. برای بررسی اتصال درگاه، Deck را باز کنید.</string>
 </resources>

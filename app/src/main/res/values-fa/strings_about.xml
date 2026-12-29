@@ -31,8 +31,8 @@
     <string name="about_license_title">مجوز MPL 2.0</string>
     <string name="about_update_download">دانلود از GitHub</string>
     <string name="about_update_bad_file">بستهٔ دانلودشده ناقص است یا با نسخهٔ منتشرشده مطابقت ندارد. بسته حذف شد؛ لطفاً دوباره دانلود کنید.</string>
-    <string name="about_update_not_newer">بستهٔ دانلودشده جدیدتر از میکای نصب‌شده نیست و حذف شد.</string>
-    <string name="about_update_bad_signer">امضای این بسته با میکای نصب‌شده متفاوت است، بنابراین نمی‌تواند آن را به‌روزرسانی کند و حذف شد. اگر میکا را خودتان ساخته‌اید، ابتدا آن را حذف و سپس نسخهٔ رسمی را نصب کنید.</string>
+    <string name="about_update_not_newer">بستهٔ دانلودشده جدیدتر از Deck نصب‌شده نیست و حذف شد.</string>
+    <string name="about_update_bad_signer">امضای این بسته با Deck نصب‌شده متفاوت است، بنابراین نمی‌تواند آن را به‌روزرسانی کند و حذف شد. اگر Deck را خودتان ساخته‌اید، ابتدا آن را حذف و سپس نسخهٔ رسمی را نصب کنید.</string>
     <string name="about_update_later">بعداً</string>
     <string name="about_no_browser">مرورگری برای باز کردن پیوند موجود نیست</string>
     <string name="about_version">نسخهٔ %1$s</string>
@@ -41,7 +41,7 @@
     <string name="about_update_title">نسخهٔ جدید %1$s</string>
     <string name="about_current">نسخهٔ فعلی %1$s</string>
     <string name="about_released_on">" · انتشار %1$s"</string>
-    <string name="issue_body">- دستگاه: %1$s\n- نسخهٔ اندروید: %2$s (SDK %3$d)\n- نسخهٔ میکا: %4$s (ساخت %5$s)\n\n### چه مشکلی رخ داد\n\n\n### مراحل انجام‌شده\n\n\n### انتظار شما\n\n\n### اطلاعات عیب‌یابی\n(اختیاری) در میکا به درباره ← ارسال بازخورد ← کپی اطلاعات عیب‌یابی بروید و سپس آن را اینجا جای‌گذاری کنید\n\n</string>
+    <string name="issue_body">- دستگاه: %1$s\n- نسخهٔ اندروید: %2$s (SDK %3$d)\n- نسخهٔ Deck: %4$s (ساخت %5$s)\n\n### چه مشکلی رخ داد\n\n\n### مراحل انجام‌شده\n\n\n### انتظار شما\n\n\n### اطلاعات عیب‌یابی\n(اختیاری) در Deck به درباره ← ارسال بازخورد ← کپی اطلاعات عیب‌یابی بروید و سپس آن را اینجا جای‌گذاری کنید\n\n</string>
     <string name="licenses_third_party">اجزای شخص ثالث · %1$d</string>
     <string name="licenses_footer">متن کامل مجوزها و اعلامیه‌های حق نشر در فایل LICENSE و پوشهٔ licenses/ مخزن کد منبع، از جمله THIRD_PARTY_NOTICES.md، قرار دارند.</string>
     <string name="diagnostics_copy">کپی اطلاعات عیب‌یابی</string>

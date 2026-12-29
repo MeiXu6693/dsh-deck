@@ -5,7 +5,7 @@
     <string name="install_configure">در حال پیکربندی</string>
     <string name="install_interrupted">راه‌اندازی قطع شد؛ می‌توانید دوباره تلاش کنید</string>
     <string name="install_checksum">مجموع کنترلی فایل مطابقت ندارد</string>
-    <string name="install_unpack_failed">استخراج محیط ناموفق بود؛ لطفاً میکا را دوباره نصب کنید: %1$s</string>
+    <string name="install_unpack_failed">استخراج محیط ناموفق بود؛ لطفاً Deck را دوباره نصب کنید: %1$s</string>
     <string name="install_unsupported">در این دستگاه پشتیبانی نمی‌شود (به arm64 نیاز دارد)</string>
     <string name="install_no_space">فضای کافی وجود ندارد: به %1$d مگابایت نیاز است (%2$d مگابایت آزاد)</string>
     <string name="install_cannot_start">محیط اجرا نمی‌شود: %1$s</string>

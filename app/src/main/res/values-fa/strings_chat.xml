@@ -2,7 +2,7 @@
 <resources>
     <string name="chat_confirmed_goals">هدف‌های تأییدشده: %1$d/%2$d</string>
     <string name="chat_last_confirmed_goals">آخرین تأیید: %1$d/%2$d</string>
-    <string name="chat_empty_prompt">میکا چه کاری انجام دهد؟</string>
+    <string name="chat_empty_prompt">Deck چه کاری انجام دهد؟</string>
     <string name="chat_working_on">در حال کار در %1$s</string>
     <string name="chat_working">در حال انجام</string>
     <string name="share_draft_failed">افزودن مورد اشتراک‌گذاری‌شده به گفتگوی جدید ممکن نشد</string>
@@ -16,7 +16,7 @@
     </plurals>
     <string name="chat_background_note">در پس‌زمینه اجرا می‌شود؛ می‌توانید به استفاده از گوشی ادامه دهید. برای بزرگ کردن نمای کوچک روی آن بزنید.</string>
     <string name="chat_placeholder_busy">جزئیات را اضافه یا تغییر دهید…</string>
-    <string name="chat_placeholder_answer">به پرسش میکا پاسخ دهید</string>
+    <string name="chat_placeholder_answer">به پرسش Deck پاسخ دهید</string>
     <string name="chat_placeholder_more">چیز دیگری بنویسید…</string>
     <string name="chat_go_settings">باز کردن تنظیمات</string>
     <string name="chat_new">گفتگوی جدید</string>
@@ -59,10 +59,10 @@
     <string name="attach_file_and_more">%1$s و %2$d فایل دیگر</string>
     <string name="screen_tag">صفحهٔ فعلی شما</string>
     <string name="screen_blocked">گرفتن عکس ممکن نشد: این صفحه اجازهٔ عکس‌برداری نمی‌دهد</string>
-    <string name="screen_camera">گرفتن عکس از این صفحه برای میکا</string>
+    <string name="screen_camera">گرفتن عکس از این صفحه برای Deck</string>
     <string name="screen_remove">حذف این عکس صفحه</string>
-    <string name="screen_send">ارسال صفحهٔ فعلی شما به میکا</string>
-    <string name="pip_screen">صفحهٔ مجازی میکا</string>
+    <string name="screen_send">ارسال صفحهٔ فعلی شما به Deck</string>
+    <string name="pip_screen">صفحهٔ مجازی Deck</string>
     <string name="collapse">جمع کردن</string>
     <string name="no_app_for_link">برنامه‌ای برای باز کردن این پیوند وجود ندارد</string>
     <string name="chat_copy">کپی</string>

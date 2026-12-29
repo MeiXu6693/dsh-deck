@@ -74,33 +74,27 @@ class SkillFollowTest {
     }
 
     // 技能头部写的可能是知识名、别名、显示名(手写的),也可能是包名(自学的):认得出的都换成包名、域名
-    @Test fun catalogResolvesKnowledgeNamesAliasesAndKeepsRawPackages() {
-        val skills = InMemoryPersonalSkills(
-            personalSkill("by-name", extraMeta = "apps: [\"wechat\"]\nsites: [\"bilibili.com\"]\n"),
-            personalSkill("by-alias", extraMeta = "apps: [\"微信\", \"WeChat\"]\n"),
-            personalSkill("by-package", extraMeta = "apps: [com.example.app]\n"),
-            personalSkill("unknown", extraMeta = "apps: [\"一个不存在的 App\", \"wechatt\"]\n"),
+    @Test fun catalogUsesOnlyExplicitPackagesAndDomains() {
+        val catalog = GuideCatalog(InMemoryPersonalSkills(
+            personalSkill("by-package", extraMeta = "apps: [com.example.app]\nsites: [shop.example.com]\n"),
+            personalSkill("by-domain", extraMeta = "domains: [notes.example.com]\n"),
+            personalSkill("unknown", extraMeta = "apps: [微信, WeChat]\n"),
             personalSkill("plain"),
-        )
-        val catalog = GuideCatalog.withPersonal(GuideCatalog.loadBundled(), skills)
-        val byName = catalog.skillPlaces("by-name")!!
-        assertTrue("com.tencent.mm" in byName.packages)
-        assertTrue("bilibili.com" in byName.domains)
-        assertEquals(setOf("com.tencent.mm"), catalog.skillPlaces("by-alias")!!.packages)
-        assertTrue("com.example.app" in catalog.skillPlaces("by-package")!!.packages)
-        // 认不出来、也不像包名的不算写了:不然这份技能永远认不出照着做了
+        ))
+        val places = catalog.skillPlaces("by-package")!!
+        assertEquals(setOf("com.example.app"), places.packages)
+        assertEquals(setOf("shop.example.com"), places.domains)
+        assertEquals(setOf("notes.example.com"), catalog.skillPlaces("by-domain")!!.domains)
         assertEquals(false, catalog.skillPlaces("unknown")!!.declared)
         assertEquals(false, catalog.skillPlaces("plain")!!.declared)
         assertNull(catalog.skillPlaces("missing"))
     }
 
-    // App 和网站知识互相登记的一起算:技能写了网站,任务在它的 App 里做,也算照着做了
-    @Test fun appAndSiteKnowledgeAreLinked() {
-        val skills = InMemoryPersonalSkills(personalSkill("bili", extraMeta = "sites: [\"bilibili.com\"]\n"))
-        val places = GuideCatalog.withPersonal(GuideCatalog.loadBundled(), skills).skillPlaces("bili")!!
-        val biliApp = GuideCatalog.loadBundled().rows.first { it.name == "bilibili" && it.packages.isNotEmpty() }.packages.first()
-        assertTrue(biliApp in places.packages)
-        val events = listOf(read("bili", 10), act(20).copy(resultJson = """{"ok":true,"actionApp":"$biliApp"}"""))
-        assertEquals(setOf("bili"), SkillFollow.followed(events, events.filterIsInstance<RunEvent.SkillUsed>(), tools) { places })
+    @Test fun declaringASiteDoesNotImplyAnApp() {
+        val skills = InMemoryPersonalSkills(personalSkill("news", extraMeta = "sites: [news.example.com]\n"))
+        val places = GuideCatalog(skills).skillPlaces("news")!!
+        assertTrue(places.packages.isEmpty())
+        val events = listOf(read("news", 10), act(20).copy(resultJson = """{"ok":true,"actionApp":"com.example.news"}"""))
+        assertTrue(SkillFollow.followed(events, events.filterIsInstance<RunEvent.SkillUsed>(), tools) { places }.isEmpty())
     }
 }

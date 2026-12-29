@@ -1,5 +1,8 @@
 package com.meixu6693.dshdeck.core.tool
 
+import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
+import com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills
+import com.meixu6693.dshdeck.core.learn.skills.personalSkill
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
@@ -375,42 +378,32 @@ class ToolDispatcherTest {
         assertEquals("screenshot_unavailable", d.execute(call("phone_screenshot")).content.s("error"))
     }
 
-    private val lookupTools = listOf("knowledge_search", "knowledge_read", "skill_search", "skill_read")
+    private val lookupTools = listOf("skill_search", "skill_read")
 
     @Test fun lookupToolsListedOnlyWithCatalogAndAreReadOnly() = runTest {
         assertFalse(toolDispatcher(FakeScreen()).definitions().any { it.name in lookupTools })
-        val d = toolDispatcher(FakeScreen(), skills = com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog.loadBundled())
+        val d = toolDispatcher(FakeScreen(), skills = GuideCatalog())
         assertTrue(d.definitions().map { it.name }.containsAll(lookupTools))
         for (t in lookupTools) assertFalse(t, isWritingTool(t, JsonObject(emptyMap())))
     }
 
-    // 知识和技能各查各的、各读各的;读错了组的名字时说清该用哪个工具
-    @Test fun knowledgeAndSkillLookupsThroughDispatcher() = runTest {
-        val d = toolDispatcher(FakeScreen(), skills = com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog.loadBundled())
-        val found = d.execute(call("knowledge_search", """{"query":"闲鱼"}""")).content
-        val matches = found["matches"]!!.jsonArray
-        assertTrue(matches.size in 1..10)
+    @Test fun personalSkillLookupsThroughDispatcher() = runTest {
+        val skills = InMemoryPersonalSkills(personalSkill("trip", display = "行程", body = "查看行程"))
+        val d = toolDispatcher(FakeScreen(), skills = GuideCatalog(skills))
+        val matches = d.execute(call("skill_search", """{"query":"行程"}""")).content["matches"]!!.jsonArray
+        assertEquals(1, matches.size)
         assertEquals(setOf("name", "display", "kind", "description"), matches[0].jsonObject.keys)
-        assertTrue(matches.all { it.jsonObject.s("kind") in setOf("app", "site") })
-        val sites = d.execute(call("knowledge_search", """{"query":"知乎","kind":"site"}""")).content["matches"]!!.jsonArray
-        assertTrue(sites.isNotEmpty() && sites.all { it.jsonObject.s("kind") == "site" })
-        assertEquals("invalid_arguments", d.execute(call("knowledge_search", """{"query":"x","kind":"skill"}""")).content.s("error"))
-        val skills = d.execute(call("skill_search", """{"query":"文档"}""")).content["matches"]!!.jsonArray
-        assertTrue(skills.isNotEmpty() && skills.all { it.jsonObject.s("kind") in setOf("skill", "personal") })
-        val view = d.execute(call("knowledge_read", """{"name":"app:xianyu"}""")).content
+        assertEquals("personal", matches.single().jsonObject.s("kind"))
+        val view = d.execute(call("skill_read", """{"name":"personal:trip"}""")).content
         assertTrue(view["ok"]!!.jsonPrimitive.boolean)
-        assertTrue(view.s("content").contains("com.taobao.idlefish"))
-        assertTrue(d.execute(call("skill_read", """{"name":"documents"}""")).content["ok"]!!.jsonPrimitive.boolean)
-        val wrongGroup = d.execute(call("skill_read", """{"name":"app:xianyu"}""")).content
-        assertEquals("skill_not_found", wrongGroup.s("error"))
-        assertTrue(wrongGroup.s("message"), "knowledge_read" in wrongGroup.s("message"))
-        val skillAsKnowledge = d.execute(call("knowledge_read", """{"name":"documents"}""")).content
-        assertEquals("knowledge_not_found", skillAsKnowledge.s("error"))
-        assertTrue(skillAsKnowledge.s("message"), "skill_read" in skillAsKnowledge.s("message"))
-        assertEquals("knowledge_not_found", d.execute(call("knowledge_read", """{"name":"nope"}""")).content.s("error"))
+        assertEquals("查看行程", view.s("content"))
         assertEquals("skill_not_found", d.execute(call("skill_read", """{"name":"nope"}""")).content.s("error"))
-        assertEquals("invalid_arguments", d.execute(call("knowledge_read", """{"name":"x","file":"y"}""")).content.s("error"))
+        assertEquals("invalid_arguments", d.execute(call("skill_read", """{"name":"x","file":"y"}""")).content.s("error"))
         assertEquals("invalid_arguments", d.execute(call("skill_search", """{"query":" "}""")).content.s("error"))
+        for (name in listOf("knowledge_search", "knowledge_read", "run_bundled_script", "web_run_site_command")) {
+            assertFalse(d.definitions().any { it.name == name })
+            assertEquals("unknown_tool", d.execute(call(name)).content.s("error"))
+        }
     }
 
     @Test fun evidenceHasFreshReadRecentReadsAndActions() = runTest {

@@ -1,14 +1,14 @@
 package com.meixu6693.dshdeck.core.learn.knowledge
 
+import com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills
 import com.meixu6693.dshdeck.core.learn.skills.PLUGIN_KIND
+import com.meixu6693.dshdeck.core.learn.skills.personalSkill
 import com.meixu6693.dshdeck.core.learn.skills.PluginSkills
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuideCatalogPluginTest {
-    private val bundled = GuideCatalog.loadBundled()
-
     private val notes = GuideInfo(
         kind = PLUGIN_KIND,
         name = "com.example.notes/notes",
@@ -29,12 +29,12 @@ class GuideCatalogPluginTest {
     }
 
     private fun catalog(vararg infos: GuideInfo, body: String = "整理一份笔记。") =
-        GuideCatalog.withPlugins(bundled, FakePlugins(infos.toList(), infos.associate { it.name to body }))
+        GuideCatalog(plugins = FakePlugins(infos.toList(), infos.associate { it.name to body }))
 
     @Test fun pluginSkillAppearsInSearchAndReadsWithSourceMarker() {
         val c = catalog(notes)
         assertTrue(c.items.any { it.kind == PLUGIN_KIND && it.name == notes.name })
-        assertEquals(listOf(notes.name), c.find("notes", among = SKILL_KINDS).map { it.name })
+        assertEquals(listOf(notes.name), c.find("notes").map { it.name })
 
         val v = c.view("plugin:com.example.notes/notes") as GuideView.Found
         assertEquals(PLUGIN_KIND, v.info.kind)
@@ -49,21 +49,19 @@ class GuideCatalogPluginTest {
     }
 
     @Test fun disabledPluginDisappears() {
-        val c = GuideCatalog.withPlugins(bundled, FakePlugins(emptyList()))
-        assertTrue(c.find("notes", among = SKILL_KINDS).isEmpty())
+        val c = GuideCatalog(plugins = FakePlugins(emptyList()))
+        assertTrue(c.find("notes").isEmpty())
         val v = c.view("plugin:com.example.notes/notes") as GuideView.Failed
         assertEquals("skill_not_found", v.error)
     }
 
-    @Test fun pluginDoesNotOverrideBundledSkill() {
-        val builtin = bundled.items.first { it.kind == KnowledgeIndex.SKILL }
-        val impostor = builtin.copy(kind = PLUGIN_KIND, description = "插件冒充")
-        val c = catalog(impostor)
-        val named = c.items.filter { it.name == builtin.name }
-        assertEquals(1, named.size)
-        assertEquals(KnowledgeIndex.SKILL, named.single().kind)
-        val v = c.view(builtin.name) as GuideView.Found
-        assertEquals(KnowledgeIndex.SKILL, v.info.kind)
+    @Test fun pluginDoesNotOverridePersonalSkill() {
+        val personal = personalSkill("notes", body = "我的笔记")
+        val impostor = notes.copy(name = personal.name, description = "插件冒充")
+        val c = GuideCatalog(InMemoryPersonalSkills(personal), FakePlugins(listOf(impostor)))
+        assertEquals(PERSONAL_KIND, c.items.single().kind)
+        assertEquals("我的笔记", (c.view("notes") as GuideView.Found).content)
+        assertTrue(c.view("plugin:notes") is GuideView.Failed)
     }
 
     @Test fun pluginSkillCannotReadOutsideItsFiles() {
@@ -72,10 +70,17 @@ class GuideCatalogPluginTest {
         assertEquals("file_not_found", v.error)
     }
 
-    @Test fun pluginSkillsBelongToSkillKindsOnly() {
-        val c = catalog(notes)
-        // 内置目录里本来就有笔记相关的 App/站点知识,插件技能不能出现在那一组
-        assertTrue(c.find("notes", among = KNOWLEDGE_KINDS).none { it.kind == PLUGIN_KIND })
-        assertTrue(c.find("笔记", among = SKILL_KINDS).any { it.name == notes.name })
+    @Test fun rejectsPluginEntriesWithForgedKindOrNoFiles() {
+        val invalid = catalog(notes.copy(kind = PERSONAL_KIND), notes.copy(files = emptyList()))
+        assertTrue(invalid.items.isEmpty())
+        assertTrue(invalid.view(notes.name) is GuideView.Failed)
+    }
+
+    @Test fun longPluginBodyKeepsSourceMarkerAndLimit() {
+        val c = catalog(notes, body = "字".repeat(VIEW_LIMIT + 500))
+        val v = c.view(notes.name) as GuideView.Found
+        assertTrue(v.truncated && v.totalChars > VIEW_LIMIT)
+        assertTrue(v.content.startsWith("(third-party plugin skill: com.example.notes)"))
+        assertTrue(v.content.endsWith("\n…(truncated)"))
     }
 }

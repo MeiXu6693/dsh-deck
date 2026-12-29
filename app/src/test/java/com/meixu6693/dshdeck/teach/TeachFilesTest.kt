@@ -55,7 +55,7 @@ class TeachFilesTest {
         val skill = drafted!!.skill
         assertEquals(SkillStatus.pending, skill.status)
         TeachPublish.toPending(skills, "draftc", skill)
-        val hidden = GuideCatalog.withPersonal(GuideCatalog.loadBundled(), skills)
+        val hidden = GuideCatalog(skills)
         assertTrue(hidden.items.none { it.name == skill.name })
 
         skills.reject("draftc")
@@ -68,7 +68,7 @@ class TeachFilesTest {
         val accepted = skills.approve("draftd")
         assertEquals(SkillStatus.trial, accepted?.status)
         assertEquals(TeachSkill.SOURCE, accepted?.source)
-        val shown = GuideCatalog.withPersonal(GuideCatalog.loadBundled(), skills).view(skill.name) as GuideView.Found
+        val shown = GuideCatalog(skills).view(skill.name) as GuideView.Found
         assertTrue(shown.content.contains("not trial-run"))
         assertTrue(shown.content.contains(TeachSkill.NOT_TRIAL_RUN))
         assertFalse(shown.content.contains("trial-run succeeded"))

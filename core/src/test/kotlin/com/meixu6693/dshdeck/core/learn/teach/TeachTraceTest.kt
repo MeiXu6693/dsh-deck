@@ -193,13 +193,13 @@ class TeachTraceTest {
 
         val store = InMemoryPersonalSkills()
         TeachPublish.toPending(store, "draft1", skill)
-        val pendingCatalog = GuideCatalog.withPersonal(GuideCatalog.loadBundled(), store)
+        val pendingCatalog = GuideCatalog(store)
         assertTrue(pendingCatalog.items.none { it.name == skill.name })
         val read = pendingCatalog.view(skill.name)
         assertTrue(read is GuideView.Failed)
 
         val trial = skill.copy(status = SkillStatus.trial)
-        val live = GuideCatalog.withPersonal(GuideCatalog.loadBundled(), InMemoryPersonalSkills(trial))
+        val live = GuideCatalog(InMemoryPersonalSkills(trial))
         val found = live.view(skill.name) as GuideView.Found
         assertTrue(found.content.contains("not trial-run"))
         assertTrue(found.content.contains("stop using this skill"))

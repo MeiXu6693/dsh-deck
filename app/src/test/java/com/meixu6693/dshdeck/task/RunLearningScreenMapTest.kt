@@ -26,7 +26,7 @@ private class MemStore(private val graphs: MutableMap<String, ScreenGraph> = mut
 }
 
 class RunLearningScreenMapTest {
-    private val catalog = GuideCatalog.loadBundled()
+    private val catalog = GuideCatalog()
 
     private fun tapEvent(before: List<String>, after: List<String>, pkg: String = "p.a") = RunEvent.ActionTarget(
         atMs = 0, step = 1, tool = "tap", argsJson = "{}", target = null,

@@ -119,8 +119,7 @@ class ToolDispatcherSandboxTest {
     }
 
     @Test fun personalSkillViewWithSandboxReady() = runTest {
-        val catalog = com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog.withPersonal(
-            com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog.loadBundled(),
+        val catalog = com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog(
             com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills(com.meixu6693.dshdeck.core.learn.skills.personalSkill("my-trip")),
         )
         val d = toolDispatcher(FakeScreen(), false, catalog, sandbox = sb, workspace = { "conv1" })

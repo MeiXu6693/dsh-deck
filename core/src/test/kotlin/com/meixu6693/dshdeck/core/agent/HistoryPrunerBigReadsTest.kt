@@ -48,7 +48,7 @@ class HistoryPrunerBigReadsTest {
     @Test fun sameRuleForEveryReadingToolAndReferenceIsKept() {
         val big = "x".repeat(10_000)
         val history = listOf(Message(Role.User, listOf(Part.Text("task")), Author.Deck)) +
-            round("a", "knowledge_read", buildJsonObject { put("content", big) }.toString()) +
+            round("a", "skill_read", buildJsonObject { put("content", big) }.toString()) +
             round("b", "run_command", buildJsonObject { put("output", big); put("exitCode", 0) }.toString()) +
             round("c", "read_file", buildJsonObject { put("content", big); put("path", "/workspace/a.txt"); put("nextOffset", 10) }.toString()) +
             round("d", "web_evaluate_js", buildJsonObject { put("result", JsonObject(mapOf("rows" to JsonPrimitive(big)))) }.toString()) +

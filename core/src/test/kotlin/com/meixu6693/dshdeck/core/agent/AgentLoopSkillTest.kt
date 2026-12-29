@@ -28,12 +28,11 @@ class AgentLoopSkillTest {
     private fun call(name: String, args: String = "{}") = Part.ToolCall("k$name${args.hashCode()}", name, args)
     private fun reply(vararg c: Part.ToolCall) = ModelReply(c.toList(), StopReason.ToolUse, null)
     private val finish = com.meixu6693.dshdeck.core.testing.answerReply("ok")
-    private val bundled = GuideCatalog.loadBundled()
 
     private class Run(val requests: List<List<Message>>, val events: List<RunEvent>)
 
     private fun run(task: String, vararg personal: PersonalSkill, recommend: Boolean = true, script: List<Any> = listOf(finish)): Run {
-        val catalog = GuideCatalog.withPersonal(bundled, InMemoryPersonalSkills(*personal))
+        val catalog = GuideCatalog(InMemoryPersonalSkills(*personal))
         val model = FakeModel(*script.toTypedArray())
         val sink = ListSink()
         runBlocking {
@@ -44,28 +43,20 @@ class AgentLoopSkillTest {
     }
 
     private fun List<Message>.userTexts() = filter { it.role == Role.User }.map { it.plainText() }
-    private fun List<Message>.index() = userTexts().filter { it.startsWith(SKILL_INDEX_HEADER) || it.startsWith(KNOWLEDGE_INDEX_HEADER) }
+    private fun List<Message>.index() = userTexts().filter { it.startsWith(SKILL_INDEX_HEADER) }
     private fun List<Message>.skillLines() = index().flatMap { it.substringAfter(SKILL_INDEX_HEADER + "\n", "").lines() }.filter { it.startsWith("- ") }
     private val zhihu = personalSkill("zhihu-collections", display = "查看知乎收藏夹列表", description = "打开知乎我的收藏,数收藏夹和条数",
         extraMeta = "aliases: [知乎收藏夹, 我的收藏, 收藏夹条数]\n")
 
-    @Test fun knowledgeIndexStillByTaskWords() {
-        val r = run("用闲鱼查手机,再发微信给小王,再在知乎搜一下")
-        val idx = r.requests.first().index().single()
-        // 知识和技能各在自己的标题下(标题里写着用哪个工具读全文)
-        assertTrue(idx.lines().first() == KNOWLEDGE_INDEX_HEADER && idx.lines().any { it.startsWith("- app:xianyu(闲鱼):") })
-        assertTrue(SKILL_INDEX_HEADER in idx.lines())
-        // 索引行在任务原文之后
-        val texts = r.requests.first().userTexts()
-        assertTrue(texts.indexOf(idx) > texts.indexOfFirst { it.startsWith("用闲鱼") })
+    @Test fun noIndexWithoutPersonalOrPluginSkills() {
+        assertTrue(run("查询订单并整理记录").requests.first().index().isEmpty())
     }
 
     // 目标和技能名一个字面也对不上:技能照样全部列出,由模型按描述判断
     @Test fun allSkillsListedEvenWithoutSharedWords() {
         val r = run("知乎上我一共建了几个收藏夹？哪个收藏夹里的内容最多？", zhihu, personalSkill("a-trip", display = "我的出行"))
         val lines = r.requests.first().skillLines()
-        val builtIn = bundled.items.filter { it.kind == "skill" }.map { it.name }.sorted()
-        assertEquals(builtIn.map { "skill:$it" } + listOf("personal:a-trip", "personal:zhihu-collections"), lines.map { it.removePrefix("- ").substringBefore('(') })
+        assertEquals(listOf("personal:a-trip", "personal:zhihu-collections"), lines.map { it.removePrefix("- ").substringBefore('(') })
         assertTrue(lines.contains("- personal:zhihu-collections(查看知乎收藏夹列表):打开知乎我的收藏,数收藏夹和条数"))
         // 和任务毫不相干的也列出:不按字面挑
         assertTrue(run("把屏幕亮度调高一点", zhihu).requests.first().skillLines().any { it.startsWith("- personal:zhihu-collections(") })
@@ -74,8 +65,8 @@ class AgentLoopSkillTest {
     @Test fun suspendedAndPendingNotListedTrialMarked() {
         val store = InMemoryPersonalSkills(zhihu.copy(status = SkillStatus.trial), personalSkill("old-one", status = SkillStatus.suspended))
         store.putPending("d1", personalSkill("draft-one"))
-        val catalog = GuideCatalog.withPersonal(bundled, store)
-        val lines = GuideRecommender.index(catalog, "随便")!!.lines()
+        val catalog = GuideCatalog(store)
+        val lines = GuideRecommender.index(catalog)!!.lines()
         assertTrue(lines.any { it.startsWith("- personal:zhihu-collections(查看知乎收藏夹列表):[unverified") })
         assertTrue(lines.none { "old-one" in it || "draft-one" in it })
     }
@@ -93,7 +84,6 @@ class AgentLoopSkillTest {
     @Test fun skillReadOfPersonalRecordsSkillUsed() {
         val r = run("知乎上我一共建了几个收藏夹？", zhihu, personalSkill("my-trip", display = "我的出行"), script = listOf(
             reply(call("skill_read", """{"name":"zhihu-collections"}""")),
-            reply(call("knowledge_read", """{"name":"app:wechat"}""")), // 内置的不记
             finish,
         ))
         // 全文由 skill_read 的结果给出

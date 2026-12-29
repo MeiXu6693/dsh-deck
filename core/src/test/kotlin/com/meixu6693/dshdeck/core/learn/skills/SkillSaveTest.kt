@@ -25,7 +25,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SkillSaveTest {
-    private val bundled = GuideCatalog.loadBundled()
     private val ask = "帮我建一个技能:点咖啡先看优惠券再下单"
 
     private fun md(name: String = "order-coffee", steps: String = "1. 打开咖啡 App\n2. 先看优惠券再下单") = """
@@ -51,7 +50,7 @@ class SkillSaveTest {
 
     private fun setup(store: InMemoryPersonalSkills = InMemoryPersonalSkills(), said: String = ask, spec: RunSpec? = null): Setup {
         val u = UserUtterances().apply { add(said) }
-        val catalog = GuideCatalog.withPersonal(bundled, store)
+        val catalog = GuideCatalog(store)
         val tools = if (spec != null) toolDispatcher(FakeScreen(), skills = catalog, utterances = u, personalSkills = store, runSpec = spec)
         else toolDispatcher(FakeScreen(), skills = catalog, utterances = u, personalSkills = store)
         return Setup(store, tools)
@@ -78,7 +77,7 @@ class SkillSaveTest {
         assertTrue(saved.createdByUser)
         assertEquals("user", FrontMatter.parse(saved.markdown).first["source"])
         // 存下就在技能目录里:搜得到、读得到,读到的版本号和存下时给的一致
-        val catalog = GuideCatalog.withPersonal(bundled, s.store)
+        val catalog = GuideCatalog(s.store)
         assertTrue(catalog.find("点咖啡").any { it.name == "order-coffee" && it.kind == "personal" })
         val read = s.tools.call("skill_read", buildJsonObject { put("name", "personal:order-coffee") })
         assertEquals(r.s("version"), read.s("version"))
@@ -155,7 +154,7 @@ class SkillSaveTest {
     @Test fun offeredOnlyWithStoreAndNotInUnattendedRuns() {
         val names = { d: ToolDispatcher -> d.definitions().map { it.name } }
         assertTrue("skill_save" in names(setup().tools))
-        assertFalse("skill_save" in names(toolDispatcher(FakeScreen(), skills = bundled, utterances = UserUtterances())))
+        assertFalse("skill_save" in names(toolDispatcher(FakeScreen(), skills = GuideCatalog(), utterances = UserUtterances())))
         val unattended = RunSpec(RunId("r"), "goal", "c").let { it.copy(provenance = it.provenance.copy(attendance = Attendance.Unattended)) }
         assertFalse("skill_save" in names(setup(spec = unattended).tools))
     }
@@ -164,12 +163,5 @@ class SkillSaveTest {
         val tools = setup().tools.index
         val events = listOf(RunEvent.ToolResult(1L, 1, "skill_save", """{"ok":true,"name":"order-coffee"}""", null, null))
         assertEquals("skill_saved", Eligibility.check(events + RunEvent.TaskEnded(2L, "succeeded", "ok"), null, tools, done = true))
-    }
-
-    @Test fun bundledIndexListsTheAuthoringSkill() {
-        val s = bundled.items.single { it.kind == "skill" && it.name == "skill-authoring" }
-        assertTrue(s.description.isNotBlank())
-        assertTrue(bundled.find("创建技能").any { it.name == "skill-authoring" })
-        assertTrue((bundled.view("skill:skill-authoring") as GuideView.Found).content.contains("skill_save"))
     }
 }

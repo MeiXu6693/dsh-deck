@@ -27,7 +27,6 @@ class RemoteTaskHub(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : RemoteTasks, RemoteRunIndex {
     private val receipts by lazy { RemoteTaskReceipts(context) }
-    internal fun migrateUsbOwner(previousOwner: String) = receipts.migrateUsbOwner(previousOwner)
     /** 同一 request_id 的附件任务必须把查重和单次消费放在同一把稳定锁里;scope() 每次返回新包装,不能拿它当锁。 */
     private val fileStartLock = Any()
     private data class PendingEnd(val state: TaskState.Terminal, val steers: List<RemoteSteer>, val runId: String?, val files: List<SharedFile>)

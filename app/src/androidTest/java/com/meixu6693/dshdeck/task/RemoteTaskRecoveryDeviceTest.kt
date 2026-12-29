@@ -34,18 +34,20 @@ class RemoteTaskRecoveryDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private val app get() = ApplicationProvider.getApplicationContext<DeckApp>()
 
-    @Test fun rebootMigratesReceiptsOwnedByThePreviouslySavedUsbToken() {
+    @Test fun usbTokenExpiresOnRebootWithoutChangingReceiptOwners() {
         val name = "receipts-usb-" + UUID.randomUUID()
         val settings = File(app.cacheDir, name)
-        val previousOwner = RemoteOwnership.of(McpUsbSettings(settings, { "1" }, { null }).enable())
+        val previousToken = McpUsbSettings(settings, { "1" }, { null }).enable()
         val networkOwner = RemoteOwnership.of("network-token")
         val now = System.currentTimeMillis()
         try {
             RemoteTaskReceipts(app, name).use { store ->
-                store.insert(RemoteTask("usb-task", "mcp-usb", "usb", now, null, owner = previousOwner), true)
+                store.insert(RemoteTask("usb-task", "mcp-usb", "usb", now, null, owner = RemoteOwnership.USB), true)
                 store.insert(RemoteTask("network-task", "mcp-network", "network", now, null, owner = networkOwner), true)
-                val restarted = McpUsbSettings(settings, { "2" }, { null }, migrateTaskOwner = store::migrateUsbOwner)
+                val restarted = McpUsbSettings(settings, { "2" }, { null })
                 assertNull(restarted.token())
+                assertTrue(previousToken != restarted.enable())
+                assertNull(store.find("usb-task", owner = RemoteOwnership.of(previousToken)))
                 assertNotNull(store.find("usb-task", owner = RemoteOwnership.USB))
                 assertNull(store.find("usb-task", owner = networkOwner))
                 assertNotNull(store.find("network-task", owner = networkOwner))
@@ -57,22 +59,34 @@ class RemoteTaskRecoveryDeviceTest {
         }
     }
 
-    @Test fun versionOneReceiptsUpgradeWithoutLosingResultsOrSingleUseFileRequests() {
-        val name = "receipts-migration-" + UUID.randomUUID()
+    @Test fun readingWithACredentialDoesNotClaimUnownedTasks() {
+        val name = "receipts-local-" + UUID.randomUUID()
+        val task = RemoteTask("local", "mcp-local", "local goal", System.currentTimeMillis(), null)
+        try {
+            RemoteTaskReceipts(app, name).use { store ->
+                store.insert(task, true)
+                store.finish(task.id, TaskState.Cancelled, emptyList(), runId = "local-run")
+                for (owner in listOf(RemoteOwnership.USB, RemoteOwnership.of("network-token"))) {
+                    assertNull(store.find(task.id, owner = owner))
+                    assertTrue(store.recent(10, owner).isEmpty())
+                    assertTrue(store.page(10, null, owner).tasks.isEmpty())
+                    assertNull(store.runId(task.id, owner))
+                    assertNull(store.taskIdForRun("local-run", owner))
+                    assertFalse(store.conversationAvailable(task.conversation, owner))
+                }
+                assertNull(store.find(task.id)!!.owner)
+                assertEquals("local-run", store.runId(task.id))
+            }
+        } finally { app.deleteDatabase(name) }
+    }
+
+    @Test fun fileRequestsAndRunIdsStayScopedAfterRestart() {
+        val name = "receipts-files-" + UUID.randomUUID()
         val now = System.currentTimeMillis()
         val item = com.meixu6693.dshdeck.chat.SharedFile("result.csv", 3, "Downloads/Deck", "content://exports/7")
         val task = RemoteTask("files", "mcp-files", "original goal", now, null)
         try {
-            app.openOrCreateDatabase(name, 0, null).use { db ->
-                db.execSQL("""CREATE TABLE receipts (id TEXT PRIMARY KEY NOT NULL, conversation TEXT, goal TEXT,
-                    started INTEGER NOT NULL, new_chat INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, result TEXT, steers TEXT)""")
-                db.execSQL("INSERT INTO receipts(id,conversation,goal,started,new_chat,result) VALUES(?,?,?,?,?,?)",
-                    arrayOf("legacy", "mcp-old", "old goal", now, 1, """{"type":"cancelled"}"""))
-                db.version = 1
-            }
             RemoteTaskReceipts(app, name).use { store ->
-                assertEquals(TaskState.Cancelled, store.find("legacy", owner = "one")!!.state)
-                assertNull(store.find("legacy", owner = "two"))
                 store.insert(task.copy(owner = "one"), true, fileRequest = "original files")
                 store.finish(task.id, TaskState.Cancelled, emptyList(), runId = "saved-run")
                 store.saveFiles(task.id, listOf(item))
@@ -82,6 +96,9 @@ class RemoteTaskRecoveryDeviceTest {
                 assertEquals("saved-run", store.runId(task.id, "one"))
                 assertEquals(task.id, store.taskIdForRun("saved-run", "one"))
                 assertNull(store.runId(task.id, "two"))
+                assertNull(store.taskIdForRun("saved-run", "two"))
+                assertTrue(store.conversationAvailable(task.conversation, "one"))
+                assertFalse(store.conversationAvailable(task.conversation, "two"))
                 assertEquals(listOf(item), store.files(task.id))
                 val conflict = runCatching { store.find(task.id, "imported path") }.exceptionOrNull() as RemoteTaskError
                 assertEquals(RemoteTaskError.Code.CONFLICT, conflict.code)

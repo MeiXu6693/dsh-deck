@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.settings
 
 import com.meixu6693.dshdeck.core.mcp.McpUsb
-import com.meixu6693.dshdeck.core.remote.RemoteOwnership
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +30,6 @@ class McpUsbSettings(
     private val bootId: () -> String,
     private val infoFile: () -> File?,
     private val random: SecureRandom = SecureRandom(),
-    migrateTaskOwner: (String) -> Unit = {},
 ) {
     private val file = File(dir, "mcp-usb.json")
     private val _enabled = MutableStateFlow(false)
@@ -43,8 +41,6 @@ class McpUsbSettings(
         val o = runCatching { Json.parseToJsonElement(file.readText()) as? JsonObject }.getOrNull()
         val boot = (o?.get("boot") as? JsonPrimitive)?.content
         val t = (o?.get("token") as? JsonPrimitive)?.content?.takeIf { it.length >= MIN_TOKEN }
-        // 旧版用令牌摘要作为归属，在清除上次开机的令牌前先迁移它的任务。
-        if (t != null) migrateTaskOwner(RemoteOwnership.of(t))
         if (boot != null && boot == bootId() && t != null) {
             token = t
             _enabled.value = true

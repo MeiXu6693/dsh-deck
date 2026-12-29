@@ -100,8 +100,7 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         com.meixu6693.dshdeck.mcp.McpRuntime(this, settings,
             com.meixu6693.dshdeck.settings.McpUsbSettings(settingsDir,
                 bootId = { android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.BOOT_COUNT) ?: "null" },
-                infoFile = { getExternalFilesDir(null)?.let { java.io.File(it, com.meixu6693.dshdeck.core.mcp.McpUsb.INFO_FILE) } },
-                migrateTaskOwner = remoteTasks::migrateUsbOwner),
+                infoFile = { getExternalFilesDir(null)?.let { java.io.File(it, com.meixu6693.dshdeck.core.mcp.McpUsb.INFO_FILE) } }),
             remoteTasks, deviceAccess,
             com.meixu6693.dshdeck.settings.RelaySettings(settingsDir, com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-remote-relay")),
             history, remoteCompanion)

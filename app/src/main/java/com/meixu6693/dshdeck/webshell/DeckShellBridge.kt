@@ -120,7 +120,13 @@ internal class DeckShellBridge(
     fun openPermissionTarget(proof: String?, kind: String): Boolean {
         if (!authorized(proof)) return false
         val permission = com.meixu6693.dshdeck.settings.DeckPermission.fromKey(kind) ?: return false
-        return deckPermissionRequests.openTarget(permission)
+        if (permission == DeckPermission.PhoneHelper || !permission.supported(activity)) return false
+        // JavaScript interfaces run off the UI thread. Recheck this page when
+        // the Activity is ready to launch Settings.
+        bridgeOnShell {
+            if (authorized(proof)) deckPermissionRequests.openTarget(permission)
+        }
+        return true
     }
 
     /** 在 Web 内打开 DSH 设置页（账号菜单 → 设置），不做原生兜底。 */

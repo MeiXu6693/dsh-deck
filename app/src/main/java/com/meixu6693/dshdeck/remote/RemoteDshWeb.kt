@@ -493,7 +493,7 @@ internal class RemoteDshWeb(
                         if (value === 'main' || value === 'secondary') deviceAction(value);
                     },
                     captureHorizontal: owned => DeckPageGesture.postMessage(owned ? 'capture' : 'release'),
-                    getDeviceSettings: () => state,
+                    getDeviceSettings: () => settingsSnapshot(state),
                     openPermissionTarget: key => {
                         const groups = JSON.parse(state).permissionGroups || [];
                         return groups.some(group => group.rows.some(row => row.key === key)) && deviceAction(key);
@@ -502,9 +502,9 @@ internal class RemoteDshWeb(
                     setPreviewAutoHide: on => deviceAction(on ? 'preview:on' : 'preview:off'),
                     setVolumeKeyDarkScreen: on => deviceAction(on ? 'volume:on' : 'volume:off')
                 });
+                const settingsSnapshot = ${installer}(${JSONObject.quote(origin)}, "");
                 port.postMessage('read');
             }
-            ${installer}(${JSONObject.quote(origin)}, "");
         """.trimIndent()
         var document = WebViewCompat.addDocumentStartJavaScript(view, script(resume), setOf(origin))
         updateDocument = { id ->

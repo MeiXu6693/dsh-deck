@@ -3,12 +3,43 @@
 (function (origin, key) {
   "use strict";
   if (window.top !== window || window.location.origin !== origin) return;
+
+  // Android Use 0.6.17-dev.2 and .3 put the assistant in the phone card.
+  // APK updates preserve installed plugins. Reuse the actual button and its
+  // original click handler, only when the old layout is present.
+  function settingsSnapshot(raw) {
+    if (!raw?.includes('"assistant"') || !window.requestAnimationFrame) return raw;
+    window.requestAnimationFrame(() => {
+      const page = document.querySelector('[data-deck-settings="app"]');
+      if (!page) return;
+      const cards = Array.from(page.querySelectorAll(':scope > [data-deck-group]'));
+      const card = title => cards.find(group => group.querySelector('h3')?.textContent === title);
+      const phone = card('手机操控');
+      const background = card('通知与后台任务');
+      if (!phone || !background) return;
+      const groups = JSON.parse(raw).permissionGroups || [];
+      const assistant = groups.flatMap(group => group.rows).find(item => item.key === 'assistant');
+      if (!assistant) return;
+      const button = Array.from(phone.querySelectorAll('button[data-deck-row]')).find(row =>
+        row.getAttribute('aria-label') === [assistant.title, assistant.status].join('，'));
+      const rows = background.querySelectorAll('button[data-deck-row]');
+      if (!button || rows.length !== 2) return;
+      rows[1].style.borderBottom = rows[0].style.borderBottom;
+      button.style.borderBottom = 'none';
+      rows[1].after(button);
+    });
+    return raw;
+  }
+
   if (window.DeckNative && !window.DeckShellBridge) {
     const native = window.DeckNative;
     const bridge = Object.create(null);
     for (const method of Object.keys(native)) {
       if (typeof native[method] !== "function") continue;
-      bridge[method] = (...args) => native[method](key, ...args);
+      bridge[method] = (...args) => {
+        const value = native[method](key, ...args);
+        return method === "getAppSettings" ? settingsSnapshot(value) : value;
+      };
     }
     Object.defineProperty(window, "DeckShellBridge", { value: Object.freeze(bridge) });
   }
@@ -32,4 +63,5 @@
   } catch (error) {
     if (window.console && window.console.error) window.console.error("deck-shell upload transport", error);
   }
+  return settingsSnapshot;
 })

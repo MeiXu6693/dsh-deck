@@ -41,9 +41,9 @@ internal enum class DeckPermission(
         R.string.setup_permission_notifications, R.string.setup_permission_notifications_help),
     Battery("battery", DeckPermissionGroup.Background,
         R.string.setup_permission_battery, R.string.setup_permission_battery_help),
+    Assistant("assistant", DeckPermissionGroup.Background, R.string.deck_assistant, R.string.deck_assistant),
     Overlay("overlay", DeckPermissionGroup.Phone,
         R.string.channel_setup_permission_overlay, R.string.channel_setup_permission_overlay_help),
-    Assistant("assistant", DeckPermissionGroup.Phone, R.string.deck_assistant, R.string.deck_assistant),
     Accessibility("accessibility", DeckPermissionGroup.Phone,
         R.string.channel_setup_permission_accessibility, R.string.channel_setup_permission_accessibility_help),
     PhoneHelper("phoneHelper", DeckPermissionGroup.Phone,
@@ -211,15 +211,13 @@ internal class DeckPermissionRequests(
         return true
     }
 
-    private fun openAssistant() {
-        val roles = context.getSystemService(RoleManager::class.java)
-        openSettings(listOfNotNull(
-            if (roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)) null
-            else roles.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),
-            Intent("android.settings.VOICE_INPUT_SETTINGS"),
-            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
-        ))
-    }
+    // A role request can finish without showing a picker. Always open Settings,
+    // including when Deck is already selected and the user wants to change it.
+    private fun openAssistant() = openSettings(listOf(
+        Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+        Intent(Settings.ACTION_SETTINGS),
+    ))
 
     fun openAppDetails() = openSettings(listOf(appDetails))
 

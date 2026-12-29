@@ -23,19 +23,17 @@ import java.security.MessageDigest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** UI step names are kept from the previous installer. */
 internal val InstallStep.label: String get() = when (this) {
     InstallStep.Check -> tr(R.string.install_check)
     InstallStep.Extract -> tr(R.string.install_extract)
     InstallStep.Configure -> tr(R.string.install_configure)
-    InstallStep.Skills -> tr(R.string.install_skills)
     InstallStep.Done -> tr(R.string.result_completed)
 }
 
 /**
  * Installs the verified Linux store for the selected engine:
  * check -> verify download digest and import to a temporary store -> configure (marker,
- * resolv.conf, client script) -> sync skills -> atomically switch the versioned store.
+ * resolv.conf, client script) -> atomically switch the versioned store.
  *
  * The old store stays in place until the new store has been verified. A failure keeps the
  * recoverable data and marks the state Broken; commands then refuse to run rather than
@@ -49,7 +47,6 @@ class RootfsInstaller internal constructor(
     private val freeBytes: () -> Long = { dirs.root.parentFile?.usableSpace ?: 0L },
     private val guestRuntime: GuestRuntime = SharedGuestRuntime,
     private val clientScript: () -> ByteArray? = { null },
-    private val syncSkills: suspend () -> Unit = {},
     private val migrate: suspend (old: File, fresh: File) -> Unit = { _, _ -> },
     private val beforeStoreChange: suspend () -> Unit = {},
 ) {
@@ -144,7 +141,6 @@ class RootfsInstaller internal constructor(
             InstallStep.Check -> check(runtime)
             InstallStep.Extract -> extractAndVerify(runtime)
             InstallStep.Configure -> configure(checkNotNull(pendingSource(runtime)))
-            InstallStep.Skills -> syncSkillsIntoStore()
             InstallStep.Done -> swap(checkNotNull(pendingSource(runtime)))
         }
     }
@@ -288,26 +284,6 @@ class RootfsInstaller internal constructor(
         clientScript()?.let { writeStoreFile(fresh, "/usr/local/bin/deck", it, 493) }
     }
 
-    private suspend fun syncSkillsIntoStore() {
-        syncSkills()
-        // Copy the host-side skill directory into the store so /opt/deck/skills matches the APK.
-        if (!dirs.skills.isDirectory) return
-        val base = dirs.skills.toPath()
-        Files.walk(base).use { paths ->
-            for (path in paths) {
-                if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) continue
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue
-                val rel = base.relativize(path).joinToString("/") { it.fileName.toString() }
-                val verified = WorkspacePaths.normalize(rel)
-                val bytes = dirs.gate.openRead(dirs.skills, verified).use { g ->
-                    if (g.size > 8L shl 20) throw IOException("skill file is too large")
-                    g.read(0, g.size.toInt())
-                }
-                writeStoreFile(fresh, "/opt/deck/skills/$verified", bytes, 420)
-            }
-        }
-    }
-
     private suspend fun swap(runtime: RuntimeBundle) {
         if (!Files.isDirectory(fresh.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             throw IOException("Temporary runtime store is missing")
@@ -390,7 +366,7 @@ class RootfsInstaller internal constructor(
     companion object {
         private val STEPS = InstallStep.entries.toList()
         private val PERCENT = mapOf(
-            InstallStep.Check to 0, InstallStep.Extract to 5, InstallStep.Configure to 85, InstallStep.Skills to 92, InstallStep.Done to 100,
+            InstallStep.Check to 0, InstallStep.Extract to 5, InstallStep.Configure to 85, InstallStep.Done to 100,
         )
 
         fun create(context: Context): RootfsInstaller {
@@ -400,7 +376,6 @@ class RootfsInstaller internal constructor(
             return RootfsInstaller(
                 dirs, SandboxState.get(app), RuntimeBundle.bundled(app),
                 clientScript = { app.assets.open("sandbox/deck").use { it.readBytes() } },
-                syncSkills = { SkillsSync.sync(dirs) },
                 migrate = { old: File, fresh: File ->
                     DshStoreMigrator(SharedGuestRuntime, migrateScript).migrate(old, fresh)
                 },

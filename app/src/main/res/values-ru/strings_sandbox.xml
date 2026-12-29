@@ -3,7 +3,6 @@
     <string name="install_check">Проверка устройства</string>
     <string name="install_extract">Распаковка</string>
     <string name="install_configure">Настройка</string>
-    <string name="install_skills">Синхронизация скриптов навыков</string>
     <string name="install_interrupted">Настройка прервана; можно повторить</string>
     <string name="install_checksum">Контрольная сумма файла не совпадает</string>
     <string name="install_unpack_failed">Не удалось распаковать среду; переустановите Deck: %1$s</string>

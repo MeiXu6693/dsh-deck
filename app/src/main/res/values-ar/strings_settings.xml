@@ -44,7 +44,6 @@
     <string name="sandbox_usage">المساحة المستخدمة</string>
     <string name="sandbox_usage_total">الإجمالي</string>
     <string name="sandbox_usage_runtime">بيئة التشغيل</string>
-    <string name="sandbox_usage_skills">المهارات</string>
     <string name="sandbox_usage_workspaces">مساحات عمل المحادثات</string>
     <string name="sandbox_usage_deleted_chat">محادثة محذوفة</string>
     <string name="sandbox_usage_clear">مسح</string>

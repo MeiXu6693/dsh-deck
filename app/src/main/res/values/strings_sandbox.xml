@@ -3,7 +3,6 @@
     <string name="install_check">Checking device</string>
     <string name="install_extract">Unpacking</string>
     <string name="install_configure">Configuring</string>
-    <string name="install_skills">Syncing skill scripts</string>
     <string name="install_interrupted">Setup was interrupted; you can retry</string>
     <string name="install_checksum">File checksum mismatch</string>
     <string name="install_unpack_failed">Couldn’t unpack the environment; please reinstall Deck: %1$s</string>

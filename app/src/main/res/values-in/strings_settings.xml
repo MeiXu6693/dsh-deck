@@ -29,7 +29,6 @@
     <string name="sandbox_usage">Ruang terpakai</string>
     <string name="sandbox_usage_total">Total</string>
     <string name="sandbox_usage_runtime">Runtime</string>
-    <string name="sandbox_usage_skills">Keterampilan</string>
     <string name="sandbox_usage_workspaces">Ruang kerja obrolan</string>
     <string name="sandbox_usage_deleted_chat">Obrolan terhapus</string>
     <string name="sandbox_usage_clear">Hapus</string>

@@ -3,7 +3,6 @@
     <string name="install_check">در حال بررسی دستگاه</string>
     <string name="install_extract">در حال استخراج</string>
     <string name="install_configure">در حال پیکربندی</string>
-    <string name="install_skills">در حال همگام‌سازی اسکریپت‌های مهارت</string>
     <string name="install_interrupted">راه‌اندازی قطع شد؛ می‌توانید دوباره تلاش کنید</string>
     <string name="install_checksum">مجموع کنترلی فایل مطابقت ندارد</string>
     <string name="install_unpack_failed">استخراج محیط ناموفق بود؛ لطفاً میکا را دوباره نصب کنید: %1$s</string>

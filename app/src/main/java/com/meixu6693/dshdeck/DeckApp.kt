@@ -17,7 +17,6 @@ import com.meixu6693.dshdeck.cap.sandbox.SandboxNetworkObserver
 import com.meixu6693.dshdeck.cap.sandbox.SandboxOwner
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.cap.sandbox.ShareExporter
-import com.meixu6693.dshdeck.cap.sandbox.SkillsSync
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.cap.web.SiteRegistry
 import com.meixu6693.dshdeck.cap.web.WebFiles
@@ -84,7 +83,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -781,12 +779,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         scope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(10_000)
             runCatching { apkUpdater.dropInstalled() }
-        }
-        // 沙箱就绪(启动时已就绪,或刚装好)就把技能目录核对一次:App 更新带来的脚本马上能用
-        scope.launch {
-            SandboxState.get(this@DeckApp).status.first { it is SandboxStatus.Ready }
-            val state = SandboxState.get(this@DeckApp)
-            runCatching { SkillsSync.sync(SandboxDirs(this@DeckApp)) { state.status.value is SandboxStatus.Ready } }
         }
     }
 

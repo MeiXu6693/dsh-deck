@@ -35,7 +35,6 @@
     <string name="sandbox_usage">Espacio usado</string>
     <string name="sandbox_usage_total">Total</string>
     <string name="sandbox_usage_runtime">Entorno de ejecución</string>
-    <string name="sandbox_usage_skills">Habilidades</string>
     <string name="sandbox_usage_workspaces">Espacios de trabajo de los chats</string>
     <string name="sandbox_usage_deleted_chat">Chat eliminado</string>
     <string name="sandbox_usage_clear">Borrar</string>

@@ -35,7 +35,6 @@ object SandboxCopy {
     fun usageRows(u: SandboxUsage): List<Pair<String, Long>> = listOf(
         tr(R.string.sandbox_usage_total) to u.total,
         tr(R.string.sandbox_usage_runtime) to u.runtime,
-        tr(R.string.sandbox_usage_skills) to u.skills,
         tr(R.string.sandbox_usage_workspaces) to u.workspacesTotal,
     )
 

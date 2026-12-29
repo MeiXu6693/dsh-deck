@@ -21,7 +21,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 
-enum class InstallStep { Check, Extract, Configure, Skills, Done }
+enum class InstallStep { Check, Extract, Configure, Done }
 
 /**
  * 沙箱状态。安装进度记在 `files/sandbox/state.json`(重置时随整个目录删掉);

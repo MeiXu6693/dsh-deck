@@ -29,7 +29,6 @@
     <string name="sandbox_usage">사용 중인 공간</string>
     <string name="sandbox_usage_total">합계</string>
     <string name="sandbox_usage_runtime">런타임</string>
-    <string name="sandbox_usage_skills">스킬</string>
     <string name="sandbox_usage_workspaces">채팅 작업 공간</string>
     <string name="sandbox_usage_deleted_chat">삭제된 채팅</string>
     <string name="sandbox_usage_clear">지우기</string>

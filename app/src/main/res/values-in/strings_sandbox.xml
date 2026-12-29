@@ -3,7 +3,6 @@
     <string name="install_check">Memeriksa perangkat</string>
     <string name="install_extract">Mengekstrak</string>
     <string name="install_configure">Mengonfigurasi</string>
-    <string name="install_skills">Menyinkronkan skrip keterampilan</string>
     <string name="install_interrupted">Penyiapan terhenti; Anda bisa mencoba lagi</string>
     <string name="install_checksum">Checksum berkas tidak cocok</string>
     <string name="install_unpack_failed">Gagal mengekstrak lingkungan; silakan instal ulang Deck: %1$s</string>

@@ -125,7 +125,6 @@ class RootfsInstallerTest {
     ) = RootfsInstaller(
         dirs, state, b, abis = abis, freeBytes = { free },
         guestRuntime = AppineRuntime(driver), clientScript = { client },
-        syncSkills = {},
     )
 
     @Test
@@ -176,7 +175,7 @@ class RootfsInstallerTest {
     fun installsStoreAndWritesDigestMarker() = runBlocking {
         val steps = mutableListOf<InstallStep>()
         installer(client = "#!/usr/bin/env node\n".toByteArray()).install { s, _ -> steps += s }
-        assertEquals(listOf(InstallStep.Check, InstallStep.Extract, InstallStep.Configure, InstallStep.Skills, InstallStep.Done), steps)
+        assertEquals(listOf(InstallStep.Check, InstallStep.Extract, InstallStep.Configure, InstallStep.Done), steps)
         assertEquals(1, driver.imports.size)
         assertTrue(driver.imports.single().endsWith("$storeName.new"))
         assertTrue(File(dirs.rootfs, "etc/deck-runtime.json").isFile)
@@ -288,7 +287,7 @@ class RootfsInstallerTest {
         val legacy = File(dirs.root, "rootfs/home/config")
         legacy.parentFile!!.mkdirs()
         legacy.writeText("preserved")
-        state.markStep(InstallStep.Skills, "0.1.93")
+        state.markStep(InstallStep.Configure, "0.1.93")
         val steps = mutableListOf<InstallStep>()
         installer().install { step, _ -> steps += step }
         assertEquals(InstallStep.Check, steps.first())
@@ -324,7 +323,6 @@ class RootfsInstallerTest {
                     dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
                     abis = { listOf("arm64-v8a") },
                     freeBytes = { 8L shl 30 }, guestRuntime = AppineRuntime(driver),
-                    syncSkills = {},
                     migrate = { _, _ -> throw IOException("not enough space") },
                 ).install { _, _ -> }
             }
@@ -348,7 +346,6 @@ class RootfsInstallerTest {
             dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
             abis = { listOf("arm64-v8a") },
             freeBytes = { 8L shl 30 }, guestRuntime = AppineRuntime(driver),
-            syncSkills = {},
             migrate = { old, fresh ->
                 calledWith = old to fresh
                 val target = File(fresh, "opt/deck-dsh-home/profile.txt")
@@ -447,11 +444,9 @@ class RootfsInstallerTest {
     }
 
     @Test
-    fun skillFilesAreImportedWithoutPackageArchives() = runBlocking {
-        dirs.skills.mkdirs()
-        File(dirs.skills, "skills/a/SKILL.md").apply { parentFile?.mkdirs(); writeText("skill") }
+    fun installerDoesNotPreloadSkillsOrPackageArchives() = runBlocking {
         installer().install { _, _ -> }
-        assertEquals("skill", File(dirs.rootfs, "opt/deck/skills/skills/a/SKILL.md").readText())
+        assertFalse(File(dirs.rootfs, "opt/deck/skills").exists())
         assertFalse(File(dirs.rootfs, "opt/deck-pnpm").exists())
     }
 

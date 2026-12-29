@@ -29,7 +29,6 @@
     <string name="sandbox_usage">使用中の容量</string>
     <string name="sandbox_usage_total">合計</string>
     <string name="sandbox_usage_runtime">ランタイム</string>
-    <string name="sandbox_usage_skills">スキル</string>
     <string name="sandbox_usage_workspaces">チャットのワークスペース</string>
     <string name="sandbox_usage_deleted_chat">削除されたチャット</string>
     <string name="sandbox_usage_clear">消去</string>

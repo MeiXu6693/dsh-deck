@@ -3,7 +3,6 @@
     <string name="install_check">端末を確認中</string>
     <string name="install_extract">展開中</string>
     <string name="install_configure">設定中</string>
-    <string name="install_skills">スキルのスクリプトを同期中</string>
     <string name="install_interrupted">セットアップが中断されました。もう一度お試しください</string>
     <string name="install_checksum">ファイルのチェックサムが一致しません</string>
     <string name="install_unpack_failed">環境を展開できませんでした。Deck をインストールし直してください: %1$s</string>

@@ -32,7 +32,6 @@
     <string name="sandbox_usage">Space used</string>
     <string name="sandbox_usage_total">Total</string>
     <string name="sandbox_usage_runtime">Runtime</string>
-    <string name="sandbox_usage_skills">Skills</string>
     <string name="sandbox_usage_workspaces">Chat workspaces</string>
     <string name="sandbox_usage_deleted_chat">Deleted chat</string>
     <string name="sandbox_usage_clear">Clear</string>

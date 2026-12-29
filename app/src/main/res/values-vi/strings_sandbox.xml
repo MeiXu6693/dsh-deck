@@ -3,7 +3,6 @@
     <string name="install_check">Đang kiểm tra thiết bị</string>
     <string name="install_extract">Đang giải nén</string>
     <string name="install_configure">Đang cấu hình</string>
-    <string name="install_skills">Đang đồng bộ script kỹ năng</string>
     <string name="install_interrupted">Thiết lập bị gián đoạn; bạn có thể thử lại</string>
     <string name="install_checksum">Tổng kiểm tra tệp không khớp</string>
     <string name="install_unpack_failed">Không thể giải nén môi trường; hãy cài lại Deck: %1$s</string>

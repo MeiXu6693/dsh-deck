@@ -3,7 +3,6 @@
     <string name="install_check">Comprobando el dispositivo</string>
     <string name="install_extract">Descomprimiendo</string>
     <string name="install_configure">Configurando</string>
-    <string name="install_skills">Sincronizando los scripts de habilidades</string>
     <string name="install_interrupted">La configuración se interrumpió; puedes reintentarlo</string>
     <string name="install_checksum">La suma de verificación del archivo no coincide</string>
     <string name="install_unpack_failed">No se pudo descomprimir el entorno; reinstala Deck: %1$s</string>

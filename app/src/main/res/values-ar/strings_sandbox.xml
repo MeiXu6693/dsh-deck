@@ -3,7 +3,6 @@
     <string name="install_check">جارٍ فحص الجهاز</string>
     <string name="install_extract">جارٍ فك الحزمة</string>
     <string name="install_configure">جارٍ الإعداد</string>
-    <string name="install_skills">جارٍ مزامنة نصوص المهارات</string>
     <string name="install_interrupted">توقف الإعداد؛ يمكنك إعادة المحاولة</string>
     <string name="install_checksum">عدم تطابق المجموع الاختباري للملف</string>
     <string name="install_unpack_failed">تعذّر فك حزمة البيئة؛ يُرجى إعادة تثبيت Deck: %1$s</string>

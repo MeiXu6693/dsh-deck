@@ -29,7 +29,6 @@
     <string name="sandbox_usage">Dung lượng đã dùng</string>
     <string name="sandbox_usage_total">Tổng</string>
     <string name="sandbox_usage_runtime">Môi trường chạy</string>
-    <string name="sandbox_usage_skills">Kỹ năng</string>
     <string name="sandbox_usage_workspaces">Không gian làm việc trò chuyện</string>
     <string name="sandbox_usage_deleted_chat">Cuộc trò chuyện đã xóa</string>
     <string name="sandbox_usage_clear">Xóa</string>

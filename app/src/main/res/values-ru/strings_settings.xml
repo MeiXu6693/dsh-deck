@@ -38,7 +38,6 @@
     <string name="sandbox_usage">Занятое место</string>
     <string name="sandbox_usage_total">Всего</string>
     <string name="sandbox_usage_runtime">Среда выполнения</string>
-    <string name="sandbox_usage_skills">Навыки</string>
     <string name="sandbox_usage_workspaces">Рабочие папки чатов</string>
     <string name="sandbox_usage_deleted_chat">Удалённый чат</string>
     <string name="sandbox_usage_clear">Очистить</string>

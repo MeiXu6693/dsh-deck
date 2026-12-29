@@ -19,10 +19,10 @@ data class WorkspaceUsage(
     val projectId: String? = null,
 )
 
-/** 文件与计算环境占的空间:运行环境、技能、各工作区(大的在前)。 */
-data class SandboxUsage(val runtime: Long, val skills: Long, val workspaces: List<WorkspaceUsage>) {
+/** 文件与计算环境占的空间:运行环境、各工作区(大的在前)。 */
+data class SandboxUsage(val runtime: Long, val workspaces: List<WorkspaceUsage>) {
     val workspacesTotal: Long get() = workspaces.sumOf { it.bytes }
-    val total: Long get() = runtime + skills + workspacesTotal
+    val total: Long get() = runtime + workspacesTotal
 }
 
 /**
@@ -80,7 +80,7 @@ class SandboxUsageReader(
                 WorkspaceUsage(dir.name, c?.id, c?.title, AndroidSandbox.treeBytes(dir.toPath()), dir.name in busy)
             }
         }.sortedByDescending { it.bytes }
-        return SandboxUsage(AndroidSandbox.treeBytes(dirs.rootfs.toPath()), AndroidSandbox.treeBytes(dirs.skills.toPath()), workspaces)
+        return SandboxUsage(AndroidSandbox.treeBytes(dirs.rootfs.toPath()), workspaces)
     }
 
     /** 清掉 `work/` 下名为 [dirName] 的工作区;有任务在跑时不清,返回 false。 */

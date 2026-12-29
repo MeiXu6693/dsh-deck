@@ -3,7 +3,6 @@
     <string name="install_check">檢查裝置</string>
     <string name="install_extract">解包</string>
     <string name="install_configure">設定</string>
-    <string name="install_skills">同步技能腳本</string>
     <string name="install_interrupted">安裝被中斷,可以重試</string>
     <string name="install_checksum">檔案檢查碼不符</string>
     <string name="install_unpack_failed">執行環境解包失敗,請重新安裝 Deck:%1$s</string>

@@ -3,7 +3,6 @@
     <string name="install_check">Cihaz kontrol ediliyor</string>
     <string name="install_extract">Açılıyor</string>
     <string name="install_configure">Yapılandırılıyor</string>
-    <string name="install_skills">Beceri betikleri eşitleniyor</string>
     <string name="install_interrupted">Kurulum kesildi; yeniden deneyebilirsiniz</string>
     <string name="install_checksum">Dosya sağlama toplamı uyuşmazlığı</string>
     <string name="install_unpack_failed">Ortam açılamadı; lütfen Deck\'yı yeniden kurun: %1$s</string>

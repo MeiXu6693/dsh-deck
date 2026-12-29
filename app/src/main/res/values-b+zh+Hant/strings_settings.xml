@@ -29,7 +29,6 @@
     <string name="sandbox_usage">已用空間</string>
     <string name="sandbox_usage_total">合計</string>
     <string name="sandbox_usage_runtime">執行環境</string>
-    <string name="sandbox_usage_skills">技能</string>
     <string name="sandbox_usage_workspaces">對話的工作區</string>
     <string name="sandbox_usage_deleted_chat">已刪除的對話</string>
     <string name="sandbox_usage_clear">清理</string>

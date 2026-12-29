@@ -32,7 +32,6 @@
     <string name="sandbox_usage">Kullanılan alan</string>
     <string name="sandbox_usage_total">Toplam</string>
     <string name="sandbox_usage_runtime">Çalışma zamanı</string>
-    <string name="sandbox_usage_skills">Beceriler</string>
     <string name="sandbox_usage_workspaces">Sohbet çalışma alanları</string>
     <string name="sandbox_usage_deleted_chat">Silinen sohbet</string>
     <string name="sandbox_usage_clear">Temizle</string>

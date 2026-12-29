@@ -19,47 +19,40 @@ internal class HarnessSettingsMcp(
     private val context: Context,
     private val control: suspend () -> HarnessHostControl,
 ) {
-    suspend fun read(setting: HarnessSetting): SettingState = withContext(Dispatchers.IO) {
+    private suspend fun read(setting: HarnessSetting): SettingState = withContext(Dispatchers.IO) {
         val binding = setting.binding
         if (binding == SettingBinding.DefaultModel) {
-            return@withContext SettingState(JsonPrimitive(control().modelSelection().model), configured = true)
+            val selection = control().modelSelection()
+            return@withContext SettingState(JsonPrimitive(selection.model), selection = selection)
         }
-        if (binding is SettingBinding.Native && binding.destination == NativeSetting.Providers) {
+        if (binding == SettingBinding.Providers) {
             return@withContext SettingState(configured = control().hasConfiguredProvider())
         }
         if (binding is SettingBinding.Sandbox) {
             val sandbox = HarnessSandboxMode.defaultSandboxMode(control())
             val mode = JsonPrimitive(sandbox.mode)
-            return@withContext SettingState(mode, effective = mode)
-        }
-        if (binding is SettingBinding.Harness) {
-            val result = control().readSetting(binding.namespace, binding.field)
-            val value = result["value"] as? JsonPrimitive
-            val current = value?.takeIf { it.isString && it.content in binding.choices }
-                ?: JsonPrimitive(binding.fallback(context))
-            return@withContext SettingState(current, revision = (result["revision"] as? JsonPrimitive)?.intOrNull)
+            return@withContext SettingState(mode, options = sandbox.modes.filter { it.available }.map { it.id })
         }
         HarnessSettingCatalog.readLocal(context, binding)
     }
 
-    suspend fun write(setting: HarnessSetting, old: SettingState, value: JsonPrimitive): Boolean {
+    private suspend fun write(setting: HarnessSetting, old: SettingState, value: JsonPrimitive): Boolean {
         val binding = setting.binding
         if (binding !is SettingBinding.Sandbox) require(value.isString && value.content in setting.choices)
         return when (binding) {
             is SettingBinding.Preference -> {
                 withContext(Dispatchers.Main.immediate) {
-                    HarnessSettingCatalog.writeLocal(context, binding, old.copy(effective = old.value), value)
+                    HarnessSettingCatalog.writeLocal(context, binding, old, value)
                 }
             }
-            is SettingBinding.Harness -> control().writeSetting(binding.namespace, binding.field, value,
-                checkNotNull(old.revision))
             is SettingBinding.Sandbox -> withContext(Dispatchers.IO) {
-                require(value.isString)
+                require(value.isString && value.content in old.options)
                 val next = HarnessSandboxMode.setDefaultSandboxMode(control(), value.content)
-                if (next.saved && next.mode.isNotEmpty()) HarnessSettings(context).permissionMode = next.mode
-                next.saved
+                val saved = next.saved && next.mode == value.content
+                if (saved) HarnessSettings(context).permissionMode = next.mode
+                saved
             }
-            else -> error("Setting is managed in the native UI")
+            else -> error("Read-only setting")
         }
     }
 
@@ -67,7 +60,7 @@ internal class HarnessSettingsMcp(
         val result = when (name) {
             "search_settings" -> {
                 val query = args.string("query").orEmpty()
-                if (query.length > 200 || args.keys.any { it != "query" }) errorResult("invalid_arguments")
+                if (query.length > 200 || args.keys.any { it != "query" } || ("query" in args && args.string("query") == null)) errorResult("invalid_arguments")
                 else buildJsonObject {
                     put("ok", true)
                     putJsonArray("settings") {
@@ -96,24 +89,14 @@ internal class HarnessSettingsMcp(
         setting: HarnessSetting, value: JsonPrimitive?, resolveTurn: suspend () -> ExternalTurn?,
     ): JsonObject {
         val binding = setting.binding
-        val hostBacked = binding is SettingBinding.Harness || binding is SettingBinding.Sandbox
-        if (!hostBacked && binding !is SettingBinding.Preference) return buildJsonObject {
-            put("ok", false)
-            put("error", "native_entry_required")
-            put("setting", describe(setting))
-            nativeEntry(setting)?.let { put("native", it) }
-        }
+        if (!setting.writable) return errorResult("read_only")
         if (value == null || !value.isString) return errorResult("invalid_value")
-        if (binding is SettingBinding.Sandbox) {
-            val catalog = runCatching { withContext(Dispatchers.IO) { HarnessSandboxMode.defaultSandboxMode(control()) } }.getOrNull()
-                ?: return errorResult("setting_unavailable")
-            val option = catalog.modes.firstOrNull { it.id == value.content }
-            if (option == null || !option.available) return errorResult("mode_not_allowed")
-        } else if (value.content !in setting.choices) {
-            return errorResult("invalid_value")
-        }
+        if (binding is SettingBinding.Preference && !binding.accepts(value)) return errorResult("invalid_value")
         return withTimeoutOrNull(45_000) {
             var old = read(setting)
+            if (binding is SettingBinding.Sandbox && value.content !in old.options) {
+                return@withTimeoutOrNull errorResult("mode_not_allowed")
+            }
             if (old.value == value) return@withTimeoutOrNull values(setting, old)
             val turn = resolveTurn() ?: return@withTimeoutOrNull errorResult("conversation_unavailable")
             while (old.value != value) {
@@ -135,65 +118,39 @@ internal class HarnessSettingsMcp(
         } ?: errorResult("confirmation_timeout")
     }
 
-    private fun describe(setting: HarnessSetting) = buildJsonObject {
+    private fun describe(setting: HarnessSetting, options: List<String> = setting.choices) = buildJsonObject {
         put("id", setting.id)
         put("name", context.getString(setting.title))
         put("description", context.getString(setting.description))
         put("group", context.getString(setting.group.title))
-        put("advanced", setting.advanced)
         put("applies", setting.binding.effect.wire)
         putJsonArray("operations") {
             add(JsonPrimitive("get"))
-            if (setting.choices.isNotEmpty() || setting.binding is SettingBinding.Sandbox) add(JsonPrimitive("set_with_confirmation"))
-            if (setting.binding !is SettingBinding.Preference && setting.binding !is SettingBinding.Harness && setting.binding !is SettingBinding.Sandbox) {
-                add(JsonPrimitive("open_native"))
-            }
-            if (setting.editor != null) add(JsonPrimitive("open_editor"))
-            if (setting.action != null) add(JsonPrimitive("perform_action"))
+            if (setting.writable) add(JsonPrimitive("set_with_confirmation"))
         }
-        if (setting.choices.isNotEmpty()) putJsonArray("choices") {
-            setting.choices.forEach { add(JsonPrimitive(it)) }
-        }
-        nativeEntry(setting)?.let { put("native", it) }
-    }
-
-    /**
-     * Machine-readable native destination for settings whose value is owned by
-     * a system permission, credential, installer or host-managed policy.
-     */
-    private fun nativeEntry(setting: HarnessSetting): JsonObject? {
-        val binding = setting.binding
-        val id = when {
-            binding is SettingBinding.Native -> binding.destination.wire
-            setting.action != null -> setting.action.wire
-            setting.editor != null -> setting.editor.wire
-            else -> return null
-        }
-        return buildJsonObject {
-            put("id", id)
-            put("setting", setting.id)
-            put("group", context.getString(setting.group.title))
-            put("sensitive", (binding as? SettingBinding.Native)?.sensitive == true)
-            put("action", when {
-                setting.editor != null -> "open_editor"
-                setting.action != null -> "perform_action"
-                else -> "open_native"
-            })
+        if (options.isNotEmpty()) putJsonArray("choices") {
+            options.forEach { add(JsonPrimitive(it)) }
         }
     }
 
     private fun values(setting: HarnessSetting, state: SettingState) = buildJsonObject {
         put("ok", true)
-        put("setting", describe(setting))
+        put("setting", describe(setting, state.options.ifEmpty { setting.choices }))
         state.configured?.let { put("configured", it) }
-        state.value?.let { put("value", it) }
-        state.effective?.let { put("effective_value", it) }
-        if (state.value != null) put("state", if (state.effective == state.value) "effective" else "pending")
+        state.value?.let {
+            put("value", it)
+            put("effective_value", it)
+            put("state", "effective")
+        }
+        state.selection?.let {
+            put("provider", it.provider)
+            it.reasoningEffort?.let { effort -> put("reasoningEffort", effort) }
+        }
     }
 
     companion object {
         val tools = listOf(
-            spec("search_settings", "Search Deck's settings, including their native location and supported operations.",
+            spec("search_settings", "Search readable Deck settings and their supported operations. Use get_setting for available choices.",
                 mapOf("query" to "Search words or an empty string to list all settings.")),
             spec("get_setting", "Read a Deck setting by its stable ID. Private settings return configuration status only.",
                 mapOf("id" to "Stable setting ID from search_settings."), "id"),

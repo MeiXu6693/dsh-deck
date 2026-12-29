@@ -96,7 +96,7 @@ internal class HarnessSchedules(private val context: Context) {
         // inspect the first one, or retry a mutation on a different host.
         val host = WebShellHostKeeper
         val sdk = HarnessSdkSessionHost.get(context)
-        if (!host.isActive() && !sdk.liveStatus().running && HarnessAlarm.workingNow &&
+        if (!host.isActive() && !sdk.isRunning() && HarnessAlarm.workingNow &&
             HarnessAlarm.dueSoon(context, 2_000) && ChannelSetup(context).completed) {
             withContext(Dispatchers.Main.immediate) {
                 if (!FeatureFlags.get(context).quitRequested()) host.startForEntry(context)

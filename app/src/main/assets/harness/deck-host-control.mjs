@@ -286,30 +286,6 @@ async function credentialConfigured(ctx, ref) {
 
 async function execute(ctx, request) {
   switch (request.operation) {
-    case 'settings/read':
-    case 'settings/write': {
-      const { namespace, field, value, revision } = request
-      if (![namespace, field].every(key => typeof key === 'string' && /^[a-z][a-zA-Z0-9-]{0,63}$/.test(key))) {
-        throw new Error('Invalid settings field')
-      }
-      const settings = ctx.get('settings')
-      const form = settings?.describe({ redactSecrets: true }).find(entry => entry.ns === namespace)
-      if (!form) throw new Error('Settings form unavailable')
-      if (request.operation === 'settings/read') {
-        const current = Object.hasOwn(form.value ?? {}, field) && form.value[field]
-        return { value: typeof current === 'string' ? current : null, revision: form.revision }
-      }
-      if (!Number.isSafeInteger(revision) || revision < 0 || typeof value !== 'string' || value.length > 120) {
-        throw new Error('Invalid settings mutation')
-      }
-      try {
-        await settings.mutate(namespace, [{ op: 'set', path: [field], value }], revision)
-        return true
-      } catch (error) {
-        if (error?.code === 'SETTINGS_CONFLICT') return false
-        throw error
-      }
-    }
     case 'settings/default-sandbox-mode':
       return defaultSandboxMode(ctx, request)
     case 'model/selection': {
@@ -331,8 +307,6 @@ async function execute(ctx, request) {
       }
       return false
     }
-    case 'bash/limits':
-      return ctx.get('deckBashLimits') ?? globalThis.__deckBashLimits ?? null
     case 'schedule/outcome':
       return scheduleOutcome(ctx, request)
     case 'schedule/catalog':

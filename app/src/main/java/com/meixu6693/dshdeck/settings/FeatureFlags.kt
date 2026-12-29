@@ -18,14 +18,6 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.LocalTime
 
-/** 工作步骤展示档位:简洁只留最近一步,标准最近几步,详细列出全部步骤,完全展开再自动展开每一步的动作。 */
-enum class WorkStepsLevel {
-    Concise,
-    Standard,
-    Detailed,
-    Full,
-}
-
 /** 功能开关。提速开关存成 [SpeedFlags.describe] 的格式,评测跑器可用参数覆盖。 */
 class FeatureFlags(private val prefs: SharedPreferences) {
     fun scheduledQuietHours(): ScheduledQuietHours {
@@ -420,28 +412,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putFloat(PREVIEW_SCALE, scale).apply()
     }
 
-    /** 工作步骤展开到什么程度;默认标准。 */
-    fun workStepsLevel(): WorkStepsLevel =
-        WorkStepsLevel.entries.firstOrNull { it.name == prefs.getString(WORK_STEPS_LEVEL, null) } ?: WorkStepsLevel.Standard
-
-    fun setWorkStepsLevel(level: WorkStepsLevel) {
-        prefs.edit().putString(WORK_STEPS_LEVEL, level.name).commit()
-    }
-
-    /** 步骤结束后自动收成一行;默认开。 */
-    fun workStepsAutoCollapse(): Boolean = prefs.getBoolean(WORK_STEPS_AUTO_COLLAPSE, false)
-
-    fun setWorkStepsAutoCollapse(on: Boolean) {
-        prefs.edit().putBoolean(WORK_STEPS_AUTO_COLLAPSE, on).commit()
-    }
-
-    /** 自动收起后保留一句回复摘要;默认开。 */
-    fun workStepsCollapsedReply(): Boolean = prefs.getBoolean(WORK_STEPS_COLLAPSED_REPLY, true)
-
-    fun setWorkStepsCollapsedReply(on: Boolean) {
-        prefs.edit().putBoolean(WORK_STEPS_COLLAPSED_REPLY, on).commit()
-    }
-
     companion object {
         const val PREFS = "feature_flags"
         private const val SCHEDULED_QUIET_HOURS = "scheduled_quiet_hours"
@@ -511,9 +481,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val CAPSULE_SIDE = "capsule_side"
         private const val CAPSULE_HEIGHT = "capsule_height"
         private const val CAPSULE_CARD_HEIGHT = "capsule_card_height"
-        private const val WORK_STEPS_LEVEL = "work_steps_level"
-        private const val WORK_STEPS_AUTO_COLLAPSE = "work_steps_auto_collapse"
-        private const val WORK_STEPS_COLLAPSED_REPLY = "work_steps_collapsed_reply"
 
         fun get(context: Context) = FeatureFlags(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
     }

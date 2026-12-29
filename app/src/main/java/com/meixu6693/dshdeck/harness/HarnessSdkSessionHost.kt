@@ -48,34 +48,13 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         val permissionMode: String?,
     )
 
-    /** Live host/plugin state used by settings instead of “runtime is installed” guesses. */
-    data class LiveStatus(
-        val running: Boolean,
-        val phoneReady: Boolean,
-        val settingsReady: Boolean,
-        val bashReady: Boolean?,
-        val bashLimits: BashLimits? = null,
-    )
-
-    /** Effective bash limits reported by the DSH host; null means the host did not expose them. */
-    data class BashLimits(val timeoutMs: Long?, val maxOutputBytes: Long?) {
-        companion object {
-            fun parse(json: JsonObject): BashLimits = BashLimits(
-                timeoutMs = (json["timeoutMs"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull(),
-                maxOutputBytes = (json["maxOutputBytes"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull(),
-            )
-        }
-    }
-
     private val lifecycle = Mutex()
     private val idleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var connection: Connection? = null
     private var idleStop: Job? = null
-    /** Snapshot for settings/diagnostics; does not start a host as a side effect. */
-    fun liveStatus(): LiveStatus {
-        val current = connection ?: return LiveStatus(false, false, false, null)
-        return LiveStatus(true, current.rpc.connected, current.settingsReady, current.bashReady(), current.bashLimits)
-    }
+
+    fun isRunning(): Boolean = connection != null
+    fun bashReady(): Boolean? = connection?.bashReady()
 
     private fun finishUse(host: Connection) {
         host.users--
@@ -285,7 +264,6 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                 rpc.request("initialize", host.selection.initializeParams(), timeoutMs = 150_000)["serverInfo"] as? JsonObject
             }
             check(info?.text("name") == "deepseek-harness-sdk-runtime")
-            host.bashLimits = runCatching { host.control.bashLimits() }.getOrNull()?.let { BashLimits.parse(it) }
             return host
         } catch (failure: Throwable) {
             withContext(NonCancellable) { host.stop() }
@@ -370,12 +348,10 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         private val runs: ConcurrentHashMap<String, SessionRun>,
     ) {
         var users = 0
-        @Volatile var bashLimits: BashLimits? = null
         private val opened = ConcurrentHashMap.newKeySet<String>()
         private val phoneScreen = Mutex()
         val control = checkNotNull(process.control)
         lateinit var selection: SdkModelSelection
-        val settingsReady: Boolean get() = rpc.connected
         fun bashReady(): Boolean = process.bashReady()
         private val queuedReceipts = ConcurrentHashMap.newKeySet<String>()
 

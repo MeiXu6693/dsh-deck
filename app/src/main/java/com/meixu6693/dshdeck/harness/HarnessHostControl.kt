@@ -96,31 +96,12 @@ internal class HarnessHostControl(
         }.jsonObject["live"]?.jsonPrimitive?.boolean == true
 
     // ------------------------------------------------------------------
-    // Settings forms
-
-    suspend fun readSetting(namespace: String, field: String): JsonObject = request("settings/read") {
-        put("namespace", namespace)
-        put("field", field)
-    }.jsonObject
-
-    suspend fun writeSetting(namespace: String, field: String, value: JsonPrimitive, revision: Int): Boolean =
-        request("settings/write") {
-            put("namespace", namespace)
-            put("field", field)
-            put("value", value)
-            put("revision", revision)
-        }.jsonPrimitive.boolean
-
-    // ------------------------------------------------------------------
     // Sandbox policy
 
     suspend fun defaultSandboxMode(): JsonObject = request("settings/default-sandbox-mode").jsonObject
 
     suspend fun setDefaultSandboxMode(mode: String): JsonObject =
         request("settings/default-sandbox-mode") { put("mode", mode) }.jsonObject
-
-    /** Effective bash timeout/output limits reported by the host plugin; null when unavailable. */
-    suspend fun bashLimits(): JsonObject? = request("bash/limits") as? JsonObject
 
     // ------------------------------------------------------------------
     // DSH profile
@@ -197,7 +178,7 @@ internal suspend fun <T> withRunningHarnessHost(
     block: suspend (HarnessHostControl) -> T,
 ): T? {
     val host = HarnessSdkSessionHost.get(context)
-    if (!host.liveStatus().running) return null
+    if (!host.isRunning()) return null
     val access = HarnessAccess.open(context)
     return host.withControl(access.sandbox, access.configuration, block)
 }

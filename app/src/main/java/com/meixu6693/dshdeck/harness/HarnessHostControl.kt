@@ -28,6 +28,13 @@ internal class HarnessHostControl(
     private val socketName: String,
     private val authorization: String,
 ) {
+    suspend fun voice(action: String, token: String, index: Int? = null, chunk: String? = null): JsonObject =
+        request("voice/$action") {
+            put("id", token)
+            index?.let { put("index", it) }
+            chunk?.let { put("chunk", it) }
+        }.jsonObject
+
     suspend fun schedules(): List<JsonObject> = request("schedule/catalog").jsonArray.map { it.jsonObject }
 
     suspend fun setScheduleActive(id: String, active: Boolean, expectedUpdatedAt: String?): JsonObject =

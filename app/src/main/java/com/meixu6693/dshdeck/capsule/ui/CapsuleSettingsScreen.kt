@@ -154,3 +154,36 @@ fun CapsuleScreen(
         FooterNote(CapsuleSettingsCopy.BACKGROUND)
     }
 }
+
+/** A native confirmation surface. No browser or remote command can turn this on. */
+@Composable
+internal fun VendorWakeDialog(onAccessibility: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val flags = remember { FeatureFlags.get(context) }
+    val enabled by remember(flags) { flags.vendorWakeChanges() }.collectAsState(flags.vendorWake())
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { androidx.compose.material3.Text(stringResource(R.string.vendor_wake_short)) },
+        text = {
+            Column {
+                GroupCard {
+                    ListRow(DeckIcons.Apps, stringResource(R.string.vendor_wake), first = true,
+                        onClick = { flags.setVendorWake(!enabled) }) {
+                        DeckSwitch(enabled, flags::setVendorWake, Modifier.testTag("vendor-wake"))
+                    }
+                }
+                FooterNote(stringResource(R.string.vendor_wake_detail))
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onAccessibility) {
+                androidx.compose.material3.Text(stringResource(R.string.channel_setup_permission_accessibility))
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onClose) {
+                androidx.compose.material3.Text(stringResource(android.R.string.ok))
+            }
+        },
+    )
+}

@@ -30,6 +30,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 /** Deck 的无障碍服务:操作和事件转给当前已连接实例,任务持有旧实例时也能在重连后恢复。 */
 open class ScreenAccessibility : AccessibilityService() {
 
+    private val vendorWake = com.meixu6693.dshdeck.assistant.VendorWake(this)
+
     private class DisplayEvent(val displayId: Int, val event: AccessibilityEvent)
 
 
@@ -105,7 +107,11 @@ open class ScreenAccessibility : AccessibilityService() {
     }
 
     private fun clearInstance() {
-        if (_instance.compareAndSet(this, null)) _keyFilter.value = false
+        if (_instance.compareAndSet(this, null)) {
+            _keyFilter.value = false
+            com.meixu6693.dshdeck.webshell.PreviewVoice.cancel()
+        }
+        vendorWake.close()
         overlayHost?.closeAll()
         overlayHost = null
     }
@@ -130,6 +136,9 @@ open class ScreenAccessibility : AccessibilityService() {
                 app.phone.smsLogin.privateLoginActive && event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED)) return
         val access = app?.appAccess?.current()
         if (access != null && access.denial(event.packageName?.toString()) != null) return
+        if (app != null && !app.appAccess.sensitiveUi && !app.phone.smsLogin.privateLoginActive) {
+            vendorWake.observe(event)
+        }
         app?.runningCalls?.onCallerLabelEvent(this, event)
         if (app != null && app.teachReady && app.teach.wantsEvents()) {
             val displayId = displayOf(event)

@@ -92,4 +92,9 @@
     <string name="voice_review_unknown">无法确认发送结果，请先检查会话</string>
     <string name="voice_review_unavailable">无法显示语音预览，消息未发送</string>
     <string name="overlay_voice_unreachable">语音连接超时，点此返回 Deck</string>
+    <string name="vendor_wake_short">语音唤醒</string>
+    <string name="vendor_wake">厂商助手唤醒时打开 Deck</string>
+    <string name="vendor_wake_detail">需开启 Deck 无障碍服务。解锁时识别到厂商助手窗口就打开 Deck，长按电源键唤起助手也可能触发。Deck 不会自动录音。</string>
+    <string name="overlay_voice_host">请打开本机 Deck，等待 DSH 启动后再长按。</string>
+    <string name="overlay_voice_local">悬浮语音仅适用于本机 Deck，请先切回本机。</string>
 </resources>

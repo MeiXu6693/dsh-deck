@@ -34,13 +34,8 @@ data class RunSpec(
 
 /** 从本次对话送给运行的输入。取消走控制通道,不会等在插话队列里。 */
 sealed interface RunInput {
-    /**
-     * 插话是补充:撤掉还在等的模型请求,接在已有历史后面重问(做过的一概保留);正在执行的工具照常做完、结果照记,
-     * 撤掉也不丢东西的等待提前结束(见 [waitOrSteer])。
-     */
+    /** 当前轮结束后依次交给 DSH。已开始的操作做完，等待间隔可被唤醒。 */
     data class Steer(val messageId: String, val text: String) : RunInput
-    /** 和 [Steer] 走同一条路(旧入口的名字)。 */
-    data class Redirect(val messageId: String, val text: String) : RunInput
     data class Answer(val text: String, val askId: String? = null) : RunInput
     data class Confirm(val choice: ConfirmChoice, val askId: String? = null) : RunInput
     data class HandBack(val result: com.meixu6693.dshdeck.core.tool.HandBack, val askId: String? = null) : RunInput

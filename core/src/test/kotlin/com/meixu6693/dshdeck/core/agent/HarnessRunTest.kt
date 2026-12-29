@@ -16,6 +16,8 @@ import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
+import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
+import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.user.ScreenLine
 import com.meixu6693.dshdeck.core.screen.user.UserScreen
 import com.meixu6693.dshdeck.core.screen.user.UserScreenSource
@@ -42,8 +44,14 @@ class HarnessRunTest {
     private val done = TaskState.Succeeded("done")
     private val ToolExecution.errorCode get() = content["error"]?.jsonPrimitive?.content
 
-    private fun session(run: RunSpec = spec, steps: Int = 5, screens: UserScreenSource? = null, agent: ExternalAgent) = HarnessRun(
-        agent, harnessPhoneDispatcher(run, FakeScreen()), gate = {}, interaction = LocalInteraction,
+    private fun session(
+        run: RunSpec = spec,
+        steps: Int = 5,
+        screens: UserScreenSource? = null,
+        screen: ScreenPort = FakeScreen(),
+        agent: ExternalAgent,
+    ) = HarnessRun(
+        agent, harnessPhoneDispatcher(run, screen), gate = {}, interaction = LocalInteraction,
         selfPackage = "test.app", outwardPacing = OutwardPacing.Off, maxSteps = steps,
         inputTimeoutMs = 5000, confirmTimeoutMs = 5000, userScreens = screens,
         sink = object : RunSink { override fun event(e: RunEvent) { events += e } }, trace = null,
@@ -114,6 +122,73 @@ class HarnessRunTest {
         assertEquals(done, run.state.value)
         assertFalse(turns.last().approve(request))
         assertEquals("task_paused", turns.last().call("phone_back", emptyArgs).errorCode)
+    }
+
+    @Test fun messagesDuringPhoneActionAreDeliveredVerbatimAfterItsResult() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var backs = 0
+        val screen = object : ScreenPort by FakeScreen() {
+            override suspend fun back(): ActionResult {
+                entered.complete(Unit)
+                release.await()
+                backs++
+                return ActionResult.Ok(changed = true)
+            }
+        }
+        val prompts = mutableListOf<String>()
+        val run = session(screen = screen) { turn ->
+            prompts += turn.prompt
+            if (prompts.size == 1) {
+                assertNull(turn.call("phone_back", emptyArgs).errorCode)
+                assertEquals("task_paused", turn.call("phone_back", emptyArgs).errorCode)
+            }
+            done
+        }
+        val pending = async { run.run(spec, inbox) }
+        entered.await()
+        assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Steer("m1", "请再看一遍\n原样保留")))
+        assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Steer("m2", "回到首页")))
+        release.complete(Unit)
+        assertEquals(done, pending.await())
+        assertEquals(1, backs)
+        assertEquals(listOf(spec.goal, "请再看一遍\n原样保留\n回到首页"), prompts)
+        val result = events.filterIsInstance<RunEvent.ToolResult>().single()
+        val steers = events.filterIsInstance<RunEvent.State>().filter { it.name == "steer_received" }
+        assertEquals(listOf("m1", "m2"), steers.map { it.detail })
+        assertTrue(events.indexOf(result) < events.indexOf(steers.first()))
+        assertTrue(inbox.nextTaskMessages().isEmpty())
+        assertEquals(InputReceipt.NextTask, inbox.send(RunInput.Steer("m3", "新任务")))
+    }
+
+    @Test fun remoteUpdatesBeforeReturnReachOnlyThisTask() = runTest {
+        val remote = spec.copy(provenance = RunProvenance(RunOrigin.Mcp, Attendance.Reachable))
+        val prompts = mutableListOf<String>()
+        val run = session(remote) { turn ->
+            prompts += turn.prompt
+            if (prompts.size == 1) assertEquals(InputReceipt.Accepted, inbox.steerCurrent("remote-1", "只整理今天"))
+            done
+        }
+        assertEquals(done, run.run(remote, inbox))
+        assertEquals(listOf(remote.goal, "只整理今天"), prompts)
+        val update = events.filterIsInstance<RunEvent.State>().single { it.name == "steer_received" }
+        assertEquals("remote-1", update.detail)
+        assertEquals(InputReceipt.Closed, inbox.steerCurrent("remote-2", "迟到"))
+        assertTrue(inbox.handoffUnconsumed().isEmpty())
+    }
+
+    @Test fun inboxCancellationEndsTheTaskExactlyOnce() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val run = session {
+            entered.complete(Unit)
+            awaitCancellation()
+        }
+        val pending = async { run.run(spec, inbox) }
+        entered.await()
+        assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Cancel))
+        assertEquals(TaskState.Cancelled, pending.await())
+        assertEquals(TaskState.Cancelled, run.state.value)
+        assertEquals("cancelled", events.filterIsInstance<RunEvent.TaskEnded>().single().outcome)
     }
 
     @Test fun callbacksAreRejectedWhileCancelledAgentIsStillCleaningUp() = runTest {

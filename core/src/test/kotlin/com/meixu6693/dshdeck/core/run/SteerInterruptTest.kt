@@ -5,188 +5,34 @@ import com.meixu6693.dshdeck.core.action.ActionOutcome
 import com.meixu6693.dshdeck.core.action.ActionRecorder
 import com.meixu6693.dshdeck.core.action.Origin
 import com.meixu6693.dshdeck.core.action.OutwardPacing
-import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.screen.uistate.DwellInterrupted
 import com.meixu6693.dshdeck.core.cap.web.PageDwell
 import com.meixu6693.dshdeck.core.cap.web.PagePacing
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
-import com.meixu6693.dshdeck.core.model.Author
-import com.meixu6693.dshdeck.core.model.Capabilities
-import com.meixu6693.dshdeck.core.model.ChatModel
-import com.meixu6693.dshdeck.core.model.Message
-import com.meixu6693.dshdeck.core.model.ModelReply
 import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.StopReason
-import com.meixu6693.dshdeck.core.model.ToolSpec
-import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
-import com.meixu6693.dshdeck.core.testing.answerReply
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.execute
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.screen.uistate.UiElement
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-/** 插话是补充:撤掉等着的模型请求、提前结束纯等待、收尾前到的话接着做;做过的一概保留,节奏保护不丢。 */
+/** 插话可结束纯等待，保留剩余的最小操作间隔。 */
 class SteerInterruptTest {
-    private fun spec() = RunSpec(RunId("r1"), "看看", "thread-1")
-    private fun call(id: String, name: String, args: String = "{}") = ModelReply(listOf(Part.ToolCall(id, name, args)), StopReason.ToolUse, null)
-
-    /** 第 n 次请求(从 1 数)交给 [reply];收到的消息另存一份。 */
-    private class Scripted(private val reply: suspend (Int) -> ModelReply) : ChatModel {
-        override val capabilities = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000, reasoning = false)
-        val requests = mutableListOf<List<Message>>()
-        override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-            requests += messages.toList()
-            return reply(requests.size)
-        }
-    }
-
-    private fun List<Message>.steerIndex(text: String) =
-        indexOfFirst { m -> m.author == Author.User && m.parts.filterIsInstance<Part.Text>().any { "${AgentLoop.STEER_MARKER}\n$text" == it.text } }
-
-    private fun List<Message>.results() = flatMap { m -> m.parts.filterIsInstance<Part.ToolResult>() }
-
-    @Test fun remoteInstructionReachesTheExistingLoopAndEmitsItsMessageId() = runTest {
-        val inbox = RunInbox()
-        val entered = CompletableDeferred<Unit>()
-        val events = mutableListOf<RunEvent>()
-        val model = Scripted { n ->
-            if (n == 1) { entered.complete(Unit); awaitCancellation() }
-            else answerReply("只整理今天的消息")
-        }
-        val run = spec().copy(provenance = RunProvenance(RunOrigin.Mcp, Attendance.Reachable))
-        val agent = AgentLoop(model, toolDispatcher(FakeScreen()), "BASE", sink = object : RunSink {
-            override fun event(e: RunEvent) { events += e }
-        })
-        val running = async { agent.run(run, inbox) }
-        entered.await()
-        assertEquals(InputReceipt.Accepted, inbox.steerCurrent("remote-1", "只整理今天"))
-        assertTrue(running.await() is TaskState.Succeeded)
-        assertEquals(2, model.requests.size)
-        assertTrue(model.requests.last().steerIndex("只整理今天") >= 0)
-        assertTrue(events.filterIsInstance<RunEvent.State>().any { it.name == "steer_received" && it.detail == "remote-1" })
-        assertTrue(inbox.handoffUnconsumed().isEmpty())
-        assertEquals(InputReceipt.Closed, inbox.steerCurrent("late", "不要另起任务"))
-    }
-
-    @Test fun steerDuringModelCallCancelsItAndReasksAfterTheUntouchedHistory() = runTest {
-        val inbox = RunInbox()
-        val entered = CompletableDeferred<Unit>()
-        var cancelled = false
-        val model = Scripted { n ->
-            when (n) {
-                1 -> call("c1", "phone_observe")
-                2 -> { entered.complete(Unit); try { awaitCancellation() } finally { cancelled = true } }
-                else -> answerReply("完成")
-            }
-        }
-        val running = async { AgentLoop(model, toolDispatcher(FakeScreen()), "BASE").run(spec(), inbox) }
-        entered.await()
-        // 普通插话(不是 Redirect)也撤掉等着的请求
-        assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Steer("m1", "顺便看看价格")))
-        val end = running.await()
-        assertTrue(cancelled)
-        assertTrue("$end", end is TaskState.Succeeded)
-        assertEquals(3, model.requests.size)
-        val cut = model.requests[1]
-        val again = model.requests[2]
-        // 撤掉的那次请求发过的消息原样留在前面(包括第一步的工具结果),插话接在后面
-        assertEquals(cut, again.take(cut.size))
-        assertTrue(cut.results().any { it.callId == "c1" })
-        assertEquals(cut.size, again.steerIndex("顺便看看价格"))
-    }
-
-    /** 后退要等 [release] 才做完。 */
-    private class SlowBack : ScreenPort by FakeScreen() {
-        val entered = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        var backs = 0
-        override suspend fun back(): ActionResult { entered.complete(Unit); release.await(); backs++; return ActionResult.Ok(changed = true) }
-    }
-
-    @Test fun steerDuringToolExecutionLetsTheToolFinishThenFollowsItsResult() = runTest {
-        val inbox = RunInbox()
-        val screen = SlowBack()
-        val model = Scripted { n -> if (n == 1) call("c1", "phone_back") else answerReply("完成") }
-        val running = async { AgentLoop(model, toolDispatcher(screen), "BASE").run(spec(), inbox) }
-        screen.entered.await()
-        assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Steer("m1", "回到首页")))
-        screen.release.complete(Unit)
-        running.await()
-        assertEquals(1, screen.backs)
-        assertEquals(2, model.requests.size)
-        val next = model.requests[1]
-        val resultAt = next.indexOfFirst { m -> m.parts.any { it is Part.ToolResult && it.callId == "c1" } }
-        val result = next[resultAt].parts.filterIsInstance<Part.ToolResult>().single { it.callId == "c1" }
-        assertFalse(result.content, result.isError)
-        assertTrue(next.steerIndex("回到首页") > resultAt)
-    }
-
-    @Test fun steerEndsAPureWaitAtOnce() = runTest {
-        val inbox = RunInbox()
-        var askedAgainAt = -1L
-        val model = Scripted { n ->
-            when (n) {
-                1 -> { launch { delay(1_000); inbox.send(RunInput.Steer("m1", "别等了")) }; call("c1", "wait", """{"seconds":10}""") }
-                else -> { if (askedAgainAt < 0) askedAgainAt = currentTime; answerReply("完成") }
-            }
-        }
-        AgentLoop(model, toolDispatcher(FakeScreen()), "BASE").run(spec(), inbox)
-        assertTrue("$askedAgainAt", askedAgainAt in 1_000 until 10_000)
-        val result = model.requests[1].results().single { it.callId == "c1" }
-        assertEquals(JsonPrimitive(SKIPPED_FOR_NEW_MESSAGE), Json.parseToJsonElement(result.content).jsonObject["error"])
-        assertTrue(model.requests[1].steerIndex("别等了") >= 0)
-    }
-
-    @Test fun steerWhileTheModelGivesUpKeepsTheRunGoing() = runTest {
-        val inbox = RunInbox()
-        val sink = object : RunSink {
-            override fun event(e: RunEvent) {
-                if (e is RunEvent.ToolResult && e.callId == "c1") runBlocking { inbox.send(RunInput.Steer("m1", "换个办法试试")) }
-            }
-        }
-        val model = Scripted { n -> if (n == 1) call("c1", "end_not_done", """{"message":"找不到入口"}""") else answerReply("换了办法,办好了") }
-        val end = AgentLoop(model, toolDispatcher(FakeScreen()), "BASE", sink = sink).run(spec(), inbox)
-        assertEquals("换了办法,办好了", (end as TaskState.Succeeded).answer)
-        assertTrue(model.requests[1].results().any { it.callId == "c1" })
-        assertTrue(model.requests[1].steerIndex("换个办法试试") >= 0)
-    }
-
-    @Test fun steerBeforeTheAnswerIsHandedOverContinuesAndOnlyAClosedRunTakesNextTasks() = runTest {
-        val inbox = RunInbox()
-        var asked = 0
-        // 回答已经写完、正要交出时到的话:不收尾,带着它接着做
-        val loop = AgentLoop(Scripted { n -> answerReply("第${n}次") }, toolDispatcher(FakeScreen()), "BASE", beforeAccept = {
-            if (++asked == 1) inbox.send(RunInput.Steer("m1", "再加一条"))
-            com.meixu6693.dshdeck.core.agent.BeforeAccept.Accept
-        })
-        val end = loop.run(spec(), inbox)
-        assertEquals("第2次", (end as TaskState.Succeeded).answer)
-        assertEquals(InputReceipt.NextTask, inbox.send(RunInput.Steer("m2", "下一件")))
-    }
-
     @Test fun closeUnlessSteeredLeavesTheInboxOpenWhileWordsWait() = runTest {
         val inbox = RunInbox()
         inbox.send(RunInput.Steer("m1", "一"))

@@ -14,10 +14,6 @@ import com.meixu6693.dshdeck.cap.sandbox.SandboxOwner
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.cap.sandbox.ShareExporter
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
-import com.meixu6693.dshdeck.cap.web.SiteRegistry
-import com.meixu6693.dshdeck.cap.web.WebFiles
-import com.meixu6693.dshdeck.cap.web.WebOwner
-import com.meixu6693.dshdeck.cap.web.cdp.WebDevtools
 import com.meixu6693.dshdeck.capsule.AppForeground
 import com.meixu6693.dshdeck.capsule.CapsuleController
 import com.meixu6693.dshdeck.chat.AutoArchive
@@ -69,7 +65,7 @@ import kotlinx.coroutines.launch
  * App 容器:进程里共用的服务都在这里建一份,经各自的 Owner 接口交给安卓入口(界面、服务、广播、provider),
  * 其余代码经构造参数拿到。助手进程(HelperMain、ShellService)没有这个对象,不用这里的任何服务。
  */
-class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, PhoneServices.Owner,
+class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneServices.Owner,
     ProviderStore.Owner, TaskRecovery.Owner,
     com.meixu6693.dshdeck.settings.VoiceSettings.Owner {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -85,10 +81,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreenController(this)
     }
 
-    /** 网页标签的 DevTools 会话入口:整个进程一份;连不上时经内置助手代连。 */
-    override val webDevtools: WebDevtools by lazy { WebDevtools(phone.hub::openDevtoolsSocket) }
-
-    /** 各任务的标签池共用的标签总数上限。 */
+    /** 任务共享的应用占用、剪贴板锁和接管队列。 */
     val resources = ResourceScheduler()
     val detailedTraces by lazy { DetailedTraces(this) }
 
@@ -132,21 +125,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             remoteTasks, deviceAccess,
             com.meixu6693.dshdeck.settings.RelaySettings(settingsDir, com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-remote-relay")),
             history, callPort, remoteCompanion)
-    }
-    override val tabBudget get() = resources.tabBudget
-
-    /** 任务结束后留在后台接着运行的那一页;关掉时在来源对话那一轮记下原因(对话页那一轮下面显示「后台网页已关闭」)。 */
-    override val pageKeeper: com.meixu6693.dshdeck.cap.web.PageKeeper by lazy {
-        com.meixu6693.dshdeck.cap.web.PageKeeper(this, tabBudget).also { k ->
-            k.onClosed = { p, reason ->
-                p.runId?.let { runId ->
-                    scope.launch(Dispatchers.IO) {
-                        runCatching { conversations.updateTurn(p.conversationId, runId) { it.copy(keptPageClosed = reason.wire) } }
-                            .onFailure { android.util.Log.w("DeckApp", "could not note the kept page closing", it) }
-                    }
-                }
-            }
-        }
     }
 
     /** 本机的 token 用量账本:经模型配置建出的每个模型的每次调用都记在这里。 */
@@ -201,9 +179,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             appLabel = { com.meixu6693.dshdeck.task.ConfirmationNotifier.appLabel(app, it) },
             languageTag = { com.meixu6693.dshdeck.i18n.AppLanguage.resolved(app).tag })
     }
-
-    /** 站点登记表(登录过的网站等):设置页和标签池共用。 */
-    override val webSites: SiteRegistry by lazy { SiteRegistry(java.io.File(filesDir, "web")) }
 
     /** `files/sandbox/` 的树锁:安装、重置、命令、下载、附件都在它的许可里写。 */
     override val sandboxTree = SandboxTree()
@@ -423,7 +398,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                 }
             }
         }
-        // 内置浏览器:设了代理才给 WebView 设上(读设置要解密,放到后台;没设代理不为此加载 WebView)
+        // 只在配置代理时应用 WebView 代理(读设置要解密,放到后台;没设代理不为此加载 WebView)
         scope.launch(Dispatchers.IO) { runCatching { com.meixu6693.dshdeck.cap.web.WebProxy.apply(this@DeckApp) } }
         capsule.start()
         com.meixu6693.dshdeck.webshell.PhonePreview.observe(this)
@@ -460,8 +435,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         scope.launch { runCatching { com.meixu6693.dshdeck.cap.image.ImageExporter(this@DeckApp).cleanPending() } }
         // 上次分享图片复制到一半被杀留下的空壳条目
         scope.launch { runCatching { com.meixu6693.dshdeck.media.ShareFileExporter(this@DeckApp).cleanPending() } }
-        // 上次进程留下的网页上传副本
-        scope.launch { runCatching { WebFiles.clearStale(this@DeckApp, SandboxDirs(this@DeckApp).gate) } }
         // 更新已经装上后,关于页下好的安装包
         scope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(10_000)

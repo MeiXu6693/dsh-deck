@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.task
 
-import com.meixu6693.dshdeck.cap.web.TabBudget
 import com.meixu6693.dshdeck.core.screen.uistate.AppWait
 import com.meixu6693.dshdeck.takeover.TakeoverQueue
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,7 +9,6 @@ import java.util.concurrent.locks.ReentrantLock
 
 /** 进程内的共享资源入口。TaskCenter 管运行队列，这里管运行之间会互相争用的资源。 */
 class ResourceScheduler(
-    val tabBudget: TabBudget = TabBudget(),
     val takeoverQueue: TakeoverQueue = TakeoverQueue(),
     val clipboard: ReentrantLock = ReentrantLock(true),
 ) {

@@ -37,13 +37,6 @@ class WebShellKeepAliveService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun dump(fd: java.io.FileDescriptor, writer: java.io.PrintWriter, args: Array<out String>?) {
-        if (com.meixu6693.dshdeck.BuildConfig.APPLICATION_ID == com.meixu6693.dshdeck.about.AppUpdateChannelRule.DEV_PACKAGE &&
-            args?.contains("deck-storage") == true) {
-            writer.println(com.meixu6693.dshdeck.cap.sandbox.RuntimeFootprint.poll(applicationContext, scope))
-        } else super.dump(fd, writer, args)
-    }
-
     override fun onCreate() {
         super.onCreate()
         DeckRecovery.serviceCreated()

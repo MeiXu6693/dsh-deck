@@ -580,12 +580,6 @@ From your next call on you also have the full {{group}} tools ({{examples}} and 
 ## unknown_tool
 Unknown tool '{{name}}'. Use one of: {{tools}}.
 
-## unknown_tool_retired
-There is no tool '{{name}}' any more. To do that now, {{instead}}. Nothing was done.
-
-## unknown_tool_renamed
-There is no tool '{{name}}' any more: it was renamed. Use {{tools}} (the one for the screen you mean). Nothing was done.
-
 ## screenshot_id_as_snapshot
 ref_expired: {{id}} is a screenshotId (an image number for view_past_screens), not a snapshotId. Use the snapshotId and ref from the element list: the screen field of the last action result, or read the screen again.
 

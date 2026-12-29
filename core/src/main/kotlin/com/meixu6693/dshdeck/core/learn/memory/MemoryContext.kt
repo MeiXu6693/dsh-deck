@@ -35,21 +35,19 @@ object MemoryContext {
     private const val PROCEDURES_HEADER = "Ways of doing things the user approved (when they conflict with what the user says now, follow what they say now):"
 
     /**
-     * [rewrite]:做法里提到的旧工具名换成现在的(见 LegacyNames.rewrite);默认原样。
-     * [mode] 默认保持老的检索行为;产品路径(AgentLoop)显式传 [Mode.Auto]。
+     * [mode] 默认按相关性检索，任务循环使用 [Mode.Auto]。
      */
     fun build(
         items: List<MemoryItem>,
         goal: String,
         lastUserTurn: String?,
-        rewrite: (String) -> String = { it },
         mode: Mode = Mode.Relevant,
     ): MemoryBlock {
         val active = items.filter { it.status == MemoryStatus.active }
         if (active.isEmpty()) return MemoryBlock(null, emptyList())
-        if (mode == Mode.Full) full(active, rewrite)?.let { return it }
+        if (mode == Mode.Full) full(active)?.let { return it }
         // Auto:装得下就一条不落全给;装不下(记忆已经很多)退回检索,不硬塞几万字进上下文
-        if (mode == Mode.Auto) fullIfFits(active, rewrite)?.let { return it }
+        if (mode == Mode.Auto) fullIfFits(active)?.let { return it }
 
         val query = listOfNotNull(goal, lastUserTurn).joinToString("\n")
         val ranked = MemoryIndex(active).search(query, limit = active.size)
@@ -78,7 +76,7 @@ object MemoryContext {
         // 保留优先级从高到低:置顶(按分数)在前,相关(按分数)在后;超长从末尾去掉
         val keep = (pinned + relevant).toMutableList()
         while (keep.isNotEmpty()) {
-            val (message, ids) = render(keep, rewrite)
+            val (message, ids) = render(keep)
             if (TokenEstimate.of(message) <= MAX_TOKENS) return MemoryBlock(message, ids)
             keep.removeAt(keep.lastIndex)
         }
@@ -89,12 +87,12 @@ object MemoryContext {
      * 全量:置顶的在前,其余按更新时间倒序;做法最多 [MAX_PROCEDURES] 条。
      * 超 [FULL_MAX_TOKENS] 时先丢最旧的普通条目,再丢做法;全丢光了还超就返回 null(交给检索)。
      */
-    private fun full(active: List<MemoryItem>, rewrite: (String) -> String): MemoryBlock? {
+    private fun full(active: List<MemoryItem>): MemoryBlock? {
         val (allFacts, allProcedures) = ordered(active)
         val facts = allFacts.toMutableList()
         val procedures = allProcedures.toMutableList()
         while (facts.isNotEmpty() || procedures.isNotEmpty()) {
-            val (message, ids) = render(facts + procedures, rewrite)
+            val (message, ids) = render(facts + procedures)
             if (TokenEstimate.of(message) <= FULL_MAX_TOKENS) return MemoryBlock(message, ids)
             if (facts.isNotEmpty()) facts.removeAt(facts.lastIndex) else procedures.removeAt(procedures.lastIndex)
         }
@@ -105,9 +103,9 @@ object MemoryContext {
      * 装得下才全量;装不下返回 null,由调用方退回检索。
      * 做法也一条不落:按更新时间截前几条会丢掉和这次任务相关的那条(截断只在检索里按相关度做)。
      */
-    private fun fullIfFits(active: List<MemoryItem>, rewrite: (String) -> String): MemoryBlock? {
+    private fun fullIfFits(active: List<MemoryItem>): MemoryBlock? {
         val (facts, procedures) = ordered(active, maxProcedures = Int.MAX_VALUE)
-        val (message, ids) = render(facts + procedures, rewrite)
+        val (message, ids) = render(facts + procedures)
         return if (TokenEstimate.of(message) <= FULL_MAX_TOKENS) MemoryBlock(message, ids) else null
     }
 
@@ -117,12 +115,12 @@ object MemoryContext {
             sorted.filter { it.kind == MemoryKind.procedure }.take(maxProcedures)
     }
 
-    private fun render(items: List<MemoryItem>, rewrite: (String) -> String): Pair<String, List<String>> {
+    private fun render(items: List<MemoryItem>): Pair<String, List<String>> {
         val (procedures, facts) = items.partition { it.kind == MemoryKind.procedure }
         val sections = listOf(FACTS_HEADER to facts, PROCEDURES_HEADER to procedures).filter { it.second.isNotEmpty() }
         val message = sections.joinToString("\n\n") { (header, list) ->
             header + "\n" + list.withIndex().joinToString("\n") { (i, m) ->
-                "${i + 1}. ${if (m.kind == MemoryKind.procedure) rewrite(m.content) else m.content}" +
+                "${i + 1}. ${m.content}" +
                     // Deck 自己归纳出来的那几条不是用户说的:这一段的标题说的是「用户告诉你的」,逐条标出来
                     if (m.source.type == INFERRED) INFERRED_MARK else ""
             }

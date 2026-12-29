@@ -68,13 +68,6 @@ class ToolDispatcher internal constructor(
     config: ToolConfig,
     /** 有界面的能力共用的那一层;按本任务的工具上下文造(界面状态放进上下文,能力的工具从那里取)。 */
     surfaceLayer: (ToolContext) -> SurfaceLayer,
-    /** 改名前的工具名怎么认(见 [LegacyNames])。 */
-    formerPrefix: Map<String, String> = emptyMap(),
-    renamed: Map<String, String> = emptyMap(),
-    /** 去掉了、没有替代工具的旧名 → 现在该怎么做(见 [LegacyNames])。 */
-    retired: Map<String, String> = emptyMap(),
-    /** 整个换了名字的旧名 → 现在的名字(见 [LegacyNames])。 */
-    moved: Map<String, List<String>> = emptyMap(),
     /** 外部选择可改变可用性的能力;只这些工具在目录和执行前重新检查。 */
     dynamicCapabilities: Set<String> = emptySet(),
 ) {
@@ -139,9 +132,6 @@ class ToolDispatcher internal constructor(
         registry.layered(if (all) folding.toSet() + ToolGroups.SCREENS else openSet(), if (screenGroups.isEmpty()) emptyMap() else mapOf(ToolGroups.SCREENS to screenExtra)).let {
             if (screenGroups.isEmpty()) it + screenExtra else it
         }
-
-    /** 改名前的工具名 → 现在的名字;读旧的个人技能、做法时用,调用旧名时提示新名。 */
-    val legacy = LegacyNames(ctx.tools, formerPrefix, renamed, retired, moved)
 
     /** 看图模型;为空(设置里没有能看图的模型)时不提供视觉类工具。 */
     val vision: VisionService? get() = ctx.config.vision
@@ -314,7 +304,7 @@ class ToolDispatcher internal constructor(
 
     private suspend fun dispatchAutomatic(call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
         surfaces.skip()
-        val tool = registry[call.name] ?: return unknown(call.name, parseArgs(call.argsJson))
+        val tool = registry[call.name] ?: return unknown(call.name)
         // 收着的组里的工具(入口,或模型凭记忆调了没给它看的)照常执行;它那一组就此展开,结果里说一句,下一次调用起看得到整组
         val group = groupOf(tool)
         if (group != null && group != ToolGroups.SCREENS && tool.entry != Entry.Alone) usedGroups += group
@@ -421,14 +411,9 @@ class ToolDispatcher internal constructor(
         ctx.onMcpCallStarted = onStarted
     }
 
-    /** 不认识的工具;是改名前的名字时说清现在叫什么(不替模型换成新名执行)。 */
-    private fun unknown(name: String, args: JsonObject) = ToolExecution(buildJsonObject {
+    private fun unknown(name: String) = ToolExecution(buildJsonObject {
         put("ok", false); put("error", "unknown_tool"); put("tool", name)
-        val now = legacy.replacements(name, args).filter { registry[it] != null }
-        val instead = legacy.retiredAs(name)
-        put("message", if (instead != null) Feedback.format("unknown_tool_retired", "name" to name, "instead" to instead)
-            else if (now.isNotEmpty()) Feedback.format("unknown_tool_renamed", "name" to name, "tools" to now.joinToString(" or "))
-            else Feedback.format("unknown_tool", "name" to name, "tools" to (registry.listedNames().joinToString())))
+        put("message", Feedback.format("unknown_tool", "name" to name, "tools" to registry.listedNames().joinToString()))
         put("recoverable", true)
     })
 

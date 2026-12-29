@@ -38,7 +38,6 @@ import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkills
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.tool.AgentTool
-import com.meixu6693.dshdeck.core.tool.LegacyNames
 import com.meixu6693.dshdeck.core.tool.ToolConfig
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolIndex
@@ -254,45 +253,8 @@ fun toolDispatcher(
             override fun open(spec: RunSpec) = PluginCapability(pluginTools.map { PluginScriptTool(it, runner, pluginArgsDir) })
         }
     }) + mcpServers.map(::McpClientProvider)
-    return RunAssembler(providers).assemble(runSpec, config, stableRefs, FORMER_PREFIX, RENAMED, RETIRED, MOVED)
+    return RunAssembler(providers).assemble(runSpec, config, stableRefs)
 }
-
-/** 改名前各能力工具名的前缀:手机的没有前缀,网页的是 browser_。 */
-private val FORMER_PREFIX = mapOf(PHONE to "", WEB to "browser_")
-/** 屏幕工具第二次改名时动词部分的变化(以前 → 现在),手机、网页两套一样。 */
-private val SCREEN_VERBS_MOVED = mapOf(
-    "dump_elements" to "list_elements", "locate_on_screen" to "find_visually",
-    "screen_description" to "describe", "check_screen" to "diagnose",
-)
-
-/** 除了前缀,其余部分也改过的(现在的名字 → 最早的名字;第二次改名的屏幕工具最早是几块屏共用的那个名字)。 */
-private val RENAMED = mapOf("web_wait_for" to "browser_wait") +
-    SCREEN_VERBS_MOVED.flatMap { (old, now) -> listOf(PHONE, WEB).map { "${it}_$now" to old } }
-
-/**
- * 整个换了名字的(以前的名字 → 现在的名字)。一个拆成知识、技能两个的列两个:模型调旧名时按参数挑(见 [LegacyNames.replacements]),
- * 文字里的旧名两个都写上。
- */
-private val MOVED: Map<String, List<String>> = mapOf(
-    "report_barrier" to listOf("handle_obstacle"),
-    "report_failure" to listOf("end_not_done"),
-    "request_input" to listOf("ask_user"),
-    "user_takeover" to listOf("hand_to_user"),
-    "recall_screenshot" to listOf("view_past_screens"),
-) + SCREEN_VERBS_MOVED.flatMap { (old, now) -> listOf(PHONE, WEB).map { "${it}_$old" to listOf("${it}_$now") } }
-
-/** 去掉了、没有替代工具的(以前的名字 → 现在怎么做):以前用工具交结果,现在不带调用的回复就是回答。 */
-private val RETIRED = mapOf(
-    "finish" to "reply to the user with your answer as text, without calling any tool",
-    "phone_ask_app_ai" to "read the app's own screens yourself (asking an app's built-in AI assistant is no longer available)",
-)
-
-/** 改名前的工具名 → 现在的名字(读旧的路线、运行记录、个人技能时用)。 */
-fun legacyNames(): LegacyNames =
-    LegacyNames(knownTools(), FORMER_PREFIX, RENAMED, retired = RETIRED, moved = MOVED)
-
-/** 读运行记录用的工具声明:改名前记下的旧名也认成现在的工具(动作、能力相同),旧的记录和新的评分一样。 */
-fun recordedTools(): ToolIndex = legacyNames().let { legacy -> ToolIndex(allTools()) { legacy.resolve(it) } }
 
 /** Deck 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =

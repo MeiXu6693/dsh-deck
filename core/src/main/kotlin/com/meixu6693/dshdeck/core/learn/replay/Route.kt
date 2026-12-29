@@ -6,8 +6,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import com.meixu6693.dshdeck.core.tool.LegacyNames
-import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.tool.Verb
 
 /**
@@ -52,17 +50,6 @@ data class Route(
 /** 路线的大小上限:步数和落盘字节数。 */
 const val MAX_ROUTE_STEPS = 60
 const val MAX_ROUTE_BYTES = 64 * 1024
-
-/**
- * 改名前记下的路线:步骤里的旧工具名换成现在能记进路线的那个工具(几块屏都有的动词,取能回放的那一套)。
- * 现在的名字不动;认不出的留着,回放时按「不是可回放的动作」停下。
- */
-fun Route.withCurrentToolNames(legacy: LegacyNames, tools: ToolIndex): Route {
-    if (steps.all { tools[it.tool] != null }) return this
-    return copy(steps = steps.map { st ->
-        if (tools[st.tool] != null) st else legacy.resolve(st.tool) { tools[it]?.routable == true }?.let { st.copy(tool = it) } ?: st
-    })
-}
 
 object RouteCodec {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }

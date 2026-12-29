@@ -9,7 +9,7 @@ import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.run.record.Redactor
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.testing.RECORDED_TOOLS
+import com.meixu6693.dshdeck.core.testing.TOOLS
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,7 +111,7 @@ class EvidenceLedgerTest {
         val (v, f) = RecordedVerifications.pairs(events).single()
         for ((a, ok) in listOf(answer to true, answer.replace("6300", "6397") to false)) {
             val forVerifier = RecordedVerifications.ledgerSources(events, v, f, goal, a)
-            val forEval = RunFacts.evidence(events, RECORDED_TOOLS, goal, a)
+            val forEval = RunFacts.evidence(events, TOOLS, goal, a)
             assertEquals(a, ok, Grounding.check(goal, a, forVerifier).found == true)
             assertEquals(a, ok, Checks.grounded(a, forEval, 2, goal))
         }
@@ -219,7 +219,7 @@ class EvidenceLedgerTest {
             result(2, "write_file", """{"ok":true,"path":"/workspace/out/a.txt","bytesWritten":20,"size":20}"""),
             reply(3, "read_file", """{"path":"out/a.txt"}"""), result(3, "read_file", """{"ok":true,"path":"/workspace/out/a.txt","content":"黄河 5464 公里"}"""),
         )
-        val texts = RunFacts.ledger(events, RECORDED_TOOLS).all.joinToString("\n") { it.text }
+        val texts = RunFacts.ledger(events, TOOLS).all.joinToString("\n") { it.text }
         assertFalse(texts, "6300" in texts.replace("退出码 0", "") || "5464" in texts)
         assertTrue(texts, "/workspace/out/a.txt" in texts)
     }

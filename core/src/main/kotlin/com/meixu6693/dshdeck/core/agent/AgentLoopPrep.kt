@@ -53,7 +53,7 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     // 上次没读出记忆文件(密钥库一时不可用)就再读一次;还读不出就这次不带记忆
     // 产品路径用 Auto:记忆总量装得下就全量注入(不漏检索),装不下才退回检索
     val block = memory?.takeIf { it.reloadIfNeeded() }?.let {
-        MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
+        MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText,
             mode = MemoryContext.Mode.Auto)
     }
     if (block?.message != null) {

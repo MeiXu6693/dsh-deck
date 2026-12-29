@@ -81,8 +81,7 @@ internal object RecordedEvidence {
         labels: MutableMap<String, String>, written: MutableSet<String>, site: String?,
     ) {
         val ok = r["ok"] == JsonPrimitive(true)
-        // 旧记录里改名前的工具名按现在的名字记,和运行时一样
-        val name = tools[e.tool]?.name ?: e.tool
+        val name = e.tool
         fun add(kind: ObsKind, text: String, place: Place? = null, authored: String? = null, title: String? = null) =
             l.add(Observation(kind, text, place = place, authored = authored, title = title), e.step, e.atMs)
         fun page() = add(ObsKind.Fact, "$name:网址 ${r.s("url")},网页标题「${r.s("title").orEmpty()}」" + (r.s("httpStatus")?.let { ",HTTP 状态 $it" } ?: ""))

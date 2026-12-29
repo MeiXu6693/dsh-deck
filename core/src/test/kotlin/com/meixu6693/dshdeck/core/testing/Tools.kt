@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.testing
 
 import com.meixu6693.dshdeck.core.assembly.knownTools
-import com.meixu6693.dshdeck.core.assembly.recordedTools
 import com.meixu6693.dshdeck.core.cap.sandbox.SANDBOX
 import com.meixu6693.dshdeck.core.cap.web.WEB
 import com.meixu6693.dshdeck.core.tool.ToolIndex
@@ -9,9 +8,6 @@ import com.meixu6693.dshdeck.core.tool.Verb
 
 /** 测试用:Deck 全部工具的声明。 */
 internal val TOOLS: ToolIndex get() = knownTools()
-
-/** 测试用:读运行记录的工具声明(改名前的旧名也认得)。 */
-internal val RECORDED_TOOLS: ToolIndex get() = recordedTools()
 
 /** 测试用:按工具名查它做的动作。 */
 internal fun verb(name: String): Verb? = TOOLS.verb(name)

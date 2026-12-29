@@ -60,16 +60,13 @@ interface ToolInfo {
     val sandboxCallable: Boolean get() = false
 }
 
-/**
- * 按名字查工具声明;不认识的名字为 null。[former] 把改名前的名字认成现在的(读旧的运行记录时用,见 LegacyNames);
- * [names] 只有现在登记的名字。
- */
-class ToolIndex(tools: Collection<ToolInfo>, private val former: (String) -> String? = { null }) {
+/** 按登记的工具名查询，未知名称返回 null。 */
+class ToolIndex(tools: Collection<ToolInfo>) {
     private val byName: Map<String, ToolInfo> = tools.associateBy { it.name }
 
     val names: Set<String> get() = byName.keys
 
-    operator fun get(name: String?): ToolInfo? = name?.let { byName[it] ?: former(it)?.let(byName::get) }
+    operator fun get(name: String?): ToolInfo? = name?.let(byName::get)
 
     fun verb(name: String?): Verb? = get(name)?.verb
 

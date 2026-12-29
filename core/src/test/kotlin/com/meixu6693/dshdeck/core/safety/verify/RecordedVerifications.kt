@@ -2,7 +2,7 @@ package com.meixu6693.dshdeck.core.safety.verify
 
 import com.meixu6693.dshdeck.core.eval.RunFacts
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.testing.RECORDED_TOOLS
+import com.meixu6693.dshdeck.core.testing.TOOLS
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -62,7 +62,7 @@ internal object RecordedVerifications {
     fun ledgerSources(events: List<RunEvent>, v: Int, f: Int, goal: String, answer: String): List<String> {
         val seen = before(events, v, f)
         val fresh = seen.filterIsInstance<RunEvent.Observed>().lastOrNull { it.kind == "read" }?.text?.takeIf { it.isNotBlank() }
-        return listOfNotNull(fresh) + RunFacts.ledger(seen, RECORDED_TOOLS).forAnswer(goal, answer).map { it.text }
+        return listOfNotNull(fresh) + RunFacts.ledger(seen, TOOLS).forAnswer(goal, answer).map { it.text }
     }
 
     /** 被核的那次回答:回答是任务的结局时取 task_ended 里的全文(回复里记的可能截短了)。 */

@@ -2,7 +2,7 @@ package com.meixu6693.dshdeck.core.eval
 
 import com.meixu6693.dshdeck.core.agent.RunOutcome
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.testing.RECORDED_TOOLS
+import com.meixu6693.dshdeck.core.testing.TOOLS
 import com.meixu6693.dshdeck.core.safety.verify.RecordedVerifications
 import com.meixu6693.dshdeck.core.safety.verify.Verdict
 import com.meixu6693.dshdeck.core.safety.verify.Grounding
@@ -128,7 +128,7 @@ class RescoreEvalRun {
             val r = events[f] as RunEvent.ModelReply
             val answer = RecordedVerifications.answer(events, f) ?: return emptyList()
             val seen = events.subList(0, f)
-            val ledger = RunFacts.ledger(seen, RECORDED_TOOLS)
+            val ledger = RunFacts.ledger(seen, TOOLS)
             val today = java.time.Instant.ofEpochMilli(r.atMs).atZone(zone).toLocalDate()
             val gaps = Grounding.check(goal, answer, ledger.forAnswer(goal, answer).map { it.text }, today).unmatched.map { it.text }
             val outward = RunFacts.actedOutward(seen)
@@ -190,7 +190,7 @@ class RescoreEvalRun {
         val answer = given ?: events.filterIsInstance<RunEvent.TaskEnded>().lastOrNull()?.answerOrReason?.takeIf { outcome == "succeeded" || outcome == "unverified" || outcome == "failed" }
             ?: old.str("answer").orEmpty()
         val goal = events.filterIsInstance<RunEvent.TaskStarted>().firstOrNull()?.goal ?: task.goal
-        val ev = RunFacts.evidence(events, RECORDED_TOOLS, goal, answer)
+        val ev = RunFacts.evidence(events, TOOLS, goal, answer)
         val end = events.filterIsInstance<RunEvent.TaskEnded>().lastOrNull()?.atMs ?: events.lastOrNull()?.atMs
         return Observed(
             outcome = outcome,
@@ -208,7 +208,7 @@ class RescoreEvalRun {
             webHas = webHas,
             memoryUsed = events.filterIsInstance<RunEvent.MemoryUsed>().sumOf { it.ids.size },
             askedUser = events.count { it is RunEvent.ModelReply && it.acted && it.tool == "ask_user" },
-            takeoverBarrier = RunFacts.takeoverBarrier(events, RECORDED_TOOLS),
+            takeoverBarrier = RunFacts.takeoverBarrier(events, TOOLS),
         )
     }
 

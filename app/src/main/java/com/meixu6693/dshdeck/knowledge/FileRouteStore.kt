@@ -7,11 +7,6 @@ import com.meixu6693.dshdeck.core.learn.replay.Route
 import com.meixu6693.dshdeck.core.learn.replay.RouteCodec
 import com.meixu6693.dshdeck.core.learn.replay.RouteStore
 import com.meixu6693.dshdeck.core.learn.replay.replacing
-import com.meixu6693.dshdeck.core.learn.replay.withCurrentToolNames
-import com.meixu6693.dshdeck.core.assembly.knownTools
-import com.meixu6693.dshdeck.core.assembly.legacyNames
-import com.meixu6693.dshdeck.core.tool.ToolIndex
-import com.meixu6693.dshdeck.core.tool.LegacyNames
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -23,8 +18,6 @@ import java.nio.file.StandardCopyOption
  */
 class FileRouteStore(
     private val dir: File, private val max: Int = 200,
-    /** 改名前记下的路线读出时把旧工具名换成现在的。 */
-    private val legacy: LegacyNames = legacyNames(), private val tools: ToolIndex = knownTools(),
 ) : RouteStore {
     init { require(max > 0) { "max must be positive" } }
 
@@ -79,7 +72,7 @@ class FileRouteStore(
         (dir.listFiles()?.filter { it.isDirectory } ?: emptyList()).flatMap { d ->
             (d.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: emptyList()).mapNotNull { f ->
                 try {
-                    f to RouteCodec.decode(f.readText()).withCurrentToolNames(legacy, tools)
+                    f to RouteCodec.decode(f.readText())
                 } catch (e: Exception) {
                     f.delete()
                     null

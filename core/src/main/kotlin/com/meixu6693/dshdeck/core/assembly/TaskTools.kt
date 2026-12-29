@@ -144,7 +144,6 @@ fun toolDispatcher(
     self: com.meixu6693.dshdeck.core.self.SelfPort? = null,
     /** 操作 Deck 自己的界面/文件/通知/剪贴板;用户打开「允许 Deck 操作自己的界面」时才给。 */
     selfOperate: com.meixu6693.dshdeck.core.self.SelfPort? = null,
-    phoneCalls: com.meixu6693.dshdeck.core.calls.PhoneCallPort? = null,
     smsLogin: com.meixu6693.dshdeck.core.cap.phone.sms.SmsLoginPort? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
     taskMemory: com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore? = null,
@@ -214,11 +213,6 @@ fun toolDispatcher(
             override val id = RootCapability.KEY.name
             override fun open(spec: RunSpec) = RootCapability(port)
         }
-    }, phoneCalls?.let { port ->
-        object : CapabilityProvider {
-            override val id = "calls"
-            override fun open(spec: RunSpec) = com.meixu6693.dshdeck.core.calls.PhoneCallsCapability(port, spec.threadId)
-        }
     }, helper?.let { port ->
         object : CapabilityProvider {
             override val id = DEVICE_FILES
@@ -230,7 +224,7 @@ fun toolDispatcher(
 
 /** Deck 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.meixu6693.dshdeck.core.cap.audio.AudioGroup.tools + com.meixu6693.dshdeck.core.cap.transcribe.TranscribeGroup.tools + com.meixu6693.dshdeck.core.cap.image.ImageGroup.tools + RootGroup.tools + com.meixu6693.dshdeck.core.calls.callAgentTools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
+    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.meixu6693.dshdeck.core.cap.audio.AudioGroup.tools + com.meixu6693.dshdeck.core.cap.transcribe.TranscribeGroup.tools + com.meixu6693.dshdeck.core.cap.image.ImageGroup.tools + RootGroup.tools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
 
 /** Deck 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())

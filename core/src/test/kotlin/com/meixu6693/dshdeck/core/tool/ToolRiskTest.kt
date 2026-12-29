@@ -2,8 +2,6 @@ package com.meixu6693.dshdeck.core.tool
 
 import com.meixu6693.dshdeck.core.safety.gate.gateTargetOf
 import com.meixu6693.dshdeck.core.safety.gate.GateTarget
-import com.meixu6693.dshdeck.core.calls.PhoneCallPort
-import com.meixu6693.dshdeck.core.calls.PhoneCallTask
 import com.meixu6693.dshdeck.core.model.Part
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -87,12 +85,10 @@ class ToolRiskTest {
             setOf("phone_find", "phone_collect", "phone_dialog", "phone_run", "do_each", "phone_system_command", "phone_calendar_bulk_insert", "spawn_agent", "settings_set", "root_run_command", "web_search",
                 "deck_open_screen", "deck_open_file", "deck_notify", "deck_copy",
                 "deck_open_in_browser", "deck_search_in_browser", "deck_login_site", "deck_confirm_login", "deck_favorites",
-                "phone_call_state", "phone_call_dial", "phone_call_answer", "phone_call_hangup", "phone_call_takeover",
                 "list_device_files", "copy_device_file", "search_device_files", "list_device_directory_hints", "update_device_directory_description",
                 "audio_generate", "audio_save", "audio_transcribe", "speak",
                 "image_generate", "image_edit", "image_save", "wechat_send_owner")
         assertEquals(refused, allTools().filter { !it.readOnly }.map { it.name }.toSet())
-        // root 命令、通话工具都只在给了端口时登记:各给一个,所有工具都在
         val d = toolDispatcher(FakeScreen(), audio = NoAudioPort, audioSaveEnabled = true, audioSpeakTool = true, transcribe = NoTranscribePort,
             image = NoImagePort, imageSaveEnabled = true, root = object : com.meixu6693.dshdeck.core.cap.root.RootPort {
             override suspend fun run(command: String, timeoutMs: Long) = com.meixu6693.dshdeck.core.cap.root.RootRun.Unavailable
@@ -100,12 +96,6 @@ class ToolRiskTest {
             override suspend fun search(query: com.meixu6693.dshdeck.core.workspace.DeviceFileSearchQuery): com.meixu6693.dshdeck.core.workspace.DeviceFileSearchResult = error("read call reached device files")
             override suspend fun list(path: String?, cursor: String?, limit: Int): com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilePage = error("read call reached device files")
             override suspend fun importFile(path: String, workspace: String): com.meixu6693.dshdeck.core.workspace.DeviceFileImport = error("read call reached device files")
-        }, phoneCalls = object : PhoneCallPort {
-            override suspend fun state() = JsonObject(emptyMap())
-            override suspend fun dial(number: String, simId: String?, task: PhoneCallTask?, ownerConversationId: String?) = JsonObject(emptyMap())
-            override suspend fun answer(callId: String) = JsonObject(emptyMap())
-            override suspend fun hangup(callId: String) = JsonObject(emptyMap())
-            override suspend fun takeover() = JsonObject(emptyMap())
         }, wechatOwner = com.meixu6693.dshdeck.core.cap.wechat.WechatOwnerPort {
             com.meixu6693.dshdeck.core.cap.wechat.WechatOwnerResult(com.meixu6693.dshdeck.core.cap.wechat.WechatOwnerResult.Status.Unavailable)
         })

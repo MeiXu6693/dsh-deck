@@ -75,10 +75,19 @@ class McpDeviceToolsTest {
             java.net.InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0))), deviceAccess)
         val list = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}"""
         val unlock = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"deck_unlock_device","arguments":{}}}"""
-        assertTrue(post(list, true).contains("deck_unlock_device"))
+        val visible = post(list, true)
+        assertTrue(visible.contains("deck_unlock_device"))
         val hidden = post(list, false)
         assertTrue(hidden.contains("deck_run_task"))
         for (name in listOf("deck_device_state", "deck_wake_device", "deck_unlock_device")) assertFalse(hidden.contains(name))
+        for (suffix in listOf("state", "dial", "answer", "hangup", "takeover")) {
+            val name = "deck_call_$suffix"
+            assertFalse(visible.contains(name))
+            assertFalse(hidden.contains(name))
+            val request = unlock.replace("deck_unlock_device", name)
+            assertTrue(post(request, true).contains("Unknown tool"))
+            assertTrue(post(request, false).contains("Unknown tool"))
+        }
         assertFalse(post(unlock, false).contains("\"unlocked\""))
         assertFalse(get("/api/v1", false).body.toString(Charsets.UTF_8).contains("device_state"))
         assertEquals(503, get("/api/v1/device", false).status)

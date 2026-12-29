@@ -86,11 +86,9 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
 
     val remoteTasks by lazy { RemoteTaskHub(this) }
 
-    /** 通话功能：设置页负责开关与凭证；CallRuntime 是本地状态与实时语音的宿主，AndroidPhoneCallPort 是交给模型的工具入口。 */
     private val callRuntime = lazy { com.meixu6693.dshdeck.calls.CallRuntime(this) }
     val calls by callRuntime
     internal val runningCalls get() = if (callRuntime.isInitialized()) calls else null
-    val callPort by lazy { com.meixu6693.dshdeck.calls.AndroidPhoneCallPort(calls) }
 
     /** Web 控制台读的对话与运行中任务;只读,不参与任务执行。 */
     val remoteCompanion by lazy {
@@ -123,7 +121,7 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
                 migrateTaskOwner = remoteTasks::migrateUsbOwner),
             remoteTasks, deviceAccess,
             com.meixu6693.dshdeck.settings.RelaySettings(settingsDir, com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-remote-relay")),
-            history, callPort, remoteCompanion)
+            history, remoteCompanion)
     }
 
     /** 本机的 token 用量账本:经模型配置建出的每个模型的每次调用都记在这里。 */

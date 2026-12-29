@@ -25,6 +25,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.view.ViewGroup
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.harness.PhoneControlSettings
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.remote.RemoteActivity.Companion.FROM_LOCAL
 import com.meixu6693.dshdeck.remote.RemoteActivity.Companion.FROM_SETUP
@@ -37,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** One main-thread owner for the packaged controller, validated page and phone lease.
  * Only the currently attached window may present dialogs or launch Android UI. */
@@ -102,13 +104,21 @@ internal class RemoteConnection private constructor(context: Context, private va
         } else host?.close()
         scope.launch {
             val services = PhoneServices.of(applicationContext)
-            // Revoke the old lease even if the helper is replaced without an idle interval.
-            combine(ScreenAccessibility.instance, services.hub.shell) { access, shell ->
-                if (access != null) shell else null
-            }.collect { helper ->
+            val settings = PhoneControlSettings.get(applicationContext)
+            var previous: Pair<ScreenAccessibility, com.meixu6693.dshdeck.shell.IDeckShell>? = null
+            combine(ScreenAccessibility.instance, services.hub.shell, settings.terminal) { access, shell, mode ->
+                val ready = if (access != null && shell != null && shell.asBinder().isBinderAlive) access to shell else null
+                ready to (mode == "helper" || mode == "root")
+            }.distinctUntilChanged().collect { (ready, terminal) ->
+                // A previously usable phone lease must never survive a helper or
+                // service replacement. An arriving helper may belong to an in-flight
+                // terminal/open, so keep that stream while it verifies the UID.
+                val replaced = previous != null && previous != ready
+                previous = ready
                 if (page != null) {
-                    revokePhone()
-                    if (helper?.asBinder()?.isBinderAlive == true) action("phoneReady")
+                    if (replaced || ready == null && !terminal) revokePhone()
+                    if (ready != null || terminal) action("phoneReady")
+                    page?.deviceSettings?.refresh()
                 }
             }
         }
@@ -590,9 +600,7 @@ internal class RemoteConnection private constructor(context: Context, private va
         scope.cancel()
         setup?.result?.complete(null)
         prompt?.dismiss()
-        network.destroy()
-        dropWeb()
-        WebShellKeepAliveService.disconnected(sessionOwner)
+        network.destroy() // disconnect also drops the page, its phone lease and notification
         ui = null
         keepHost?.let { host ->
             web?.let { host.detach(it) }

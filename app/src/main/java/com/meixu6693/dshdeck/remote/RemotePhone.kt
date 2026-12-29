@@ -47,10 +47,13 @@ internal class RemotePhone(private val connection: RemoteConnection) {
         old.bridge?.close()
     }
 
+    private fun canBind(session: String) = connection.phoneSession(session) &&
+        (phoneServiceReady(connection) || PhoneControlSettings.get(connection).terminal.value in setOf("helper", "root"))
+
     suspend fun open(msg: JSONObject): Boolean {
         val session = msg.getString("session")
         require(session.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && lease == null)
-        if (!phoneServiceReady(connection) || !connection.phoneSession(session)) return false
+        if (!canBind(session)) return false
         val grant = Lease(msg.getString("handle"), session)
         lease = grant
         var accepted = false
@@ -60,7 +63,7 @@ internal class RemotePhone(private val connection: RemoteConnection) {
                     WebPhoneBridge.open(WorkspaceKey.Conversation("remote-" + UUID.randomUUID()), "/workspace",
                         WebPhoneTurns.producer(connection), PhoneControlSettings.get(connection))
                 }
-                if (lease !== grant || !connection.phoneSession(session)) endpoint.close()
+                if (lease !== grant || !canBind(session)) endpoint.close()
                 else {
                     grant.bridge = endpoint
                     accepted = true
@@ -76,6 +79,7 @@ internal class RemotePhone(private val connection: RemoteConnection) {
         val grant = requireNotNull(lease)
         val id = msg.getString("requestId")
         require(grant.handle == msg.getString("handle") && id in grant.requests && id !in grant.cancelled)
+        if (!phoneServiceReady(connection) || !connection.phoneSession(grant.session)) return false
         val wire = requireNotNull(grant.bridge).hostId + "." + grant.session
         val main = PhoneControlSettings.get(connection).operationScreen == "main"
         return WebPhoneTurns.openHandoff(connection.ui?.takeIf { connection.foreground } ?: return false, wire, id, main) == null
@@ -129,7 +133,10 @@ internal class RemotePhone(private val connection: RemoteConnection) {
                 else -> error("Unsupported method")
             }
             require(grant === lease && id !in grant.cancelled)
+            // Terminal recovery may bind the stream while the helper is down.
+            // Only its read-only capability probe can run without a ready phone service.
             require(connection.phoneSession(grant.session))
+            if (method != "phone/capabilities") require(phoneServiceReady(connection))
             val result = send(grant, id, method, params, scope)
             require(grant === lease && id !in grant.cancelled)
             if (!result.optBoolean("isError")) {

@@ -101,7 +101,7 @@ class RemoteActivity : ComponentActivity() {
                             it.alpha = 0f
                             it.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         })
-                        if (current != null) key(current) {
+                        if (current != null && connection.ui === this@RemoteActivity) key(current) {
                             AndroidView(factory = { current.host }, modifier = Modifier.fillMaxSize()
                                 .windowInsetsPadding(WindowInsets.safeDrawing))
                         }

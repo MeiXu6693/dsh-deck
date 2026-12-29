@@ -41,8 +41,8 @@ internal class RemoteDshWeb(
     var name: String,
     val controls: Boolean,
     val official: OfficialDsh?,
-    private val resume: String,
-    private val automatic: Boolean,
+    resume: String,
+    automatic: Boolean,
     private val failed: (RemoteDshWeb) -> Unit,
     private val changed: (String?) -> Unit,
     private val picker: () -> Unit,
@@ -105,7 +105,9 @@ internal class RemoteDshWeb(
     // The page can briefly show a default composer while the workspace loads.
     // Do not give that session a phone lease during an unattended reconnect.
     private var visibleComposer: String? = null
-    private var awaitingResume = automatic
+    private var resume = resume.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,128}")) }.orEmpty()
+    private var awaitingResume = automatic || this.resume.isNotEmpty()
+    private var updateDocument: ((String) -> Unit)? = null
     fun resumeVisible() {
         if (!connection.foreground || !awaitingResume) return
         if (resume.isEmpty()) {
@@ -123,6 +125,12 @@ internal class RemoteDshWeb(
 
     private fun select(value: String?) {
         if (session == value) return
+        if (value != null && value != resume) {
+            // Reloads must follow the last verified composer, not the one
+            // selected when this WebView was originally constructed.
+            resume = value
+            updateDocument?.invoke(value)
+        }
         session = value
         changed(value)
     }
@@ -307,6 +315,7 @@ internal class RemoteDshWeb(
                 connection.ui?.files?.cancel(this@RemoteDshWeb)
                 resetUpdater()
                 visibleComposer = null
+                if (ready.isCompleted) awaitingResume = resume.isNotEmpty() || !connection.foreground
                 select(null)
             }
 
@@ -424,7 +433,8 @@ internal class RemoteDshWeb(
                 deviceSettings.changeSwitch(command.removePrefix(switchKey), reply)
             } else if (command.length <= 32) deviceSettings.receive(command, reply)
         }
-        val script = """
+        val installer = ShellPage.installer(connection)
+        fun script(id: String) = """
             if (window === window.top && window.DeckPageGesture) {
                 const port = window.DeckDeviceSettings;
                 const sendSwitch = port.postMessage.bind(port);
@@ -451,7 +461,7 @@ internal class RemoteDshWeb(
                     state = event.data;
                     window.dispatchEvent(new Event('deck-permissions-changed'));
                 };
-                let resume = ${JSONObject.quote(resume.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,128}")) }.orEmpty())};
+                let resume = ${JSONObject.quote(id)};
                 const expires = Date.now() + 15000;
                 const discard = () => { resume = ''; };
                 window.addEventListener('pointerdown', discard, { once: true, capture: true });
@@ -494,9 +504,13 @@ internal class RemoteDshWeb(
                 });
                 port.postMessage('read');
             }
-            ${ShellPage.installer(connection)}(${JSONObject.quote(origin)}, "");
+            ${installer}(${JSONObject.quote(origin)}, "");
         """.trimIndent()
-        WebViewCompat.addDocumentStartJavaScript(view, script, setOf(origin))
+        var document = WebViewCompat.addDocumentStartJavaScript(view, script(resume), setOf(origin))
+        updateDocument = { id ->
+            document.remove()
+            document = WebViewCompat.addDocumentStartJavaScript(view, script(id), setOf(origin))
+        }
         // The existing Deck plugin can only report the visible composer or ask to
         // display the native location chooser. Neither event confers phone access.
         WebViewCompat.addWebMessageListener(view, "DeckPreviewSessions", setOf(origin)) { source, message, from, main, _ ->
@@ -571,6 +585,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        updateDocument = null
         parked?.detach(view)
         parked = null
         holder = null

@@ -52,8 +52,10 @@ internal class PhoneControlSettings private constructor(context: Context) {
     fun terminalStatus(): kotlinx.serialization.json.JsonObject {
         val phone = PhoneServices.of(app)
         val manager = phone.shellManager
+        val source = phone.hub.shell.value?.takeIf { it.asBinder().isBinderAlive }
+            ?.let(phone.hub::sourceOf)?.takeIf(manager::sourceEnabled)
         return PhoneCapabilities.terminalStatus(
-            terminal.value, phone.hub.currentSource(), manager.shizuku.state.value,
+            terminal.value, source, manager.shizuku.state.value,
             manager.sourceEnabled(HelperSource.Shizuku), manager.sourceEnabled(HelperSource.WirelessDebugging),
             manager.wirelessPaired, manager.root.state.value.enabled,
         )

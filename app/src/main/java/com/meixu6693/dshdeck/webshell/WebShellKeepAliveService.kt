@@ -38,6 +38,7 @@ class WebShellKeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        DeckRecovery.serviceCreated()
         ensureChannel()
         val initial = WebShellHostKeeper.state.value
         try {

@@ -23,8 +23,11 @@ internal object DeckRecovery {
         return prefs(context).getBoolean("restoreLocal", false) && ChannelSetup(context).completed
     }
 
-    fun serviceReady(context: Context) {
+    fun serviceCreated() {
         requested = false
+    }
+
+    fun serviceReady(context: Context) {
         if (!eligible(context)) return
         if (RemoteActivity.preferred(context)) RemoteConnection.restore(context) else local(context)
     }

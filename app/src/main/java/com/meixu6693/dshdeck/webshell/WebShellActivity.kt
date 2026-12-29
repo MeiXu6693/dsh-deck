@@ -316,8 +316,11 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
+    private var deferredLocalEntry = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        deferredLocalEntry = com.meixu6693.dshdeck.remote.RemoteActivity.preferred(this)
         // Direct links and process restoration can bypass MainActivity.
         DeckRecovery.local(this)
         lifecycleScope.launch {
@@ -1395,6 +1398,11 @@ class WebShellActivity : ComponentActivity() {
             WebShellHostKeeper.current()?.phoneMounts?.checkAccess()
         }
         super.onResume()
+        // Android may have recreated this activity behind the remote window.
+        if (deferredLocalEntry && !com.meixu6693.dshdeck.remote.RemoteActivity.preferred(this)) {
+            deferredLocalEntry = false
+            if (com.meixu6693.dshdeck.setup.ui.ChannelSetup(this).completed) DeckRecovery.local(this)
+        }
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.resume(this)
         voicePage.foreground = true
         PreviewVoice.attach(this)

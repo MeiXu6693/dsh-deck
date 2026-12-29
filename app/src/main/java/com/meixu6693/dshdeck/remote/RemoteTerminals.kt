@@ -49,6 +49,10 @@ internal class RemoteTerminals(private val context: Context) : AutoCloseable {
             sockets.remove(id)?.close()
             return@withContext result
         }
+        if (method == "terminal/open") {
+            if (settings.terminal.value == "off") return@withContext result.put("issue", "disabled")
+            if (sockets.size >= 4) return@withContext result.put("issue", "limit")
+        }
         check(!closed && settings.terminal.value != "off")
         val socket = if (method == "terminal/open") connect(id) else requireNotNull(sockets[id])
         try {
@@ -63,7 +67,14 @@ internal class RemoteTerminals(private val context: Context) : AutoCloseable {
                         check(char >= 0 && header.length < 256)
                         header.append(char.toChar())
                     }
-                    check(header.startsWith("OK "))
+                    if (!header.startsWith("OK ")) {
+                        sockets.remove(id, socket)
+                        socket.close()
+                        val reason = header.toString().removePrefix("ERR ")
+                        return@withContext result.put("issue", reason.takeIf {
+                            it.matches(Regex("[a-z_]{1,32}"))
+                        } ?: "changed")
+                    }
                     socket.soTimeout = 15000
                     result.put("route", header.substring(3))
                 }
@@ -71,7 +82,8 @@ internal class RemoteTerminals(private val context: Context) : AutoCloseable {
                     val bytes = ByteArray(32768)
                     val count = try { socket.getInputStream().read(bytes) } catch (_: SocketTimeoutException) { 0 }
                     if (count < 0) {
-                        sockets.remove(id)?.close()
+                        sockets.remove(id, socket)
+                        socket.close()
                         result.put("closed", true)
                     } else result.put("data", Base64.encodeToString(bytes, 0, count, Base64.NO_WRAP))
                 }
@@ -87,6 +99,8 @@ internal class RemoteTerminals(private val context: Context) : AutoCloseable {
         } catch (e: Exception) {
             sockets.remove(id, socket)
             socket.close()
+            if (method == "terminal/open" && e is SocketTimeoutException)
+                return@withContext result.put("issue", "timeout")
             throw e
         }
     }

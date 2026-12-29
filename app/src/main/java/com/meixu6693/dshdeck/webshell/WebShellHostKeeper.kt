@@ -99,6 +99,7 @@ internal object WebShellHostKeeper {
     fun startForEntry(context: Context) {
         when (state.value) {
             HostState.Stopped, is HostState.Exited -> ensureStarted(context)
+            is HostState.Ready -> if (current()?.isAlive() == true) WebShellKeepAliveService.start(context)
             else -> Unit
         }
     }

@@ -14,6 +14,17 @@ export function apply(ctx) {
   })
 }
 
+const settings = '自动电脑操作 → Android 设备与权限'
+const issues = new Map([
+  ['disabled', 'Android 终端已关闭'],
+  ['root_disabled', '已选择 Root，但 Root 通道已关闭'],
+  ['root_unavailable', 'Root 不可用或未获授权，未切换执行身份'],
+  ['helper_unavailable', '未能连接已授权的手机助手，请检查 Shizuku 或无线 ADB'],
+  ['identity', '终端实际 UID 与所选通道不符，连接已关闭'],
+  ['changed', '终端设置或助手连接已变更，请重新打开终端'],
+  ['timeout', '手机终端连接超时'],
+])
+
 async function spawn(ctx, { owner, signal }) {
   // Match terminal-panel: resolve the owner policy at launch and before writing.
   const policy = () => ctx.sandboxPolicy.resolve({ session: owner.session })
@@ -27,7 +38,7 @@ async function spawn(ctx, { owner, signal }) {
     }
   }
   const endpoint = channel.read()?.terminal
-  if (!endpoint) throw Error('Android terminal unavailable')
+  if (!endpoint) throw Error('Android terminal unavailable. 请检查' + settings)
   signal?.throwIfAborted()
   const socket = createConnection({ host: '127.0.0.1', port: endpoint.port })
   const abort = () => socket.destroy()
@@ -41,7 +52,7 @@ async function spawn(ctx, { owner, signal }) {
       socket.on('error', abort)
       socket.once('close', () => {
         if (backend) backend.exited()
-        else reject(Error('Android terminal not opened. Check the selected device connection.'))
+        else reject(Error('Android terminal not opened. 请检查' + settings))
       })
       socket.on('data', chunk => {
         if (backend) return backend.append(chunk)
@@ -49,7 +60,15 @@ async function spawn(ctx, { owner, signal }) {
         const end = header.indexOf('\n')
         if (end < 0 && header.length <= 256) return
         if (end < 0 || end > 256 || !header.startsWith('OK ')) {
-          reject(Error(end > 0 && end <= 256 ? header.slice(0, end) : 'Invalid Android terminal response'))
+          const issue = end > 4 && end <= 256 && header.startsWith('ERR ') && issues.get(header.slice(4, end))
+          reject(Error((issue || 'Invalid Android terminal response') + '。请检查' + settings))
+          return abort()
+        }
+        try {
+          signal?.throwIfAborted()
+          checkPolicy()
+        } catch (error) {
+          reject(error)
           return abort()
         }
         socket.setTimeout(0)

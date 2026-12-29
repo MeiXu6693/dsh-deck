@@ -46,6 +46,9 @@ object PhoneCapabilities {
             else -> "unpaired"
         })
         put("rootEnabled", rootEnabled)
+        // Passive hint only. Opening a terminal still validates the live Binder and UID.
+        put("helperRecovery", mode == "helper" && source == null &&
+            (shizukuEnabled && shizuku.ready || wirelessEnabled && paired || rootEnabled))
     }
 
     fun payload(tools: List<String>, appVersion: String = "", terminal: JsonObject? = null): JsonObject = buildJsonObject {

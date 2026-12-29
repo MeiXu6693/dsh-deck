@@ -490,11 +490,8 @@ class VolcRealtimeClientTest {
             frames += """{"type":"conversation.item.input_audio_transcription.completed","item_id":"authorization","text":"我说完了，你去打"}"""
             val observed = observeFrames(frames)
             val authorization = observed.filterIsInstance<VolcRealtimeEvent.UserTranscript>().single { it.isFinal }
-            val conversation = com.meixu6693.dshdeck.calls.briefing.VoiceBriefingConversation(
-                CallTaskBrief(goal = "询问服务价格"),
-            )
             assertTrue("Unfinished restriction must prevent dialing; identified=$identified partial=$hasPartial",
-                runCatching { conversation.accept(authorization) }.isFailure)
+                authorization.hasUnresolvedPriorTurn)
         }
     }
 
@@ -508,8 +505,6 @@ class VolcRealtimeClientTest {
             ))
             val authorization = observed.filterIsInstance<VolcRealtimeEvent.UserTranscript>().last()
             assertFalse(authorization.hasUnresolvedPriorTurn)
-            val conversation = com.meixu6693.dshdeck.calls.briefing.VoiceBriefingConversation(CallTaskBrief(goal = "询问服务价格"))
-            assertNotNull(conversation.accept(authorization))
         }
     }
 

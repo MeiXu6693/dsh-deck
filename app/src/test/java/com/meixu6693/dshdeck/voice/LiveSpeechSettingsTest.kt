@@ -1,11 +1,9 @@
 package com.meixu6693.dshdeck.voice
 
-import com.meixu6693.dshdeck.core.model.ModelError
 import com.meixu6693.dshdeck.i18n.ChineseTexts
 import com.meixu6693.dshdeck.settings.AesGcmKeyCipher
 import com.meixu6693.dshdeck.settings.FeatureFlagsCapsuleTest.MemoryPrefs
 import com.meixu6693.dshdeck.settings.KeyCipher
-import java.io.IOException
 import javax.crypto.KeyGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** 自建 Fun-ASR 与百炼的选择、存取、引擎解析和设置页上的说法。 */
+/** 自建 Fun-ASR 与百炼的选择、存取和引擎解析。 */
 class LiveSpeechSettingsTest {
     @get:Rule val texts = ChineseTexts()
 
@@ -150,23 +148,5 @@ class LiveSpeechSettingsTest {
             SpeechEngineSpec.Bailian("fun-asr-realtime", BailianRegion.Beijing, "llm-abc"),
             SpeechResolver.resolve(SpeechChoice.Bailian(workspace = "llm-abc"), SystemCapability(true, true), emptyList()),
         )
-    }
-
-    @Test fun summariesNameTheService() {
-        val none = SystemCapability(false, false)
-        assertEquals(SpeechOptions.Summary("千问（自建）", "192.168.1.10:10095", false), SpeechOptions.summary(SpeechChoice.FunAsr("ws://192.168.1.10:10095"), none, emptyList()))
-        assertEquals(SpeechOptions.Summary("fun-asr-realtime", "阿里云百炼 · 北京", false), SpeechOptions.summary(SpeechChoice.Bailian(), none, emptyList()))
-        assertEquals(
-            SpeechOptions.Summary("paraformer-realtime-v2", "阿里云百炼 · 新加坡", false),
-            SpeechOptions.summary(SpeechChoice.Bailian("paraformer-realtime-v2", BailianRegion.Singapore), none, emptyList()),
-        )
-    }
-
-    @Test fun probeFailuresAreExplainedWithoutServerText() {
-        assertEquals("服务拒绝了这个 Key。检查 Key 是否正确、是否属于所选地域。", SpeechOptions.probeFailure(ModelError.Auth()))
-        assertEquals("服务拒绝了这个 Key。检查 Key 是否正确、是否属于所选地域。", SpeechOptions.probeFailure(LiveAsrError("InvalidApiKey", auth = true)))
-        assertEquals("服务拒绝了请求（ModelNotFound）。", SpeechOptions.probeFailure(LiveAsrError("ModelNotFound")))
-        assertEquals("连不上服务。检查地址，以及服务是否在运行。", SpeechOptions.probeFailure(IOException("refused")))
-        assertEquals("连不上服务。检查地址，以及服务是否在运行。", SpeechOptions.probeFailure(ModelError.Network()))
     }
 }

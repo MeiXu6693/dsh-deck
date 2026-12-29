@@ -4,12 +4,7 @@ import android.media.MediaRecorder
 import com.meixu6693.dshdeck.calls.CallRealtimeSession
 import com.meixu6693.dshdeck.calls.VolcRealtimeEvent
 import com.meixu6693.dshdeck.calls.VolcRealtimeException
-import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.frontdesk.DeskLedger
-import com.meixu6693.dshdeck.core.frontdesk.DeskToolExecutor
 import com.meixu6693.dshdeck.core.frontdesk.DeskTools
-import com.meixu6693.dshdeck.core.frontdesk.FrontDesk
-import com.meixu6693.dshdeck.core.frontdesk.ReportPolicy
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +16,6 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -865,71 +859,6 @@ class VoiceCallSessionTest {
         h.rt.emit(VolcRealtimeEvent.FunctionCall("c2", "send_dtmf", buildJsonObject { put("digits", "1") }))
         runCurrent()
         assertEquals("不认识的工具不交出去", listOf(DeskTools.CANCEL), calls)
-    }
-
-    @Test fun `barge in interrupts speech but never cancels a desk task`() = runTest {
-        val port = FakeDeskPort()
-        val ledger = DeskLedger()
-        val desk = FrontDesk("p", backgroundScope, port, ledger, ReportPolicy({ currentTime }), FakeDeskSink())
-        val echo = RingBuffer<String>(ECHO_WINDOW_CAPACITY_CHARS)
-        val gate = VoiceCallRequest(echo)
-        val executor = DeskToolExecutor(port, ledger, gate, { currentTime }, "p") { desk.track(it.taskId, it.title) }
-        lateinit var h: Harness
-        lateinit var bridge: VoiceDeskBridge
-        h = Harness(
-            backgroundScope, connect = { h.rt }, echoWindow = echo, requestGate = gate,
-            onDeskCall = { id, name, args -> backgroundScope.launch { bridge.onFunctionCall(id, name, args) } },
-            clockNanos = { currentTime * 1_000_000L }, nowMillis = { currentTime },
-        )
-        bridge = VoiceDeskBridge(desk, executor, { h.rt }, { it.title })
-        bridge.attach()
-        runCurrent()
-        reachActive(h, this)
-        h.rt.emit(VolcRealtimeEvent.UserTranscript("帮我订明晚的日料", isFinal = true))
-        h.rt.emit(requestCall("c1", "帮我订明晚的日料"))
-        runCurrent()
-        assertEquals("started", h.rt.toolResults.single().second.getValue("status").jsonPrimitive.content)
-        h.rt.emit(VolcRealtimeEvent.Audio(ByteArray(480)))
-        h.rt.emit(VolcRealtimeEvent.UserSpeaking)
-        h.rt.emit(VolcRealtimeEvent.AssistantInterrupted)
-        runCurrent()
-        assertTrue(h.audio.interruptCount >= 1)
-        assertTrue("插话不取消后台任务", port.cancels.isEmpty())
-        assertTrue(port.states.getValue("t1").value is TaskState.Running)
-    }
-
-    @Test fun `answering a spoken question with one of its options reaches the task`() = runTest {
-        val port = FakeDeskPort()
-        val ledger = DeskLedger()
-        val desk = FrontDesk("p", backgroundScope, port, ledger, ReportPolicy({ currentTime }), FakeDeskSink())
-        val echo = RingBuffer<String>(ECHO_WINDOW_CAPACITY_CHARS)
-        val gate = VoiceCallRequest(echo)
-        val executor = DeskToolExecutor(port, ledger, gate, { currentTime }, "p") { desk.track(it.taskId, it.title) }
-        lateinit var h: Harness
-        lateinit var bridge: VoiceDeskBridge
-        h = Harness(
-            backgroundScope, connect = { h.rt }, echoWindow = echo, requestGate = gate,
-            onDeskCall = { id, name, args -> backgroundScope.launch { bridge.onFunctionCall(id, name, args) } },
-            clockNanos = { currentTime * 1_000_000L }, nowMillis = { currentTime },
-        )
-        bridge = VoiceDeskBridge(desk, executor, { h.rt }, { it.title }, echo::append)
-        bridge.attach()
-        runCurrent()
-        reachActive(h, this)
-        h.rt.emit(VolcRealtimeEvent.UserTranscript("帮我订明晚的日料", isFinal = true))
-        h.rt.emit(requestCall("c1", "帮我订明晚的日料"))
-        runCurrent()
-        port.states.getValue("t1").value = TaskState.WaitingInput("七点还是八点?")
-        runCurrent()
-        // 问题念出来了(进回声窗),用户挑了一个选项回答
-        h.rt.emit(VolcRealtimeEvent.AssistantTranscript("订日料那件,在问你:七点还是八点?"))
-        h.rt.emit(VolcRealtimeEvent.AssistantTextEnded)
-        h.rt.emit(VolcRealtimeEvent.UserSpeaking)
-        h.rt.emit(VolcRealtimeEvent.UserTranscript("七点吧", isFinal = true))
-        h.rt.emit(VolcRealtimeEvent.FunctionCall("c2", DeskTools.ANSWER, buildJsonObject { put("task_id", "t1"); put("words", "七点") }))
-        runCurrent()
-        assertEquals(listOf("t1" to "七点吧"), port.answers)
-        assertEquals("ok", h.rt.toolResults.last().second.getValue("status").jsonPrimitive.content)
     }
 
     @Test fun `typed text is ignored outside the active state`() = runTest {

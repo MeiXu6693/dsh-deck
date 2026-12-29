@@ -200,6 +200,9 @@ internal class RemoteConnection private constructor(context: Context, private va
 
     internal fun phoneSession(session: String) = !leaving && selectedBinding != null && connected && page?.session == session
 
+    internal fun ownsHandoff(candidate: RemoteDshWeb, wire: String, callId: String) =
+        activeWeb(candidate) && candidate.controls && phone.ownsHandoff(wire, callId)
+
     internal fun toast(message: String) {
         if (!leaving && foreground && message.isNotBlank()) android.widget.Toast.makeText(this,
             message.take(150), android.widget.Toast.LENGTH_LONG).show()

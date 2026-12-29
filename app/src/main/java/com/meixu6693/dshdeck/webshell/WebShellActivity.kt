@@ -340,6 +340,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private val interactionOwner = Any()
+    private var handoffWatch: Job? = null
     private val voicePage = VoicePageActivity()
 
     // The same DSH page receives both pending requests and their answers. Keep it
@@ -355,6 +356,8 @@ class WebShellActivity : ComponentActivity() {
 
     private fun revokePageAccess() {
         if (::webView.isInitialized) devicePanel.revoke(webView)
+        handoffWatch?.cancel()
+        handoffWatch = null
         WebApprovals.clear(interactionOwner)
         updatePageActivity { voicePage.running = false; voicePage.pending = false }
         pageAccess.revoke()
@@ -818,6 +821,19 @@ class WebShellActivity : ComponentActivity() {
             listen("DeckPhoneHandoffBridge") { raw, _, _ -> openPhoneHandoff(raw) }
             listen("DeckPreviewSessions") { raw, reply, ticket ->
                 val update = runCatching { org.json.JSONObject(raw) }.getOrNull()
+                if (update?.opt("watchHandoff") is Boolean && raw.length < 64) {
+                    handoffWatch?.cancel()
+                    handoffWatch = if (!update.optBoolean("watchHandoff")) null else
+                        WebPhoneTurns.watchHandoff(lifecycleScope, { wire, _ ->
+                            val host = WebShellHostKeeper.current()
+                            host != null && host.webPhoneHostId == wire.substringBefore('.') &&
+                                ShellEndpoint.parse(host.endpoint)?.origin == ep.origin
+                        }) { data ->
+                            check(pageAccess.accepts(ticket) && !isDestroyed && !isFinishing)
+                            reply.postMessage(data)
+                        }
+                    return@listen
+                }
                 if (update?.opt("waiting") is Boolean && raw.length <= 65536) {
                     updatePageActivity { voicePage.pending = update.optBoolean("waiting") }
                     WebApprovals.update(interactionOwner, null, update) { answer ->

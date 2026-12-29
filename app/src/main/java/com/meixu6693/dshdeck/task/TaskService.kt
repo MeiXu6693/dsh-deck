@@ -296,12 +296,21 @@ class TaskService : Service() {
                 val target = key?.let { id -> screenControlRuns().firstOrNull { it.key == id } }
                 val waitKey = waitKeyOf(intent)
                 scope.launch(Dispatchers.Main.immediate) {
-                    // 通知里的「我来操作」与会话卡片、预览弹窗共用同一个入口：
-                    // 把副屏预览移到主屏并留下「完成」悬浮窗，点完成后才交还控制权；
-                    // 移不到主屏才回退到副屏面板内接管。
-                    if (target == null || waitKey == null ||
-                        !com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openOrHandToMain(this@TaskService, target, waitKey)
-                    ) android.widget.Toast.makeText(this@TaskService, R.string.screen_control_failed, android.widget.Toast.LENGTH_SHORT).show()
+                    // A notification must still name the same wait as the conversation and floating sheet.
+                    val error = when {
+                        target == null || waitKey == null || target.takeover?.waitKey != waitKey ->
+                            R.string.phone_handoff_not_waiting
+                        target.webPhoneWire != null -> {
+                            val request = WebPhoneTurns.awaitingHandoff.value
+                            if (request == null || WebPhoneTurns.handoffRun(request) !== target)
+                                R.string.phone_handoff_not_waiting
+                            else WebPhoneTurns.openHandoff(this@TaskService, request.session, request.callId,
+                                intent.getBooleanExtra(EXTRA_HANDOFF_MAIN_DONE, false))
+                        }
+                        com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openOrHandToMain(this@TaskService, target, waitKey) -> null
+                        else -> R.string.screen_control_failed
+                    }
+                    if (error != null) android.widget.Toast.makeText(this@TaskService, error, android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
             ACTION_TAKE_OVER -> run?.takeOver(waitKeyOf(intent))
@@ -477,6 +486,7 @@ class TaskService : Service() {
         const val ACTION_PUT_ASIDE = "com.meixu6693.dshdeck.task.PUT_ASIDE"
         /** 接管通知按钮带的「第几次等待」,见 [Takeover.waitKey]。 */
         const val EXTRA_WAIT_KEY = "com.meixu6693.dshdeck.task.WAIT_KEY"
+        internal const val EXTRA_HANDOFF_MAIN_DONE = "com.meixu6693.dshdeck.task.HANDOFF_MAIN_DONE"
         const val ACTION_ANSWER = "com.meixu6693.dshdeck.task.ANSWER"
         const val ACTION_APPROVE = "com.meixu6693.dshdeck.task.APPROVE"
         /** 关掉任务结束后留在后台的那一页(通知上的按钮)。 */

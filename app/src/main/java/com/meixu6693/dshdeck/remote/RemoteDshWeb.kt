@@ -8,6 +8,8 @@ import android.content.MutableContextWrapper
 import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.webshell.DeckDevicePanel
 import com.meixu6693.dshdeck.capsule.WebApprovals
+import com.meixu6693.dshdeck.task.WebPhoneTurns
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import android.net.Uri
 import android.view.ViewGroup
@@ -59,6 +61,7 @@ internal class RemoteDshWeb(
     private val bootstrap = "$origin/__remote/session-bootstrap"
     private val redeem = "$origin/__remote/session"
     private val profile = official?.address?.profile ?: ("deck-remote-" + UUID.randomUUID())
+    private var handoffWatch: Job? = null
     private var navigation = 0
     private var checkedNavigation = -1
     private var loginPage = false
@@ -244,6 +247,12 @@ internal class RemoteDshWeb(
         }
     }
 
+    private fun clearInteractions() {
+        handoffWatch?.cancel()
+        handoffWatch = null
+        WebApprovals.clear(indicatorOwner)
+    }
+
     private fun fail(reason: String) {
         if (closed || broken) return
         val category = when {
@@ -255,7 +264,7 @@ internal class RemoteDshWeb(
         DeckLog.event("remote failed $category")
         Log.w("DeckWeb", reason)
         broken = true
-        WebApprovals.clear(indicatorOwner)
+        clearInteractions()
         if (!ready.complete(false)) android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) failed(this) }
     }
 
@@ -326,7 +335,7 @@ internal class RemoteDshWeb(
                 connection.ui?.devicePanel?.revoke(view)
                 connection.ui?.files?.cancel(this@RemoteDshWeb)
                 resetUpdater()
-                WebApprovals.clear(indicatorOwner)
+                clearInteractions()
                 PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
                 visibleComposer = null
                 if (ready.isCompleted) awaitingResume = resume.isNotEmpty() || !connection.foreground
@@ -537,6 +546,27 @@ internal class RemoteDshWeb(
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             if (raw.length > 64 * 1024) return@addWebMessageListener
             val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+            if (data.opt("watchHandoff") is Boolean && raw.length < 64) {
+                val current = navigation
+                handoffWatch?.cancel()
+                handoffWatch = if (!controls || !data.optBoolean("watchHandoff")) null else
+                    WebPhoneTurns.watchHandoff(connection.scope, { wire, id ->
+                        connection.ownsHandoff(this, wire, id)
+                    }) { state ->
+                        check(navigation == current && accept(source, from, main))
+                        reply.postMessage(state)
+                    }
+                return@addWebMessageListener
+            }
+            // The remote renderer can only reveal the native sheet. It cannot hand the phone back.
+            if (data.has("showHandoff")) {
+                val live = WebPhoneTurns.awaitingHandoff.value ?: return@addWebMessageListener
+                if (connection.foreground && com.meixu6693.dshdeck.settings.FeatureFlags.get(connection).floatingWindows() &&
+                    data.opt("showHandoff") == live.callId &&
+                    data.opt("sessionId") == session && connection.ownsHandoff(this, live.session, live.callId)
+                ) WebApprovals.open()
+                return@addWebMessageListener
+            }
             if (data.opt("waiting") is Boolean) {
                 val current = navigation
                 WebApprovals.update(indicatorOwner, root.host, data) { answer ->
@@ -617,7 +647,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
-        WebApprovals.clear(indicatorOwner)
+        clearInteractions()
         PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
         updateDocument = null
         parked?.detach(view)

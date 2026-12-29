@@ -656,8 +656,15 @@ object PhonePreviewPopup {
         val run = previewRun ?: return
         val context = appContext ?: return
         val key = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.waitKey
+        val request = WebPhoneTurns.awaitingHandoff.value
         scope.launch {
-            if (!openOrHandToMain(context, run, key)) message("无法将副屏任务移到主屏")
+            if (run.webPhoneWire != null && key != null) {
+                if (request == null || WebPhoneTurns.handoffRun(request) !== run) {
+                    message(context.getString(R.string.phone_handoff_not_waiting))
+                    return@launch
+                }
+                WebPhoneTurns.openHandoff(context, request.session, request.callId)?.let { message(context.getString(it)) }
+            } else if (!openOrHandToMain(context, run, key)) message("无法将副屏任务移到主屏")
         }
     }
 

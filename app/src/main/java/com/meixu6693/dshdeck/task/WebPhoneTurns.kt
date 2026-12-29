@@ -15,9 +15,15 @@ import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneControl
 import com.meixu6693.dshdeck.harness.WebSessionRegistry
 import com.meixu6693.dshdeck.takeover.Takeover
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
@@ -184,6 +190,25 @@ internal object WebPhoneTurns {
             request.key == "${request.session}.${takeover.waitKey}" }
     }
 
+    /** Project the existing phone wait onto its DSH page. No prompt text or phone credentials. */
+    internal fun watchHandoff(
+        scope: CoroutineScope,
+        belongsToPage: (wire: String, callId: String) -> Boolean,
+        send: (String) -> Unit,
+    ): Job = scope.launch {
+        awaitingHandoff.map { request ->
+            val run = request?.takeIf { belongsToPage(it.session, it.callId) }?.let(::handoffRun)
+            val value = if (request == null || run == null) JSONObject.NULL else JSONObject()
+                .put("sessionId", request.session.substringAfter('.'))
+                .put("callId", request.callId)
+                .put("main", run.controllingMainScreen)
+            JSONObject().put("phoneHandoff", value).toString()
+        }.distinctUntilChanged().collect { data ->
+            // A detached document can no longer accept replies. The next page gets the current wait.
+            if (runCatching { send(data) }.isFailure) return@launch
+        }
+    }
+
     fun trackHandoff(wire: String, callId: String): AutoCloseable? {
         if (handoffCalls.putIfAbsent(wire, callId) != null) return null
         return AutoCloseable { handoffCalls.remove(wire, callId) }
@@ -196,15 +221,20 @@ internal object WebPhoneTurns {
      * 点击「完成」才会把 App 挪回副屏并交还控制权。只有移不到主屏时才回退到副屏面板内接管。
      */
     suspend fun openHandoff(app: Context, wire: String, callId: String, mainDone: Boolean = false): Int? {
-        if (handoffCalls[wire] != callId) return R.string.phone_handoff_unavailable
-        val run = pending[wire]?.run?.takeIf { it.job?.isActive == true } ?: return R.string.phone_handoff_finished
-        val takeover = run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }
-            ?: return R.string.phone_handoff_not_waiting
+        val request = awaitingHandoff.value?.takeIf { it.session == wire && it.callId == callId }
+            ?: return R.string.phone_handoff_unavailable
+        val run = handoffRun(request) ?: return R.string.phone_handoff_not_waiting
+        val takeover = run.takeover ?: return R.string.phone_handoff_finished
         val key = takeover.waitKey
-        if (handoffCalls[wire] != callId) return R.string.phone_handoff_unavailable
+        if (request.key != "$wire.$key") return R.string.phone_handoff_not_waiting
         // A main-screen task is already visible. Only an explicit completion can resume it.
         if (mainDone != run.controllingMainScreen) return R.string.phone_handoff_unavailable
-        if (mainDone) return if (takeover.handBack(key)) null else R.string.phone_handoff_not_waiting
+        if (mainDone) {
+            val ok = if (run.manualControl.state.value == ManualControl.State.Manual) run.finishScreenControl(key)
+                else takeover.handBack(key)
+            return if (ok) null else R.string.phone_handoff_not_waiting
+        }
+        if (com.meixu6693.dshdeck.webshell.PhonePreviewPopup.handlingOnMain(run)) return R.string.deck_handoff_finish
         return if (com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openOrHandToMain(app, run, key)) null
         else R.string.screen_control_failed
     }

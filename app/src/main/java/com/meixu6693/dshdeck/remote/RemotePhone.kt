@@ -75,6 +75,14 @@ internal class RemotePhone(private val connection: RemoteConnection) {
         }
     }
 
+    /** A remote DSH document can observe only the handoff of its still-bound phone request. */
+    fun ownsHandoff(wire: String, callId: String): Boolean {
+        val grant = lease ?: return false
+        val bridge = grant.bridge ?: return false
+        return connection.phoneSession(grant.session) && wire == "${bridge.hostId}.${grant.session}" &&
+            callId in grant.requests && callId !in grant.cancelled
+    }
+
     suspend fun handoff(msg: JSONObject): Boolean {
         val grant = requireNotNull(lease)
         val id = msg.getString("requestId")

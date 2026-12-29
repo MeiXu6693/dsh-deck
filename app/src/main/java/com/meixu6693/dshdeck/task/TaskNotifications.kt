@@ -185,7 +185,8 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
 internal fun TaskService.phoneHandoffNotification(run: TaskRun, state: TaskState.WaitingTakeover, waitKey: Int): Notification {
     val main = run.controllingMainScreen
     val intent = Intent(this, TaskService::class.java)
-        .setAction(if (main) ACTION_HAND_BACK else TaskService.ACTION_OPEN_PHONE_HANDOFF)
+        .setAction(if (main && run.webPhoneWire == null) ACTION_HAND_BACK else TaskService.ACTION_OPEN_PHONE_HANDOFF)
+        .putExtra(TaskService.EXTRA_HANDOFF_MAIN_DONE, main)
         .setData(android.net.Uri.Builder().scheme("deck-handoff").authority("task")
             .appendPath(run.key).appendPath(waitKey.toString()).build())
         .putExtra(EXTRA_RUN, run.key)

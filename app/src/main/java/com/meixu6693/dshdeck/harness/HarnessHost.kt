@@ -68,7 +68,6 @@ internal class HarnessHost(
             }
             val hasHome = profile.hasHome
             if (hasHome) {
-                HarnessSkillLibrary(context).recoverForHost()
                 val store = DshHomeStores.get(context)
                 try {
                     store.initializeProfile(profile.id)

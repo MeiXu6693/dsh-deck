@@ -4,7 +4,6 @@ import android.content.Context
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.cap.sandbox.StoreFsClient
-import com.meixu6693.dshdeck.core.harness.HarnessSkillFiles
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import java.io.File
@@ -13,19 +12,11 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 
 internal sealed interface DshConfigRead {
     data class Present(val text: String, val revision: String) : DshConfigRead
@@ -36,15 +27,9 @@ internal sealed interface DshConfigRead {
 
 internal data class DshConfigSave(val ok: Boolean, val error: String? = null)
 
-internal data class DshSkillContent(
-    val files: Map<String, ByteArray>,
-    val modes: Map<String, Int>,
-    val directories: Map<String, Int>,
-)
-
 /**
  * Narrow Android-layer interface to the DSH user directory in the active Appine
- * store. Callers use profile/skill domain names; no caller supplies a store path.
+ * store. Callers name a profile or a rescue document, never a store path.
  */
 internal interface DshHomeStore {
     suspend fun readRescueFile(file: RescueFile, backup: Boolean = false): RescueDocument
@@ -55,9 +40,6 @@ internal interface DshHomeStore {
     suspend fun saveConfig(profile: String, revision: String, text: String, keepPrevious: Boolean): DshConfigSave
     suspend fun readPreviousConfig(profile: String): String?
     suspend fun readAlarm(): Long?
-    suspend fun listSkills(): List<String>
-    suspend fun readSkill(name: String): DshSkillContent?
-    suspend fun publishSkill(name: String, files: Map<String, ByteArray>, modes: Map<String, Int>, directories: Map<String, Int>)
 }
 
 internal const val DEFAULT_PROFILE_MANIFEST =
@@ -257,99 +239,7 @@ private class AppineDshHomeStore(
         if (next is kotlinx.serialization.json.JsonNull) null else next.jsonPrimitive.long
     }
 
-    override suspend fun listSkills(): List<String> = withStore { store ->
-        val output = fs.run(store, "list-skills").output.decodeToString().replace("\r", "").trim()
-        val array = runCatching { Json.parseToJsonElement(output).jsonArray }.getOrNull() ?: emptyList()
-        array.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-    }
-
-    override suspend fun readSkill(name: String): DshSkillContent? = withStore { store ->
-        require(HarnessSkillFiles.validName(name)) { "Invalid skill name" }
-        val output = fs.run(store, "skill-snapshot", name, timeoutMs = 60_000, outputLimit = 16 shl 20)
-            .output.decodeToString().replace("\r", "").trim()
-        val root = runCatching { Json.parseToJsonElement(output).jsonObject }.getOrNull()
-            ?: throw IOException("Malformed skill listing")
-        if (root["exists"]?.jsonPrimitive?.content != "true") return@withStore null
-        val files = LinkedHashMap<String, ByteArray>()
-        val modes = LinkedHashMap<String, Int>()
-        val directories = LinkedHashMap<String, Int>()
-        for (raw in root["entries"]!!.jsonArray) {
-            val entry = raw.jsonObject
-            val rel = entry["path"]!!.jsonPrimitive.content
-            if (!validSkillPath(rel)) throw IOException("Unsafe skill path")
-            val mode = entry["mode"]!!.jsonPrimitive.int
-            if (entry["directory"]?.jsonPrimitive?.content == "true") {
-                directories[rel] = mode
-            } else {
-                val bytes = fs.read(store, "/opt/deck-dsh-home/skills/$name/$rel")
-                    ?: throw IOException("Skill file is missing: $rel")
-                val expectedSize = entry["size"]!!.jsonPrimitive.long
-                val expectedHash = entry["sha256"]!!.jsonPrimitive.content
-                if (bytes.size.toLong() != expectedSize || revision(bytes) != expectedHash) {
-                    throw IOException("Skill changed while it was being read")
-                }
-                files[rel] = bytes
-                modes[rel] = mode
-            }
-        }
-        DshSkillContent(files, modes, directories)
-    }
-
-    override suspend fun publishSkill(
-        name: String,
-        files: Map<String, ByteArray>,
-        modes: Map<String, Int>,
-        directories: Map<String, Int>,
-    ): Unit = withStore { store ->
-        require(HarnessSkillFiles.validName(name)) { "Invalid skill name" }
-        for (path in files.keys + directories.keys) {
-            if (!validSkillPath(path)) {
-                throw IOException("Unsafe skill path: $path")
-            }
-        }
-        val manifest = buildJsonObject {
-            put("files", buildJsonArray {
-                for ((path, _) in files.toSortedMap()) {
-                    add(buildJsonObject {
-                        put("path", path)
-                        put("mode", modes[path] ?: 420)
-                    })
-                }
-            })
-            put("directories", buildJsonArray {
-                for ((path, mode) in directories.toSortedMap()) {
-                    add(buildJsonObject {
-                        put("path", path)
-                        put("mode", mode)
-                    })
-                }
-            })
-        }
-        fs.write(store, "/tmp/.deck-skill-manifest.json", manifest.toString().toByteArray(), 384)
-        try {
-            fs.run(store, "skill-stage-prepare", name, timeoutMs = 60_000)
-            val stage = "/opt/deck-dsh-home/skills/.deck-skill-stage-$name"
-            for ((path, bytes) in files.toSortedMap()) {
-                fs.write(store, "$stage/$path", bytes, modes[path] ?: 420)
-            }
-            fs.run(store, "skill-publish", name, timeoutMs = 120_000)
-            Unit
-        } catch (failure: Throwable) {
-            runCatching { fs.run(store, "skill-recover", timeoutMs = 30_000) }
-            if (failure is IOException) throw failure
-            throw IOException("Skill publication failed: ${failure.message}", failure)
-        }
-    }
-
     private companion object {
         const val MAX_CONFIG_BYTES = 1024 * 1024
-        fun validSkillPath(path: String): Boolean {
-            if (path.isEmpty() || path.length > 4096 || path.startsWith('/') || path.contains('\u0000')) return false
-            if (path.contains('\\') || path.contains(':')) return false
-            if (path.any { it.isISOControl() }) return false
-            val parts = path.split('/')
-            return parts.size <= 32 && parts.all { it.isNotEmpty() && it.length <= 255 && it != "." && it != ".." }
-        }
-
     }
 }

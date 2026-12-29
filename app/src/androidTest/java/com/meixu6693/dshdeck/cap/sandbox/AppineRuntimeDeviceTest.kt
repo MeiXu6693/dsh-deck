@@ -214,7 +214,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
     }
 
     @Test
-    fun dshHomeStoreConfigSkillsAndRecovery() = runBlocking {
+    fun dshHomeStoreConfigAndRecovery() = runBlocking {
         requireReady()
         val base = SandboxDirs(context)
         val root = File(context.filesDir, "phase2-store-${UUID.randomUUID()}").canonicalFile
@@ -268,33 +268,15 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             store.initializeProfile("web")
             assertEquals(existing.revision, (store.readConfig("web") as DshConfigRead.Present).revision)
 
-            val markdown = "---\nname: phase2-probe\ndescription: Device store fixture\n---\n# Probe\n"
-            val files = mapOf("SKILL.md" to markdown.toByteArray(), "scripts/run.sh" to "#!/bin/sh\necho OK\n".toByteArray())
-            val modes = mapOf("SKILL.md" to 420, "scripts/run.sh" to 493)
-            val directories = mapOf("scripts" to 493)
-            store.publishSkill("phase2-probe", files, modes, directories)
-            assertTrue("phase2-probe" in store.listSkills())
-            val read = checkNotNull(store.readSkill("phase2-probe"))
-            assertArrayEquals(files["SKILL.md"], read.files["SKILL.md"])
-            assertEquals(493, read.modes["scripts/run.sh"])
-            val updated = markdown + "\nUpdated\n"
-            store.publishSkill("phase2-probe", files + ("SKILL.md" to updated.toByteArray()), modes, directories)
-            assertTrue(String(checkNotNull(store.readSkill("phase2-probe")).files["SKILL.md"]!!).contains("Updated"))
+            // The host only prepares its profile. DSH manages the rest of the home directory.
+            val userDir = "/opt/deck-dsh-home/skills/example"
+            val document = "Managed by DSH".toByteArray()
             assertEquals(0, SharedAppineRuntime.run(
-                dirs.rootfs,
-                listOf("/bin/mv", "/opt/deck-dsh-home/skills/phase2-probe", "/opt/deck-dsh-home/skills/.deck-skill-previous-phase2-probe"),
-                "/", AppineEnvironment.base(network = false), 20_000,
+                dirs.rootfs, listOf("/bin/mkdir", "-p", userDir), "/", AppineEnvironment.base(network = false), 20_000,
             ).exitCode)
-            assertEquals(0, SharedAppineRuntime.run(
-                dirs.rootfs, listOf("/bin/mkdir", "-p", "/opt/deck-dsh-home/skills/.deck-skill-stage-phase2-probe"),
-                "/", AppineEnvironment.base(network = false), 20_000,
-            ).exitCode)
+            SharedAppineRuntime.writeFile(dirs.rootfs, "$userDir/SKILL.md", document, 420, true)
             store.initializeProfile("web")
-            assertEquals(0, SharedAppineRuntime.run(
-                dirs.rootfs, listOf("/bin/sh", "-c", "test ! -e /opt/deck-dsh-home/skills/.deck-skill-stage-phase2-probe"),
-                "/", AppineEnvironment.base(network = false), 20_000,
-            ).exitCode)
-            assertTrue(String(checkNotNull(store.readSkill("phase2-probe")).files["SKILL.md"]!!).contains("Updated"))
+            assertArrayEquals(document, SharedAppineRuntime.readFile(dirs.rootfs, "$userDir/SKILL.md"))
 
             SharedAppineRuntime.writeFile(
                 dirs.rootfs, "/opt/deck-dsh-home/deck-next-alarm.json",

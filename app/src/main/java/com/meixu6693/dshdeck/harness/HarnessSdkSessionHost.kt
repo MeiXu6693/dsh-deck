@@ -653,13 +653,17 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
     }
 }
 
+private val SCREEN_ATTACHMENT = Regex("screens/[A-Za-z0-9_-]{1,64}[.]jpg")
+
 /** Deck renders attachments relative to each workspace. The shared SDK sees its actual directory. */
 internal fun harnessAttachmentPaths(prompt: String, cwd: String): String {
-    val inbox = "/workspace/inbox/"
+    val root = "/workspace/"
     return prompt.lineSequence().joinToString("\n") { line ->
-        val attachment = AttachmentLines.parse(line).files.singleOrNull()
-        if (attachment == null || !attachment.first.startsWith(inbox)) line
-        else AttachmentLines.line("$cwd/inbox/${attachment.first.removePrefix(inbox)}", attachment.second)
+        val (path, size) = AttachmentLines.parse(line).files.singleOrNull() ?: return@joinToString line
+        val relative = path.removePrefix(root)
+        if (!relative.startsWith("inbox/") && !SCREEN_ATTACHMENT.matches(relative)) return@joinToString line
+        if (relative.split('/').any { it.isEmpty() || it == "." || it == ".." }) return@joinToString line
+        AttachmentLines.line("$cwd/$relative", size)
     }
 }
 

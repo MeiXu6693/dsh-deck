@@ -16,6 +16,9 @@ import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
+import com.meixu6693.dshdeck.core.screen.user.ScreenLine
+import com.meixu6693.dshdeck.core.screen.user.UserScreen
+import com.meixu6693.dshdeck.core.screen.user.UserScreenSource
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import kotlinx.coroutines.CompletableDeferred
@@ -39,12 +42,45 @@ class HarnessRunTest {
     private val done = TaskState.Succeeded("done")
     private val ToolExecution.errorCode get() = content["error"]?.jsonPrimitive?.content
 
-    private fun session(run: RunSpec = spec, steps: Int = 5, agent: ExternalAgent) = HarnessRun(
+    private fun session(run: RunSpec = spec, steps: Int = 5, screens: UserScreenSource? = null, agent: ExternalAgent) = HarnessRun(
         agent, harnessPhoneDispatcher(run, FakeScreen()), gate = {}, interaction = LocalInteraction,
         selfPackage = "test.app", outwardPacing = OutwardPacing.Off, maxSteps = steps,
-        inputTimeoutMs = 5000, confirmTimeoutMs = 5000, userScreens = null,
+        inputTimeoutMs = 5000, confirmTimeoutMs = 5000, userScreens = screens,
         sink = object : RunSink { override fun event(e: RunEvent) { events += e } }, trace = null,
     )
+
+    @Test fun screenReferencesOnlyExposeAvailableLocalAttachments() = runTest {
+        val sizes = mutableListOf<String>()
+        val source = object : UserScreenSource {
+            override suspend fun screen(id: String) = UserScreen(
+                if (id == "other") "elsewhere" else id, 0L, "app", "App",
+                blocked = id == "blocked", lines = listOf(ScreenLine("private screen text", 1, 2)),
+            )
+            override suspend fun image(id: String): ByteArray = error("must not load image bytes")
+            override suspend fun imageSize(id: String): Long? {
+                sizes += id
+                return if (id == "ok") 2048L else null
+            }
+        }
+        val run = spec.copy(goal = "[[screen:blocked]]\n[[screen:missing]]\n[[screen:other]]\n[[screen:ok]]\ncaption")
+        val local = session(run, screens = source) { turn ->
+            val parts = AttachmentLines.parse(turn.prompt)
+            assertTrue(parts.words.contains("caption"))
+            assertFalse(parts.words.contains("private screen text"))
+            assertEquals(listOf("/workspace/screens/ok.jpg" to "2 KB"), parts.files)
+            done
+        }
+        assertEquals(done, local.run(run, inbox))
+        assertEquals(listOf("missing", "ok"), sizes)
+        sizes.clear()
+        val remote = run.copy(provenance = RunProvenance(RunOrigin.Mcp))
+        val task = session(remote, screens = source) { turn ->
+            assertEquals(remote.goal, turn.prompt)
+            done
+        }
+        assertEquals(done, task.run(remote, RunInbox()))
+        assertTrue(sizes.isEmpty())
+    }
 
     @Test fun cancellationBeforeBindingPreventsStartingTheAgent() = runTest {
         assertEquals(InputReceipt.Accepted, inbox.cancel())

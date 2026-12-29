@@ -32,6 +32,9 @@ interface UserScreenSource {
 
     /** 截下的画面(JPEG 或 PNG);不让截图的页面、读不到时为 null。 */
     suspend fun image(id: String): ByteArray?
+
+    /** 可作为当前工作区附件的截图大小。只取文件信息，不加载图片。 */
+    suspend fun imageSize(id: String): Long? = null
 }
 
 /** 截下来、还没发出去的一屏:画面([jpeg],不让截图时为 null)和说明([screen],编号在存进对话时才定)。 */

@@ -23,6 +23,8 @@ import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
+import com.meixu6693.dshdeck.core.screen.user.UserScreenMessage
+import com.meixu6693.dshdeck.core.screen.user.UserScreenPrompt
 import com.meixu6693.dshdeck.core.screen.user.UserScreenSource
 import com.meixu6693.dshdeck.core.tool.HandBack
 import com.meixu6693.dshdeck.core.tool.Outcome
@@ -60,7 +62,7 @@ class HarnessRun(
     private val maxSteps: Int,
     inputTimeoutMs: Long,
     confirmTimeoutMs: Long,
-    userScreens: UserScreenSource?,
+    private val userScreens: UserScreenSource?,
     sink: RunSink,
     trace: RunSink?,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -80,14 +82,10 @@ class HarnessRun(
     val usedGroups: Set<String> get() = tools.used
     val activeAsk: Delivery.Ask? get() = user.activeAsk
     private val confirmations = ConfirmationGate()
-    private val screens = UserScreenTurns(
-        userScreens, ZoneId.systemDefault(), seesImages = false, canAskVision = false,
-        image = { error("DSH owns attachment handling") }, seen = tools::noteUserScreen,
-    )
     private val user = UserExchange(
         tools, confirmations, confirmTimeoutMs, inputTimeoutMs, { null },
         { _state.value = it }, ::emit, clock,
-    ).also { it.answerText = screens::asText }
+    )
     private var gateState: TaskState = TaskState.Idle
     @Volatile private var activeTurn: ExternalTurn? = null
 
@@ -97,6 +95,7 @@ class HarnessRun(
         user.answerConfirmation(if (approved) ConfirmChoice.Once else ConfirmChoice.Deny)
 
     suspend fun run(spec: RunSpec, inbox: RunInbox): TaskState {
+        user.answerText = if (spec.provenance.origin == RunOrigin.Ui) ::inputText else { text -> text }
         user.begin(spec.threadId, spec.provenance, interaction)
         emit(RunEvent.TaskStarted(clock(), Redactor.text(spec.goal), "DeepSeek Harness",
             origin = spec.provenance.origin.takeIf { it != RunOrigin.Ui }?.name?.lowercase(),
@@ -241,7 +240,7 @@ class HarnessRun(
                 }
             }
         }
-        var prompt = screens.render(raw)?.said ?: raw
+        var prompt = user.answerText(raw)
         while (true) {
             _state.value = running()
             owner.ensureActive()
@@ -262,10 +261,36 @@ class HarnessRun(
             if (updates.isEmpty()) return if (inbox.wasCancelled) TaskState.Cancelled else end
             val messages = updates.map { update ->
                 emit(RunEvent.State(now(), "steer_received", detail(update.messageId)))
-                screens.render(update.text)?.said ?: update.text
+                user.answerText(update.text)
             }
             prompt = messages.joinToString("\n")
         }
+    }
+
+    /** Share only this message's files. The SDK resolves the workspace path and owns image handling. */
+    private suspend fun inputText(raw: String): String {
+        val source = userScreens ?: return raw
+        val input = UserScreenMessage.parse(raw)
+        if (!input.hasScreen) return raw
+        val attachments = mutableListOf<Pair<String, Long>>()
+        val zone = ZoneId.systemDefault()
+        val lines = input.screens.mapIndexed { i, id ->
+            val screen = try {
+                source.screen(id)?.takeIf { it.id == id }?.let { item ->
+                    if (item.blocked) return@let item
+                    val size = source.imageSize(id)?.takeIf { it > 0 } ?: return@let null
+                    attachments += "/workspace/screens/$id.jpg" to size
+                    item
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+            if (screen != null && !screen.blocked) tools.noteUserScreen(screen)
+            UserScreenPrompt.said(id, screen, if (i == input.screens.lastIndex) input.words else "", zone)
+        }
+        return AttachmentLines.composeBytes(lines.joinToString("\n"), attachments)
     }
 
     private fun now() = clock()

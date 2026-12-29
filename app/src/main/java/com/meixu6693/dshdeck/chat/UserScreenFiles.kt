@@ -43,6 +43,12 @@ class UserScreenFiles(
     fun source(conversationId: String): UserScreenSource = object : UserScreenSource {
         override suspend fun screen(id: String) = this@UserScreenFiles.screen(conversationId, id)
         override suspend fun image(id: String) = this@UserScreenFiles.image(conversationId, id)
+        override suspend fun imageSize(id: String): Long? = withContext(Dispatchers.IO) {
+            val name = "$id.jpg"
+            if (!SAFE.matches(name)) return@withContext null
+            val ws = dirs.workspace(resolveWorkspace(conversationId))
+            dirs.gate.openRead(ws, "$DIR/$name").use { it.size.takeIf { bytes -> bytes in 1L..MAX_BYTES } }
+        }
     }
 
     private suspend fun read(conversationId: String, name: String): ByteArray? = withContext(Dispatchers.IO) {

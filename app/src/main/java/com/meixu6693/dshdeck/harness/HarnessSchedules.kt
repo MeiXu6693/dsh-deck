@@ -130,7 +130,7 @@ internal fun findHarnessConversation(context: Context, sdkSession: String?): Str
     if (sdkSession == null) return null
     val app = context.applicationContext as DeckApp
     HarnessConversationLinks(app).conversation(sdkSession)?.let { return it }
-    return app.conversations.list(includeArchived = true).firstOrNull {
+    return app.conversations.list().firstOrNull {
         harnessSessionId(it.id, com.meixu6693.dshdeck.chat.WorkspaceResolver.resolveFor(app, it.id)) == sdkSession
     }?.id
 }

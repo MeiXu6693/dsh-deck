@@ -25,18 +25,11 @@ internal fun CapsuleController.openIdle() {
     }
 }
 
-/**
- * 空闲卡片接着的那段对话:用户在 App 里所在的那个,没有记录时接着最近那个(见 [CapsuleIdle]);一个都没有时开新对话。
- * 不按对话文件的时间猜:新开的对话还没有文件,猜到的是上一个。
- */
+/** 空闲时只读取最近一条本机记录。用户仍可在卡片里切换到新对话。 */
 internal suspend fun CapsuleController.loadIdle(): CardView.Chat = withContext(Dispatchers.IO) {
     runCatching {
-        val store = ConversationStore.shared(context)
-        val recent = store.list().firstOrNull()?.let { CardView.Chat(it.id, title = it.title?.let(ScreenCopy::plain)) }
-        CapsuleIdle.chat(store.currentChat(), recent) { id ->
-            // 和侧栏一样:用户起的名字或第一句话
-            (store.title(id) ?: store.turns(id).firstOrNull()?.userText)?.let(ScreenCopy::plain)
-        }
+        val recent = ConversationStore.shared(context).listPage(0, 1).firstOrNull()
+        CardView.Chat(recent?.id, title = recent?.title?.let(ScreenCopy::plain))
     }.getOrElse { CardView.Chat(null) }
 }
 

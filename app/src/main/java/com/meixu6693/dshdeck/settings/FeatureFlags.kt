@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.capsule.CapsuleMode
 import com.meixu6693.dshdeck.capsule.DockSide
 import com.meixu6693.dshdeck.core.agent.SpeedFlags
 import com.meixu6693.dshdeck.core.cap.phone.OperatingPace
-import com.meixu6693.dshdeck.chat.AutoArchive
 import com.meixu6693.dshdeck.task.ParallelCapability
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -254,13 +253,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean(DEVICE_FILES, on).commit()
     }
 
-    /** 自动归档:多久没有新消息的对话自动归档;0 表示关闭(默认)。 */
-    fun autoArchiveDays(): Int = prefs.getInt(AUTO_ARCHIVE_DAYS, 0).takeIf { it in AutoArchive.DAYS } ?: 0
-
-    fun setAutoArchiveDays(days: Int) {
-        prefs.edit().putInt(AUTO_ARCHIVE_DAYS, days.takeIf { it in AutoArchive.DAYS } ?: 0).commit()
-    }
-
     /** The tile and recovery policy must see the same effective mode as the renderer. */
     private fun savedCapsuleMode() = CapsuleMode.parse(prefs.getString(CAPSULE_MODE, null))
     fun capsuleMode(): CapsuleMode = if (floatingWindows()) savedCapsuleMode() else CapsuleMode.Off
@@ -452,7 +444,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val MUTE_TARGET = "mute_target"
         private const val OPERATING_PACE = "operating_pace"
         private const val APP_PACE_OVERRIDES = "app_pace_overrides"
-        private const val AUTO_ARCHIVE_DAYS = "auto_archive_days"
         private const val DEVICE_FILES = "device_files"
         private const val PIP_OPERATE = "pip_operate"
         private const val THEME_MODE = "theme_mode"

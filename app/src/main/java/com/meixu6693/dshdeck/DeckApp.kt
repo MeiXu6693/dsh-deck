@@ -15,10 +15,8 @@ import com.meixu6693.dshdeck.cap.sandbox.ShareExporter
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.capsule.AppForeground
 import com.meixu6693.dshdeck.capsule.CapsuleController
-import com.meixu6693.dshdeck.chat.AutoArchive
 import com.meixu6693.dshdeck.chat.ConversationDeleter
 import com.meixu6693.dshdeck.chat.ConversationStore
-import com.meixu6693.dshdeck.chat.CurrentChat
 import com.meixu6693.dshdeck.chat.ProjectDeleter
 import com.meixu6693.dshdeck.chat.ProjectStore
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
@@ -328,8 +326,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         wechat.ensureRunning()
         // 先对一下设备时区;退出期间不排闹钟,重新打开时再补排
         if (!quit) scope.launch(Dispatchers.IO) { runCatching { restoreScheduleAlarms() } }
-        // 自动归档:太久没新消息的对话收进归档(设置里开着才跑);退出期间等下次打开再补
-        if (!quit) autoArchiveNow()
         // 给电脑跑的「经 USB 连接」脚本;顺带清掉上次开机留下的 USB 连接信息
         scope.launch(Dispatchers.IO) { runCatching { mcp.writeUsbScript() }.onFailure { Log.w("DeckMcp", "cannot write USB script", it) } }
         // 上次导出写到一半被杀留下的空壳条目
@@ -372,29 +368,9 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         }
     }
 
-    /**
-     * 按设置把太久没有新消息的对话收进归档:启动时跑一次,设置里改了天数也跑一次。
-     * 正在跑任务的对话和用户此刻在看的对话不动;之后再有新的一轮写进来会自动取消归档。
-     */
-    fun autoArchiveNow() {
-        val days = FeatureFlags.get(this).autoArchiveDays()
-        if (days <= 0) return
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                AutoArchive.run(
-                    conversations, days,
-                    running = taskState.activeConversations.value,
-                    currentId = (conversations.currentChat() as? CurrentChat.Open)?.id,
-                    isRunning = { it in taskState.activeConversations.value },
-                )
-            }.onFailure { Log.w("DeckChat", "could not auto archive conversations", it) }
-        }
-    }
-
     /** 用户重新打开 Deck:补上退出时略过的启动工作(见 [com.meixu6693.dshdeck.DeckQuit])。 */
     fun resumeAfterQuit() {
         runRecovery.recover()
-        autoArchiveNow()
         mcp.ensureRunning()
         wechat.ensureRunning()
         scope.launch(Dispatchers.IO) {

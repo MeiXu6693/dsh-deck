@@ -24,7 +24,6 @@ class RemoteConversationReader(
                 id = s.id,
                 title = clip(s.title, RemoteCompanion.MAX_TITLE),
                 updatedAtMs = s.updatedAt,
-                pinnedAtMs = s.pinnedAt,
                 turnCount = s.turnCount,
             )
         }

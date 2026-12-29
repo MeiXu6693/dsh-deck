@@ -50,13 +50,11 @@ class ConversationDeleterTest {
 
     @Test fun deletesOnlyTheSelectedRecordsAndWorkspace() = runTest {
         val store = store()
-        store.setPinned("a", true, at = 1L)
         deleter(store).delete("a")
         assertEquals(listOf("workspace:a"), calls)
         assertEquals(setOf("b"), workspaces)
         assertEquals(listOf("b"), store.list().map { it.id })
         assertEquals(null, store.title("a"))
-        assertEquals(null, store.pinnedAt("a"))
     }
 
     /** 有任务在跑:先停任务并等它收尾(收尾时存进的那一轮也删掉),然后才删文件。 */

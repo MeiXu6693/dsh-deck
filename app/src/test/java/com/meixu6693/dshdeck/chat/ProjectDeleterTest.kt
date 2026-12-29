@@ -112,7 +112,7 @@ class ProjectDeleterTest {
 
         assertNull(projects.get(p.id))
         assertNull(conversations.projectId("fresh"))
-        assertEquals(listOf("other"), conversations.list(includeArchived = true).map { it.id })
+        assertEquals(listOf("other"), conversations.list().map { it.id })
         assertEquals(listOf("fresh"), onDeletedArgs?.second)
         assertEquals(p2.id, conversations.projectId("elsewhere"))
     }

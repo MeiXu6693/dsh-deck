@@ -60,6 +60,6 @@ class ProjectDeleter(
      * 漏掉它,删项目时它的任务不停,收尾时又把对话写回来。
      */
     fun memberConversationIds(projectId: String): List<String> =
-        (conversations.list(includeArchived = true).filter { it.projectId == projectId }.map { it.id } +
+        (conversations.list().filter { it.projectId == projectId }.map { it.id } +
             active.value.filter { conversations.projectId(it) == projectId }).distinct()
 }

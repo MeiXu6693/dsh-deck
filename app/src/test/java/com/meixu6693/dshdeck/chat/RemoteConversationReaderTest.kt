@@ -28,13 +28,14 @@ class RemoteConversationReaderTest {
         Thread.sleep(5)
         store.append(b, Turn("第一句 B", "回答 B", "failed", note = "原因"))
         store.append(b, Turn("第二句 B", "回答 B2", "succeeded"))
-        store.setPinned(a, true, at = 123)
+        assertTrue(store.setTitle(a, "定时对话"))
 
         val list = reader.conversations(10)
         assertEquals(listOf(b, a), list.map { it.id })
         assertEquals("第一句 B", list[0].title)
         assertEquals(2, list[0].turnCount)
-        assertEquals(123L, list[1].pinnedAtMs)
+        assertEquals("定时对话", list[1].title)
+        assertNull(list[1].pinnedAtMs)
         assertEquals(1, list[1].turnCount)
         assertEquals(1, reader.conversations(1).size)
     }

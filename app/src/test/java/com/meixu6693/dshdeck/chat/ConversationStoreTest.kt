@@ -8,8 +8,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -27,23 +25,20 @@ class ConversationStoreTest {
         val dir = tmp.newFolder()
         val store = ConversationStore(dir)
         store.append("a", Turn("问题", "结果", "succeeded"))
-        store.setCurrent(CurrentChat.Open("a"))
         val blocker = File(dir, "a.json.tmp")
         assertTrue(blocker.mkdir())
         val child = File(blocker, "keep")
         child.writeText("data")
 
         assertThrows(IOException::class.java) { store.delete("a") }
-        assertEquals(CurrentChat.Open("a"), store.currentChat())
         assertEquals(listOf("a"), ConversationStore(dir).list().map { it.id })
-        assertTrue(store.rename("a", "保留的对话"))
+        assertTrue(store.setTitle("a", "保留的对话"))
         assertTrue(child.isFile)
 
         assertTrue(child.delete())
         assertTrue(blocker.delete())
         store.delete("a")
         assertTrue(ConversationStore(dir).list().isEmpty())
-        assertNull(store.currentChat())
     }
 
     @Test fun persistsAcrossInstances() {
@@ -72,7 +67,7 @@ class ConversationStoreTest {
         assertEquals(listOf("1000", "42", "3000"), saved.map { (it as JsonObject).getValue("atMs").toString() })
     }
 
-    @Test fun oldTurnKeepsUnknownTimeWhenANewTurnIsAppended() {
+    @Test fun appendDoesNotInventMissingTimestamps() {
         val dir = tmp.newFolder("old")
         java.io.File(dir, "c.json").writeText("""[{"userText":"旧","outcome":"好","status":"succeeded"}]""")
         val store = ConversationStore(dir, clock = { 99L })
@@ -83,17 +78,6 @@ class ConversationStoreTest {
         val saved = Json.parseToJsonElement(java.io.File(dir, "c.json").readText()) as JsonArray
         assertFalse("atMs" in (saved[0] as JsonObject))
         assertEquals("99", (saved[1] as JsonObject).getValue("atMs").toString())
-    }
-
-    @Serializable
-    private data class LegacyTurn(val userText: String, val outcome: String, val status: String)
-
-    @Test fun oldReaderIgnoresTheNewOptionalTimeField() {
-        val dir = tmp.newFolder("compat")
-        ConversationStore(dir).append("c", Turn("问题", "答案", "succeeded", atMs = 123L))
-        val raw = java.io.File(dir, "c.json").readText()
-        val old = Json { ignoreUnknownKeys = true }.decodeFromString<List<LegacyTurn>>(raw)
-        assertEquals(listOf(LegacyTurn("问题", "答案", "succeeded")), old)
     }
 
     /** 这一轮用过的能力组跟着存下(下一轮开局据此预先展开);没用过的不写这个字段。 */
@@ -152,7 +136,6 @@ class ConversationStoreTest {
         val other = store.newConversation()
         store.append(id, Turn("查天气", "晴", "succeeded"))
         store.setTitle(id, "天气")
-        store.setPinned(id, true, at = 5L)
         store.setProject(id, "proj-sidecar")
         java.io.File(dir, "$id.json.corrupt-1").writeText("x")
         java.io.File(dir, "$id.json.tmp").writeText("x")
@@ -171,48 +154,27 @@ class ConversationStoreTest {
         assertEquals(listOf(other), store.list().map { it.id })
         assertEquals(emptyList<Turn>(), store.turns(id))
         assertEquals(null, store.title(id))
-        assertEquals(null, store.pinnedAt(id))
     }
 
-    /** 用户改的名字说了算:后台起标题晚到也不盖掉;起好了的标题用户照样能改;空的不改。 */
-    @Test fun renameByUserWinsOverAutoTitle() {
+    @Test fun scheduledTitleIsTrimmedAndWrittenOnce() {
         val dir = tmp.newFolder("c")
         val store = ConversationStore(dir)
         val id = store.newConversation()
         store.append(id, Turn("查一下明天上海的天气", "晴", "succeeded"))
-        assertTrue(store.rename(id, "  天气  "))
+        assertTrue(store.setTitle(id, "  天气  "))
         assertFalse(store.setTitle(id, "上海天气"))
         assertEquals("天气", ConversationStore(dir).title(id))
 
         val other = store.newConversation()
         store.append(other, Turn("订票", "好了", "succeeded"))
-        assertTrue(store.setTitle(other, "订高铁票"))
-        assertTrue(store.rename(other, "回家的票"))
-        assertFalse(store.rename(other, "   "))
+        assertFalse(store.setTitle(other, "   "))
+        assertTrue(store.setTitle(other, "回家的票"))
+        assertFalse(store.setTitle(other, "   "))
         assertEquals("回家的票", store.title(other))
         assertEquals(setOf("天气", "回家的票"), store.list().map { it.title }.toSet())
 
         store.delete(other)
-        assertFalse(store.rename(other, "再改"))
-    }
-
-    /** 置顶记在 `.pin` 里(置顶的时间),重开还在;列表带上置顶时间,不改对话的先后;取消置顶就没了。 */
-    @Test fun pinPersistsAndShowsInTheList() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        store.append("a", Turn("一", "好", "succeeded"))
-        store.append("b", Turn("二", "好", "succeeded"))
-        assertTrue(store.setPinned("a", true, at = 123L))
-        val again = ConversationStore(dir)
-        assertEquals(123L, again.pinnedAt("a"))
-        assertEquals(null, again.pinnedAt("b"))
-        assertEquals(mapOf("a" to 123L, "b" to null), again.list().associate { it.id to it.pinnedAt })
-        assertTrue(again.setPinned("a", false))
-        assertEquals(null, again.pinnedAt("a"))
-        assertFalse(java.io.File(dir, "a.pin").exists())
-        // 删掉的对话不再置顶回来
-        again.delete("b")
-        assertFalse(again.setPinned("b", true))
+        assertFalse(store.setTitle(other, "再改"))
     }
 
     /** 删之后才到的补写(后台起好的标题、收尾后补的结局)不把对话写回来;再存进一轮就是重新用这个编号。 */
@@ -320,116 +282,6 @@ class ConversationStoreTest {
         assertEquals(listOf("a", "b", "a", "a"), seen)
         // 只有删对话才发 deletions
         assertEquals(emptyList<String>(), deleted)
-    }
-
-    /**
-     * 「用户此刻在哪个对话」也记下来:进程重启后胶囊据此接着那个对话,而不是靠文件时间猜最近的;
-     * 新开还没说话的对话记成 [CurrentChat.Fresh];删掉它时一起清掉;这个文件不进对话列表。
-     */
-    @Test fun remembersTheConversationOnScreen() {
-        val dir = tmp.newFolder("c")
-        val a = ConversationStore(dir)
-        val id = a.newConversation()
-        a.append(id, Turn("查天气", "晴", "succeeded"))
-        assertEquals(null, a.currentChat())
-
-        a.setCurrent(CurrentChat.Fresh)
-        assertEquals(CurrentChat.Fresh, a.currentChat())
-        // 新开的对话还没有对话文件,重启后照样读得回来
-        assertEquals(CurrentChat.Fresh, ConversationStore(dir).currentChat())
-        assertEquals(listOf(id), ConversationStore(dir).list().map { it.id })
-
-        a.setCurrent(CurrentChat.Open(id))
-        assertEquals(CurrentChat.Open(id), ConversationStore(dir).currentChat())
-        assertEquals(CurrentChat.Open(id), ConversationStore(dir).current.value)
-        // 记在旁边的 current 文件里,不动对话文件、不进列表
-        assertEquals(setOf("$id.json", "current"), dir.list()!!.toSet())
-        assertEquals(listOf(id), a.list().map { it.id })
-
-        // 删掉这个对话:指向它的记录一起清掉,胶囊回落到最近那个
-        a.delete(id)
-        assertEquals(null, ConversationStore(dir).currentChat())
-    }
-
-    /** 归档的对话默认不进侧栏;要全部时用 includeArchived;换个实例也还在,取消归档后回来。 */
-    @Test fun archivedConversationsHiddenUntilRequested() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        store.append("a", Turn("查天气", "晴", "succeeded"))
-        store.append("b", Turn("订票", "好了", "succeeded"))
-
-        assertTrue(store.setArchived("a", true, at = 123L))
-        assertEquals(123L, store.archivedAt("a"))
-        assertEquals(listOf("b"), store.list().map { it.id })
-        assertEquals(setOf("a", "b"), store.list(includeArchived = true).map { it.id }.toSet())
-        assertEquals(123L, store.list(includeArchived = true).first { it.id == "a" }.archivedAt)
-
-        val reopened = ConversationStore(dir)
-        assertEquals(123L, reopened.archivedAt("a"))
-        assertEquals(listOf("b"), reopened.list().map { it.id })
-
-        assertTrue(reopened.setArchived("a", false))
-        assertNull(reopened.archivedAt("a"))
-        assertEquals(setOf("a", "b"), reopened.list().map { it.id }.toSet())
-    }
-
-    /** 取消归档记下恢复时间(自动归档据此给一段宽限);删对话时一起删。 */
-    @Test fun unarchiveRecordsTheRestoreTime() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        store.append("a", Turn("查天气", "晴", "succeeded"))
-        store.setArchived("a", true, at = 1L)
-
-        assertTrue(store.setArchived("a", false, at = 456L))
-        assertEquals(456L, store.restoredAt("a"))
-        assertEquals(456L, ConversationStore(dir).list(includeArchived = true).single().restoredAt)
-
-        store.delete("a")
-        assertFalse(File(dir, "a.restored").exists())
-        assertNull(ConversationStore(dir).restoredAt("a"))
-    }
-
-    /** 删掉归档的对话时,旁文件一起删;用新实例看,免得进程里的删除记录挡住。 */
-    @Test fun deleteRemovesArchiveSidecar() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        store.append("a", Turn("查天气", "晴", "succeeded"))
-        store.setArchived("a", true, at = 1L)
-        assertTrue(File(dir, "a.archive").isFile)
-
-        store.delete("a")
-
-        assertFalse(File(dir, "a.archive").exists())
-        assertNull(ConversationStore(dir).archivedAt("a"))
-        assertTrue(ConversationStore(dir).list(includeArchived = true).isEmpty())
-    }
-
-    /** 归档旁文件读不懂时当作没归档,不挡住列表。 */
-    @Test fun corruptArchiveFileIsTreatedAsActive() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        store.append("a", Turn("查天气", "晴", "succeeded"))
-        File(dir, "a.archive").writeText("not-a-time")
-
-        assertNull(store.archivedAt("a"))
-        assertEquals(listOf("a"), store.list().map { it.id })
-    }
-
-    /** 归档的对话来了新的一轮就自动取消归档;只改已有那一轮、只改标题不算。 */
-    @Test fun appendClearsArchiveButEditingAnExistingTurnDoesNot() {
-        val dir = tmp.newFolder("c")
-        val store = ConversationStore(dir)
-        store.append("a", Turn("查天气", "晴", "succeeded"))
-        store.setArchived("a", true, at = 1L)
-
-        store.updateTurn("a", runId = "missing") { it }
-        store.setTitle("a", "天气")
-        assertEquals(1L, store.archivedAt("a"))
-
-        store.append("a", Turn("那明天呢", "也晴", "succeeded"))
-
-        assertNull(store.archivedAt("a"))
-        assertTrue(store.list().any { it.id == "a" })
     }
 
     @Test fun generatedAudiosSurviveReopen() {

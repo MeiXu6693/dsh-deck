@@ -839,9 +839,6 @@ class AndroidScreen(
 
     // ---------- 底层操作 ----------
 
-    internal fun isClickableTarget(node: AccessibilityNodeInfo): Boolean =
-        node.isEnabled && (node.isClickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })
-
     /** 坐标点击无反应时,反查该点处最小的可点控件改走无障碍点击;命中对外/不可逆按钮或大容器时不补点。 */
     internal fun clickNodeAt(x: Int, y: Int, clock: EventClock): Boolean {
         if (!hasDisplay || handedOver() || textInput.imeBounds()?.contains(x, y) == true) return false
@@ -1036,17 +1033,6 @@ class AndroidScreen(
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    internal inline fun ancestorOrSelf(node: AccessibilityNodeInfo, test: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
-        var n: AccessibilityNodeInfo? = node
-        var depth = 0
-        while (n != null && depth <= MAX_ANCESTORS) {
-            if (test(n)) return n
-            n = n.parent
-            depth++
-        }
-        return null
-    }
-
     internal fun descendant(node: AccessibilityNodeInfo, test: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(node) }
         var visited = 0
@@ -1107,6 +1093,20 @@ class AndroidScreen(
     }
 
     internal companion object {
+        internal fun isClickableTarget(node: AccessibilityNodeInfo): Boolean =
+            node.isEnabled && (node.isClickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })
+
+        internal inline fun ancestorOrSelf(node: AccessibilityNodeInfo, test: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+            var n: AccessibilityNodeInfo? = node
+            var depth = 0
+            while (n != null && depth <= MAX_ANCESTORS) {
+                if (test(n)) return n
+                n = n.parent
+                depth++
+            }
+            return null
+        }
+
         const val TAG = "DeckScreen"
         /** 动作开始后多久之内主屏冒出来的任务算这个动作开出来的。 */
         const val SPILL_WINDOW_MS = 6_000L

@@ -303,7 +303,7 @@ internal class TextInput(private val screen: AndroidScreen) {
 
     /** [node] 是不是 [possibleAncestor] 自己或它下面的节点。 */
     internal fun within(node: AccessibilityNodeInfo, possibleAncestor: AccessibilityNodeInfo): Boolean =
-        screen.ancestorOrSelf(node) { it == possibleAncestor } != null
+        AndroidScreen.ancestorOrSelf(node) { it == possibleAncestor } != null
 
     /** 清空这一点上的输入框,做法同 [typeAt]。 */
     internal suspend fun clearAt(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {

@@ -38,7 +38,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
         val (node, relocatedTo) = screen.resolve(ref, snapshotId)
             ?: return@withContext ActionResult.Failed("ref_expired")
-        val target = screen.ancestorOrSelf(node) { screen.isClickableTarget(it) }
+        val target = AndroidScreen.ancestorOrSelf(node) { AndroidScreen.isClickableTarget(it) }
         val rect = Rect().also(node::getBoundsInScreen)
         if (rect.isEmpty) return@withContext ActionResult.Failed("ref_expired")
         val touchFallback: suspend (AndroidScreen.EventClock) -> Boolean = { clock ->
@@ -119,7 +119,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         } else {
             screen.read().entries.firstOrNull { it.element.scrollable }?.node
         }
-        val node = start?.let { screen.ancestorOrSelf(it) { n -> n.isScrollable } }
+        val node = start?.let { AndroidScreen.ancestorOrSelf(it) { n -> n.isScrollable } }
         if (node == null) {
             // 没有可滚动的控件时用屏幕中部的滑动代替
             val cx = screen.screenWidth / 2

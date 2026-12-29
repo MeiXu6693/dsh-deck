@@ -71,4 +71,21 @@ class PhoneErrorCatalogTest {
         assertEquals(setup["message"], setup["agentMessage"])
         assertTrue(setup["message"]!!.jsonPrimitive.content.contains("Phone control is not connected"))
     }
+
+    @Test
+    fun `read only windows and unsupported controls explain what the agent should do`() {
+        for ((code, reason, hint) in listOf(
+            Triple("phone_setup_required", "accessibility_required", "无障碍"),
+            Triple("unsupported", "no_clickable_control", "接管"),
+            Triple("unsupported", "no_scroll_action", "边界"),
+        )) {
+            val result = PhoneErrorCatalog.enrich(buildJsonObject {
+                put("ok", false)
+                put("error", code)
+                put("reason", reason)
+            })
+            assertTrue(result["agentMessage"]!!.jsonPrimitive.content.contains(hint))
+            assertEquals("false", result["executed"].toString())
+        }
+    }
 }

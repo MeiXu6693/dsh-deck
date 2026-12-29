@@ -4,6 +4,7 @@ import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import com.meixu6693.dshdeck.webshell.PreviewVoice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
@@ -14,6 +15,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.task.TaskService
+import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
@@ -53,9 +55,12 @@ internal fun CapsuleController.CardOverlay() {
 internal fun CapsuleController.CapsuleOverlay() {
     val shown = view ?: return
     if (card != null && cardOut && !closing) return
+    val waiting by WebPhoneTurns.awaitingHandoff.collectAsState()
     val voiceLabel = PreviewVoice.label.takeIf { PreviewVoice.fromCapsule }
     val v = when {
         voiceLabel != null -> shown.copy(text = voiceLabel, detail = null, count = 0, needCount = 0, pill = true)
+        waiting && (shown.kind == CapsuleKind.Idle || shown.kind == CapsuleKind.Running || shown.kind == CapsuleKind.Notice) ->
+            shown.copy(kind = CapsuleKind.NeedTakeover)
         shown.kind == CapsuleKind.Idle && PhonePreviewPopup.awaitingTakeover -> shown.copy(kind = CapsuleKind.NeedTakeover)
         shown.kind == CapsuleKind.Idle && PhonePreviewPopup.showRunningMark -> shown.copy(kind = CapsuleKind.Running)
         else -> shown

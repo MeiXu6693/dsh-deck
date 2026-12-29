@@ -42,7 +42,7 @@ class PhoneServices(context: Context) {
             sourceEnabled(HelperSource.WirelessDebugging) && wirelessPaired || root.state.value.enabled
     }
 
-    private fun displayAccessible() = Build.VERSION.SDK_INT >= Prerequisites.MIN_SDK &&
+    internal fun displayAccessible() = Build.VERSION.SDK_INT >= Prerequisites.MIN_SDK &&
         ScreenAccessibility.instance.value != null
 
     internal fun sdkDisplayAvailable() = displayAccessible() &&

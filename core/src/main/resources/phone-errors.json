@@ -108,7 +108,8 @@
       "message": "Phone control is not ready. Explain the setup problem to the user and complete phone control setup before retrying; do not repeat app launches or clicks in a loop.",
       "reasons": {
         "accessibility_disconnected": "手机助手的无障碍服务已断开，请用户重新开启无障碍。",
-        "not_connected": "Phone control is disconnected. Ask the user to check the phone connection.",
+        "accessibility_required": "当前窗口不提供可读取的文字，手机助手也无法操作控件。请停止尝试，告知用户如需操作请开启无障碍服务。",
+        "not_connected": "Phone control is not connected. Ask the user to check the phone connection.",
         "backend_not_ready": "The phone display is still starting after the automatic wait. Retry later; do not repeat app launches or clicks.",
         "phone_screen_missing": "No usable phone display window is available. Ask the user to light and unlock the phone screen, then retry; do not repeat app launches or clicks.",
         "retried_no_app_open": "The phone display is still not ready. Retry only read-only observation later; do not repeat app launches or clicks.",
@@ -200,7 +201,11 @@
       "executed": false,
       "retry": "never",
       "handoff": "none",
-      "message": "This operation is not supported by the phone backend. The action was not run. Do not retry the same call; choose a supported alternative or report to the user."
+      "message": "This operation is not supported by the phone backend. The action was not run. Do not retry the same call; choose a supported alternative or report to the user.",
+      "reasons": {
+        "no_clickable_control": "所选位置没有可点击的控件，未执行点击。请使用当前窗口标为 clickable 的控件或 clickable-ancestor 指向的编号。没有匹配项时请用户接管，不要猜坐标或重试。",
+        "no_scroll_action": "该区域不支持继续向这个方向滚动，可能已到边界。未执行滚动。请查看当前窗口的其他控件，不要重复同方向滚动。"
+      }
     },
     "invalid_arguments": {
       "category": "input",

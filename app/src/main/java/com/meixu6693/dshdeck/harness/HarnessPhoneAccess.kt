@@ -530,6 +530,12 @@ internal class HarnessPhoneAccess(
                 throw error
             }
             val code = dispatch.refusal ?: result.content.string("error")
+            if (basic && !dispatch.sent && (code == "unsupported" || code == "not_scrollable")) {
+                when (name) {
+                    "phone_tap" -> return failure("unsupported") { put("reason", "no_clickable_control") }
+                    "phone_scroll" -> return failure("unsupported") { put("reason", "no_scroll_action") }
+                }
+            }
             // A missing port may be reattached only before an action has reached Android.
             if (code == "no_app_open") {
                 if (dispatch.sent) {
@@ -642,16 +648,22 @@ internal class HarnessPhoneAccess(
                 access.current().denial(candidate.packageName) == null && selected(candidate)
         if (name !in settings.webTools() || !valid()) return failure("phone_permission_changed")
         if (name == "phone_list_elements") {
+            fun unreadable(): ToolExecution {
+                if (!valid()) return failure("phone_permission_changed")
+                if (!(context.applicationContext as DeckApp).phone.displayAccessible())
+                    return setupRequired("accessibility_required")
+                return failure("phone_metadata_unavailable",
+                    "No readable window for this app. Ask the user to bring it to the foreground or share the needed information.")
+            }
             val frame = AssistantWindow.read(context, currentUser, generation, admission.windowOnly) {
                 allowed(PhoneApp(it, currentUser))
-            } ?: return failure("phone_metadata_unavailable",
-                "No readable window for this app. Ask the user to bring it to the foreground or share the needed information.")
+            } ?: return unreadable()
             val meta = checkNotNull(normalizeMeta(frame.metadata))
             val candidate = PhoneApp(meta.packageName, meta.user)
             if (!allowed(candidate)) return failure("phone_permission_changed")
             AndroidUseWindowGate.expectedError(name, candidate.packageName, candidate.user,
                 admission.expectedAndroidUse, meta)?.let { return failure(it) }
-            if (!admission.windowOnly && frame.text.isBlank()) return failure("phone_metadata_unavailable")
+            if (!admission.windowOnly && frame.text.isBlank()) return unreadable()
             target = candidate
             if (!admission.windowOnly && uncertain) readAfterUncertain = true
             return withMeta(ToolExecution(buildJsonObject {
@@ -743,6 +755,7 @@ internal class HarnessPhoneAccess(
 
     /** 设备对外只返回这组受控原因；任意内部日志文本不进入工具结果。 */
     private fun setupReason(reason: String): String = when {
+        reason == "accessibility_required" -> reason
         reason == "not_connected" -> "not_connected"
         reason.startsWith("backend_not_ready") -> "backend_not_ready"
         reason == "phone_screen_missing" -> "phone_screen_missing"

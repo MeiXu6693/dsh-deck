@@ -150,7 +150,7 @@ internal class PhoneConnectionSettings(
                 .put("basic", JSONObject()
                     .put("enabled", settings.basicEnabled)
                     .put("needsAccessibility", lost)
-                    .put("authorized", phoneService.basicAuthorized())
+                    .put("authorized", phoneService.displayAccessible())
                     .put("only", phoneService.basicOnly())
                     .put("singleProfile", BasicScreen.singleProfile(activity)))
                 .put("wireless", phoneService.shellManager.sourceEnabled(HelperSource.WirelessDebugging) && phoneService.shellControl.paired)

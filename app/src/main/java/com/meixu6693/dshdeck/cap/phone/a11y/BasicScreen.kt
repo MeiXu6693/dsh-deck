@@ -144,10 +144,25 @@ internal class BasicScreen(
         if (entry == null || dispatch.readTarget?.metadata != observed ||
             !entry.unchanged(target.meta.displayWidth, target.meta.displayHeight)
         ) return@withContext ActionResult.Failed("ref_expired")
-        val node = entry.node
-        if (node.windowId != target.info.id || node.packageName?.toString() != target.meta.packageName ||
-            node.isPassword || !node.isEnabled || node.actionList.none { it.id == action }
-        ) return@withContext ActionResult.Failed("unsupported")
+        fun allowed(node: AccessibilityNodeInfo) = node.windowId == target.info.id &&
+            node.packageName?.toString() == target.meta.packageName && !node.isPassword && node.isEnabled
+        if (!allowed(entry.node)) return@withContext ActionResult.Failed("unsupported")
+        val node = if (action == AccessibilityNodeInfo.ACTION_CLICK) {
+            // Only a parent that was already clickable in the authorized tree may receive the tap.
+            val candidate = AndroidScreen.ancestorOrSelf(entry.node) { AndroidScreen.isClickableTarget(it) }
+                ?: return@withContext ActionResult.Failed("unsupported")
+            val control = ids.current()?.entries?.firstOrNull { it.element.clickable && it.node == candidate }
+                ?: return@withContext ActionResult.Failed("unsupported")
+            if (control !== entry && (!control.unchanged(target.meta.displayWidth, target.meta.displayHeight) ||
+                    !Rect().also(control.node::getBoundsInScreen).contains(entry.element.centerX, entry.element.centerY))
+            ) return@withContext ActionResult.Failed("ref_expired")
+            if (!allowed(control.node) || !AndroidScreen.isClickableTarget(control.node))
+                return@withContext ActionResult.Failed("unsupported")
+            control.node
+        } else {
+            if (entry.node.actionList.none { it.id == action }) return@withContext ActionResult.Failed("unsupported")
+            entry.node
+        }
         checked(dispatch)
         dispatch.mark()
         if (!node.performAction(action, args)) return@withContext ActionResult.Failed("action_failed")
@@ -157,7 +172,10 @@ internal class BasicScreen(
     override suspend fun tapRef(ref: String, snapshotId: String) =
         perform(byRef(ref, snapshotId), AccessibilityNodeInfo.ACTION_CLICK)
 
-    override suspend fun tapXY(x: Int, y: Int) = perform(at(x, y, false), AccessibilityNodeInfo.ACTION_CLICK)
+    override suspend fun tapXY(x: Int, y: Int): ActionResult {
+        val control = at(x, y, false) ?: return ActionResult.Failed("unsupported")
+        return perform(control, AccessibilityNodeInfo.ACTION_CLICK)
+    }
 
     override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult {
         val field = byRef(ref, snapshotId) ?: return ActionResult.Failed("ref_expired")

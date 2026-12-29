@@ -64,12 +64,16 @@ internal object WebPhoneTurns {
     // Web TaskRuns can outlive a prompt. The phone lease ends with the actual turn.
     private val activeWire = MutableStateFlow<String?>(null)
     internal val previewOwner = activeWire.asStateFlow()
+    // A main-screen handoff has no preview bitmap. Observe the same state as the DSH card.
+    private val handoffWaiting = MutableStateFlow(false)
+    internal val awaitingHandoff = handoffWaiting.asStateFlow()
     private val takeoverRequests = MutableStateFlow<List<String>>(emptyList())
     internal val takeoverChanges = takeoverRequests.asStateFlow()
 
     init {
         control.onChange { snapshot ->
             activeWire.value = snapshot.lease.owner.takeIf { snapshot.lease.turn != null }
+            handoffWaiting.value = snapshot.handoff?.phase == PhoneControl.HandoffPhase.Waiting
             takeoverRequests.value = snapshot.waiting.mapNotNull(control::takeoverId)
         }
     }

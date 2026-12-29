@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -698,10 +699,11 @@ object PhonePreviewPopup {
         } ?: return@coroutineScope
         // The indicator must stay touch-through even when the Done button becomes clickable.
         var flowing by mutableStateOf(false)
+        var waiting by mutableStateOf(false)
         val edge = overlays.open(OverlayPlacement(Gravity.TOP or Gravity.LEFT), touchable = false) {
             androidx.compose.ui.viewinterop.AndroidView(
                 modifier = Modifier.fillMaxSize(), factory = ::ControlRim,
-                update = { it.flowing = flowing },
+                update = { it.flowing = flowing; it.waiting = waiting },
             )
         }
         try {
@@ -713,6 +715,7 @@ object PhonePreviewPopup {
             }.collect { (state, stage, windows) ->
                 manual = state == ManualControl.State.Manual
                 window.allowTouch(manual)
+                waiting = stage == Takeover.Stage.Waiting
                 flowing = windows && motion && state == ManualControl.State.Automatic && stage == Takeover.Stage.None
                 edge?.setVisible(windows)
             }
@@ -879,6 +882,13 @@ object PhonePreviewPopup {
         private var radius = 0f
         private var angle = 0f
         private var previous = 0L
+        private var gradient: android.graphics.SweepGradient? = null
+        var waiting = false
+            set(value) {
+                if (field == value) return
+                field = value
+                invalidate()
+            }
         var flowing = false
             set(value) {
                 if (field == value) return
@@ -894,7 +904,7 @@ object PhonePreviewPopup {
                 rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius
             } else null
             radius = ((corner?.toFloat() ?: 16f * density) - inset).coerceAtLeast(0f)
-            paint.shader = android.graphics.SweepGradient(w / 2f, h / 2f,
+            gradient = android.graphics.SweepGradient(w / 2f, h / 2f,
                 intArrayOf(0xffe2ffff.toInt(), 0xff42ebda.toInt(), 0xff378bf7.toInt(),
                     0xff856aff.toInt(), 0xffe2ffff.toInt(), 0xff4ecbff.toInt(),
                     0xff566bff.toInt(), 0xff2ec6bf.toInt(), 0xffe2ffff.toInt()),
@@ -909,7 +919,8 @@ object PhonePreviewPopup {
                 postInvalidateDelayed(32L)
             }
             transform.setRotate(angle, bounds.centerX(), bounds.centerY())
-            paint.shader?.setLocalMatrix(transform)
+            paint.shader = if (waiting) null else gradient
+            if (waiting) paint.color = TakeoverYellow.toArgb() else gradient?.setLocalMatrix(transform)
             fun stroke(dp: Float, opacity: Int) {
                 paint.strokeWidth = dp * density
                 paint.alpha = opacity

@@ -72,6 +72,8 @@ internal object ScreenReader {
             if (depth > MAX_DEPTH) return emptyList()
             val visible = n.isVisibleToUser
             val editable = visible && canSetText(n)
+            // Some providers advertise ACTION_CLICK without setting the clickable flag.
+            val clickable = visible && (n.isClickable || AndroidScreen.isClickableTarget(n))
             var ref: String? = null
             var clippedBounds = listOf(0, 0, 0, 0)
             if (visible) {
@@ -90,7 +92,7 @@ internal object ScreenReader {
                 clippedBounds = listOf(normalize(rect.left, width), normalize(rect.top, height),
                     normalize(rect.right, width), normalize(rect.bottom, height))
                 val usable = rect.width() >= MIN_SIZE && rect.height() >= MIN_SIZE
-                val interactive = n.isClickable || editable || n.isScrollable
+                val interactive = clickable || editable || n.isScrollable
                 if (usable && (own != null || interactive)) {
                     val label = labelOf(n, own)
                     val role = roleOf(n)
@@ -107,7 +109,7 @@ internal object ScreenReader {
                             ),
                             // 输入框总带上资源 ID:回车前要靠它认出搜索框(名字常常只是推荐词)
                             resourceId = if (label.isEmpty() || editable) readableResourceId(rid) else null,
-                            clickable = n.isClickable, editable = editable, scrollable = n.isScrollable,
+                            clickable = clickable, editable = editable, scrollable = n.isScrollable,
                             hint = own != null && showingHint(n),
                             focused = n.isFocused,
                             secret = n.isPassword,
@@ -144,7 +146,7 @@ internal object ScreenReader {
                 description = n.contentDescription?.toString()?.takeUnless { n.isPassword || it.isBlank() },
                 hintText = n.hintText?.toString()?.takeUnless { it.isBlank() },
                 resourceId = n.viewIdResourceName,
-                clickable = n.isClickable, editable = editable, scrollable = n.isScrollable,
+                clickable = clickable, editable = editable, scrollable = n.isScrollable,
                 checkable = n.isCheckable, checked = n.isChecked, selected = n.isSelected,
                 enabled = n.isEnabled, focused = n.isFocused, secret = n.isPassword,
                 wheel = isWheel(n),

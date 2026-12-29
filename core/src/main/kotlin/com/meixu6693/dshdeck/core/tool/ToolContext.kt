@@ -9,7 +9,6 @@ import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import com.meixu6693.dshdeck.core.screen.visual.Shots
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
-import com.meixu6693.dshdeck.core.run.ChildRunHost
 import com.meixu6693.dshdeck.core.run.RunSpec
 
 /** 本任务的配置(模型、技能、记忆、开关);能力各自的端口与开关在能力里。 */
@@ -26,7 +25,6 @@ internal class ToolConfig(
     val conversationId: String?,
     val imageOps: ImageOps?,
     val runSpec: RunSpec? = null,
-    val childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;没有时不提供 view_user_screen。 */
     val userScreens: com.meixu6693.dshdeck.core.screen.user.UserScreenSource? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read。 */

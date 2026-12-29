@@ -41,7 +41,6 @@ import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunOrigin
-import com.meixu6693.dshdeck.core.run.ChildRunHost
 import com.meixu6693.dshdeck.core.screen.user.UserScreenSource
 
 private val helperFileTools = DeviceFilesGroup.withSearchAndCopy(searchAndCopyTools(DEVICE_FILES))
@@ -106,7 +105,6 @@ fun toolDispatcher(
     imageOps: ImageOps? = vision?.ops,
     /** 开局约束允许的能力；旧调用方不传时仍得到今天的工具。 */
     runSpec: RunSpec = RunSpec(RunId("legacy"), "legacy", "legacy"),
-    childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;给了而这次的话或之前几轮里带着屏幕时提供 view_user_screen。 */
     userScreens: UserScreenSource? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read(查之前几轮读到的东西)。 */
@@ -131,7 +129,7 @@ fun toolDispatcher(
             (runSpec.capabilities == null || "sandbox" in runSpec.capabilities)
     }?.let { com.meixu6693.dshdeck.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
     val config = ToolConfig(visionEnabled, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
-        imageOps, runSpec, childHost, userScreens, runRecords,
+        imageOps, runSpec, userScreens, runRecords,
         screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory)
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {

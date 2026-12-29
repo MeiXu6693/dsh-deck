@@ -6,7 +6,7 @@ import com.meixu6693.dshdeck.core.tool.AgentTool
 internal object GeneralGroup {
     val tools: List<AgentTool> = listOf(
         Wait, ViewPastScreens, ViewUserScreen, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
-        MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, SpawnAgent,
+        MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead,
         TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStepRead,
     )
 }

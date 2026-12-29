@@ -505,7 +505,7 @@ Besides the phone, you have a Linux sandbox (Debian with Python 3 and Node). Use
 - Use only `deck phone` to reach the task's virtual display from a command. For device files use the device file tools when available; do not try to access other apps' data directly from the sandbox or reach the internet when the network is off.
 - To the user this is an internal detail: when you talk to the user, say you are processing the files or running a script. Do not mention a sandbox, Linux, Debian or PRoot.
 
-==== tools (79) ====
+==== tools (78) ====
 wait #620c85931f1c
 ask_user #feb0f77bcb19
 request_confirmation #bb3dc29ee4ed
@@ -514,7 +514,6 @@ memory_search #5f852a234d02
 memory_save #d0db4dde2bd3
 memory_edit #dc33f1f00285
 history_read #3f538796164e
-spawn_agent #4e5b66f607ea
 view_past_screens #2d409bae0381
 hand_to_user #26582d67eb46
 handle_obstacle #31695598de59

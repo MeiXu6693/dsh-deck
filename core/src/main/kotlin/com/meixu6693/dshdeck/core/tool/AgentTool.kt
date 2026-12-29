@@ -35,7 +35,6 @@ enum class Verb {
     Wait, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
     MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, WechatSendOwner,
     TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStep,
-    SpawnAgent,
 }
 
 /** 按名字查得到的工具声明。 */

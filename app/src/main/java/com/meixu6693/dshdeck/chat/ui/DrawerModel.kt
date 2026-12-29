@@ -1,14 +1,10 @@
 package com.meixu6693.dshdeck.chat.ui
 
-
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.chat.Project
 import com.meixu6693.dshdeck.i18n.trPlural
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.meixu6693.dshdeck.chat.ConversationHit
 import com.meixu6693.dshdeck.chat.ConversationSummary
 import com.meixu6693.dshdeck.settings.Prerequisites
 import java.time.DayOfWeek
@@ -98,14 +94,6 @@ internal fun drawerSearchCandidates(
         }
         .map { it.copy(title = ChatCopy.plainTitle(it.title)) }
         .toList()
-
-/** 搜索拿到的原始命中;显示前再按此刻的置顶、运行、时间换成侧栏里的行。 */
-internal data class SearchOutcome(
-    val query: String,
-    val hits: List<ConversationHit>,
-    val searching: Boolean,
-    val truncated: Boolean = false,
-)
 
 /** 当前对话在侧栏里的样子:有没有任务在跑、标题、副标题(在做什么)。 */
 data class CurrentConversation(val id: String?, val running: Boolean, val title: String, val subtitle: String)

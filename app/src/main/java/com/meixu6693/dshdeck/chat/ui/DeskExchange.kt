@@ -41,10 +41,10 @@ internal fun LazyListScope.deskExchange(
     joinedAbove: Boolean = false, joinedBelow: Boolean = false,
 ) {
     if (ex.goal.isNotEmpty()) item("u$index") {
-        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId, key = "u$index") }
+        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId) }
     }
     item("r$index") {
-        JumpHighlight(highlightKey == "r$index", reduceMotion) { DeskReply(ex, "r$index", reduceMotion, joinedAbove, joinedBelow) }
+        JumpHighlight(highlightKey == "r$index", reduceMotion) { DeskReply(ex, reduceMotion, joinedAbove, joinedBelow) }
     }
 }
 
@@ -53,7 +53,7 @@ internal fun LazyListScope.deskExchange(
  * 没说出话就收尾的那一轮(只派了单)整行不画。
  */
 @Composable
-private fun DeskReply(ex: Exchange, key: String, reduceMotion: Boolean, joinedAbove: Boolean, joinedBelow: Boolean) {
+private fun DeskReply(ex: Exchange, reduceMotion: Boolean, joinedAbove: Boolean, joinedBelow: Boolean) {
     if (!deskReplyShown(ex)) return
     val c = DeckTheme.colors
     val text = ex.deskReply.orEmpty()
@@ -67,7 +67,7 @@ private fun DeskReply(ex: Exchange, key: String, reduceMotion: Boolean, joinedAb
         }
         when {
             text.isNotBlank() && working -> MarkdownText(text, AnswerText.copy(color = c.ink), Modifier.answerSurface(joinedAbove), streaming = true)
-            text.isNotBlank() -> AnswerArea(key, text, Modifier.answerSurface(joinedAbove)) { MarkdownText(text, AnswerText.copy(color = c.ink)) }
+            text.isNotBlank() -> AnswerArea(Modifier.answerSurface(joinedAbove)) { MarkdownText(text, AnswerText.copy(color = c.ink)) }
             working -> Thinking(reduceMotion)
         }
         if (ex.status is ExchangeStatus.Failed) {

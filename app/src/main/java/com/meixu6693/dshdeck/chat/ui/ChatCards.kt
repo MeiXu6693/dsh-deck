@@ -119,8 +119,6 @@ fun takeoverReasonLabel(reason: String): Int? = when (reason) {
 @Composable
 internal fun StatusCard(
     status: ExchangeStatus, stage: Takeover.Stage, vm: ChatViewModel, runId: String?,
-    /** 回答的长按菜单认这一条用的(见 [MessageArea])。 */
-    key: String,
     /** 回答里的 /workspace 引用卡片点开要走这个对话的工作区。 */
     conversationId: String?,
     recover: (Boolean) -> Unit = {},
@@ -148,9 +146,8 @@ internal fun StatusCard(
         is ExchangeStatus.Queued -> NeedCard(stringResource(R.string.chat_queued), status.why) {
             CardButton(stringResource(R.string.action_cancel_task), onClick = vm::cancel)
         }
-        // 长按整块回答弹菜单;复制、引用的只是回答的字,不带上面的提示。和前台的回话同一种灰块:没有头、没有尾部按钮,短的贴字宽
         is ExchangeStatus.Done -> Box(Modifier.padding(bottom = ReplyGap)) {
-            AnswerArea(key, status.answer, Modifier.answerSurface()) {
+            AnswerArea(Modifier.answerSurface()) {
                 Column {
                     status.unverifiedLine?.let { line ->
                         Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -184,7 +181,7 @@ internal fun StatusCard(
             )
             status.summary?.let { summary ->
                 Box(Modifier.padding(top = 8.dp)) {
-                    AnswerArea(key, summary, Modifier.answerSurface()) {
+                    AnswerArea(Modifier.answerSurface()) {
                         Column {
                             MarkdownText(summary, AnswerText.copy(color = DeckTheme.colors.ink))
                             OutputRefs(summary, conversationId) { item ->

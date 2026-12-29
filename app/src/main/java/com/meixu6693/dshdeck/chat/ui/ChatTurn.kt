@@ -32,10 +32,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Icon
@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -74,7 +73,6 @@ import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.task.SteerState
 import com.meixu6693.dshdeck.task.unconsumed
-import com.meixu6693.dshdeck.ui.components.floatShadow
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
@@ -83,7 +81,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.meixu6693.dshdeck.browser.ui.SentPage
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
-import com.meixu6693.dshdeck.ui.MarkdownModel
 import com.meixu6693.dshdeck.ui.MarkdownText
 
 /** 跳转目标行的短暂高亮:一条全宽淡色底,约 1.8 秒后渐隐。 */
@@ -116,7 +113,7 @@ internal fun LazyListScope.exchange(
         return
     }
     if (ex.goal.isNotEmpty()) item("u$index") {
-        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId, key = "u$index") }
+        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId) }
     }
     val paused = ex.status is ExchangeStatus.Paused || ex.status is ExchangeStatus.WaitingUnlock ||
         ex.status is ExchangeStatus.NeedsTakeover || ex.status is ExchangeStatus.NeedsConfirmation ||
@@ -139,7 +136,7 @@ internal fun LazyListScope.exchange(
     item("r$index") {
         Column {
             JumpHighlight(highlightKey == "r$index", reduceMotion) {
-                StatusCard(ex.status, stage, vm, ex.recordedRun, "r$index", conversationId = conversationId, recover = recover)
+                StatusCard(ex.status, stage, vm, ex.recordedRun, conversationId = conversationId, recover = recover)
             }
             if (!active && ex.steps.isNotEmpty()) CompletedStepLine(ex.steps, ex.stepActions)
         }
@@ -166,14 +163,6 @@ internal fun steersAroundDraft(steers: List<SteerNote>): Pair<List<SteerNote>, L
     return visible.take(first) to visible.drop(first)
 }
 
-/**
- * 长按的 [key] 是进行中那一问一答里、模型还没取走的手机插话时给出它,菜单据此提供撤回和编辑(编辑另看 [editableSteer])。
- * 电脑追加的([SteerNote.remote])不给:编辑会把只归当前任务的话变成手机插话、可能转成下一件事;撤不撤由电脑定。
- */
-internal fun withdrawableSteer(exchanges: List<Exchange>, key: String): SteerNote? = exchanges.mapIndexedNotNull { i, ex ->
-    if (ex.status.isActive()) ex.steers.firstOrNull { key == "m$i-${it.id}" && it.state.unconsumed && !it.remote } else null
-}.firstOrNull()
-
 internal fun ExchangeStatus.isActive() =
     this !is ExchangeStatus.Done && this !is ExchangeStatus.Failed && this !is ExchangeStatus.Cancelled
 
@@ -181,11 +170,11 @@ internal fun ExchangeStatus.isActive() =
  * 用户的话:淡蓝底气泡(深字),圆角 20、右下尾角 6,最宽八成。[note] 是插话的去向。
  * 带着用户此刻的屏幕时上面是截图缩略图和「你此刻的屏幕 · App · 时刻」,附言在下面的气泡里(见 [UserMessage])。
  * 带着附件时上面是照片格子和文件卡片(见 [SentAttachments]),点开在 App 里的查看页看;写的话在下面另起一个气泡,路径那几行不显示。
- * 引用了前面的消息时最上面是引的那条(见 [SentQuote])。长按气泡弹出复制 / 引用 / 选择文字([key] 认是哪一条,见 [MessageArea])。
+ * 引用了前面的消息时最上面是引的那条(见 [SentQuote])。长按气泡可选择文字。
  * 在浏览器页上对着一页问的,最上面是「网页 · 网站」和选中的字(见 [SentPage]),页面说明那几行不显示。
  */
 @Composable
-internal fun UserBubble(text: String, conversationId: String?, note: String? = null, key: String = "") {
+internal fun UserBubble(text: String, conversationId: String?, note: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val paged = remember(text) { AttachedPage.parse(text) }
@@ -208,10 +197,8 @@ internal fun UserBubble(text: String, conversationId: String?, note: String? = n
                 val colors = DeckTheme.colors
                 val bubble = colors.userBubble
                 CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.3f))) {
-                    MessageArea(
-                        key, QuoteMessage.From.You, words, "selectable-user",
-                        Modifier.widthIn(max = max).background(bubble, DeckShapes.UserBubble),
-                        lifted = { LiftedMessage(DeckShapes.UserBubble, bubble) { UserBubbleText(words) } },
+                    SelectionContainer(
+                        Modifier.widthIn(max = max).background(bubble, DeckShapes.UserBubble).testTag("selectable-user"),
                     ) { UserBubbleText(words) }
                 }
             }
@@ -223,15 +210,6 @@ internal fun UserBubble(text: String, conversationId: String?, note: String? = n
 @Composable
 private fun UserBubbleText(words: String) {
     Text(words, Modifier.padding(horizontal = 13.dp, vertical = 9.dp), style = BubbleText, color = DeckTheme.colors.ink)
-}
-
-/** 长按抬起的那条消息:[color] 底、带阴影;太长时(最高半屏)只露开头,下面裁掉。 */
-@Composable
-private fun LiftedMessage(shape: Shape, color: Color, content: @Composable () -> Unit) {
-    Box(
-        Modifier.floatShadow(DeckTheme.colors, shape).background(color, shape).clip(shape)
-            .wrapContentHeight(Alignment.Top, unbounded = true),
-    ) { content() }
 }
 
 /** 对话页里截图缩略图的宽。 */
@@ -270,21 +248,9 @@ private fun SteerStepPill(text: String) {
     }
 }
 
-/**
- * Deck 的一段回答:长按弹出复制 / 引用 / 选择文字(见 [MessageArea]),复制、引用的是去掉 Markdown 符号的纯文字;
- * [modifier] 是回答的底,抬起的那张是同样的字放在白卡上。选择文字时选区的把手在单独的弹出窗口里,拖把手不会带出侧栏。
- */
 @Composable
-internal fun AnswerArea(key: String, answer: String, modifier: Modifier, content: @Composable () -> Unit) {
-    val plain = remember(answer) { MarkdownModel.toPlainText(answer) }
-    MessageArea(
-        key, QuoteMessage.From.Deck, plain, "selectable-answer", modifier,
-        lifted = {
-            LiftedMessage(DeckShapes.AnswerBubble, DeckTheme.colors.surface) {
-                MarkdownText(answer, AnswerText.copy(color = DeckTheme.colors.ink), Modifier.padding(horizontal = 14.dp, vertical = 12.dp), streaming = false)
-            }
-        },
-    ) { content() }
+internal fun AnswerArea(modifier: Modifier, content: @Composable () -> Unit) {
+    SelectionContainer(modifier.testTag("selectable-answer")) { content() }
 }
 
 /** 同一句话下面几条回复之间的距离。 */

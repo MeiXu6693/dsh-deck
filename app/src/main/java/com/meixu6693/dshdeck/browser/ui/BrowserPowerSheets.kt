@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +45,6 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.browser.BrowserTab
 import com.meixu6693.dshdeck.browser.FindState
 import com.meixu6693.dshdeck.browser.RecentItem
-import com.meixu6693.dshdeck.browser.SiteFace
 import com.meixu6693.dshdeck.browser.StartPageModel
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.ui.components.Hairline
@@ -58,29 +56,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import kotlinx.coroutines.delay
-
-/** 起点页右上角的菜单:标签页、历史记录、清除浏览数据。 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun BrowserMenuSheet(tabsCount: Int, onDismiss: () -> Unit, onTabs: () -> Unit, onHistory: () -> Unit, onClearData: () -> Unit) {
-    val c = DeckTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-        shape = DeckShapes.SheetTop,
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("browser-menu")) {
-            fun act(f: () -> Unit): () -> Unit = { onDismiss(); f() }
-            ListRow(
-                DeckIcons.Apps, tr(R.string.browser_tabs), detail = tabsCount.takeIf { it > 0 }?.toString(),
-                first = true, onClick = act(onTabs),
-            )
-            ListRow(DeckIcons.Clock, tr(R.string.browser_history), onClick = act(onHistory))
-            ListRow(DeckIcons.Trash, tr(R.string.browser_clear_data), onClick = act(onClearData))
-        }
-    }
-}
 
 /** 标签页面板:打开着的标签,点一下换过去,× 关掉;右上角新建。 */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.chat.ui
 
-
 import com.meixu6693.dshdeck.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -11,11 +10,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.ExperimentalFoundationApi
-import com.meixu6693.dshdeck.ui.components.DeckDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
-import com.meixu6693.dshdeck.chat.DeleteImpact
-import com.meixu6693.dshdeck.i18n.trPlural
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,11 +24,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 
 import androidx.compose.material3.Text
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -42,20 +34,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.meixu6693.dshdeck.ui.components.KeyboardDismissArea
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.toSize
-import com.meixu6693.dshdeck.ui.components.keepsKeyboard
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import com.meixu6693.dshdeck.ui.components.DeckTextField
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
@@ -193,88 +175,4 @@ internal fun ConversationRowContent(
             }
         }
     }
-}
-
-/** 给对话改名:输入框里是现在的标题(整段选中,直接打字就替换);空的存不了,两头空白去掉。 */
-@Composable
-internal fun RenameConversationDialog(title: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var value by remember(title) { mutableStateOf(TextFieldValue(title, TextRange(0, title.length))) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val ok = value.text.isNotBlank()
-    DeckDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.drawer_rename_title)) },
-        text = {
-            KeyboardDismissArea {
-                DeckTextField(
-                    value, { value = it }, Modifier.fillMaxWidth().focusRequester(focus).keepsKeyboard().testTag("rename-conversation-field"),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (ok) onSave(value.text.trim()) }),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(value.text.trim()) }, Modifier.testTag("confirm-rename-conversation"), enabled = ok) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-/**
- * 删对话前的确认:写明删的是哪个对话;有任务在跑会停掉,绑着定时任务则写明计划会保留。
- * 和别处删东西的确认一样:右边红字「删除」,左边「取消」。
- */
-@Composable
-internal fun DeleteConversationDialog(title: String, impact: DeleteImpact, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val body = listOfNotNull(
-        stringResource(R.string.drawer_delete_body, title),
-        if (impact.runningTask) stringResource(R.string.drawer_delete_running) else null,
-        if (impact.schedules > 0) trPlural(R.plurals.drawer_delete_schedules, impact.schedules) else null,
-    ).joinToString("\n")
-    DeckDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.drawer_delete_title)) },
-        text = { Text(body, Modifier.testTag("delete-conversation-body")) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, Modifier.testTag("confirm-delete-conversation")) {
-                Text(stringResource(R.string.confirm_delete), color = DeckTheme.colors.bad)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-/**
- * 批量删对话前的确认:写明将删除几个对话;其中有任务在跑的会停掉,绑着定时任务的写明计划会保留。
- * 和单条删除的确认一样:右边红字「删除」,左边「取消」。
- */
-@Composable
-internal fun DeleteManyConversationsDialog(
-    count: Int, runningTasks: Int, schedules: Int,
-    onConfirm: () -> Unit, onDismiss: () -> Unit,
-) {
-    val body = listOfNotNull(
-        trPlural(R.plurals.drawer_delete_many_body, count, count),
-        if (runningTasks > 0) trPlural(R.plurals.drawer_delete_many_running, runningTasks, runningTasks) else null,
-        if (schedules > 0) trPlural(R.plurals.drawer_delete_many_schedules, schedules, schedules) else null,
-    ).joinToString("\n")
-    DeckDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.drawer_delete_many_title)) },
-        text = { Text(body, Modifier.testTag("delete-many-conversation-body")) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, Modifier.testTag("confirm-delete-many-conversation")) {
-                Text(stringResource(R.string.confirm_delete), color = DeckTheme.colors.bad)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, Modifier.testTag("dismiss-delete-many-conversation")) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
 }

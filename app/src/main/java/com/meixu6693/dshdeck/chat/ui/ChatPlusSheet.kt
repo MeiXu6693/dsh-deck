@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.chat.ui
 
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,13 +76,6 @@ private enum class PlusView { Main, Photos, Skills, Tasks }
 /** 弹窗顶部把手占的高度;整屏的 82% 里要把它扣掉。 */
 private val PlusHandleHeight = 22.dp
 private val PlusInset = 12.dp
-
-/** 剪贴板里的文字;没有、或者只有非文字内容时为 null。 */
-internal fun readClipboardText(context: Context): String? {
-    val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip ?: return null
-    if (clip.itemCount == 0) return null
-    return clip.getItemAt(0).coerceToText(context)?.toString()
-}
 
 /**
  * 「＋」打开的功能面板:从底部升起,先占半屏;往上拖(或滚)到 82%,往下拖、点遮罩或返回关掉。

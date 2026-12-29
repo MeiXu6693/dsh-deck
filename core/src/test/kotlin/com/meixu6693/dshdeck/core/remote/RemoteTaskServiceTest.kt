@@ -27,33 +27,23 @@ class RemoteTaskServiceTest {
         val second = service.start("second", first.conversation)
         assertEquals(first.conversation, second.conversation)
         assertEquals(listOf(second.id, first.id), service.list().map { it.id })
-        tasks.set(first.id, TaskState.WaitingInput("Which account?"))
-        assertEquals(first.id, service.answer(first.id, " personal "))
-        assertEquals(listOf(first.id to "personal"), tasks.answers)
+        tasks.set(first.id, TaskState.WaitingTakeover("manual", "Use the phone"))
         val cancelled = service.cancel(first.id)
         assertTrue(cancelled.accepted)
         assertNull(cancelled.status)
-        assertEquals(RemoteStatus.WAITING_FOR_ANSWER, RemoteStatus.of(service.get(first.id).state))
+        assertEquals(RemoteStatus.WAITING_ON_PHONE, RemoteStatus.of(service.get(first.id).state))
         tasks.set(first.id, TaskState.Cancelled)
         assertEquals(RemoteStatus.CANCELLED, service.cancel(first.id).status)
         assertEquals(1, tasks.cancelled.size)
     }
 
-    @Test fun cannotAnswerPhoneTakeoverOrAQuestionThatClosed() {
+    @Test fun steeringCannotApprovePhoneTakeover() {
         val task = service.start("do a task")
         tasks.set(task.id, TaskState.WaitingTakeover("payment", "Use the phone"))
-        val error = runCatching { service.answer(task.id, "yes") }.exceptionOrNull() as RemoteTaskError
+        val error = runCatching { service.steer(task.id, "yes") }.exceptionOrNull() as RemoteTaskError
         assertEquals(RemoteTaskError.Code.CONFLICT, error.code)
         assertTrue(error is RemoteTaskError.NeedsPhone)
-        assertTrue(tasks.answers.isEmpty())
-
-        val closing = object : RemoteTasks by tasks {
-            override fun answer(id: String, text: String) = false
-        }
-        tasks.set(task.id, TaskState.WaitingInput("Which one?"))
-        val closed = runCatching { RemoteTaskService(closing).answer(task.id, "one") }.exceptionOrNull() as RemoteTaskError
-        assertEquals(RemoteTaskError.Code.CONFLICT, closed.code)
-        assertTrue(closed is RemoteTaskError.QuestionClosed)
+        assertTrue(tasks.steered.isEmpty())
     }
 
     @Test fun waitSharesTheBoundedStateTransitionRule() = runTest {
@@ -65,10 +55,10 @@ class RemoteTaskServiceTest {
         tasks.set(task.id, TaskState.Running(2, "progress only"))
         advanceTimeBy(1_000)
         assertNull(result)
-        tasks.set(task.id, TaskState.WaitingInput("Which one?"))
+        tasks.set(task.id, TaskState.WaitingTakeover("manual", "Use the phone"))
         advanceTimeBy(250)
         assertTrue(result!!.changed)
-        assertEquals(RemoteStatus.WAITING_FOR_ANSWER, RemoteStatus.of(result!!.task.state))
+        assertEquals(RemoteStatus.WAITING_ON_PHONE, RemoteStatus.of(result!!.task.state))
         val start = testScheduler.currentTime
         assertFalse(service.wait(task.id, 1).changed)
         assertEquals(1_000L, testScheduler.currentTime - start)
@@ -110,9 +100,9 @@ class RemoteTaskServiceTest {
         assertTrue(tasks.steered.isEmpty())
     }
 
-    @Test fun steeringDoesNotAnswerResumeApproveOrRestartTasks() {
+    @Test fun steeringDoesNotResumeApproveOrRestartTasks() {
         val task = service.start("read")
-        val states = listOf(null, TaskState.Idle, TaskState.WaitingInput("Which one?"),
+        val states = listOf(null, TaskState.Idle,
             TaskState.WaitingTakeover("payment", "Use the phone"),
             TaskState.WaitingConfirmation(com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest(
                 com.meixu6693.dshdeck.core.safety.gate.IrrevAction.order, "Shop", "item", "$25", "shop")),
@@ -124,7 +114,6 @@ class RemoteTaskServiceTest {
                 (runCatching { service.steer(task.id, "continue") }.exceptionOrNull() as RemoteTaskError).code)
         }
         assertTrue(tasks.steered.isEmpty())
-        assertTrue(tasks.answers.isEmpty())
         assertEquals(1, tasks.tasks.size)
     }
 

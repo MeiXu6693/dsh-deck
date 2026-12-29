@@ -44,7 +44,6 @@ class RemoteTaskHub(
         override fun get(id: String) = getOwned(owner, id)
         override fun list(limit: Int) = listOwned(owner, limit)
         override fun page(limit: Int, before: String?) = pageOwned(owner, limit, before)
-        override fun answer(id: String, text: String) = getOwned(owner, id) != null && this@RemoteTaskHub.answer(id, text)
         override fun cancel(id: String) = getOwned(owner, id) != null && this@RemoteTaskHub.cancel(id)
         override fun steer(id: String, text: String) = if (getOwned(owner, id) == null) null else this@RemoteTaskHub.steer(id, text)
         override fun task(id: String) = getOwned(owner, id)
@@ -119,13 +118,6 @@ class RemoteTaskHub(
     override fun page(limit: Int, before: String?): RemoteTaskPage = RemoteTaskPage(list(limit))
     private fun pageOwned(owner: String, limit: Int, before: String?) = synchronized(this) {
         receipts.page(limit, before, owner).let { RemoteTaskPage(it.tasks.map(::current), it.nextBefore) }
-    }
-
-    override fun answer(id: String, text: String): Boolean {
-        val run = live(id) ?: return false
-        if (run.state.value !is TaskState.WaitingInput) return false
-        run.answer(text) {}
-        return true
     }
 
     override fun cancel(id: String): Boolean {

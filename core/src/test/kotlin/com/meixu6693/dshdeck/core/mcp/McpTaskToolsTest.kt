@@ -55,7 +55,7 @@ class McpTaskToolsTest {
 
     @Test fun toolListHasTheSevenHighLevelTools() {
         val names = tools.definitions().map { it.jsonObject.str("name") }
-        assertEquals(listOf("deck_run_task", "deck_task_status", "deck_wait_task", "deck_answer", "deck_steer_task", "deck_cancel_task", "deck_list_tasks"), names)
+        assertEquals(listOf("deck_run_task", "deck_task_status", "deck_wait_task", "deck_steer_task", "deck_cancel_task", "deck_list_tasks"), names)
         tools.definitions().forEach { t ->
             val schema = t.jsonObject["inputSchema"]!!.jsonObject
             assertEquals("object", schema.str("type"))
@@ -107,12 +107,6 @@ class McpTaskToolsTest {
             assertEquals("queued", it.str("status")); assertEquals("queued", it.str("waiting_for")); assertEquals("Queued: 1 task ahead", it.str("progress"))
         }
         assertEquals("waiting_on_phone", status(TaskState.Held(GateReason("waiting_user", "Pick the app", needsYou = true))).str("status"))
-        status(TaskState.WaitingInput("Which account?", listOf("Work", "Home"))).let {
-            assertEquals("waiting_for_answer", it.str("status"))
-            assertEquals("Which account?", it.str("question"))
-            assertEquals(2, it["options"]!!.jsonArray.size)
-            assertTrue(it["answerable"]!!.jsonPrimitive.boolean)
-        }
         status(TaskState.Succeeded("Android 15", verified = true)).let {
             assertEquals("done", it.str("status")); assertEquals("Android 15", it.str("answer")); assertEquals("true", it.str("verified"))
         }
@@ -127,44 +121,12 @@ class McpTaskToolsTest {
             TaskState.WaitingConfirmation(ConfirmationRequest(IrrevAction.order, "Shop", "1 item", "¥25", "com.example.shop"))))
         assertEquals("waiting_on_phone", confirm.str("status"))
         assertEquals("confirmation", confirm.str("waiting_for"))
-        assertFalse(confirm["answerable"]!!.jsonPrimitive.boolean)
+        assertFalse("answerable" in confirm)
         assertTrue(confirm.str("note")!!.contains("on the phone"))
         val takeover = RemoteStatus.describe(RemoteTask("t", "mcp-x", "g", 0, TaskState.WaitingTakeover("payment", "Please pay")))
         assertEquals("waiting_on_phone", takeover.str("status"))
         assertEquals("hand_to_user", takeover.str("waiting_for"))
-        assertFalse(takeover["answerable"]!!.jsonPrimitive.boolean)
-    }
-
-    @Test fun answerOnlyGoesToAnOpenQuestion() = runTest {
-        call(McpTaskTools.RUN, args("goal" to "buy it"))
-        fake.set("t1", TaskState.WaitingConfirmation(ConfirmationRequest(IrrevAction.order, "Shop", "1 item", "¥25", "com.example.shop")))
-        rejects(McpTaskTools.ANSWER, args("task_id" to "t1", "text" to "yes"), "cannot be answered over MCP")
-        fake.set("t1", TaskState.WaitingTakeover("payment", "Please pay"))
-        rejects(McpTaskTools.ANSWER, args("task_id" to "t1", "text" to "yes"), "deck_wait_task")
-        fake.set("t1", TaskState.Running(1, "x"))
-        rejects(McpTaskTools.ANSWER, args("task_id" to "t1", "text" to "yes"), "not waiting")
-        assertTrue("nothing may reach the task", fake.answers.isEmpty())
-
-        fake.set("t1", TaskState.WaitingInput("Which size?"))
-        rejects(McpTaskTools.ANSWER, args("task_id" to "t1", "text" to " "), "text")
-        val r = call(McpTaskTools.ANSWER, args("task_id" to "t1", "text" to " M "))
-        assertEquals("true", r.str("accepted"))
-        assertEquals(listOf("t1" to "M"), fake.answers)
-    }
-
-    @Test fun closedQuestionPointsToTheStatusTool() = runTest {
-        val closing = object : com.meixu6693.dshdeck.core.remote.RemoteTasks by fake {
-            override fun answer(id: String, text: String) = false
-        }
-        val closingTools = McpTaskTools(closing)
-        closingTools.call(McpTaskTools.RUN, args("goal" to "x"))
-        fake.set("t1", TaskState.WaitingInput("Which size?"))
-        try {
-            closingTools.call(McpTaskTools.ANSWER, args("task_id" to "t1", "text" to "M"))
-            fail("expected an error")
-        } catch (e: McpTaskTools.ToolError) {
-            assertEquals("The question is no longer open; check deck_task_status.", e.message)
-        }
+        assertFalse("answerable" in takeover)
     }
 
     @Test fun cancelLeavesFinishedTasksAlone() = runTest {
@@ -195,9 +157,9 @@ class McpTaskToolsTest {
         fake.set("t1", TaskState.Running(2, "b"))
         advanceTimeBy(2_000)
         assertEquals(null, result)
-        fake.set("t1", TaskState.WaitingInput("Which one?"))
+        fake.set("t1", TaskState.WaitingTakeover("payment", "Use the phone"))
         advanceTimeBy(1_000)
-        assertEquals("waiting_for_answer", result!!.str("status"))
+        assertEquals("waiting_on_phone", result!!.str("status"))
         assertEquals("true", result!!.str("changed"))
     }
 

@@ -54,8 +54,6 @@ interface RemoteTasks {
     fun list(limit: Int): List<RemoteTask>
     /** 稳定的游标页;不支持游标的旧实现仍可按原有列表工作。 */
     fun page(limit: Int, before: String? = null): RemoteTaskPage = RemoteTaskPage(list(limit))
-    /** 只在任务正等着回答追问时调用;交给任务时返回 true。 */
-    fun answer(id: String, text: String): Boolean
     /** 原子确认消息进入当前任务的收件箱;不能转成新任务。返回消息编号,拒绝为 null。 */
     fun steer(id: String, text: String): String?
     fun cancel(id: String): Boolean
@@ -67,7 +65,6 @@ object RemoteStatus {
     const val RUNNING = "running"
     const val QUEUED = "queued"
     const val PAUSED = "paused"
-    const val WAITING_FOR_ANSWER = "waiting_for_answer"
     const val WAITING_ON_PHONE = "waiting_on_phone"
     const val DONE = "done"
     const val FAILED = "failed"
@@ -84,7 +81,7 @@ object RemoteStatus {
             state.reason.queued -> QUEUED
             else -> PAUSED
         }
-        is TaskState.WaitingInput -> WAITING_FOR_ANSWER
+        is TaskState.WaitingInput -> WAITING_ON_PHONE
         is TaskState.WaitingConfirmation, is TaskState.WaitingTakeover -> WAITING_ON_PHONE
         is TaskState.Succeeded -> DONE
         is TaskState.Failed -> FAILED
@@ -113,11 +110,7 @@ object RemoteStatus {
                 s.reason.why.takeIf { it.isNotBlank() }?.let { put("progress", it) }
                 if (s.reason.needsYou) put("note", ON_PHONE_NOTE)
             }
-            is TaskState.WaitingInput -> {
-                put("question", s.prompt)
-                s.options?.takeIf { it.isNotEmpty() }?.let { o -> putJsonArray("options") { o.forEach { add(it) } } }
-                put("note", "Deck is asking a question. Answer this question remotely or on the phone.")
-            }
+            is TaskState.WaitingInput -> put("note", ON_PHONE_NOTE)
             is TaskState.WaitingConfirmation -> {
                 put("waiting_for", "confirmation")
                 put("app", s.request.app)
@@ -147,7 +140,6 @@ object RemoteStatus {
                 file.sha256?.let { put("sha256", it) }
             }) }
         }
-        put("answerable", s is TaskState.WaitingInput)
         if (t.steers.isNotEmpty()) putJsonArray("steers") {
             t.steers.forEach { add(buildJsonObject { put("message_id", it.messageId); put("state", it.state) }) }
         }

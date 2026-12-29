@@ -180,12 +180,6 @@ class CompanionApiTest {
         assertEquals("前面还有任务", queued.progress)
         assertFalse(queued.needsYou)
 
-        val answer = RemoteRunningView.of("c3", "问一句", com.meixu6693.dshdeck.core.agent.TaskState.WaitingInput("选哪个？", listOf("A", "B")))
-        assertEquals("waiting_for_answer", answer.status)
-        assertEquals("选哪个？", answer.question)
-        assertEquals(listOf("A", "B"), answer.options)
-        assertTrue(answer.needsYou)
-
         val confirmation = RemoteRunningView.of("c4", "买一件", com.meixu6693.dshdeck.core.agent.TaskState.WaitingConfirmation(
             com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest(com.meixu6693.dshdeck.core.safety.gate.IrrevAction.pay, "订单", "内容", "¥10", "购物 App")
         ))

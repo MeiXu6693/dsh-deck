@@ -55,20 +55,17 @@ class RemoteTaskApiTest {
         assertEquals(2, tasks.tasks.size)
     }
 
-    @Test fun answerAndCancellationGoThroughTheSameRules() {
+    @Test fun unregisteredAnswerIsRefusedAndOnlyCancellationIsAcceptedDuringTakeover() {
         request("/api/v1/tasks", "POST", """{"goal":"a task"}""")
         tasks.set("t1", TaskState.WaitingTakeover("payment", "Use the phone"))
-        assertEquals(409, request("/api/v1/tasks/t1/answer", "POST", """{"text":"yes"}""").first)
-        assertTrue(mcp("deck_answer", buildJsonObject { put("task_id", "t1"); put("text", "yes") })["isError"]!!.jsonPrimitive.boolean)
-        assertTrue(tasks.answers.isEmpty())
-        tasks.set("t1", TaskState.WaitingInput("Which account?"))
-        assertEquals(200, request("/api/v1/tasks/t1/answer", "POST", """{"text":"personal"}""").first)
-        assertEquals(listOf("t1" to "personal"), tasks.answers)
+        assertEquals(404, request("/api/v1/tasks/t1/answer", "POST", """{"text":"yes"}""").first)
+        assertTrue(mcp("deck_steer_task", buildJsonObject { put("task_id", "t1"); put("text", "yes") })["isError"]!!.jsonPrimitive.boolean)
+        assertTrue(tasks.steered.isEmpty() && tasks.cancelled.isEmpty())
         val (status, cancelled) = request("/api/v1/tasks/t1/cancel", "POST", "{}")
         assertEquals(202, status)
         assertTrue(cancelled["accepted"]!!.jsonPrimitive.boolean)
         assertNull(cancelled["status"])
-        assertEquals("waiting_for_answer", request("/api/v1/tasks/t1").second["status"]!!.jsonPrimitive.content)
+        assertEquals("waiting_on_phone", request("/api/v1/tasks/t1").second["status"]!!.jsonPrimitive.content)
         tasks.set("t1", TaskState.Cancelled)
         assertEquals("cancelled", mcp("deck_task_status", buildJsonObject { put("task_id", "t1") })["structuredContent"]!!.jsonObject["status"]!!.jsonPrimitive.content)
     }

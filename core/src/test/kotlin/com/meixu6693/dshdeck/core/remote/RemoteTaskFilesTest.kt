@@ -116,6 +116,6 @@ class RemoteTaskFilesTest {
         assertEquals(404, request("/api/v1/tasks/t1/cancel", "POST", "{}".toByteArray()).status)
         assertEquals(404, request("/api/v1/tasks/t1/files/out", query = "offset=0").status)
         assertEquals("[]", Json.parseToJsonElement(request("/api/v1/tasks").body.decodeToString()).jsonObject["tasks"].toString())
-        assertTrue(fake.answers.isEmpty() && fake.steered.isEmpty() && fake.cancelled.isEmpty())
+        assertTrue(fake.steered.isEmpty() && fake.cancelled.isEmpty())
     }
 }

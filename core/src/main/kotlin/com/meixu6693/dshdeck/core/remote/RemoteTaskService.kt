@@ -12,7 +12,6 @@ sealed class RemoteTaskError(val code: Code, message: String) : Exception(messag
     class BadConversation : RemoteTaskError(Code.INVALID_ARGUMENT,
         "conversation must be one returned by an earlier remote task (looks like mcp-<uuid>)")
     class NeedsPhone : RemoteTaskError(Code.CONFLICT, RemoteStatus.ON_PHONE_NOTE)
-    class QuestionClosed : RemoteTaskError(Code.CONFLICT, "The question is no longer open; check the task's status.")
 }
 
 data class RemoteWait(val task: RemoteTask, val changed: Boolean)
@@ -85,25 +84,13 @@ class RemoteTaskService(
         return RemoteWait(now, RemoteStatus.of(now.state) != from)
     }
 
-    fun answer(id: String, text: String): String {
-        val task = get(id)
-        val clean = required(text, "text", MAX_ANSWER)
-        when (RemoteStatus.of(task.state)) {
-            RemoteStatus.WAITING_FOR_ANSWER -> Unit
-            RemoteStatus.WAITING_ON_PHONE -> throw RemoteTaskError.NeedsPhone()
-            else -> conflict("Task ${task.id} is not waiting for an answer (status ${RemoteStatus.of(task.state)}).")
-        }
-        if (!tasks.answer(task.id, clean)) throw RemoteTaskError.QuestionClosed()
-        return task.id
-    }
-
     fun steer(id: String, text: String): RemoteSteerReceipt {
         val task = get(id)
         val clean = required(text, "text", MAX_STEER)
         val status = RemoteStatus.of(task.state)
         if (status == RemoteStatus.WAITING_ON_PHONE) throw RemoteTaskError.NeedsPhone()
         if (status != RemoteStatus.RUNNING) conflict("Task ${task.id} is not running (status $status). " +
-            "Answer an open question or wait for it to run; steering does not start or resume a task.")
+            "Wait for the task to run. Steering does not start or resume a task.")
         val messageId = tasks.steer(task.id, clean)
             ?: conflict("The task no longer accepts instructions; check its status. No new task was started.")
         return RemoteSteerReceipt(task.id, messageId)
@@ -132,7 +119,6 @@ class RemoteTaskService(
         const val DEFAULT_LIST = 10
         const val MAX_LIST = 50
         const val MAX_GOAL = 4_000
-        const val MAX_ANSWER = 2_000
         const val MAX_STEER = 4_000
         private const val CONVERSATION_PREFIX = "mcp-"
         private val ID = Regex("[A-Za-z0-9_-]+")

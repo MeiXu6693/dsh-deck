@@ -63,7 +63,7 @@ class McpRpcTest {
         val list = post("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""", mapOf("MCP-Protocol-Version" to "2025-06-18"))
         assertEquals(200, list.status)
         val names = list.json()["result"]!!.jsonObject["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
-        assertTrue("deck_run_task" in names && "deck_answer" in names)
+        assertTrue("deck_run_task" in names && "deck_steer_task" in names && "deck_answer" !in names)
         assertEquals("a", list.json()["id"]!!.jsonPrimitive.content)
 
         val call = post("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"deck_run_task","arguments":{"goal":"check battery"}}}""")
@@ -82,13 +82,12 @@ class McpRpcTest {
         assertTrue(result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("task_id"))
     }
 
-    @Test fun answeringAConfirmationIsAToolError() {
+    @Test fun removedAnswerToolCannotApproveATakeover() {
         fake.start("pay", null)
         fake.set("t1", TaskState.WaitingTakeover("payment", "Pay now"))
         val r = post("""{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"deck_answer","arguments":{"task_id":"t1","text":"approve"}}}""")
-        val result = r.json()["result"]!!.jsonObject
-        assertTrue(result["isError"]!!.jsonPrimitive.boolean)
-        assertTrue(fake.answers.isEmpty())
+        assertEquals(McpRpc.INVALID_PARAMS, r.errorCode())
+        assertTrue(fake.steered.isEmpty() && fake.cancelled.isEmpty())
     }
 
     @Test fun protocolErrors() {

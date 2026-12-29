@@ -219,7 +219,7 @@ class McpRpc(
         const val META_SERVER = "io.modelcontextprotocol/serverInfo"
 
         const val INSTRUCTIONS = "Deck is an AI agent running on the user's Android phone. Hand it whole tasks with deck_run_task " +
-            "(it operates the phone's apps and browser itself), then follow them with deck_wait_task. Answer its questions with deck_answer. " +
+            "and follow them with deck_wait_task. " +
             "Payments, confirmations and steps handed to the user can only be done by the user on the phone."
 
         private val json = Json { ignoreUnknownKeys = true }

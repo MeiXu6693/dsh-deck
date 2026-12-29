@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.remote
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -58,8 +57,6 @@ class CompanionApi(private val companion: RemoteCompanion) {
                             r.runId?.let { put("run_id", it) }
                             r.step?.let { put("step", it) }
                             r.progress?.let { put("progress", it) }
-                            r.question?.let { put("question", it) }
-                            if (r.options.isNotEmpty()) putJsonArray("options") { r.options.forEach { add(it) } }
                             put("needs_you", r.needsYou)
                             put("truncated", r.truncated)
                         })

@@ -9,7 +9,6 @@ import com.meixu6693.dshdeck.core.remote.StartOutcome
 /** 测试用任务出入口;和生产实现一样,HTTP/MCP 的归属视图不能互看任务。 */
 class FakeRemoteTasks : RemoteTasks {
     val tasks = LinkedHashMap<String, RemoteTask>()
-    val answers = mutableListOf<Pair<String, String>>()
     val cancelled = mutableListOf<String>()
     val steered = mutableListOf<Pair<String, String>>()
     var refuse: String? = null
@@ -27,7 +26,6 @@ class FakeRemoteTasks : RemoteTasks {
             val page = rows.drop(from).take(limit)
             return RemoteTaskPage(page, if (from + limit < rows.size) (from + limit).toString() else null)
         }
-        override fun answer(id: String, text: String) = owned(owner, id) != null && this@FakeRemoteTasks.answer(id, text)
         override fun cancel(id: String) = owned(owner, id) != null && this@FakeRemoteTasks.cancel(id)
         override fun steer(id: String, text: String) = if (owned(owner, id) == null) null else this@FakeRemoteTasks.steer(id, text)
     }
@@ -62,11 +60,6 @@ class FakeRemoteTasks : RemoteTasks {
 
     override fun get(id: String) = tasks[id]
     override fun list(limit: Int) = tasks.values.reversed().take(limit)
-
-    override fun answer(id: String, text: String): Boolean {
-        answers += id to text
-        return true
-    }
 
     override fun cancel(id: String): Boolean {
         cancelled += id

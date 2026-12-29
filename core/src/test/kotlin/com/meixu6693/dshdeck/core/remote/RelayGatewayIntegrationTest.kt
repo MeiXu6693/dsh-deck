@@ -103,8 +103,8 @@ class RelayGatewayIntegrationTest {
             tasks.set(id, TaskState.Running(1, "working"))
             assertTrue(cli("task", "steer", id, "--text", "继续只读验证")["accepted"]!!.jsonPrimitive.boolean)
             assertEquals(1, cli("task", "list", "--limit", "1")["tasks"]!!.jsonArray.size)
-            tasks.set(id, TaskState.WaitingInput("Which?", listOf("one", "two")))
-            assertTrue(cli("task", "answer", id, "--text", "one")["accepted"]!!.jsonPrimitive.boolean)
+            tasks.set(id, TaskState.WaitingTakeover("payment", "Use the phone"))
+            assertEquals("waiting_on_phone", cli("task", "status", id)["status"]!!.jsonPrimitive.content)
             tasks.set(id, TaskState.Succeeded("CLI result"))
             assertEquals("CLI result", cli("task", "wait", id, "--timeout", "1")["answer"]!!.jsonPrimitive.content)
             val cancelId = cli("task", "run", "--goal", "cancel test")["task_id"]!!.jsonPrimitive.content

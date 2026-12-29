@@ -47,7 +47,7 @@ class McpTaskTools(
                     put("description", "Optional: continue a conversation returned by an earlier task so Deck keeps its context.")
                 }
             }, readOnly = false),
-        Tool(STATUS, "Current state of a task: status, latest progress note, the question it is waiting on, or the final answer.",
+        Tool(STATUS, "Current state of a task: status, latest progress note, any action needed on the phone, or the final answer.",
             schema(required = listOf("task_id")) { taskIdProp() }, readOnly = true),
         Tool(WAIT, "Wait until the task's status changes or it finishes, up to timeout_s seconds " +
             "(default $DEFAULT_WAIT_S, at most $MAX_WAIT_S), then return its state. Call again to keep waiting.",
@@ -58,15 +58,9 @@ class McpTaskTools(
                     put("description", "Longest wait in seconds.")
                 }
             }, readOnly = true),
-        Tool(ANSWER, "Answer the question Deck asked in this task (status waiting_for_answer). " +
-            "Cannot approve payments, confirmations or steps handed to the user; those stay on the phone.",
-            schema(required = listOf("task_id", "text")) {
-                taskIdProp()
-                putJsonObject("text") { put("type", "string"); put("description", "The answer.") }
-            }, readOnly = false),
         Tool(STEER, "Add instructions to a running remote task, keeping its task_id and context. " +
             "Accepted means queued, not executed; check steers in deck_task_status for the message_id. " +
-            "Does not answer questions, approve payments, resume paused tasks, or start a new task.",
+            "Does not approve payments, resume paused tasks, or start a new task.",
             schema(required = listOf("task_id", "text")) {
                 taskIdProp()
                 putJsonObject("text") { put("type", "string"); put("minLength", 1); put("maxLength", RemoteTaskService.MAX_STEER) }
@@ -88,7 +82,7 @@ class McpTaskTools(
                 put("inputSchema", t.schema)
                 putJsonObject("annotations") {
                     put("readOnlyHint", t.readOnly)
-                    if (!t.readOnly) put("destructiveHint", t.name != ANSWER)
+                    if (!t.readOnly) put("destructiveHint", true)
                     put("openWorldHint", t.name == RUN || t.name == STEER)
                 }
             })
@@ -110,10 +104,6 @@ class McpTaskTools(
                     describe(r.task).forEach { (k, v) -> put(k, v) }
                     put("changed", r.changed)
                 }
-            }
-            ANSWER -> buildJsonObject {
-                put("task_id", service.answer(taskId(args), string(args, "text").orEmpty()))
-                put("accepted", true)
             }
             STEER -> service.steer(taskId(args), string(args, "text").orEmpty()).let { r -> buildJsonObject {
                 put("task_id", r.taskId); put("message_id", r.messageId); put("accepted", true)
@@ -142,7 +132,6 @@ class McpTaskTools(
             is RemoteTaskError.NoSuchRecord -> e.message.orEmpty()
             is RemoteTaskError.BadConversation -> "conversation must be one returned by an earlier MCP task (looks like mcp-<uuid>)"
             is RemoteTaskError.NeedsPhone -> ON_PHONE_NOTE
-            is RemoteTaskError.QuestionClosed -> "The question is no longer open; check deck_task_status."
             is RemoteTaskError.General -> e.message.orEmpty()
         })
     }
@@ -151,10 +140,7 @@ class McpTaskTools(
 
     private fun describe(task: RemoteTask): JsonObject = buildJsonObject {
         RemoteStatus.describe(task).forEach { (k, v) -> put(k, v) }
-        when (RemoteStatus.of(task.state)) {
-            RemoteStatus.WAITING_ON_PHONE -> put("note", ON_PHONE_NOTE)
-            RemoteStatus.WAITING_FOR_ANSWER -> put("note", "Deck is asking a question. Reply with deck_answer; the user can also answer on the phone.")
-        }
+        if (RemoteStatus.of(task.state) == RemoteStatus.WAITING_ON_PHONE) put("note", ON_PHONE_NOTE)
     }
 
     private fun string(args: JsonObject, key: String): String? = when (val v = args[key]) {
@@ -178,7 +164,6 @@ class McpTaskTools(
         const val STEER = "deck_steer_task"
         const val STATUS = "deck_task_status"
         const val WAIT = "deck_wait_task"
-        const val ANSWER = "deck_answer"
         const val CANCEL = "deck_cancel_task"
         const val LIST = "deck_list_tasks"
         const val DEFAULT_WAIT_S = RemoteTaskService.DEFAULT_WAIT_S
@@ -186,7 +171,6 @@ class McpTaskTools(
         const val DEFAULT_LIST = RemoteTaskService.DEFAULT_LIST
         const val MAX_LIST = RemoteTaskService.MAX_LIST
         const val MAX_GOAL = RemoteTaskService.MAX_GOAL
-        const val MAX_ANSWER = RemoteTaskService.MAX_ANSWER
         private const val ON_PHONE_NOTE = "This step needs the user on the phone and cannot be answered over MCP. " +
             "Deck has shown its usual notification there; keep waiting with deck_wait_task or cancel the task."
 

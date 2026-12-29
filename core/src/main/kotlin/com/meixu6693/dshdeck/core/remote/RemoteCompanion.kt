@@ -73,8 +73,6 @@ data class RemoteRunning(
     val runId: String? = null,
     val step: Int? = null,
     val progress: String? = null,
-    val question: String? = null,
-    val options: List<String> = emptyList(),
     val needsYou: Boolean = false,
     val truncated: Boolean = false,
 )
@@ -100,8 +98,6 @@ object RemoteRunningView {
         val status = RemoteStatus.of(state)
         var step: Int? = null
         var progress: String? = null
-        var question: String? = null
-        var options: List<String> = emptyList()
         var needsYou = false
         when (state) {
             is TaskState.Running -> {
@@ -112,11 +108,7 @@ object RemoteRunningView {
                 progress = state.reason.why.ifBlank { state.reason.code }
                 needsYou = state.reason.needsYou
             }
-            is TaskState.WaitingInput -> {
-                question = state.prompt
-                options = state.options.orEmpty()
-                needsYou = true
-            }
+            is TaskState.WaitingInput -> needsYou = true
             is TaskState.WaitingConfirmation -> {
                 progress = state.request.app
                 needsYou = true
@@ -130,7 +122,6 @@ object RemoteRunningView {
         }
         val shownGoal = RemoteText.clip(goal, RemoteCompanion.MAX_GOAL)
         val shownProgress = progress?.let { RemoteText.clip(it, RemoteCompanion.MAX_PROGRESS) }
-        val shownQuestion = question?.let { RemoteText.clip(it, RemoteCompanion.MAX_PROGRESS) }
         return RemoteRunning(
             conversationId = conversationId,
             goal = shownGoal.text,
@@ -138,10 +129,8 @@ object RemoteRunningView {
             runId = runId,
             step = step,
             progress = shownProgress?.text,
-            question = shownQuestion?.text,
-            options = options.take(RemoteCompanion.MAX_STEERS),
             needsYou = needsYou,
-            truncated = shownGoal.truncated || shownProgress?.truncated == true || shownQuestion?.truncated == true,
+            truncated = shownGoal.truncated || shownProgress?.truncated == true,
         )
     }
 }

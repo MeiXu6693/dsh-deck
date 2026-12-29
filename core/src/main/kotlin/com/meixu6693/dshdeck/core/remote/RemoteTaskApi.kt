@@ -82,7 +82,6 @@ class RemoteTaskApi(
                 putJsonObject("limits") {
                     put("max_wait_s", RemoteTaskService.MAX_WAIT_S)
                     put("max_goal", RemoteTaskService.MAX_GOAL)
-                    put("max_answer", RemoteTaskService.MAX_ANSWER)
                     put("max_steer", RemoteTaskService.MAX_STEER)
                 }
             })
@@ -135,11 +134,6 @@ class RemoteTaskApi(
                 ok(buildJsonObject {
                     RemoteStatus.describe(r.task).forEach { (k, v) -> put(k, v) }; put("changed", r.changed)
                 })
-            }
-            "answer" -> {
-                method(req, "POST")
-                val b = body(req, setOf("text"))
-                ok(buildJsonObject { put("task_id", service.answer(id, string(b, "text").orEmpty())); put("accepted", true) })
             }
             "steer" -> {
                 method(req, "POST")

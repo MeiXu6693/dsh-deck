@@ -728,9 +728,10 @@ internal class HarnessPhoneAccess(
     private fun setupRequired(reason: String): ToolExecution {
         Log.i("DeckPhone", "phone_setup_required reason=$reason")
         // 面向模型的文案直接说清「现在缺什么、该先做什么」，别让它再自己猜原因。
-        val controlled = setupReason(reason)
+        val controlled = if (settings.needsAccessibility()) PhoneCapabilities.ACCESSIBILITY_DISCONNECTED else setupReason(reason)
         val message = when (controlled) {
-            "not_connected" -> "手机助手还没接上：请先完成手机控制连接（设置 › 手机操作），再重试。"
+            PhoneCapabilities.ACCESSIBILITY_DISCONNECTED -> context.getString(R.string.phone_access_lost)
+            "not_connected" -> "手机助手已断开，请用户检查手机连接。"
             "backend_not_ready" -> "手机屏正在准备中：请稍后再试，不要重复启动应用或点击。"
             "phone_screen_missing" -> "手机屏暂时没有可用窗口：请确认手机已亮屏并解锁后再试。"
             "retried_no_app_open", "retried_disconnected" ->

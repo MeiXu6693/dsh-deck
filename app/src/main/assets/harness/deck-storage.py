@@ -11,7 +11,7 @@ import stat
 import sys
 from struct import pack, unpack_from
 
-ROOT = '/workspace/手机存储'
+ROOT = '/workspace/storage'
 CHUNK = 65536
 # linux/fuse.h, enum fuse_opcode
 LOOKUP, FORGET, GETATTR, SETATTR = 1, 2, 3, 4

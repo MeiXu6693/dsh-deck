@@ -142,6 +142,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
     val ready = current.stage == SetupStage.Ready
     val showFolders = firstLocal && (folders || ready)
     val busy = current.stage.busy
+    val showChoices = current.stage == SetupStage.Choosing || current.stage == SetupStage.Problem
     val setupView = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(setupView, busy) {
         val previous = setupView.keepScreenOn
@@ -256,27 +257,29 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         style = DeckType.Value, color = DeckTheme.colors.ink2, textAlign = TextAlign.Center,
                     )
                 }
-                GroupCard(Modifier.padding(top = 20.dp)) {
-                    ChannelOption(
-                        title = tr(R.string.channel_setup_latest),
-                        subtitle = tr(R.string.channel_setup_latest_help),
-                        badge = tr(R.string.channel_setup_recommended),
-                        selected = current.channel == HarnessChannel.Latest,
-                        enabled = !busy && !ready,
-                        first = true,
-                        tag = "channel-setup-latest",
-                        onClick = { start(HarnessChannel.Latest) },
-                    )
-                    ChannelOption(
-                        title = tr(R.string.channel_setup_alpha),
-                        subtitle = tr(R.string.channel_setup_alpha_help),
-                        badge = null,
-                        selected = current.channel == HarnessChannel.Alpha,
-                        enabled = !busy && !ready,
-                        first = false,
-                        tag = "channel-setup-alpha",
-                        onClick = { start(HarnessChannel.Alpha) },
-                    )
+                if (showChoices) {
+                    GroupCard(Modifier.padding(top = 20.dp)) {
+                        ChannelOption(
+                            title = tr(R.string.channel_setup_latest),
+                            subtitle = tr(R.string.channel_setup_latest_help),
+                            badge = tr(R.string.channel_setup_recommended),
+                            selected = current.channel == HarnessChannel.Latest,
+                            enabled = !saving,
+                            first = true,
+                            tag = "channel-setup-latest",
+                            onClick = { start(HarnessChannel.Latest) },
+                        )
+                        ChannelOption(
+                            title = tr(R.string.channel_setup_alpha),
+                            subtitle = tr(R.string.channel_setup_alpha_help),
+                            badge = null,
+                            selected = current.channel == HarnessChannel.Alpha,
+                            enabled = !saving,
+                            first = false,
+                            tag = "channel-setup-alpha",
+                            onClick = { start(HarnessChannel.Alpha) },
+                        )
+                    }
                 }
                 if (current.stage == SetupStage.Choosing) {
                     FooterNote(tr(R.string.channel_setup_pick_hint), Modifier.padding(top = 12.dp))
@@ -292,14 +295,14 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         },
                         onError = { folderError = it })
                 }
-                if (!busy && !saving) {
+                if (showChoices && !saving) {
                     DeckButton(
                         tr(R.string.remote_title),
                         onRemote,
                         Modifier.padding(top = 16.dp, bottom = 12.dp).fillMaxWidth().testTag("mode-remote"),
                         kind = ButtonKind.Secondary,
                     )
-                    com.meixu6693.dshdeck.ui.RuntimeSwitch(setup = true) { !state.value.stage.busy && !saving }
+                    com.meixu6693.dshdeck.ui.RuntimeSwitch(setup = true) { !state.value.stage.busy && state.value.stage != SetupStage.Ready && !saving }
                 }
             }
             if (ready || current.retryable || folderError != null) {

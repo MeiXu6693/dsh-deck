@@ -9,6 +9,7 @@ import kotlinx.serialization.json.putJsonArray
 /** The Android provider has one input surface. The raw SDK endpoint is separate. */
 object PhoneCapabilities {
     const val SCHEMA_VERSION = 1
+    const val ACCESSIBILITY_DISCONNECTED = "accessibility_disconnected"
     val observations = setOf("phone_observe", "phone_screenshot", "phone_list_elements")
     val inputs = setOf("phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back", "phone_press_key")
     val actions = inputs + setOf("phone_launch_app", "hand_to_user")
@@ -44,11 +45,12 @@ object PhoneCapabilities {
         }
 
     fun payload(tools: List<String>, appVersion: String = "", terminal: JsonObject? = null,
-                focusedTextInsertion: Boolean = false): JsonObject = buildJsonObject {
+                focusedTextInsertion: Boolean = false, needsAccessibility: Boolean = false): JsonObject = buildJsonObject {
         put("schemaVersion", SCHEMA_VERSION)
         put("errorCatalogVersion", PhoneErrorCatalog.version)
         putJsonArray("tools") { tools.sorted().forEach { add(JsonPrimitive(it)) } }
         if (focusedTextInsertion && "phone_type_text" in tools) put("focusedTextInsertion", true)
+        if (needsAccessibility && "phone_tap" !in tools) put("unavailableReason", ACCESSIBILITY_DISCONNECTED)
         if (terminal != null) put("androidTerminal", terminal)
         if (appVersion.isNotBlank()) put("appVersion", appVersion)
     }

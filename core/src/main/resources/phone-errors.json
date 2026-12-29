@@ -107,7 +107,8 @@
       "handoff": "user",
       "message": "Phone control is not ready. Explain the setup problem to the user and complete phone control setup before retrying; do not repeat app launches or clicks in a loop.",
       "reasons": {
-        "not_connected": "Phone control is not connected. Ask the user to complete phone control connection (Settings > Phone) and then retry.",
+        "accessibility_disconnected": "手机助手的无障碍服务已断开，请用户重新开启无障碍。",
+        "not_connected": "Phone control is disconnected. Ask the user to check the phone connection.",
         "backend_not_ready": "The phone display is still starting after the automatic wait. Retry later; do not repeat app launches or clicks.",
         "phone_screen_missing": "No usable phone display window is available. Ask the user to light and unlock the phone screen, then retry; do not repeat app launches or clicks.",
         "retried_no_app_open": "The phone display is still not ready. Retry only read-only observation later; do not repeat app launches or clicks.",
@@ -126,7 +127,10 @@
       "executed": false,
       "retry": "never",
       "handoff": "user",
-      "message": "Phone access or the authorized application changed. The action was not run. Stop; the user must authorize or select the application again before continuing."
+      "message": "Phone access or the authorized application changed. The action was not run. Stop; the user must authorize or select the application again before continuing.",
+      "reasons": {
+        "accessibility_disconnected": "手机助手的无障碍服务已断开，请用户重新开启无障碍。"
+      }
     },
     "phone_permission_required": {
       "category": "permission",

@@ -2,7 +2,9 @@
     <string name="phone_control_plugin">SDK 和定时任务的手机控制</string>
     <string name="phone_control_available">手机控制可用</string>
     <string name="phone_control_disabled">手机控制已停用</string>
-    <string name="phone_control_setup_required">请在「插件 → 自动电脑操作」中设置手机连接，并在 Deck 设置中开启无障碍。</string>
+    <string name="phone_control_setup_required">请在「插件 → 自动电脑操作 → 手机连接」中设置手机控制。</string>
+    <string name="phone_access_lost_title">手机助手的无障碍服务已断开</string>
+    <string name="phone_access_lost">请重新开启 Deck 无障碍服务，恢复手机控制。</string>
     <string name="phone_control_enable">启用手机控制</string>
     <string name="phone_control_connecting">正在恢复手机连接…</string>
     <string name="phone_connection_details">连接详情</string>

@@ -16,7 +16,9 @@ import android.os.Process
 import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
+import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
+import com.meixu6693.dshdeck.harness.PhoneControlSettings
 import com.meixu6693.dshdeck.core.device.shell.A11yLossRecord
 import com.meixu6693.dshdeck.core.device.shell.A11yObservation
 import com.meixu6693.dshdeck.core.device.shell.A11yStartCheck
@@ -45,7 +47,9 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -195,7 +199,22 @@ class BuiltinShellRecovery(
                 settings.recordA11yLoss(A11yLossRecord(it, System.currentTimeMillis()))
             }
         }
-        scope.launch { service.collect { if (it.connected) settings.accessibilitySeen = true } }
+        scope.launch {
+            val phone = PhoneServices.of(app)
+            val basic = PhoneControlSettings.get(app).basicChanges
+            val helpers = combine(control.status, phone.shellManager.shizuku.state, phone.shellManager.root.state) { _, _, _ ->
+                phone.helperConnected() || phone.helperRecoverable()
+            }
+            // Reuse the service observer. A settings toggle and a dead binding have the
+            // same outcome. A fresh install or an explicit Deck opt-out never prompts.
+            combine(service, helpers, basic, userUnlocked, active) { state, advanced, _, unlocked, running ->
+                if (state.connected) settings.accessibilitySeen = true
+                running && unlocked && !advanced && !state.connected && phone.needsAccessibility()
+            }.distinctUntilChanged().collectLatest { lost ->
+                if (lost) delay(A11yStartCheck.CONNECT_WAIT_MS)
+                phone.setupPrompt.accessibilityLost(lost && phone.needsAccessibility())
+            }
+        }
         scope.launch { accessibilityRepair.watch(service, control.status, userUnlocked, active) }
     }
 

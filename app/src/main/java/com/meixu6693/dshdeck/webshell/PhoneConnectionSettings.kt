@@ -106,6 +106,7 @@ internal class PhoneConnectionSettings(
         val phoneService = PhoneServices.of(activity)
         val tools = if (compatible) settings.webTools() else emptySet()
         val ready = tools.isNotEmpty()
+        val lost = phoneService.needsAccessibility()
         val shizukuText = runCatching {
             val state = phoneService.shellManager.shizuku.state.value
             when {
@@ -136,7 +137,11 @@ internal class PhoneConnectionSettings(
             .put("previewOutside", flags.previewOutside())
             .put("previewAutoHide", flags.previewAutoHide())
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
-            .put("phone", resources.getString(if (ready) R.string.phone_control_available else R.string.phone_control_setup_required))
+            .put("phone", resources.getString(when {
+                lost -> R.string.phone_access_lost
+                ready -> R.string.phone_control_available
+                else -> R.string.phone_control_setup_required
+            }))
             .put("phoneControl", JSONObject().put("ready", ready).put("compatible", compatible)
                 .put("tools", org.json.JSONArray(tools)))
             .put("androidTerminal", settings.terminal.value)
@@ -144,6 +149,7 @@ internal class PhoneConnectionSettings(
             .put("phoneSources", org.json.JSONObject()
                 .put("basic", JSONObject()
                     .put("enabled", settings.basicEnabled)
+                    .put("needsAccessibility", lost)
                     .put("authorized", phoneService.basicAuthorized())
                     .put("only", phoneService.basicOnly())
                     .put("singleProfile", BasicScreen.singleProfile(activity)))

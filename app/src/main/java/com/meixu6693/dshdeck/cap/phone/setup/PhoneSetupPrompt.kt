@@ -4,6 +4,8 @@ import android.content.Context
 import android.app.NotificationManager
 import android.app.PendingIntent
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.settings.NotificationPermission
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.ui.notify.DeckNotify
@@ -27,6 +29,7 @@ class PhoneSetupPrompt(context: Context) {
 
     fun request(conversationId: String?, runId: String?) {
         _needed.value = Need(conversationId, runId)
+        if (PhoneServices.of(app).needsAccessibility()) return // The service observer owns this notice.
         if (conversationId?.startsWith(WebPhoneTurns.CONVERSATION_PREFIX) == true) {
             val launch = app.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
             val open = PendingIntent.getActivity(app, 0, launch,
@@ -39,6 +42,27 @@ class PhoneSetupPrompt(context: Context) {
                 .setAutoCancel(true)
                 .build()
             app.getSystemService(NotificationManager::class.java).notify(PREFS, 1, notice)
+        }
+    }
+
+    /** One notice per outage, independent of a chat, withdrawn on reconnect or opt-out. */
+    internal fun accessibilityLost(lost: Boolean) {
+        val manager = app.getSystemService(NotificationManager::class.java) ?: return
+        if (!lost) {
+            manager.cancel(PREFS, ACCESS_LOST)
+            return
+        }
+        manager.cancel(PREFS, 1)
+        if (!manager.areNotificationsEnabled() || !NotificationPermission.mayPostWithoutPrompt(app)) return
+        TaskService.ensureChannels(app)
+        val notice = DeckNotify.base(
+            app, TaskService.CHANNEL_ATTENTION,
+            app.getString(R.string.phone_access_lost_title), app.getString(R.string.phone_access_lost),
+        ).build()
+        try {
+            manager.notify(PREFS, ACCESS_LOST, notice)
+        } catch (_: SecurityException) {
+            // Notification permission may have changed since areNotificationsEnabled().
         }
     }
 
@@ -55,6 +79,7 @@ class PhoneSetupPrompt(context: Context) {
     }
 
     private companion object {
+        const val ACCESS_LOST = 2
         const val PREFS = "phone_setup"
         const val SEEN = "guide_seen"
     }

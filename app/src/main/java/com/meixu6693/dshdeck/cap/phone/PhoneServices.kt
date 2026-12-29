@@ -52,7 +52,10 @@ class PhoneServices(context: Context) {
 
     // Pairing or a known grant counts even while the privileged helper is starting.
     internal fun basicOnly() = !helperConnected() && !helperRecoverable() &&
-        PhoneControlSettings.get(app).basicEnabled && basicAuthorized()
+        PhoneControlSettings.get(app).basicEnabled && (basicAuthorized() || recoverySettings.accessibilitySeen)
+
+    // An assistant role can still offer a subset of tools, but cannot replace input.
+    internal fun needsAccessibility() = !displayAccessible() && recoverySettings.accessibilitySeen && basicOnly()
 
     /** Discovery never pairs, starts a helper or changes the selected display. */
     internal fun interactiveTools(mainScreen: Boolean): Set<String> {

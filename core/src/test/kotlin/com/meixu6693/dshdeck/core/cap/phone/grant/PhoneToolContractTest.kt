@@ -17,6 +17,7 @@ class PhoneToolContractTest {
         "phone_list_apps",
         "phone_list_elements",
         "phone_observe",
+        "phone_press_key",
         "phone_scroll",
         "phone_swipe",
         "phone_system_command",

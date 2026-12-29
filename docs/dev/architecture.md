@@ -15,7 +15,7 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 
 Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
 
-本机 Web 进程在 `/workspace` 启动。首次安装选中的手机目录由现有授权机制映射到 `/workspace/手机存储/<相对路径>`。按下「体验全新DSH」才提交目录授权并通过一次性启动参数将目录交给 DSH。启动交接完成即清除临时选择。工作区身份、创建与后续目录由上游 `workspaceRegistry.initializeDefault` 和注册表负责，Deck 不按路径重建或重命名。远程主机不使用本机目录。
+本机 Web 进程在 `/workspace` 启动。首次安装选中的手机目录由现有授权机制映射到 `/workspace/storage/<相对路径>`。按下「体验全新DSH」才提交目录授权并通过一次性启动参数将目录交给 DSH。启动交接完成即清除临时选择。工作区身份、创建与后续目录由上游 `workspaceRegistry.initializeDefault` 和注册表负责，Deck 不按路径重建或重命名。远程主机不使用本机目录。旧版 App 留下的空挂载点只为历史会话复用同样的授权。支持环境资源的 DSH 仅在新旧路径指向同一目录时用上游接口更新工作区。插件在本地验证会话目录，不把路径写入 HTTP 头。
 
 ### 手机能力与当前授权
 
@@ -33,7 +33,7 @@ DSH 管理计划、投递和补投。Web 和 SDK 使用同一个 DSH 目录。�
 
 ### 反馈的数据范围
 
-宿主通过 `supportsAppLogs` 声明诊断能力，Android Use 显示默认开启的「App 诊断日志」开关。仅当用户提交且 `appLogs` 明确为真时，原生侧写入 `app/diagnostics.log`。包含系统 API 级别、构建版本、进程内最近 200 条状态、错误类型和耗时。Android 11 及以上可附本应用最多三条系统退出原因和状态码。日志不返回网页，不采集系统 logcat、原始运行时输出、工具参数、会话内容、路径、地址或身份标识。旧版插件没有该选项，沿用旧的反馈范围。
+宿主通过 `supportsAppLogs` 声明诊断能力，Android Use 显示默认开启的「App 诊断日志」开关。仅当用户提交且 `appLogs` 明确为真时，原生侧在反馈包的 app 目录写入 diagnostics.log。最近的常规会话和 DSH 配置摘要在插件内默认选中，各项可分别取消。包含系统 API 级别、构建版本、进程内最近 200 条状态、错误类型和耗时。Android 11 及以上可附本应用最多三条系统退出原因和状态码。日志不返回网页，不采集系统 logcat、原始运行时输出、工具参数、会话内容、路径、地址或身份标识。旧版插件没有该选项，沿用旧的反馈范围。
 
 [Android Use](https://github.com/MeiXu6693/dsh-deck-bridge) 在 DSH 设置中显示当前主机的会话。只有提交时才从当前网页同源读取上游 `session.export`，指定单份会话并关闭子会话导出。Android 按需拉取分块，核对首个根 JSONL 的会话 ID 并原样复制，停止读取其余 ZIP 条目。另选的文件由系统选择器交给 Android，网页只持有临时编号、名称和大小。离开页面取消读取、清空选择。
 

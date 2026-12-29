@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">手機目錄</string>
-    <string name="device_dirs_explanation">透過 ADB 或 Shizuku 連線後，所有工作階段均可在 /workspace/手机存储 存取已授權的目錄。權限涵蓋所有子目錄，修改與刪除會直接影響原始檔案。</string>
+    <string name="device_dirs_explanation">透過 ADB 或 Shizuku 連線後，所有工作階段均可在 /workspace/storage 存取已授權的目錄。權限涵蓋所有子目錄，修改與刪除會直接影響原始檔案。</string>
     <string name="device_dirs_authorize">允許讀取目錄及子目錄</string>
     <string name="device_dirs_write">允許 Agent 修改及刪除原始檔案</string>
     <string name="device_dirs_not_synced">授權尚未同步</string>

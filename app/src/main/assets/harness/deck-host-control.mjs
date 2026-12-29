@@ -616,10 +616,38 @@ async function serve(ctx, socket, requestText) {
   }
 }
 
+// 旧版 App 兼容：0.1.125-dev.14 前的本机工作区使用旧挂载点。旧 APK 退出使用、
+// 旧工作区完成迁移后删除。只修改同一已授权目录的别名，不碰历史会话或用户自建同名目录。
+async function migratePhoneWorkspaces(registry) {
+  const store = registry.environments
+  if (!store?.setResources || process.env.DECK_SESSION_CONTROLLER_SHIM !== '0') return
+  const oldRoot = '/workspace/手机存储'
+  for (const project of registry.list()) {
+    const id = project.defaultEnvironmentId
+    const resources = store.get(id)?.resources
+    if (!resources) continue
+    const next = resources.slice()
+    for (const [i, item] of resources.entries()) {
+      if (item.kind !== 'dir' || (item.path !== oldRoot && !item.path.startsWith(oldRoot + '/'))) continue
+      const path = '/workspace/storage' + item.path.slice(oldRoot.length)
+      if (resources.some(other => other.path === path)) continue
+      try {
+        const [before, after] = await Promise.all([stat(item.path, { bigint: true }), stat(path, { bigint: true })])
+        if (before.isDirectory() && before.dev === after.dev && before.ino === after.ino) next[i] = { ...item, path }
+      } catch { /* Grant absent or mount not ready. Leave the old entry alone. */ }
+    }
+    if (next.some((item, i) => item !== resources[i])) {
+      try { await store.setResources(id, next) }
+      catch { console.warn('[deck-workspace] phone directory migration deferred') }
+    }
+  }
+}
+
 export async function apply(ctx) {
   const timing = process.env.DECK_SESSION_CONTROLLER_SHIM === '0'
     ? createRequire(import.meta.url)('./deck-cua-compat.cjs').startup : undefined
   timing?.control(ctx)
+  await migratePhoneWorkspaces(ctx.workspaceRegistry)
   // Only the registry decides first-use eligibility. A changed or removed workspace
   // must never cause Deck to register the process cwd or rename an existing entry.
   if (ctx.workspaceRegistry.list().length === 0) {
@@ -627,7 +655,7 @@ export async function apply(ctx) {
     const first = await ctx.workspaceRegistry.initializeDefault(async () => {
       const root = process.env.DECK_WORK_ROOT || '/workspace'
       if (initialWorkspace) {
-        const mounted = join(root, '手机存储')
+        const mounted = join(root, 'storage')
         const rel = relative(mounted, initialWorkspace)
         if (!rel || rel === '..' || rel.startsWith('../') || isAbsolute(rel)
           || join(mounted, rel) !== initialWorkspace) throw Error('Invalid initial workspace')

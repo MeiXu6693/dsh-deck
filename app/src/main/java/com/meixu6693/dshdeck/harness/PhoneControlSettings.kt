@@ -28,8 +28,16 @@ internal class PhoneControlSettings private constructor(context: Context) {
     private var webVersion = 0L
     // Limit the fallback provider without disabling accessibility for an advanced
     // connection or changing the user's Android assistant role.
-    val basicEnabled get() = if (prefs.contains("basicEnabled")) prefs.getBoolean("basicEnabled", false)
-        else PhoneServices.of(app).basicAuthorized()
+    private val basicChoice = MutableStateFlow(
+        if (prefs.contains("basicEnabled")) prefs.getBoolean("basicEnabled", false) else null,
+    )
+    val basicChanges = basicChoice.asStateFlow()
+    // A lost service must not look like an explicit opt-out from basic control.
+    val basicEnabled get() = basicChoice.value ?: PhoneServices.of(app).let {
+        it.basicAuthorized() || it.recoverySettings.accessibilitySeen
+    }
+
+    fun needsAccessibility() = PhoneServices.of(app).needsAccessibility()
 
     @Synchronized fun setBasicEnabled(on: Boolean): Boolean {
         val previous = basicEnabled
@@ -37,6 +45,7 @@ internal class PhoneControlSettings private constructor(context: Context) {
             prefs.edit().putBoolean("basicEnabled", previous).apply()
             return false
         }
+        basicChoice.value = on
         webVersion++
         return true
     }

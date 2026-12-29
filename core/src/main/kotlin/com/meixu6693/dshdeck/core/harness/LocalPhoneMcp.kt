@@ -44,6 +44,7 @@ class LocalPhoneMcp(
     private val updatePhoneTurnGeneration: ((String, String, Long, Boolean) -> Boolean)? = null,
     private val terminalStatus: (() -> JsonObject)? = null,
     private val availableWebTools: () -> Set<String> = { PhoneCapabilities.webTools },
+    private val needsAccessibility: () -> Boolean = { false },
     private val scheduledTools: (() -> List<ToolSpec>)? = null,
     private val resolve: (String?) -> Binding?,
 ) : AutoCloseable {
@@ -171,6 +172,7 @@ class LocalPhoneMcp(
                 terminal = if (web && sessionId != null) runCatching { terminalStatus?.invoke() }.getOrNull() else null,
                 // A node's SET_TEXT replaces its entire value. It cannot promise cursor insertion.
                 focusedTextInsertion = web && available != PhoneCapabilities.basicControl,
+                needsAccessibility = web && sessionId != null && epoch != null && needsAccessibility(),
             ))
             "tools/call" -> {
                 if (phoneGeneration != null && epoch == null) return phoneError(id, "phone_plugin_disabled")
@@ -399,10 +401,18 @@ class LocalPhoneMcp(
         put("message", "Another session is using the phone. Stop the phone part and tell the user. Do not retry or switch tools until the user asks again.")
     })
 
+    private fun describeError(content: JsonObject): JsonObject {
+        val error = (content["error"] as? JsonPrimitive)?.contentOrNull
+        val lost = (error == PhoneErrorCodes.PERMISSION_CHANGED || error == PhoneErrorCodes.SETUP_REQUIRED) &&
+            needsAccessibility()
+        return PhoneErrorCatalog.enrich(if (lost) JsonObject(content +
+            ("reason" to JsonPrimitive(PhoneCapabilities.ACCESSIBILITY_DISCONNECTED))) else content)
+    }
+
     private fun toolResult(execution: ToolExecution) = buildJsonObject {
         val normalized = PhoneErrorCodes.normalizeContent(execution.content)
         val androidUse = normalized["_androidUse"] as? JsonObject
-        val content = PhoneErrorCatalog.enrich(
+        val content = describeError(
             if (androidUse != null) JsonObject(normalized - "_androidUse") else normalized,
         )
         put("isError", content["ok"] == JsonPrimitive(false))
@@ -424,7 +434,7 @@ class LocalPhoneMcp(
         putJsonArray("content") {
             add(buildJsonObject {
                 put("type", "text")
-                put("text", PhoneErrorCatalog.enrich(
+                put("text", describeError(
                     buildJsonObject { put("ok", false); put("error", error) },
                 ).toString())
             })

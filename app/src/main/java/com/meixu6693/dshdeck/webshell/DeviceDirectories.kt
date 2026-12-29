@@ -120,6 +120,7 @@ internal class DeviceDirectories(private val context: Context) {
                 .put("writable", item.writable).put("status", status))
         }
         return JSONObject().put("native", native).put("access", access).put("mounted", mounted != null)
+            .put("mountRoot", NativeDirectoryMounts.PHONE_STORAGE_ROOT)
             .put("supported", !native || Build.VERSION.SDK_INT >= 30).put("items", items)
     }
 }

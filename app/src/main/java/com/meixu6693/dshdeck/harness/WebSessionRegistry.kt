@@ -127,6 +127,7 @@ internal class WebPhoneBridge private constructor(
             val endpoint = LocalPhoneMcp(
                 phoneGeneration = phoneSettings::webGeneration,
                 availableWebTools = phoneSettings::webTools,
+                needsAccessibility = phoneSettings::needsAccessibility,
                 terminalStatus = phoneSettings::terminalStatus,
                 trackHandoff = WebPhoneTurns::trackHandoff,
                 claimPhone = WebPhoneTurns::claimPhone,

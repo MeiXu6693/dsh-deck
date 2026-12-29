@@ -308,6 +308,9 @@ internal enum class CloseReason {
     /** 用户完全退出 Deck。 */
     Quit,
 
+    /** 用户从最近任务移除 Deck，空闲宿主不再常驻。 */
+    TaskRemoved,
+
     /** 启动流程失败后的清场。 */
     BootFailed,
 

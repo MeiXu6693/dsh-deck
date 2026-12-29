@@ -404,7 +404,10 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     val taskState = TaskCenterState()
 
     /** Deck 自己的界面此刻看不看得见。 */
-    val foreground = AppForeground()
+    val foreground = AppForeground(::onDeckEntry)
+    private var readyForWork = false
+    private var startedForUser = false
+    private var idleShutdown: kotlinx.coroutines.Job? = null
 
     /** 自身操作的进程内 UI 请求(开 Deck 的页/文件);任务服务发,MainActivity 处理。 */
     val selfUi = com.meixu6693.dshdeck.self.SelfUi()
@@ -663,8 +666,36 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         if (GuestBackend.selected == GuestBackend.Janux) {
             android.webkit.WebView.setDataDirectorySuffix("janux")
         }
+        AppLanguage.applyDefaultLocale(this)
+        UiText.source = ResourceTexts { AppLanguage.resources(this) }
+        registerActivityLifecycleCallbacks(foreground)
+        // A system binding must not start a WebView, a DSH host, a network
+        // observer, or the shell watchdog. Repair only recorded interruptions.
+        if (TaskRecovery.needsCleanup(this)) scope.launch { taskRecovery.recover() }
+        com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreenController.recoverIfNeeded(this)
+    }
+
+    /** Scheduled work may start without any UI. It must not enable overlays. */
+    internal fun prepareForWork() {
+        if (readyForWork) return
+        readyForWork = true
         // One-time legacy voice migration before any migrated consumer is initialized; a failure retains legacy behavior.
         runCatching { migrateLegacyVoice() }
+        sandboxNetwork.start()
+        com.meixu6693.dshdeck.settings.NetProxyStore.get(this)
+        com.meixu6693.dshdeck.core.net.NetProxy.shared.installSocksAuth()
+    }
+
+    /** Main-thread only. Home and screen-off never change the entry state. */
+    private fun onDeckEntry() {
+        idleShutdown?.cancel()
+        idleShutdown = null
+        if (startedForUser) {
+            volumeKeyDarkScreen.syncSwitch()
+            return
+        }
+        startedForUser = true
+        prepareForWork()
         // 覆盖安装后旧的 shell 助手还挂在 Shizuku 上（跑的是上一版 APK），会接管不到手机屏：
         // 版本号变了就先把它摘掉，让下一次装助手时用当前这版重起。
         runCatching {
@@ -686,18 +717,10 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             runCatching { com.meixu6693.dshdeck.task.AndroidDeviceFiles.cleanupStaging(SandboxDirs(this@DeckApp)) }
                 .onFailure { Log.w("DeckImport", "Could not clean device import staging", it) }
         }
-        // 界面以外的文字(通知、服务、悬浮胶囊)按 App 语言取
-        AppLanguage.applyDefaultLocale(this)
-        UiText.source = ResourceTexts { AppLanguage.resources(this) }
-        registerActivityLifecycleCallbacks(foreground)
         val flags = FeatureFlags.get(this)
         // 用户点了「完全退出」:进程可能被无障碍服务重新拉起。胶囊照样接线(开关按退出算关着,见 CapsuleController),
         // 但运行环境准备和没结束的运行的善后先不做,免得刚退出就冒出一条通知;用户下次打开 Deck 时补上(见 [resumeAfterQuit])。
-        sandboxNetwork.start()
         val quit = flags.quitRequested()
-        // 设置 › 网络代理:Deck 自己的连接从第一个请求起就按它走;SOCKS 代理的账号密码经全进程的认证器给
-        com.meixu6693.dshdeck.settings.NetProxyStore.get(this)
-        com.meixu6693.dshdeck.core.net.NetProxy.shared.installSocksAuth()
         scope.launch(Dispatchers.IO) {
             foreground.visible.collectLatest { visible ->
                 if (visible && com.meixu6693.dshdeck.about.DailyUsage.report(this@DeckApp)) {
@@ -718,11 +741,11 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         volumeKeyDarkScreen.start()
         // 告诉内置助手:Deck 被杀后要不要把它拉起来(胶囊一直显示或有任务在跑时才要;退出期间都不要)
         com.meixu6693.dshdeck.cap.phone.setup.RestoreWishSync(
-            phone.hub, flags.capsuleModeChanges(), taskState.busy, phone.recoverySettings.consent,
+            phone.hub, combine(flags.capsuleModeChanges(), foreground.entered) { mode, open ->
+                if (open) mode else com.meixu6693.dshdeck.capsule.CapsuleMode.Off
+            }, taskState.busy, phone.recoverySettings.consent,
             phone.recovery.accessibility, flags.quitChanges(),
         ).start()
-        // 上次异常退出时留下的改动(App 被静音)在这里恢复
-        scope.launch { taskRecovery.recover() }
         // 上次进程被杀时没结束的运行:现在就标为中断并告知,不等任务服务起来
         if (!quit) runRecovery.recover().let { if (it.isNotEmpty()) Log.w("DeckTask", "${it.size} runs interrupted by process restart") }
         // 用户已绑定并打开微信渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
@@ -749,6 +772,30 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         scope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(10_000)
             runCatching { apkUpdater.dropInstalled() }
+        }
+    }
+
+    /** Removing the task is distinct from both Home and a full quit. Keep
+     * real work alive, then release idle hosts without a polling timer. */
+    internal fun removedFromRecents(root: android.content.Intent?) {
+        if (!foreground.removed(root)) return
+        capsule.stopNow()
+        com.meixu6693.dshdeck.capsule.WebApprovals.dismiss()
+        com.meixu6693.dshdeck.webshell.PhonePreviewPopup.setPreviewVisible(false)
+        volumeKeyDarkScreen.syncSwitch()
+        idleShutdown = scope.launch(Dispatchers.Main.immediate) {
+            val running = androidx.compose.runtime.snapshotFlow {
+                com.meixu6693.dshdeck.webshell.PhonePreviewPopup.showRunningMark ||
+                    com.meixu6693.dshdeck.capsule.WebApprovals.waiting
+            }
+            combine(running, taskState.busy, com.meixu6693.dshdeck.task.WebPhoneTurns.awaitingHandoff) {
+                web, busy, handoff -> !web && !busy && handoff == null
+            }.first { it }
+            if (foreground.entered.value) return@launch
+            com.meixu6693.dshdeck.remote.RemoteConnection.shutdown()
+            com.meixu6693.dshdeck.webshell.WebShellHostKeeper.stop(
+                this@DeckApp, com.meixu6693.dshdeck.webshell.CloseReason.TaskRemoved,
+            )
         }
     }
 

@@ -22,7 +22,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.ShellPage
-import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
@@ -73,27 +72,42 @@ internal class RemoteDshWeb(
 
     fun present(activity: RemoteActivity) {
         if (closed) return
-        parked?.detach(view)
-        parked = null
         context.baseContext = activity
         activity.devicePanel.bind(view)
         if (holder == null) holder = createHost(activity)
+        resumeWindow()
+    }
+
+    fun resumeWindow() {
+        if (closed) return
+        val window = holder ?: return
+        parked?.detach(view)
+        parked = null
+        if (view.parent == null) window.addView(view, ViewGroup.LayoutParams(-1, -1))
         official?.setBackground(false)
     }
 
-    fun park(display: RemoteKeepAliveHost?) {
+    fun park(display: RemoteKeepAliveHost?, keepWindow: Boolean = false) {
         if (closed) return
         official?.setBackground(true)
-        holder?.removeView(view)
-        holder = null
-        context.baseContext = connection.applicationContext
-        if (parked == null && display?.attach(view) == true) parked = display
+        // Compose retains its AndroidView across onStop/onStart. Transfer the
+        // document, not that container, and never create a second DSH client.
+        if (!keepWindow) {
+            holder?.removeView(view)
+            holder = null
+            context.baseContext = connection.applicationContext
+        }
+        if (parked != null) return
+        if (display?.attach(view, preserveViewport = true) == true) parked = display
+        else if (keepWindow && view.parent == null) holder?.addView(view, ViewGroup.LayoutParams(-1, -1))
     }
     val ready = CompletableDeferred<Boolean>()
     private var closed = false
     private var isolated = false
     private var broken = false
     var session: String? = null
+        private set
+    var hostPhone = false
         private set
 
     companion object {
@@ -111,6 +125,9 @@ internal class RemoteDshWeb(
     // The page can briefly show a default composer while the workspace loads.
     // Do not give that session a phone lease during an unattended reconnect.
     private val indicatorOwner = Any()
+    private val state = RemoteHostState(connection.scope, indicatorOwner, official,
+        active = { !closed && !broken && ready.isCompleted && connection.activeWeb(this) },
+        lost = { fail("DSH status connection lost") })
     private var visibleComposer: String? = null
     private var resume = resume.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,128}")) }.orEmpty()
     private var awaitingResume = automatic || this.resume.isNotEmpty()
@@ -223,7 +240,6 @@ internal class RemoteDshWeb(
         EdgeGestureHost(activity).apply {
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
             view.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            addView(view, ViewGroup.LayoutParams(-1, -1))
             horizontalCapture = { captured }
             onGestureStart = { captured = false }
             listener = EdgeGestureHost.Listener { gesture ->
@@ -248,10 +264,11 @@ internal class RemoteDshWeb(
     }
 
     /** An in-page button and the remote settings menu reveal the same native confirmation. */
-    fun showHandoff(id: String): Boolean {
+    fun showHandoff(sessionId: String, id: String): Boolean {
         val activity = connection.ui ?: return false
         val live = WebPhoneTurns.awaitingHandoff.value ?: return false
-        if (live.callId != id) return false
+        if (live.callId != id || live.session.substringAfter('.') != sessionId ||
+            !connection.ownsHandoff(this, live.session, id)) return false
         val current = navigation
         return WebApprovals.showHandoff(activity, indicatorOwner, live) {
             !closed && !broken && navigation == current && connection.ui === activity &&
@@ -276,6 +293,7 @@ internal class RemoteDshWeb(
         DeckLog.event("remote failed $category")
         Log.w("DeckWeb", reason)
         broken = true
+        state.reset()
         clearInteractions()
         if (!ready.complete(false)) android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) failed(this) }
     }
@@ -348,10 +366,14 @@ internal class RemoteDshWeb(
                 connection.ui?.files?.cancel(this@RemoteDshWeb)
                 resetUpdater()
                 clearInteractions()
-                PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
+                state.reset()
                 visibleComposer = null
                 if (ready.isCompleted) awaitingResume = resume.isNotEmpty() || !connection.foreground
-                select(null)
+                if (hostPhone) {
+                    hostPhone = false
+                    session = null
+                    changed(null)
+                } else select(null)
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
@@ -383,7 +405,7 @@ internal class RemoteDshWeb(
                             commit()
                             if (reloaded && connection.activeWeb(this@RemoteDshWeb)) connection.pluginReady()
                             deviceSettings.refresh()
-                            if (session != null && connection.activeWeb(this@RemoteDshWeb)) connection.refreshPhone()
+                            if ((hostPhone || session != null) && connection.activeWeb(this@RemoteDshWeb)) connection.refreshPhone()
                         }
                         "login" -> {
                             val outcome = site.resumeLogin()
@@ -428,7 +450,7 @@ internal class RemoteDshWeb(
                     }
                     if (!request.isForMainFrame) {
                         if (official.authenticated && response.statusCode == 401 && target.startsWith(root.toString() + "api/"))
-                            fail("login expired")
+                            official.loginExpired()
                         return
                     }
                     official.problem = when (response.statusCode) {
@@ -503,6 +525,7 @@ internal class RemoteDshWeb(
                 window.addEventListener('pointerdown', discard, { once: true, capture: true });
                 window.addEventListener('keydown', discard, { once: true, capture: true });
                 window.DeckShellBridge = Object.freeze({
+                    phoneProtocol: 2,
                     takeResumeSession: () => {
                         const id = Date.now() < expires ? resume : '';
                         discard();
@@ -558,6 +581,21 @@ internal class RemoteDshWeb(
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             if (raw.length > 64 * 1024) return@addWebMessageListener
             val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+            if (data.opt("phoneProtocol") == 2 && raw.length < 64) {
+                if (!hostPhone) {
+                    hostPhone = true
+                    connection.bindHostPhone(this)
+                }
+                return@addWebMessageListener
+            }
+            if (hostPhone && data.has("hostState") && raw.length < 64) {
+                when (data.optString("hostState")) {
+                    "running" -> state.report(true)
+                    "idle" -> state.report(false)
+                    "unavailable" -> state.report(null)
+                }
+                return@addWebMessageListener
+            }
             if (data.opt("watchHandoff") is Boolean && raw.length < 64) {
                 val current = navigation
                 handoffWatch?.cancel()
@@ -573,7 +611,8 @@ internal class RemoteDshWeb(
             // The remote renderer can only reveal the native sheet. It cannot hand the phone back.
             if (data.has("showHandoff")) {
                 val id = data.opt("showHandoff") as? String ?: return@addWebMessageListener
-                if (data.opt("sessionId") == session) showHandoff(id)
+                val sourceSession = data.opt("sessionId") as? String ?: return@addWebMessageListener
+                showHandoff(sourceSession, id)
                 return@addWebMessageListener
             }
             if (data.opt("waiting") is Boolean) {
@@ -585,7 +624,7 @@ internal class RemoteDshWeb(
                 return@addWebMessageListener
             }
             data.optJSONArray("active")?.let {
-                PhonePreviewPopup.showRemoteActivity(indicatorOwner, it.length() > 0)
+                if (!hostPhone) state.report(it.length() > 0, legacy = true)
                 return@addWebMessageListener
             }
             if (raw.length > 320) return@addWebMessageListener
@@ -657,7 +696,7 @@ internal class RemoteDshWeb(
         if (closed) return
         closed = true
         clearInteractions()
-        PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
+        state.reset()
         updateDocument = null
         parked?.detach(view)
         parked = null

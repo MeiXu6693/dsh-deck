@@ -415,6 +415,15 @@ async function presence(n, requestId) {
 }
 
 let picking = false
+// setup(web) can finish before the last await of activate(). An Android
+// notification during this interval belongs to this connection attempt only.
+function finishSwitch(l) {
+  if (switching !== l) return
+  switching = false
+  if (l.openLocation && link === l && l.live) {
+    void pickLocation().catch(() => notice('主机列表暂时无法刷新，保留当前选择。'))
+  }
+}
 async function pickLocation() {
   if (switching || picking || !login) return
   const previous = link, n = epoch
@@ -592,7 +601,7 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
     }
     return back(({ cancel: '', network: 'directNetwork', denied: 'siteDenied' })[problem] ?? problem)
   } finally {
-    if (switching === l) switching = false
+    finishSwitch(l)
   }
 }
 
@@ -701,7 +710,7 @@ async function connect(host, options = {}) {
     if ((selected || automatic) && login.last) return void recover(null, problem, terminal)
     await directory(undefined, problem)
   } finally {
-    if (switching === l) switching = false
+    finishSwitch(l)
   }
 }
 
@@ -865,12 +874,12 @@ function schedulePhoneRetry(l, error) {
   return true
 }
 
-// The plugin reports the active DSH composer. Only its current session can
-// use the existing phone channel. Per-app permission stays with Android Use.
+// undefined: no binding. null: one v2 Host connection. A v1 plugin can
+// still bind just the Session explicitly opened by the old composer.
 async function restorePhone(l) {
   if (l !== link || !l?.live || phone || l.checking || l.phoneRetry != null) return
   if (l.host.official && l.phoneAvailable === undefined) return deckPlugin(l)
-  if (!l.phoneAvailable || !l.session) return
+  if (!l.phoneAvailable || l.session === undefined) return
   const session = l.session
   const p = phone = new Phone(session, (active, reason, setup, error) => {
     if (phone !== p) return
@@ -882,7 +891,7 @@ async function restorePhone(l) {
       l.phoneFailures = 0
       if (l.host.official && error?.status === 403) reason = '主机拒绝手机连接，请检查当前账号的权限。'
     }
-    void native('phone.state', { active, handle: p.handle, setup, handoff: Boolean(active && p.handoff), reason: reason || '' })
+    void native('phone.state', { active, handle: p.handle, setup, reason: reason || '' })
   })
   try { await p.open(l.core, l.host) }
   catch (error) {
@@ -936,15 +945,27 @@ async function action({ command, session }) {
     return phone?.close()
   }
   if (command === 'sessionClosed' && link) { link.session = undefined; return }
-  if (command === 'session' && link && /^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
+  if (command === 'phoneHost' && link) {
+    if (link.session !== null) cancelPhoneRetry(link)
+    link.session = null
+    if (link.live) return restorePhone(link)
+    return
+  }
+  if ((command === 'session' || command === 'resumeSession') && link && /^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
     const host = link.host
-    if (link.session !== session) cancelPhoneRetry(link)
-    link.session = session
-    if (link.live) void restorePhone(link).catch(() => {})
+    if (command === 'session' && link.session !== null) {
+      if (link.session !== session) cancelPhoneRetry(link)
+      link.session = session
+      if (link.live) void restorePhone(link).catch(() => {})
+    }
     login.resume = { ...login.resume, [host.deviceId]: { membershipId: host.membershipId, session } }
     return save(login)
   }
   if (command === 'failed' && link?.live) return recover(link, 'web')
+  if (command === 'location' && switching && switching === link) {
+    switching.openLocation = true
+    return
+  }
   if (switching) return
   if (command === 'location') return pickLocation()
   if (!link) return
@@ -969,11 +990,6 @@ async function action({ command, session }) {
     return
   }
   if (command === 'phoneReady') return restorePhone(link)
-  if (command === 'handoff' && phone?.handoff) {
-    if (!await native('phone.handoff', { handle: phone.handle, requestId: phone.handoff })) {
-      notice('请等待手机进入接管状态后再试。')
-    }
-  }
 }
 window.addEventListener('deck-action', event => {
   void action(event.detail).catch(() => notice('操作未完成，请检查连接后重试。'))

@@ -265,6 +265,8 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
         ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
     recovery.beginRun(shell, key)
     val main = useMainScreen()
+    val audio = recovery.audioMute(shell, key).also { mute = it }
+    val muter = phoneRuntime.appMuter(shell, audio)
     val agentDisplay = LazyAgentDisplay(metrics.widthPixels, metrics.heightPixels, sizeOf = { it.width to it.height }) {
         check(!main) { "A main screen session cannot create a virtual display" }
         suspend fun create() = resources.acquire(Dispatchers.IO, AgentDisplay::release) { AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java)) }
@@ -282,7 +284,18 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
             phoneDisplayGeneration.incrementAndGet()
             activePhoneDisplay = d
             runState._displayId.value = d.displayId
-            runState._pipInput.value = PipInputImpl(shell, d, manualControl, webPhoneWire?.substringAfter('.'))
+            runState._pipInput.value = PipInputImpl(shell, d, manualControl, webPhoneWire?.substringAfter('.')) { task, toMain ->
+                // The visible task can be a login page in a different package.
+                // Use the actual task's user, never guess a profile on failure.
+                val pkg = runCatching { shell.packageOfTask(task) }.getOrNull()
+                val user = runCatching { shell.userOfTask(task) }.getOrDefault(-1)
+                if (!pkg.isNullOrBlank() && user >= 0) {
+                    if (toMain) muter.release(pkg, phoneRuntime.copyUser(user))
+                    else if (runCatching { shell.displayOfTask(task) }.getOrDefault(-1) == d.displayId) {
+                        muter.opened(pkg, phoneRuntime.copyUser(user))
+                    }
+                }
+            }
             side.launch {
                 combine(d.frames, runState._appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
                     val allowed = frame.takeIf { a.previewAllowed() }
@@ -304,8 +317,6 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
             }
         }
     }
-    val audio = recovery.audioMute(shell, key).also { mute = it }
-    val muter = phoneRuntime.appMuter(shell, audio)
     // 占用登记里的名字:另一份用户里的那份单独占,和本来那份互不挡;占着的任务还在不在用它,问内置助手
     fun claimKey(pkg: String, user: Int?) = if (user == null) pkg else "$pkg@$user"
     fun stillUsed(pkg: String, user: Int?): () -> Boolean = {

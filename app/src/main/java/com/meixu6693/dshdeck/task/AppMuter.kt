@@ -78,9 +78,20 @@ class AppMuter(
     fun release(packageName: String, user: Int?): Boolean {
         val key = AppAudioKey.of(packageName, user)
         early -= key
-        if (!audio.restore(key)) return false
+        if (!audio.restore(key, forUser = true)) return false
         muted -= key
         return true
+    }
+
+    /** PLAY_AUDIO 跨屏共享。同一用户的 App 出现在主屏时，立即恢复任务前的模式。 */
+    @Synchronized
+    fun releaseShownOnMain(): Boolean {
+        var restored = true
+        for (key in muted.toList()) {
+            val (pkg, user) = AppAudioKey.parse(key) ?: continue
+            if (onMainScreen(pkg, user) && !release(pkg, user)) restored = false
+        }
+        return restored
     }
 
     /**
@@ -90,7 +101,7 @@ class AppMuter(
     @Synchronized
     fun unmute(packageName: String, user: Int?): Boolean {
         val key = AppAudioKey.of(packageName, user)
-        if (!audio.restore(key)) return false
+        if (!audio.restore(key, forUser = true)) return false
         early -= key
         muted -= key
         unmuted += key
@@ -99,7 +110,7 @@ class AppMuter(
     }
 
     /**
-     * 用户明确再静上(小窗的反向操作)。不走自动静音的判定:显式意图优先,主屏上看得见的也静。
+     * 用户点小窗的静音按钮。跳过自动静音偏好，实际写入仍由 ShellAudio 保护主屏。
      * 成功后回到自动管理,与静音台账一致、收尾照常还原;失败保留恢复状态可重试。
      */
     @Synchronized

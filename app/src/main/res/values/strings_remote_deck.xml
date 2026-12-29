@@ -16,7 +16,7 @@
     <string name="remote_local">On this phone</string>
     <string name="remote_title">Remote connection</string>
     <string name="remote_connect">Connect to %1$s?</string>
-    <string name="remote_risk">Host fingerprint  %1$s\n\nThe upstream Worker relays DSH Web over encrypted connections. The host and Worker can read messages and files.\n\nThe active conversation can use Android Use to list apps and operate apps you approved in DSH. If Android terminal is on, it can also run commands with the configured permissions. Only connect to a trusted host.</string>
+    <string name="remote_risk">Host fingerprint  %1$s\n\nThe upstream Worker relays DSH Web over encrypted connections. The host and Worker can read messages and files.\n\nConversations on this host can use Android Use to list apps and operate apps you approved in DSH. If Android terminal is on, it can also run commands with the configured permissions. Only connect to a trusted host.</string>
     <string name="remote_forget">Sign out of DS Harness Remote?</string>
     <string name="remote_forget_detail">Your paired and direct DSH hosts will stay on this phone.</string>
     <string name="remote_unsupported">Update Android System WebView to use Remote.</string>
@@ -103,6 +103,8 @@
     <string name="remote_deck_settings">Deck settings</string>
     <string name="remote_switch_place">Run on · %1$s</string>
     <string name="remote_handoff">Respond to phone handoff</string>
+    <string name="deck_previous_request">Previous request</string>
+    <string name="deck_next_request">Next request</string>
     <string name="remote_disconnect">Disconnect</string>
     <string name="remote_web_open">Opening DSH Web…</string>
     <string name="remote_web_unsupported">The host does not offer DSH Web. Start the web interface and update the Remote plugin, then connect again.</string>
@@ -173,7 +175,7 @@
     <string name="remote_official">Direct DSH</string>
     <string name="remote_address">Enter DSH address</string>
     <string name="remote_address_help">Paste the HTTPS login link, or enter the address and request pairing in DSH.</string>
-    <string name="remote_official_risk">%1$s\n\nConnected over HTTPS. The host and any proxy terminating HTTPS can read messages and files.\n\nAndroid Use can operate apps you approve in DSH. If enabled, the Android terminal can run commands with the configured permissions. Connect only to a host you trust.</string>
+    <string name="remote_official_risk">%1$s\n\nConnected over HTTPS. The host and any proxy terminating HTTPS can read messages and files.\n\nConversations on this host can use Android Use to operate apps you approve in DSH. If enabled, the Android terminal can run commands with the configured permissions. Connect only to a host you trust.</string>
     <string name="remote_https_required">Use an HTTPS address. Deck does not support plain HTTP.</string>
     <string name="remote_certificate">Could not verify the HTTPS certificate. Check the certificate, hostname and device clock.</string>
     <string name="remote_not_dsh">DSH did not respond at this address. Check the host and proxy path.</string>

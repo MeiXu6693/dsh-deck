@@ -47,6 +47,7 @@ internal class RemoteConnection private constructor(context: Context, private va
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var ui: RemoteActivity? = null
         private set
+    private var windowStopped = false
     val foreground get() = ui?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
     private val prefs = getSharedPreferences("deck-entry", MODE_PRIVATE)
     private val store = RemoteStore(applicationContext)
@@ -65,7 +66,6 @@ internal class RemoteConnection private constructor(context: Context, private va
     var settingsOpen by mutableStateOf(false)
     internal var controlling by mutableStateOf(false)
         private set
-    var handoff by mutableStateOf(false)
     internal var selectedBinding: String? = null
         private set
     private var selectedName = ""
@@ -85,9 +85,8 @@ internal class RemoteConnection private constructor(context: Context, private va
     var guide by mutableStateOf<String?>(null)
     private var leaving = false
 
-    private var openPicker = false
     // Only the native notification can request the extra action. Never take it from a web message.
-    private var pickerFromNotification = false
+    private var openPicker = false
     private var wakeRetry: CompletableDeferred<Unit>? = null
 
     private fun start() {
@@ -134,12 +133,18 @@ internal class RemoteConnection private constructor(context: Context, private va
         if (ui === activity) return
         ui?.let { detach(it, replacing = true) }
         ui = activity
+        windowStopped = false
         page?.present(activity)
+    }
+
+    fun windowVisible(activity: RemoteActivity, visible: Boolean) {
+        if (ui !== activity || leaving) return
+        windowStopped = !visible
+        if (visible) page?.resumeWindow() else page?.park(keepHost, keepWindow = true)
     }
 
     fun detach(activity: RemoteActivity, replacing: Boolean = false) {
         if (ui !== activity) return
-        pickerFromNotification = false
         prompt?.dismiss()
         page?.let {
             activity.files.cancel(it)
@@ -153,10 +158,16 @@ internal class RemoteConnection private constructor(context: Context, private va
             !prefs.getBoolean("restoreRemote", false)) close()
     }
 
-    fun resume(activity: RemoteActivity, picker: Boolean) {
+    fun requestLocation(activity: RemoteActivity) {
+        if (ui !== activity || leaving || locationBusy) return
+        openPicker = true
+        maybePickLocation()
+    }
+
+    fun resume(activity: RemoteActivity) {
         if (ui !== activity || leaving) return
         // Opening the notification during backoff should show the picker before another retry starts.
-        if (!picker) wakeRetry?.complete(Unit)
+        if (!openPicker) wakeRetry?.complete(Unit)
         // Role changes happen in Android settings, outside the helper flows.
         if (page != null) {
             if (phoneServiceReady(this) || PhoneControlSettings.get(this).terminal.value != "off") {
@@ -167,22 +178,21 @@ internal class RemoteConnection private constructor(context: Context, private va
         if (connected && setup == null) activity.askNotification()
         if (connected || selectedBinding != null || setup?.kind == "retry") WebShellKeepAliveService.start(this)
         page?.resumeVisible()
-        if (picker) openPicker = true
         maybePickLocation()
     }
 
     private fun maybePickLocation() {
-        if (!openPicker || !foreground || setup?.kind !in setOf(null, "retry", "hosts")) return
-        openPicker = false
-        settingsOpen = false
-        guide = null
-        // Let the controller finish its pending setup transition first.
-        val window = ui
-        web?.post {
-            if (ui === window && foreground) {
-                if (setup?.kind == "retry") action("recovery", "manage", fromNotification = true)
-                else action("location", fromNotification = true)
-            }
+        if (!openPicker || !foreground || leaving || locationBusy || prompt != null) return
+        val activity = ui ?: return
+        // Keep the request across pauses, host setup and window replacement.
+        // Only the native locations handler consumes it.
+        activity.window.decorView.post {
+            if (ui !== activity || !openPicker || !foreground || leaving || locationBusy ||
+                prompt != null || setup?.kind !in setOf(null, "retry", "hosts")) return@post
+            settingsOpen = false
+            guide = null
+            if (setup?.kind == "retry") action("recovery", "manage")
+            else action("location")
         }
     }
 
@@ -198,7 +208,18 @@ internal class RemoteConnection private constructor(context: Context, private va
         setup = null
     }
 
-    internal fun phoneSession(session: String) = !leaving && selectedBinding != null && connected && page?.session == session
+    internal fun phoneBinding(legacySession: String?): Boolean {
+        val owner = page ?: return false
+        if (leaving || selectedBinding == null || !connected || !owner.controls) return false
+        return if (owner.hostPhone) legacySession == null else legacySession != null && owner.session == legacySession
+    }
+
+    internal fun bindHostPhone(owner: RemoteDshWeb) {
+        if (page !== owner || !owner.controls || !owner.hostPhone || leaving) return
+        // A plugin reload can upgrade an already bound legacy channel.
+        revokePhone()
+        action("phoneHost")
+    }
 
     internal fun ownsHandoff(candidate: RemoteDshWeb, wire: String, callId: String) =
         activeWeb(candidate) && candidate.controls && phone.ownsHandoff(wire, callId)
@@ -213,9 +234,8 @@ internal class RemoteConnection private constructor(context: Context, private va
     internal fun checkHostPlugin(job: String) = action("checkPlugin", job)
     internal fun updatePlugin(job: String) = action("update", job)
 
-    fun action(command: String, session: String = "", fromNotification: Boolean = false) {
+    fun action(command: String, session: String = "") {
         if (leaving) return
-        if (command == "location" || command == "recovery") pickerFromNotification = fromNotification
         if (command == "disconnect" || command == "recovery" && session == "disconnect") {
             // A process loss before the JS acknowledgement must not undo a disconnect.
             clearSelection()
@@ -227,7 +247,6 @@ internal class RemoteConnection private constructor(context: Context, private va
     internal fun revokePhone() {
         phone.close()
         controlling = false
-        handoff = false
         action("revoke")
         page?.deviceSettings?.refresh()
     }
@@ -260,7 +279,11 @@ internal class RemoteConnection private constructor(context: Context, private va
                     action("failed")
                 }
             }, changed = { session ->
-                if (page != null) {
+                val current = page
+                if (current?.hostPhone == true) {
+                    // Navigating in the DSH UI only updates the next resume target.
+                    if (session != null) action("resumeSession", session)
+                } else if (current != null) {
                     revokePhone()
                     if (session == null) {
                         action("sessionClosed")
@@ -277,7 +300,10 @@ internal class RemoteConnection private constructor(context: Context, private va
         try {
             page = next
             next.open(msg.optString("browserGrant"), msg.optLong("expiresAt"), msg.optString("ticket"), msg.optString("token"))
-            ui?.let { next.present(it) } ?: next.park(keepHost)
+            ui?.let {
+                next.present(it)
+                if (windowStopped) next.park(keepHost, keepWindow = true)
+            } ?: next.park(keepHost)
             // Background rendering is throttled. Count active waiting time,
             // while still bounding an abandoned navigation in wall-clock time.
             success = withTimeoutOrNull(if (direct == null) 180000L else 900000L) {
@@ -423,9 +449,9 @@ internal class RemoteConnection private constructor(context: Context, private va
             }
             toast(getString(if (msg.has("name")) R.string.remote_name_saved else R.string.remote_name_failed))
         }
-        "locations" -> if (locationBusy || prompt != null) null else {
-            val fromNotification = pickerFromNotification
-            pickerFromNotification = false
+        "locations" -> if (!foreground || locationBusy || prompt != null) null else {
+            val fromNotification = openPicker
+            openPicker = false
             val hosts = RemoteHosts(msg.getString("requestId"))
             directoryProbe = hosts
             try {
@@ -534,13 +560,12 @@ internal class RemoteConnection private constructor(context: Context, private va
         "plugin.checked" -> page?.checked(msg)
         "phone.open" -> {
             val current = requireNotNull(page)
-            require(activeWeb(current) && current.controls && current.session == msg.getString("session"))
+            require(activeWeb(current) && current.controls)
             phone.open(msg)
         }
         "phone.state" -> {
             if (phone.superseded(msg.optString("handle"))) false else {
                 controlling = page != null && phone.owns(msg.optString("handle")) && msg.optBoolean("active")
-                handoff = controlling && msg.optBoolean("handoff")
                 page?.deviceSettings?.refresh()
                 val step = msg.optString("setup")
                 if (page != null && step in setOf("grant", "upgrade")) guide = step
@@ -548,7 +573,6 @@ internal class RemoteConnection private constructor(context: Context, private va
             }
         }
         "phone.rpc" -> { require(connected); phone.rpc(msg) }
-        "phone.handoff" -> { require(connected); phone.handoff(msg) }
         "phone.cancel" -> phone.cancel(msg)
         "phone.close" -> phone.close(msg.getString("handle"))
         "local" -> local()
@@ -594,7 +618,10 @@ internal class RemoteConnection private constructor(context: Context, private va
         return try {
             next.answer.await() && !leaving && foreground
         } finally {
-            if (prompt === next) prompt = null
+            if (prompt === next) {
+                prompt = null
+                maybePickLocation()
+            }
         }
     }
 
@@ -658,7 +685,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         }
 
         fun restore(context: Context) {
-            if (instance != null || !RemoteActivity.preferred(context) ||
+            if ((context.applicationContext as? com.meixu6693.dshdeck.DeckApp)?.foreground?.entered?.value != true ||
+                instance != null || !RemoteActivity.preferred(context) ||
                 com.meixu6693.dshdeck.settings.FeatureFlags.get(context).quitRequested() ||
                 !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
             runCatching {

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -29,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -47,6 +50,7 @@ import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.ButtonSize
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckTextField
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
@@ -58,9 +62,22 @@ import org.json.JSONObject
 
 /** Only the originating DSH page owns a decision. No stored grants, answers or timer overrides. */
 internal object WebApprovals {
-    private data class Request(val owner: Any, val token: String)
+    private sealed interface Choice
+    private data class Request(val owner: Any, val token: String) : Choice
+    private data class HandoffChoice(val call: PhoneControl.Handoff) : Choice
+    private object OpenDsh : Choice
+    private class Draft(count: Int) {
+        val answers = mutableStateOf(List(count) { emptySet<Int>() })
+        val custom = mutableStateOf(List(count) { "" })
+        val engaged = mutableStateOf(false)
+        val persist = mutableStateOf(false)
+        var submittedAt by mutableIntStateOf(-1)
+    }
     private data class Page(val host: String?, val cards: Map<Request, JSONObject>, val other: Boolean, val reply: (String) -> Unit)
     private val pages = mutableStateMapOf<Any, Page>()
+    // In memory only, keyed by the original page and opaque pending token.
+    private val drafts = mutableMapOf<Request, Draft>()
+    private val arrival = linkedSetOf<Request>()
     val waiting get() = pages.isNotEmpty()
     private var popup: OverlayWindow? = null
     private var inPage: Pair<Any, ComponentDialog>? = null
@@ -120,6 +137,10 @@ internal object WebApprovals {
             if (live.isEmpty() && !page.other) pages.remove(owner)
             else pages[owner] = page.copy(cards = live)
         }
+        val liveCards = pages.values.flatMapTo(linkedSetOf()) { it.cards.keys }
+        drafts.keys.retainAll(liveCards)
+        arrival.retainAll(liveCards)
+        arrival.addAll(liveCards)
         if (next < Long.MAX_VALUE) handler.postDelayed(expire, next - now)
         if (!waiting && WebPhoneTurns.awaitingHandoff.value == null) dismiss()
     }
@@ -141,7 +162,7 @@ internal object WebApprovals {
         // The keyboard is a separate Android window. Its taps must not discard an answer.
         val window = overlays.open(OverlayPlacement(Gravity.CENTER), onOutside = { if (!editing) dismiss() },
             filterObscuredTouches = true) {
-            DeckTheme { Sheet(overlays, handoff) }
+            DeckTheme { Sheet(overlays) }
         } ?: return false
         popup = window
         window.onBack(::dismiss)
@@ -204,7 +225,10 @@ internal object WebApprovals {
     }
 
     @Composable
-    private fun Panel(height: androidx.compose.ui.unit.Dp, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+    private fun Panel(
+        height: androidx.compose.ui.unit.Dp, close: () -> Unit, step: ((Int) -> Unit)? = null,
+        body: @Composable ColumnScope.() -> Unit,
+    ) {
         val colors = DeckTheme.colors
         val width = (LocalConfiguration.current.screenWidthDp - 24).coerceIn(1, 368).dp
         Column(Modifier.width(width).heightIn(max = minOf(610.dp, height))
@@ -212,7 +236,15 @@ internal object WebApprovals {
             .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.deck_waiting), Modifier.weight(1f), fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold, color = colors.ink)
+                    fontWeight = FontWeight.SemiBold, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (step != null) {
+                    IconButton({ step(-1) }, Modifier.size(40.dp)) {
+                        Icon(DeckIcons.Back, stringResource(R.string.deck_previous_request), tint = colors.ink)
+                    }
+                    IconButton({ step(1) }, Modifier.size(40.dp)) {
+                        Icon(DeckIcons.Forward, stringResource(R.string.deck_next_request), tint = colors.ink)
+                    }
+                }
                 DeckButton(stringResource(R.string.deck_collapse), close, kind = ButtonKind.Text, size = ButtonSize.Small)
             }
             body()
@@ -220,7 +252,7 @@ internal object WebApprovals {
     }
 
     @Composable
-    private fun Sheet(overlays: OverlayHost, handoff: PhoneControl.Handoff?) {
+    private fun Sheet(overlays: OverlayHost) {
         val config = LocalConfiguration.current
         val colors = DeckTheme.colors
         val area = remember(overlays, config.screenHeightDp, config.screenWidthDp) { overlays.area() }
@@ -230,34 +262,44 @@ internal object WebApprovals {
         LaunchedEffect(bottom, area) {
             popup?.place(OverlayPlacement(Gravity.CENTER, y = (bottom + area.insetTop - area.height) / 2))
         }
-        val cards = pages.values.flatMap { it.cards.keys }
-        var selected by remember { mutableStateOf(cards.singleOrNull()) }
-        val request = selected
-        val page = request?.let { pages[it.owner] }
-        val card = request?.let { page?.cards?.get(it) }
-        if (handoff == null && (!waiting || (request != null && card == null))) {
-            LaunchedEffect(request) { dismiss() }
+        val live by WebPhoneTurns.awaitingHandoff.collectAsState()
+        // Keep the selected token and arrival order even if DSH reorders the
+        // list or publishes a new request while the keyboard is open.
+        val available = buildSet<Choice> {
+            for (request in arrival) if (pages[request.owner]?.cards?.containsKey(request) == true) add(request)
+            live?.let { add(HandoffChoice(it)) }
+            if (pages.values.any { it.other }) add(OpenDsh)
+        }
+        val order = remember { linkedSetOf<Choice>() }
+        val items = order.filter { it in available } + available.filterNot { it in order }
+        SideEffect { order.retainAll(available); order.addAll(available) }
+        var selected by remember { mutableStateOf(items.firstOrNull()) }
+        val item = selected
+        val index = items.indexOf(item)
+        if (item == null || index < 0) {
+            // Never put a different decision under a finger after expiry or submission.
+            LaunchedEffect(item) { dismiss() }
             return
         }
-        Panel(maxOf(1.dp, height - 16.dp), ::dismiss) {
-            if (handoff != null) {
-                Handoff(handoff, overlayTouch, { ScreenAccessibility.instance.value != null }, ::dismiss, rememberCoroutineScope())
-            } else if (request == null || page == null || card == null) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (cards.isEmpty()) Text(stringResource(R.string.deck_open_dsh), color = colors.ink2)
-                    for (item in cards) {
-                        val origin = pages[item.owner] ?: continue
-                        val row = origin.cards[item] ?: continue
-                        Column(Modifier.fillMaxWidth().clip(DeckShapes.Chip).background(colors.fill)
-                            .clickable { selected = item }.padding(12.dp)) {
-                            Source(origin, row)
-                            Text(row.optJSONArray("questions")?.optJSONObject(0)?.optString("title").orEmpty(), color = colors.ink)
+        val step: ((Int) -> Unit)? = if (items.size < 2) null else { direction ->
+            overlayTouch.reset()
+            selected = items[(index + direction + items.size) % items.size]
+        }
+        Panel(maxOf(1.dp, height - 16.dp), ::dismiss, step) {
+            key(item) {
+                when (item) {
+                    is HandoffChoice -> Handoff(item.call, overlayTouch, { ScreenAccessibility.instance.value != null },
+                        ::dismiss, rememberCoroutineScope())
+                    OpenDsh -> Text(stringResource(R.string.deck_open_dsh), color = colors.ink2)
+                    is Request -> {
+                        val page = pages[item.owner]
+                        val card = page?.cards?.get(item)
+                        if (page != null && card != null) {
+                            val draft = drafts.getOrPut(item) { Draft(card.getJSONArray("questions").length()) }
+                            Form(page, item, card, draft)
                         }
                     }
                 }
-            } else key(request) {
-                Form(page, request, card)
             }
         }
     }
@@ -323,18 +365,18 @@ internal object WebApprovals {
     }
 
     @Composable
-    private fun ColumnScope.Form(page: Page, request: Request, card: JSONObject) {
+    private fun ColumnScope.Form(page: Page, request: Request, card: JSONObject, draft: Draft) {
         val colors = DeckTheme.colors
         val questions = card.optJSONArray("questions") ?: return
         val failures = card.optInt("failures")
-        var sending by remember(failures) { mutableStateOf(false) }
+        val sending = draft.submittedAt == failures
         var problem by remember(failures) { mutableIntStateOf(if (failures > 0) R.string.deck_reply_failed else 0) }
         val busy = sending || card.optBoolean("sending")
-        var answers by remember { mutableStateOf(List(questions.length()) { emptySet<Int>() }) }
-        var custom by remember { mutableStateOf(List(questions.length()) { "" }) }
-        var engaged by remember { mutableStateOf(false) }
+        var answers by draft.answers
+        var custom by draft.custom
+        var engaged by draft.engaged
         var editor by remember { mutableIntStateOf(-1) }
-        var persist by remember { mutableStateOf(false) }
+        var persist by draft.persist
         val until = card.optLong("until")
         val seconds by produceState(0L, until) {
             if (until > 0L) do {
@@ -453,12 +495,12 @@ internal object WebApprovals {
             val reply = JSONObject().put("token", request.token).put("choices", choices)
                 .put("custom", JSONArray(custom)).put("remember", persist)
             editor = -1
-            sending = true
+            draft.submittedAt = failures
             problem = 0
             DeckLog.overlay("overlay submitting")
             // DSH removes the request on success. A rejected reply updates the same card.
             runCatching { live.reply(reply.toString()) }.onFailure {
-                sending = false
+                draft.submittedAt = -1
                 problem = R.string.deck_reply_failed
                 DeckLog.overlay("overlay delivery failed")
             }

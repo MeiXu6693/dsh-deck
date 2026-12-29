@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -208,7 +209,9 @@ class CapsuleController(
     fun start() {
         val screen = DeviceStateWatcher(context) { -1 }
         // 用户点了「完全退出」:按开关关着算,直到用户重新打开 Deck([resume] 清掉标记后再亮出来)
-        val mode = combine(flags.capsuleModeChanges(), flags.quitChanges()) { m, quit -> if (quit) CapsuleMode.Off else m }
+        val mode = combine(flags.capsuleModeChanges(), flags.quitChanges(), foreground.entered) { m, quit, open ->
+            if (quit || !open) CapsuleMode.Off else m
+        }.distinctUntilChanged()
         val fullscreen = combine(flags.capsuleHideFullscreenChanges(), ScreenAccessibility.instance, mode) { enabled, service, m ->
             service.takeIf { enabled && m != CapsuleMode.Off }
         }.flatMapLatest { service -> service?.overlays()?.fullscreenChanges() ?: flowOf(false) }

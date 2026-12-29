@@ -51,6 +51,39 @@ class AppMuterTest {
         assertTrue(failed.isEmpty())
     }
 
+    @Test fun mainScreenReclaimsOnlyTheVisibleCopyWhileTheRunStaysAlive() {
+        audio.modes["video.app"] = "allow"
+        audio.modes["video.app@10"] = "default"
+        muter.opened("video.app", null)
+        muter.opened("video.app", 10)
+        onMain += "video.app"
+        assertTrue(muter.releaseShownOnMain())
+        assertEquals("allow", audio.modes["video.app"])
+        assertEquals("ignore", audio.modes["video.app@10"])
+        assertEquals(setOf("video.app@10"), store.saved?.keys)
+        muter.opened("video.app", null)
+        assertEquals("allow", audio.modes["video.app"])
+        onMain.clear()
+        muter.opened("video.app", null)
+        assertEquals("ignore", audio.modes["video.app"])
+        assertTrue(record.restoreAll())
+        assertEquals("allow", audio.modes["video.app"])
+        assertEquals("default", audio.modes["video.app@10"])
+    }
+
+    @Test fun mainScreenCanRetryAfterHelperFailureAndKeepsOriginalRestrictions() {
+        audio.modes["video.app"] = "deny"
+        muter.beforeOpen("video.app", null)
+        onMain += "video.app"
+        audio.failing += "video.app"
+        assertFalse(muter.releaseShownOnMain())
+        assertEquals("deny", store.saved?.get("video.app"))
+        audio.failing.clear()
+        assertTrue(muter.releaseShownOnMain())
+        assertNull(store.saved)
+        assertEquals("deny", audio.modes["video.app"])
+    }
+
     @Test fun refusedLaunchRestoresTheEarlyMute() {
         audio.modes["video.app"] = "allow"
         muter.beforeOpen("video.app", null)

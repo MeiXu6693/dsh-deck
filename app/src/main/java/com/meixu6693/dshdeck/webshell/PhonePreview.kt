@@ -21,7 +21,7 @@ object PhonePreview {
             app.foreground.visible, flags.quitChanges(),
         ) { windows, enabled, outside, inside, quit ->
             windows && enabled && !quit && (inside || outside)
-        }.distinctUntilChanged()
+        }.combine(app.foreground.entered) { visible, open -> visible && open }.distinctUntilChanged()
         scope.launch {
             combine(visibility, flags.previewAutoHideChanges(), app.taskState.phonePreview, WebPhoneTurns.previewOwner) {
                 visible, autoHide, preview, owner ->

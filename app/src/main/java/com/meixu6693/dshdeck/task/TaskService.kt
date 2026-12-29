@@ -163,8 +163,14 @@ class TaskService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        (application as com.meixu6693.dshdeck.DeckApp).removedFromRecents(rootIntent)
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        (application as com.meixu6693.dshdeck.DeckApp).prepareForWork()
         ensureChannels(this)
         // 留着的那一页变了:通知跟着换;关掉了而没有任务时退出前台、停掉服务
         // 只跟「留着 → 换了 / 关了」:开头那个「没有」不算,免得和正在开始的任务抢着停服务

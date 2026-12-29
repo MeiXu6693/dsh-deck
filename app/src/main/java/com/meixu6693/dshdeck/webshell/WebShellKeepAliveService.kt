@@ -41,12 +41,13 @@ class WebShellKeepAliveService : Service() {
         super.onCreate()
         DeckRecovery.serviceCreated()
         val flags = FeatureFlags.get(this)
-        if (flags.quitRequested()) {
+        val initial = WebShellHostKeeper.state.value
+        val entered = (application as com.meixu6693.dshdeck.DeckApp).foreground.entered.value
+        if (flags.quitRequested() || (!entered && inactive(initial, remote.value))) {
             stopSelf()
             return
         }
         ensureChannel()
-        val initial = WebShellHostKeeper.state.value
         try {
             startForeground(NOTIFICATION_ID, notification(initial, remote.value))
         } catch (denied: RuntimeException) {
@@ -80,6 +81,11 @@ class WebShellKeepAliveService : Service() {
             return START_NOT_STICKY
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        (application as com.meixu6693.dshdeck.DeckApp).removedFromRecents(rootIntent)
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

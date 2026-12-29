@@ -5,11 +5,12 @@ import { phoneChannelAvailable } from './policy.js'
 export class Phone {
   controller = new AbortController()
   handle = crypto.randomUUID()
-  inflight = new Set()
+  inflight = new Map()
   tail = Promise.resolve()
 
   constructor(session, onState) {
     this.session = session
+    this.hostScoped = session === null
     this.onState = onState
   }
 
@@ -27,7 +28,8 @@ export class Phone {
     signal.throwIfAborted()
     this.timeout = setTimeout(() => this.close('未收到插件确认'), 15000)
     void this.read().catch(error => this.close('手机通道已关闭', error))
-    await this.write({ op: 'bind', v: 1, readyAck: true, session: this.session })
+    const identity = this.hostScoped ? { v: 2, scope: 'host' } : { v: 1, session: this.session }
+    await this.write({ op: 'bind', readyAck: true, ...identity })
   }
 
   close(reason, error) {
@@ -44,6 +46,11 @@ export class Phone {
     return this.tail
   }
 
+  matches(frame) {
+    return this.hostScoped ? frame.v === 2 && frame.scope === 'host' && frame.session === undefined :
+      frame.v === 1 && frame.session === this.session
+  }
+
   async read() {
     const decoder = new TextDecoder('utf-8', { fatal: true })
     let buffer = ''
@@ -57,26 +64,35 @@ export class Phone {
         const frame = JSON.parse(buffer.slice(0, end))
         buffer = buffer.slice(end + 1)
         if (!this.bound) {
-          if (frame.op !== 'bound' || frame.v !== 1 || frame.session !== this.session) throw Error()
+          if (frame.op !== 'bound' || !this.matches(frame)) throw Error()
           if (!frame.readyAck) return this.close('upgrade')
           this.bound = true
           continue
         }
         if (!this.ready && frame.op === 'ready') {
-          if (!this.probed || frame.v !== 1 || frame.session !== this.session) throw Error()
+          if (!this.probed || !this.matches(frame)) throw Error()
           clearTimeout(this.timeout)
           this.ready = true
           this.onState(true)
           continue
         }
         if (frame.op === 'cancel') {
-          if (this.inflight.has(frame.id)) void native('phone.cancel', { handle: this.handle, requestId: frame.id }).catch(() => {})
+          const pending = this.inflight.get(frame.id)
+          // A cancelled claim can cross its successful reply in flight. Android
+          // retains the owning request ID until release, even after JS replied.
+          if (this.hostScoped ? !pending || pending.session === frame.session : pending) {
+            void native('phone.cancel', { handle: this.handle, requestId: frame.id,
+              session: this.hostScoped ? frame.session : this.session }).catch(() => {})
+          }
           continue
         }
         if (frame.op !== 'request' || this.inflight.size >= 8 || this.inflight.has(frame.id)) throw Error()
         if (!this.ready && (this.probing || frame.method !== 'phone/capabilities')) throw Error()
+        if (this.hostScoped && (this.ready ?
+          typeof frame.session !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(frame.session) :
+          frame.session !== null)) throw Error()
         if (!this.ready) this.probing = true
-        this.inflight.add(frame.id)
+        this.inflight.set(frame.id, frame)
         void this.invoke(frame).catch(error => this.close('发送结果失败', error))
       }
     }
@@ -84,10 +100,7 @@ export class Phone {
 
   async invoke(frame) {
     const reply = { op: 'reply', id: frame.id }
-    if (frame.method === 'tools/call' && frame.params?.name === 'hand_to_user' && !this.handoff) {
-      this.handoff = frame.id
-      this.onState(true, '主机请求人工接管。副屏请打开预览，主屏请处理完成后交还。')
-    }
+    if (this.hostScoped) reply.session = frame.session
     try { reply.result = await native('phone.rpc', { handle: this.handle, frame }) }
     catch { reply.error = true }
     try {
@@ -98,10 +111,6 @@ export class Phone {
       if (!this.controller.signal.aborted) await this.write(reply)
     } finally {
       this.inflight.delete(frame.id)
-      if (this.handoff === frame.id) {
-        this.handoff = undefined
-        if (!this.controller.signal.aborted) this.onState(true)
-      }
     }
   }
 }

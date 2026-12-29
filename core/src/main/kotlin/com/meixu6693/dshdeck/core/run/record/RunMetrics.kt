@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * 一次运行的小结,全部由运行记录里的事件算出(纯函数,见 [of]),落盘后不随事件清理而丢(见 [RunMetricsStore])。
- * 时间都从 [RunEvent.TaskStarted] 算起:之前的准备(载入知识、连手机)不计。
+ * 时间都从 [RunEvent.TaskStarted] 算起:之前的准备(连接手机)不计。
  *
  * - [totalMs]:开始到 [RunEvent.TaskEnded];没结束的([ended] 为 false)到最后一个事件。
  * - [firstFeedbackMs]:开始到用户第一次看到这次运行的实际进展——最早一条真执行了的模型回复到手([RunEvent.ModelReply.repliedAtMs],

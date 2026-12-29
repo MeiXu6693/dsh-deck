@@ -53,7 +53,6 @@ class ToolLabels(private val tools: ToolIndex) {
             "搜索设备文件" to R.string.tool_search_device_files,
             "复制设备文件" to R.string.tool_copy_device_file,
             "处理文件" to R.string.tool_process_files,
-            "运行自带脚本" to R.string.tool_run_script,
             "读文件" to R.string.tool_read_file,
             "看图" to R.string.tool_view_image,
             "写文件" to R.string.tool_write_file,

@@ -4,7 +4,7 @@ import java.net.IDN
 import java.net.URI
 import java.net.URLDecoder
 
-/** 网址里的主机名与站点:「在哪个网站」的说法(读屏、运行状态、知识匹配、技能草稿)都按它算。 */
+/** 网址里的主机名与站点:「在哪个网站」的说法(读屏、运行状态、技能草稿)都按它算。 */
 object UrlHost {
     /** 常见的两段公共后缀。 */
     private val TWO_PART_SUFFIXES = setOf(

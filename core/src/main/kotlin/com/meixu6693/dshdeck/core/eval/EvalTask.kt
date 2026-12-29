@@ -99,7 +99,7 @@ data class EvalTask(
     /** 强制渠道:"web" 或 "app";非空时目标前加「用网页」/「用 App」(两条路线对比用)。 */
     val channel: String? = null,
     /**
-     * 题目分池:tune(调提示词、知识时看的题)或 holdout(只在决定发版时看结果,不拿来调);评测器按 `-e evalSplit` 选。
+     * 题目分池:tune(调提示词时看的题)或 holdout(只在决定发版时看结果,不拿来调);评测器按 `-e evalSplit` 选。
      * 和 [split](配对题的 train/test 两轮)是两回事。
      */
     val partition: String? = null,

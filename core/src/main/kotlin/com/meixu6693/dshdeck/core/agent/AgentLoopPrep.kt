@@ -23,7 +23,7 @@ import com.meixu6693.dshdeck.core.agent.AgentLoop.LoopHistory
 import com.meixu6693.dshdeck.core.agent.AgentLoop.LoopOpening
 import com.meixu6693.dshdeck.core.agent.AgentLoop.Companion.STEER_MARKER
 
-// Agent 循环:开场与历史准备、知识注入、运行状态与插话拼接
+// Agent 循环:开场与历史准备、本机页面结构、运行状态与插话拼接
 internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>): LoopOpening {
     // 用户发来的屏幕:这一句给全(那句话、截图、详情),之前几轮里的收成一行;下面都用换好的这句
     val shots = UserScreenTurns(userScreens, zone, tools.seesImages, canAskVision = !tools.seesImages && tools.vision != null && tools.definitions().any { it.name == VIEW_USER_SCREEN },

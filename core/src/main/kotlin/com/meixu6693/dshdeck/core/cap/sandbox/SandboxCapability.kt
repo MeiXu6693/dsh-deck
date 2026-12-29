@@ -11,7 +11,7 @@ import com.meixu6693.dshdeck.core.tool.ToolContext
 import com.meixu6693.dshdeck.core.workspace.SandboxPaths
 
 /**
- * Linux 沙箱:命令、技能脚本、工作区文件。设备支持时提供工具(运行环境没准备好时工具调用会等它);
+ * Linux 沙箱:命令和工作区文件。设备支持时提供工具(运行环境没准备好时工具调用会等它);
  * 不是屏幕操作,不过锁屏关卡,也不进屏幕守卫,由 [SandboxGuard] 另管。
  */
 internal class SandboxCapability(

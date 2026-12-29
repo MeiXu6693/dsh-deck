@@ -32,7 +32,7 @@ import java.util.Date
 import java.util.UUID
 import com.meixu6693.dshdeck.i18n.uiLocale
 
-/** 页面三段:已记下的、个人技能、等你确认的(待批准的做法 + 技能与 App 知识草稿)。 */
+/** 页面三段:已记下的、个人技能、等你确认的(待批准的做法和技能草稿)。 */
 enum class Segment { Memories, Skills, Pending }
 
 /** 列表里的一条记忆;[source] 是「你在 10 月 23 日说:『…』」或「你手写的」。 */

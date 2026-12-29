@@ -34,7 +34,7 @@ import com.meixu6693.dshdeck.core.cap.web.WEB
 import com.meixu6693.dshdeck.task.TaskRun.Companion.WEB_FRAME_MS
 import com.meixu6693.dshdeck.task.TaskRun.Companion.TAG
 
-// 运行装配:模型、运行记录、记忆与知识、网页、提示词
+// 运行装配:模型、运行记录、记忆与技能、网页、提示词
 private object HarnessModelLabel : com.meixu6693.dshdeck.core.model.ChatModel {
     override val name = "DeepSeek Harness"
     override val capabilities = com.meixu6693.dshdeck.core.model.Capabilities(true, false, 0, false)

@@ -5,8 +5,6 @@ import android.content.Context
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.chat.GeneratedAudio
 import com.meixu6693.dshdeck.core.chat.GeneratedPhoto
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -57,34 +55,30 @@ class ConversationStore(
         pending: List<ConversationSummary> = emptyList(),
     ): List<ConversationSummary> {
         val unsaved = pending.asSequence()
-            .filter { firstMessage(file(it.id)) == null }
+            .filter { index(file(it.id))?.first == null }
         val saved = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty()
             .map { it to it.lastModified() }
             .sortedWith(compareByDescending<Pair<File, Long>> { it.second }.thenBy { it.first.name })
             .asSequence().mapNotNull { (f, updatedAt) ->
-                val first = firstMessage(f) ?: return@mapNotNull null
+                val index = index(f) ?: return@mapNotNull null
+                val first = index.first ?: return@mapNotNull null
                 val id = f.nameWithoutExtension
-                ConversationSummary(id, title(id) ?: first, updatedAt, projectId(id))
+                ConversationSummary(id, title(id) ?: first, updatedAt, projectId(id), index.count)
             }
         return (unsaved + saved).drop(offset).take(limit).toList()
     }
 
-    /** 只读控制台用:最近的本机对话,连同轮数一起返回。 */
-    @Synchronized
-    fun listForConsole(limit: Int): List<ConversationSummary> =
-        listPage(0, limit).map { s -> s.copy(turnCount = read(file(s.id))?.size ?: 0) }
+    private data class MessageIndex(val modified: Long, val size: Long, val first: String?, val count: Int)
+    private val indexes = mutableMapOf<String, MessageIndex>()
 
-    private data class FirstMessage(val modified: Long, val size: Long, val text: String?)
-    private val firstMessages = mutableMapOf<String, FirstMessage>()
-
-    private fun firstMessage(f: File): String? {
+    /** 只取标题回退值和轮数。列表不构造 Turn，也不解码文件和媒体。 */
+    private fun index(f: File): MessageIndex? {
         if (!f.isFile) return null
         val modified = f.lastModified()
         val size = f.length()
-        firstMessages[f.name]?.let { if (it.modified == modified && it.size == size) return it.text }
-        val text = read(f)?.firstOrNull()?.first?.userText
-        firstMessages[f.name] = FirstMessage(modified, size, text)
-        return text
+        indexes[f.name]?.let { if (it.modified == modified && it.size == size) return it }
+        val texts = mapRecords(f) { _, userText, _ -> userText }.orEmpty()
+        return MessageIndex(modified, size, texts.firstOrNull(), texts.size).also { indexes[f.name] = it }
     }
 
     /** 定时任务记录的对话标题;没有、读不到为 null。标题放在对话文件旁边的 `.title` 文件里,不动对话文件的格式。 */
@@ -117,7 +111,7 @@ class ConversationStore(
             Files.deleteIfExists(path)
         }
         deleted += safe(conversationId)
-        firstMessages.remove(main)
+        indexes.remove(main)
         _changes.tryEmit(conversationId)
         _deletions.tryEmit(conversationId)
     }
@@ -188,13 +182,23 @@ class ConversationStore(
         return read(f).orEmpty()
     }
 
-    /** 读不懂(不是 JSON 数组)时返回 null。 */
-    private fun read(f: File): List<Pair<Turn, List<SharedFile>>>? = try {
-        (Json.parseToJsonElement(readConversation(f)) as? JsonArray)?.mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
+    /** 列表和详情按相同规则跳过不完整的轮次。文件损坏时返回 null。 */
+    private inline fun <T : Any> mapRecords(f: File, transform: (JsonObject, String, String) -> T): List<T>? = try {
+        (Json.parseToJsonElement(readConversation(f)) as? JsonArray)?.mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            val text = str(o, "userText") ?: return@mapNotNull null
+            val status = str(o, "status") ?: return@mapNotNull null
+            transform(o, text, status)
+        }
+    } catch (_: SerializationException) {
+        null
+    }
+
+    private fun read(f: File): List<Pair<Turn, List<SharedFile>>>? =
+        mapRecords(f) { o, text, status ->
             fun field(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
             val turn = Turn(
-                field("userText") ?: return@mapNotNull null, field("outcome").orEmpty(), field("status") ?: return@mapNotNull null, field("note"), field("runId"),
+                text, field("outcome").orEmpty(), status, field("note"), field("runId"),
                 unconfirmed = (o["unconfirmed"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
                 result = field("result"),
                 steers = (o["steers"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
@@ -210,9 +214,6 @@ class ConversationStore(
             )
             turn to (o["files"] as? JsonArray).orEmpty().mapNotNull(::fileOf)
         }
-    } catch (e: SerializationException) {
-        null
-    }
 
     private fun fileOf(e: kotlinx.serialization.json.JsonElement): SharedFile? {
         val o = e as? JsonObject ?: return null
@@ -297,7 +298,7 @@ class ConversationStore(
             file(conversationId).writeText(json.toString())
             tmp.delete()
         }
-        firstMessages.remove(file(conversationId).name)
+        indexes.remove(file(conversationId).name)
         _changes.tryEmit(conversationId)
     }
 
@@ -322,6 +323,6 @@ data class ConversationSummary(
     val updatedAt: Long,
     /** 所属项目编号;独立对话为 null。 */
     val projectId: String? = null,
-    /** 这个对话已有的轮数;只读控制台查询时填,普通列表为 0。 */
+    /** 已写入的有效轮数，不包含尚未落盘的任务。 */
     val turnCount: Int = 0,
 )

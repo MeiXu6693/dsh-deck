@@ -19,7 +19,7 @@ class RemoteConversationReader(
 ) : RemoteCompanion {
 
     override fun conversations(limit: Int): List<RemoteConversation> =
-        store.listForConsole(limit).map { s ->
+        store.listPage(0, limit).map { s ->
             RemoteConversation(
                 id = s.id,
                 title = clip(s.title, RemoteCompanion.MAX_TITLE),

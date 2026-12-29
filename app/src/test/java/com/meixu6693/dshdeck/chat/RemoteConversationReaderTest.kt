@@ -21,6 +21,29 @@ class RemoteConversationReaderTest {
         reader = RemoteConversationReader(store) { emptyList() }
     }
 
+    @Test fun recentPageReadsEachChangedBodyOnceAndCountsOnlyReadableTurns() {
+        val dir = tmp.newFolder()
+        val reads = mutableListOf<String>()
+        val history = ConversationStore(dir) { file -> reads += file.name; file.readText() }
+        history.append("other", Turn("other", "answer", "succeeded"))
+        assertTrue(dir.resolve("other.json").setLastModified(1_000))
+        dir.resolve("latest.json").writeText(
+            """[{},null,{"userText":"incomplete"},{"status":"failed"},{"userText":"first","status":"succeeded"}]""",
+        )
+        val console = RemoteConversationReader(history) { emptyList() }
+        repeat(2) {
+            val row = console.conversations(1).single()
+            assertEquals("first", row.title)
+            assertEquals(1, row.turnCount)
+        }
+        assertEquals(listOf("latest.json"), reads)
+        assertEquals(1, history.turns("latest").size)
+        history.append("latest", Turn("next", "answer", "succeeded"))
+        reads.clear()
+        repeat(2) { assertEquals(2, console.conversations(1).single().turnCount) }
+        assertEquals(listOf("latest.json"), reads)
+    }
+
     @Test fun listsConversationsNewestFirstWithCounts() {
         val a = store.newConversation()
         val b = store.newConversation()

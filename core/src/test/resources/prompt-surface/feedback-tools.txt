@@ -177,6 +177,6 @@
 ### history not recorded
 {"ok":true,"turn":1,"said":"之前","status":"succeeded","outcome":"好","recorded":false,"message":"No detailed record of this turn is kept any more (only recent tasks keep one); what it ended with is in outcome."}
 ### sandbox not ready
-{"ok":false,"error":"sandbox_unavailable","message":"The Linux environment is not ready yet (not installed). Try again in a minute, or do the task without these tools.","recoverable":true,"moreTools":"From your next call on you also have the full sandbox tools (run_bundled_script, read_file, write_file, search_files and the rest), with their descriptions and how to use them."}
+{"ok":false,"error":"sandbox_unavailable","message":"The Linux environment is not ready yet (not installed). Try again in a minute, or do the task without these tools.","recoverable":true,"moreTools":"From your next call on you also have the full sandbox tools (read_file, write_file, search_files, share_file and the rest), with their descriptions and how to use them."}
 ### read refuses a write
 {"ok":false,"error":"not_a_read","message":"phone_tap changes the device; it must run through the action executor","recoverable":false}

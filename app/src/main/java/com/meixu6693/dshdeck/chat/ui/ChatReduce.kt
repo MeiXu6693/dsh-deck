@@ -181,7 +181,7 @@ internal object ChatReduce {
         return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId,
             audios = t.audios,
             photos = t.photos,
-            keptPage = t.keptPage, keptPageClosed = t.keptPageClosed, atMs = t.atMs,
+            atMs = t.atMs,
             steers = t.steers.mapIndexed { i, text ->
                 SteerNote("turn-$i", text, SteerState.Joined, t.interruptedReplies.getOrNull(i)?.takeIf(String::isNotEmpty),
                     t.finishedReplies.getOrNull(i)?.takeIf(String::isNotEmpty))

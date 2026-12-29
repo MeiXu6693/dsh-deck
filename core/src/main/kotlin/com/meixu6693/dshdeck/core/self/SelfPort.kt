@@ -141,10 +141,6 @@ data class SelfStatus(
     val batteryUnrestricted: Boolean? = null,
     val browserAvailable: Boolean = false,
     val webSearchConfigured: Boolean = false,
-    /** 用户浏览器此刻的站点主机名(只在「操作自己」打开时给)。 */
-    val userPageHost: String? = null,
-    val userPageTitle: String? = null,
-    val keptPages: Int = 0,
     /** 本对话正在跑的任务状态;没有为 null。 */
     val taskState: String? = null,
     val taskStep: Int? = null,
@@ -186,13 +182,6 @@ fun SelfStatus.toJson(): JsonObject = buildJsonObject {
     putJsonObject("web") {
         put("browser", browserAvailable)
         put("webSearch", webSearchConfigured)
-        userPageHost?.let {
-            putJsonObject("userPage") {
-                put("host", it)
-                put("title", userPageTitle.orEmpty())
-            }
-        }
-        put("keptPages", keptPages)
     }
     putJsonObject("sandbox") { put("status", sandbox) }
     putJsonObject("mcp") {

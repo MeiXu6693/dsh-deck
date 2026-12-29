@@ -85,7 +85,6 @@ class CapsuleController(
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val model = CapsuleModel(::reasonLabel)
     internal val flags = FeatureFlags.get(context)
-    /** 任务结束后留在后台运行的那一页(没有任务时胶囊说它,卡片里能看画面、关掉)。 */
     internal val toolLabels by lazy { ToolLabels(harnessPhoneToolIndex()) }
     internal val appLabels = HashMap<String, String>()
     /** 各任务这一问一答此刻的样子,和对话页同一套推法(步骤、要你做的事、结果)。 */

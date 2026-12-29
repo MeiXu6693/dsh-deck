@@ -29,8 +29,7 @@ object DeckQuit {
 
     /**
      * 用户从运行通知的切换列表确认退出，内部维护操作也可在重启前停止服务。
-     * 先立刻收起胶囊、停服务,过 [EXIT_DELAY_MS] 再清一遍通知并结束进程,留一点时间让服务停下来的善后做完
-     * (任务服务销毁时会标中断、关掉留在后台的那一页)。
+     * 先立刻收起胶囊、停服务,过 [EXIT_DELAY_MS] 再清一遍通知并结束进程,留一点时间让服务停下来的善后做完。
      */
     fun quit(context: Context, showPausedNotification: Boolean = false) {
         val app = context.applicationContext as DeckApp

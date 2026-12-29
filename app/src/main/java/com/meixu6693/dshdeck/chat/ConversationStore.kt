@@ -683,8 +683,6 @@ class ConversationStore(
                 interruptedReplies = (o["interruptedReplies"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() } ?: emptyList(),
                 finishedReplies = (o["finishedReplies"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() } ?: emptyList(),
                 groups = (o["groups"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
-                keptPage = field("keptPage"),
-                keptPageClosed = field("keptPageClosed"),
                 atMs = field("atMs")?.toLongOrNull(),
                 audios = objects(o, "audios").mapNotNull(::audioOf),
                 photos = objects(o, "photos").mapNotNull(::photoOf),
@@ -765,7 +763,6 @@ class ConversationStore(
                 if (it.groups.isNotEmpty()) put("groups", JsonArray(it.groups.map(::JsonPrimitive)))
                 if (it.deskTasks.isNotEmpty()) put("deskTasks", JsonArray(it.deskTasks.map(::JsonPrimitive)))
                 it.callId?.let { c -> put("callId", c) }
-                it.keptPage?.let { h -> put("keptPage", h) }; it.keptPageClosed?.let { r -> put("keptPageClosed", r) }
                 it.atMs?.let { t -> put("atMs", t) }
                 if (it.audios.isNotEmpty()) put("audios", JsonArray(it.audios.map { a ->
                     buildJsonObject {

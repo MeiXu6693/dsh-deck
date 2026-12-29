@@ -25,10 +25,6 @@ data class Turn(
     val finishedReplies: List<String> = emptyList(),
     /** 这一轮真的用过的能力组(手机、网页、沙箱……);下一轮开局预先展开,不进给模型的上文。 */
     val groups: List<String> = emptyList(),
-    /** 任务结束后留在后台接着运行的那一页的站点(见 web_keep_open);没留为 null。 */
-    val keptPage: String? = null,
-    /** 留下的那一页后来关掉的原因([com.meixu6693.dshdeck.core.cap.web.KeptPageClose.wire]);还开着或没留为 null。 */
-    val keptPageClosed: String? = null,
     /** 这一轮 Deck 生成并留在工作区里的音频；对话页在回答下面画成音频卡片。 */
     val audios: List<GeneratedAudio> = emptyList(),
     /** 这一轮 Deck 生成并留在工作区里的图；对话页在回答下面画成照片格子。 */
@@ -108,12 +104,7 @@ object Conversation {
             t.status == "cancelled" -> stopSummary(t)?.let { "the user stopped this task partway; before the stop: ${it.clip(clip)}" } ?: "the user cancelled this task"
             else -> "not finished, reason: ${t.outcome.clip(clip)}"
         }
-        // 任务结束后留下的那一页:下一轮被问到「还在播吗」时知道它还开着还是已经关了
-        val kept = t.keptPage?.let { host ->
-            if (t.keptPageClosed == null) "; after it Deck kept the page on $host running in the background"
-            else "; Deck kept the page on $host running after it, and that page has since been closed"
-        }.orEmpty()
-        return "$n. The user said: ${t.userText.clip(clip)}; $result$kept"
+        return "$n. The user said: ${t.userText.clip(clip)}; $result"
     }
 
     /** 截到 [max] 个 token(含末尾的「…」)。 */

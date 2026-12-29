@@ -62,8 +62,7 @@ val CardWidth = 322.dp
  * 卡片还要它的目标 [goal] 和这一问一答此刻的样子 [exchange](步骤、要你做的事、结果,和对话页同一套推法)。
  * [queueAhead]/[queueBehind] 是它在接管队里前后各有几件(主屏一次只交一个 App);不在队里或不知道时 [queueAhead] 为 -1,
  * 这时按它开始等接管的先后算。[runId] 是它的运行记录(对话里记下的那一轮带着同一个编号;还没开起记录时为 null)。
- * [onScreen] 是它此刻在操作一块画面:有自己的虚拟屏([com.meixu6693.dshdeck.task.TaskRun.displayId] 不是 -1),
- * 或正在用内置浏览器([com.meixu6693.dshdeck.task.TaskRun.webOpen]);卡片据此选任务卡片还是对话卡片。
+ * [onScreen] 表示任务有自己的虚拟屏，卡片据此决定是否显示操作画面。
  * [steers] 是它进行中插的话和去向([com.meixu6693.dshdeck.task.TaskRun.steers]),对话卡片的来回里接在原话后面。
  */
 data class CapsuleRun(

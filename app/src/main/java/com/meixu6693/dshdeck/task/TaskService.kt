@@ -266,7 +266,6 @@ class TaskService : Service() {
             ACTION_HAND_BACK -> run?.handBack(waitKeyOf(intent))
             ACTION_FINISHED_MYSELF -> run?.finishedMyself(waitKeyOf(intent))
             ACTION_SKIP -> run?.skip(waitKeyOf(intent))
-            ACTION_PUT_ASIDE -> run?.putAside(waitKeyOf(intent))
             ACTION_APPROVE, ACTION_DECLINE -> {
                 val key = if (intent.hasExtra(ConfirmationNotifier.EXTRA_REQUEST)) intent.getIntExtra(ConfirmationNotifier.EXTRA_REQUEST, 0) else null
                 val choice = when {
@@ -409,8 +408,6 @@ class TaskService : Service() {
         const val ACTION_HAND_BACK = "com.meixu6693.dshdeck.task.HAND_BACK"
         const val ACTION_FINISHED_MYSELF = "com.meixu6693.dshdeck.task.FINISHED_MYSELF"
         const val ACTION_SKIP = "com.meixu6693.dshdeck.task.SKIP"
-        /** 网页接管界面按了系统返回键:先放着,回到等待接管。 */
-        const val ACTION_PUT_ASIDE = "com.meixu6693.dshdeck.task.PUT_ASIDE"
         /** 接管通知按钮带的「第几次等待」,见 [Takeover.waitKey]。 */
         const val EXTRA_WAIT_KEY = "com.meixu6693.dshdeck.task.WAIT_KEY"
         internal const val EXTRA_HANDOFF_MAIN_DONE = "com.meixu6693.dshdeck.task.HANDOFF_MAIN_DONE"
@@ -583,8 +580,6 @@ class TaskService : Service() {
 
         /** 「跳过」:不处理这一步,Agent 收到「没有发生交回」后自己换办法或如实汇报。 */
         fun skip(context: Context, waitKey: Int? = null, runKey: String? = null) = send(context, ACTION_SKIP, waitKey, runKey)
-
-        fun putAside(context: Context, waitKey: Int? = null, runKey: String? = null) = send(context, ACTION_PUT_ASIDE, waitKey, runKey)
 
         /** 同意编号为 [key] 的那次申报([ConfirmationNotifier.requestKey]);已经换成别的申报时不算数。 */
         fun approve(context: Context, key: Int, runKey: String? = null) = confirm(context, ACTION_APPROVE, key, runKey)

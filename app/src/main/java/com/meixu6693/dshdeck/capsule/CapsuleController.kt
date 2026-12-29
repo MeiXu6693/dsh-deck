@@ -317,10 +317,10 @@ class CapsuleController(
             if (all.isEmpty()) flowOf(emptyList())
             else combine(all.map { r ->
                 // 此刻在操作画面:有自己的虚拟屏,或正在用内置浏览器(卡片据此选任务卡片还是对话卡片)
-                combine(r.state, r.takeoverStage, r.activities, r.displayId, r.webOpen) { s, st, acts, display, web ->
+                combine(r.state, r.takeoverStage, r.activities, r.displayId) { s, st, acts, display ->
                     CapsuleRun(
                         r.key, r.conversationId, s, st, r.goal, exchange(r, s, acts),
-                        runId = r.runId.value, onScreen = display >= 0 || web,
+                        runId = r.runId.value, onScreen = display >= 0,
                     )
                 }.combine(r.steers) { c, steers -> c.copy(steers = steers) }
             }) { it.toList() }.combine(takeoverQueue.changes) { list, _ ->

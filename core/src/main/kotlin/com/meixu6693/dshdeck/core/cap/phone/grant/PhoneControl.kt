@@ -20,7 +20,7 @@ class PhoneControl(
 ) {
     enum class RunGate { Automatic, Requesting, Manual }
     enum class HandoffPhase { Waiting, HandedOver }
-    enum class HandoffProblem { MoveToMainFailed, MoveBackFailed, WebBusy }
+    enum class HandoffProblem { MoveToMainFailed, MoveBackFailed }
 
     data class Lease(val owner: String?, val depth: Int, val turn: String?, val paused: Boolean)
 

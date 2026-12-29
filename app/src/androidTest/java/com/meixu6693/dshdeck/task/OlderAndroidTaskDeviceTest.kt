@@ -11,7 +11,6 @@ import com.meixu6693.dshdeck.core.agent.TaskState
 import androidx.activity.ComponentActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -73,7 +72,6 @@ class OlderAndroidTaskDeviceTest {
         assertTrue(result, "phone_unavailable" in result)
         assertTrue(result, TaskService.TOO_OLD in result)
         assertEquals(-1, testTasks.agentDisplayId.value)
-        assertFalse(testTasks.webScreenOpen.value)
         finish()
     }
 }

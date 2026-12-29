@@ -43,18 +43,6 @@ interface TakeoverPort {
     suspend fun resume(result: HandBack): Boolean
     fun cancel()
 
-    /**
-     * 当前界面是网页时,把当前标签(同一个页面)拿到主屏给用户:成功 true,失败 false;不是网页界面为 null,走挪任务的老路。
-     * [key] 是这次等待的编号,网页接管界面上的按钮带着它。
-     */
-    suspend fun showWeb(reason: String, key: Int): Boolean? = null
-
-    /** 把网页标签放回后台,返回接管期间的操作次数和页面标题;[loggedIn] 时把当前网站记为「用户登录过」。 */
-    suspend fun returnWeb(loggedIn: Boolean): HandoverActivity? = null
-
-    /** 主屏上的网页界面此刻被占着(设置页的网站登录开着):[showWeb] 失败时据此告诉用户「先把那边弄完」而不是「挪动失败」。 */
-    fun webBusy(): Boolean = false
-
     /** Leave a paired container on its own screen while the user operates it. */
     suspend fun showGuest(): Boolean? = null
     suspend fun returnGuest(): Boolean = true
@@ -113,7 +101,7 @@ class Takeover(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     enum class Stage { None, Waiting, HandedOver }
-    enum class Problem { MoveToMainFailed, MoveBackFailed, WebBusy }
+    enum class Problem { MoveToMainFailed, MoveBackFailed }
 
     private val _stage = MutableStateFlow(Stage.None)
     val stage: StateFlow<Stage> = _stage.asStateFlow()
@@ -131,8 +119,6 @@ class Takeover(
     /** 第几次等待;通知按钮带着它,点到的若是上一次等待遗留的就不算数。 */
     @Volatile var waitKey = 0
         private set
-    /** 交到用户手上的是网页标签(不是挪到主屏的任务)。 */
-    private var handedWeb = false
     private var handedGuest = false
     /** 挪到主屏的任务和它的包。 */
     private var handed = -1
@@ -157,7 +143,6 @@ class Takeover(
                 if (_stage.value == Stage.HandedOver) port.stopWatching()
                 current = null
                 answered = null
-                handedWeb = false
                 handedGuest = false
                 queue?.leave(this)
                 handed = -1
@@ -174,22 +159,6 @@ class Takeover(
         if (queue != null && !queue.isFirst(this)) return false
         // 先标记再挪:轮询「被挪走」的监视器可能在挪动刚完成时就看到
         _stage.value = Stage.HandedOver
-        // 网页界面:把同一个标签拿到眼前,不挪任务、不动声音
-        when (port.showWeb(current?.reason ?: "other", waitKey)) {
-            true -> {
-                handedWeb = true
-                stopTimer()
-                handedAt = now()
-                _problem.value = null
-                return true
-            }
-            false -> {
-                _stage.value = Stage.Waiting
-                _problem.value = if (port.webBusy()) Problem.WebBusy else Problem.MoveToMainFailed
-                return false
-            }
-            null -> Unit
-        }
         when (port.showGuest()) {
             true -> {
                 handedGuest = true
@@ -233,12 +202,12 @@ class Takeover(
     suspend fun finishedMyself(key: Int? = null): Boolean = giveBack(HandBack(HandBackOutcome.complete, userFinished = true), key)
 
     /**
-     * 浮层恢复声音只接管真正交到用户手上的 App;等待接管、网页接管或没有目标包都返回 false,
+     * 浮层恢复声音只接管真正交到用户手上的 App;等待接管或没有目标包都返回 false,
      * 让调用方走普通手机音频路径。返回 true 表示这条接管路径已处理,不代表 shell 写操作一定成功。
      */
     @Synchronized
     fun unmute(): Boolean {
-        if (_stage.value != Stage.HandedOver || handedWeb) return false
+        if (_stage.value != Stage.HandedOver) return false
         val packageName = handedPackage ?: return false
         port.unmute(packageName)
         return true
@@ -247,38 +216,21 @@ class Takeover(
     /** 浮层把声音再静回去;条件与路由同 [unmute]。 */
     @Synchronized
     fun muteBack(): Boolean {
-        if (_stage.value != Stage.HandedOver || handedWeb) return false
+        if (_stage.value != Stage.HandedOver) return false
         val packageName = handedPackage ?: return false
         port.muteAgain(packageName)
         return true
     }
 
-    /** 交到用户手上(不是网页)的那个包;其余状态为 null。浮层的声音开关据此取键。 */
-    val handedOverPackage: String? get() = handedPackage.takeIf { _stage.value == Stage.HandedOver && !handedWeb }
+    /** 交到用户手上的包;其余状态为 null。浮层的声音开关据此取键。 */
+    val handedOverPackage: String? get() = handedPackage.takeIf { _stage.value == Stage.HandedOver }
 
     /** 「跳过」:不处理,告诉 Agent 没有发生交回;App 若在主屏先挪回,挪不回就保持原状。 */
     suspend fun skip(key: Int? = null): Boolean = giveBack(HandBack(HandBackOutcome.skipped), key)
 
-    /**
-     * 网页接管界面上按了系统返回键 =「先放着」:标签放回后台,任务回到等待接管(通知还在,可以再点「我来处理」),
-     * 等待会重新按间隔提醒。只在已经接手时有效。
-     */
-    suspend fun putAside(key: Int? = null): Boolean = mutex.withLock {
-        if (_stage.value != Stage.HandedOver || !handedWeb || !keyMatches(key)) return false
-        port.returnWeb(loggedIn = false)
-        handedWeb = false
-        _stage.value = Stage.Waiting
-        current?.let(::armTimer)
-        true
-    }
-
-    /** 「取消任务」:App 若在主屏就留在主屏,不从用户眼前抽走;网页标签则放回后台(任务的标签随后关掉)。 */
+    /** 「取消任务」:App 若在主屏就留在主屏,不从用户眼前抽走。 */
     suspend fun cancel() = mutex.withLock {
         stopTimer()
-        if (handedWeb) {
-            port.returnWeb(loggedIn = false)
-            handedWeb = false
-        }
         if (_stage.value == Stage.HandedOver) port.stopWatching()
         handed = -1
         handedPackage = null
@@ -299,13 +251,7 @@ class Takeover(
         val from = _stage.value
         if (from == Stage.None) return false
         var result = given
-        if (from == Stage.HandedOver && handedWeb) {
-            // 交回(完成或我自己做完了)都算用户在这个网站上登录过;跳过则不算
-            val done = result.outcome == HandBackOutcome.complete
-            val activity = port.returnWeb(loggedIn = done)
-            if (done) result = result.copy(durationMs = now() - handedAt, inputCount = activity?.inputCount, stoppedAt = activity?.stoppedAt, url = activity?.url)
-            handedWeb = false
-        } else if (from == Stage.HandedOver && handedGuest) {
+        if (from == Stage.HandedOver && handedGuest) {
             if (!port.returnGuest()) {
                 _problem.value = Problem.MoveBackFailed
                 return false

@@ -105,7 +105,7 @@ internal fun TaskService.preparingNotification(): Notification = Notification.Bu
     .build()
 
 /**
- * 等待接管或回答时另发的醒目通知;其余状态没有。
+ * 等待接管或确认时另发的醒目通知;其余状态没有。
  * 悬浮胶囊正显示在亮着的屏幕上时照发,但安静地进通知栏(胶囊已经变橙,见 [alertQuietly]);锁屏、胶囊关着或画不出来时照旧弹出。
  */
 internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): Notification? {
@@ -119,27 +119,20 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
             codeOffset = SLOT_STRIDE * run.slot, runExtra = EXTRA_RUN to run.key, quiet = quiet,
         )
     }
-    if (state is TaskState.WaitingTakeover && !takeoverFirst(run)) return null
-    if (state is TaskState.WaitingTakeover) {
-        run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.let {
-            return phoneHandoffNotification(run, state, it.waitKey)
-        }
+    if (state !is TaskState.WaitingTakeover || !takeoverFirst(run)) return null
+    run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.let {
+        return phoneHandoffNotification(run, state, it.waitKey)
     }
-    val (title, text) = when (state) {
-        is TaskState.WaitingTakeover -> {
-            val extra = when (run.takeover?.problem?.value) {
-                Takeover.Problem.MoveToMainFailed -> getString(R.string.takeover_move_to_main_failed)
-                Takeover.Problem.WebBusy -> getString(R.string.takeover_web_busy)
-                Takeover.Problem.MoveBackFailed -> getString(R.string.takeover_move_back_failed)
-                null -> if (run.takeoverStage.value == Takeover.Stage.HandedOver) getString(R.string.takeover_handed_over_hint) else null
-            }
-            val payment = StatusCopy.paymentLines(state.item, state.amount, state.address)
-            val behind = run.takeover?.let(takeoverQueue::behind) ?: 0
-            val waiting = if (behind > 0) trPlural(R.plurals.task_behind, behind) else null
-            takeoverTitle(state.reason) to listOfNotNull(state.message, payment, extra, waiting).joinToString("\n")
-        }
-        else -> return null
+    val extra = when (run.takeover?.problem?.value) {
+        Takeover.Problem.MoveToMainFailed -> getString(R.string.takeover_move_to_main_failed)
+        Takeover.Problem.MoveBackFailed -> getString(R.string.takeover_move_back_failed)
+        null -> if (run.takeoverStage.value == Takeover.Stage.HandedOver) getString(R.string.takeover_handed_over_hint) else null
     }
+    val payment = StatusCopy.paymentLines(state.item, state.amount, state.address)
+    val behind = run.takeover?.let(takeoverQueue::behind) ?: 0
+    val waiting = if (behind > 0) trPlural(R.plurals.task_behind, behind) else null
+    val title = takeoverTitle(state.reason)
+    val text = listOfNotNull(state.message, payment, extra, waiting).joinToString("\n")
     val b = Notification.Builder(this, CHANNEL_ATTENTION)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(title)
@@ -149,10 +142,7 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
         .setOnlyAlertOnce(true) // 同一次等待里换按钮不再响铃;离开等待时撤掉,下一次会重新提醒
         .setContentIntent(openApp(run.conversationId))
     if (quiet) b.alertQuietly()
-    when (state) {
-        is TaskState.WaitingTakeover -> takeoverActions(run).forEach(b::addAction)
-        else -> Unit
-    }
+    takeoverActions(run).forEach(b::addAction)
     return b.build()
 }
 

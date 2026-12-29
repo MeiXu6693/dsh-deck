@@ -123,7 +123,6 @@ internal object WebPhoneTurns {
                 when (problem) {
                     Takeover.Problem.MoveToMainFailed -> control.failHandoff(key, PhoneControl.HandoffProblem.MoveToMainFailed)
                     Takeover.Problem.MoveBackFailed -> control.failHandoff(key, PhoneControl.HandoffProblem.MoveBackFailed)
-                    Takeover.Problem.WebBusy -> control.failHandoff(key, PhoneControl.HandoffProblem.WebBusy)
                     null -> Unit
                 }
             }

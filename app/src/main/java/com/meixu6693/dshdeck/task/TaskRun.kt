@@ -143,13 +143,12 @@ class TaskRun(
     override suspend fun resizeScreen(width: Int, height: Int): Boolean {
         if (width < 64 || height < 64 || job?.isActive != true) return false
         // 网页的手机版/桌面版视口由浏览器自己管理；这里调整后台手机屏。
-        if (runState._webOpen.value) return false
         val display = activePhoneDisplay ?: return false
         val viewport = phoneViewport(width, height, service.resources.displayMetrics.densityDpi)
         if (appliedViewport == (display.displayId to viewport)) return true
         return manualControl.reconfigure {
             withContext(NonCancellable) {
-                if (runState._webOpen.value || job?.isActive != true || activePhoneDisplay !== display || takeover?.handedOver == true) return@withContext false
+                if (job?.isActive != true || activePhoneDisplay !== display || takeover?.handedOver == true) return@withContext false
                 if (!display.resize(viewport.width, viewport.height, viewport.dpi)) return@withContext false
                 appliedViewport = display.displayId to viewport
                 manualTarget = manualTarget?.takeIf { it.identity == "phone:${display.displayId}" }?.copy(
@@ -241,8 +240,6 @@ class TaskRun(
     val pipInput: StateFlow<PipInput?> get() = runState.pipInput
     /** 本任务小窗目标的声音是否被用户恢复过;界面据此把按钮显示成「恢复声音」或「静音」。 */
     val pipSoundOn: StateFlow<Boolean> get() = runState.pipSoundOn
-    /** 此刻在用内置浏览器(工具的界面是网页);没用、任务结束后为 false。 */
-    val webOpen: StateFlow<Boolean> get() = runState.webOpen
     /** 本任务进行中插的话和它们的去向;悬浮胶囊的对话卡片按任务取。 */
     val steers: StateFlow<List<SteerNote>> get() = runState.steers
 
@@ -308,7 +305,6 @@ class TaskRun(
     fun handBack(waitKey: Int?) = takeoverAction { it.handBack(waitKey) }
     fun finishedMyself(waitKey: Int?) = takeoverAction { it.finishedMyself(waitKey) }
     fun skip(waitKey: Int?) = takeoverAction { it.skip(waitKey) }
-    fun putAside(waitKey: Int?) = takeoverAction { it.putAside(waitKey) }
 
     /** 浮层上的声音开关:恢复过声音的再按一次静回去,没恢复的按一次恢复(重复点击重试真实动作);没有手机侧或目标 App 时不动。 */
     fun togglePipSound() = phoneRuntime.togglePipSound()
@@ -401,7 +397,6 @@ class TaskRun(
         runState._frames.value = null
         runState._phoneFrames.value = null
         runState.publishPreview(null)
-        runState._webOpen.value = false
         synchronized(runState.publishLock) { runState.ended = true }
         PendingApprovals.update(key, null)
         if (awake != null && service.hasQueuedRuns()) wakeHandoff = service.wakeLock.lease().also { it.acquire() }

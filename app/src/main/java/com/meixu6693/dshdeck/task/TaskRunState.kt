@@ -55,9 +55,7 @@ internal class TaskRunState(
     /** 小窗目标 App 的声音被用户恢复过(按钮转向「静音」);跟着真实音频记录走,手机侧清掉时回到 false。 */
     internal val _pipSoundOn = Mirrored(false, service.taskState._pipSoundOn)
     /** 虚拟屏上打开过 App:画中画据此才出来(只建了空屏、没打开过 App 时没有画面)。 */
-    internal val _appShown = Mirrored(false, env.agentAppShown)
-    /** 正在用内置浏览器:画中画改显示网页画面。 */
-    internal val _webOpen = Mirrored(false, env.webScreenOpen)
+    internal val _appShown = MutableStateFlow(false)
 
     val state: StateFlow<TaskState> = _state.flow
     val runId: StateFlow<String?> = _runId.flow
@@ -72,12 +70,11 @@ internal class TaskRunState(
     val displayId: StateFlow<Int> = _displayId.flow
     val pipInput: StateFlow<PipInput?> = _pipInput.flow
     val pipSoundOn: StateFlow<Boolean> = _pipSoundOn.flow
-    val webOpen: StateFlow<Boolean> = _webOpen.flow
     /** 本任务进行中插的话和它们的去向;悬浮胶囊的对话卡片按任务取。 */
     val steers: StateFlow<List<SteerNote>> = _steers.flow
 
     /** 带对话编号的那份先写:收不带编号的状态时读到的编号就已经是这个任务的。 */
-    private val mirrored = listOf(_runId, _sharedFiles, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _pipSoundOn, _appShown, _webOpen, _activities, _steers)
+    private val mirrored = listOf(_runId, _sharedFiles, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _pipSoundOn, _activities, _steers)
 
     /** 发布与收尾互斥;[ended] 之后不再写状态,迟到的发布不能盖掉终态或重新拿锁。 */
     internal val publishLock = Any()

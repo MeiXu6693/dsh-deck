@@ -230,10 +230,7 @@ private suspend fun TaskRun.assembleGuestPhone(
             else null
             runState._phoneFrames.value = frame
             runState.publishPreview(frame)
-            if (!runState._webOpen.value || conversationId.startsWith(WebPhoneTurns.CONVERSATION_PREFIX)) {
-                runState._frames.value = frame
-            }
-            runState._appShown.value = backend.acquired
+            runState._frames.value = frame
             delay(if (connected) 950 else 500)
         }
     }
@@ -295,7 +292,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
                 }
             }
             side.launch {
-                combine(d.frames, runState._appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
+                combine(d.frames, runState._appShown) { frame, shown -> frame to shown }.collect { (frame, shown) ->
                     val allowed = frame.takeIf { a.previewAllowed() }
                     runState.publishPreview(allowed)
                     runState._frames.value = allowed

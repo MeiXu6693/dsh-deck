@@ -1,6 +1,6 @@
-# 桌面检查「用 ChatGPT 登录」
+# 原生模型客户端的桌面登录检查
 
-上手机之前,先在电脑(macOS)上把 OpenAI 那一侧走通。这个检查用的是 App 同一套代码:登录在 `core/src/main/kotlin/com/meixu6693/dshdeck/core/model/chatgpt/`,模型列表是 `ModelCatalog`,调用是 `ResponsesModel`;入口在 `core/src/chatgptCheck/`,不进 App。
+这个 Gradle 任务只检查 core 模块的登录和模型客户端，会请求真实服务。日常会话的服务商设置见[连接模型](../models.md)。
 
 ## 命令
 
@@ -18,7 +18,7 @@
 
 ## 会发生什么
 
-1. 在 `~/.deck-dev/chatgpt-check/` 建目录(权限 0700),本机标识和注册到的 client_id 记在里面的 host.json;再跑沿用同一份注册,和 App 一样。第一次跑会注册新的 client。
+1. 在 `~/.deck-dev/chatgpt-check/` 建目录(权限 0700),本机标识和注册到的 client_id 记在里面的 host.json;再次运行沿用同一份注册。第一次跑会注册新的 client。
 2. 在 127.0.0.1 上开回调监听,打印授权地址并用默认浏览器打开(打不开就自己复制地址)。
 3. 在浏览器里登录 ChatGPT 账号并同意授权。终端里依次出现:收到回调、换令牌、验 ID 令牌、授予了 `chatgpt.tokens.use.direct`,以及授予的权限、邮箱、令牌有效期。
 4. 列出模型(slug 和显示名)。

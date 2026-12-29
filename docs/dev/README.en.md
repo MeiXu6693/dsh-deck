@@ -17,19 +17,17 @@ Run `bash tools/maintenance/verify.sh` from the repository root. See [CI](../../
 | [knowledge-format.en.md](knowledge-format.en.md) ([简体中文](knowledge-format.md)) | Format of built-in app knowledge (`APP.md`), website knowledge (`SITE.md`) and skills (`SKILL.md`) |
 | [skill-scripts.md](skill-scripts.md) | Where scripts that come with knowledge and skills go, and how they run in the sandbox |
 
-## Topic notes and verification records
+## Find a feature
 
-The following notes cover native tasks, the SDK and separate services. UI paths and device observations apply to their respective modules and versions. See [Development Status](development-status.md) for the scope of DSH Web.
+Users [connect a provider in DSH Web](../models.en.md) and select an available model in the conversation. Deck manages the local runtime, device connections, Android permissions and windows. The connected DSH instance supplies model options, plugin controls and conversation approvals.
 
-| Doc | What it covers |
+| Feature | References |
 | --- | --- |
-| [account-signin.md](account-signin.md) | Design of signing in to model providers with an account (no key), and what is deliberately left out |
-| [persona.md](persona.md) | Named custom instructions (persona): prompt position, storage, per-chat binding and safety boundaries (Chinese) |
-| [chatgpt-signin-check.md](chatgpt-signin-check.md) | Walking through "Sign in with ChatGPT" on a computer with the app's own code, before trying it on a phone |
-| [remote-device-access-check.md](remote-device-access-check.md) | Verification record for remote wake and unlock |
-| [remote-mcp.md](remote-mcp.md) | Remote CLI / MCP design (Chinese); [English deployment guide](../../companions/relay/README.md) |
-| [teach-deck.md](teach-deck.md) | How a demonstration becomes a skill draft waiting for review (Chinese) |
+| Phone control | [Android Use and the bundle](android-use-compatibility.md), [app access](app-access.md) |
+| Runtime location | [Remote DSH](remote-connection.md), [host and page recovery](webshell-host-lifecycle.md) |
+| Interface | [Touch navigation](deck-touch.md), [foldables](foldables.md), [window insets](webshell-insets.md) |
+| Diagnostics and delivery | [Logs](adb-logs.md), [device acceptance](user-acceptance.md), [releases](release.md) |
 
-## Developer docs elsewhere in the repo
+## Separate tools
 
-- [`eval/README.md`](../../eval/README.md): on-device evaluation.
+The [remote task CLI and MCP service](remote-mcp.md), [read-only console](anywhere.md), [desktop sign-in check](chatgpt-signin-check.md) and [device evaluations](../../eval/README.md) have separate entry points. Results apply only to the corresponding tool.

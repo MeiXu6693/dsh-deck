@@ -21,25 +21,17 @@
 | [knowledge-format.md](knowledge-format.md)（[English](knowledge-format.en.md)） | 内置 App 知识（`APP.md`）、网站知识（`SITE.md`）和技能（`SKILL.md`）的格式 |
 | [skill-scripts.md](skill-scripts.md) | 知识和技能自带的脚本怎么放、在沙箱里怎么运行 |
 
-## 专题说明与验证记录
+## 按功能查找
 
-下列资料涉及原生任务、SDK 和独立服务。有关旧界面或曾经测试过的设备的描述仅适用于相应模块和版本。DSH Web 的可用范围见 [Development Status](development-status.md)。
+用户在 [DSH Web 中连接模型服务](../models.md)，并在会话里选择可用模型。Deck 负责本机运行环境、设备连接、系统授权和窗口。模型选项、插件开关和会话审批由所连接的 DSH 提供。
 
-| 文档 | 讲什么 |
+| 功能 | 文档 |
 | --- | --- |
-| [sms-login.md](sms-login.md) | 用户可控短信验证码登录、权限与隐私边界 |
-| [app-access.md](app-access.md) | Android Use 的应用身份、会话和窗口检查，与原生任务规则的边界 |
-| [foldables.md](foldables.md) | 折叠屏布局规则、铰链避让、状态连续性与设备验收 |
-| [persona.md](persona.md) | 人格（可命名的自定义指令）：提示词位置、存储、对话绑定与安全边界 |
-| [account-signin.md](account-signin.md) | 用账号登录模型服务商（不填 Key）的设计，以及明确不做的部分 |
-| [chatgpt-signin-check.md](chatgpt-signin-check.md) | 上手机之前，在电脑上用 App 同一套代码走一遍「用 ChatGPT 登录」 |
-| [remote-device-access-check.md](remote-device-access-check.md) | 远程亮屏与解锁的验证记录 |
-| [remote-mcp.md](remote-mcp.md) | 自托管远程 CLI / MCP 的部署、手机鉴权和断线语义 |
-| [teach-deck.md](teach-deck.md) | 人工示范怎样收成待确认的知识型技能 |
-| [anywhere.md](anywhere.md) | 只读 Web 控制台的手机端端点：对话与运行状态的契约、安全边界、已知限制与验证 |
+| 手机操作 | [Android Use 与组合包](android-use-compatibility.md)、[应用授权](app-access.md) |
+| 运行位置 | [连接远程 DSH](remote-connection.md)、[宿主与页面恢复](webshell-host-lifecycle.md) |
+| 界面 | [触摸导航](deck-touch.md)、[窗口与折叠屏](foldables.md)、[系统栏与键盘](webshell-insets.md) |
+| 诊断与交付 | [日志](adb-logs.md)、[设备验收](user-acceptance.md)、[发布](release.md) |
 
-## 仓库里别处的开发文档
+## 独立工具
 
-- [`eval/README.md`](../../eval/README.md)：真机评测。
-
-开发文档目前除知识格式外只有中文版。
+[远程任务 CLI / MCP](remote-mcp.md)、[只读控制台](anywhere.md)、[桌面登录检查](chatgpt-signin-check.md)和[设备评测](../../eval/README.md)各自使用独立的入口。它们的检查结果只适用于对应工具。

@@ -29,7 +29,7 @@ internal enum class SettingGroup(@StringRes val title: Int) {
 /** 打开后由设置页自己处理的独立页面。 */
 internal enum class NativeSetting(val wire: String) {
     Models("models"), Providers("providers"), TestModel("test_model"), Phone("phone"), Shizuku("shizuku"), Apps("apps"), Skills("skills"),
-    Storage("storage"), Backup("backup"), Plugins("plugins"), PluginIndex("plugin_index"), Mcp("mcp"),
+    Storage("storage"), Plugins("plugins"), PluginIndex("plugin_index"), Mcp("mcp"),
     Bash("bash"), Notifications("notifications"), AppUpdates("app_updates"), Runtime("runtime"),
     Diagnostics("diagnostics"), Usage("usage"), WebSearch("web_search"), Tuning("tuning"),
     SessionLog("session_log"), Maintenance("maintenance"),
@@ -212,8 +212,6 @@ internal object HarnessSettingCatalog {
             "Skills import 技能 导入 全局", SettingGroup.Workspace, SettingBinding.Native(NativeSetting.Skills), section = 0),
         HarnessSetting("workspace.storage", R.string.hsettings_storage, R.string.hsettings_storage_help,
             "disk space GB 磁盘 用量 存储", SettingGroup.Workspace, SettingBinding.Native(NativeSetting.Storage), section = 1),
-        HarnessSetting("workspace.backup", R.string.hsettings_backup, R.string.hsettings_backup_help,
-            "export import restore 备份 恢复", SettingGroup.Workspace, SettingBinding.Native(NativeSetting.Backup), section = 1),
 
         HarnessSetting("tools.plugins", R.string.hsettings_plugins, R.string.hsettings_plugins_help,
             "DSH plugin 插件 安装 启停 卸载", SettingGroup.Tools,

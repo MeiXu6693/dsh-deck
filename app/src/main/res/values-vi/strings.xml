@@ -148,16 +148,6 @@
     <string name="terminal_task_running">Deck cũng đang làm việc trong không gian làm việc này; thay đổi từ cả hai phía có thể ảnh hưởng lẫn nhau.</string>
     <string name="terminal_copy_all">Sao chép tất cả</string>
     <string name="terminal_copied">Đã sao chép</string>
-    <string name="personal_replay_title">Màn hình điện thoại</string>
-    <string name="personal_replay_close">Đóng</string>
-    <string name="personal_replay_live_screen">Màn hình điện thoại trực tiếp</string>
-    <string name="personal_replay_recorded_screen">Màn hình tác vụ đã ghi</string>
-    <string name="personal_replay_loading">Đang tải màn hình…</string>
-    <string name="personal_replay_empty">Chưa có bản ghi nào.</string>
-    <string name="personal_replay_live">Trực tiếp</string>
-    <string name="personal_replay_pause">Tạm dừng</string>
-    <string name="personal_replay_play">Phát</string>
-    <string name="personal_replay_return_live">Quay lại trực tiếp</string>
     <string name="drawer_projects">Dự án</string>
     <string name="drawer_new_project">Dự án mới</string>
     <string name="drawer_project_new_title">Dự án mới</string>

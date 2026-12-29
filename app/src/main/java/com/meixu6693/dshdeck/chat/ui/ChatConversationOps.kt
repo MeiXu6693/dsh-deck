@@ -58,26 +58,6 @@ internal class ChatConversationOps(private val vm: ChatViewModel, private val se
         vm.live.follow(conversationId, vm.live.unpark(conversationId))
     }
 
-    /** 打开个人助手或工作流拥有的对话:只切换展示,不启动另一项工作,并保留用户草稿。 */
-    fun openWorkflowConversation(conversationId: String) {
-        if (conversationId == _ui.value.conversationId) { vm.live.refresh(); return }
-        session.refreshParallel()
-        vm.drafting.cancelPendingSharedDraft()
-        session.keepDraft()
-        lingerJob?.cancel()
-        vm.live.parkLive()
-        val past = session.saved(conversationId)
-        liveIndex = -1
-        _ui.update { session.restoreDraft(it.rebuildForConversation(conversationId = conversationId, exchanges = past, projectId = session.projectFor(conversationId))) }
-        session.markCurrent(CurrentChat.Open(conversationId))
-        if (conversationId !in activeConversations.value) { vm.live.unpark(conversationId); return }
-        vm.live.follow(conversationId, vm.live.unpark(conversationId))
-    }
-
-    fun openPersonalTask(conversationId: String) {
-        openWorkflowConversation(conversationId)
-    }
-
     /**
      * 打开某个对话并跳到指定消息。已经在这个对话里时只设跳转,不重新载入;
      * 任务进行中且没开并行时打不开,跳转也不会留下,调用方可以用 [ChatUi.conversationId] 判断是否成功。

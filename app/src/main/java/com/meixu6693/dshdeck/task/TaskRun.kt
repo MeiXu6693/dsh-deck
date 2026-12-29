@@ -311,7 +311,7 @@ class TaskRun(
     val photos: StateFlow<List<com.meixu6693.dshdeck.core.chat.GeneratedPhoto>> get() = runState.photos
     val takeoverStage: StateFlow<Takeover.Stage> get() = runState.takeoverStage
     val frames: StateFlow<Bitmap?> get() = runState.frames
-    /** 个人助手的缩略图只收本任务获准展示的手机画面。 */
+    /** Web 手机预览只接收本任务获准展示的手机画面。 */
     val phoneFrames: StateFlow<Bitmap?> get() = runState.phoneFrames
     /** 本任务到此刻的活动(实际做过的事);悬浮胶囊的卡片按任务取,不只看显示中的那个。 */
     val activities: StateFlow<List<RunEvent.Activity>> get() = runState.activities

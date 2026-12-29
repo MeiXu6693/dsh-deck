@@ -49,7 +49,7 @@ internal class TaskRunState(
     internal val _tagged = Mirrored<Pair<String, TaskState>?>(conversationId to _state.value, service.taskState._shownTask)
     internal val _takeoverStage = Mirrored(Takeover.Stage.None, service.taskState._takeoverStage)
     internal val _frames = Mirrored<Bitmap?>(null, service.taskState._frames)
-    /** 个人助手的缩略图只收本任务获准展示的手机画面。 */
+    /** Web 手机预览只接收本任务获准展示的手机画面。 */
     internal val _phoneFrames = MutableStateFlow<Bitmap?>(null)
     internal val _activities = Mirrored<List<RunEvent.Activity>>(emptyList(), service.taskState._activities)
     /** 活动只追加;发布的是前 n 条的只读视图,每来一条不复制已有的。 */

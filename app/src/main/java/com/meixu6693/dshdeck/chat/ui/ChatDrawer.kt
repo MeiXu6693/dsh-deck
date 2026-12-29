@@ -72,7 +72,6 @@ fun ChatDrawer(
     searchFilter: SearchArchiveFilter = SearchArchiveFilter.All,
     onSearchFilterChange: (SearchArchiveFilter) -> Unit = {},
     onNew: () -> Unit,
-    onPersonal: () -> Unit = {},
     onPlans: () -> Unit = {},
     onMemory: () -> Unit = {},
     onBrowser: () -> Unit = {},

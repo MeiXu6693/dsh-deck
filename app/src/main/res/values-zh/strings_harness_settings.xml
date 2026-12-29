@@ -46,8 +46,6 @@
     <string name="hsettings_global_skills_help">管理各 DSH 项目共用的技能。</string>
     <string name="hsettings_storage">存储用量</string>
     <string name="hsettings_storage_help">查看本地沙箱和工作区存储。</string>
-    <string name="hsettings_backup">备份与恢复</string>
-    <string name="hsettings_backup_help">打开原生备份与恢复界面。</string>
     <string name="hsettings_plugins">DSH 插件与 MCP</string>
     <string name="hsettings_plugins_help">查看 DSH 工具与 MCP 状态。通过原生入口管理可执行插件。</string>
     <string name="hsettings_approval">审批策略</string>

@@ -46,8 +46,6 @@
     <string name="hsettings_global_skills_help">Manage skills shared across DSH projects.</string>
     <string name="hsettings_storage">Storage usage</string>
     <string name="hsettings_storage_help">Inspect local sandbox and workspace storage.</string>
-    <string name="hsettings_backup">Backup and restore</string>
-    <string name="hsettings_backup_help">Open native backup and restore controls.</string>
     <string name="hsettings_plugins">DSH plugins and MCP</string>
     <string name="hsettings_plugins_help">Check the DSH tool and MCP status. Manage executable plugins from the native entry.</string>
     <string name="hsettings_approval">Approval policy</string>

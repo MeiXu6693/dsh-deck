@@ -148,16 +148,6 @@
     <string name="terminal_task_running">Deck da bu çalışma alanında çalışıyor; iki taraftan gelen değişiklikler birbirini etkileyebilir.</string>
     <string name="terminal_copy_all">Tümünü kopyala</string>
     <string name="terminal_copied">Kopyalandı</string>
-    <string name="personal_replay_title">Telefon ekranı</string>
-    <string name="personal_replay_close">Kapat</string>
-    <string name="personal_replay_live_screen">Canlı telefon ekranı</string>
-    <string name="personal_replay_recorded_screen">Kaydedilmiş görev ekranı</string>
-    <string name="personal_replay_loading">Ekran yükleniyor…</string>
-    <string name="personal_replay_empty">Henüz kayıt yok.</string>
-    <string name="personal_replay_live">Canlı</string>
-    <string name="personal_replay_pause">Duraklat</string>
-    <string name="personal_replay_play">Oynat</string>
-    <string name="personal_replay_return_live">Canlıya dön</string>
     <string name="drawer_projects">Projeler</string>
     <string name="drawer_new_project">Yeni proje</string>
     <string name="drawer_project_new_title">Yeni proje</string>

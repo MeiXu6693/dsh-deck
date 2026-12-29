@@ -9,8 +9,6 @@
     <string name="language_system">Theo hệ thống</string>
     <string name="language_system_detail">Dùng ngôn ngữ hệ thống của bạn khi Deck có, nếu không thì dùng tiếng Anh</string>
     <string name="settings_language_appearance">Ngôn ngữ &amp; giao diện</string>
-    <string name="settings_personal_start">Mở Trợ lý cá nhân khi khởi động</string>
-    <string name="settings_personal_start_sub">Dùng Trợ lý cá nhân làm màn hình đầu tiên của bạn</string>
     <string name="settings_model">Mô hình</string>
     <string name="settings_model_sub">Mô hình, nhà cung cấp &amp; mức dùng Token</string>
     <string name="settings_not_set">Chưa đặt</string>

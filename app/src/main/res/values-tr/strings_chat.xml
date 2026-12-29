@@ -48,7 +48,6 @@
     <string name="chat_missing">Eksik: %1$s</string>
     <string name="chat_go_settings">Ayarları aç</string>
     <string name="chat_menu">Menü</string>
-    <string name="drawer_personal">Kişisel Asistan</string>
     <string name="chat_new">Yeni sohbet</string>
     <string name="chat_expand_steps">Adımları göster</string>
     <string name="chat_collapse_steps">Adımları gizle</string>

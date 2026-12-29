@@ -69,8 +69,8 @@ import com.meixu6693.dshdeck.voice.ui.VoiceHubSection
 import com.meixu6693.dshdeck.voice.ui.voiceState
 
 /**
- * 配置模型:用途(主模型、看图模型、轻量模型)和服务商两块。首次上手时 [onboarding] 为真
- * (服务商在前,底部有分页点和「下一步」);设置 › 模型([ModelsScreen])也是这一页,标题和引导语不同,没有底部按钮。
+ * 配置模型分为用途（主模型、看图模型、轻量模型）和服务商两块。
+ * 当 [onboarding] 为真时，先列出服务商，底部显示分页点和「下一步」。
  * 选用途、服务商详情、服务商的全部模型是这一页里的子页面。上手时「下一步」选好主模型才可点,点了调 [onDone]。
  */
 @Composable

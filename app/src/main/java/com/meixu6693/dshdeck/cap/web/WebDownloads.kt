@@ -20,8 +20,7 @@ import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.net.URI
-import java.net.URLDecoder
+import com.meixu6693.dshdeck.webshell.DownloadNames.fileName
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -388,30 +387,12 @@ class WebDownloads(
         const val TLS_ERROR = "tls_error"
         private const val MAX_ERROR_DETAIL = 120
         private const val MAX_REDIRECTS = 10
-        /** 名字是网页给的,交给模型前限长。 */
-        const val MAX_NAME_CHARS = 80
         private const val TAG = "DeckDownloads"
         private const val DIR = "downloads"
         private const val SANDBOX_DIR = "/workspace/downloads"
         private const val BUFFER = 64 * 1024
         private const val MAX_SAME_NAME = 999
-        private const val MAX_NAME_BYTES = 200
-        private const val MAX_EXT_BYTES = 20
-        private const val FALLBACK = "download"
         private const val NAMING_POLL_MS = 20L
-
-        private val FILENAME_STAR = Regex("""filename\*\s*=\s*([^']*)'[^']*'([^;]+)""", RegexOption.IGNORE_CASE)
-        private val FILENAME_QUOTED = Regex("""filename\s*=\s*"((?:[^"\\]|\\.)*)"""", RegexOption.IGNORE_CASE)
-        private val FILENAME_TOKEN = Regex("""filename\s*=\s*([^;\s]+)""", RegexOption.IGNORE_CASE)
-        /** 控制字符、双向控制符与零宽字符:能把「exe」显示成「pdf」之类。 */
-        private val UNSAFE_CHARS = Regex("[\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]")
-        private val MIME_EXT = mapOf(
-            "application/pdf" to "pdf", "text/csv" to "csv", "text/plain" to "txt", "application/json" to "json",
-            "application/zip" to "zip", "image/png" to "png", "image/jpeg" to "jpg", "image/gif" to "gif", "image/webp" to "webp",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
-            "application/vnd.ms-excel" to "xls", "application/msword" to "doc", "text/html" to "html",
-        )
 
         /** 非 Base64 data: 内容:+ 和空格原样保留,%HH 直接给出一个字节,未转义 Unicode 按 UTF-8 编码。 */
         private fun decodeDataPayload(payload: String): ByteArray {
@@ -438,40 +419,6 @@ class WebDownloads(
                 }
             }
             return out.toByteArray()
-        }
-
-        /** 下载的文件名:见类说明。[suggested] 是页面给的名字(`<a download>`),排在响应头之后、网址之前。 */
-        fun fileName(contentDisposition: String?, url: String, mime: String?, suggested: String? = null): String {
-            val fromHeader = contentDisposition?.let { cd ->
-                FILENAME_STAR.find(cd)?.let { m ->
-                    val charset = m.groupValues[1].ifBlank { "UTF-8" }
-                    runCatching { URLDecoder.decode(m.groupValues[2].trim().replace("+", "%2B"), charset) }.getOrNull()
-                } ?: FILENAME_QUOTED.find(cd)?.groupValues?.get(1)?.replace(Regex("""\\(.)"""), "$1")
-                    ?: FILENAME_TOKEN.find(cd)?.groupValues?.get(1)
-            }
-            val fromUrl = runCatching { URI(url).rawPath }.getOrNull()?.substringAfterLast('/')
-                ?.let { runCatching { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrNull() }
-            var name = clean(fromHeader ?: "").ifEmpty { clean(suggested ?: "") }.ifEmpty { clean(fromUrl ?: "") }.ifEmpty { FALLBACK }
-            if (!name.contains('.')) MIME_EXT[mime?.substringBefore(';')?.trim()?.lowercase()]?.let { name = "$name.$it" }
-            return fitBytes(name)
-        }
-
-        private fun clean(raw: String): String {
-            // 只留最后一段:正斜杠、反斜杠都算分隔符
-            val last = raw.substringAfterLast('/').substringAfterLast('\\')
-            return last.replace(UNSAFE_CHARS, "").trim().trimStart('.').trim().takeUnless { it == "." || it == ".." }.orEmpty()
-        }
-
-        private fun fitBytes(name: String): String {
-            fun chars(t: String) = t.codePointCount(0, t.length)
-            if (name.toByteArray().size <= MAX_NAME_BYTES && chars(name) <= MAX_NAME_CHARS) return name
-            val ext = name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.toByteArray().size <= MAX_EXT_BYTES }?.let { ".$it" }.orEmpty()
-            var base = name.removeSuffix(ext)
-            // 按码点截,不劈开代理对
-            while (((base + ext).toByteArray().size > MAX_NAME_BYTES || chars(base + ext) > MAX_NAME_CHARS) && base.isNotEmpty()) {
-                base = base.substring(0, base.offsetByCodePoints(base.length, -1))
-            }
-            return (base + ext).ifEmpty { FALLBACK }
         }
     }
 }

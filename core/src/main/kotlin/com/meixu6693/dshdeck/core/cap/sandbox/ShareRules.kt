@@ -37,13 +37,18 @@ object ShareRules {
     const val NAME_MAX_BYTES = 240
 
     /** 按 UTF-8 字节(和可选的字数)截短,保留扩展名(扩展名本身太长时不保留),不劈开字符。 */
-    fun fitName(name: String, maxBytes: Int = NAME_MAX_BYTES, maxChars: Int = Int.MAX_VALUE): String {
+    fun fitName(
+        name: String,
+        maxBytes: Int = NAME_MAX_BYTES,
+        maxChars: Int = Int.MAX_VALUE,
+        maxExtensionBytes: Int = 32, // Including the dot.
+    ): String {
         fun bytes(t: String) = t.toByteArray(Charsets.UTF_8).size
         fun chars(t: String) = t.codePointCount(0, t.length)
-        if (bytes(name) <= maxBytes && chars(name) <= maxChars) return name
+        if (name.length <= maxBytes && bytes(name) <= maxBytes && chars(name) <= maxChars) return name
         val dot = name.lastIndexOf('.')
-        val ext = if (dot > 0) name.substring(dot) else ""
-        val keepExt = ext.isNotEmpty() && bytes(ext) <= 32 && chars(ext) < maxChars
+        val ext = if (dot > 0 && name.length - dot <= maxExtensionBytes) name.substring(dot) else ""
+        val keepExt = ext.isNotEmpty() && bytes(ext) <= maxExtensionBytes && chars(ext) < maxChars
         val base = if (keepExt) name.substring(0, dot) else name
         val roomBytes = maxBytes - if (keepExt) bytes(ext) else 0
         val roomChars = if (maxChars == Int.MAX_VALUE) Int.MAX_VALUE else maxChars - if (keepExt) chars(ext) else 0

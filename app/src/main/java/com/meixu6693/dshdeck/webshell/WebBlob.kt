@@ -5,7 +5,6 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.cap.sandbox.FileTooLarge
 import com.meixu6693.dshdeck.cap.sandbox.ShareExporter
-import com.meixu6693.dshdeck.cap.web.WebDownloads as DownloadNames
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.cap.sandbox.ShareRules
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +53,7 @@ internal class WebBlob(private val view: WebView, origins: Set<String>) {
                 if (size !in 0..ShareRules.MAX_BYTES) throw FileTooLarge(size)
                 val suggested = info.optString("name").take(512)
                 val type = info.optString("mime").ifBlank { mime.orEmpty() }
-                val name = ShareRules.fitName(DownloadNames.fileName(disposition, "", type, suggested))
+                val name = DownloadNames.fileName(disposition, "", type, suggested)
                 var offset = 0L
                 ShareExporter(view.context.applicationContext).download(name) { buffer ->
                     if (offset == size) return@download -1

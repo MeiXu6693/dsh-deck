@@ -95,22 +95,6 @@ class WebDownloadsTest {
     }
 
     @Test
-    fun nameRules() {
-        assertEquals("report.pdf", WebDownloads.fileName("attachment; filename*=UTF-8''report.pdf; filename=\"old.pdf\"", "https://a/b", null))
-        assertEquals("季度报告.pdf", WebDownloads.fileName("attachment; filename*=UTF-8''%E5%AD%A3%E5%BA%A6%E6%8A%A5%E5%91%8A.pdf", "https://a/b", null))
-        assertEquals("invoice.pdf", WebDownloads.fileName(null, "https://a.example.com/x/invoice.pdf?token=1", null))
-        // 控制字符、双向控制符(能把 exe 伪装成 pdf)、开头的点、反斜杠路径都去掉
-        assertEquals("evilfdp.exe", WebDownloads.fileName("attachment; filename=\"evil‮fdp.exe\"", "https://a/b", null))
-        assertEquals("a b.txt", WebDownloads.fileName("attachment; filename=\"a\u0000\u0007 b.txt\"", "https://a/b", null))
-        assertEquals("x.sh", WebDownloads.fileName("attachment; filename=\"..\\\\..\\\\x.sh\"", "https://a/b", null))
-        assertEquals("env", WebDownloads.fileName("attachment; filename=\".env\"", "https://a/b", null))
-        assertEquals("download", WebDownloads.fileName("attachment; filename=\"..\"", "https://a.example.com/", null))
-        // 名字太长按字节截短,保留扩展名
-        val long = WebDownloads.fileName("attachment; filename=\"${"文".repeat(200)}.pdf\"", "https://a/b", null)
-        assertTrue(long, long.endsWith(".pdf") && long.toByteArray().size <= 200)
-    }
-
-    @Test
     fun sameNameGetsANumber() {
         repeat(3) { server.enqueue(MockResponse().setBody("x$it")) }
         val d = downloads()
@@ -329,15 +313,6 @@ class WebDownloadsTest {
         val info = slow.awaitDone(slow.start(server.url("/slow2.bin").toString(), "UA", null, null, null), 10_000)
         assertEquals("timed_out", info.error)
         assertFalse(File(ws, "downloads/slow2.bin").exists())
-    }
-
-    @Test
-    fun namesAreCappedAt80Characters() {
-        val n = WebDownloads.fileName("attachment; filename=\"${"a".repeat(150)}.pdf\"", "https://a/b", null)
-        assertEquals(80, n.length)
-        assertTrue(n.endsWith(".pdf"))
-        val cjk = WebDownloads.fileName("attachment; filename=\"${"文".repeat(100)}.pdf\"", "https://a/b", null)
-        assertTrue(cjk, cjk.codePointCount(0, cjk.length) <= 80 && cjk.endsWith(".pdf"))
     }
 
     @Test

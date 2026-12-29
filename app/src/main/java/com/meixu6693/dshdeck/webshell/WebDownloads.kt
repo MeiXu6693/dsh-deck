@@ -10,7 +10,6 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.cap.sandbox.FileTooLarge
-import com.meixu6693.dshdeck.cap.web.WebDownloads as DownloadNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch

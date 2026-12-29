@@ -747,6 +747,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         phone.shellManager.start()
         // 连接一可用就补上默认打开的几项能力
         phone.recovery.start()
+        if (!quit) com.meixu6693.dshdeck.webshell.DeckRecovery.request(this)
         volumeKeyDarkScreen.start()
         // 告诉内置助手:Deck 被杀后要不要把它拉起来(胶囊一直显示或有任务在跑时才要;退出期间都不要)
         com.meixu6693.dshdeck.cap.phone.setup.RestoreWishSync(

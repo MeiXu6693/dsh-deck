@@ -113,6 +113,7 @@ internal object WebShellHostKeeper {
                 false
             } else {
                 autoRecovered = false
+                _state.value = HostState.Starting()
                 job = scope.launch(Dispatchers.IO) { runHost(app) }
                 false
             }

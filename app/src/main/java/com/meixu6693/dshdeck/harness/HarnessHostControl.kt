@@ -119,15 +119,6 @@ internal class HarnessHostControl(
     suspend fun setDefaultSandboxMode(mode: String): JsonObject =
         request("settings/default-sandbox-mode") { put("mode", mode) }.jsonObject
 
-    suspend fun sessionSandboxMode(sessionId: String): JsonObject =
-        request("session/sandbox-mode") { put("id", sessionId) }.jsonObject
-
-    suspend fun setSessionSandboxMode(sessionId: String, mode: String): JsonObject =
-        request("session/sandbox-mode") {
-            put("id", sessionId)
-            put("mode", mode)
-        }.jsonObject
-
     /** Effective bash timeout/output limits reported by the host plugin; null when unavailable. */
     suspend fun bashLimits(): JsonObject? = request("bash/limits") as? JsonObject
 
@@ -138,8 +129,6 @@ internal class HarnessHostControl(
         SdkModelSelection.parse(request("model/selection", starting).jsonObject)
 
     suspend fun hasConfiguredProvider(): Boolean = request("provider/configured") == JsonPrimitive(true)
-
-    suspend fun providerCatalog(): JsonObject = request("provider/catalog").jsonObject
 
     // The plugin may still be starting. Once connected, even a lost reply can mean
     // a schedule ran or a model was called. Never replay a request after writing.

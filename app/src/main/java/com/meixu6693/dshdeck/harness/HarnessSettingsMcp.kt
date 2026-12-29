@@ -28,7 +28,7 @@ internal class HarnessSettingsMcp(
             return@withContext SettingState(configured = control().hasConfiguredProvider())
         }
         if (binding is SettingBinding.Sandbox) {
-            val sandbox = HarnessProviderCatalog.defaultSandboxMode(control())
+            val sandbox = HarnessSandboxMode.defaultSandboxMode(control())
             val mode = JsonPrimitive(sandbox.mode)
             return@withContext SettingState(mode, effective = mode)
         }
@@ -55,7 +55,7 @@ internal class HarnessSettingsMcp(
                 checkNotNull(old.revision))
             is SettingBinding.Sandbox -> withContext(Dispatchers.IO) {
                 require(value.isString)
-                val next = HarnessProviderCatalog.setDefaultSandboxMode(control(), value.content)
+                val next = HarnessSandboxMode.setDefaultSandboxMode(control(), value.content)
                 if (next.saved && next.mode.isNotEmpty()) HarnessSettings(context).permissionMode = next.mode
                 next.saved
             }
@@ -105,7 +105,7 @@ internal class HarnessSettingsMcp(
         }
         if (value == null || !value.isString) return errorResult("invalid_value")
         if (binding is SettingBinding.Sandbox) {
-            val catalog = runCatching { withContext(Dispatchers.IO) { HarnessProviderCatalog.defaultSandboxMode(control()) } }.getOrNull()
+            val catalog = runCatching { withContext(Dispatchers.IO) { HarnessSandboxMode.defaultSandboxMode(control()) } }.getOrNull()
                 ?: return errorResult("setting_unavailable")
             val option = catalog.modes.firstOrNull { it.id == value.content }
             if (option == null || !option.available) return errorResult("mode_not_allowed")

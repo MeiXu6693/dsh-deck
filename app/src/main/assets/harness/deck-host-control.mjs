@@ -1,10 +1,8 @@
-import { dshModule } from './deck-runtime.mjs'
 import { randomUUID } from 'node:crypto'
 import { realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { isAbsolute, join, relative } from 'node:path'
-const { setSandboxMode } = await dshModule('dsh-sandbox-policy')
 
 export const name = 'deck-host-control'
 export const inject = ['agents', 'sessions', 'schedule', 'sessionPersistence', 'sessionQuery', 'llm', 'workspaceRegistry']
@@ -154,29 +152,6 @@ function atPath(value, path) {
   return current
 }
 
-async function settingsWritePath(ctx, request) {
-  const settings = service(ctx, 'settings')
-  const namespace = stringField(request, 'namespace', /^[a-z][a-zA-Z0-9-]{0,63}$/)
-  const path = request.path
-  if (!Array.isArray(path) || path.length === 0 || path.length > 8 ||
-      path.some(key => typeof key !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(key))) {
-    refuse('invalid_request', 'Invalid settings path', 'path')
-  }
-  if (!Object.hasOwn(request, 'value')) refuse('invalid_request', 'Missing settings value', 'value')
-  const expected = request.revision
-  if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0)) {
-    refuse('invalid_request', 'Invalid settings revision', 'revision')
-  }
-  try {
-    await settings.mutate(namespace, [{ op: 'set', path, value: request.value }], expected)
-  } catch (error) {
-    if (error?.code === 'SETTINGS_CONFLICT') refuse('settings_conflict', error.message ?? 'Settings changed since the form was read', namespace)
-    throw error
-  }
-  const descriptor = settings.describe({ redactSecrets: true }).find(row => row.ns === namespace)
-  return { namespace, revision: descriptor?.revision ?? null, saved: true }
-}
-
 // ---------------------------------------------------------------------------
 // Sandbox policy
 
@@ -227,8 +202,11 @@ function sandboxModeCatalog(ctx, keep = []) {
   const push = id => {
     if (typeof id === 'string' && id.length > 0 && !ids.includes(id)) ids.push(id)
   }
-  if (advertised.length > 0) advertised.forEach(push)
-  for (const [id, capability] of MODE_CAPABILITY) if (capability.available) push(id)
+  if (advertised.length > 0) {
+    advertised.forEach(push)
+  } else {
+    for (const [id, capability] of MODE_CAPABILITY) if (capability.available) push(id)
+  }
   for (const id of keep) push(id)
   push(policy.defaultMode)
   return {
@@ -279,60 +257,8 @@ async function defaultSandboxMode(ctx, request) {
   }, [observed])
 }
 
-function sessionSandboxMode(ctx, request) {
-  const id = identifier(request)
-  const session = ctx.sessions.get(id)
-  if (session === undefined) refuse('unknown_session', 'The session is not live in this host', id)
-  const policy = sandboxPolicy(ctx)
-  const override = policy.overrideOf(session)
-  if (!Object.hasOwn(request, 'mode')) {
-    return sandboxPayload(ctx, {
-      sessionId: id,
-      mode: override ?? policy.defaultMode,
-      source: override === undefined ? 'deployment' : 'session',
-      defaultMode: policy.defaultMode,
-    }, [override])
-  }
-  const mode = request.mode
-  requireSandboxMode(ctx, mode)
-  setSandboxMode(session, mode)
-  const applied = policy.overrideOf(session) ?? policy.defaultMode
-  return sandboxPayload(ctx, {
-    sessionId: id,
-    mode: applied,
-    source: 'session',
-    defaultMode: policy.defaultMode,
-    saved: true,
-  }, [applied])
-}
-
 // ---------------------------------------------------------------------------
-// Timeline projection
-
-/**
- * Read the Timeline view of one live session. The timeline plugin registers the
- * `timeline` projection; the registry's `stateOf(session, key)` compatibility
- * read materializes it at the session cursor and returns its host state, whose
- * `view` is exactly the wire view the Timeline client renders.
- */
-async function timelineView(ctx, request) {
-  const sessionId = stringField(request, 'sessionId', /^[a-zA-Z0-9_-]{1,128}$/)
-  const session = ctx.sessions.get(sessionId)
-  if (session === undefined) return { error: 'unknown_session' }
-  const projections = ctx.get('sessionProjections')
-  if (projections === undefined) return { error: 'timeline_unavailable' }
-  let state
-  try {
-    state = projections.stateOf(session, 'timeline')
-  } catch {
-    return { error: 'timeline_unavailable' }
-  }
-  if (state === undefined || state === null) return { error: 'timeline_unavailable' }
-  return { view: state.view ?? null }
-}
-
-// ---------------------------------------------------------------------------
-// Provider catalog
+// Provider status
 
 function deriveKeyRef(provider) {
   return `${provider.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_API_KEY`
@@ -352,108 +278,13 @@ function routeProfile(entry, forms) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : undefined
 }
 
-async function credentialState(ctx, ref) {
-  try {
-    const credentials = ctx.get('credentials')
-    if (credentials === undefined) return { configured: false, source: null, writable: false, code: 'service_unavailable' }
-    const info = await credentials.describe(ref)
-    return { configured: info.configured === true, source: info.source ?? null, writable: info.writable === true }
-  } catch (error) {
-    return { configured: false, source: null, writable: false, code: error?.code ?? 'describe_failed' }
-  }
+async function credentialConfigured(ctx, ref) {
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) return false
+  return (await credentials.describe(ref)).configured === true
 }
 
-async function routeModels(llm, provider, active, profile) {
-  const found = []
-  const seen = new Set()
-  if (active) {
-    try {
-      for (const model of await llm.listModels(provider)) {
-        if (seen.has(model.id)) continue
-        seen.add(model.id)
-        found.push({ id: model.id, name: model.name ?? model.id, inputModalities: model.inputModalities ?? null })
-      }
-    } catch {
-      // A dormant or credential-less route offers no live catalog; configured models still show.
-    }
-  }
-  for (const model of Array.isArray(profile?.models) ? profile.models : []) {
-    if (typeof model?.id !== 'string' || seen.has(model.id)) continue
-    seen.add(model.id)
-    found.push({ id: model.id, name: typeof model.name === 'string' ? model.name : model.id, inputModalities: null })
-  }
-  return found
-}
-
-async function buildRoute(ctx, entry, active, forms) {
-  const profile = routeProfile(entry, forms)
-  const explicitRef = typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv !== '' ? profile.apiKeyEnv : undefined
-  const nativeAuth = entry.nativeAuth
-  const credentialRef = explicitRef ?? (nativeAuth === undefined ? deriveKeyRef(entry.provider) : undefined)
-  const oauthOnly = nativeAuth?.oauth === true && explicitRef === undefined && entry.defaultBaseURL === undefined
-  const credential = credentialRef === undefined ? null : await credentialState(ctx, credentialRef)
-  const baseURL = typeof profile?.baseURL === 'string' ? profile.baseURL : entry.defaultBaseURL ?? null
-  const authKind = credentialRef !== undefined ? 'api-key' : oauthOnly ? 'oauth' : nativeAuth !== undefined ? 'native' : 'none'
-  let configured = credential?.configured === true
-  if (authKind === 'native') configured = active
-  const models = await routeModels(ctx.llm, entry.provider, active, profile)
-  return {
-    id: entry.provider,
-    name: entry.displayName ?? entry.provider,
-    settingsNs: entry.settingsNs,
-    settingsPath: [...entry.settingsPath],
-    active,
-    routeConfigured: profile !== undefined,
-    configured,
-    removable: profile !== undefined && !active,
-    declared: entry.declared === true,
-    auth: { kind: authKind, credentialRef: credentialRef ?? null, oauth: nativeAuth?.oauth === true, credential },
-    baseURL,
-    models,
-    reasoningEfforts: [],
-    error: entry.error ?? null,
-    oauthOnly,
-  }
-}
-
-async function providerCatalog(ctx) {
-  const llm = service(ctx, 'llm')
-  const forms = settingsForms(ctx)
-  const defaultModel = ctx.get('agentDefaultModel')?.currentSelection() ?? null
-  const registered = llm.listProviders()
-  const directory = llm.listConfigurableProviders()
-  const activeIds = new Set(registered.map(provider => provider.id))
-  const routes = []
-  const excluded = []
-  const seen = new Set()
-  for (const entry of directory) {
-    if (seen.has(entry.provider)) continue
-    seen.add(entry.provider)
-    const route = await buildRoute(ctx, entry, activeIds.has(entry.provider), forms)
-    if (route.oauthOnly) {
-      excluded.push({ id: route.id, code: 'native_oauth_unavailable', name: route.name })
-      continue
-    }
-    delete route.oauthOnly
-    routes.push(route)
-  }
-  for (const provider of registered) {
-    if (seen.has(provider.id)) continue
-    seen.add(provider.id)
-    const route = await buildRoute(ctx, {
-      provider: provider.id, displayName: provider.name, settingsNs: '', settingsPath: [], declared: true,
-    }, true, forms)
-    delete route.oauthOnly
-    routes.push(route)
-  }
-  const preferred = defaultModel?.provider
-  routes.sort((left, right) => Number(right.id === preferred) - Number(left.id === preferred)
-    || Number(right.active) - Number(left.active) || left.id.localeCompare(right.id))
-  const revisions = Object.fromEntries([...forms].map(([namespace, form]) => [namespace, form.revision]))
-  return { default: defaultModel, routes, excluded, revisions }
-}
-
-async function execute(ctx, request, signal) {
+async function execute(ctx, request) {
   switch (request.operation) {
     case 'settings/read':
     case 'settings/write': {
@@ -479,12 +310,8 @@ async function execute(ctx, request, signal) {
         throw error
       }
     }
-    case 'settings/write-path':
-      return settingsWritePath(ctx, request)
     case 'settings/default-sandbox-mode':
       return defaultSandboxMode(ctx, request)
-    case 'session/sandbox-mode':
-      return sessionSandboxMode(ctx, request)
     case 'model/selection': {
       // Return the process default only. No provider enumeration or key lookup during SDK startup.
       const { provider, model, reasoningEffort } = service(ctx, 'agentDefaultModel').currentSelection()
@@ -499,13 +326,11 @@ async function execute(ctx, request, signal) {
         if (!active.has(entry.provider)) continue
         if (routeProfile(entry, forms) !== undefined) return true
         for (const ref of entry.nativeAuth?.env ?? [deriveKeyRef(entry.provider)]) {
-          if ((await credentialState(ctx, ref)).configured) return true
+          if (await credentialConfigured(ctx, ref)) return true
         }
       }
       return false
     }
-    case 'provider/catalog':
-      return providerCatalog(ctx)
     case 'bash/limits':
       return ctx.get('deckBashLimits') ?? globalThis.__deckBashLimits ?? null
     case 'schedule/outcome':
@@ -576,21 +401,16 @@ async function execute(ctx, request, signal) {
       await titles.rename(agent.session, title)
       return { live: true }
     }
-    // 时间线视图:读 live 会话的 timeline 投影,设置页据此渲染任务树与报告。
-    case 'timeline/view':
-      return timelineView(ctx, request)
     default:
       refuse('unsupported_operation', `Unsupported operation ${String(request.operation)}`, 'operation')
   }
 }
 
 async function serve(ctx, socket, requestText) {
-  const lifetime = new AbortController()
-  socket.once('close', () => lifetime.abort())
   try {
     const request = JSON.parse(requestText)
     if (request?.authorization !== control.authorization) refuse('unauthorized', 'Host authorization required')
-    const result = await execute(ctx, request, lifetime.signal)
+    const result = await execute(ctx, request)
     const response = JSON.stringify({ result })
     if (Buffer.byteLength(response) > responseLimit) throw new Error('Response exceeds limit')
     socket.end(response + '\n')

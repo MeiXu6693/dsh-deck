@@ -44,12 +44,14 @@ class HarnessSandboxModeTest {
     }
 
     @Test
-    fun acceptsLegacyStringModes() {
-        val state = parse("""{ "mode": "read-only", "modes": ["read-only", "workspace-write"] }""")
+    fun unverifiedModesAreNeverEnabled() {
+        val state = parse(
+            """{"mode":"read-only","modes":["read-only",{"id":false},{"id":"unknown"},{"id":"new","available":"true"}]}""",
+        )
         assertEquals(
             listOf(
-                SandboxModeOption("read-only", available = true, reason = null),
-                SandboxModeOption("workspace-write", available = true, reason = null),
+                SandboxModeOption("unknown", available = false, reason = null),
+                SandboxModeOption("new", available = false, reason = null),
             ),
             state.modes,
         )

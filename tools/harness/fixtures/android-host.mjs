@@ -31,7 +31,17 @@ async function checkControl() {
     assert.equal((await request(authorization)).error?.code, 'unauthorized')
   }
   assert.ok(Array.isArray((await request(control.authorization)).result))
-  assert.equal((await request(control.authorization, 'credentials/list')).error?.code, 'unsupported_operation')
+  for (const operation of ['credentials/list', 'provider/catalog', 'session/sandbox-mode', 'settings/write-path', 'timeline/view']) {
+    assert.equal((await request(control.authorization, operation)).error?.code, 'unsupported_operation')
+  }
+  assert.equal((await request(randomUUID(), 'model/selection')).error?.code, 'unauthorized')
+  const selection = (await request(control.authorization, 'model/selection')).result
+  for (const field of ['provider', 'model']) {
+    assert.equal(typeof selection[field], 'string')
+    assert.ok(selection[field].trim().length > 0)
+  }
+  assert.ok(Object.keys(selection).every(key => ['provider', 'model', 'reasoningEffort'].includes(key)))
+  assert.equal(typeof (await request(control.authorization, 'provider/configured')).result, 'boolean')
 }
 
 // CUA discovers handoff only on the first capability negotiation in an

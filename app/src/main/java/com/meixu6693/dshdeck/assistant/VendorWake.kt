@@ -2,6 +2,9 @@ package com.meixu6693.dshdeck.assistant
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import java.util.UUID
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -71,9 +74,11 @@ internal class VendorWake(private val service: ScreenAccessibility) {
             app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastLaunch < 3000 || app.getSystemService(AudioManager::class.java)?.mode != AudioManager.MODE_NORMAL) return
-        val window = service.windowsOn(Display.DEFAULT_DISPLAY).firstOrNull { it.id == id && (it.isFocused || it.isActive) } ?: return
+        val window = service.windowsOn(Display.DEFAULT_DISPLAY).firstOrNull { it.id == id && it.isFocused && it.isActive } ?: return
         val pkg = window.root?.packageName?.toString() ?: return
         if (pkg !in assistants || app.appAccess.current().denial(pkg) != null) return
+        val info = app.packageManager.getApplicationInfo(pkg, 0)
+        if (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) return
         // A window-only event has no Activity class. Accept only floating surfaces.
         if (expected != null) {
             if (pkg != expected) return
@@ -83,10 +88,8 @@ internal class VendorWake(private val service: ScreenAccessibility) {
             if (bounds.isEmpty || bounds.height() >= service.resources.displayMetrics.heightPixels * .9f) return
         }
         lastLaunch = now
-        if (window.isActive && window.isFocused) {
-            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-        }
-        openAssistantEntry(app, resume = false)
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        openAssistantEntry(app, vendorWake = true)
     }
 
     fun close() {
@@ -95,8 +98,28 @@ internal class VendorWake(private val service: ScreenAccessibility) {
         activityPackage = null
     }
 
-    private companion object {
-        val assistants = setOf(
+    companion object {
+        const val EXTRA = "deck.vendor.wake"
+        private var pending: String? = null
+        private var issued = 0L
+
+        // Only the just-observed window can start a capture. A restored Intent
+        // or a second delivery has no matching live request.
+        fun mark(intent: Intent) {
+            pending = UUID.randomUUID().toString()
+            issued = SystemClock.elapsedRealtime()
+            intent.putExtra(EXTRA, pending)
+        }
+
+        fun consume(intent: Intent): Boolean {
+            val id = intent.getStringExtra(EXTRA) ?: return false
+            intent.removeExtra(EXTRA)
+            if (pending != id) return false
+            pending = null
+            return SystemClock.elapsedRealtime() - issued in 0L..4_000L
+        }
+
+        private val assistants = setOf(
             "com.miui.voiceassist", "com.miui.voicetrigger", "com.xiaomi.voiceassistant", "com.xiaomi.aiasst.service",
             "com.vivo.agent", "com.vivo.ai.copilot", "com.vivo.assistant", "com.vivo.voicewakeup",
             "com.heytap.speechassist", "com.coloros.speechassist", "com.oplus.speechassist",
@@ -105,9 +128,9 @@ internal class VendorWake(private val service: ScreenAccessibility) {
             "com.hihonor.magicvoice", "com.hihonor.voiceassistant", "com.hihonor.yoyo",
             "com.samsung.android.bixby.agent",
         )
-        val ignored = listOf("setting", "permission", "guide", "onboard", "training", "privacy", "login", "consent",
+        private val ignored = listOf("setting", "permission", "guide", "onboard", "training", "privacy", "login", "consent", "install", "notice", "notification",
             "enroll", "authorize", "tutorial", "agreement", "record", "feedback", "history")
-        val surfaces = listOf("voice", "assist", "wake", "speech", "float", "bixby", "conversation",
+        private val surfaces = listOf("voice", "assist", "wake", "speech", "float", "bixby", "conversation",
             "copilot", "agent", "breeno", "yoyo", "xiaoai")
     }
 }

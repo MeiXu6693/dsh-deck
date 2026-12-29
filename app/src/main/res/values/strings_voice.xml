@@ -93,9 +93,12 @@
     <string name="voice_review_unknown">Could not confirm delivery. Check the conversation before retrying.</string>
     <string name="voice_review_unavailable">Preview unavailable. No message sent.</string>
     <string name="overlay_voice_unreachable">Voice connection timed out. Tap to open Deck.</string>
+    <string name="vendor_wake_enable">Enable</string>
     <string name="vendor_wake_short">Voice wake-up</string>
-    <string name="vendor_wake">Open Deck when the phone assistant wakes</string>
-    <string name="vendor_wake_detail">Requires Deck accessibility. On an unlocked phone, a recognized assistant window opens Deck. A power button shortcut may also trigger it. Deck does not start recording.</string>
+    <string name="vendor_wake">Open Deck and record when the phone assistant wakes</string>
+    <string name="vendor_wake_detail">Requires Deck accessibility and microphone access. On an unlocked phone, opening a recognized assistant window, including with the power button, can start recording in local Deck. Audio goes to the selected DSH recognizer. Review the text before sending. In remote mode, only Deck opens.</string>
     <string name="overlay_voice_host">Open local Deck and wait for DSH to start before recording.</string>
     <string name="overlay_voice_local">Floating voice input is available only in local Deck.</string>
+    <string name="vendor_wake_listening">Listening · Pause to finish</string>
+    <string name="vendor_wake_finish">Finish</string>
 </resources>

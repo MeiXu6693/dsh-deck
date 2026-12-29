@@ -157,10 +157,15 @@ fun CapsuleScreen(
 
 /** A native confirmation surface. No browser or remote command can turn this on. */
 @Composable
-internal fun VendorWakeDialog(onAccessibility: () -> Unit, onClose: () -> Unit) {
+internal fun VendorWakeDialog(onAccessibility: () -> Unit, onMicrophone: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val flags = remember { FeatureFlags.get(context) }
     val enabled by remember(flags) { flags.vendorWakeChanges() }.collectAsState(flags.vendorWake())
+    fun change(on: Boolean) {
+        flags.setVendorWake(on)
+        if (on && context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) onMicrophone()
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
         title = { androidx.compose.material3.Text(stringResource(R.string.vendor_wake_short)) },
@@ -168,8 +173,8 @@ internal fun VendorWakeDialog(onAccessibility: () -> Unit, onClose: () -> Unit) 
             Column {
                 GroupCard {
                     ListRow(DeckIcons.Apps, stringResource(R.string.vendor_wake), first = true,
-                        onClick = { flags.setVendorWake(!enabled) }) {
-                        DeckSwitch(enabled, flags::setVendorWake, Modifier.testTag("vendor-wake"))
+                        onClick = { change(!enabled) }) {
+                        DeckSwitch(enabled, ::change, Modifier.testTag("vendor-wake"))
                     }
                 }
                 FooterNote(stringResource(R.string.vendor_wake_detail))

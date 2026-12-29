@@ -541,6 +541,8 @@ internal class RemoteDshWeb(
                         return changeSwitch(key + (on ? ':on' : ':off'));
                     },
                     setPreviewAutoHide: on => deviceAction(on ? 'preview:on' : 'preview:off'),
+                    requestVendorWake: on => typeof on === 'boolean' &&
+                        changeSwitch(on ? 'vendorWake:on' : 'vendorWake:off'),
                     setVolumeKeyDarkScreen: on => deviceAction(on ? 'volume:on' : 'volume:off')
                 });
                 const settingsSnapshot = ${installer}(${JSONObject.quote(origin)}, "");

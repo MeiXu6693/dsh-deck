@@ -614,7 +614,8 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private val SKIN_KEYS = setOf(SKIN_VERSION, SKIN_SCRIM, SKIN_BLUR, SKIN_FOCUS, SKIN_ACCENT_FOLLOW, SKIN_HUE)
         private const val CAPSULE_MODE = "capsule_mode"
         private const val CAPSULE_RESUME_MODE = "capsule_resume_mode"
-        private const val VENDOR_WAKE = "vendor_assistant_wake"
+        // The old launch-only preference did not authorize microphone capture.
+        private const val VENDOR_WAKE = "vendor_assistant_wake_record"
         private const val CAPSULE_HIDE_AT_EDGE = "capsule_hide_at_edge"
         private const val CAPSULE_HIDE_FULLSCREEN = "capsule_hide_fullscreen"
         private const val CAPSULE_IDLE_OPACITY = "capsule_idle_opacity"

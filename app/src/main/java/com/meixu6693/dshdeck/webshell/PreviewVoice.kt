@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -50,6 +51,7 @@ internal object PreviewVoice {
         val control: HarnessHostControl,
         val x: Float?,
         val y: Float?,
+        val wake: WakeVoice?,
     ) {
         val overlay = VoiceReviewOverlay(app)
         private val started = android.os.SystemClock.elapsedRealtime()
@@ -67,7 +69,9 @@ internal object PreviewVoice {
             }
         }
         var job: Job? = null
+        var silenceWatch: Job? = null
         fun valid() = WebShellHostKeeper.current()?.localControl === control &&
+            (wake == null || wake.closed || wake.canListen(app)) &&
             !RemoteActivity.preferred(app) && app.getSystemService(PowerManager::class.java)?.isInteractive == true &&
             app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
     }
@@ -91,17 +95,31 @@ internal object PreviewVoice {
 
     private fun hint(app: Context, id: Int) = Toast.makeText(app, id, Toast.LENGTH_LONG).show()
 
-    fun start(context: Context, x: Float? = null, y: Float? = null) {
+    fun startWake(context: Context, wake: WakeVoice) {
+        if (current == null && !wake.closed) start(context, wake = wake)
+        if (current?.wake !== wake) wake.closed = true
+    }
+
+    fun cancelWake(wake: WakeVoice) {
+        if (!wake.closed && current?.wake === wake) clear(null)
+        wake.closed = true
+    }
+
+    fun finishWake(wake: WakeVoice) {
+        if (current?.wake === wake && wake.listening) finish()
+    }
+
+    fun start(context: Context, x: Float? = null, y: Float? = null, wake: WakeVoice? = null) {
         if (current != null) return
         val app = context.applicationContext
         if (RemoteActivity.preferred(app)) return hint(app, R.string.overlay_voice_local)
         val control = WebShellHostKeeper.current()?.localControl ?: return hint(app, R.string.overlay_voice_host)
-        val capture = Capture(app, control, x, y)
+        val capture = Capture(app, control, x, y, wake)
         if (!capture.valid()) return
         ContextCompat.registerReceiver(app, capture.screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED)
         current = capture
-        fromCapsule = true
+        fromCapsule = wake == null
         recording = true
         label = app.getString(R.string.overlay_voice_preparing)
         capture.stage("prepare")
@@ -139,9 +157,36 @@ internal object PreviewVoice {
             return
         }
         capture.live = true
+        capture.wake?.let { wake ->
+            wake.listening = true
+            capture.silenceWatch = scope.launch { watchSpeech(capture, wake) }
+        }
         capture.stage("recording")
         updateLabel(capture)
         main.postDelayed(limit, MAX_MS.toLong())
+    }
+
+    // Only hands-free capture uses a silence endpoint. A press always owns its release.
+    private suspend fun watchSpeech(capture: Capture, wake: WakeVoice) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        var lastSpeech = 0L
+        var voiced = 0
+        while (current === capture && recording) {
+            delay(50)
+            if (current !== capture || !recording) return
+            val elapsed = android.os.SystemClock.elapsedRealtime() - started
+            if (!wake.canListen(capture.app)) return clear(null)
+            if (elapsed > 1500 && capture.mic.silenced.value) return clear(R.string.overlay_voice_mic)
+            val level = capture.mic.level.value
+            wake.level = level
+            wake.seconds = (elapsed / 1000).toInt()
+            if (level >= 0.035f) {
+                lastSpeech = elapsed
+                voiced++
+            }
+            if (voiced >= 3 && elapsed - lastSpeech >= 1400) return finish()
+            if (voiced < 3 && elapsed >= 8000) return clear(R.string.overlay_voice_empty)
+        }
     }
 
     private val prepareTimeout = Runnable {
@@ -178,6 +223,8 @@ internal object PreviewVoice {
         if (capture.cancelOnDrop) { clear(null); return }
         if (!capture.gate.release()) { clear(R.string.overlay_voice_early); return }
         recording = false
+        capture.silenceWatch?.cancel()
+        capture.wake?.let { it.listening = false; it.transcribing = true }
         label = capture.app.getString(R.string.voice_converting)
         main.removeCallbacks(limit)
         main.postDelayed(expired, 90_000)
@@ -218,6 +265,7 @@ internal object PreviewVoice {
         main.removeCallbacks(expired)
         main.postDelayed(expired, 85_000)
         label = null
+        capture.wake?.closed = true
         capture.stage("preview")
         val opened = runCatching {
             capture.overlay.open(
@@ -264,6 +312,8 @@ internal object PreviewVoice {
     private fun clear(message: Int?, notifyHost: Boolean = true) {
         val capture = current ?: return
         current = null
+        capture.wake?.closed = true
+        capture.silenceWatch?.cancel()
         capture.app.unregisterReceiver(capture.screenOff)
         capture.gate.cancel()
         fromCapsule = false

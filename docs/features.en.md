@@ -28,9 +28,11 @@ Hold the capsule, wait for the recording prompt, then speak. Release to transcri
 
 ### Open Deck with the phone assistant
 
-After opening local Deck once, long-press the Deck launcher icon and choose **Voice wake-up**. Enable Deck accessibility and **Open Deck when the phone assistant wakes**. Keep the phone assistant’s wake phrase enabled. To stop forwarding, turn off the same switch.
+In **Deck settings → Notifications and background tasks**, enable the phone assistant wake-up switch. Confirm on the phone and grant microphone access. Long-pressing the Deck launcher icon and choosing **Voice wake-up** controls the same switch. Enable Deck accessibility, prepare speech recognition as described above, and leave your phone assistant’s wake phrase enabled. You can keep your current default digital assistant.
 
-On an unlocked phone, Deck tries to dismiss a recognized assistant window and open your last Deck location. Deck does not listen for a wake phrase or start recording automatically. A power button shortcut or a manual launch can open the same window. Some launchers omit app shortcuts and some systems hide assistant windows. Forwarding pauses while locked, during calls and after explicitly quitting Deck.
+On an unlocked phone, Deck tries to dismiss the assistant window and open your last Deck location. **Local Deck starts recording automatically when the listening panel appears.** Speak when the waveform appears. Pause for about 1.4 seconds or tap **Finish** to transcribe. About eight seconds without speech cancels the recording. Cancel, go back, lock the phone or leave Deck to discard a recording in progress. Review the text and destination before sending. In remote mode, the shortcut only opens Deck.
+
+Deck recognizes the assistant window. The phone assistant listens for the wake phrase. A power button shortcut or manual launch can open the same window. Detection depends on the device and OS. Forwarding pauses while locked, during calls and after explicitly quitting Deck. If you previously enabled launch-only forwarding, enable the switch again to consent to recording.
 
 ## Volume key screen off
 

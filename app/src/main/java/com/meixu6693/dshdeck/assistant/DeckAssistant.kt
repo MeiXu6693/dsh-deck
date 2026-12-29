@@ -108,7 +108,7 @@ class DeckAssistantSessions : VoiceInteractionSessionService() {
                 }
                 // Only a user invocation may open a window or clear an explicit quit.
                 try {
-                    openAssistantEntry(applicationContext, resume = true)
+                    openAssistantEntry(applicationContext, vendorWake = false)
                 } finally {
                     hide()
                 }
@@ -116,13 +116,13 @@ class DeckAssistantSessions : VoiceInteractionSessionService() {
         }
 }
 
-internal fun openAssistantEntry(app: Context, resume: Boolean) {
+internal fun openAssistantEntry(app: Context, vendorWake: Boolean) {
     val target = when {
         RemoteActivity.preferred(app) -> Intent(app, RemoteActivity::class.java)
-        ChannelSetup(app).completed -> WebShellActivity.intent(app)
+        ChannelSetup(app).completed -> WebShellActivity.intent(app).also { if (vendorWake) VendorWake.mark(it) }
         else -> Intent(app, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
     }
-    if (resume) DeckQuit.resume(app)
+    if (!vendorWake) DeckQuit.resume(app)
     app.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
         Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
 }

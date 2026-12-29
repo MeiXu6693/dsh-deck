@@ -1,6 +1,10 @@
 package com.meixu6693.dshdeck.webshell
 
-import android.app.Activity
+import android.app.AlertDialog
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
@@ -17,7 +21,7 @@ import org.json.JSONObject
 
 /** Only the caller can authorize a request. This shared code owns the device settings. */
 internal class PhoneConnectionSettings(
-    private val activity: Activity,
+    private val activity: ComponentActivity,
     private val permissions: () -> DeckPermissionRequests,
     private val bridgeOnShell: (() -> Unit) -> Unit,
 ) {
@@ -40,6 +44,40 @@ internal class PhoneConnectionSettings(
     fun setTerminal(mode: String): Boolean {
         if (mode == "root" && !PhoneServices.of(activity).shellManager.root.state.value.enabled) return false
         return settings.setTerminal(mode)
+    }
+
+    /** A page can request forwarding. Only the phone owner can enable it. */
+    fun requestVendorWake(enabled: Boolean, current: () -> Boolean, refresh: () -> Unit) {
+        fun active() = current() && !activity.isFinishing && !activity.isDestroyed &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (!active() || !activity.hasWindowFocus()) return
+        if (!enabled || flags.vendorWake()) {
+            if (!enabled) flags.setVendorWake(false)
+            refresh()
+            return
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.vendor_wake)
+            .setMessage(R.string.vendor_wake_detail)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.vendor_wake_enable) { _, _ ->
+                if (active()) {
+                    flags.setVendorWake(true)
+                    if (!DeckPermissions.granted(activity, android.Manifest.permission.RECORD_AUDIO)) {
+                        deckPermissionRequests.request(DeckPermission.Microphone)
+                    }
+                }
+            }.create()
+        val lifetime = object : DefaultLifecycleObserver {
+            override fun onPause(owner: LifecycleOwner) = dialog.dismiss()
+        }
+        dialog.setOnDismissListener {
+            activity.lifecycle.removeObserver(lifetime)
+            if (active()) refresh()
+        }
+        activity.lifecycle.addObserver(lifetime)
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true
     }
 
     fun setVolumeKeyDarkScreen(enabled: Boolean): Boolean {
@@ -136,6 +174,7 @@ internal class PhoneConnectionSettings(
             .put("previewVisible", flags.previewVisible())
             .put("previewOutside", flags.previewOutside())
             .put("previewAutoHide", flags.previewAutoHide())
+            .put("vendorWake", flags.vendorWake())
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
             .put("phone", resources.getString(when {
                 lost -> R.string.phone_access_lost

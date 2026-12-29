@@ -10,7 +10,7 @@ import java.io.File
 
 /**
  * 文档和代码不脱节:文档里反引号包着的文件路径、Kotlin 类名、工具名,必须在仓库里真的有。
- * 范围见 docs()。历史记录在 docs/archive 下，不作为现有功能的使用说明。
+ * 范围见 docs()。
  * 另外,同样这些文档里不写死会变的个数(工具、服务商、评测题有多少),见 [docsDoNotHardCodeCounts]。
  *
  * 只检查「整段反引号内容就是一个标识符」的写法;下面这些一律不查(规则,不是白名单):
@@ -63,9 +63,8 @@ class DocsConsistencyTest {
             .map { File(root, it) }.toMutableList()
         File(root, "eval").listFiles()?.filter { it.isFile && it.extension == "md" }?.let { list += it }
         File(root, "tools").listFiles()?.filter { it.isDirectory }?.forEach { list += File(it, "README.md") }
-        // docs/archive/ 是历史记录（旧分支的集成笔记），引用的是当时的类名，不代表现在的代码。
         File(root, "docs").takeIf { it.isDirectory }?.walkTopDown()
-            ?.filter { it.isFile && it.extension == "md" && !it.relativeTo(root).invariantSeparatorsPath.startsWith("docs/archive/") }
+            ?.filter { it.isFile && it.extension == "md" }
             ?.let { list += it }
         return list.filter { it.isFile }
     }

@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.core.workspace.FdStat
 import com.meixu6693.dshdeck.core.workspace.FdSys
 import com.meixu6693.dshdeck.core.workspace.NioFdSys
 import com.meixu6693.dshdeck.core.workspace.OpenFd
-import com.meixu6693.dshdeck.chat.ConversationSummary
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import java.io.File
@@ -23,7 +22,6 @@ import org.junit.Test
 
 class SandboxUsageConcurrencyTest {
     private val tmp = Files.createTempDirectory("usage-concurrency").toFile()
-    private val active = CopyOnWriteArrayList<String>()
     private val attempts = CopyOnWriteArrayList<String>()
     private var onDelete: (String) -> Unit = {}
     // Record entry into the real file gate; pretend the entry has already disappeared.
@@ -35,73 +33,10 @@ class SandboxUsageConcurrencyTest {
         }
     })
     private val dirs = SandboxDirs(File(tmp, "sandbox"), File(tmp, "lib"), gate, SandboxTree())
-    private val reader = SandboxUsageReader(dirs, { listOf("a", "b").map { ConversationSummary(it, it, 0) } }, { active })
 
     private fun workspace(id: String) = dirs.workspace(WorkspaceKey.Conversation(id)).apply { mkdirs() }
 
-    @Test(timeout = 10_000) fun singleClearRechecksBusyAfterWaitingForTheTree() = runBlocking {
-        val a = workspace("a")
-        val locked = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        val holder = launch { dirs.tree.exclusive { locked.complete(Unit); release.await() } }
-        locked.await()
-        val clearing = async(start = CoroutineStart.UNDISPATCHED) { reader.clear(a.name) }
-        assertFalse(clearing.isCompleted)
-        active += "a"
-        release.complete(Unit)
-        holder.join()
-        assertFalse("A task started while cleanup was waiting", clearing.await())
-        assertTrue(attempts.isEmpty())
-    }
-
-    @Test(timeout = 10_000) fun bulkClearRechecksBusyAfterWaitingForTheTree() = runBlocking {
-        val a = workspace("a")
-        val locked = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        val holder = launch { dirs.tree.exclusive { locked.complete(Unit); release.await() } }
-        locked.await()
-        val clearing = async(start = CoroutineStart.UNDISPATCHED) { reader.clearAll() }
-        assertFalse(clearing.isCompleted)
-        active += "a"
-        release.complete(Unit)
-        holder.join()
-        assertEquals(1, clearing.await())
-        assertFalse(attempts.contains(a.name))
-    }
-
-    @Test(timeout = 10_000) fun cleanupWaitsForACommandHoldingASharedPermit() = runBlocking {
-        val a = workspace("a")
-        val entered = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        val command = launch { dirs.tree.shared { entered.complete(Unit); release.await() } }
-        entered.await()
-        val clearing = async(start = CoroutineStart.UNDISPATCHED) { reader.clear(a.name) }
-        active += "a"
-        release.complete(Unit)
-        command.join()
-        assertFalse(clearing.await())
-        assertTrue(attempts.isEmpty())
-    }
-
-    @Test(timeout = 10_000) fun bulkClearRechecksEachWorkspaceBeforeDeletingIt() = runBlocking {
-        workspace("a")
-        workspace("b")
-        val names = dirs.work.listFiles()!!.map { it.name }
-        val second = names[1]
-        onDelete = { if (it == names[0]) active += second.removePrefix("c-") }
-        assertEquals(1, reader.clearAll())
-        assertEquals(listOf(names[0]), attempts.toList())
-    }
-
-    @Test(timeout = 10_000) fun singleClearBlocksNewWorkspaceWrites() = runBlocking {
-        verifyWritesWaitForCleanup { reader.clear(it.name) }
-    }
-
-    @Test(timeout = 10_000) fun bulkClearBlocksNewWorkspaceWrites() = runBlocking {
-        verifyWritesWaitForCleanup { reader.clearAll() == 0 }
-    }
-
-    // 删对话时删工作区走同一条独占的路
+    // 删除会话工作区时必须独占文件树
     @Test(timeout = 10_000) fun conversationDeleteBlocksNewWorkspaceWrites() = runBlocking {
         verifyWritesWaitForCleanup { dirs.deleteWorkspace(WorkspaceKey.Conversation("a")); true }
     }

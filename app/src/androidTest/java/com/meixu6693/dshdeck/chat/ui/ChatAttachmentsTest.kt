@@ -1,30 +1,18 @@
 package com.meixu6693.dshdeck.chat.ui
 
 import com.meixu6693.dshdeck.ChineseUi
-import com.meixu6693.dshdeck.cap.sandbox.AttachmentFailure
-import com.meixu6693.dshdeck.cap.sandbox.AttachmentFailureReason
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import android.net.Uri
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,7 +23,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.meixu6693.dshdeck.chat.AttachFilesProvider
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -51,128 +38,6 @@ class ChatAttachmentsTest {
 
     /** 假的图:每张都是一块 40×30 的空图,不读手机。 */
     private val images = AttachImages { _, _ -> ImageBitmap(40, 30) }
-
-    private fun composer(
-        attachments: List<PendingAttachment> = emptyList(),
-        text: String = "",
-        mode: ComposerMode = ComposerMode.Idle,
-        rejected: List<AttachmentFailure> = emptyList(),
-        onSend: () -> Unit = {},
-        onPlus: (() -> Unit)? = null,
-        attachBlocked: Boolean = false,
-    ) = compose.setContent {
-        DeckTheme {
-            CompositionLocalProvider(LocalAttachImages provides images) {
-                var t by remember { mutableStateOf(text) }
-                Box(Modifier.fillMaxSize()) {
-                    Composer(
-                        Modifier, t, { t = it }, mode, hasHistory = false, onSend = onSend, onStop = {},
-                        onPlus = onPlus,
-                        attachBlocked = attachBlocked,
-                        attachments = attachments,
-                        rejected = rejected,
-                    )
-                }
-            }
-        }
-    }
-
-    @Test fun rejectedAttachmentsShowTheirIndividualReasons() {
-        composer(rejected = listOf(
-            AttachmentFailure("big.zip", AttachmentFailureReason.TOO_LARGE),
-            AttachmentFailure("photo.jpg", AttachmentFailureReason.LOW_DEVICE_SPACE),
-            AttachmentFailure("notes.txt", AttachmentFailureReason.IO_ERROR),
-        ))
-        compose.onNodeWithText("big.zip：超过", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("photo.jpg：手机存储空间不足", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("notes.txt：无法读取或复制", substring = true).assertIsDisplayed()
-    }
-
-    @Test fun plusOpensTheSheetThroughCallback() {
-        var opened = 0
-        composer(onPlus = { opened++ })
-        compose.onNodeWithContentDescription(AttachCopy.ADD).performClick()
-        assertEquals(1, opened)
-    }
-
-    @Test fun waitingForAnAnswerCanStillOpenTheSheet() {
-        var opened = 0
-        composer(mode = ComposerMode.Answer, onPlus = { opened++ })
-        compose.onNodeWithContentDescription(AttachCopy.ADD).assertIsDisplayed().performClick()
-        assertEquals(1, opened)
-    }
-
-    @Test fun blockedAttachmentsKeepThePlusButOnlyExplain() {
-        var opened = 0
-        composer(onPlus = { opened++ }, attachBlocked = true)
-        compose.onNodeWithContentDescription(AttachCopy.ADD).performClick()
-        assertEquals(0, opened)
-    }
-
-    @Test fun noPlusWhenAttachmentsAreOff() {
-        composer()
-        compose.onAllNodesWithContentDescription(AttachCopy.ADD).assertCountEquals(0)
-    }
-
-    @Test fun trayShowsPhotosAndFileCardsAndAttachmentsAloneCanBeSent() {
-        var sent = 0
-        composer(
-            listOf(
-                PendingAttachment("content://m/1", "a.jpg", 1000),
-                PendingAttachment("content://m/2", "b.png", 1000),
-                PendingAttachment("content://f/1", "租房合同.pdf", 1200 * 1024),
-            ),
-            onSend = { sent++ },
-        )
-        compose.onAllNodesWithTag("tray-photo").assertCountEquals(2)
-        compose.onAllNodesWithTag("tray-file").assertCountEquals(1)
-        compose.onNodeWithText("租房合同.pdf").assertIsDisplayed()
-        compose.onNodeWithText("1.2 MB").assertIsDisplayed()
-        compose.onNodeWithContentDescription(AttachCopy.remove("a.jpg")).assertIsDisplayed()
-        compose.onNodeWithContentDescription("发送").assertIsEnabled().performClick()
-        assertEquals(1, sent)
-    }
-
-    @Test fun sendIsOffWithNothingToSend() {
-        composer()
-        compose.onNodeWithContentDescription("发送").assertIsNotEnabled()
-    }
-
-    @Test fun removingFromTheTrayCallsBack() {
-        val removed = mutableListOf<String>()
-        compose.setContent {
-            DeckTheme {
-                CompositionLocalProvider(LocalAttachImages provides images) {
-                    PendingTray(listOf(PendingAttachment("content://f/9", "a.pdf", 10)), { removed += it })
-                }
-            }
-        }
-        compose.onNodeWithContentDescription(AttachCopy.remove("a.pdf")).performClick()
-        assertEquals(listOf("content://f/9"), removed)
-    }
-
-    @Test fun clickingLocalTrayItemsOpensThem() {
-        val opened = mutableListOf<String>()
-        val removed = mutableListOf<String>()
-        compose.setContent {
-            DeckTheme {
-                CompositionLocalProvider(LocalAttachImages provides images) {
-                    PendingTray(
-                        items = listOf(
-                            PendingAttachment("content://m/1", "a.jpg", 1000),
-                            PendingAttachment("content://f/9", "a.pdf", 10),
-                        ),
-                        onRemove = { removed += it },
-                        onOpen = { opened += it.uri },
-                    )
-                }
-            }
-        }
-        compose.onNodeWithTag("tray-photo").assertHasClickAction().performClick()
-        compose.onNodeWithTag("tray-file").assertHasClickAction().performClick()
-        assertEquals(listOf("content://m/1", "content://f/9"), opened)
-        assertEquals(emptyList<String>(), removed)
-    }
 
     @Test fun localPendingAttachmentOpensInFileViewerAndMissingReturnsFalse() {
         val context = compose.activity

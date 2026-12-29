@@ -231,4 +231,9 @@ class UsageLedgerTest {
         l.flush()
         assertEquals(rows.toSet(), ledger().snapshot().rows.toSet())
     }
+
+    @Test fun purposeKeysRoundTripAndUnknownIsOther() {
+        UsagePurpose.entries.forEach { assertEquals(it, UsagePurpose.of(it.key)) }
+        assertEquals(UsagePurpose.Other, UsagePurpose.of("summarize"))
+    }
 }

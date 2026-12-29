@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.model.usage
 
 import com.meixu6693.dshdeck.core.model.Usage
-import com.meixu6693.dshdeck.core.run.record.ConversationTokens
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunMetrics
 import kotlinx.coroutines.test.runTest
@@ -75,7 +74,7 @@ class DeepSeekPricingTest {
         }
     }
 
-    @Test fun preservesOptionalCostInRunRecordsAndAlignsTheDisplayedTokens() {
+    @Test fun preservesOptionalCostAndUsageTotalsInRunRecords() {
         val tally = RunUsageTally()
         tally.add(Usage(10, 5), 1)
         tally.add(Usage(4, 2), 1)
@@ -89,8 +88,8 @@ class DeepSeekPricingTest {
             decoded,
         )))
         assertEquals(cost, metrics.deepSeekCost)
-        assertEquals(15L, ConversationTokens.turn(metrics))
-        assertEquals(21L, ConversationTokens.turn(metrics, includeSideCalls = true))
+        assertEquals(15L, metrics.tokens)
+        assertEquals(21L, checkNotNull(metrics.allInputTokens) + checkNotNull(metrics.allOutputTokens))
         assertNull((RunEvent.decode(RunEvent.encode(tally.event(10))) as RunEvent.ModelCalls).deepSeekCost)
     }
 

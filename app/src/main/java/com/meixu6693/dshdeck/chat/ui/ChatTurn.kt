@@ -150,7 +150,6 @@ internal fun LazyListScope.exchange(
     if (ex.files.isNotEmpty()) item("f$index") {
         JumpHighlight(highlightKey == "f$index", reduceMotion) { FileCards(ex.files) }
     }
-    learningNotes(index, ex, vm)
 }
 
 /**

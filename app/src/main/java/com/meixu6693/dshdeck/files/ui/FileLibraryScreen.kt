@@ -43,7 +43,6 @@ import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.chat.ui.ChatTarget
 import com.meixu6693.dshdeck.chat.ui.ChatViewModel
 import com.meixu6693.dshdeck.chat.ui.sourceLabel
-import com.meixu6693.dshdeck.memory.ui.Row
 
 internal data class LibraryRow(
     val key: String,

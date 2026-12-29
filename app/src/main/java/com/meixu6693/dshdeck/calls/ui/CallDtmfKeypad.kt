@@ -29,7 +29,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.meixu6693.dshdeck.memory.ui.Row
 
 /** Manual controls only. The owning card supplies the immutable call identity and runtime callback. */
 @Composable

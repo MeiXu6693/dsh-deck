@@ -47,7 +47,6 @@ import com.meixu6693.dshdeck.ui.components.TopBar
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
-import com.meixu6693.dshdeck.memory.ui.Link
 
 /**
  * 目录的粗分类:25 个细分 key 归并成约 10 个粗类,stdio(在本机运行)单独一类。

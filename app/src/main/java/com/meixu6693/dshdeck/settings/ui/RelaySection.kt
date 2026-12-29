@@ -33,7 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.mcp.ui.CommandText
-import com.meixu6693.dshdeck.memory.ui.Link
 
 @Composable
 internal fun RelaySection(runtime: McpRuntime, mcp: Boolean, onCopy: (String) -> Unit) {

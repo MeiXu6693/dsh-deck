@@ -51,7 +51,6 @@ internal fun chatItemKeys(
         add("r$index")
         if (KeptRow.of(ex, kept) != null) add("k$index")
         if (ex.files.isNotEmpty()) add("f$index")
-        if (ex.runId != null && (ex.memoryNotes.isNotEmpty() || ex.skillNotes.isNotEmpty())) add("m$index")
         if (phoneSetupRow == index) add("ps$index")
     }
     calls.tail.forEach { add(it.key) }

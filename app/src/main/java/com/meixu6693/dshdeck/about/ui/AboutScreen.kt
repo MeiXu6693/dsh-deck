@@ -72,7 +72,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
-import com.meixu6693.dshdeck.memory.ui.Link
 import com.meixu6693.dshdeck.ui.DiagnosticsSheet
 import com.meixu6693.dshdeck.ui.MarkdownText
 

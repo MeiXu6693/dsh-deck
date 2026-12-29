@@ -27,7 +27,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import java.text.DateFormat
 import java.util.Date
-import com.meixu6693.dshdeck.memory.ui.Row
 
 @Composable
 internal fun CurrentCallCard(

@@ -35,7 +35,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckType
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import com.meixu6693.dshdeck.chat.ui.draft
-import com.meixu6693.dshdeck.memory.ui.Row
 
 @Composable
 internal fun CallNumberRuleEditor(config: CallConfig, personal: Boolean, onDismiss: () -> Unit,

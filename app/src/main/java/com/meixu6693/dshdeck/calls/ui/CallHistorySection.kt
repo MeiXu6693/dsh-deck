@@ -34,7 +34,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
-import com.meixu6693.dshdeck.memory.ui.Row
 
 private enum class HistoryFilter(@StringRes val label: Int) {
     ALL(R.string.calls_history_all), OPEN(R.string.calls_history_open), DONE(R.string.calls_history_done),

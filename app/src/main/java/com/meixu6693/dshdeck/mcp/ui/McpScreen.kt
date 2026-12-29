@@ -57,7 +57,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.meixu6693.dshdeck.device.ui.DeviceAccessSection
-import com.meixu6693.dshdeck.memory.ui.Link
 import com.meixu6693.dshdeck.settings.ui.RelaySection
 
 /** 展示现有连接状态,不把启用开关或监听端口当作电脑已连接。刷新仍只在本页,沿用两秒间隔。 */

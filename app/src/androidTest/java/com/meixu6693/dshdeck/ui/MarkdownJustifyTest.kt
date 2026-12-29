@@ -11,7 +11,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckType
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.meixu6693.dshdeck.memory.ui.Row
 
 /**
  * 回答正文的两端对齐:排版要在真机上正常渲染,尤其是引用块——它外面是按内容量高的 Row,

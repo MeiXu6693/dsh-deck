@@ -26,7 +26,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.components.TileTone
 import com.meixu6693.dshdeck.ui.components.FooterNote
-import com.meixu6693.dshdeck.memory.ui.Link
 
 /**
  * 设置页「网站登录」一节的数据与操作。[onOpenLogin] 为 null 时不提供「打开登录」。

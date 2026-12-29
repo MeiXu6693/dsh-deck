@@ -20,12 +20,16 @@
     recovery:
       followBrowserNetwork: false
 
-# Appine can change inode metadata without changing a bundle. Reload on host restart.
+# 仅 ctime 变化也会引发客户端插件重载、状态丢失或白屏。等上游能识别内容未变，
+# 且无需持续轮询所有客户端包时，复核手机更新插件和宿主重连，再撤除此项。
+# https://github.com/deepseek-ai/deepseek-harness/discussions/8323
+# https://github.com/deepseek-ai/deepseek-harness/discussions/14117
+# https://github.com/deepseek-ai/deepseek-harness/discussions/15395
 - id: client-hmr
   disabled: true
-# 宿主 HMR 也会在插件更新时热替换 profile 模块。Android 上模块内的手机
-# 通道状态由进程启动时注入，热替换会丢失它，导致 DSH 插件更新失败并把
-# 新版本回滚。Android 的插件更新统一采用 save + restart，不启用宿主 HMR。
+# 单独的宿主兼容限制。重载 profile 可能替换持有启动通道的 phone-channel.cjs，
+# 导致手机断开或插件更新回滚。暂用上游保存并重启，待新模块能安全接续通道后撤除。
+# https://github.com/deepseek-ai/deepseek-harness/blob/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/packages/boot/hmr/README.zh.md#L49
 - id: hmr
   disabled: true
 

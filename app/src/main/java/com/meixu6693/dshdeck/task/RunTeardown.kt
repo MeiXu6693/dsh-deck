@@ -21,7 +21,6 @@ import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.learn.memory.TaskMemoryRecorder
 import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.model.ChatModel
-import com.meixu6693.dshdeck.core.model.ModelSession
 import com.meixu6693.dshdeck.core.proactive.NoticeRuns
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.learn.replay.RouteRecorder
@@ -59,7 +58,6 @@ internal class RunTeardown(
     private val state: TaskRunState,
     private val kit: () -> LearnKit?,
     private val env: TaskEnvironment,
-    private val session: ModelSession,
     private val memoryRuntime: MemoryRuntime,
     private val routeStore: FileRouteStore,
     private val workflowAttemptId: () -> String?,
@@ -88,25 +86,19 @@ internal class RunTeardown(
         }, language = lang)
     }
 
-    /**
-     * 用户停止之后:按这次已经做了的事写几行交代(见 [StopSummary]),只读运行记录,不再操作任何东西。
-     * 轻量模型优先,没配用主模型;没模型、出错、超时就按记录直接拼。没什么可交代的为 null。
-     */
+    /** DSH 只根据运行记录生成停止摘要。仅已创建本地客户端的任务可使用自己的模型。 */
     suspend fun stopSummary(draft: String?): String? {
         val k = kit()
         val runId = state._runId.value
         val recorded = withContext(Dispatchers.IO) { runId?.let { id -> runCatching { k?.runStore?.events(id) }.getOrNull() } }
         val events = recorded?.takeIf { e -> e.any { it is RunEvent.Activity } } ?: synchronized(state.activityLog) { state.activityLog.toList() }
         if (!StopSummary.worthSaying(events, draft)) return null
-        // 还没开出模型就停下的(准备阶段):按设置现取
-        val (main, light) = if (k != null) k.model to k.light else withContext(Dispatchers.IO) {
-            runCatching { env.modelFactory(service, session) }.getOrNull() to runCatching { env.lightModelFactory(service, session) }.getOrNull()
-        }
         val lang = com.meixu6693.dshdeck.i18n.AppLanguage.resolved(service).tag
         val labels = ToolLabels(knownTools())
-        return StopSummary(light ?: main, main, language = lang).summarize(k?.agent?.taskText ?: goal, events, draft, labels::label) {
-            ConfirmationNotifier.appLabel(service, it)
-        }
+        val appLabel: (String) -> String = { ConfirmationNotifier.appLabel(service, it) }
+        if (k == null) return StopSummary.plain(goal, events, draft, labels::label, appLabel, lang)
+        return StopSummary(k.light ?: k.model, k.model, language = lang)
+            .summarize(k.agent.taskText ?: goal, events, draft, labels::label, appLabel)
     }
 
     /**

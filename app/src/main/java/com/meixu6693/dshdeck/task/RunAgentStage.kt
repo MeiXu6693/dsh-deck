@@ -72,7 +72,8 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     val tools = t.tools
     // 主动能力从通知里攒下、够格带进任务的那一段:只给用户在手机上发起的任务(不给定时、渠道、电脑交来的,也不给条件检查和子任务);
     // 主动能力没开时不去碰它(连对象都不建)
-    val observed = if (provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).proactive()) {
+    val native = a.externalAgent == null
+    val observed = if (native && provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).proactive()) {
         try {
             (service.application as DeckApp).proactive.observedForTasks()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -83,11 +84,11 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         }
     } else null
 
-    // 主模型备援链(项目 3):评测换掉模型来源时不接设置里的备援,免得测到真服务商
-    val chainStore = ProviderStore.get(service)
-    val (chainModels, fallbackProviderIds) = if (env.modelFactory === TaskEnvironment.defaultModelFactory)
-        chainStore.mainFallbackChain(session) else (emptyList<ChatModel>() to emptyList<String?>())
-    val chainProviderIds = listOf(chainStore.mainProviderId()) + fallbackProviderIds
+    val (chainModels, chainProviderIds) = if (native && env.modelFactory === TaskEnvironment.defaultModelFactory) {
+        val store = ProviderStore.get(service)
+        val (models, providers) = store.mainFallbackChain(session)
+        models to (listOf(store.mainProviderId()) + providers)
+    } else emptyList<ChatModel>() to emptyList<String?>()
     val agent = AgentLoop(
         model, tools,
         basePrompt,
@@ -116,7 +117,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         // 开工时询问、中途换成自主的,下一步起不再问;开工时自主的,换成询问留给下一个任务
         confirmations = if (a.externalAgent != null) com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate() else runApproval.gate(),
         approvals = runApproval,
-        autonomous = a.externalAgent == null && runApproval.startedAutonomous,
+        autonomous = native && runApproval.startedAutonomous,
         observed = observed,
         deskNote = brief,
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
@@ -125,10 +126,10 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         // 只在 lightSteps 打开、轻量模型能调工具且与主模型不是同一份配置时生效
         modelFallbacks = chainModels, modelChainProviderIds = chainProviderIds,
         router = routedLight?.let { ModelRouter(model, it, fallbacks = lightFallbacks) },
-        intentJudge = if (provenance.origin == RunOrigin.Ui) light ?: model else null,
-        intentDecision = if (provenance.origin == RunOrigin.Ui) decision else null,
+        intentJudge = if (native && provenance.origin == RunOrigin.Ui) light ?: model else null,
+        intentDecision = if (native && provenance.origin == RunOrigin.Ui) decision else null,
         // 选路线是辅助判断:用轻量模型,没配用主模型
-        routes = if (speed.replay) RouteMatcher(light ?: model, routeStore, knowledge, decision) { detail ->
+        routes = if (native && speed.replay) RouteMatcher(light ?: model, routeStore, knowledge, decision) { detail ->
             sink.event(RunEvent.State(System.currentTimeMillis(), "jev_route", detail))
         } else null,
         skills = catalog,
@@ -146,7 +147,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     loop = agent
     liveFeed = agent.events.subscribe(liveEvents)
     mcpExternalId?.let { mcpEvents = (service.application as DeckApp).remoteTasks.attach(it, agent.events) }
-    if (a.externalAgent == null) kit = LearnKit(switches, memory, utterances, tools, agent, catalog, knowledge, model, light, runStore, agent.flags.replay, priorTurns)
+    if (native) kit = LearnKit(switches, memory, utterances, tools, agent, catalog, knowledge, model, light, runStore, agent.flags.replay, priorTurns)
     return agent
 }
 

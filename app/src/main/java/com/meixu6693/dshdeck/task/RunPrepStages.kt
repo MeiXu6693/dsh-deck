@@ -48,10 +48,19 @@ private object HarnessModelLabel : com.meixu6693.dshdeck.core.model.ChatModel {
     ): com.meixu6693.dshdeck.core.model.ModelReply = error("The Harness owns model calls")
 }
 
-internal suspend fun TaskRun.assembleModels(external: Boolean = false): RunModels? {
+internal suspend fun TaskRun.assembleModels(external: Boolean): RunModels? {
     val model = if (external) HarnessModelLabel else env.modelFactory(service, session) ?: return null
     // 用户在浏览器页上对着一页问的:那一页借给这个任务当当前网页标签(见 PageLoans);开跑时页面还开着才借得到
     val pageLoan = if (provenance.origin == RunOrigin.Ui) withContext(Dispatchers.Main) { UserBrowser.existing()?.claim(conversationId, key) } else null
+    // DSH owns model selection and conversation context. Android supplies the phone tools.
+    if (external) {
+        return RunModels(
+            model, pageLoan, light = null, decision = null, routedLight = null, vision = null,
+            visionFallbacks = emptyList(), lightFallbacks = emptyList(),
+            knowledge = KnowledgeStore(emptyList()),
+            skills = withContext(Dispatchers.IO) { GuideCatalog.loadBundled() },
+        )
+    }
     val light = env.lightModelFactory(service, session)
     val decision = env.decisionModel(service)
     // 同一模型分成两个实例并不会更便宜或更快;禁止它给批量/收尾工具反而只会增加改派和逐步操作。
@@ -99,7 +108,7 @@ internal suspend fun TaskRun.assembleRecord(a: RunAssembly): RunRecord {
     return RunRecord(sink, trace)
 }
 
-internal suspend fun TaskRun.assembleMemory(m: RunModels, ph: RunPhone): RunMemory {
+internal suspend fun TaskRun.assembleMemory(m: RunModels, ph: RunPhone, external: Boolean): RunMemory {
     val skills = m.skills
     val phoneScreen = ph.phoneScreen
     // 装了哪些 App:每个任务读一次,读不到就当没有;参考资料用
@@ -109,9 +118,9 @@ internal suspend fun TaskRun.assembleMemory(m: RunModels, ph: RunPhone): RunMemo
     val switches = memoryRuntime.settings().switches.value.let { sw ->
         sw.copy(learnSkills = env.evalHooks.learnSkills ?: sw.learnSkills, autoRemember = env.evalHooks.rememberMemory ?: sw.autoRemember)
     }
-    val memory = if (switches.useMemory) withContext(Dispatchers.IO) { memoryRuntime.store() } else null
-    val taskMemory = if (switches.taskMemoryEnabled) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
-    val profileSnapshot = if (switches.useMemory) withContext(Dispatchers.IO) {
+    val memory = if (!external && switches.useMemory) withContext(Dispatchers.IO) { memoryRuntime.store() } else null
+    val taskMemory = if (!external && switches.taskMemoryEnabled) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
+    val profileSnapshot = if (!external && switches.useMemory) withContext(Dispatchers.IO) {
         runCatching { memoryRuntime.profile().snapshot() }.onFailure { Log.w(TAG, "profile unavailable", it) }.getOrDefault(emptyList())
     } else emptyList()
     // 用户本次说的话:记忆的引文、按用户要求写下技能的引文都据此核对(只在内存里,任务开始清空)
@@ -197,7 +206,7 @@ internal suspend fun TaskRun.assemblePrompt(a: RunAssembly, priorTurns: List<Tur
     // 人格是设置里选的在用的那一套,对所有对话一样;条件检查是内部只读 JSON 检查,不继承人格。
     // 评测换掉模型来源时也不带(和备援链一样):这台设备上选了什么人格不该改变评测结果。
     // 对话旁文件里以前存的绑定不再读。
-    val persona = if (conditionCheck || !FeatureFlags.get(service).persona() ||
+    val persona = if (a.externalAgent != null || conditionCheck || !FeatureFlags.get(service).persona() ||
         env.modelFactory !== TaskEnvironment.defaultModelFactory) null
     else (service.application as DeckApp).personas.active()
     // 称呼是助理的自称(默认 Deck):身份句和人格层的固定头都用它。

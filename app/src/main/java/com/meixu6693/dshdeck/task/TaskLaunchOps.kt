@@ -7,9 +7,7 @@ import android.util.Log
 import android.widget.Toast
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.ConversationStore
-import com.meixu6693.dshdeck.chat.ConversationTitler
 import com.meixu6693.dshdeck.memory.MemoryRuntime
-import com.meixu6693.dshdeck.core.model.ModelSession
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.RunOutcome
 import com.meixu6693.dshdeck.core.agent.TaskState
@@ -131,7 +129,6 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
         StartResult.DuplicateFollowUp -> keepForeground()
         StartResult.AlreadyRunningInConversation -> keepForeground()
         is StartResult.Queued -> {
-            nameConversation(store, conversationId, newGoal, provenance)
             r.run.provenance = provenance
             r.run.triggerWindowKey = triggerKey
             r.run.triggerActionGoal = triggerActionGoal
@@ -158,7 +155,6 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             keepForeground()
         }
         is StartResult.Started -> {
-            nameConversation(store, conversationId, newGoal, provenance)
             taskState._busy.value = true
             taskState._conversationId.value = conversationId
             // 清空成功标准、运行编号,状态置为「正在准备」
@@ -190,21 +186,6 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             }
             launch(run, store)
         }
-    }
-}
-
-/** 用户(或电脑)在新对话里交来的第一句话:后台请模型起一个标题记下(只起一次,起不出来就不记)。 */
-internal fun TaskService.nameConversation(store: ConversationStore, id: String, first: String, provenance: RunProvenance) {
-    if (provenance.origin != RunOrigin.Ui && provenance.origin != RunOrigin.Mcp && provenance.origin != RunOrigin.Channel) return
-    scope.launch(Dispatchers.IO + store.meter(id)) {
-        runCatching {
-            val env = TaskEnvironment.of(this@nameConversation)
-            // 起标题也属于这段对话,和对话里的任务用同一个会话号
-            val session = ModelSession.of(id)
-            ConversationTitler.ensure(store, id, first) {
-                listOfNotNull(env.lightModelFactory(this@nameConversation, session), env.modelFactory(this@nameConversation, session))
-            }
-        }.onFailure { if (it is CancellationException) throw it }
     }
 }
 

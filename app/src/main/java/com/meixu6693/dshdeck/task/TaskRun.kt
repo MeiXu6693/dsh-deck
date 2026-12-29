@@ -286,7 +286,7 @@ class TaskRun(
     /** 收尾后的交代与学习。 */
     private val runTeardown = RunTeardown(
         service, conversationId, goal, runState,
-        kit = { kit }, env = env, session = session, memoryRuntime = memoryRuntime,
+        kit = { kit }, env = env, memoryRuntime = memoryRuntime,
         routeStore = routeStore,
         workflowAttemptId = { workflowAttemptId }, noticeTainted = { noticeTainted }, provenance = { provenance },
     )
@@ -765,7 +765,7 @@ class TaskRun(
             }
             val taskGate = assembleGate(ph)
             val rec = assembleRecord(a)
-            val mem = assembleMemory(m, ph)
+            val mem = assembleMemory(m, ph, external = a.externalAgent != null)
             // 系统里没有 WebView 时没有网页工具
             val web = assembleWeb(a, ph)
             if (conditionCheck && web == null) return TaskState.Failed(tr(R.string.fail_no_web), FailKind.Environment)

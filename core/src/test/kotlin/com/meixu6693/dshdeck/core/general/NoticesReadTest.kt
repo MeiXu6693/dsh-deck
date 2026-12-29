@@ -244,7 +244,7 @@ class NoticesReadTest {
         assertEquals(3, call(s, """{"view":"messages"}""").content["appsWithheld"]!!.jsonPrimitive.int)
     }
 
-    // 走真的一整条:模型调工具 → 执行 → 运行记录。活动那条的名字就是工具名(RunLearning 靠它认「这次读过通知」);
+    // 走真的一整条:模型调工具 → 执行 → 运行记录。活动那条的名字就是工具名。
     // 交给模型的结果里有原文,运行记录里的、跟踪里的没有
     @Test fun aRealRunRecordsTheCallButNotTheText() {
         val events = ArrayList<com.meixu6693.dshdeck.core.run.record.RunEvent>()

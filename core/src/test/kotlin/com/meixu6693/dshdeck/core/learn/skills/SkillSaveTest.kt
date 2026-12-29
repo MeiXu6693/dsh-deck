@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideView
 import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
@@ -122,7 +121,7 @@ class SkillSaveTest {
         val noSection = s.tools.call("skill_save", save(md().replace("## 怎样算办成\n", "")))
         assertEquals("missing_section", noSection.s("error"))
         assertTrue("## 怎样算办成" in noSection.s("message"))
-        assertEquals("too_long", s.tools.call("skill_save", save(md(steps = "1. " + "很长".repeat(SkillDrafter.MAX_CHARS / 2)))).s("error"))
+        assertEquals("too_long", s.tools.call("skill_save", save(md(steps = "1. " + "很长".repeat(SkillDocument.MAX_CHARS / 2)))).s("error"))
         assertEquals("unknown_tool", s.tools.call("skill_save", save(md(steps = "1. 用 `press_order_button` 下单"))).s("error"))
         assertTrue(s.store.list().isEmpty())
     }
@@ -157,11 +156,5 @@ class SkillSaveTest {
         assertFalse("skill_save" in names(toolDispatcher(FakeScreen(), skills = GuideCatalog(), utterances = UserUtterances())))
         val unattended = RunSpec(RunId("r"), "goal", "c").let { it.copy(provenance = it.provenance.copy(attendance = Attendance.Unattended)) }
         assertFalse("skill_save" in names(setup(spec = unattended).tools))
-    }
-
-    @Test fun runThatSavedASkillIsNotDraftedAgain() {
-        val tools = setup().tools.index
-        val events = listOf(RunEvent.ToolResult(1L, 1, "skill_save", """{"ok":true,"name":"order-coffee"}""", null, null))
-        assertEquals("skill_saved", Eligibility.check(events + RunEvent.TaskEnded(2L, "succeeded", "ok"), null, tools, done = true))
     }
 }

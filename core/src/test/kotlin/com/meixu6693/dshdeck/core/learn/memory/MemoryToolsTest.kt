@@ -619,7 +619,7 @@ class MemoryToolsTest {
         val deleted = d.run("memory_edit", editArgs("delete", original.id, "再把那条记忆删掉"))
         assertEquals("true", deleted.s("ok")); assertEquals("true", deleted.s("deleted"))
         assertTrue(store.items.value.isEmpty())
-        assertEquals(listOf(NoteKind.updated, NoteKind.forgot), MemoryExtractor.notes(d.savedChanges).map { it.kind })
+        assertEquals(listOf(Change.Updated::class, Change.Forgot::class), d.savedChanges.map { it::class })
         assertTrue(store.undo((d.savedChanges[1] as Change.Forgot).undoToken))
         assertTrue(store.undo((d.savedChanges[0] as Change.Updated).undoToken))
         assertEquals(listOf(original), store.items.value)

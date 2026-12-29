@@ -8,7 +8,7 @@ import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkill
-import com.meixu6693.dshdeck.core.learn.skills.SkillDrafter
+import com.meixu6693.dshdeck.core.learn.skills.SkillDocument
 import com.meixu6693.dshdeck.core.learn.skills.SkillStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -186,7 +186,7 @@ class TeachTraceTest {
         assertTrue(skill.markdown.contains(TeachSkill.STOP_IF_UNMATCHED))
         assertTrue(skill.markdown.contains("[观察到]"))
         assertFalse(skill.markdown.contains("试跑成功了"))
-        assertNull(SkillDrafter.validate(skill.markdown, emptySet()))
+        assertNull(SkillDocument.validate(skill.markdown, emptySet()))
         val request = model.requests.single().joinToString { it.parts.filterIsInstance<Part.Text>().joinToString { p -> p.text } }
         assertTrue(request.contains("筛选"))
         assertFalse(request.contains(secret))

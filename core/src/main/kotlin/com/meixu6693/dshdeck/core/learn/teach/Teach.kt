@@ -10,7 +10,7 @@ import com.meixu6693.dshdeck.core.model.Role
 import com.meixu6693.dshdeck.core.prompt.Prompts
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkill
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkills
-import com.meixu6693.dshdeck.core.learn.skills.SkillDrafter
+import com.meixu6693.dshdeck.core.learn.skills.SkillDocument
 import com.meixu6693.dshdeck.core.learn.skills.SkillStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
@@ -447,22 +447,22 @@ object TeachDraft {
         val generated = if (generate != null) generate(request(session, route))
             else model?.let { ask(it, session, route) }
         val fromModel = generated?.let { raw ->
-            val body = PersonalSkills.withoutField(SkillDrafter.stripFence(raw), "updates")
+            val body = PersonalSkills.withoutField(SkillDocument.stripFence(raw), "updates")
             // 「试跑成功」要查模型原稿:先补上出处提示再查,那句话就被盖过去了,永远查不出来。
             if (!acceptsModel(body)) return@let null
             val caveated = ensureCaveats(body)
-            caveated.takeIf { SkillDrafter.validate(caveated, toolNames) == null }
+            caveated.takeIf { SkillDocument.validate(caveated, toolNames) == null }
         }
         val base = fromModel ?: assemble(session, route, "placeholder")
-        val useModel = fromModel != null && SkillDrafter.validate(base, toolNames) == null
+        val useModel = fromModel != null && SkillDocument.validate(base, toolNames) == null
         val md0 = if (useModel) base else assemble(session, route, "placeholder")
-        if (SkillDrafter.validate(md0, toolNames) != null) return null
+        if (SkillDocument.validate(md0, toolNames) != null) return null
         val name = freshName(session.id, nameTaken)
         val md = PersonalSkills.withField(
             PersonalSkills.withField(PersonalSkills.withName(md0, name), "source", TeachSkill.SOURCE),
             "learned_from", TeachSkill.PREFIX + session.id,
         )
-        if (SkillDrafter.validate(md, toolNames) != null) return null
+        if (SkillDocument.validate(md, toolNames) != null) return null
         return Result(
             skill = PersonalSkill(
                 name = name,

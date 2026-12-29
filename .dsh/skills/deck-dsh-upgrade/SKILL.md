@@ -24,6 +24,8 @@ description: 核对 Deck 对 DeepSeek Harness 上游新版本的适配。用于 
 
 - 追踪 DSH CLI、Web、base、配置编辑器和插件的真实解析目录。共享启动状态与服务注册表必须同实例，普通工具库可独立升级。检查 Node 引擎、原生库、模块导出、peer 范围对预发布版本的处理。换 CLI 不沿用旧依赖树，同版本换锁需要重新准备。
 - 对照 CUA 宿主与客户端、客户端资源读取和缓存刷新、补丁输入输出、导出和权限协议。审阅 installCua、createChannel、能力集合、窗口身份、截图和树引用、坐标单位、鼠标位移与系统输入默认值。上游已换算坐标时禁止二次换算，未支持的输入不能降级为点击。
+- 对比实际 npm 包的 `dsh-cua/assets/computer-use.md`、`installCua` 和 `getGuidance`。官方技能、工具声明与审批随 DSH，禁止复制到 Deck 后长期维护。上面的摘要未覆盖技能正文与全部终端模块。额外核对 `system-prompt/assemble`、当步工具声明、`terminal_open` 和 Android 后端注册是否仍适用。若接口改变，优先修正 Android Use 的状态提示与 Android CUA 的方法说明。
+- 交给用户验收时区分手机界面、手机命令和主机命令。关闭持久终端应保留已授权的界面能力，只有任务确需手机命令时才提示所缺条件。手机连接来源不写入 Agent 提示。读取已有能力不申请权限，沿用 DSH 审批，不能改走其他通道绕过拒绝。
 - 检查设置页「打开配置文件」的实际按钮。核对 ui-settings-general 的 settings.action 注册 ID（open-document）和 slots 同 ID 优先级。仅在 DeckSettingsDocumentBridge 可用时由 Bridge 接管。用户从标题栏进入，核对只有一个入口、能读取、编辑、保存和重新打开。直接调用弹窗方法无法验证入口。
 - 核对 pluginManager 的列表、更新、注册来源和回执，检查官方 ui-cua 详情页是否仍提供 plugins.detail.section，Android 权限区只在该页直接显示手机控制、Shizuku 和无线调试，Deck 设置不重复展示连接分组，不接入上游实时预览或虚拟指针动画。Deck 原生副屏小窗独立显示，任务结束默认收起。检查 Bridge 设置、分享草稿、会话编辑器和 Touch。管理器若直接写活动 profile，不做伪联合激活。用户自行升级后仍需启动复核。
 - 区分精确声明、允许下载核对和等待适配。只有组合包显式声明范围、唯一基线、关键文件和所需能力均匹配才可复用补丁。拒绝仅按 semver、补丁命中次数或安装成功放行。检查实际发布包中包含清单和全部子插件。正式交付先发布提供方，再固定组合包。App 首装按 APK 通道解析组合包，插件单独发版无需改 APK。正式发布需明确授权。

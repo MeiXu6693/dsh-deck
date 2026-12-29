@@ -31,7 +31,6 @@ import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.i18n.ResourceTexts
 import com.meixu6693.dshdeck.i18n.UiText
-import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.record.DetailedTraces
 import com.meixu6693.dshdeck.settings.ApprovalControl
 import com.meixu6693.dshdeck.settings.ApprovalStore
@@ -85,10 +84,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     val detailedTraces by lazy { DetailedTraces(this) }
 
     val remoteTasks by lazy { RemoteTaskHub(this) }
-
-    private val callRuntime = lazy { com.meixu6693.dshdeck.calls.CallRuntime(this) }
-    val calls by callRuntime
-    internal val runningCalls get() = if (callRuntime.isInitialized()) calls else null
 
     /** Web 控制台读的对话与运行中任务;只读,不参与任务执行。 */
     val remoteCompanion by lazy {
@@ -191,22 +186,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
 
     /** 对话记录:整个进程一份,任务服务、聊天界面、结果卡片的按钮共用。 */
     val conversations: ConversationStore by lazy { ConversationStore(this) }
-
-    /**
-     * 电话里还没回的请示:问题写进所属会话,主人在会话里或通知里回,先到的算数。
-     * 写会话放在一条单独的 IO 线上,问题和回答按先后落盘。
-     */
-    val ownerQuestions: com.meixu6693.dshdeck.calls.OwnerQuestions by lazy {
-        val io = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
-        com.meixu6693.dshdeck.calls.OwnerQuestions(
-            write = { id, turn -> scope.launch(io) { runCatching { conversations.append(id, turn) } } },
-            askedLine = { question, notified ->
-                tr(R.string.calls_owner_ask_line, question) + if (notified) "" else "\n" + tr(R.string.calls_owner_ask_notify_off)
-            },
-            answeredLine = { tr(R.string.calls_owner_ask_answered) },
-            withdrawnLine = { tr(R.string.calls_owner_ask_withdrawn) },
-        )
-    }
 
     /** 项目定义:整个进程一份。 */
     val projects: ProjectStore by lazy { ProjectStore(this) }
@@ -337,8 +316,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     internal fun prepareForWork() {
         if (readyForWork) return
         readyForWork = true
-        // One-time legacy voice migration before any migrated consumer is initialized; a failure retains legacy behavior.
-        runCatching { migrateLegacyVoice() }
         sandboxNetwork.start()
         com.meixu6693.dshdeck.settings.NetProxyStore.get(this)
         com.meixu6693.dshdeck.core.net.NetProxy.shared.installSocksAuth()
@@ -470,21 +447,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
                 )
             }.onFailure { Log.w("DeckChat", "could not auto archive conversations", it) }
         }
-    }
-
-    /** One-time legacy voice migration; builds the read-only snapshot without initializing [calls]. */
-    private fun migrateLegacyVoice() {
-        val environment = com.meixu6693.dshdeck.voice.model.VoiceModelEnvironment.get(this)
-        val source = com.meixu6693.dshdeck.voice.model.LegacyVoiceSnapshotSource {
-            val profileStore = com.meixu6693.dshdeck.calls.CallVoiceProfileStore.create(this)
-            val activeProfileId = com.meixu6693.dshdeck.calls.CallSettings.create(this).state.value.activeVoiceProfileId
-            com.meixu6693.dshdeck.voice.model.LegacyVoiceSnapshot(
-                speech = speech.legacySnapshot(),
-                tts = voiceSettings.legacySnapshot(),
-                realtime = profileStore.legacySnapshot(activeProfileId),
-            )
-        }
-        environment.migrateLegacy(source)
     }
 
     /** 用户重新打开 Deck:补上退出时略过的启动工作(见 [com.meixu6693.dshdeck.DeckQuit])。 */

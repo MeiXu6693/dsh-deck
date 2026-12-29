@@ -13,7 +13,6 @@ import android.view.Display
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
-import com.meixu6693.dshdeck.calls.onCallerLabelEvent
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenEvent
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import kotlin.coroutines.resume
@@ -126,7 +125,6 @@ open class ScreenAccessibility : AccessibilityService() {
         }
         val app = application as? com.meixu6693.dshdeck.DeckApp
         if (app != null && !app.foreground.entered.value && !app.taskState.busy.value &&
-            app.runningCalls == null &&
             events.subscriptionCount.value == 0 && notifications.subscriptionCount.value == 0) return
         // Do not copy local consent fields or privately filled code events to observers.
         if (app != null && (app.appAccess.sensitiveUi && event.packageName?.toString() == app.packageName ||
@@ -134,7 +132,6 @@ open class ScreenAccessibility : AccessibilityService() {
                 app.phone.smsLogin.privateLoginActive && event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED)) return
         val access = app?.appAccess?.current()
         if (access != null && access.denial(event.packageName?.toString()) != null) return
-        app?.runningCalls?.onCallerLabelEvent(this, event)
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED && notifications.subscriptionCount.value > 0) {
             val notification = event.parcelableData as? Notification
             val title = notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()

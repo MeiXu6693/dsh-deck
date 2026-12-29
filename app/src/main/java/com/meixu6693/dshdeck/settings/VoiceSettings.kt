@@ -80,9 +80,6 @@ class VoiceSettings(private val prefs: SharedPreferences) {
     private val _state = MutableStateFlow(read())
     val state: StateFlow<VoiceSettingsState> = _state.asStateFlow()
 
-    /** Usage preferences remain in this store; migration reads but never rewrites them. */
-    internal fun legacySnapshot(): VoiceSettingsState = state.value
-
     /** 旧版在声音页直接填写模型。首次升级时保留这个选择及其音色和协议;选择经统一目录迁移,这里不再按标记过滤。 */
     internal fun reconcileTtsChoice(store: ProviderStore) {
         val choice = state.value.choice

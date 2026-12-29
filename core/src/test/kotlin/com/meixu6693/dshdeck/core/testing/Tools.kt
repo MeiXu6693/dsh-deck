@@ -1,9 +1,25 @@
 package com.meixu6693.dshdeck.core.testing
 
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
 import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.core.run.RunId
+import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
+import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.cap.sandbox.SANDBOX
 import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.tool.Verb
+
+/** 与运行中的手机会话使用同一注册、权限过滤和工具配置。 */
+internal fun phoneDispatcher(
+    screen: ScreenPort,
+    inlineScreen: Boolean = false,
+    adaptiveVision: Boolean = false,
+    imageOps: ImageOps? = null,
+) = harnessPhoneDispatcher(
+    RunSpec(RunId("phone"), "phone", "test"), screen,
+    inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps,
+)
 
 /** 测试用:Deck 全部工具的声明。 */
 internal val TOOLS: ToolIndex get() = knownTools()

@@ -20,9 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -32,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.settings.Provider
-import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.ui.components.Hairline
 import com.meixu6693.dshdeck.ui.components.PageBackground
 import com.meixu6693.dshdeck.ui.components.RowChevron
@@ -42,20 +39,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckSize
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-
-/** 设置 › 模型:和上手时的配置模型是同一页([ModelSetupScreen]),不在引导流程里。 */
-@Composable
-fun ModelsScreen(
-    store: ProviderStore, onBack: () -> Unit,
-    onOpenSpeech: (() -> Unit)? = null,
-    onOpenVoice: (() -> Unit)? = null,
-    onOpenImage: (() -> Unit)? = null,
-    onOpenUsage: (() -> Unit)? = null,
-    onOpenVoiceCatalog: (() -> Unit)? = null,
-    onOpenCallMode: (() -> Unit)? = null,
-) {
-    ModelSetupScreen(store, onboarding = false, onBack = onBack, onDone = onBack, onOpenSpeech = onOpenSpeech, onOpenVoice = onOpenVoice, onOpenImage = onOpenImage, onOpenUsage = onOpenUsage, onOpenVoiceCatalog = onOpenVoiceCatalog, onOpenCallMode = onOpenCallMode)
-}
 
 /** 子页面共用的骨架:顶栏 + 可滚动内容。 */
 @Composable

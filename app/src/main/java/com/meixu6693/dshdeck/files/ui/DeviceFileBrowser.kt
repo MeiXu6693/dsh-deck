@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,19 +52,10 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.cap.phone.PhoneServices
-import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
-import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
-import com.meixu6693.dshdeck.cap.sandbox.SandboxState
-import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.core.workspace.DeviceFileEntry
 import com.meixu6693.dshdeck.core.workspace.DeviceFileSearchQuery
 import com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesPort
-import com.meixu6693.dshdeck.settings.DeviceDirectoryStore
-import com.meixu6693.dshdeck.settings.FeatureFlags
-import com.meixu6693.dshdeck.task.AndroidDeviceFiles
 import com.meixu6693.dshdeck.task.DeviceImportRecord
-import com.meixu6693.dshdeck.task.DeviceImportStore
 import com.meixu6693.dshdeck.ui.components.ActivitySizedDialog
 import com.meixu6693.dshdeck.ui.components.BarIconButton
 import com.meixu6693.dshdeck.ui.components.ButtonKind
@@ -85,11 +71,8 @@ import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 import com.meixu6693.dshdeck.chat.ui.ChatViewModel
@@ -119,43 +102,6 @@ internal fun relativeSubdir(entryPath: String, rootPath: String?): String? {
     val parent = entryPath.substringBeforeLast('/', "")
     if (parent != trimmedRoot && !parent.startsWith("$trimmedRoot/")) return null
     return parent.removePrefix(trimmedRoot).trimStart('/').takeIf { it.isNotEmpty() }
-}
-
-@Composable
-internal fun DeviceFileBrowser(vm: ChatViewModel, conversationId: String, onClose: () -> Unit) {
-    val context = LocalContext.current.applicationContext
-    val directories = remember(context) { DeviceDirectoryStore.get(context) }
-    val importStore = remember(context) { DeviceImportStore.get(context) }
-    val files = remember(context) {
-        AndroidDeviceFiles(
-            PhoneServices.of(context).hub,
-            SandboxDirs(context),
-            AndroidSandbox(context, SandboxState.get(context)),
-            directories,
-            importStore,
-            resolveWorkspace = WorkspaceResolver.resolver(context), limits = { FeatureFlags.get(context).attachmentLimits() },
-        )
-    }
-    val records by remember(importStore) {
-        importStore.recordsFlow().catch { emit(emptyList()) }
-    }.collectAsState(initial = emptyList())
-    val workspaceId = remember(context, conversationId) { WorkspaceResolver.resolveFor(context, conversationId).wire }
-    DeviceFileBrowserDialog(
-        files = files,
-        loadRootDescriptions = { authorized ->
-            withContext(Dispatchers.IO) {
-                directories.directories().filter { it.path in authorized }.associate { it.path to it.description }
-            }
-        },
-        records = records.filter { it.workspaceId == workspaceId }.asReversed(),
-        onAddSelected = { selectedPaths ->
-            if (FeatureFlags.get(context).deviceFiles()) {
-                vm.importDeviceAttachments(conversationId, selectedPaths, files::importFile)
-            }
-            onClose()
-        },
-        onClose = onClose,
-    )
 }
 
 @Composable

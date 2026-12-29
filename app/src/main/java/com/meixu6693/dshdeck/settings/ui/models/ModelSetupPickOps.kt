@@ -302,9 +302,6 @@ internal fun ModelSetupViewModel.proxyReason(e: ModelError.Proxy): String = tr(
     if (e.failure == ProxyFailure.AuthFailed) R.string.net_proxy_auth_failed else R.string.net_proxy_unreachable,
 )
 
-/** 选择页打开时,上次试转的结果作废。 */
-fun ModelSetupViewModel.clearSpeechProbe() { _speechProbe.value = emptyMap() }
-
 /** 选择页、「用作」面板打开时清掉上次保存的结果;还在试调用的留着(结束时自己更新)。 */
 fun ModelSetupViewModel.clearManualPick() = _state.update { it.copy(manualPick = it.manualPick.filterValues { v -> v == ListState.Running }) }
 

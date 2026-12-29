@@ -1,12 +1,10 @@
 package com.meixu6693.dshdeck.task.ui
 
-import com.meixu6693.dshdeck.ui.components.DeckTextField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,11 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.run.trace.TraceArchive
@@ -26,9 +20,7 @@ import com.meixu6693.dshdeck.core.run.trace.TraceRow
 import com.meixu6693.dshdeck.ui.components.GroupCard
 import com.meixu6693.dshdeck.ui.components.ListRow
 import com.meixu6693.dshdeck.ui.components.DeckSwitch
-import com.meixu6693.dshdeck.ui.components.DeckDialog
 import com.meixu6693.dshdeck.ui.components.RowChevron
-import com.meixu6693.dshdeck.ui.components.RowValue
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import kotlinx.coroutines.CancellationException
@@ -156,45 +148,3 @@ private suspend fun saveTrace(archive: TraceArchive, includeBody: Boolean, open:
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { R.string.trace_failed }
     }
-
-@Composable
-internal fun TraceSettingsRows() {
-    val traces = (LocalContext.current.applicationContext as DeckApp).detailedTraces
-    val scope = LocalLifecycleOwner.current.lifecycleScope
-    var traceEnabled by remember { mutableStateOf(traces.enabled) }
-    var traceLimitMiB by remember { mutableIntStateOf(traces.limitMiB) }
-    var editingLimit by rememberSaveable { mutableStateOf(false) }
-    fun onTrace(enabled: Boolean) {
-        traces.setEnabled(enabled)
-        traceEnabled = traces.enabled
-    }
-
-    ListRow(null, stringResource(R.string.trace_switch), note = stringResource(R.string.trace_switch_detail), first = true, onClick = { onTrace(!traceEnabled) }) {
-        DeckSwitch(traceEnabled, ::onTrace, Modifier.testTag("dev-trace"))
-    }
-    ListRow(null, stringResource(R.string.trace_storage_limit), note = stringResource(R.string.trace_storage_hint), onClick = { editingLimit = true }) {
-        RowValue(stringResource(R.string.trace_storage_value, traceLimitMiB))
-    }
-    if (editingLimit) {
-        var text by rememberSaveable { mutableStateOf(traceLimitMiB.toString()) }
-        val limit = text.toIntOrNull()?.takeIf { it > 0 }
-        DeckDialog(
-            onDismissRequest = { editingLimit = false },
-            title = { Text(stringResource(R.string.trace_storage_limit)) },
-            text = {
-                DeckTextField(text, { text = it }, singleLine = true, label = { Text("MiB") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            },
-            confirmButton = {
-                TextButton(enabled = limit != null, onClick = {
-                    if (limit != null) scope.launch {
-                        withContext(Dispatchers.IO) { traces.setLimitMiB(limit) }
-                        traceLimitMiB = traces.limitMiB
-                    }
-                    editingLimit = false
-                }) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = { TextButton(onClick = { editingLimit = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-}

@@ -34,10 +34,8 @@ import com.meixu6693.dshdeck.ui.components.DeckCard
 import com.meixu6693.dshdeck.ui.components.DeckDialog
 import com.meixu6693.dshdeck.ui.components.DeckSwitch
 import com.meixu6693.dshdeck.ui.components.PageScaffold
-import com.meixu6693.dshdeck.ui.components.PillTone
 import com.meixu6693.dshdeck.ui.components.RowValue
 import com.meixu6693.dshdeck.ui.components.StateCard
-import com.meixu6693.dshdeck.ui.components.StatusPill
 import com.meixu6693.dshdeck.ui.components.TileTone
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
@@ -51,21 +49,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.ui.QrCodeImage
 import com.meixu6693.dshdeck.ui.encodeQr
-
-/** 设置首页的状态胶囊；未绑定不影响页面的「一切就绪」检查。 */
-@Composable
-internal fun WechatEntryStatus(state: WechatConnectionState, bound: Boolean) {
-    val (text, tone) = when (state) {
-        WechatConnectionState.Connected -> R.string.wechat_status_connected to PillTone.Ok
-        WechatConnectionState.Connecting -> R.string.wechat_status_connecting to PillTone.Accent
-        WechatConnectionState.Off -> R.string.wechat_status_paused to PillTone.Neutral
-        is WechatConnectionState.Failed -> R.string.wechat_status_failed to PillTone.Warn
-        WechatConnectionState.NeedsBinding -> if (bound) {
-            R.string.wechat_status_rebind to PillTone.Warn
-        } else R.string.wechat_status_disconnected to PillTone.Neutral
-    }
-    StatusPill(stringResource(text), tone)
-}
 
 /** 设置 › 微信：绑定只负责扫码，消息监听和任务执行仍由同一个运行时负责。 */
 @Composable

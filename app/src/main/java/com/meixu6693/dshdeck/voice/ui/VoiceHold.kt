@@ -59,10 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
@@ -85,7 +82,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.meixu6693.dshdeck.R
@@ -94,7 +90,6 @@ import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.ButtonSize
 import com.meixu6693.dshdeck.ui.components.GlassBackdrop
 import com.meixu6693.dshdeck.ui.components.GlassBar
-import com.meixu6693.dshdeck.ui.components.GlassBlurSupported
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.floatShadow
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
@@ -714,20 +709,6 @@ internal fun VoicePlaceholder(mode: ComposerMode, modifier: Modifier = Modifier)
     val c = DeckTheme.colors
     Row(modifier.fillMaxWidth()) {
         Text(ChatCopy.voicePlaceholder(mode), style = DeckType.Body, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** 按着说话时对话内容虚化变淡,注意力在卡片上;安卓 12 以下只变淡。 */
-@Composable
-internal fun Modifier.voiceDim(on: Boolean, reduceMotion: Boolean): Modifier {
-    val p by animateFloatAsState(if (on) 1f else 0f, if (reduceMotion) snap() else tween(250), label = "voice-dim")
-    if (p == 0f) return this
-    return graphicsLayer {
-        alpha = 1f - 0.55f * p
-        if (GlassBlurSupported) {
-            val r = 1.5.dp.toPx() * p
-            renderEffect = if (r >= 0.5f) BlurEffect(r, r, TileMode.Clamp) else null
-        }
     }
 }
 

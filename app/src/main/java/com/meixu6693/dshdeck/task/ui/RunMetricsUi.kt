@@ -3,11 +3,6 @@ package com.meixu6693.dshdeck.task.ui
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.trPlural
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,14 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -43,8 +34,6 @@ import com.meixu6693.dshdeck.ui.components.RowValue
 import com.meixu6693.dshdeck.ui.components.SegmentedControl
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToLong
 import com.meixu6693.dshdeck.settings.ui.UsageCopy
@@ -146,23 +135,6 @@ fun RunMetricsSummary(m: RunMetrics) {
     if (open) RunMetricsCopy.breakdown(m).forEach { (k, v) -> ListRow(null, k) { RowValue(v) } }
 }
 
-/** 开发者选项 › 运行统计:从小结存储里读最近几次,算平均和中位数;能把这几次的小结复制或分享成 JSON。 */
-@Composable
-fun RunStatsScreen(store: RunMetricsStore, onBack: () -> Unit) {
-    val context = LocalContext.current
-    var range by rememberSaveable { mutableIntStateOf(1) }
-    val all by produceState<List<RunMetrics>?>(null, store) { value = withContext(Dispatchers.IO) { store.all() } }
-    val picked = remember(all, range) { all?.let { list -> RunMetricsCopy.RANGES[range]?.let { list.takeLast(it) } ?: list } }
-    val stats = remember(picked) { picked?.takeIf { it.isNotEmpty() }?.let(RunStats::of) }
-    RunStatsContent(
-        stats, range, { range = it },
-        onCopy = { picked?.let { copyJson(context, it) } },
-        onShare = { picked?.let { shareJson(context, it) } },
-        onBack = onBack,
-        loaded = all != null,
-    )
-}
-
 @Composable
 fun RunStatsContent(
     stats: RunStats?,
@@ -194,18 +166,4 @@ fun RunStatsContent(
         }
         FooterNote(RunMetricsCopy.STATS_NOTE)
     }
-}
-
-private fun copyJson(context: Context, list: List<RunMetrics>) {
-    val ok = runCatching {
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(RunMetricsCopy.STATS_TITLE, RunMetricsStore.export(list)))
-    }.isSuccess
-    Toast.makeText(context, if (ok) RunMetricsCopy.copied(list.size) else RunMetricsCopy.EXPORT_FAILED, Toast.LENGTH_SHORT).show()
-}
-
-private fun shareJson(context: Context, list: List<RunMetrics>) {
-    runCatching {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, RunMetricsStore.export(list))
-        context.startActivity(Intent.createChooser(send, RunMetricsCopy.STATS_TITLE))
-    }.onFailure { Toast.makeText(context, RunMetricsCopy.EXPORT_FAILED, Toast.LENGTH_SHORT).show() }
 }

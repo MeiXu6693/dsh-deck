@@ -17,15 +17,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.calls.CallConfig
-import com.meixu6693.dshdeck.calls.CallRuntimeState
 import com.meixu6693.dshdeck.calls.CallVoiceStage
 import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.ButtonSize
-import com.meixu6693.dshdeck.ui.components.FooterNote
-import com.meixu6693.dshdeck.ui.components.GroupCard
-import com.meixu6693.dshdeck.ui.components.GroupLabel
 import com.meixu6693.dshdeck.ui.components.IconTile
-import com.meixu6693.dshdeck.ui.components.ListRow
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckCard
 import com.meixu6693.dshdeck.ui.components.TileTone
@@ -33,36 +28,9 @@ import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.chat.ui.readiness
-import com.meixu6693.dshdeck.memory.ui.Link
-import com.meixu6693.dshdeck.settings.ui.models.Page
 
 /** What an AI phone call needs on this phone, in the order a person sets it up. */
 internal enum class CallSetupStep { Voice, Phone, Helper, Audio, Standby }
-
-/** The steps still to do; standby only counts once auto-answer is wanted. */
-internal fun callSetupMissing(
-    config: CallConfig, state: CallRuntimeState, device: CallDeviceReadiness, voiceReady: Boolean,
-): List<CallSetupStep> = CallSetupStep.entries.filter { step ->
-    when (step) {
-        CallSetupStep.Voice -> !voiceReady
-        // Android forgets the call-companion setup on every restart, so it is redone after one.
-        CallSetupStep.Phone -> !config.enabled || !device.phoneAllowed || !device.callNotificationsAllowed ||
-            !state.prepared
-        CallSetupStep.Helper -> !state.shellConnected
-        CallSetupStep.Audio -> !config.audioVerified
-        CallSetupStep.Standby -> config.autoAnswer &&
-            (!device.standbyNotificationsAllowed || device.batteryPolicy == CallBatteryPolicy.Restricted)
-    }
-}
-
-private fun CallSetupStep.icon() = when (this) {
-    CallSetupStep.Voice -> DeckIcons.Mic
-    CallSetupStep.Phone -> DeckIcons.Phone
-    CallSetupStep.Helper -> DeckIcons.Link
-    CallSetupStep.Audio -> DeckIcons.Sound
-    CallSetupStep.Standby -> DeckIcons.Shield
-}
 
 private fun CallSetupStep.title(): Int = when (this) {
     CallSetupStep.Voice -> R.string.calls_step_voice
@@ -103,79 +71,6 @@ internal fun CallReadyCard(missing: List<CallSetupStep>, config: CallConfig, sta
                 stringResource(if (done) R.string.calls_ready_view else R.string.calls_ready_finish), onOpen,
                 Modifier.testTag("call-ready-open"), kind = if (done) ButtonKind.Tonal else ButtonKind.Primary, size = ButtonSize.Small,
             )
-        }
-    }
-}
-
-/** ⑬: every step in one list; each undone step has its own button. */
-@Composable
-internal fun CallChecklistPage(
-    missing: List<CallSetupStep>, config: CallConfig, state: CallRuntimeState, device: CallDeviceControls,
-    voiceSummary: String, canConfigure: Boolean, canStartStandby: Boolean,
-    onBack: () -> Unit, onVoice: () -> Unit, onPrepare: () -> Unit, onHelper: () -> Unit, onAudio: () -> Unit,
-    onStartStandby: () -> Unit,
-) {
-    val checks = device.readiness
-    Page(stringResource(R.string.calls_checklist_title), onBack) {
-        Text(stringResource(R.string.calls_checklist_lead), Modifier.padding(top = 4.dp, bottom = 12.dp),
-            style = DeckType.Body, color = DeckTheme.colors.ink2)
-        GroupCard(Modifier.testTag("call-checklist")) {
-            CallSetupStep.entries.forEachIndexed { index, step ->
-                val todo = step in missing
-                val subtitle = when (step) {
-                    CallSetupStep.Voice -> if (todo) stringResource(R.string.calls_step_voice_missing) else voiceSummary
-                    CallSetupStep.Phone -> stringResource(R.string.calls_step_phone_sub)
-                    CallSetupStep.Helper -> stringResource(R.string.calls_step_helper_sub)
-                    CallSetupStep.Audio -> stringResource(R.string.calls_step_audio_sub)
-                    CallSetupStep.Standby -> stringResource(R.string.calls_step_standby_sub)
-                }
-                // 每一步自己的「去做」:权限缺哪个开哪个;都给了还没启用就走准备流程
-                val action: (() -> Unit)? = when (step) {
-                    CallSetupStep.Voice -> onVoice
-                    CallSetupStep.Phone -> when {
-                        !checks.phoneAllowed -> device.phoneAction
-                        !checks.callNotificationsAllowed -> device.notificationAction
-                        todo -> onPrepare
-                        else -> null
-                    }
-                    CallSetupStep.Helper -> onHelper
-                    CallSetupStep.Audio -> onAudio
-                    CallSetupStep.Standby -> when {
-                        !checks.standbyNotificationsAllowed -> device.notificationAction
-                        checks.batteryPolicy == CallBatteryPolicy.Restricted -> device.batteryAction
-                        else -> null
-                    }
-                }?.takeIf { canConfigure }
-                val label = when {
-                    !todo -> if (step == CallSetupStep.Voice || step == CallSetupStep.Audio) R.string.calls_step_change else null
-                    step == CallSetupStep.Audio -> R.string.calls_step_test
-                    else -> R.string.calls_step_go
-                }
-                ListRow(
-                    step.icon(), stringResource(step.title()), subtitle,
-                    first = index == 0, tone = if (todo) TileTone.Warn else TileTone.Ok,
-                    modifier = Modifier.testTag("call-step-" + step.name.lowercase()),
-                ) {
-                    if (label != null && action != null) DeckButton(
-                        stringResource(label), action, Modifier.testTag("call-step-" + step.name.lowercase() + "-go"),
-                        kind = if (todo) ButtonKind.Primary else ButtonKind.Tonal, size = ButtonSize.Small,
-                    )
-                }
-            }
-        }
-        FooterNote(stringResource(R.string.calls_checklist_note), Modifier.padding(top = 6.dp))
-        if (config.enabled) {
-            GroupLabel(stringResource(R.string.calls_background_settings))
-            GroupCard {
-                if (config.autoAnswer) CallBackgroundStandbyRow(config, state, canStartStandby, onStartStandby)
-                CallBatterySettingsRow(device, canConfigure)
-                if (checks.callNotificationsAllowed) ListRow(
-                    DeckIcons.Bell, stringResource(R.string.calls_notification_settings),
-                    onClick = device.callChannelAction.takeIf { canConfigure },
-                )
-            }
-            if (!state.backgroundStandbyStarting) state.backgroundStandbyBlockedReason?.let { FooterNote(it) }
-            FooterNote(stringResource(R.string.calls_background_lock_screen_note))
         }
     }
 }

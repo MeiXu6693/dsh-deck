@@ -1,9 +1,5 @@
 package com.meixu6693.dshdeck.selfcheck.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,40 +9,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.about.Diagnostics
-import com.meixu6693.dshdeck.about.DeckLinks
 import com.meixu6693.dshdeck.core.selfcheck.Advice
-import com.meixu6693.dshdeck.core.selfcheck.CheckOutcome
 import com.meixu6693.dshdeck.core.selfcheck.CheckResult
 import com.meixu6693.dshdeck.core.selfcheck.CheckStatus
 import com.meixu6693.dshdeck.core.selfcheck.SelfCheck
 import com.meixu6693.dshdeck.core.selfcheck.SelfCheckReport
-import com.meixu6693.dshdeck.core.selfcheck.SelfCheckRunner
 import com.meixu6693.dshdeck.core.selfcheck.SelfCheckState
 import com.meixu6693.dshdeck.i18n.tr
-import com.meixu6693.dshdeck.selfcheck.AndroidSelfCheck
-import com.meixu6693.dshdeck.settings.SystemStatus
 import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.FooterNote
 import com.meixu6693.dshdeck.ui.components.GroupCard
@@ -60,16 +41,7 @@ import com.meixu6693.dshdeck.ui.components.ValueTone
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.meixu6693.dshdeck.chat.ui.isActive
-import com.meixu6693.dshdeck.ui.openInBrowser
 
 /** 兼容性自检页的文字(纯函数,便于测试):每项的名字、状态、下面那一句大白话。 */
 object SelfCheckCopy {
@@ -148,93 +120,7 @@ object SelfCheckCopy {
     )
 }
 
-/**
- * 设置 › 恢复与修复 › 兼容性自检:接上真实的自检。离开这一页就取消,取消时虚拟屏、自检页、网页标签当场放掉。
- * 有任务在跑时不让开始(两边会抢同一块主屏的注意)。[status] 是此刻的系统状态。
- * 另有一段手动的熄屏自检:主屏熄屏且锁定后验证任务用的那一套还灵不灵;开始之前先在页面上说明步骤。
- */
-@Composable
-fun SelfCheckScreen(status: SystemStatus, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val app = context.applicationContext as DeckApp
-    val current = rememberUpdatedState(status)
-    val taskBusy by app.taskState.busy.collectAsState()
-    val scope = rememberCoroutineScope()
-    var runner by remember { mutableStateOf<SelfCheckRunner?>(null) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var screenOffJob by remember { mutableStateOf<Job?>(null) }
-    var screenOffRunning by remember { mutableStateOf(false) }
-    val screenOffResults = remember { MutableStateFlow(emptyList<Pair<Int, CheckOutcome>>()) }
-    val screenOffReport by screenOffResults.collectAsState()
-    val idle = remember { MutableStateFlow(SelfCheckState()) }
-    val state by (runner?.state ?: idle).collectAsState()
-    SelfCheckContent(
-        state = state,
-        taskBusy = taskBusy,
-        onStart = {
-            val r = SelfCheckRunner(AndroidSelfCheck(context) { current.value })
-            runner = r
-            // 读屏、调助手都是阻塞调用:不放在主线程上跑
-            job = scope.launch(Dispatchers.Default) { r.run() }
-        },
-        onCancel = { job?.cancel() },
-        onCopy = { copyReport(context, render(state), tr(R.string.selfcheck_copied)) },
-        onGithub = {
-            copyReport(context, render(state), tr(R.string.selfcheck_github_copied))
-            openInBrowser(context, SelfCheckReport.issueUrl(DeckLinks.NEW_ISSUE, state.facts))
-        },
-        onBack = onBack,
-        canStart = !screenOffRunning,
-        screenOffContent = {
-            if (state.phase != SelfCheckState.Phase.Running) {
-                DeckButton(
-                    stringResource(if (screenOffRunning) R.string.selfcheck_cancel else R.string.selfcheck_screen_off_start),
-                    onClick = {
-                        if (screenOffRunning) {
-                            screenOffJob?.cancel()
-                        } else if (job?.isActive != true) {
-                            screenOffResults.value = emptyList()
-                            screenOffRunning = true
-                            screenOffJob = scope.launch {
-                                try {
-                                    withContext(Dispatchers.Default) {
-                                        AndroidSelfCheck(context) { current.value }.checkScreenOff({ app.taskState.busy.value }) { stage, result ->
-                                            screenOffResults.update { it + (stage to result) }
-                                        }
-                                    }
-                                } finally {
-                                    screenOffRunning = false
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("selfcheck-screen-off-start"),
-                    enabled = screenOffRunning || !taskBusy,
-                    kind = ButtonKind.Tonal,
-                )
-                if (screenOffRunning && screenOffReport.isEmpty()) FooterNote(stringResource(R.string.selfcheck_screen_off_wait))
-                if (screenOffReport.isNotEmpty()) {
-                    val report = screenOffReport.joinToString("\n") { (stage, result) ->
-                        "${tr(stage)} · ${SelfCheckCopy.status(result.status)} — ${result.detail}"
-                    }
-                    FooterNote(report)
-                    if (!screenOffRunning) DeckButton(
-                        stringResource(R.string.selfcheck_copy),
-                        onClick = { copyReport(context, report, tr(R.string.selfcheck_copied)) },
-                        kind = ButtonKind.Tonal,
-                    )
-                }
-            }
-        },
-    )
-}
-
 private fun render(s: SelfCheckState) = SelfCheckReport.render(s, Diagnostics::sanitize)
-
-private fun copyReport(context: Context, text: String, toast: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(SelfCheckReport.HEADER, text))
-    Toast.makeText(context, toast, Toast.LENGTH_LONG).show()
-}
 
 /** 不带状态的自检页,便于测试:顶上一段说明和开始 / 取消,下面每项一行;跑完后给出报告全文和复制、去 GitHub 两个按钮。 */
 @Composable

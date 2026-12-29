@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,19 +13,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.core.device.shell.AutoOnBlock
-import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
 import com.meixu6693.dshdeck.core.device.shell.HelperRestart
 import com.meixu6693.dshdeck.core.device.shell.PermissionResult
 import com.meixu6693.dshdeck.core.device.shell.RecoveryCapability
 import com.meixu6693.dshdeck.core.device.shell.RecoveryConsent
 import com.meixu6693.dshdeck.core.device.shell.RepairOutcome
 import com.meixu6693.dshdeck.core.device.shell.RestoreOutcome
-import com.meixu6693.dshdeck.cap.phone.PhoneServices
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -123,43 +118,6 @@ object RecoveryCopy {
         RestoreOutcome.NotRecovered -> tr(R.string.rec_not_recovered)
         RestoreOutcome.PairingRequired -> tr(R.string.rec_pairing_required)
     }
-}
-
-/** 接上真实状态的几个开关:选择存在 [com.meixu6693.dshdeck.settings.RecoverySettings],执行走已配对的连接。 */
-@Composable
-fun RecoverySwitches() {
-    val context = LocalContext.current
-    val phone = remember { PhoneServices.of(context) }
-    val settings = phone.recoverySettings
-    val consent by settings.consent.collectAsState()
-    val shell by phone.shellControl.status.collectAsState()
-    val autoFailed by phone.recovery.permissions.autoFailed.collectAsState()
-    val lastRestore by settings.lastRestore.collectAsState()
-    val repaired by phone.recovery.accessibilityRepair.last.collectAsState()
-    val autoOnBlocked by phone.shellManager.wirelessAutoOn.blocked.collectAsState()
-    var busy by remember { mutableStateOf<RecoveryCapability?>(null) }
-    var message by remember { mutableStateOf<Pair<RecoveryCapability, String>?>(null) }
-    val notes = RecoveryCapability.entries.mapNotNull { cap ->
-        val m = message
-        (if (m?.first == cap) m.second else RecoveryCopy.pending(
-            cap, consent, shell == BuiltinShellStatus.Running || phone.shellControl.paired, autoFailed, phone.shellControl.restart,
-        ))
-            ?.let { cap to it }
-    }.toMap()
-    RecoverySection(
-        consent = consent, busy = busy, notes = notes, lastRestore = lastRestore, restartNote = RecoveryCopy.restarted(repaired),
-        autoOnNote = RecoveryCopy.autoOnBlocked(autoOnBlocked),
-        onToggle = { cap, on ->
-            busy = cap
-            message = null
-            // 不跟页面走:用户离开设置页时命令也要跑完,选择才和系统一致
-            phone.pairing.scope.launch {
-                val r = phone.recovery.permissions.set(cap, on)
-                message = RecoveryCopy.result(r)?.let { cap to it }
-                busy = null
-            }
-        },
-    )
 }
 
 /**

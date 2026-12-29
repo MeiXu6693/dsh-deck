@@ -272,7 +272,7 @@ internal fun Composer(
                         )
                         // 服务商松开后在转:输入框里转圈,转好的字填进来
                         if (converting) VoiceConverting(Modifier.align(Alignment.CenterStart))
-                        if (voiceGesture && vh != null) {
+                        if (voiceGesture) {
                             Box(Modifier.matchParentSize().holdToTalk(vh) { field.requestFocus(); keyboard?.show() })
                         }
                     }

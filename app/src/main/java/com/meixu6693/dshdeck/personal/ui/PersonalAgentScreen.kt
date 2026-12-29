@@ -8,13 +8,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -36,34 +33,24 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.personal.PersonalTask
-import com.meixu6693.dshdeck.core.personal.PersonalSystemException
-import com.meixu6693.dshdeck.personal.displayText
 import com.meixu6693.dshdeck.personal.displayDetail
 import com.meixu6693.dshdeck.personal.displayResult
-import com.meixu6693.dshdeck.personal.personalSystemText
-import com.meixu6693.dshdeck.personal.personalStopErrorText
 import com.meixu6693.dshdeck.memory.MemoryRuntime
 import com.meixu6693.dshdeck.personal.PersonalPhonePreview
-import com.meixu6693.dshdeck.personal.PersonalRuntime
 import com.meixu6693.dshdeck.ui.components.ActivitySizedDialog
 import com.meixu6693.dshdeck.ui.components.BarIconButton
-import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckLogo
 import com.meixu6693.dshdeck.ui.components.cardSurface
 import com.meixu6693.dshdeck.ui.components.floatShadow
@@ -72,22 +59,11 @@ import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckSpace
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.WordmarkWeight
-import com.meixu6693.dshdeck.voice.HoldToTalk
-import com.meixu6693.dshdeck.voice.VoiceSource
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import com.meixu6693.dshdeck.chat.ui.Composer
-import com.meixu6693.dshdeck.chat.ui.ComposerMode
-import com.meixu6693.dshdeck.chat.ui.UserBubble
 import com.meixu6693.dshdeck.chat.ui.copyMessage
-import com.meixu6693.dshdeck.chat.ui.draft
 import com.meixu6693.dshdeck.memory.ui.MemoryEntries
 import com.meixu6693.dshdeck.memory.ui.MemoryMessage
 import com.meixu6693.dshdeck.memory.ui.Row
@@ -96,7 +72,6 @@ import com.meixu6693.dshdeck.settings.ui.models.Page
 import com.meixu6693.dshdeck.skills.ui.SkillsSection
 import com.meixu6693.dshdeck.ui.MarkdownModel
 import com.meixu6693.dshdeck.ui.MarkdownText
-import com.meixu6693.dshdeck.voice.ui.voiceDim
 
 @Composable
 internal fun personalStatus(task: PersonalTask): String = stringResource(when (task.status) {
@@ -115,184 +90,6 @@ internal fun personalStatus(task: PersonalTask): String = stringResource(when (t
 internal fun personalDayFormat(): DateTimeFormatter {
     val locale = LocalConfiguration.current.locales[0]
     return remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PersonalAgentScreen(
-    runtime: PersonalRuntime,
-    voice: VoiceSource,
-    onOpenDrawer: () -> Unit,
-    onOpenTask: (String) -> Unit,
-    memoryRuntime: MemoryRuntime,
-    onModels: () -> Unit,
-    onPickSpeech: () -> Unit,
-) {
-    val state by runtime.state.collectAsState()
-    val actionError by runtime.error.collectAsState()
-    val c = DeckTheme.colors
-    val reduceMotion = DeckTheme.reduceMotion
-    val scope = rememberCoroutineScope()
-    val keyboard = LocalSoftwareKeyboardController.current
-    var draft by rememberSaveable { mutableStateOf("") }
-    var voiceHolding by remember { mutableStateOf(false) }
-    var profile by rememberSaveable { mutableStateOf(false) }
-    var selectedTask by rememberSaveable { mutableStateOf<String?>(null) }
-    var replayTask by rememberSaveable { mutableStateOf<String?>(null) }
-    var openingPreview by remember { mutableStateOf<PersonalPhonePreview?>(null) }
-    var sendError by remember { mutableStateOf<String?>(null) }
-    var followLatest by rememberSaveable { mutableStateOf(true) }
-    var composerHeight by remember { mutableIntStateOf(0) }
-    var previousComposerHeight by remember { mutableIntStateOf(0) }
-    val messages = remember(state.messages) {
-        state.messages.mapNotNull { message ->
-            if (message.role == "task") null else message.conversationText().takeIf { it.isNotBlank() }?.let { text ->
-                if (text == message.text) message else message.copy(text = text)
-            }
-        }
-    }
-    // The spacer after the last message is the bottom anchor, at index messages.size.
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = messages.size)
-    var previousMessageCount by rememberSaveable { mutableIntStateOf(messages.size) }
-    val active = state.tasks.filterNot { it.terminal }
-    val activeIds = active.map { it.conversationId }
-    val phonePreview = remember(runtime, activeIds) { runtime.phonePreview(activeIds) }
-    val zone = remember { ZoneId.systemDefault() }
-    val dayFormat = personalDayFormat()
-    val context = LocalContext.current
-    val sendFailed = stringResource(R.string.personal_send_failed)
-    fun send() {
-        val text = draft.trim()
-        if (text.isEmpty()) return
-        draft = ""
-        keyboard?.hide()
-        followLatest = true
-        scope.launch {
-            runCatching { runtime.send(text) }
-                .onFailure {
-                    draft = text
-                    sendError = personalSystemText(context, (it as? PersonalSystemException)?.systemType, it.message ?: sendFailed)
-                }
-        }
-    }
-    LaunchedEffect(list) {
-        snapshotFlow { list.isScrollInProgress to list.layoutInfo }.collect { (scrolling, layout) ->
-            if (scrolling) followLatest = (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 3
-        }
-    }
-    LaunchedEffect(messages.size) {
-        val countChanged = previousMessageCount != messages.size
-        previousMessageCount = messages.size
-        if (countChanged && followLatest) list.scrollToItem(messages.size)
-    }
-    LaunchedEffect(composerHeight) {
-        val growth = composerHeight - previousComposerHeight
-        previousComposerHeight = composerHeight
-        if (growth > 0 && followLatest && !list.isScrollInProgress) list.scrollBy(growth.toFloat())
-    }
-
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().testTag("personal-screen")) {
-        PersonalHeader(
-            active, phonePreview, onOpenDrawer, { profile = true }, { selectedTask = it.id },
-            onOpenPreview = { preview ->
-                openingPreview = preview
-                replayTask = preview.conversationId
-            },
-        )
-        Box(Modifier.weight(1f).fillMaxWidth().voiceDim(voiceHolding, reduceMotion)) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("personal-timeline"),
-                contentPadding = PaddingValues(horizontal = DeckSpace.Page, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (messages.isEmpty()) item("welcome") {
-                    Column(Modifier.fillMaxWidth().padding(top = 60.dp, bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.personal_welcome_title), style = DeckType.LargeTitle, color = c.ink, textAlign = TextAlign.Center)
-                        Text(stringResource(R.string.personal_welcome_body),
-                            Modifier.padding(top = 12.dp), color = c.ink2, style = DeckType.Body, textAlign = TextAlign.Center)
-                        TextButton(onClick = onModels, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.personal_view_model)) }
-                    }
-                }
-                itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
-                    val date = Instant.ofEpochMilli(message.at).atZone(zone).toLocalDate()
-                    val priorDate = messages.getOrNull(index - 1)?.let {
-                        Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate()
-                    }
-                    val task = message.taskId?.let { id -> state.tasks.find { it.id == id } }
-                    val user = message.role == "user"
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
-                        if (date != priorDate) {
-                            Text(dayFormat.format(date), Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp),
-                                color = c.ink3, style = DeckType.Micro)
-                            Spacer(Modifier.height(12.dp))
-                        }
-                        if (task != null) Text(task.title + " · " + personalStatus(task),
-                            Modifier.padding(start = 4.dp, bottom = 6.dp), style = DeckType.Micro, color = c.ink2)
-                        val bubble = Modifier.fillMaxWidth(if (user) 0.8f else 1f)
-                            .wrapContentWidth(if (user) Alignment.End else Alignment.Start)
-                            .background(if (user) c.accent else c.answer, if (user) DeckShapes.UserBubble else DeckShapes.AnswerBubble)
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                        if (user) {
-                            Text(message.text, bubble, style = DeckType.Body, color = c.onAccent)
-                        } else {
-                            PersonalReply(message.displayText(context), message.error, bubble)
-                        }
-                        if (!message.handled) Text(stringResource(R.string.personal_received), Modifier.padding(top = 4.dp, end = 5.dp), style = DeckType.Micro, color = c.ink3)
-                        if (task != null) TextButton(onClick = { selectedTask = task.id }) { Text(stringResource(R.string.personal_view_task), style = DeckType.Hint) }
-                    }
-                }
-                item("bottom") { Spacer(Modifier.height(4.dp)) }
-            }
-            if (!followLatest && messages.isNotEmpty()) TextButton(
-                onClick = { followLatest = true; scope.launch { list.scrollToItem(messages.size) } },
-                modifier = Modifier.align(Alignment.BottomCenter).background(c.surface, CircleShape)) { Text(stringResource(R.string.personal_latest)) }
-        }
-        Composer(
-            modifier = Modifier.onSizeChanged { composerHeight = it.height }.testTag("personal-composer"),
-            text = draft,
-            onText = { draft = it },
-            mode = ComposerMode.Idle,
-            hasHistory = messages.isNotEmpty(),
-            onSend = ::send,
-            onStop = {},
-            reduceMotion = reduceMotion,
-            voice = voice,
-            onVoiceText = { draft = HoldToTalk.join(draft, it) },
-            onPickSpeech = onPickSpeech,
-            onVoiceHolding = { voiceHolding = it },
-            sendFromIme = true,
-        )
-    }
-    if (profile) {
-        PersonalProfileDialog(
-            state.tasks, memoryRuntime,
-            onDismiss = { profile = false },
-            onTask = { task -> profile = false; selectedTask = task.id },
-        )
-    }
-    selectedTask?.let { id -> state.tasks.find { it.id == id } }?.let { task ->
-        key(task.id) {
-            val hasReplay by produceState(false, task.terminal) {
-                do {
-                    value = runtime.replayFrames(task.conversationId).isNotEmpty()
-                    if (!task.terminal && !value) delay(1_000)
-                } while (!task.terminal && !value)
-            }
-            PersonalTaskSheet(task, onDismiss = { selectedTask = null },
-                onOpen = { selectedTask = null; onOpenTask(task.conversationId) },
-                onStop = { runtime.stop(task.id) },
-                onReplay = if (hasReplay) ({ selectedTask = null; replayTask = task.conversationId }) else null)
-        }
-    }
-    replayTask?.let { id ->
-        key(id) {
-            PersonalReplayDialog(runtime, id, id in activeIds, openingPreview?.frame) {
-                replayTask = null
-                openingPreview = null
-            }
-        }
-    }
-    val actionErrorText = actionError?.let { personalStopErrorText(context, it) }
-    (sendError ?: actionErrorText)?.let { error -> AlertDialog(onDismissRequest = { sendError = null; runtime.clearError() }, text = { Text(error) },
-        confirmButton = { TextButton(onClick = { sendError = null; runtime.clearError() }) { Text(stringResource(R.string.personal_ok)) } }) }
 }
 
 @Composable
@@ -590,68 +387,5 @@ private fun PersonalTaskCard(task: PersonalTask, onClick: () -> Unit) {
             if (!task.iconOnlyStatus) Text(personalStatus(task), style = DeckType.Label, color = tone.ink)
         }
         Icon(DeckIcons.Chevron, null, Modifier.size(16.dp), tint = c.ink3)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PersonalTaskSheet(
-    task: PersonalTask,
-    onDismiss: () -> Unit,
-    onOpen: () -> Unit,
-    onStop: () -> Unit,
-    onReplay: (() -> Unit)?,
-) {
-    val c = DeckTheme.colors
-    val tone = personalTaskTone(task)
-    val context = LocalContext.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 580.dp).padding(horizontal = DeckSpace.S20)
-                .testTag("personal-task-detail"),
-        ) {
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = DeckSpace.S16),
-                verticalArrangement = Arrangement.spacedBy(DeckSpace.S16),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PersonalTaskIcon(tone, personalStatus(task).takeIf { task.iconOnlyStatus })
-                    if (!task.iconOnlyStatus) Text(personalStatus(task), style = DeckType.Label, color = tone.ink)
-                }
-                Text(task.title, style = DeckType.LargeTitle, color = c.ink)
-                if (task.goal.isNotBlank() && task.goal != task.title) PersonalTaskSection(stringResource(R.string.personal_goal), task.goal)
-                if (task.detail.isNotBlank() && task.detail != task.goal && task.detail != task.result) {
-                    PersonalTaskSection(stringResource(R.string.personal_progress), task.displayDetail(context))
-                }
-                task.displayResult(context)?.takeIf { it.isNotBlank() }?.let { PersonalTaskSection(stringResource(R.string.personal_result), it) }
-            }
-            HorizontalDivider(color = c.hair)
-            DeckButton(
-                if (task.status == "needs_you") stringResource(R.string.personal_handle_task) else stringResource(R.string.personal_view_execution),
-                onOpen, Modifier.fillMaxWidth().padding(top = DeckSpace.S12, bottom = DeckSpace.S12),
-            )
-            onReplay?.let {
-                TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.personal_view_replay)) }
-            }
-            if (!task.terminal) {
-                TextButton(onClick = onStop, Modifier.fillMaxWidth().padding(bottom = DeckSpace.S8)) {
-                    Text(stringResource(R.string.personal_stop_task), color = c.bad)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PersonalTaskSection(label: String, body: String) {
-    val c = DeckTheme.colors
-    Column(Modifier.fillMaxWidth().background(c.fill, DeckShapes.Card).padding(DeckSpace.S16),
-        verticalArrangement = Arrangement.spacedBy(DeckSpace.S8)) {
-        Text(label, style = DeckType.Label, color = c.ink2)
-        MarkdownText(body, style = DeckType.Body.copy(color = c.ink))
     }
 }

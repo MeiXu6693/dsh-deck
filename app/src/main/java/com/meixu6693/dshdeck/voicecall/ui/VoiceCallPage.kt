@@ -74,7 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -114,9 +114,9 @@ import kotlin.math.sin
  * 顶栏:收起 ⌄ + 小点阵球(形态随状态)+「和 Deck 通话中」与一句状态(在听你说 / 在想 / Deck 在说 /
  * 正在办事 / 已静音;终态是结束或出错文案)。中间是对话流:你说的、Deck 说的实时成气泡(说到一半的半透明),
  * 办事是步骤卡,出错是带「重试」的卡,还没人开口时居中放一颗大球。底部控制台:声波条 + 静音 / 打字 /
- * 挂断(带计时)/ 免提;结束后控制台换成「回到聊天」。通话记录和通话设置从聊天页右上角的 ⋯ 进。
+ * 挂断(带计时)/ 免提;结束后控制台换成「回到聊天」。
  *
- * 页面只认 [VoiceCallHolder] 里各路状态流,不依赖前台服务在位(见 [VoiceCallController])。
+ * 页面只读取 [VoiceCallHolder] 中的状态流。
  */
 @Composable
 fun VoiceCallPage(

@@ -25,22 +25,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DateRangePicker
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,17 +57,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.meixu6693.dshdeck.core.model.usage.ModelUsage
 import com.meixu6693.dshdeck.core.model.usage.ProviderUsage
 import com.meixu6693.dshdeck.core.model.usage.UsageBucket
-import com.meixu6693.dshdeck.core.model.usage.UsageLedger
 import com.meixu6693.dshdeck.core.model.usage.UsageQuery
 import com.meixu6693.dshdeck.core.model.usage.UsageRange
 import com.meixu6693.dshdeck.core.model.usage.UsageReport
 import com.meixu6693.dshdeck.core.model.usage.UsageStep
 import com.meixu6693.dshdeck.core.model.usage.UsageTotals
-import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.ui.components.FooterNote
 import com.meixu6693.dshdeck.ui.components.IconTile
 import com.meixu6693.dshdeck.ui.components.DeckCard
@@ -90,15 +76,9 @@ import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.ui.theme.DeckRadius
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZoneOffset
 import com.meixu6693.dshdeck.i18n.uiLocale
 import kotlin.math.roundToInt
 import com.meixu6693.dshdeck.settings.ui.models.pick
@@ -257,58 +237,6 @@ object UsageCopy {
             .sortedWith(compareByDescending<Pair<ProviderUsage, ModelUsage>> { it.second.totals.tokens }.thenByDescending { it.second.totals.calls })
         val total = rows.sumOf { it.second.totals.tokens }
         return rows.map { (p, m) -> ModelRank(p, m, if (total <= 0) 0.0 else m.totals.tokens.toDouble() / total) }
-    }
-}
-
-/**
- * 设置 › Token 用量。选时间和查看总用量及三张图：用量趋势(按服务商叠起来)、
- * 按服务商排行(点一家选中,再点取消)、按模型排行(可切服务商)。选中的服务商只影响图里亮哪家、模型列哪家的,
- * 总用量始终是全部。账本每记一笔([UsageLedger.version])就重新统计;本地时区在统计时换算。
- * 服务商的当前额度在服务商页面上看([UsageAllowanceCard])。
- */
-@Composable
-fun UsageScreen(ledger: UsageLedger, store: ProviderStore, onBack: () -> Unit) {
-    var preset by rememberSaveable { mutableStateOf(UsagePreset.Week) }
-    // 自定义范围的两头,存成纪元日(rememberSaveable 能存的类型)
-    var customFrom by rememberSaveable { mutableStateOf<Long?>(null) }
-    var customTo by rememberSaveable { mutableStateOf<Long?>(null) }
-    var picking by remember { mutableStateOf(false) }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val version by ledger.version.collectAsState()
-    val live by store.providers.collectAsState()
-    val range = preset.range(customFrom?.let(LocalDate::ofEpochDay), customTo?.let(LocalDate::ofEpochDay))
-    val zone = ZoneId.systemDefault()
-    val report by produceState<UsageReport?>(null, version, range, live) {
-        value = withContext(Dispatchers.Default) {
-            // 连着的服务商按连接先后传进去,配色按这个先后固定
-            UsageQuery.report(ledger.snapshot(), range, Instant.now(), zone, live.associate { it.id to it.name })
-        }
-    }
-    // 换了时间后选中的服务商在这段里没有用量了,就退回全部
-    LaunchedEffect(report) {
-        val r = report ?: return@LaunchedEffect
-        if (selected?.let(r::provider) == null) selected = null
-    }
-
-    UsageContent(
-        report = report, preset = preset, today = LocalDate.now(zone), selected = selected,
-        onPreset = { p -> if (p == UsagePreset.Custom) picking = true else preset = p },
-        onPickCustom = { picking = true },
-        onSelect = { selected = it },
-        onBack = onBack,
-    )
-
-    if (picking) {
-        UsageRangePicker(
-            today = LocalDate.now(zone),
-            from = customFrom?.let(LocalDate::ofEpochDay), to = customTo?.let(LocalDate::ofEpochDay),
-            onPicked = { from, to ->
-                customFrom = from.toEpochDay(); customTo = to.toEpochDay()
-                preset = UsagePreset.Custom
-                picking = false
-            },
-            onDismiss = { picking = false },
-        )
     }
 }
 
@@ -687,35 +615,3 @@ private fun TrendTip(b: UsageBucket, report: UsageReport, index: Int, gutter: Dp
 
 private val TipShape = DeckShapes.Tile
 private val TipText = DeckType.Micro
-
-/** 自定义范围的日期选择:只能选账本还留着的日子(最近 [UsageLedger.KEEP_DAYS] 天)到今天,两头都选了才可查看。 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UsageRangePicker(today: LocalDate, from: LocalDate?, to: LocalDate?, onPicked: (LocalDate, LocalDate) -> Unit, onDismiss: () -> Unit) {
-    // 日期选择器的日期是 UTC 零点的毫秒数
-    fun millis(d: LocalDate) = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-    val earliest = today.minusDays(UsageLedger.KEEP_DAYS.toLong())
-    val state = rememberDateRangePickerState(
-        initialSelectedStartDateMillis = (from ?: today.minusDays(6)).let(::millis),
-        initialSelectedEndDateMillis = (to ?: today).let(::millis),
-        yearRange = earliest.year..today.year,
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = date(utcTimeMillis).let { it >= earliest && it <= today }
-            override fun isSelectableYear(year: Int) = year in earliest.year..today.year
-        },
-    )
-    val start = state.selectedStartDateMillis
-    val end = state.selectedEndDateMillis
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({ if (start != null && end != null) onPicked(date(start), date(end)) }, enabled = start != null && end != null) {
-                Text(tr(R.string.view))
-            }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
-    ) {
-        DateRangePicker(state, Modifier.weight(1f), showModeToggle = false)
-    }
-}

@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.teach.ui
 
-import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -13,7 +12,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
-import com.meixu6693.dshdeck.ui.components.PlainListTheme
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckSize
 import androidx.compose.foundation.clickable
@@ -29,41 +27,31 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.core.learn.knowledge.FrontMatter
-import com.meixu6693.dshdeck.core.learn.skills.PersonalSkill
 import com.meixu6693.dshdeck.core.learn.teach.TeachDraft
 import com.meixu6693.dshdeck.core.learn.teach.TeachKind
 import com.meixu6693.dshdeck.core.learn.teach.TeachPhase
 import com.meixu6693.dshdeck.core.learn.teach.TeachSession
 import com.meixu6693.dshdeck.core.learn.teach.TeachStep
-import com.meixu6693.dshdeck.core.learn.teach.TeachTrace
 import com.meixu6693.dshdeck.teach.TeachNotice
-import com.meixu6693.dshdeck.teach.TeachRuntime
-import com.meixu6693.dshdeck.teach.TeachUi
 import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.ButtonSize
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckCard
-import com.meixu6693.dshdeck.ui.components.TopBar
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.chat.ui.draft
 import com.meixu6693.dshdeck.skills.ui.SkillReadingView
-import com.meixu6693.dshdeck.skills.ui.skillPreviewBody
 
 /** 总结页要显示的东西，和 runtime 分开，便于单独预览与测试。 */
 internal data class TeachSummaryView(
@@ -76,79 +64,9 @@ internal data class TeachSummaryView(
     val rawTruncated: Boolean = false,
 )
 
-@Composable
-fun TeachScreen(
-    runtime: TeachRuntime,
-    onBack: () -> Unit,
-    onUseHarnessSkill: ((String, String?) -> Unit)? = null,
-) {
-    val ui by runtime.ui.collectAsState()
-    val session = ui.session
-    PlainListTheme {
-    Column(Modifier.fillMaxSize().background(DeckTheme.colors.bg)) {
-        TopBar(stringResource(R.string.teach_title), DeckIcons.Back, onBack, stringResource(R.string.back))
-        Notice(ui.notice)
-        val draft = ui.draft
-        when (session?.phase) {
-            null, TeachPhase.Idle, TeachPhase.Ready -> Intro(ui.hint.orEmpty(), runtime)
-            TeachPhase.Recording, TeachPhase.Paused -> Live(runtime, session.phase, session.steps.size)
-            TeachPhase.Interrupted -> Interrupted(runtime)
-            TeachPhase.Drafting -> Summarizing(failed = false, notice = ui.notice, onRetry = runtime::retry, onDiscard = runtime::discard)
-            TeachPhase.Reviewing -> if (draft != null) {
-                TeachSummaryPage(
-                    view = summaryView(draft, ui),
-                    onAccept = { runtime.accept() },
-                    onRedo = { runtime.repeat(session.goal) },
-                    onDiscard = runtime::discard,
-                    saving = ui.saving,
-                )
-            } else {
-                Summarizing(failed = true, notice = ui.notice, onRetry = runtime::retry, onDiscard = runtime::discard)
-            }
-            // 收下以后带着新目标再进来:问的是新目标,不该停在上一份的「已学会」
-            TeachPhase.Saved -> if (showDone(session, ui.hint)) TeachDonePage(
-                name = ui.acceptedName ?: metaValue(draft, "display") ?: session.goal,
-                description = metaValue(draft, "description").orEmpty(),
-                onBackToChat = onBack,
-                onTeachAgain = { runtime.repeat(session.goal) },
-                onUseSkill = session.acceptedSkill?.let { skill ->
-                    onUseHarnessSkill?.let { use -> { use(skill, session.harnessOrigin ?: session.harnessTarget) } }
-                },
-            ) else Intro(ui.hint.orEmpty(), runtime)
-        }
-    }
-    }
-}
-
 /** 已经收下、且没有带着新目标进来时，才停在「已学会」页。 */
 internal fun showDone(session: TeachSession?, hint: String?): Boolean =
     session?.phase == TeachPhase.Saved && (hint.isNullOrBlank() || hint == session.goal)
-
-@Composable
-private fun Intro(hint: String, runtime: TeachRuntime) {
-    val context = LocalContext.current
-    TeachIntroPage(hint) { goal ->
-        val problem = runtime.start(goal)
-        if (problem == null) (context as? Activity)?.moveTaskToBack(true)
-    }
-}
-
-@Composable
-private fun Notice(notice: TeachNotice?) {
-    val text = when (notice) {
-        TeachNotice.Busy -> stringResource(R.string.teach_busy)
-        TeachNotice.NoAccessibility -> stringResource(R.string.teach_need_a11y)
-        TeachNotice.NeedGoal -> stringResource(R.string.teach_need_goal)
-        TeachNotice.SecretGoal -> stringResource(R.string.teach_secret_goal)
-        TeachNotice.DraftFailed -> stringResource(R.string.teach_draft_failed)
-        TeachNotice.NoSteps -> stringResource(R.string.teach_no_steps)
-        TeachNotice.SecretNote -> stringResource(R.string.teach_sensitive_note)
-        TeachNotice.NoVisibleStop -> stringResource(R.string.teach_no_visible)
-        TeachNotice.WatchLost -> stringResource(R.string.teach_watch_lost)
-        null -> return
-    }
-    Text(text, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = DeckTheme.colors.warn, style = DeckType.Body)
-}
 
 @Composable
 internal fun TeachIntroPage(initial: String, onStart: (String) -> Unit) {
@@ -250,38 +168,6 @@ internal fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = M
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = DeckType.BodyStrong, color = c.surface) }
-}
-
-@Composable
-private fun Live(runtime: TeachRuntime, phase: TeachPhase, steps: Int) {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(if (phase == TeachPhase.Recording) R.string.teach_learning else R.string.teach_paused),
-            style = DeckType.Title, color = DeckTheme.colors.ink,
-        )
-        Text(stringResource(R.string.teach_notification), style = DeckType.Body, color = DeckTheme.colors.ink2)
-        Text(steps.toString(), style = DeckType.Hint, color = DeckTheme.colors.ink3)
-        val context = LocalContext.current
-        if (phase == TeachPhase.Recording) DeckButton(stringResource(R.string.teach_pause), runtime::pause, size = ButtonSize.Medium)
-        else DeckButton(stringResource(R.string.teach_resume), {
-            if (runtime.resume() == null) (context as? Activity)?.moveTaskToBack(true)
-        }, kind = ButtonKind.Primary, size = ButtonSize.Medium)
-        DeckButton(stringResource(R.string.teach_end), runtime::end, kind = ButtonKind.Primary, size = ButtonSize.Medium)
-        DeckButton(stringResource(R.string.teach_discard), runtime::discard, kind = ButtonKind.Tonal, size = ButtonSize.Medium)
-    }
-}
-
-@Composable
-private fun Interrupted(runtime: TeachRuntime) {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val context = LocalContext.current
-        Text(stringResource(R.string.teach_interrupted), style = DeckType.Body, color = DeckTheme.colors.ink)
-        DeckButton(stringResource(R.string.teach_resume), {
-            if (runtime.resume() == null) (context as? Activity)?.moveTaskToBack(true)
-        }, kind = ButtonKind.Primary, size = ButtonSize.Medium)
-        DeckButton(stringResource(R.string.teach_end), runtime::end, size = ButtonSize.Medium)
-        DeckButton(stringResource(R.string.teach_discard), runtime::discard, kind = ButtonKind.Tonal, size = ButtonSize.Medium)
-    }
 }
 
 @Composable
@@ -442,16 +328,3 @@ internal fun TeachDonePage(
         )
     }
 }
-
-private fun summaryView(draft: PersonalSkill, ui: TeachUi) = TeachSummaryView(
-    display = metaValue(draft, "display") ?: draft.name,
-    description = metaValue(draft, "description").orEmpty(),
-    body = skillPreviewBody(draft.markdown),
-    folded = ui.folded,
-    basic = ui.basic,
-    rawSteps = ui.session?.let(TeachTrace::redactStored)?.rawSteps.orEmpty(),
-    rawTruncated = ui.session?.rawTruncated == true,
-)
-
-private fun metaValue(draft: PersonalSkill?, field: String): String? =
-    draft?.let { (FrontMatter.parse(it.markdown).first[field] as? String)?.takeIf { v -> v.isNotBlank() } }

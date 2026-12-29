@@ -16,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import com.meixu6693.dshdeck.R
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.personal.PersonalReplayFrame
-import com.meixu6693.dshdeck.personal.PersonalRuntime
 import com.meixu6693.dshdeck.ui.components.ActivitySizedDialog
 import com.meixu6693.dshdeck.ui.components.BarIconButton
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
@@ -27,29 +26,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.chat.ui.ZoomableFrame
 import com.meixu6693.dshdeck.memory.ui.Row
-
-@Composable
-internal fun PersonalReplayDialog(
-    runtime: PersonalRuntime,
-    conversationId: String,
-    isLive: Boolean,
-    initialFrame: Bitmap?,
-    onDismiss: () -> Unit,
-) {
-    val liveFrames = remember(runtime, conversationId) { runtime.phonePreview(listOf(conversationId)) }
-    val liveFrame by produceState(initialFrame, liveFrames, isLive) {
-        if (isLive) liveFrames.collect { preview ->
-            preview?.frame?.takeUnless { it.isRecycled }?.let { value = it }
-        }
-    }
-    val frames by produceState<List<PersonalReplayFrame>?>(null, runtime, conversationId, isLive) {
-        do {
-            value = runtime.replayFrames(conversationId)
-            if (isLive) delay(1_000)
-        } while (isLive)
-    }
-    PersonalPreviewPlayer(frames, liveFrame, isLive, onDismiss)
-}
 
 @Composable
 internal fun PersonalPreviewPlayer(

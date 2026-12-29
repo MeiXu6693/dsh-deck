@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.setup.ui
 
-import android.content.Context
-import com.meixu6693.dshdeck.settings.ui.models.edit
-
 /** 首次上手的三步。 */
 enum class OnboardingStep { Welcome, Model, Phone }
 
@@ -36,20 +33,4 @@ object Onboarding {
     /** 底部分页点:三步里的第几步。 */
     fun dot(step: OnboardingStep): Int = step.ordinal
     const val DOTS = 3
-}
-
-/** 上手流程里「配置模型」做完没有;存在本机。 */
-class OnboardingState(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    fun modelSetupDone(): Boolean = prefs.getBoolean(MODEL_DONE, false)
-
-    fun markModelSetupDone() {
-        prefs.edit().putBoolean(MODEL_DONE, true).apply()
-    }
-
-    private companion object {
-        const val PREFS = "onboarding"
-        const val MODEL_DONE = "model_setup_done"
-    }
 }

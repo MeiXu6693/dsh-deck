@@ -62,9 +62,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
-import com.meixu6693.dshdeck.browser.ui.WebSitesState
-import com.meixu6693.dshdeck.settings.ui.RoutesScreen
-import com.meixu6693.dshdeck.settings.ui.WebSitesScreen
 import com.meixu6693.dshdeck.settings.ui.models.edit
 import com.meixu6693.dshdeck.skills.ui.SkillMarketScreen
 import com.meixu6693.dshdeck.skills.ui.SkillsSection
@@ -74,8 +71,6 @@ private val SEGMENT_TAGS = Segment.entries.map { "segment-${it.name}" }
 /** 记忆按类别分组的顺序和小标题。 */
 private val KIND_GROUPS get() = listOf(MemoryKind.fact to tr(R.string.memory_about_you), MemoryKind.preference to tr(R.string.memory_preferences), MemoryKind.procedure to tr(R.string.memory_procedures))
 private val KIND_NAMES get() = listOf(tr(R.string.memory_fact), tr(R.string.memory_preferences), tr(R.string.memory_procedures))
-
-private enum class MemoryDataPage { Home, WebSites, Routes }
 
 /** 记忆和个人技能的首次加载会读盘解密。 */
 @Composable
@@ -94,29 +89,6 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
                 taskMemory = runtime.taskMemory(),
             )
         }
-    }
-}
-
-/** 记忆与数据:保留原来的记忆 / 技能 / 待确认主页,网站登录和操作路线从这里各进一层。 */
-@Composable
-fun MemoryDataScreen(
-    vm: MemoryViewModel,
-    webSites: WebSitesState,
-    routes: Int?,
-    onClearRoutes: () -> Unit,
-    onBack: () -> Unit,
-) {
-    var page by rememberSaveable { mutableStateOf(MemoryDataPage.Home) }
-    val toHome = { page = MemoryDataPage.Home }
-    if (page != MemoryDataPage.Home) BackHandler(onBack = toHome)
-    when (page) {
-        MemoryDataPage.Home -> MemoryScreen(
-            vm, onBack,
-            webSitesCount = webSites.sites.size, onOpenWebSites = { page = MemoryDataPage.WebSites },
-            routes = routes, onOpenRoutes = { page = MemoryDataPage.Routes },
-        )
-        MemoryDataPage.WebSites -> WebSitesScreen(webSites, onBack = toHome)
-        MemoryDataPage.Routes -> RoutesScreen(routes, onClear = onClearRoutes, onBack = toHome)
     }
 }
 

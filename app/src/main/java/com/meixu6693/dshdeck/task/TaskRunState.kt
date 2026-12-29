@@ -6,8 +6,6 @@ import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.chat.GeneratedAudio
 import com.meixu6693.dshdeck.core.chat.GeneratedPhoto
-import com.meixu6693.dshdeck.core.cap.image.SavedImage
-import com.meixu6693.dshdeck.core.model.SavedAudio
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.takeover.Takeover
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -124,29 +122,6 @@ internal class TaskRunState(
     internal fun logView(n: Int): List<RunEvent.Activity> = object : AbstractList<RunEvent.Activity>() {
         override val size = n
         override fun get(index: Int): RunEvent.Activity = synchronized(activityLog) { activityLog[index] }
-    }
-
-    /** 沙箱导出了一个文件(share_file 或 `deck share`)。 */
-    fun addShared(f: SharedFile) = synchronized(service.taskState.shownLock) { _sharedFiles.value = _sharedFiles.value + f }
-
-    /** 音频能力生成了一段音频(写进工作区时由端口回调)。 */
-    fun addAudio(a: GeneratedAudio) = synchronized(service.taskState.shownLock) {
-        _audios.value = _audios.value + a
-    }
-
-    /** 音频能力把一段音频存进了音乐库:当作这一轮导出的文件,聊天里出现卡片。 */
-    fun addSavedAudio(s: SavedAudio) {
-        addShared(SharedFile(s.savedAs.substringAfterLast('/'), s.bytes, s.savedAs, s.uri))
-    }
-
-    /** 图片能力生成了一张图(写进工作区时由端口回调)。 */
-    fun addPhoto(p: GeneratedPhoto) = synchronized(service.taskState.shownLock) {
-        _photos.value = _photos.value + p
-    }
-
-    /** 图片能力把一张图存进了相册:当作这一轮导出的文件,聊天里出现「已存入相册」的卡片。 */
-    fun addSaved(s: SavedImage) {
-        addShared(SharedFile(s.savedAs.substringAfterLast('/'), s.bytes, s.savedAs, s.uri))
     }
 
     fun clearTakeoverStage() { setTakeoverStage(Takeover.Stage.None) }

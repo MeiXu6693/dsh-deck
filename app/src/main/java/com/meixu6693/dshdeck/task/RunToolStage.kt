@@ -2,16 +2,14 @@ package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.core.agent.SpeedFlags
 import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
-import com.meixu6693.dshdeck.core.run.RunOrigin
+import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.media.BitmapImageOps
 import kotlin.random.Random
 import kotlinx.coroutines.launch
 
-internal fun TaskRun.assembleTools(a: RunAssembly, ph: RunPhone, spec: RunSpec, speed: SpeedFlags): RunTools {
-    val approval = a.approvalControl.start(alwaysAsk = provenance.origin == RunOrigin.Mcp || noticeTainted)
-    a.approval = approval
+internal fun TaskRun.assembleTools(a: RunAssembly, ph: RunPhone, spec: RunSpec, speed: SpeedFlags): ToolDispatcher {
     val tools = harnessPhoneDispatcher(
         spec, ph.privatePhone,
         inlineScreen = speed.inlineScreen,
@@ -22,7 +20,6 @@ internal fun TaskRun.assembleTools(a: RunAssembly, ph: RunPhone, spec: RunSpec, 
         capped = { ph.pace.capped(it) },
         idle = IdleScroll(Random.Default),
     )
-    a.dispatcher = tools
     tools.manualControl = manualControl
     manualTargetNow = target@{
         if (stopPressed || job?.isActive != true || takeover?.handedOver == true) return@target null
@@ -34,5 +31,5 @@ internal fun TaskRun.assembleTools(a: RunAssembly, ph: RunPhone, spec: RunSpec, 
         )
     }
     a.side.launch { manualControl.state.collect { loop?.state?.value?.let(::publish) } }
-    return RunTools(approval, tools)
+    return tools
 }

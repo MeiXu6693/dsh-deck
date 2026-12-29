@@ -8,11 +8,9 @@ import android.os.Build
 import android.util.Log
 import android.view.Display
 import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.cap.web.WebHandover
 import com.meixu6693.dshdeck.core.action.OutwardPacing
 import com.meixu6693.dshdeck.core.agent.AgentLoop
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.cap.web.WEB
 import com.meixu6693.dshdeck.core.run.InputReceipt
 import com.meixu6693.dshdeck.core.run.RunInput
 import com.meixu6693.dshdeck.core.run.RunOrigin
@@ -41,11 +39,13 @@ internal suspend fun TaskRun.assembleAgent(
 ): AgentLoop {
     val record = assembleRecord(a)
     val speed = FeatureFlags.get(service).speedFlags()
-    val tools = assembleTools(a, ph, spec, speed)
+    val approval = a.approvalControl.start(alwaysAsk = provenance.origin == RunOrigin.Mcp || noticeTainted)
+    a.approval = approval
+    val dispatcher = assembleTools(a, ph, spec, speed)
     val app = service.application as DeckApp
     val agent = AgentLoop(
         model = HarnessModelLabel,
-        tools = tools.tools,
+        tools = dispatcher,
         basePrompt = "",
         gate = { waiting ->
             if (ph.acquired) phone?.screen?.let { phoneRuntime.awaitUserPick(it, taskGate, waiting) }
@@ -58,7 +58,7 @@ internal suspend fun TaskRun.assembleAgent(
         reviewFinalAnswer = false,
         inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,
         confirmations = ConfirmationGate(),
-        approvals = tools.runApproval,
+        approvals = approval,
         autonomous = false,
         deskNote = brief,
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
@@ -74,14 +74,12 @@ internal suspend fun TaskRun.assembleAgent(
     loop = agent
     a.liveFeed = agent.events.subscribe(liveEvents)
     mcpExternalId?.let { a.mcpEvents = app.remoteTasks.attach(it, agent.events) }
-    assembleTakeover(a, agent, ph, tools)
+    assembleTakeover(a, agent, ph)
     return agent
 }
 
-private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, ph: RunPhone, t: RunTools) {
-    var webStack by a::webStack
+private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, ph: RunPhone) {
     val side = a.side
-    val tools = t.tools
     suspend fun <T> io(fallback: T, call: () -> T): T =
         withContext(Dispatchers.IO) { runCatching(call).getOrDefault(fallback) }
     // 接管期间才订阅主屏的无障碍事件:平时没人订阅,服务不复制事件
@@ -156,7 +154,7 @@ private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, p
 
         override suspend fun showGuest(): Boolean? {
             val guest = ph.guest ?: return null
-            if (tools.surface == WEB || !guest.acquired) return null
+            if (!guest.acquired) return null
             if (!guest.handOver()) return false
             withContext(Dispatchers.Main) {
                 val open = if (a.phoneTarget == com.meixu6693.dshdeck.settings.PhoneTarget.TwoYi)
@@ -170,22 +168,6 @@ private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, p
         }
 
         override suspend fun returnGuest(): Boolean = ph.guest?.handBack() == true
-
-        // 网页界面:把当前标签(同一个页面)拿到主屏的接管界面;手机界面返回 null,走挪任务
-        override suspend fun showWeb(reason: String, key: Int): Boolean? {
-            // 没打开过网页就不会在网页界面上
-            val w = webStack ?: return null
-            if (tools.surface != WEB) return null
-            val message = takeoverMessage(runState._state.value)
-            return withContext(Dispatchers.Main) {
-                w.showForTakeover(reason, message, key, WebHandover.taskActions(service, key, this@assembleTakeover.key)) { takeover?.waitKey }
-            }
-        }
-
-        override fun webBusy() = WebHandover.loginOpen
-
-        override suspend fun returnWeb(loggedIn: Boolean): HandoverActivity? =
-            webStack?.let { w -> withContext(Dispatchers.Main) { w.returnFromTakeover(loggedIn) } }
     }, side, queue = service.takeoverQueue, remind = { service.refreshNotifications(this@assembleTakeover) })
     takeover = handover
     handoverRef = handover

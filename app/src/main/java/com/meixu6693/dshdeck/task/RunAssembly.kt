@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.cap.phone.a11y.LazyPhoneScreen
 import com.meixu6693.dshdeck.cap.phone.guest.GuestScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.settings.PhoneTarget
-import com.meixu6693.dshdeck.cap.web.WebStack
 import com.meixu6693.dshdeck.core.device.access.AppAccessDenied
 import com.meixu6693.dshdeck.core.cap.phone.AppPacePlan
 import com.meixu6693.dshdeck.core.run.record.RunSink
@@ -13,7 +12,6 @@ import com.meixu6693.dshdeck.core.run.ResourceScope
 import com.meixu6693.dshdeck.core.run.trace.RunTrace
 import com.meixu6693.dshdeck.core.model.usage.RunUsageTally
 import com.meixu6693.dshdeck.core.model.usage.DeepSeekRunCost
-import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.record.DetailedTraces
 import com.meixu6693.dshdeck.record.RunHandle
 import com.meixu6693.dshdeck.record.RunStore
@@ -53,10 +51,6 @@ internal class RunAssembly(
     var afterTask: com.meixu6693.dshdeck.core.screen.uistate.AfterTaskMarks? = null
     var record: RunHandle? = null
     var runStore: RunStore? = null
-    // 第一次打开网址时才建;没建过就不用关
-    var webStack: WebStack? = null
-    // 当前界面(手机/网页)要看分发器;画中画的画面来源随它切换
-    var dispatcher: ToolDispatcher? = null
     var mcpEvents: AutoCloseable? = null
     var liveFeed: AutoCloseable? = null
     var approval: RunApproval? = null
@@ -90,5 +84,3 @@ internal class RunPhone(
 }
 
 internal class RunRecord(val sink: RunSink, val trace: RunTrace?)
-
-internal class RunTools(val runApproval: RunApproval, val tools: ToolDispatcher)

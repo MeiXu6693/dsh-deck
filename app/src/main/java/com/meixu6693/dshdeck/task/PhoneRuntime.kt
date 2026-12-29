@@ -15,12 +15,10 @@ import com.meixu6693.dshdeck.cap.phone.display.LazyAgentDisplay
 import com.meixu6693.dshdeck.cap.phone.display.PreviewPhoneInput
 import com.meixu6693.dshdeck.core.run.ManualControl
 import com.meixu6693.dshdeck.cap.phone.shell.AppAudioKey
-import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.core.workspace.SandboxPaths
 import com.meixu6693.dshdeck.media.AudioShareExporter
 import com.meixu6693.dshdeck.media.ShareableFile
@@ -146,10 +144,7 @@ internal class PipInputImpl(
     }
 }
 
-/**
- * 手机侧运行时:浮层声音、静音规则、目标 App 监视、浏览器页触摸暂停、以及若干手机侧小助手。
- * 原 TaskRun 里的对应函数整体搬到这里;需要读/写的 TaskRun 瞬时字段经 lambda 注入。
- */
+/** 手机任务的声音、应用访问和目标窗口监视。 */
 internal class PhoneRuntime(
     private val service: TaskService,
     private val conversationId: String,
@@ -160,8 +155,6 @@ internal class PhoneRuntime(
     private val takeover: () -> Takeover?,
     private val gate: () -> TaskGate?,
     private val handoverRef: () -> Takeover?,
-    private val sideScope: () -> CoroutineScope?,
-    private val sandbox: () -> AndroidSandbox,
     private val setMuteFailedFor: (String?) -> Unit,
     private val workspaceKey: () -> WorkspaceKey = { WorkspaceKey.Conversation(conversationId) },
 ) {
@@ -298,31 +291,12 @@ internal class PhoneRuntime(
         }
     }
 
-    /**
-     * 用户在浏览器页上亲手摸了借给这个任务的页面:正在干活时马上显示暂停,下一个会改动屏幕的工具之前停下,
-     * 用户点「继续」再接着做(见 [TaskGate.onUserOnPage])。等用户回答、接管中等别的状态不动。主线程。
-     */
-    fun userOnPage() {
-        if (state._state.value !is TaskState.Running) return
-        val g = gate() ?: return
-        g.onUserOnPage()
-        publish(state._state.value)
-    }
-
     /** 主屏上该包最上面那个窗口的标题;窗口按从上到下排列。 */
     fun mainWindowTitle(a11y: ScreenAccessibility, packageName: String): String? = runCatching {
         a11y.windowsOn(Display.DEFAULT_DISPLAY).firstNotNullOfOrNull { w ->
             w.title?.toString()?.takeIf { it.isNotBlank() && w.root?.packageName?.toString() == packageName }
         }
     }.getOrNull()
-
-    /** 沙箱这一步的说明写到任务卡片上(当前这一步的 note)。 */
-    fun sandboxNote(text: String) {
-        val s = state._state.value as? TaskState.Running ?: return
-        publish(s.copy(note = text))
-    }
-
-    fun sandboxOnline() = (sandbox().status() as? SandboxStatus.Ready)?.network == true
 
     /**
      * 等另一个任务放开 [app] 的这段时间:对外的进展写「等另一个任务用完 [app]」,仍是 Running,不是暂停、也不要你处理;

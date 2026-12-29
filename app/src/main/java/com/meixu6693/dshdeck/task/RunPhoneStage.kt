@@ -52,7 +52,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import com.meixu6693.dshdeck.core.cap.web.WEB
 import com.meixu6693.dshdeck.task.TaskRun.Companion.DISPLAY_RETRY_MS
 import com.meixu6693.dshdeck.task.TaskRun.Companion.WAITING_DISPLAY
 import com.meixu6693.dshdeck.task.TaskRun.Companion.A11Y_WAIT_MS
@@ -245,7 +244,6 @@ private suspend fun TaskRun.assembleGuestPhone(
 internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu6693.dshdeck.settings.AppAccessStore, metrics: DisplayMetrics, pace: AppPacePlan, states: DeviceStateWatcher): AndroidScreen {
     var connection by a::connection
     var mute by a::mute
-    var dispatcher by a::dispatcher
     val resources = a.resources
     val phoneJob = SupervisorJob(a.side.coroutineContext[Job])
     a.phoneSideJob = phoneJob
@@ -300,15 +298,13 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
                 combine(d.frames, runState._appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
                     val allowed = frame.takeIf { a.previewAllowed() }
                     runState.publishPreview(allowed)
-                    if (dispatcher?.surface != WEB || conversationId.startsWith(WebPhoneTurns.CONVERSATION_PREFIX)) {
-                        runState._frames.value = allowed
-                        runState._phoneFrames.value = allowed.takeIf { shown }
-                    }
+                    runState._frames.value = allowed
+                    runState._phoneFrames.value = allowed.takeIf { shown }
                 }
             }
             side.launch {
                 appAccess.state.collect {
-                    if (dispatcher?.surface != WEB && !a.previewAllowed()) {
+                    if (!a.previewAllowed()) {
                         runState._frames.value = null
                         runState._phoneFrames.value = null
                         runState.publishPreview(null)

@@ -23,9 +23,7 @@ import com.meixu6693.dshdeck.cap.phone.display.AgentDisplay
 import com.meixu6693.dshdeck.cap.phone.display.PhoneViewport
 import com.meixu6693.dshdeck.cap.phone.display.PipInput
 import com.meixu6693.dshdeck.cap.phone.display.phoneViewport
-import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
-import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
@@ -40,16 +38,12 @@ import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.RunInbox
-import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.model.usage.DeepSeekPriceCache
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderStore
-import com.meixu6693.dshdeck.settings.imageModel
-import com.meixu6693.dshdeck.settings.ttsModel
 import com.meixu6693.dshdeck.takeover.Takeover
-import com.meixu6693.dshdeck.voice.model.settingsProtocol
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -77,22 +71,6 @@ internal fun restorePipSound(takeover: Takeover?, restorePhone: () -> Unit) {
 /** 浮层再静上的路由,条件与 [restorePipSound] 相同。 */
 internal fun mutePipSound(takeover: Takeover?, mutePhone: () -> Unit) {
     if (takeover?.muteBack() != true) mutePhone()
-}
-
-/** Resolve file-transcription exposure when phone tools are assembled; a stale voice selection only removes this tool. */
-internal fun taskTranscribePort(
-    origin: RunOrigin,
-    stt: com.meixu6693.dshdeck.voice.model.SttSelectionController,
-    legacyPort: () -> com.meixu6693.dshdeck.core.cap.transcribe.TranscribePort?,
-    migratedPort: () -> com.meixu6693.dshdeck.core.cap.transcribe.TranscribePort,
-): com.meixu6693.dshdeck.core.cap.transcribe.TranscribePort? {
-    if (origin != RunOrigin.Ui) return null
-    if (!stt.migrated) return legacyPort()
-    return try {
-        if (stt.batchModel() == null) null else migratedPort()
-    } catch (_: com.meixu6693.dshdeck.voice.model.VoiceModelError) {
-        null
-    }
 }
 
 private val deepSeekPrices by lazy { DeepSeekPriceCache(ProviderStore.modelHttp) }
@@ -252,12 +230,12 @@ class TaskRun(
         publish = ::publish,
         setStopPressed = { stopPressed = it },
     )
-    /** 手机侧运行时(浮层声音、静音、目标监视、浏览器页触摸暂停)。 */
+    /** 手机侧运行时(浮层声音、静音、目标监视)。 */
     internal val phoneRuntime = PhoneRuntime(
         service, conversationId, scope, runState,
         publish = ::publish,
         phone = { phone }, takeover = { takeover }, gate = { gate },
-        handoverRef = { handoverRef }, sideScope = { sideScope }, sandbox = { sandbox },
+        handoverRef = { handoverRef },
         setMuteFailedFor = { muteFailedFor = it },
         workspaceKey = { workspaceKey },
     )
@@ -416,53 +394,6 @@ class TaskRun(
     fun queue(position: Int) = runControl.queue(position)
     fun dequeue() = runControl.dequeue()
 
-    /** 本任务的沙箱:一个任务一份(导出额度按任务算),工作区是本对话的。 */
-    internal val sandbox by lazy { AndroidSandbox(service, SandboxState.get(service), onShared = ::addShared) }
-
-    internal val audioSettings by lazy { com.meixu6693.dshdeck.settings.VoiceSettings.get(service) }
-
-    /** 未迁移的任务保持原有的一次性端口决定;只有迁移后的目录选择需要动态刷新。 */
-    private val legacyTranscribePort by lazy {
-        val voiceModels = com.meixu6693.dshdeck.voice.model.VoiceModelEnvironment.get(service)
-        val choice = com.meixu6693.dshdeck.voice.SpeechSettings.get(service).choice.value as? com.meixu6693.dshdeck.voice.SpeechChoice.Provider
-            ?: return@lazy null
-        ProviderStore.get(service).provider(choice.providerId) ?: return@lazy null
-        com.meixu6693.dshdeck.media.AndroidTranscribePort(service, conversationId, choice, voiceModels.stt) { workspaceKey }
-    }
-
-    /** 迁移后的转写端口:目录与执行都按当前批量 STT 决定,配置失效只让转写工具不可用。 */
-    internal val transcribePort: com.meixu6693.dshdeck.core.cap.transcribe.TranscribePort?
-        get() {
-            if (provenance.origin != RunOrigin.Ui) return null
-            val voiceModels = com.meixu6693.dshdeck.voice.model.VoiceModelEnvironment.get(service)
-            return taskTranscribePort(
-                provenance.origin,
-                voiceModels.stt,
-                legacyPort = { legacyTranscribePort },
-                migratedPort = {
-                    com.meixu6693.dshdeck.media.AndroidTranscribePort(service, conversationId, null, voiceModels.stt) { workspaceKey }
-                },
-            )
-        }
-
-    /**
-     * 本任务的音频端口:用户配置并打开了声音模型、且这是手机上开始的任务时才建。
-     * 定时、远程、子任务、条件检查没有它,音频工具也就不会发给模型。
-     */
-    internal val imageSettings by lazy { com.meixu6693.dshdeck.settings.ImageModelSettings.get(service) }
-
-    /** 本任务的图片端口:用户配置并打开了图片模型、且这是手机上开始的任务时才建。 */
-    internal val imagePort by lazy {
-        val state = imageSettings.state.value
-        val choice = state.choice
-        if (!state.enabled || choice == null || provenance.origin != RunOrigin.Ui) null
-        else imageSettings.capabilities()?.let { caps ->
-            com.meixu6693.dshdeck.settings.ProviderStore.get(service).imageModel(choice, caps)?.let { model ->
-                com.meixu6693.dshdeck.media.AndroidImagePort(service, conversationId, model, caps, onGenerated = runState::addPhoto, onSaved = runState::addSaved)
-            }
-        }
-    }
-
     /** 把工作区里的一张图复制成别的 App 可读的 content URI(分享用);越界、不是图片、太大时为 null。 */
     internal suspend fun shareWorkspaceImage(path: String): com.meixu6693.dshdeck.media.ShareableFile? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val trimmed = path.trim()
@@ -481,64 +412,6 @@ class TaskRun(
         val mime = opts.outMimeType?.takeIf { it.startsWith("image/") } ?: return@withContext null
         com.meixu6693.dshdeck.media.ShareFileExporter(service).save(bytes, mime, trimmed.substringAfterLast('/'))
     }
-
-    internal val audioPort by lazy {
-        val state = audioSettings.state.value
-        if (!state.enabled || provenance.origin != RunOrigin.Ui) null
-        else {
-            val voiceModels = com.meixu6693.dshdeck.voice.model.VoiceModelEnvironment.get(service)
-            if (voiceModels.tts.migrated) migratedAudioPort(voiceModels, state) else legacyAudioPort(state)
-        }
-    }
-
-    private fun legacyAudioPort(state: com.meixu6693.dshdeck.settings.VoiceSettingsState): com.meixu6693.dshdeck.media.AndroidAudioPort? {
-        val choice = state.choice ?: return null
-        return audioSettings.capabilities()?.let { caps ->
-            com.meixu6693.dshdeck.settings.ProviderStore.get(service).ttsModel(choice, caps)?.let { model ->
-                buildAudioPort(model, caps, choice.voice, choice.speed)
-            }
-        }
-    }
-
-    private fun migratedAudioPort(
-        voiceModels: com.meixu6693.dshdeck.voice.model.VoiceModelEnvironment,
-        state: com.meixu6693.dshdeck.settings.VoiceSettingsState,
-    ): com.meixu6693.dshdeck.media.AndroidAudioPort? {
-        val ref = voiceModels.tts.current() ?: return null
-        return try {
-            val protocol = voiceModels.tts.requireModel(ref).model.tts?.protocol
-                ?.let { it.settingsProtocol() } ?: return null
-            val caps = audioSettings.capabilities(protocol)
-            val model = voiceModels.tts.createTts(service, ref, caps)
-            buildAudioPort(model, caps, state.voice, state.speed)
-        } catch (_: com.meixu6693.dshdeck.voice.model.VoiceModelError) {
-            null
-        }
-    }
-
-    private fun buildAudioPort(
-        model: com.meixu6693.dshdeck.core.model.TtsModel,
-        caps: com.meixu6693.dshdeck.core.model.TtsCapabilities,
-        defaultVoice: String,
-        defaultSpeed: Float,
-    ): com.meixu6693.dshdeck.media.AndroidAudioPort =
-        com.meixu6693.dshdeck.media.AndroidAudioPort(
-            service, conversationId, model, caps, onSaved = ::addSavedAudio,
-            onGenerated = ::addAudio, defaultVoice = defaultVoice.ifBlank { null }, defaultSpeed = defaultSpeed,
-            onSpeak = { response -> (service.application as com.meixu6693.dshdeck.DeckApp).voicePlayer.play(response.bytes, response.mime) },
-            resolveWorkspace = { workspaceKey },
-        )
-
-    /** 沙箱导出了一个文件(share_file 或 `deck share`)。 */
-    fun addShared(f: SharedFile) = runState.addShared(f)
-
-    /** 音频能力生成了一段音频(写进工作区时由端口回调)。 */
-    fun addAudio(a: com.meixu6693.dshdeck.core.chat.GeneratedAudio) = runState.addAudio(a)
-
-    /** 音频能力把一段音频存进了音乐库:当作这一轮导出的文件,聊天里出现卡片。 */
-    fun addSavedAudio(s: com.meixu6693.dshdeck.core.model.SavedAudio) = runState.addSavedAudio(s)
-
-    fun addSaved(s: com.meixu6693.dshdeck.core.cap.image.SavedImage) = runState.addSaved(s)
 
     fun clearTakeoverStage() = runState.clearTakeoverStage()
 
@@ -570,9 +443,8 @@ class TaskRun(
         gate = null
         takeover = null
         handoverRef = null
-        sideScope = null
         withContext(Dispatchers.IO + NonCancellable) {
-            // 前面哪步抛错,屏和网页显示也照放(按建的反序)
+            // 装配或执行中抛错也要按创建的反序释放手机资源。
             try {
                 // 先定 Deck 屏上 App 的去留(留下的挪到主屏后面、正在出声的关掉)并释放屏,再还原静音:留下的不会突然出声
                 val apps = phone?.takeIf { !shellDied }?.let { p ->
@@ -629,10 +501,9 @@ class TaskRun(
                     CoroutineExceptionHandler { _, e -> Log.w(TAG, "task side job failed", e) },
             ),
         )
-        sideScope = a.side
         try {
             // 用户在「干活时」关掉了常亮就不拿唤醒锁;开跑就按此刻的状态(准备中)拿上:
-            // 开模型、选路线、判断意图这些第一步之前的准备和推理期间屏幕也不熄
+            // 在手机连接和 DSH 会话准备期间也保持屏幕唤醒。
             awake = if (FeatureFlags.get(service).keepScreenOn()) KeepAwake(service.wakeLock.lease(), a.side).also { it.onState(runState._state.value) } else null
             // 前一个任务替这个拿着的那份,自己的拿上了就放开
             wakeHandoff?.release()
@@ -726,7 +597,6 @@ class TaskRun(
     }
 
     @Volatile internal var handoverRef: Takeover? = null
-    @Volatile private var sideScope: CoroutineScope? = null
 
     /** 停下时正在写的那段字(模型请求已流出的可见文字);收尾前取,收尾后状态就换成终态了。 */
     fun draftText(): String? = runState.draftText()

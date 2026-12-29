@@ -48,9 +48,6 @@ class DecisionSettings(
 
     fun canSave(config: DecisionConfig, apiKey: String): Boolean = valid(config, effectiveApiKey(config, apiKey))
 
-    fun canTest(config: DecisionConfig, apiKey: String): Boolean =
-        valid(config.copy(enabled = true), effectiveApiKey(config, apiKey))
-
     /** Write the complete encrypted record before publishing it to new tasks. No network request is made. */
     @Synchronized fun save(config: DecisionConfig, apiKey: String) {
         val next = config.copy(endpoint = config.endpoint.trim(), model = config.model.trim())
@@ -78,11 +75,10 @@ class DecisionSettings(
         if (!config.enabled) return null
         val key = apiKey()
         if (!canSave(config, key)) return null
-        return runCatching { testModel(config, key) }.getOrNull()
+        return runCatching { createModel(config, key) }.getOrNull()
     }
 
-    /** Unsaved synthetic probes use the same client and accounting, without enabling the service. */
-    internal fun testModel(config: DecisionConfig, apiKey: String): DecisionModel {
+    internal fun createModel(config: DecisionConfig, apiKey: String): DecisionModel {
         val resolvedKey = effectiveApiKey(config, apiKey)
         val protocol = if (config.protocol == DecisionProtocol.Google) {
             DecisionProtocol.Google
@@ -116,9 +112,7 @@ class DecisionSettings(
             val enabled = (o.getValue("enabled") as JsonPrimitive).booleanOrNull ?: error("Invalid enabled state")
             val endpoint = string("endpoint")
             val model = string("model")
-            val protocol = (o["protocol"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { raw ->
-                DecisionProtocol.entries.firstOrNull { it.name == raw }
-            } ?: DecisionConfig.inferredProtocol(endpoint, model)
+            val protocol = DecisionProtocol.valueOf(string("protocol"))
             val config = DecisionConfig(enabled, endpoint, model, protocol)
             val key = string("apiKey")
             check(canSave(config, key)) { "Invalid decision model configuration" }

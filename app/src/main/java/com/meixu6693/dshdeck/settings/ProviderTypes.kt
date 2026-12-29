@@ -64,12 +64,8 @@ data class ProviderConfig(
  * [models] 是最近一次列出的模型(「测试并保存」或刷新时记下,和配置存在同一个文件里);
  * 为 null 表示还没列过,空列表表示列过但服务不提供列表(或一个也没有)。
  * [sessionHeader] 是它要求放对话会话号的请求头名(来自预设,见 [ProviderPreset.sessionHeader]);不要的为 null。
- * [verifiedModels] 是在这家试调用(见 [ProviderStore.probe])得到过回复的模型名:不提供列表的服务商,模型名是手填的,
- * 没在这里的就没核实过(旧版本存下的都没有,那时不提供列表的服务商不试调用)。
- * [typedModels] 是用户手填、试调用通过后加进来的模型名(列表里没有、或这家列不出模型):刷新列表不丢,选模型时标「手填」。
- * [savedUntested] 是用户跳过测试直接存下的一家(见 [ProviderStore.connect]):既没列过模型、也没试调用过,
- * 所以 [models] 是空列表、[verifiedModels] 是空的,但那些「这家不提供列表」的说法对它不成立。
- * 之后成功列过一次模型或试通过一次就清掉(见 [ProviderStore.rememberModels]、[ProviderStore.markVerified])。
+ * [verifiedModels] 和 [typedModels] 分别记录验证成功和手动指定的模型名。
+ * [savedUntested] 表示保存时还没有模型列表或成功的调用记录。
  */
 data class Provider(
     val id: String,
@@ -80,10 +76,7 @@ data class Provider(
     val sessionHeader: String? = null,
     val verifiedModels: Set<String> = emptySet(),
     val typedModels: Set<String> = emptySet(),
-    /**
-     * Key 是怎么来的:用账号授权换来的(目前只有 [ProviderStore.OPENROUTER_SIGN_IN])为那一家的标记,用户自己填的为 null。
-     * 标了的服务商详情里是账号登录的样子(退出登录、到对方页面删 Key),不是「更换 Key」。
-     */
+    /** 授权登录生成的凭据保留来源标记，便于与手动填写的密钥分别管理。 */
     val signIn: String? = null,
     val savedUntested: Boolean = false,
     /** 按模型名保留，用途切换后也能找回。 */
@@ -108,13 +101,6 @@ data class Provider(
 
     internal fun requestedServiceTier(model: String, endpoint: ModelEndpoint?): OpenAiServiceTier? =
         serviceTiers[model]?.takeIf { supportsServiceTier(model, endpoint) }
-
-    /**
-     * [model] 在这家还没测试通过:这家没有可用的列表(不提供,或跳过测试存下时没列过),模型名是手填的,又没在
-     * [verifiedModels] 里。账号登录的那几家模型名是固定的,不算。服务商页对这样在用的模型给「重新测试」。
-     */
-    fun untested(model: String): Boolean =
-        kind != ProviderConfig.Kind.ChatGpt && kind != ProviderConfig.Kind.Xai && models?.isEmpty() == true && model !in verifiedModels
 }
 
 /** OkHttp 把超时换算为 Int 毫秒，秒数必须在换算后仍能存下。 */

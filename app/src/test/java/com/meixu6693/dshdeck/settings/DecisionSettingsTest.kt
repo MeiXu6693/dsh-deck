@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.core.model.Usage
 import com.meixu6693.dshdeck.core.model.usage.UsagePurpose
 import com.meixu6693.dshdeck.core.model.usage.UsageSink
 import com.meixu6693.dshdeck.core.model.usage.UsageSource
-import com.meixu6693.dshdeck.settings.ui.testDecisionConnection
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -120,7 +119,7 @@ class DecisionSettingsTest {
         assertFalse(tmp.root.resolve("decision-model.bin.tmp").exists())
     }
 
-    @Test fun googleDefaultRoundTripsAndLegacyRecordsInferProtocol() {
+    @Test fun googleDefaultRoundTripsAndIncompleteRecordsStayDisabled() {
         val s = settings()
         val google = DecisionConfig(enabled = true)
         assertEquals(DecisionProtocol.Google, google.protocol)
@@ -130,14 +129,16 @@ class DecisionSettingsTest {
         assertEquals(DecisionProtocol.Google, restored.state.value.protocol)
         assertTrue(restored.createModel() is GoogleDecisionModel)
 
-        val legacyBytes = """{"enabled":true,"endpoint":"${DecisionConfig.TYPE_SAFE_ENDPOINT}","model":"${DecisionConfig.TYPE_SAFE_MODEL}","apiKey":"legacy-ts-key"}"""
-            .toByteArray(Charsets.UTF_8)
-        tmp.root.resolve("decision-model.bin").writeBytes(cipher.encrypt(legacyBytes))
-        val legacy = settings()
-        assertEquals(DecisionProtocol.SystemOne, legacy.state.value.protocol)
-        assertEquals(DecisionConfig.TYPE_SAFE_ENDPOINT, legacy.state.value.endpoint)
-        assertEquals("legacy-ts-key", legacy.apiKey())
-        assertTrue(legacy.createModel() is SystemOneDecisionModel)
+        val record = tmp.root.resolve("decision-model.bin")
+        for (protocol in listOf("", ",\"protocol\":\"invalid\"")) {
+            val bytes = """{"enabled":true,"endpoint":"${DecisionConfig.TYPE_SAFE_ENDPOINT}","model":"${DecisionConfig.TYPE_SAFE_MODEL}","apiKey":"unusable-key"$protocol}"""
+                .toByteArray(Charsets.UTF_8)
+            record.writeBytes(cipher.encrypt(bytes))
+            val invalid = settings()
+            assertFalse(invalid.state.value.enabled)
+            assertEquals("", invalid.apiKey())
+            assertNull(invalid.createModel())
+        }
     }
 
     @Test fun storedGeminiKeyFallbackAppliesOnlyToGoogleAndNotSystemOne() {
@@ -147,7 +148,6 @@ class DecisionSettingsTest {
         val google = DecisionConfig(enabled = true)
         assertFalse(DecisionSettings.valid(google, ""))
         assertTrue(s.canSave(google, ""))
-        assertTrue(s.canTest(google, ""))
         s.save(google, "")
         assertEquals("", s.apiKey())
         assertTrue(
@@ -161,9 +161,9 @@ class DecisionSettingsTest {
             protocol = DecisionProtocol.SystemOne,
         )
         assertFalse(s.canSave(typeSafe, ""))
-        assertFalse(s.canTest(typeSafe, ""))
+        assertTrue(s.createModel(typeSafe, "test-key") is SystemOneDecisionModel)
         try { s.save(typeSafe, ""); fail("Expected SystemOne save without key to fail") } catch (_: IllegalArgumentException) { }
-        try { s.testModel(typeSafe, ""); fail("Expected SystemOne testModel without key to fail") } catch (_: IllegalArgumentException) { }
+        try { s.createModel(typeSafe, ""); fail("Expected SystemOne createModel without key to fail") } catch (_: IllegalArgumentException) { }
     }
 
     @Test fun aiPlatformEndpointsAreRejectedForGoogleDecisionsProtocol() {
@@ -181,13 +181,12 @@ class DecisionSettingsTest {
             )
             assertFalse(url, DecisionSettings.valid(cfg, "AIza-explicit"))
             assertFalse(url, s.canSave(cfg, ""))
-            assertFalse(url, s.canTest(cfg, ""))
             try { s.save(cfg, "AIza-explicit"); fail("Expected aiplatform URL save to fail") } catch (_: IllegalArgumentException) { }
-            try { s.testModel(cfg, "AIza-explicit"); fail("Expected aiplatform URL testModel to fail") } catch (_: IllegalArgumentException) { }
+            try { s.createModel(cfg, "AIza-explicit"); fail("Expected aiplatform URL createModel to fail") } catch (_: IllegalArgumentException) { }
         }
     }
 
-    @Test fun testModelHitsGoogleDecisionsEndpointWithApiKeyHeaderAndNeverFallsBackOnError() = runBlocking {
+    @Test fun clientHitsGoogleDecisionsEndpointWithApiKeyHeaderAndNeverFallsBackOnError() = runBlocking {
         MockWebServer().use { server ->
             val recorded = mutableListOf<Pair<UsageSource, Usage?>>()
             val s = DecisionSettings(
@@ -208,9 +207,13 @@ class DecisionSettingsTest {
                     """{"model":"gemini-decision-1","answers":{"choice":{"type":"choice","choice":"greeting","probabilities":{"greeting":0.95,"other":0.05}}},"usage":{"total_input_tokens":12,"total_output_tokens":0}}""",
                 ),
             )
-            val model = s.testModel(cfg, "")
+            val model = s.createModel(cfg, "")
             assertTrue(model is GoogleDecisionModel)
-            assertTrue(testDecisionConnection(model))
+            val decision = model.choose(
+                JsonPrimitive("Hello!"), "Classify this synthetic test message.",
+                linkedMapOf("greeting" to "A greeting", "other" to "Anything else"), null,
+            )
+            assertEquals("greeting", decision.choice)
 
             val request = server.takeRequest(2, TimeUnit.SECONDS)!!
             assertEquals("/v1beta/decisions", request.path)
@@ -230,14 +233,14 @@ class DecisionSettingsTest {
 
             server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":{"code":401}}"""))
             try {
-                s.testModel(cfg, "").choose(JsonPrimitive("Hello!"), "Classify", mapOf("greeting" to "g", "other" to "o"), null)
+                s.createModel(cfg, "").choose(JsonPrimitive("Hello!"), "Classify", mapOf("greeting" to "g", "other" to "o"), null)
                 fail("Expected 401 Auth error")
             } catch (_: ModelError.Auth) { }
             assertEquals(2, server.requestCount)
 
             server.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":{"code":500}}"""))
             try {
-                s.testModel(cfg, "").choose(JsonPrimitive("Hello!"), "Classify", mapOf("greeting" to "g", "other" to "o"), null)
+                s.createModel(cfg, "").choose(JsonPrimitive("Hello!"), "Classify", mapOf("greeting" to "g", "other" to "o"), null)
                 fail("Expected 500 Http error")
             } catch (e: DecisionError.Http) {
                 assertEquals(500, e.status)

@@ -26,8 +26,7 @@
     <plurals name="queue_ahead">
         <item quantity="other">대기 중: 앞에 작업 %1$d개</item>
     </plurals>
-    <string name="fail_no_main_model">사용할 수 있는 메인 모델이 아직 없어요. 설정에서 도구 호출을 지원하는 모델을 추가하세요.</string>
-    <string name="fail_model_untested">메인 모델이 아직 %1$s에서 테스트를 통과하지 못했어요. 설정 › 모델 › %1$s에서 “다시 테스트”를 눌러 확인하세요.</string>
+    <string name="fail_no_task_model">이 작업에 사용할 수 있는 모델이 없습니다.</string>
     <string name="fail_no_web">이 기기에서는 웹을 쓸 수 없어서 조건 확인을 실행할 수 없어요</string>
     <string name="task_waiting_display">대기 중: 다른 작업이 끝나면 시작해요</string>
     <string name="task_no_phone_helper">휴대전화 제어가 준비되지 않았어요. Deck에서 “휴대전화 제어 설정”을 마치세요. 웹과 파일 작업은 영향이 없어요.</string>

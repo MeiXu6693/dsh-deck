@@ -26,8 +26,7 @@
     <plurals name="queue_ahead">
         <item quantity="other">Đang xếp hàng: %1$d tác vụ ở phía trước</item>
     </plurals>
-    <string name="fail_no_main_model">Chưa có mô hình chính dùng được. Thêm một mô hình gọi được công cụ trong Cài đặt.</string>
-    <string name="fail_model_untested">Mô hình chính chưa qua kiểm tra trên %1$s. Vào Cài đặt › Mô hình › %1$s và nhấn “Kiểm tra lại” để kiểm tra nó.</string>
+    <string name="fail_no_task_model">Không có mô hình nào khả dụng cho tác vụ này.</string>
     <string name="fail_no_web">Web không khả dụng trên thiết bị này, nên việc kiểm tra điều kiện không thể chạy</string>
     <string name="task_waiting_display">Đang xếp hàng: bắt đầu sau khi tác vụ khác hoàn thành</string>
     <string name="task_no_phone_helper">Điều khiển điện thoại chưa sẵn sàng. Hoàn thành “Thiết lập điều khiển điện thoại” trong Deck. Các tác vụ web và tệp không bị ảnh hưởng.</string>

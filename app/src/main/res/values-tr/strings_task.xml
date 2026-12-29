@@ -27,8 +27,7 @@
         <item quantity="one">Sırada: %1$d görev önde</item>
         <item quantity="other">Sırada: %1$d görev önde</item>
     </plurals>
-    <string name="fail_no_main_model">Henüz kullanılabilir ana model yok. Ayarlar\'da araç çağıran bir model ekleyin.</string>
-    <string name="fail_model_untested">Ana model henüz %1$s üzerinde bir testi geçmedi. Ayarlar › Modeller › %1$s\'e gidin ve kontrol etmek için \“Tekrar test et\”e dokunun.</string>
+    <string name="fail_no_task_model">Bu görev için kullanılabilir model yok.</string>
     <string name="fail_no_web">Bu cihazda web kullanılamıyor, bu yüzden koşul denetimi çalışamaz</string>
     <string name="task_waiting_display">Sırada: diğer görev bitince başlar</string>
     <string name="task_no_phone_helper">Telefon kontrolü hazır değil. Deck\'da \“Telefon kontrolünü kur\”u tamamlayın. Web ve dosya görevleri etkilenmez.</string>

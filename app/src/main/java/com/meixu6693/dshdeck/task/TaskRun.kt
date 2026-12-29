@@ -53,7 +53,6 @@ import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.settings.imageModel
 import com.meixu6693.dshdeck.settings.ttsModel
-import com.meixu6693.dshdeck.settings.untestedMainProvider
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.voice.model.settingsProtocol
 import java.util.UUID
@@ -584,12 +583,6 @@ class TaskRun(
     /** 此刻要显示的状态;已收尾时为空,不再重画通知。 */
     fun shownState(): TaskState? = runState.shownState()
 
-    /** 因模型失败、主模型在它那家还没测试通过时,提示去那家「重新测试」(见 [RetestHint])。测试换了主模型时不看设置里的配置。 */
-    private fun withRetestHint(end: TaskState): TaskState {
-        if (end !is TaskState.Failed || env.modelFactory !== TaskEnvironment.defaultModelFactory) return end
-        return RetestHint.apply(end, ProviderStore.get(service).untestedMainProvider()) { tr(R.string.fail_model_untested, it) }
-    }
-
     /** execute 收尾;拆成独立函数以缩小 execute 的 suspend 状态机(超大 suspend 函数会被 ART 校验器拒绝)。 */
     private suspend fun cleanup(c: RunAssembly) {
         withContext(NonCancellable) { manualControl.close() }
@@ -702,7 +695,7 @@ class TaskRun(
                 a.externalAgent = com.meixu6693.dshdeck.harness.HarnessAgent(service, conversationId, runtime, workspaceKey)
             }
             harnessPhoneAgent = a.externalAgent != null && (receipt != null || webPhone != null || a.externalAgent is com.meixu6693.dshdeck.harness.HarnessAgent)
-            val m = assembleModels(a.externalAgent != null) ?: return TaskState.Failed(tr(R.string.fail_no_main_model), FailKind.Environment)
+            val m = assembleModels(a.externalAgent != null) ?: return TaskState.Failed(tr(R.string.fail_no_task_model), FailKind.Environment)
             val ph = assemblePhone(a)
             if (a.externalAgent != null) {
                 val agent = checkNotNull(a.externalAgent)
@@ -783,7 +776,7 @@ class TaskRun(
             assembleTakeover(a, agent, ph, t)
             val end = withContext(a.tally) { agent.run(pr.runSpec, inbox) }
             resultReadyAtMs = SystemClock.elapsedRealtime()
-            return end.also { manualControl.awaitAutomatic(); usedGroups = agent.usedGroups.toList() }.let(::localizeTaskFailure).let(::withRetestHint)
+            return end.also { manualControl.awaitAutomatic(); usedGroups = agent.usedGroups.toList() }.let(::localizeTaskFailure)
         } finally {
             cleanup(a)
         }

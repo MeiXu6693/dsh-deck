@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.update
 import com.meixu6693.dshdeck.task.TaskService.Companion.ID_PROGRESS
 import com.meixu6693.dshdeck.task.TaskService.Companion.TAG
 import com.meixu6693.dshdeck.task.TaskService.Companion.cancel
-import com.meixu6693.dshdeck.task.TaskService.Companion.answer
 
 /** 停止或失败时，只从本次手机任务的活动和未完成的草稿生成交代。 */
 private fun TaskRun.stopSummary(draft: String? = null): String? {

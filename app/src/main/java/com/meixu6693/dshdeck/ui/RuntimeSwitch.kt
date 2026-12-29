@@ -46,12 +46,15 @@ internal fun RuntimeSwitch(setup: Boolean = false, active: () -> Boolean) {
     val activity = LocalContext.current.findActivity() as? ComponentActivity ?: return
     val app = activity.application as DeckApp
     val target = remember(app) { GuestBackend.switchTarget(app) } ?: return
+    var removed by remember { mutableStateOf(false) }
+    if (removed) return
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf<Int?>(null) }
     var restarting by remember { mutableStateOf(false) }
+    var confirmRemoval by remember { mutableStateOf(false) }
 
     TextButton(
         onClick = { if (active()) { error = null; open = true } },
@@ -61,6 +64,35 @@ internal fun RuntimeSwitch(setup: Boolean = false, active: () -> Boolean) {
             else stringResource(R.string.runtime_current, GuestBackend.selected.name))
     }
     if (!open) return
+
+    if (confirmRemoval) {
+        fun dismiss() {
+            if (job == null) { confirmRemoval = false; error = null }
+        }
+        DeckDialog(
+            onDismissRequest = ::dismiss,
+            title = { Text(stringResource(R.string.runtime_remove)) },
+            text = { Text(stringResource(error ?: R.string.runtime_remove_detail)) },
+            dismissButton = { TextButton(::dismiss, enabled = job == null) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = {
+                TextButton({
+                    if (job == null && active() && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        job = scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { LegacyAppine.remove(app) }
+                                removed = true
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                error = R.string.runtime_remove_failed
+                            } finally { job = null }
+                        }
+                    }
+                }, enabled = job == null) { Text(stringResource(R.string.runtime_remove_confirm)) }
+            },
+        )
+        return
+    }
 
     fun cancel() {
         if (restarting) return
@@ -127,6 +159,9 @@ internal fun RuntimeSwitch(setup: Boolean = false, active: () -> Boolean) {
             Column {
                 Text(stringResource(R.string.runtime_explanation))
                 if (target == GuestBackend.Appine) Text(stringResource(R.string.runtime_legacy_download))
+                if (!setup && target == GuestBackend.Appine && job == null && !restarting) {
+                    TextButton({ error = null; confirmRemoval = true }) { Text(stringResource(R.string.runtime_remove)) }
+                }
                 if (restarting) Text(stringResource(R.string.runtime_restarting))
                 else progress?.let { percent ->
                     Text(stringResource(R.string.runtime_progress, percent))

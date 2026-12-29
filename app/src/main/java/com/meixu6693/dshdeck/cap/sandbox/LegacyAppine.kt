@@ -29,6 +29,29 @@ internal object LegacyAppine {
 
     fun directory(context: Context) = File(context.noBackupFilesDir, "legacy-$SHA")
 
+    private const val RETIRED = ".deck-retired-appine"
+
+    suspend fun remove(context: Context) = lock.withLock {
+        GuestBackend.detachAppine(context, File(context.filesDir, RETIRED))
+        deleteRetired(context)
+    }
+
+    /** A process death during deletion must not make a partially deleted store selectable. */
+    suspend fun finishRemoval(context: Context) = lock.withLock {
+        if (GuestBackend.selected == GuestBackend.Janux &&
+            Files.isDirectory(File(context.filesDir, RETIRED).toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            deleteRetired(context)
+        }
+    }
+
+    private fun deleteRetired(context: Context) {
+        val engine = directory(context)
+        if (Files.isDirectory(engine.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            AndroidFdSys.gate.deleteTree(context.noBackupFilesDir, engine.name)
+        }
+        AndroidFdSys.gate.deleteTree(context.filesDir, RETIRED)
+    }
+
     private fun verified(file: File): Boolean =
         Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && !file.canWrite() &&
             file.length() == SIZE && WorkspacePaths.sha256File(file) == SHA

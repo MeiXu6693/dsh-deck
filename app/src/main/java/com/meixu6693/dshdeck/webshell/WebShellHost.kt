@@ -222,6 +222,13 @@ internal class WebShellHost private constructor(
             elapsed("probeReady")
             if (!rescue) (app as? com.meixu6693.dshdeck.DeckApp)?.appScope?.launch(Dispatchers.IO) {
                 try {
+                    com.meixu6693.dshdeck.cap.sandbox.LegacyAppine.finishRemoval(app)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    Log.w(TAG, "Appine removal will resume on next start")
+                }
+                try {
                     com.meixu6693.dshdeck.harness.HarnessNpmInstaller(app).pruneReleases(process.selection)
                 } catch (cancel: CancellationException) {
                     throw cancel

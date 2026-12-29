@@ -29,6 +29,8 @@ Android 必须介入时，只在负责该能力的模块转换参数和结果。
 
 切换先停止本地宿主并暂停闹钟，再由独立的重启页面等待原进程退出。历史会话、工作区、插件和 DSH 设置保留在各自的 store，WebView 数据、Android 会话索引和最近分享目标按运行时分开。系统权限、授权的手机原件和远程主机不会随之复制。
 
+仅在 Janux 内确认「永久移除 Appine」后，应用在选择运行环境的同一把锁内核对两边的安装记录，将旧目录原子移出可选位置，再按文件句柄清理，进程中断时下次启动继续收尾。安装器在本机 Web 宿主就绪后持安装锁回收自己的 npm 下载缓存，保留运行依赖、用户工作区和插件管理器的存储。重新安装依赖时可能需要重新下载。
+
 安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。每个引擎声明对应的系统镜像、私有目录、原生库和能力。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。客体交互终端与手机目录挂载按能力启用。
 
 Appine 使用 Debian 13 和 apt。Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。npm 根据 `/usr/bin/ldd` 选择原生依赖，因此 Janux 默认使用与 Node 配套的 Nix glibc 工具，保留 `ldd-musl` 供 Alpine 工具使用。激活前确认 DSH Web 加载器所需的原生绑定可用。更新 Node 时同步核对 Nix 路径与上游锁文件。

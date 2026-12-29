@@ -64,13 +64,22 @@ internal enum class GuestBackend(val id: String, val image: GuestImage) {
             else -> null
         }
 
-        fun selectForRestart(context: Context, target: GuestBackend): Boolean {
+        @Synchronized fun selectForRestart(context: Context, target: GuestBackend): Boolean {
             if (target != switchTarget(context)) return false
             return preferences(context).edit().putString("local-runtime", target.id).commit()
         }
 
         fun undoSelection(context: Context) {
             preferences(context).edit().putString("local-runtime", selected.id).commit()
+        }
+
+        /** Only an explicitly confirmed, inactive store can be detached. Serialize with runtime switching. */
+        @Synchronized fun detachAppine(context: Context, retired: File) {
+            check(selected == Janux && switchTarget(context) == Appine)
+            check(preferences(context).getString("local-runtime", null) != Appine.id)
+            check(RuntimeReceipt(Janux).generation(Janux.root(context)) != null)
+            check(!java.nio.file.Files.exists(retired.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            java.nio.file.Files.move(Appine.root(context).toPath(), retired.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
         }
 
         fun libraryDirectory(context: Context): File =

@@ -126,6 +126,11 @@ internal class HarnessNpmInstaller(private val context: Context) {
                   if (!entry.isDirectory() || !/^[a-f0-9]{32}$/.test(entry.name) || keep.has(entry.name)) continue
                   fs.rmSync(dir + '/' + entry.name, {recursive: true, force: true})
                 }
+                // Only Deck's npm download cache. Keep failed installs resumable until a host is ready.
+                const cache = '/var/cache/deck-npm/_cacache'
+                if (fs.existsSync(cache) && fs.realpathSync(cache) === cache && fs.lstatSync(cache).isDirectory()) {
+                  fs.rmSync(cache, {recursive: true, force: true})
+                }
             """.trimIndent()
             val result = SharedGuestRuntime.run(
                 dirs.rootfs, listOf("/usr/bin/node", "-e", script, ready.id) + (keep - ready.id), ready.root,

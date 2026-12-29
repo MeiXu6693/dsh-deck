@@ -232,11 +232,11 @@
     <string name="channel_setup_changed">安装期间运行环境或通道已变化，请重新检查。</string>
     <string name="channel_setup_retry">重试</string>
     <string name="first_run_phone_title">连接手机助手</string>
-    <string name="first_run_phone_intro">任选一种方式即可连接。也可以先进入 DSH，稍后在 Deck 设置中连接。</string>
+    <string name="first_run_phone_intro">任选一种方式连接，也可以跳过。以后可在「插件 → 自动电脑操作」中更改授权。</string>
     <string name="first_run_phone_adb">连接 Wi-Fi，在 Deck 通知里输入 6 位配对码。</string>
     <string name="first_run_phone_paired">已配对，点按重新连接</string>
     <string name="first_run_phone_granted">已授权，点按重新连接</string>
-    <string name="first_run_phone_later">稍后设置</string>
+    <string name="first_run_phone_later">跳过</string>
     <string name="channel_setup_permissions_title">权限设置</string>
     <string name="channel_setup_permission_overlay">悬浮窗</string>
     <string name="channel_setup_permission_overlay_help">在其他应用上方显示手机预览和悬浮面板。</string>

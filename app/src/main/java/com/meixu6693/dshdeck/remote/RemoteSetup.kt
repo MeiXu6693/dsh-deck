@@ -75,8 +75,8 @@ internal class RemoteSetup(val data: JSONObject = JSONObject()) {
 internal fun RemoteSetupScreen(
     page: RemoteSetup, window: Window, openBrowser: (String) -> Unit, retryAction: (String) -> Unit, leave: () -> Unit,
 ) {
-    var scanning by remember { mutableStateOf(false) }
-    var typing by remember { mutableStateOf(false) }
+    var scanning by remember(page) { mutableStateOf(false) }
+    var typing by remember(page) { mutableStateOf(false) }
     val current by rememberUpdatedState(page)
     // Keep codes, password entry and camera frames private only while visible.
     // Dialogs inherit the activity flag, including the system location sheet.
@@ -92,17 +92,16 @@ internal fun RemoteSetupScreen(
     }
     if (typing) AddressEntry({ typing = false }) { value ->
         typing = false
-        scanning = false
         current.result.complete(JSONObject().put("action", "scan").put("manual", true).put("code", value))
     }
     if (page.kind == "scanner") {
-        RemoteCamera(typing, { typing = true }, onBack = { page.choose("cancel") }) { code ->
+        RemoteCamera(onBack = { page.choose("cancel") }) { code ->
             page.result.complete(JSONObject().put("action", "scan").put("code", code))
         }
         return
     }
     if (scanning) {
-        RemoteCamera(typing, { typing = true }, onBack = { scanning = false }) { code ->
+        RemoteCamera(onBack = { scanning = false }) { code ->
             scanning = false
             current.result.complete(JSONObject().put("action", "scan").put("code", code))
         }
@@ -242,6 +241,8 @@ internal fun RemoteSetupScreen(
                             GroupCard {
                                 ListRow(DeckIcons.Screens, tr(R.string.remote_official_scan), first = true,
                                     onClick = { scanning = true }) { RowChevron() }
+                                ListRow(DeckIcons.Link, tr(R.string.remote_address),
+                                    onClick = { typing = true }) { RowChevron() }
                             }
                             GroupLabel(tr(R.string.remote_plugin_title), Modifier.padding(top = 16.dp))
                             GroupCard {

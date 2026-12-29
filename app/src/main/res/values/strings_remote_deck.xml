@@ -35,7 +35,7 @@
     <string name="remote_public">DSH is running</string>
     <string name="remote_here">this phone</string>
     <string name="remote_running">DSH is running on %1$s. Tap to switch.</string>
-    <string name="remote_phone_intro">Set up phone permissions before choosing how to connect. For chat alone, you can skip this step.</string>
+    <string name="remote_phone_intro">You can skip to remote connection options. Change permissions later in Plugins → Computer Use.</string>
     <string name="phone_basic_control">Basic control</string>
     <string name="phone_basic_intro">Enable accessibility or the default assistant as needed. Select the main screen in Computer Use before interacting.</string>
     <string name="phone_basic_assistant">Request app launches and read foreground text when Android allows it.</string>

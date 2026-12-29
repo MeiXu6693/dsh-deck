@@ -232,11 +232,11 @@
     <string name="channel_setup_changed">The runtime or channel changed during installation. Check for updates again.</string>
     <string name="channel_setup_retry">Retry</string>
     <string name="first_run_phone_title">Connect your phone</string>
-    <string name="first_run_phone_intro">Choose one method to connect the phone helper. You can also set it up later in Deck settings.</string>
+    <string name="first_run_phone_intro">Choose how to connect or skip this step. You can change permissions later in Plugins → Computer Use.</string>
     <string name="first_run_phone_adb">Pair over Wi-Fi. Enter the six-digit code in the Deck notification.</string>
     <string name="first_run_phone_paired">Reconnect using the existing pairing</string>
     <string name="first_run_phone_granted">Authorized. Tap to reconnect.</string>
-    <string name="first_run_phone_later">Set up later</string>
+    <string name="first_run_phone_later">Skip</string>
     <string name="channel_setup_permissions_title">Permission setup</string>
     <string name="channel_setup_permission_overlay">Overlay window</string>
     <string name="channel_setup_permission_overlay_help">Show the phone preview and floating panels over other apps.</string>

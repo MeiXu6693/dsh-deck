@@ -62,7 +62,7 @@ fun harnessPhoneDispatcher(
     val config = ToolConfig(
         visionEnabled = false, recordFrames = true, vision = null,
         inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps,
-        memory = null, profile = null, utterances = null, conversationId = spec.threadId, runSpec = spec,
+        runSpec = spec,
     )
     return RunAssembler(listOf(phone)).assemble(
         spec, config, stableRefs = inlineScreen, generalTools = HarnessPhoneTools.interactive,

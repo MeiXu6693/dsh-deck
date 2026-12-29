@@ -1,17 +1,13 @@
 package com.meixu6693.dshdeck.core.tool
 
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
-import com.meixu6693.dshdeck.core.learn.memory.Change
-import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
-import com.meixu6693.dshdeck.core.learn.memory.ProfileStore
-import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import com.meixu6693.dshdeck.core.screen.visual.Shots
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
 import com.meixu6693.dshdeck.core.run.RunSpec
 
-/** 本任务的配置(模型、技能、记忆、开关);能力各自的端口与开关在能力里。 */
+/** 本任务的工具配置。各能力自行管理端口。 */
 internal class ToolConfig(
     val visionEnabled: Boolean,
     val recordFrames: Boolean,
@@ -19,10 +15,6 @@ internal class ToolConfig(
     val inlineScreen: Boolean,
     /** 元素优先:可读页面不把截图送给主模型,读不到时自动补图。 */
     val adaptiveVision: Boolean,
-    val memory: MemoryStore?,
-    val profile: ProfileStore?,
-    val utterances: UserUtterances?,
-    val conversationId: String?,
     val imageOps: ImageOps?,
     val runSpec: RunSpec? = null,
     /** 这个对话里用户发来的屏幕;没有时不提供 view_user_screen。 */
@@ -31,12 +23,7 @@ internal class ToolConfig(
     val runRecords: com.meixu6693.dshdeck.core.run.record.RunRecords? = null,
     /** Save a captured PNG in this task's workspace; screen tools do not depend on the sandbox capability. */
     val saveScreenshot: (suspend (String, ByteArray) -> String)? = null,
-    /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
-    val taskMemory: com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore? = null,
 )
-
-/** 一个任务里按规矩不收的记忆写入,到这么多条为止不计入连续失败;再多就照常计(见 [ToolContext.noteMemoryRefusal])。 */
-internal const val MAX_QUIET_MEMORY_REFUSALS = 12
 
 /**
  * 工具执行时共用的东西:配置、核查材料、能力放进来的东西([get]),以及跨工具的少量状态(被拒的付款申报、允许打开的链接……)。
@@ -69,24 +56,6 @@ internal class ToolContext(
     var currentStep: Int
         get() = shots.step
         set(v) { shots.step = v }
-
-    private val saved = mutableListOf<Change>()
-    val savedChanges: List<Change> get() = synchronized(saved) { saved.toList() }
-    fun noteSaved(c: Change) = synchronized(saved) { saved += c }
-
-    /** 最近一次 memory_search 返回的稳定编号;null 表示本任务还没搜过,空列表表示最近搜不到。 */
-    @Volatile private var memoryCandidates: List<String>? = null
-    fun noteMemorySearch(ids: List<String>) { memoryCandidates = ids }
-    fun memorySearchCandidates(): List<String>? = memoryCandidates
-
-    private val memoryRefusals = mutableSetOf<String>()
-    /**
-     * 记一次按规矩不收的记忆写入;返回这一次还算不算「只是答复、不计入连续失败」:头一回不收这一条,
-     * 而且本任务不收的还没超过 [MAX_QUIET_MEMORY_REFUSALS] 条。同一条被原样再提(答复里说了别再试)、或者不收的攒得太多,
-     * 就照常计失败,交给连续失败的守卫去停——手机上默认不限步数,不能指望步数上限兜底。
-     */
-    fun noteMemoryRefusal(key: String): Boolean =
-        synchronized(memoryRefusals) { memoryRefusals.add(key) && memoryRefusals.size <= MAX_QUIET_MEMORY_REFUSALS }
 
     /** 这次调用的工具会由分发器报实际效果(effect):「没变化」由效果来说,这里不另提示。 */
     var reportsEffect = false

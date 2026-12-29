@@ -104,7 +104,7 @@ class DocsConsistencyTest {
     private val remoteApiNames = setOf(
         "deck_run_task", "deck_task_status", "deck_wait_task", "deck_answer", "deck_steer_task",
         "deck_cancel_task", "deck_list_tasks", "deck_device_state", "deck_wake_device", "deck_unlock_device",
-        // 电脑侧控制 API 的名字(不是发给模型的工具);`task_` 因 task_memory_* 成了工具前缀后也要逐个列出。
+        // 电脑侧控制 API 使用的字段名。
         "task_steer", "task_id", "task_recovery", "task_files", "task_interrupted", "task_result_v2",
     )
 

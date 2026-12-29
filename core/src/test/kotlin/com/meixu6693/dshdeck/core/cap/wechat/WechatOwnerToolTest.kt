@@ -36,8 +36,7 @@ class WechatOwnerToolTest {
             ToolConfig(
                 visionEnabled = false, recordFrames = false, vision = null,
                 inlineScreen = false, adaptiveVision = false,
-                memory = null, profile = null, utterances = null,
-                conversationId = null, imageOps = null,
+                imageOps = null,
             ),
             EvidenceLog(), ToolIndex(capability.tools()), Shots(),
         )

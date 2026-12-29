@@ -3,8 +3,6 @@ package com.meixu6693.dshdeck.core.tool
 import com.meixu6693.dshdeck.core.screen.observation.CORE_SOURCE
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
 import com.meixu6693.dshdeck.core.screen.observation.Observation
-import com.meixu6693.dshdeck.core.learn.memory.Change
-import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.ToolSpec
 import com.meixu6693.dshdeck.core.prompt.Feedback
@@ -139,8 +137,6 @@ class ToolDispatcher internal constructor(
     val seesImages: Boolean get() = ctx.config.visionEnabled
     /** 写操作成功后等界面稳定再读一屏,把与上一屏的差异放进结果的 screen 字段。 */
     val inlineScreen: Boolean get() = ctx.config.inlineScreen
-    /** 用户本次说过的话,memory_save / memory_edit 的引文据此校验;AgentLoop 往里加。 */
-    val utterances: UserUtterances? get() = ctx.config.utterances
     private val imageOps: ImageOps? get() = ctx.config.imageOps
 
     /** 最近在用的那个有界面的能力的 id;任务开始时是第一个(手机)。 */
@@ -518,9 +514,6 @@ class ToolDispatcher internal constructor(
     /** 回放前核对系统设置动作，不实际打开。 */
     fun linkAllowed(action: String?, uri: String?, pkg: String?): Boolean =
         action != null && LinkPolicy.check(action, uri, pkg) == null
-
-    /** 本次任务里 memory_save / memory_edit 写下的(结果卡片显示变更并可撤销)。 */
-    val savedChanges: List<Change> get() = ctx.savedChanges
 
     private companion object {
         /** 展开了一组时结果里说明的那个字段。 */

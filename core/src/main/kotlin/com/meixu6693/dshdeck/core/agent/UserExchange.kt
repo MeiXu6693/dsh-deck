@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.gate.DeclareResult
 import com.meixu6693.dshdeck.core.safety.gate.TargetAppRestoreFailed
 import com.meixu6693.dshdeck.core.general.RequestConfirmation
-import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.run.record.Redactor
 import com.meixu6693.dshdeck.core.run.record.RunEvent
@@ -38,8 +37,6 @@ internal class UserExchange(
     /** 等用户回答确认的时限,到时按不同意;为 null 时一直等。 */
     private val confirmTimeoutMs: Long?,
     private val inputTimeoutMs: Long,
-    /** 用户本次说的话(memory_save 的引文校验用);不收集时为 null。 */
-    private val utterances: () -> UserUtterances?,
     private val setState: (TaskState) -> Unit,
     private val emit: (RunEvent) -> Unit,
     private val now: () -> Long,
@@ -118,7 +115,7 @@ internal class UserExchange(
         } finally {
             inputReply = null
             resolve(ask)
-        }.also { if (it == null) emit(RunEvent.State(now(), "no_answer", detail(prompt))) else utterances()?.add(UserWords.said(com.meixu6693.dshdeck.core.screen.user.UserScreenMessage.parse(it).words, tools)) }?.let { answerText(it) }
+        }.also { if (it == null) emit(RunEvent.State(now(), "no_answer", detail(prompt))) }?.let { answerText(it) }
     }
 
     suspend fun input(o: Outcome.Input, running: TaskState): ToolExecution {
@@ -145,7 +142,6 @@ internal class UserExchange(
             if (announce(ask) == DeliveryState.Failed) return null
             pending.await()
         } finally { takeoverReply = null; resolve(ask) } ?: return null
-        back.note?.let { utterances()?.add(it) }
         tools.noteTakeover(o.reason, back)
         val outcome = if (back.userFinished && back.outcome == HandBackOutcome.complete) "user_finished" else back.outcome.name
         emit(RunEvent.Takeover(now(), o.reason, outcome, back.durationMs ?: (now() - since), back.inputCount))

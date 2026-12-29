@@ -234,14 +234,6 @@ sealed interface RunEvent {
     @Serializable @SerialName("verifier")
     data class Verifier(override val atMs: Long, val verdict: String, val detailJson: String, val step: Int? = null) : RunEvent
 
-    /** 本任务记忆块里实际列出的条目(代码记录,不是模型自述)。 */
-    @Serializable @SerialName("memory_used")
-    data class MemoryUsed(override val atMs: Long, val ids: List<String>) : RunEvent
-
-    /** Agent 用 memory_save 存下了一条;[status] 为 active / pending。 */
-    @Serializable @SerialName("memory_saved")
-    data class MemorySaved(override val atMs: Long, val id: String, val kind: String, val status: String) : RunEvent
-
     @Serializable @SerialName("compressed")
     data class Compressed(override val atMs: Long, val foldedSteps: Int) : RunEvent
 

@@ -32,8 +32,7 @@ enum class Verb {
     RunCommand, ReadFile, WriteFile, SearchFiles, ShareFile, ViewImage, ListFolderFiles,
     ListDeviceFiles, CopyDeviceFile, SearchDeviceFiles, ListDeviceDirectoryHints, UpdateDeviceDirectoryDescription,
     Wait, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
-    MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, WechatSendOwner,
-    TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStep,
+    HistoryRead, WechatSendOwner,
 }
 
 /** 按名字查得到的工具声明。 */

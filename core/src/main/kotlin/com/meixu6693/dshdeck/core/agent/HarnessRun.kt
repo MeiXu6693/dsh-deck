@@ -83,7 +83,7 @@ class HarnessRun(
     val activeAsk: Delivery.Ask? get() = user.activeAsk
     private val confirmations = ConfirmationGate()
     private val user = UserExchange(
-        tools, confirmations, confirmTimeoutMs, inputTimeoutMs, { null },
+        tools, confirmations, confirmTimeoutMs, inputTimeoutMs,
         { _state.value = it }, ::emit, clock,
     )
     private var gateState: TaskState = TaskState.Idle

@@ -22,10 +22,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.core.cap.web.PagePacing
 import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
 import com.meixu6693.dshdeck.core.general.GeneralGroup
-import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.run.record.RunRecords
-import com.meixu6693.dshdeck.core.learn.memory.ProfileStore
-import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolConfig
@@ -79,13 +76,6 @@ fun toolDispatcher(
     adaptiveVision: Boolean = false,
     /** 提速开关 deepLinks:提供打开链接的工具。 */
     deepLinks: Boolean = false,
-    /** 记忆;和 [utterances] 都给了才提供 memory_search / memory_save / memory_edit。 */
-    memory: MemoryStore? = null,
-    profile: ProfileStore? = null,
-    /** 用户本次说过的话,memory_save / memory_edit 的引文据此校验;AgentLoop 往里加。 */
-    utterances: UserUtterances? = null,
-    /** 本次任务所在的对话;记进记忆的出处。 */
-    conversationId: String? = null,
     /** Linux 沙箱;设备支持时提供沙箱工具(没准备好时工具调用会等它)。 */
     sandbox: SandboxPort? = null,
     /** 本次任务的工作区(对话 ID)。 */
@@ -107,8 +97,6 @@ fun toolDispatcher(
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read(查之前几轮读到的东西)。 */
     runRecords: RunRecords? = null,
     smsLogin: com.meixu6693.dshdeck.core.cap.phone.sms.SmsLoginPort? = null,
-    /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
-    taskMemory: com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore? = null,
     /** 用户在 UI 发起任务时可访问的设备文件。 */
     deviceFiles: com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesPort? = null,
     /** 把任务结果投递到机主绑定微信的出口;为空(任务没明确要发微信)时不提供 wechat_send_owner。没绑定时出口照样在,发送照实回报不可用。 */
@@ -123,9 +111,9 @@ fun toolDispatcher(
             !runSpec.readOnly && runSpec.provenance.origin != com.meixu6693.dshdeck.core.run.RunOrigin.Child &&
             (runSpec.capabilities == null || "sandbox" in runSpec.capabilities)
     }?.let { com.meixu6693.dshdeck.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
-    val config = ToolConfig(visionEnabled, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
+    val config = ToolConfig(visionEnabled, recordFrames, vision, inlineScreen, adaptiveVision,
         imageOps, runSpec, userScreens, runRecords,
-        screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory)
+        screenshotStore?.let { store -> { path, png -> store.save(path, png) } })
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {
             override val id = PHONE

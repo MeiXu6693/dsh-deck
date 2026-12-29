@@ -24,7 +24,6 @@ object Redactor {
     /** [secretField]:端口报告这次输入的目标是密码框。 */
     /** [verb]:调用的工具做的动作(不认识的工具为 null)。 */
     fun args(verb: Verb?, argsJson: String, secretField: Boolean): String {
-        if (verb == Verb.MemorySave || verb == Verb.MemoryEdit) return maskFields(argsJson, MEMORY_ARGS)
         if (verb == Verb.Script) return script(argsJson)
         if (verb == Verb.PhoneCommand) return maskFields(argsJson, setOf("command"))
         if (verb == Verb.PhoneRun) return phoneRun(argsJson)
@@ -67,13 +66,8 @@ object Redactor {
         return text(JsonObject(o + ("code" to JsonPrimitive(masked))).toString())
     }
 
-    /** 工具结果进运行记录前:记忆的内容、用户交回时写的备注不记(编号、种类照记)。 */
+    /** 工具结果进运行记录前:不记录用户交回时写的备注。 */
     fun result(verb: Verb?, content: JsonObject): JsonObject = when (verb) {
-        Verb.MemorySearch -> (content["memories"] as? JsonArray)?.let { arr ->
-            JsonObject(content + ("memories" to JsonArray(arr.map { m ->
-                (m as? JsonObject)?.let { if ("content" in it) JsonObject(it + ("content" to JsonPrimitive(MASK))) else it } ?: JsonPrimitive(MASK)
-            })))
-        } ?: content
         Verb.HandToUser -> if ("userNote" in content) JsonObject(content + ("userNote" to JsonPrimitive(MASK))) else content
         Verb.PhoneCommand -> if ("output" in content) JsonObject(content + ("output" to JsonPrimitive(MASK))) else content
         else -> content
@@ -91,7 +85,6 @@ object Redactor {
     private val STRING_LITERAL = Regex("""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`""")
     /** 模板字符串里的 ${…}:表达式不是字面量,位置留着,前后的字打码。 */
     private val TEMPLATE_HOLE = Regex("""\$\{[^}]*\}""")
-    private val MEMORY_ARGS = setOf("content", "quote", "keywords")
 
     /** 一次性码一类的词。 */
     private val CODE_WORD = Regex("""验证|校验码|动态码|动态密码|确认码|安全码|短信|口令|(?i:\b(?:code|otp|passcode|pin|2fa)\b)""")

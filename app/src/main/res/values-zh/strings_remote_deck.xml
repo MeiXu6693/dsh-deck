@@ -18,6 +18,9 @@
     <string name="remote_unsupported">请更新 Android 系统 WebView 后使用远程连接。</string>
 
     <string name="remote_locations">切换位置</string>
+    <string name="remote_quit">完全退出</string>
+    <string name="remote_quit_warning">正在本机执行的任务会停止，远程连接会断开。重新打开 Deck 前，本机定时任务将不会被唤醒。</string>
+    <string name="remote_paused">DSH已暂停运行</string>
     <string name="remote_required">需下载</string>
     <string name="remote_offline">离线</string>
     <string name="remote_sign_in">登录 DS Harness Remote</string>

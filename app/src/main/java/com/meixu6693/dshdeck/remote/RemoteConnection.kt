@@ -86,6 +86,8 @@ internal class RemoteConnection private constructor(context: Context, private va
     private var leaving = false
 
     private var openPicker = false
+    // Only the native notification can request the extra action. Never take it from a web message.
+    private var pickerFromNotification = false
     private var wakeRetry: CompletableDeferred<Unit>? = null
 
     private fun start() {
@@ -134,6 +136,7 @@ internal class RemoteConnection private constructor(context: Context, private va
 
     fun detach(activity: RemoteActivity, replacing: Boolean = false) {
         if (ui !== activity) return
+        pickerFromNotification = false
         prompt?.dismiss()
         page?.let {
             activity.files.cancel(it)
@@ -149,7 +152,8 @@ internal class RemoteConnection private constructor(context: Context, private va
 
     fun resume(activity: RemoteActivity, picker: Boolean) {
         if (ui !== activity || leaving) return
-        wakeRetry?.complete(Unit)
+        // Opening the notification during backoff should show the picker before another retry starts.
+        if (!picker) wakeRetry?.complete(Unit)
         page?.deviceSettings?.refresh()
         if (connected && setup == null) activity.askNotification()
         if (connected || selectedBinding != null || setup?.kind == "retry") WebShellKeepAliveService.start(this)
@@ -164,9 +168,11 @@ internal class RemoteConnection private constructor(context: Context, private va
         settingsOpen = false
         guide = null
         // Let the controller finish its pending setup transition first.
+        val window = ui
         web?.post {
-            if (foreground) {
-                if (setup?.kind == "retry") action("recovery", "manage") else action("location")
+            if (ui === window && foreground) {
+                if (setup?.kind == "retry") action("recovery", "manage", fromNotification = true)
+                else action("location", fromNotification = true)
             }
         }
     }
@@ -195,8 +201,9 @@ internal class RemoteConnection private constructor(context: Context, private va
     internal fun checkHostPlugin(job: String) = action("checkPlugin", job)
     internal fun updatePlugin(job: String) = action("update", job)
 
-    fun action(command: String, session: String = "") {
+    fun action(command: String, session: String = "", fromNotification: Boolean = false) {
         if (leaving) return
+        if (command == "location" || command == "recovery") pickerFromNotification = fromNotification
         if (command == "disconnect" || command == "recovery" && session == "disconnect") {
             // A process loss before the JS acknowledgement must not undo a disconnect.
             clearSelection()
@@ -399,12 +406,15 @@ internal class RemoteConnection private constructor(context: Context, private va
             toast(getString(if (msg.has("name")) R.string.remote_name_saved else R.string.remote_name_failed))
         }
         "locations" -> if (locationBusy || prompt != null) null else {
+            val fromNotification = pickerFromNotification
+            pickerFromNotification = false
             val hosts = RemoteHosts(msg.getString("requestId"))
             directoryProbe = hosts
             try {
                 ui?.let { window ->
                     val choice = window.lifecycleScope.async {
-                        chooseLocation(window, msg.getJSONArray("hosts"), msg.getString("current"), hosts)
+                        chooseLocation(window, msg.getJSONArray("hosts"), msg.getString("current"), hosts,
+                            fromNotification = fromNotification)
                     }
                     try { choice.await().takeIf { ui === window } }
                     catch (_: kotlinx.coroutines.CancellationException) { null }

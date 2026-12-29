@@ -47,7 +47,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // A launcher tap clears activities above the singleTask chooser. Honor
         // the location selected since its creation without resetting downloads.
-        if (intent.action == Intent.ACTION_MAIN && RemoteActivity.preferred(this)) enterRemote()
+        if (intent.action == Intent.ACTION_MAIN) {
+            com.meixu6693.dshdeck.DeckQuit.resume(this)
+            if (RemoteActivity.preferred(this)) enterRemote()
+        }
     }
 
     private fun enterRemote() {

@@ -50,12 +50,14 @@ internal object HarnessAlarm {
     @Synchronized
     fun observe(context: Context) {
         val app = context.applicationContext
+        // A deferred startup can reach here after the user has already quit.
+        if (FeatureFlags.get(app).quitRequested()) return
         val coroutineScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
         if (pollJob?.isActive != true) {
             pollJob = coroutineScope.launch {
-                while (isActive) {
+                while (isActive && !FeatureFlags.get(app).quitRequested()) {
                     reload(app)
-                    delay(if (FeatureFlags.get(app).quitRequested()) 60_000L else 5_000L)
+                    delay(5_000L)
                 }
             }
         }
@@ -111,6 +113,7 @@ internal object HarnessAlarm {
     fun dueSoon(context: Context, windowMs: Long): Boolean =
         nextAt?.let { it <= System.currentTimeMillis() + windowMs } == true
 
+    @Synchronized
     fun suspend(context: Context) {
         pollJob?.cancel()
         pollJob = null

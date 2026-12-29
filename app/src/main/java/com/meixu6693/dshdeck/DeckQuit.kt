@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
-import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.mcp.McpService
 import com.meixu6693.dshdeck.sandbox.SandboxService
@@ -15,6 +14,7 @@ import com.meixu6693.dshdeck.settings.ChatGptSignInService
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.wechat.WechatService
+import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 
 /**
  * 完全退出 Deck:用户滑掉界面、或进程被系统回收时,无障碍服务还开着,悬浮胶囊和后台任务会一直在。
@@ -32,17 +32,15 @@ object DeckQuit {
      * 先立刻收起胶囊、停服务,过 [EXIT_DELAY_MS] 再清一遍通知并结束进程,留一点时间让服务停下来的善后做完
      * (任务服务销毁时会标中断、关掉留在后台的那一页)。
      */
-    fun quit(context: Context) {
+    fun quit(context: Context, showPausedNotification: Boolean = false) {
         val app = context.applicationContext as DeckApp
         FeatureFlags.get(app).setQuitRequested(true)
         com.meixu6693.dshdeck.remote.RemoteConnection.shutdown()
         // 浮层挂在无障碍服务上,进程结束前也可能还活着:先当场拆掉,别等进程
         runCatching { app.capsule.stopNow() }
         // 先撤掉系统闹钟和进程内的长任务,再停前台服务;服务被系统重交启动请求时也会按退出标记拒绝工作
-        runCatching {
-            com.meixu6693.dshdeck.harness.HarnessAlarm.suspend(app)
-            com.meixu6693.dshdeck.task.TriggerRuntime.suspendAlarms(app)
-        }
+        runCatching { com.meixu6693.dshdeck.harness.HarnessAlarm.suspend(app) }
+        runCatching { com.meixu6693.dshdeck.task.TriggerRuntime.suspendAlarms(app) }
         runCatching { RuntimePreparer.stop(app) }
         runCatching { app.wechat.stop() }
         // 主动能力开着时不再读通知:请系统解绑监听,免得系统为了它把进程又拉起来
@@ -58,7 +56,7 @@ object DeckQuit {
         runCatching { com.meixu6693.dshdeck.webshell.WebShellHostKeeper.stop(app, com.meixu6693.dshdeck.webshell.CloseReason.Quit) }
         (context as? Activity)?.finishAndRemoveTask()
         runCatching { app.getSystemService(NotificationManager::class.java)?.cancelAll() }
-        scheduleExit(app)
+        scheduleExit(app, showPausedNotification)
     }
 
     /**
@@ -72,16 +70,19 @@ object DeckQuit {
         val flags = FeatureFlags.get(app)
         if (!flags.quitRequested()) return
         flags.setQuitRequested(false)
+        WebShellKeepAliveService.clearPaused(app)
         app.capsule.resume()
         app.resumeAfterQuit()
     }
 
-    private fun scheduleExit(app: DeckApp) {
+    private fun scheduleExit(app: DeckApp, showPausedNotification: Boolean) {
         exit?.let(handler::removeCallbacks)
         val r = Runnable {
             exit = null
             // 服务停下来时可能又发了一条「任务已中断」;收干净再走
-            app.getSystemService(NotificationManager::class.java)?.cancelAll()
+            runCatching { app.getSystemService(NotificationManager::class.java)?.cancelAll() }
+            // 仅从运行通知明确退出时保留状态。切换运行环境等内部重启不发暂停通知。
+            if (showPausedNotification) WebShellKeepAliveService.showPaused(app)
             Process.killProcess(Process.myPid())
         }
         exit = r

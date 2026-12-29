@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.NotificationPermission
+import com.meixu6693.dshdeck.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +40,11 @@ class WebShellKeepAliveService : Service() {
     override fun onCreate() {
         super.onCreate()
         DeckRecovery.serviceCreated()
+        val flags = FeatureFlags.get(this)
+        if (flags.quitRequested()) {
+            stopSelf()
+            return
+        }
         ensureChannel()
         val initial = WebShellHostKeeper.state.value
         try {
@@ -54,7 +60,7 @@ class WebShellKeepAliveService : Service() {
         observer = scope.launch {
             combine(WebShellHostKeeper.state, remote) { host, session -> host to session }
                 .collect { (current, session) ->
-                    if (inactive(current, session)) stopSelf()
+                    if (flags.quitRequested() || inactive(current, session)) stopSelf()
                     else {
                         val built = notification(current, session)
                         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, built)
@@ -158,6 +164,34 @@ class WebShellKeepAliveService : Service() {
         /** 旧版本就在用这个频道与编号，保留以免用户已关掉的频道又被重新打开。 */
         private const val CHANNEL = "deck_webshell_host"
         private const val NOTIFICATION_ID = 43199
+        // Separate from the foreground notification so late service teardown cannot remove it.
+        private const val PAUSED_TAG = "paused"
+
+        internal fun showPaused(context: Context) {
+            runCatching {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                if (!manager.areNotificationsEnabled() || !NotificationPermission.mayPostWithoutPrompt(context)) return
+                val open = PendingIntent.getActivity(
+                    context, NOTIFICATION_ID,
+                    Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val detail = context.getString(R.string.remote_paused)
+                val paused = DeckNotify.service(context, CHANNEL, context.getString(R.string.app_name), detail)
+                    .setContentIntent(open)
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .setPublicVersion(DeckNotify.service(context, CHANNEL, detail).build())
+                    .setShowWhen(false)
+                    .build()
+                manager.notify(PAUSED_TAG, NOTIFICATION_ID, paused)
+            }.onFailure { Log.w(TAG, "Cannot post paused notification: " + it.javaClass.simpleName) }
+        }
+
+        internal fun clearPaused(context: Context) {
+            runCatching { context.getSystemService(NotificationManager::class.java).cancel(PAUSED_TAG, NOTIFICATION_ID) }
+                .onFailure { Log.w(TAG, "Cannot clear paused notification: " + it.javaClass.simpleName) }
+        }
 
         fun start(context: Context): Boolean {
             if (hosting) return true

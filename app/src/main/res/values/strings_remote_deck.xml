@@ -18,6 +18,9 @@
     <string name="remote_unsupported">Update Android System WebView to use Remote.</string>
 
     <string name="remote_locations">Switch location</string>
+    <string name="remote_quit">Quit completely</string>
+    <string name="remote_quit_warning">Tasks on this phone will stop and remote connections will close. Scheduled tasks will not wake this phone until you reopen Deck.</string>
+    <string name="remote_paused">DSH is paused</string>
     <string name="remote_required">Download required</string>
     <string name="remote_offline">Offline</string>
     <string name="remote_sign_in">Sign in to DS Harness Remote</string>

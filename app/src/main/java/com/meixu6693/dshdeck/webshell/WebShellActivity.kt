@@ -1389,7 +1389,9 @@ class WebShellActivity : ComponentActivity() {
         super.onPostResume()
         if (intent.action == WebShellKeepAliveService.PICK_LOCATION) {
             intent.action = null
-            com.meixu6693.dshdeck.remote.RemoteActivity.chooseFromLocal(this) { !isFinishing && !isDestroyed }
+            com.meixu6693.dshdeck.remote.RemoteActivity.chooseFromLocal(this, fromNotification = true) {
+                !isFinishing && !isDestroyed
+            }
         }
     }
 

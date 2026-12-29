@@ -211,7 +211,9 @@ class RemoteActivity : ComponentActivity() {
         internal const val FROM_SETUP = "from_setup"
         internal const val FROM_LOCAL = "from_local"
         const val ACTION_LOCAL = "com.meixu6693.dshdeck.LOCAL"
-        internal fun chooseFromLocal(activity: ComponentActivity, active: () -> Boolean) {
+        internal fun chooseFromLocal(
+            activity: ComponentActivity, fromNotification: Boolean = false, active: () -> Boolean,
+        ) {
             activity.lifecycleScope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching { RemoteStore(activity).load()?.let { JSONObject(it) } }.getOrNull()
@@ -219,7 +221,8 @@ class RemoteActivity : ComponentActivity() {
                 if (!active()) return@launch
                 val hosts = savedHostRows(saved)
                 val probe = RemoteHosts()
-                val target = chooseLocation(activity, hosts, "local", probe, active, saved) ?: return@launch
+                val target = chooseLocation(activity, hosts, "local", probe, active, saved,
+                    fromNotification = fromNotification) ?: return@launch
                 if (!active() || target.optString("action") == "local") return@launch
                 activity.startActivity(Intent(activity, RemoteActivity::class.java)
                     .putExtra(FROM_LOCAL, true).putExtra(MANAGE, target.toString())

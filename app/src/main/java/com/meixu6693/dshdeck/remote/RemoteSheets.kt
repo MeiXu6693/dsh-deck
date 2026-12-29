@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import com.meixu6693.dshdeck.DeckQuit
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 import com.meixu6693.dshdeck.ui.components.DeckDialog
@@ -87,16 +88,25 @@ internal fun hostRows(hosts: JSONArray): List<HostRow> = buildList {
 internal suspend fun chooseLocation(
     activity: ComponentActivity, hosts: JSONArray, current: String, probe: RemoteHosts,
     localPageActive: (() -> Boolean)? = null, saved: JSONObject? = null,
+    fromNotification: Boolean = false,
 ): JSONObject? {
     if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return null
     val rows = hostRows(hosts)
     val result = CompletableDeferred<JSONObject?>()
+    // Keep the confirmation and shutdown entirely native. The controller sees a dismissed picker.
+    fun quit() {
+        if (!activity.isFinishing && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            result.complete(null)) {
+            DeckQuit.quit(activity, showPausedNotification = true)
+        }
+    }
     val installed = ChannelSetup(activity).completed
     val view = ComposeView(activity)
     view.setContent {
         DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(activity)) {
             LaunchedEffect(probe) { probe.check(activity, rows, saved) }
-            LocationSheet(rows, current, installed, probe, localPageActive) { result.complete(it) }
+            LocationSheet(rows, current, installed, probe, localPageActive,
+                quit = if (fromNotification) ::quit else null) { result.complete(it) }
         }
     }
     return try {
@@ -112,12 +122,23 @@ internal suspend fun chooseLocation(
 @Composable
 private fun LocationSheet(
     hosts: List<HostRow>, current: String, installed: Boolean, probe: RemoteHosts,
-    localPageActive: (() -> Boolean)?, finish: (JSONObject?) -> Unit,
+    localPageActive: (() -> Boolean)?, quit: (() -> Unit)?, finish: (JSONObject?) -> Unit,
 ) {
     var editing by remember { mutableStateOf<HostRow?>(null) }
+    var confirmingQuit by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val host = editing
     val c = DeckTheme.colors
+    if (confirmingQuit && quit != null) {
+        DeckDialog(
+            onDismissRequest = { confirmingQuit = false },
+            title = { Text(stringResource(R.string.remote_quit)) },
+            text = { Text(stringResource(R.string.remote_quit_warning)) },
+            dismissButton = { TextButton({ confirmingQuit = false }) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = { TextButton(quit) { Text(stringResource(R.string.quit_confirm_action), color = c.bad) } },
+        )
+        return
+    }
     if (host != null) {
         EditHost(host, { editing = null }, finish)
         return
@@ -132,6 +153,10 @@ private fun LocationSheet(
         shape = DeckShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(scroll).padding(bottom = 8.dp)) {
+            if (quit != null) {
+                ListRow(DeckIcons.Power, stringResource(R.string.remote_quit), first = true,
+                    onClick = { confirmingQuit = true })
+            }
             Text(stringResource(R.string.remote_locations), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 style = DeckType.Caption, color = c.ink3)
             ListRow(DeckIcons.Phone, stringResource(R.string.remote_this_phone), first = true,

@@ -100,10 +100,6 @@ data class Exchange(
     val draft: String? = null,
     /** 这一轮导出到「下载/Deck」的文件,显示成文件卡片。 */
     val files: List<SharedFile> = emptyList(),
-    /** 这一轮 Deck 生成并留在工作区里的音频,显示成音频卡片。 */
-    val audios: List<com.meixu6693.dshdeck.core.chat.GeneratedAudio> = emptyList(),
-    /** 这一轮 Deck 生成并留在工作区里的图,显示成照片格子。 */
-    val photos: List<com.meixu6693.dshdeck.core.chat.GeneratedPhoto> = emptyList(),
     /** 这次打开 App 后开始跟的时刻(毫秒);不知道时为 0。 */
     val startedAt: Long = 0L,
     /** 结束时算出的用时;没结束或不知道开始时刻时为 null。 */

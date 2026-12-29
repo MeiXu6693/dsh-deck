@@ -236,10 +236,6 @@ class TaskRun(
     val runId: StateFlow<String?> get() = runState.runId
     /** 本任务导出的文件;结束时随这一轮存进对话。 */
     val sharedFiles: StateFlow<List<SharedFile>> get() = runState.sharedFiles
-    /** 本任务生成并留在工作区里的音频;结束时随这一轮存进对话。 */
-    val audios: StateFlow<List<com.meixu6693.dshdeck.core.chat.GeneratedAudio>> get() = runState.audios
-    /** 本任务生成并留在工作区里的图;结束时随这一轮存进对话。 */
-    val photos: StateFlow<List<com.meixu6693.dshdeck.core.chat.GeneratedPhoto>> get() = runState.photos
     val takeoverStage: StateFlow<Takeover.Stage> get() = runState.takeoverStage
     val frames: StateFlow<Bitmap?> get() = runState.frames
     /** Web 手机预览只接收本任务获准展示的手机画面。 */

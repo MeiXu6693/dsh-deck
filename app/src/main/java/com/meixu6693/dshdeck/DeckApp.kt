@@ -330,11 +330,7 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         scope.launch(Dispatchers.IO) { runCatching { mcp.writeUsbScript() }.onFailure { Log.w("DeckMcp", "cannot write USB script", it) } }
         // 上次导出写到一半被杀留下的空壳条目
         scope.launch { runCatching { ShareExporter(this@DeckApp).cleanPending() } }
-        // 上次存音乐库写到一半被杀留下的空壳条目
-        scope.launch { runCatching { com.meixu6693.dshdeck.cap.audio.AudioExporter(this@DeckApp).cleanPending() } }
         scope.launch { runCatching { com.meixu6693.dshdeck.media.AudioShareExporter(this@DeckApp).cleanPending() } }
-        // 上次存相册写到一半被杀留下的空壳条目
-        scope.launch { runCatching { com.meixu6693.dshdeck.cap.image.ImageExporter(this@DeckApp).cleanPending() } }
         // 上次分享图片复制到一半被杀留下的空壳条目
         scope.launch { runCatching { com.meixu6693.dshdeck.media.ShareFileExporter(this@DeckApp).cleanPending() } }
         // 更新已经装上后,关于页下好的安装包

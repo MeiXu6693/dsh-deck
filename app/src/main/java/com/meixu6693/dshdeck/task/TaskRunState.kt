@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import com.meixu6693.dshdeck.cap.phone.display.PipInput
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.chat.GeneratedAudio
-import com.meixu6693.dshdeck.core.chat.GeneratedPhoto
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.takeover.Takeover
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,8 +38,6 @@ internal class TaskRunState(
 
     internal val _runId = Mirrored<String?>(null, service.taskState._runId)
     internal val _sharedFiles = Mirrored<List<SharedFile>>(emptyList(), service.taskState._sharedFiles)
-    internal val _audios = Mirrored<List<GeneratedAudio>>(emptyList(), service.taskState._audios)
-    internal val _photos = Mirrored<List<GeneratedPhoto>>(emptyList(), service.taskState._photos)
     internal val _state = Mirrored<TaskState>(TaskState.Running(0, TaskService.PREPARING), service.taskState._state)
     /** 同一状态带上对话编号,和 [_state] 一起写:界面据此只收屏上那个对话的状态。 */
     internal val _tagged = Mirrored<Pair<String, TaskState>?>(conversationId to _state.value, service.taskState._shownTask)
@@ -67,10 +63,6 @@ internal class TaskRunState(
     val runId: StateFlow<String?> = _runId.flow
     /** 本任务导出的文件;结束时随这一轮存进对话。 */
     val sharedFiles: StateFlow<List<SharedFile>> = _sharedFiles.flow
-    /** 本任务生成并留在工作区里的音频;结束时随这一轮存进对话。 */
-    val audios: StateFlow<List<GeneratedAudio>> = _audios.flow
-    /** 本任务生成并留在工作区里的图;结束时随这一轮存进对话。 */
-    val photos: StateFlow<List<GeneratedPhoto>> = _photos.flow
     val takeoverStage: StateFlow<Takeover.Stage> = _takeoverStage.flow
     val frames: StateFlow<Bitmap?> = _frames.flow
     val phoneFrames: StateFlow<Bitmap?> = _phoneFrames.asStateFlow()
@@ -85,7 +77,7 @@ internal class TaskRunState(
     val steers: StateFlow<List<SteerNote>> = _steers.flow
 
     /** 带对话编号的那份先写:收不带编号的状态时读到的编号就已经是这个任务的。 */
-    private val mirrored = listOf(_runId, _sharedFiles, _audios, _photos, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _pipSoundOn, _appShown, _webOpen, _activities, _steers)
+    private val mirrored = listOf(_runId, _sharedFiles, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _pipSoundOn, _appShown, _webOpen, _activities, _steers)
 
     /** 发布与收尾互斥;[ended] 之后不再写状态,迟到的发布不能盖掉终态或重新拿锁。 */
     internal val publishLock = Any()

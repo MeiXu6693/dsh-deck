@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.chat
 
 import com.meixu6693.dshdeck.core.agent.Turn
-import com.meixu6693.dshdeck.core.chat.GeneratedAudio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -282,17 +281,6 @@ class ConversationStoreTest {
         assertEquals(listOf("a", "b", "a", "a"), seen)
         // 只有删对话才发 deletions
         assertEquals(emptyList<String>(), deleted)
-    }
-
-    @Test fun generatedAudiosSurviveReopen() {
-        val dir = tmp.newFolder("audio")
-        val store = ConversationStore(dir)
-        val audios = listOf(
-            GeneratedAudio("/workspace/out/audio/line.wav", 1_200L, "你好", 42L),
-            GeneratedAudio("/workspace/out/audio/two.mp3", null, null, null),
-        )
-        store.append("a", Turn("说一段", "好", "succeeded", audios = audios))
-        assertEquals(audios, ConversationStore(dir).turns("a").single().audios)
     }
 
     @Test fun projectSidecarPersistsAndCleansOnDelete() {

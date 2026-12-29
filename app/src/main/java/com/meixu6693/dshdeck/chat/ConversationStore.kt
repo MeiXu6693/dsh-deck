@@ -3,8 +3,6 @@ package com.meixu6693.dshdeck.chat
 import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import android.content.Context
 import com.meixu6693.dshdeck.core.agent.Turn
-import com.meixu6693.dshdeck.core.chat.GeneratedAudio
-import com.meixu6693.dshdeck.core.chat.GeneratedPhoto
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -206,8 +204,6 @@ class ConversationStore(
                 finishedReplies = (o["finishedReplies"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() } ?: emptyList(),
                 groups = (o["groups"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
                 atMs = field("atMs")?.toLongOrNull(),
-                audios = objects(o, "audios").mapNotNull(::audioOf),
-                photos = objects(o, "photos").mapNotNull(::photoOf),
                 verified = field("verified")?.toBooleanStrictOrNull(),
                 remoteTaskId = field("remoteTaskId"),
                 outcomeSystemType = field("outcomeSystemType"),
@@ -219,16 +215,6 @@ class ConversationStore(
         val o = e as? JsonObject ?: return null
         fun field(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
         return SharedFile(field("name") ?: return null, field("size")?.toLongOrNull() ?: 0, field("savedAs").orEmpty(), field("uri").orEmpty(), field("sha256"))
-    }
-
-    private fun audioOf(o: JsonObject): GeneratedAudio? {
-        val path = str(o, "path") ?: return null
-        return GeneratedAudio(path, str(o, "durationMs")?.toLongOrNull(), str(o, "text"), str(o, "atMs")?.toLongOrNull())
-    }
-
-    private fun photoOf(o: JsonObject): GeneratedPhoto? {
-        val path = str(o, "path") ?: return null
-        return GeneratedPhoto(path, str(o, "width")?.toIntOrNull() ?: 0, str(o, "height")?.toIntOrNull() ?: 0, str(o, "prompt"), str(o, "atMs")?.toLongOrNull())
     }
 
     @Synchronized
@@ -270,19 +256,6 @@ class ConversationStore(
                 if (it.finishedReplies.any(String::isNotEmpty)) put("finishedReplies", JsonArray(it.finishedReplies.map(::JsonPrimitive)))
                 if (it.groups.isNotEmpty()) put("groups", JsonArray(it.groups.map(::JsonPrimitive)))
                 it.atMs?.let { t -> put("atMs", t) }
-                if (it.audios.isNotEmpty()) put("audios", JsonArray(it.audios.map { a ->
-                    buildJsonObject {
-                        put("path", a.path); a.durationMs?.let { d -> put("durationMs", d) }
-                        a.text?.let { t -> put("text", t) }; a.atMs?.let { t -> put("atMs", t) }
-                    }
-                }))
-                if (it.photos.isNotEmpty()) put("photos", JsonArray(it.photos.map { p ->
-                    buildJsonObject {
-                        put("path", p.path); put("width", p.width); put("height", p.height)
-                        p.prompt?.let { text -> put("prompt", text) }
-                        p.atMs?.let { t -> put("atMs", t) }
-                    }
-                }))
                 if (fs.isNotEmpty()) put("files", JsonArray(fs.map { f ->
                     buildJsonObject {
                         put("name", f.name); put("size", f.size); put("savedAs", f.savedAs); put("uri", f.uri)
@@ -302,7 +275,6 @@ class ConversationStore(
         _changes.tryEmit(conversationId)
     }
 
-    private fun objects(o: JsonObject, k: String) = (o[k] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
     private fun str(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
 
     companion object {

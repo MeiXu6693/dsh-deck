@@ -104,7 +104,7 @@ internal fun TaskService.cancelQueued(run: TaskRun) {
     run.handoffUnconsumed(cancelled = true)
     run.mcpExternalId?.let { (application as com.meixu6693.dshdeck.DeckApp).remoteTasks.ended(it, TaskState.Cancelled, run.steers.value, run.runId.value, run.sharedFiles.value) }
     run.end(TaskState.Cancelled)
-    recordTurn(ConversationStore.shared(this), run, TaskState.Cancelled, null, audios = run.audios.value)
+    recordTurn(ConversationStore.shared(this), run, TaskState.Cancelled, null)
     run.mcpExternalId = null
     publishRuns()
     center.queued().forEachIndexed { i, q -> q.queue(i + 1) }

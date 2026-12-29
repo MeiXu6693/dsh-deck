@@ -1,7 +1,5 @@
 package com.meixu6693.dshdeck.core.agent
 
-import com.meixu6693.dshdeck.core.chat.GeneratedAudio
-import com.meixu6693.dshdeck.core.chat.GeneratedPhoto
 import com.meixu6693.dshdeck.core.model.Author
 import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.Part
@@ -25,11 +23,7 @@ data class Turn(
     val finishedReplies: List<String> = emptyList(),
     /** 这一轮真的用过的能力组(手机、网页、沙箱……);下一轮开局预先展开,不进给模型的上文。 */
     val groups: List<String> = emptyList(),
-    /** 这一轮 Deck 生成并留在工作区里的音频；对话页在回答下面画成音频卡片。 */
-    val audios: List<GeneratedAudio> = emptyList(),
-    /** 这一轮 Deck 生成并留在工作区里的图；对话页在回答下面画成照片格子。 */
-    val photos: List<GeneratedPhoto> = emptyList(),
-    /** 这一轮存进对话的毫秒时刻;旧记录没有时为 null,不由文件时间猜测。 */
+    /** 这一轮的记录时间（毫秒）。 */
     val atMs: Long? = null,
     /** 实际核验的结果。未核验和没有该字段的旧记录均为 null。 */
     val verified: Boolean? = null,

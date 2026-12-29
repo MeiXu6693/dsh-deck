@@ -108,10 +108,8 @@ internal fun TaskService.onRunEnded(run: TaskRun, store: ConversationStore) {
     ready.forEach(::startFollowUp)
 }
 
-/** 任务结束时记一轮,后续消息可带上它作参考。写盘失败不影响任务结果。 */
+/** 任务结束时写入本机历史。写盘失败不影响任务结果。 */
 internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end: TaskState, runId: String?, files: List<SharedFile> = emptyList(),
-    audios: List<com.meixu6693.dshdeck.core.chat.GeneratedAudio> = emptyList(),
-    photos: List<com.meixu6693.dshdeck.core.chat.GeneratedPhoto> = emptyList(),
     steers: List<String> = emptyList(), groups: List<String> = emptyList(), interrupted: List<String> = emptyList(),
     finished: List<String> = emptyList()) {
     val goal = run.goal
@@ -122,7 +120,6 @@ internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end:
         is TaskState.Failed -> Turn(goal, end.reason, "failed")
         TaskState.Cancelled -> Turn(goal, Conversation.CANCELLED_OUTCOME, "cancelled", outcomeSystemType = "task_cancelled")
         else -> return
-    }.copy(runId = runId, remoteTaskId = run.mcpExternalId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished,
-        audios = audios, photos = photos)
+    }.copy(runId = runId, remoteTaskId = run.mcpExternalId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished)
     runCatching { store.append(run.conversationId, turn, files) }.onFailure { Log.w(TAG, "could not save conversation turn", it) }
 }

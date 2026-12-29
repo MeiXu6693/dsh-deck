@@ -181,7 +181,7 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
             onRunEnded(run, store)
             return@launch
         }
-        recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.audios.value, run.photos.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
+        recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
         stopRunId?.let { summarizeStop(run, it, draft, store) }
         if (end is TaskState.Failed) run.runId.value?.let { summarizeFailure(run, it, end.reason, store) }
         val deliveryId = "result:${run.key}"

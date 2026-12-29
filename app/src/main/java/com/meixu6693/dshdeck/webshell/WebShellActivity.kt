@@ -344,7 +344,7 @@ class WebShellActivity : ComponentActivity() {
 
     // The same DSH page receives both pending requests and their answers. Keep it
     // responsive while a turn runs outside Deck, then resume the idle pause policy.
-    private inline fun updatePageActivity(change: () -> Unit) {
+    private fun updatePageActivity(change: () -> Unit) {
         val wasActive = voicePage.active
         change()
         if (wasActive == voicePage.active || rendererGone || !::webView.isInitialized || isDestroyed) return

@@ -10,11 +10,7 @@ import org.junit.Assert.assertTrue
 import com.meixu6693.dshdeck.settings.AccessibilityState
 import com.meixu6693.dshdeck.settings.Problem
 import org.junit.Test
-import com.meixu6693.dshdeck.chat.ui.ChatReduce
-import com.meixu6693.dshdeck.chat.ui.Exchange
-import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
-import com.meixu6693.dshdeck.chat.ui.StepRow
-import com.meixu6693.dshdeck.chat.ui.liveLine
+import com.meixu6693.dshdeck.capsule.CapsuleModel
 
 class StatusCopyTest {
     @get:Rule val texts = ChineseTexts()
@@ -60,11 +56,9 @@ class StatusCopyTest {
         assertNull(StatusCopy.paymentLines(null, null, null))
     }
 
-    @Test fun waitingForAnotherTaskIsVisibleWithoutAddingAStep() {
-        val ex = Exchange("查电量", emptyList(), ExchangeStatus.Working, live = true)
-        val waiting = ChatReduce.reduce(ex, TaskState.Running(1, "", waitingForApp = "设置"))
-        assertEquals("等另一个任务用完设置", liveLine(waiting))
-        assertEquals(emptyList<StepRow>(), waiting.steps)
+    @Test fun waitingForAnotherTaskIsVisible() {
+        val waiting = TaskState.Running(1, "", waitingForApp = "设置")
+        assertEquals("等另一个任务用完设置", CapsuleModel.runningText(waiting))
     }
 
     @Test

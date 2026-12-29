@@ -8,7 +8,6 @@ import com.meixu6693.dshdeck.capsule.CardRun
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.i18n.ChineseTexts
-import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.chat.ui.ChatReduce
 import com.meixu6693.dshdeck.chat.ui.Exchange
 import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
@@ -32,9 +31,6 @@ class QueuedStateTest {
     @Test fun chatCardShowsQueuedNotPaused() {
         val ex = ChatReduce.reduce(Exchange("订会议室", emptyList(), ExchangeStatus.Working, live = true), queued)
         assertEquals(ExchangeStatus.Queued(why), ex.status)
-        assertFalse(ChatCopy.paused(ex.status))
-        assertEquals("排队中", ChatCopy.progressLine(ex))
-        assertEquals("排队中" to ChatCopy.Tone.Accent, ChatCopy.subtitle(ex, null))
     }
 
     // 不能点继续的等待(比如等你在屏幕上选一下)在对话里也不给继续

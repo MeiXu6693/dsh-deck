@@ -378,7 +378,16 @@ class CapsuleModel(private val reasonLabel: (String) -> String? = { null }) {
         val PREPARING: String get() = tr(R.string.runtime_preparing)
         val CONTINUING: String get() = tr(R.string.capsule_continuing)
 
-        /** 此刻在做什么:回放、批量执行写进度;否则先用模型随调用写的话,再用调用里的用意,都没有用固定说法。 */
+        /** 进度行右边的用时:「0:24」「12:05」「1:02:03」。 */
+        fun clock(ms: Long): String {
+            val s = (ms / 1000).coerceAtLeast(0)
+            val h = s / 3600
+            val m = s % 3600 / 60
+            val sec = s % 60
+            return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+        }
+
+        /** 等待其他任务时优先提示，执行中显示手机操作的用意。 */
         fun runningText(s: TaskState.Running): String {
             s.waitingForApp?.let { return StatusCopy.waitingForApp(it) }
             val said = listOfNotNull(s.narration, s.reason).map(::oneLine).firstOrNull { it.isNotEmpty() }

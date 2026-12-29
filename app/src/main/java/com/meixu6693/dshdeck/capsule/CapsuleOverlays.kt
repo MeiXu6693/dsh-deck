@@ -16,7 +16,6 @@ import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.task.WebPhoneTurns
-import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import kotlinx.coroutines.delay
@@ -106,7 +105,7 @@ internal fun CapsuleController.elapsed(startedAt: Long?): String? {
             delay(1_000L - value % 1_000L)
         }
     }
-    return ChatCopy.clock(now - startedAt)
+    return CapsuleModel.clock(now - startedAt)
 }
 
 internal fun CapsuleController.appLabel(pkg: String): String = appLabels.getOrPut(pkg) { ConfirmationNotifier.appLabel(context, pkg) }

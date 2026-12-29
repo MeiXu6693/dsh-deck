@@ -17,6 +17,14 @@ import org.junit.Test
 class CapsuleModelTest {
     @get:Rule val texts = ChineseTexts()
 
+    @Test fun clockLabel() {
+        assertEquals("0:00", CapsuleModel.clock(0))
+        assertEquals("0:24", CapsuleModel.clock(24_900))
+        assertEquals("12:05", CapsuleModel.clock(725_000))
+        assertEquals("1:02:03", CapsuleModel.clock(3_723_000))
+        assertEquals("0:00", CapsuleModel.clock(-5))
+    }
+
     private val model = CapsuleModel(reasonLabel = { if (it == "payment") "付款" else null })
 
     @Test fun webRequestShowsWithoutTaskAndRespectsVisibilitySettings() {

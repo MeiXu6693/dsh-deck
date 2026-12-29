@@ -105,9 +105,6 @@ internal object ChatReduce {
      * 动作写「点击 · 微信」,那一步模型写了话就用它的话;没成功只说没成功,不显示错误码。
      * 最后一行的状态跟着这一问一答:在跑、等你、结束。
      */
-    /** 没办成的一步下面那行小字:按规矩没收的说原因,其余说「没成功」。 */
-    internal fun failedLabel(a: RunEvent.Activity) = ChatCopy.declinedLabel(a.effect) ?: tr(R.string.step_failed)
-
     internal fun rows(ex: Exchange, toolLabel: (String) -> String, appLabel: (String) -> String): List<StepRow> {
         val out = mutableListOf<StepRow>()
         val said = mutableSetOf<Int>()
@@ -118,13 +115,13 @@ internal object ChatReduce {
                 if (where == null && !a.failed) continue
                 val text = if (where == null) toolLabel(a.label)
                     else a.title?.takeIf(String::isNotBlank)?.let { tr(R.string.step_viewed_part, where, it) } ?: tr(R.string.step_viewed, where)
-                val subtitle = if (a.failed) failedLabel(a) else ""
+                val subtitle = if (a.failed) tr(R.string.step_failed) else ""
                 val last = out.lastOrNull()
                 if (last?.title != text || last.subtitle != subtitle) out += StepRow(a.step, text, subtitle, StepState.Ok)
             } else {
                 val reason = if (said.add(a.step)) ex.notes[a.step].orEmpty() else ""
                 val title = listOfNotNull(toolLabel(a.label), where).joinToString(" · ")
-                out += StepRow(a.step, title, if (a.failed) failedLabel(a) else "", StepState.Ok, reason)
+                out += StepRow(a.step, title, if (a.failed) tr(R.string.step_failed) else "", StepState.Ok, reason)
             }
         }
         if (out.isEmpty()) return out

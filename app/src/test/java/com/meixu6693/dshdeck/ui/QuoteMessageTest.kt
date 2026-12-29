@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import com.meixu6693.dshdeck.chat.ui.AttachmentMessage
-import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.chat.ui.ChatReduce
 import com.meixu6693.dshdeck.chat.ui.ScreenCopy
 
@@ -33,7 +32,6 @@ class QuoteMessageTest {
     // 标题、通知里称呼这句话时不带引用
     @Test fun titlesSkipTheQuote() {
         val goal = QuoteMessage.compose(deck, "那要带伞吗")
-        assertEquals("那要带伞吗", ChatCopy.plainTitle(goal))
         assertEquals("那要带伞吗", ScreenCopy.plain(goal))
     }
 

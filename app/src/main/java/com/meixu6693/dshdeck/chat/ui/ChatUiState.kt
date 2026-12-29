@@ -116,18 +116,6 @@ data class Exchange(
     val atMs: Long? = null,
 )
 
-/** 在跑时的一行进展:等你时说等什么;模型请求在途时只给中性状态;否则是这一步的话,没有就是最近做的事。 */
-fun liveLine(ex: Exchange): String? {
-    when (ex.status) {
-        is ExchangeStatus.NeedsTakeover -> return tr(R.string.takeover_title)
-        is ExchangeStatus.NeedsConfirmation -> return tr(R.string.chat_wait_approval)
-        is ExchangeStatus.Queued -> return tr(R.string.chat_queued)
-        else -> Unit
-    }
-    if (ex.waitingForModel) return tr(R.string.chat_working)
-    return ex.line.ifEmpty { null } ?: ex.steps.lastOrNull()?.text
-}
-
 /** 插话下面那行小字;还没有去向时不写。[paused] 时任务正等着用户处理,说明这句要等继续后才生效。 */
 fun steerLabel(state: SteerState, paused: Boolean = false): String? = when (state) {
     SteerState.Pending, SteerState.Withdrawn -> null
@@ -150,15 +138,6 @@ data class PendingAttachment(
     val workspacePath: String? = null,
     val retainedShare: Boolean = false,
 )
-
-enum class ComposerMode {
-    /** 没有任务,发出去就是新任务。 */
-    Idle,
-    /** 这个对话里直接开的任务在跑(带附件开的,或旧对话里的):没打字时给停止按钮;打的字照样交给前台。 */
-    Busy,
-    /** Agent 在等回答,发出去就是回答。 */
-    Answer,
-}
 
 /** 胶囊中发送的补充消息可以插入当前任务，也可以排入本会话的下一项任务。 */
 enum class FollowUpMode { Steer, Queue }

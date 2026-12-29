@@ -60,7 +60,6 @@ internal suspend fun TaskRun.assembleAgent(
         confirmations = ConfirmationGate(),
         approvals = approval,
         autonomous = false,
-        deskNote = brief,
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
         selfPackage = service.packageName,
         flags = speed,

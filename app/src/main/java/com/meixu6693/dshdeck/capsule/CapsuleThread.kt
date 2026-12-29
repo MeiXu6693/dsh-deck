@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.capsule
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.core.agent.Conversation
-import com.meixu6693.dshdeck.core.agent.DeskTurn
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
@@ -90,7 +89,7 @@ object CapsuleThreads {
         }
         val answer = when (kind) {
             CapsuleKind.Done -> answerParts(turn.outcome).first
-            CapsuleKind.Failed -> DeskTurn.failure(turn) ?: turn.outcome
+            CapsuleKind.Failed -> turn.outcome
             else -> Conversation.stopSummary(turn).orEmpty()
         }
         // 原话,再是插的话;插话之前已经说完的、被它打断的那段回复排在它前面(和对话页一样)

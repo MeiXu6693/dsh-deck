@@ -36,19 +36,6 @@ class ConversationTest {
         assertTrue(both, TokenEstimate.of(both) <= 300 && "The user said: 问问" in both && "result: 长长" in both)
     }
 
-    // 前台的一轮是前台回的话、不是没办完;汇报那一轮没有用户的话,不说成「用户说」
-    @Test fun deskTurnsAreFrontDeskReplies() {
-        val t = text(listOf(
-            Turn("帮我订明天的日料", "好,我让后面去订。", DeskTurn.STATUS, deskTasks = listOf("c1")),
-            Turn("顺便查汇率", "", DeskTurn.STATUS, deskTasks = listOf("c2")),
-            Turn("", "订日料:办好了", DeskTurn.REPORT_STATUS, deskTasks = listOf("c1")),
-        ))
-        assertTrue(t, "The user said: 帮我订明天的日料; Deck replied: 好,我让后面去订。" in t)
-        assertTrue(t, "The user said: 顺便查汇率; Deck started working on it" in t)
-        assertTrue(t, "3. Deck told the user: 订日料:办好了" in t)
-        assertFalse(t, "not finished" in t)
-    }
-
     @Test fun failedTurnShowsReason() {
         // 停止的那一轮没有交代时只说取消了(停止后补上交代的见 StopSummaryTest)
         val t = text(listOf(Turn("订票", "验证码一直过不去", "failed"), Turn("查天气", Conversation.CANCELLED_OUTCOME, "cancelled")))

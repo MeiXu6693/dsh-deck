@@ -5,9 +5,6 @@ import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.uiLocale
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.core.agent.GoalChecklist
-import com.meixu6693.dshdeck.core.agent.DeskTurn
-import com.meixu6693.dshdeck.core.agent.NoticeTurn
-import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.task.SteerState
@@ -122,26 +119,9 @@ data class Exchange(
     /** 每一步实际做的动作(按步号):标题是汇总,点开一步时看这里的明细。 */
     val stepActions: Map<Int, List<StepAction>> = emptyMap(),
     val goals: GoalChecklist? = null,
-    /**
-     * 前台这一轮的回话(聊天走前台时):不为 null 表示这一行是前台的一问一答,画成前台气泡,不画任务卡片;
-     * 空串是还在想(画三个点)。办好了但前台一句话没说(只派了单)时不画空气泡。
-     */
-    val deskReply: String? = null,
-    /** 前台这一轮派出(或汇报所指)的任务编号,按先后;每件在这一问一答下面画一张任务卡片。 */
-    val deskTasks: List<String> = emptyList(),
-    /** 前台这一轮给已有任务补话、回话或取消时的一枚小标签(只在这次打开时显示,不落盘)。 */
-    val deskTool: String? = null,
-    /** 这一轮是哪一通语音通话里说的([com.meixu6693.dshdeck.core.agent.Turn.callId]);打字聊的为 null。 */
-    val callId: String? = null,
-    /** 存下这一轮的时刻;还没存的(正在进行的)为 null。没说话的通话按它排进对话里。 */
+    /** 存下这一轮的时刻;还没存的(正在进行的)为 null。 */
     val atMs: Long? = null,
 )
-
-/**
- * 有运行记录可看的那次运行。通知提醒那一轮([NoticeTurn])是 Deck 直接写进对话的,没跑过任务,它的编号只是用来认它的:
- * 界面上「查看过程」、来源、重新开始都按这个给,那一轮就都没有(不然点进去只会说「记录已过期」)。
- */
-val Exchange.recordedRun: String? get() = runId?.takeUnless { it.startsWith(NoticeTurn.RUN_PREFIX) || it.startsWith(DeskTurn.RUN_PREFIX) }
 
 /** 在跑时的一行进展:等你时说等什么;模型请求在途时只给中性状态;否则是这一步的话,没有就是最近做的事。 */
 fun liveLine(ex: Exchange): String? {

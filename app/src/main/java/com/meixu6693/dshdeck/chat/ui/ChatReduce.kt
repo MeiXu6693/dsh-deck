@@ -12,7 +12,6 @@ import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.task.TaskGate
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.agent.DeskTurn
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.task.SteerState
 import kotlinx.coroutines.flow.map
@@ -157,12 +156,6 @@ internal object ChatReduce {
     }
 
     internal fun fromTurn(t: Turn): Exchange {
-        // 前台写的一轮(聊天、通话里前台回的话,和它的汇报):画成前台的一行,派出的任务各画一张卡片
-        if (DeskTurn.isDesk(t)) {
-            val status = DeskTurn.failure(t)?.let { ExchangeStatus.Failed(it) } ?: ExchangeStatus.Done(t.outcome, null)
-            return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId, deskReply = t.outcome, deskTasks = t.deskTasks,
-                callId = t.callId, atMs = t.atMs)
-        }
         val status = when (t.status) {
             "succeeded" -> answerParts(t.outcome).let { (a, e) -> ExchangeStatus.Done(a, e) }
             "unverified" -> answerParts(t.outcome).let { (a, e) -> ExchangeStatus.Done(a, e, verified = false, note = t.note, unconfirmed = t.unconfirmed) }

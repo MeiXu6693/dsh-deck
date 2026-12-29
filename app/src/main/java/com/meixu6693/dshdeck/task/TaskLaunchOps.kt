@@ -34,8 +34,7 @@ import com.meixu6693.dshdeck.task.TaskService.Companion.describe
 internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
     provenance: RunProvenance = RunProvenance(),
     mcpExternalId: String? = null, messageId: String? = null,
-    channelPeer: ChannelPeer? = null, channelMessageId: String? = null,
-    brief: String? = null) {
+    channelPeer: ChannelPeer? = null, channelMessageId: String? = null) {
     parallel = FeatureFlags.get(this).speedFlags().parallelTasks
     // 同一对话里正在执行或排队的任务收到新原话时，交给它的 Inbox。
     requestedConversation?.let(center::byConversation)?.let { existing ->
@@ -55,8 +54,7 @@ internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
         return
     }
     startNew(newGoal, requestedConversation, provenance, mcpExternalId,
-        channelPeer = channelPeer, channelMessageId = channelMessageId,
-        brief = brief)
+        channelPeer = channelPeer, channelMessageId = channelMessageId)
 }
 
 /**
@@ -68,7 +66,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
     mcpExternalId: String? = null,
     followUp: QueuedFollowUp? = null,
     channelPeer: ChannelPeer? = null, channelMessageId: String? = null,
-    brief: String? = null, harnessSchedule: com.meixu6693.dshdeck.harness.HarnessScheduledAttachment? = null) {
+    harnessSchedule: com.meixu6693.dshdeck.harness.HarnessScheduledAttachment? = null) {
     parallel = FeatureFlags.get(this).speedFlags().parallelTasks
     // 别的对话的任务正在跑、并行关着(或已到上限)时不丢:登记处让它排在后面,那个任务收尾时放出来。
     // 对话页先等服务空下来再交过来,但查完到交到之间别处(定时、电脑)可能先开始了一个,这里同样排上
@@ -86,7 +84,6 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             r.run.provenance = provenance
             r.run.mcpExternalId = mcpExternalId
             r.run.harnessScheduleAttachment = harnessSchedule
-            r.run.brief = brief
             r.run.channelPeer = channelPeer
             r.run.channelMessageId = channelMessageId
             acceptChannel(r.run)
@@ -108,7 +105,6 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             run.provenance = provenance
             run.mcpExternalId = mcpExternalId
             run.harnessScheduleAttachment = harnessSchedule
-            run.brief = brief
             run.channelPeer = channelPeer
             run.channelMessageId = channelMessageId
             acceptChannel(run)

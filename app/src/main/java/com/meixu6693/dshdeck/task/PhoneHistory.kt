@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.task
 import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.chat.ConversationSummary
 import com.meixu6693.dshdeck.core.agent.Conversation
-import com.meixu6693.dshdeck.core.agent.DeskTurn
 import com.meixu6693.dshdeck.core.agent.NoticeTurn
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.Redactor
@@ -86,7 +85,7 @@ class PhoneHistory(
             turn.status == "cancelled" -> "cancelled"
             else -> "failed"
         })
-        val failure = DeskTurn.failure(turn) ?: turn.outcome.takeIf { turn.status == "failed" }
+        val failure = turn.outcome.takeIf { turn.status == "failed" }
         failure?.let { put("reason", it.take(TEXT_LIMIT)) }
         turn.verified?.let { put("verified", it) }
         turn.note?.let { put("verification_note", it.take(TEXT_LIMIT)) }

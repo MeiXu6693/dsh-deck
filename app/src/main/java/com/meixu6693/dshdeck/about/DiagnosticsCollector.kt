@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.about
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -19,7 +20,6 @@ import com.meixu6693.dshdeck.cap.phone.shell.ShellService
 import com.meixu6693.dshdeck.cap.phone.shell.adb.AndroidAdb
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import com.meixu6693.dshdeck.core.model.ModelRole
 import com.meixu6693.dshdeck.core.device.shell.PairingDiscovery
 import com.meixu6693.dshdeck.core.device.shell.PermissionCommands
 import com.meixu6693.dshdeck.core.device.shell.SetupInputs
@@ -32,8 +32,6 @@ import com.meixu6693.dshdeck.settings.chatGptProvider
 import com.meixu6693.dshdeck.settings.configFor
 import com.meixu6693.dshdeck.settings.hasKey
 import com.meixu6693.dshdeck.task.TaskService
-import com.meixu6693.dshdeck.voice.SpeechChoice
-import com.meixu6693.dshdeck.voice.SystemSpeech
 
 /** 引导页的输入:由系统状态加上引导页自己记的几项(用户确认过的、跳过的、回头重做的)组成。引导页和诊断信息共用这一份。 */
 fun SystemStatus.setupInputs(
@@ -56,7 +54,7 @@ fun SystemStatus.setupInputs(
 )
 
 /**
- * 从 App 里各处现成的状态收一份 [DiagnosticsSnapshot]:系统状态、内置助手、自动恢复、模型配置、运行记录、检查更新。
+ * 从 App 里各处现成的状态收一份 [DiagnosticsSnapshot]:系统状态、内置助手、自动恢复、录音权限、运行记录、检查更新。
  * 要读盘(运行记录),在后台线程调。[setup] 是引导页此刻的输入;不在引导页时按系统状态现建一份(没有用户确认过的步骤)。
  */
 object DiagnosticsCollector {
@@ -72,6 +70,7 @@ object DiagnosticsCollector {
             device = DiagnosticsSnapshot.Device(
                 Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.toList(),
                 sandbox(SandboxState.get(app).status.value),
+                microphoneGranted = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
             ),
             setup = inputs,
             phone = DiagnosticsSnapshot.Phone(
@@ -100,12 +99,10 @@ object DiagnosticsCollector {
                 helperRestores = phone.hub.restores.value,
                 lastA11yLoss = phone.recoverySettings.lastA11yLoss.value,
             ),
-            models = models(app),
             runs = runs(app),
             update = app.updates.state.value.let { u ->
                 DiagnosticsSnapshot.Update(u.status.name, u.latest?.version, u.update?.version)
             },
-            speech = speech(app),
         )
     }
 
@@ -151,54 +148,6 @@ object DiagnosticsCollector {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         @Suppress("DEPRECATION")
         cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
-    }.getOrNull()
-
-    private fun models(app: DeckApp): DiagnosticsSnapshot.Models {
-        val store = app.providers
-        fun role(r: ModelRole) = store.configFor(r)?.let { DiagnosticsSnapshot.RoleModel(it.model, it.baseUrl) }
-        val chatGpt = store.chatGptProvider()
-        return DiagnosticsSnapshot.Models(
-            providers = store.providers.value.map { DiagnosticsSnapshot.Provider(it.kind.name, it.baseUrl, it.models?.size) },
-            main = role(ModelRole.Main),
-            vision = role(ModelRole.Vision),
-            light = role(ModelRole.Light),
-            chatGptSignedIn = chatGpt != null && store.hasKey(chatGpt.id),
-            chatGptLastFailure = app.chatGptSignIn.lastFailure,
-            accountLastFailure = app.chatGptSignIn.lastAccountFailure,
-        )
-    }
-
-    /** 语音转文字:选择、手机自带识别的能力和记号、手机上登记的识别服务(组件名、开不开放、要的权限)。 */
-    private fun speech(app: DeckApp): DiagnosticsSnapshot.Speech? = runCatching {
-        val settings = app.speech
-        val cap = SystemSpeech.capability(app, settings.systemSilent.value)
-        val choice = when (val c = settings.choice.value) {
-            SpeechChoice.Auto -> "auto"
-            SpeechChoice.System -> "system"
-            SpeechChoice.Off -> "off"
-            is SpeechChoice.Doubao -> "doubao-asr-2.0 / ${c.resourceId}"
-            is SpeechChoice.FunAsr -> "funasr-ws @ ${Diagnostics.host(c.url)}"
-            is SpeechChoice.Bailian -> "bailian-asr / ${c.model} / ${c.region.name}" + if (c.workspace.isNotEmpty()) " / workspace" else ""
-            is SpeechChoice.Provider -> c.model + (app.providers.providers.value.firstOrNull { it.id == c.providerId }?.let { " @ ${Diagnostics.host(it.baseUrl)}" } ?: " (provider removed)")
-        }
-        DiagnosticsSnapshot.Speech(
-            choice = choice,
-            systemAvailable = cap.available,
-            onDevice = cap.onDevice,
-            silent = settings.systemSilent.value,
-            remembered = settings.systemService,
-            services = SystemSpeech.services(app).map { svc ->
-                // 它所在的应用自己有没有录音权限:识别服务说没有权限时,缺的常常是这一个,不是 Deck 的
-                val mic = when (com.meixu6693.dshdeck.voice.SpeechServiceMic.state(app, svc.component.substringBefore('/'))) {
-                    com.meixu6693.dshdeck.voice.ServiceMic.Granted -> "granted"
-                    com.meixu6693.dshdeck.voice.ServiceMic.Missing -> "NOT granted"
-                    com.meixu6693.dshdeck.voice.ServiceMic.NotRequested -> "not requested"
-                    com.meixu6693.dshdeck.voice.ServiceMic.Unknown -> "unknown"
-                }
-                svc.component + (if (svc.open) "" else " (not exported)") + (svc.permission?.let { " needs $it" } ?: "") + ", its own mic permission: $mic"
-            },
-            defaultService = com.meixu6693.dshdeck.voice.SpeechServiceMic.defaultService(app)?.flattenToShortString(),
-        )
     }.getOrNull()
 
     /** 最近几次运行:结局和步数取小结,模型取概要;目标、回答、失败原话都不取。 */

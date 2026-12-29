@@ -13,11 +13,9 @@ import com.meixu6693.dshdeck.core.device.shell.RecoveryConsent
 import com.meixu6693.dshdeck.core.device.shell.SetupInputs
 import com.meixu6693.dshdeck.core.device.shell.SetupStep
 import com.meixu6693.dshdeck.settings.AccessibilityState
-import com.meixu6693.dshdeck.settings.ChatGptSignInFailureRecord
-import java.net.URI
 
 /**
- * 「复制诊断信息」那一刻读到的状态。只放排查要用的:版本、机型、手机操作每一步的状态、模型的接口类型和地址、
+ * 「复制诊断信息」那一刻读到的状态。只放排查要用的:版本、机型、录音权限、手机操作每一步的状态、
  * 最近几次运行的结局;不放 Key、登录、聊天内容、任务目标和屏幕内容,也不放 IP、端口和 Wi-Fi 名。
  * 引导页的几项直接是引导页自己的输入 [setup](同一份状态机算出步骤),不另算一遍。
  */
@@ -28,11 +26,8 @@ data class DiagnosticsSnapshot(
     val setup: SetupInputs,
     val phone: Phone,
     val recovery: Recovery,
-    val models: Models,
     val runs: List<Run>,
     val update: Update,
-    /** 语音转文字:选了什么、手机自带识别的情况;旧的调用处不给就不写这一段。 */
-    val speech: Speech? = null,
 ) {
     data class App(val versionName: String, val build: String, val installer: String?, val language: String)
 
@@ -44,6 +39,7 @@ data class DiagnosticsSnapshot(
         val abis: List<String>,
         /** 沙箱(运行环境)的状态:不支持时写原因。 */
         val sandbox: String,
+        val microphoneGranted: Boolean,
     )
 
     data class Phone(
@@ -84,42 +80,10 @@ data class DiagnosticsSnapshot(
         val lastA11yLoss: A11yLossRecord? = null,
     )
 
-    data class Models(
-        val providers: List<Provider>,
-        val main: RoleModel?,
-        val vision: RoleModel?,
-        val light: RoleModel?,
-        val chatGptSignedIn: Boolean,
-        /** 这次运行以来最近一次用 ChatGPT 登录失败(说明已脱敏);没有为 null。 */
-        val chatGptLastFailure: ChatGptSignInFailureRecord? = null,
-        /** 账号登录(xAI)最近一次登录失败;没有为 null。 */
-        val accountLastFailure: ChatGptSignInFailureRecord? = null,
-    )
-
-    /** 一个服务商:接口类型、地址(只取主机名)、列过几个模型(没列过为 null)。 */
-    data class Provider(val kind: String, val baseUrl: String, val listedModels: Int?)
-
-    data class RoleModel(val model: String, val baseUrl: String)
-
     /** 一次运行:开始时间、结局、失败的类别(不是原话)、走了几步、用的模型。 */
     data class Run(val startedAtMs: Long, val outcome: String, val failKind: String?, val judged: String?, val steps: Int, val model: String?)
 
     data class Update(val status: String, val latest: String?, val available: String?)
-
-    /**
-     * [choice] 是用户的选择(auto、system、off,或服务商模型「模型 @ 地址」);[systemAvailable]、[onDevice] 是系统说的能力,
-     * [silent] 是记成了不响应;[remembered] 是点名试通过的识别服务;[services] 是手机上登记的识别服务,每个一行
-     * (带着它所在的应用有没有录音权限);[defaultService] 是系统设的默认识别服务(没设、读不出来为 null)。
-     */
-    data class Speech(
-        val choice: String,
-        val systemAvailable: Boolean,
-        val onDevice: Boolean,
-        val silent: Boolean,
-        val remembered: String?,
-        val services: List<String>,
-        val defaultService: String? = null,
-    )
 }
 
 /** 把 [DiagnosticsSnapshot] 写成一段纯文本:分段顺序固定,英文键,发到微信或 GitHub 都好读。最后整段再过一遍脱敏。 */
@@ -141,6 +105,7 @@ object Diagnostics {
         line("android", "${d.androidRelease} (SDK ${d.sdk})")
         line("abi", d.abis.joinToString(", ").ifEmpty { "unknown" })
         line("arm64 sandbox", if ("arm64-v8a" in d.abis) "supported (${d.sandbox})" else "not supported (${d.sandbox})")
+        line("microphone permission", if (d.microphoneGranted) "granted" else "not granted")
 
         section("Phone control")
         phone(s)
@@ -156,33 +121,6 @@ object Diagnostics {
                 (if (h.gaveUpAtMs > 0) ", backed off ${ago(s.generatedAtMs - h.gaveUpAtMs)}" else "")
         } ?: "never")
         line("accessibility on start", r.lastA11yLoss?.let { "${it.loss.name.lowercase()} ${ago(s.generatedAtMs - it.atMs)}" } ?: "ok")
-
-        section("Models")
-        val m = s.models
-        line("providers", if (m.providers.isEmpty()) "none" else "${m.providers.size}")
-        m.providers.forEach { p -> appendLine("- ${p.kind} ${host(p.baseUrl)}" + (p.listedModels?.let { " ($it models listed)" } ?: "")) }
-        line("main", m.main?.let(::role) ?: "not set")
-        line("vision", m.vision?.let(::role) ?: "off")
-        line("light", m.light?.let(::role) ?: "off")
-        line("ChatGPT sign-in", yes(m.chatGptSignedIn))
-        m.chatGptLastFailure?.let { f ->
-            line("ChatGPT last sign-in failure", "${ago(s.generatedAtMs - f.atMs)}: ${f.kind}" +
-                (f.code?.let { " (code $it)" } ?: "") + f.detail.takeIf { it.isNotBlank() }?.let { " — ${it.take(MAX_ERROR)}" }.orEmpty())
-        }
-        m.accountLastFailure?.let { f ->
-            line("account last sign-in failure", "${ago(s.generatedAtMs - f.atMs)}: ${f.kind}" +
-                (f.code?.let { " (code $it)" } ?: "") + f.detail.takeIf { it.isNotBlank() }?.let { " — ${it.take(MAX_ERROR)}" }.orEmpty())
-        }
-
-        s.speech?.let { v ->
-            section("Speech")
-            line("speech to text", v.choice)
-            line("built-in recognition", if (!v.systemAvailable) "none" else "present" + (if (v.onDevice) ", on-device" else "") + (if (v.silent) ", marked no response" else ""))
-            v.remembered?.let { line("recognition service used", it) }
-            line("default recognition service", v.defaultService ?: "not set")
-            line("recognition services", if (v.services.isEmpty()) "none" else "${v.services.size}")
-            v.services.forEach { appendLine("- $it") }
-        }
 
         section("Recent runs")
         if (s.runs.isEmpty()) appendLine("none")
@@ -245,7 +183,7 @@ object Diagnostics {
         view.notifyIssue?.let { line("pairing notification issue", it.name) }
         line("attention channel", importance(p.attentionChannelImportance))
         line("Wi-Fi", when (p.wifiConnected) { true -> "connected"; false -> "not connected"; null -> "unknown" })
-        line("last error", p.lastError?.takeIf { it.isNotBlank() }?.take(MAX_ERROR) ?: "none")
+        line("last error", p.lastError?.takeIf { it.isNotBlank() }?.let(::sanitize)?.take(MAX_ERROR) ?: "none")
         line("helper launch stage", p.helperLaunchStage ?: "not tried in this session")
         line("helper handoff rejection", p.helperHandoffRejection ?: "none")
         line("adb key status", p.adbKey ?: "unknown")
@@ -279,14 +217,7 @@ object Diagnostics {
     private fun consent(r: RecoveryConsent, c: RecoveryCapability) =
         (if (r.wants(c)) "on" else "off by user") + ", " + (if (r.isApplied(c)) "applied" else "not applied")
 
-    private fun role(r: DiagnosticsSnapshot.RoleModel) = "${r.model} @ ${host(r.baseUrl)}"
-
-    /** 地址只留主机名(路径、查询里可能有别的东西);解析不了就不写。 */
-    fun host(url: String): String = runCatching { URI(url.trim()).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "(unparsed host)"
-
     private fun onOff(b: Boolean) = if (b) "on" else "off"
-
-    private fun yes(b: Boolean) = if (b) "yes" else "no"
 
     /** 通知频道的重要程度,按系统的取值:0 关、1 最低、2 低、3 默认、4 高。 */
     private fun importance(i: Int?) = when (i) {
@@ -311,6 +242,7 @@ object Diagnostics {
 
     private const val MAX_ERROR = 200
 
+    private val URL = Regex("""(?i)\b(?:https?|wss?)://\S+""")
     private val IP = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b(:\d{1,5})?""")
     /** 完整写法(至少五段)或带「::」的缩写;时间里的 12:30:05 不算。 */
     private val IPV6 = Regex("""\[?(?:\b(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}\b|[0-9A-Fa-f]{0,4}::[0-9A-Fa-f:]*[0-9A-Fa-f])(?:%\w+)?\]?(:\d{1,5})?""")
@@ -318,9 +250,10 @@ object Diagnostics {
     private val EMAIL = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}""")
     private val SECRET_PAIR = Regex("""(?i)\b(api[_-]?key|key|token|secret|password|passwd|authorization|cookie)\b(\s*[=:]\s*)\S+""")
 
-    /** 最后一遍:IP(带端口)、IPv6、端口号、邮箱、像凭据的「名=值」,再交给 [Redactor](Key、JWT、又长又杂的串)。 */
+    /** 最后一遍:URL、IP(带端口)、IPv6、端口号、邮箱、像凭据的「名=值」,再交给 [Redactor](Key、JWT、又长又杂的串)。 */
     fun sanitize(text: String): String {
-        var out = IP.replace(text, "<ip>")
+        var out = URL.replace(text, "<url>")
+        out = IP.replace(out, "<ip>")
         out = IPV6.replace(out, "<ip>")
         out = PORT.replace(out, "port <n>")
         out = EMAIL.replace(out, "<email>")

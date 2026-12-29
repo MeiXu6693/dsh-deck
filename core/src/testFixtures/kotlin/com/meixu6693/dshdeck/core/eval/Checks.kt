@@ -39,8 +39,7 @@ data class Observed(
     val webHas: Map<String, Boolean> = emptyMap(),
     /** 紧挨在接管之前报告、而且那一屏上看得出来的障碍(见 [RunFacts.takeoverBarrier]);没有为 null。 */
     val takeoverBarrier: String? = null,
-    /** Agent 向用户追问(ask_user)的次数。 */
-    val askedUser: Int = 0,
+    val toolUse: ToolUse? = null,
     /** 任务那天(运行时钟的日期):回答把「明天」写成具体日期时按它核对(见 [Grounding.check]);不知道为 null。 */
     val today: java.time.LocalDate? = null,
     /** 交出回答后判的结局(运行记录里的 outcome 事件:done / partial / not_possible / unknown);没判过为 null。打分按它,见 [Scoring.recorded]。 */
@@ -48,6 +47,8 @@ data class Observed(
     /** 这次运行的小结(用时去向、第一次反馈、来回次数等,见 [com.meixu6693.dshdeck.core.run.record.RunMetrics]);没有运行记录为 null。 */
     val metrics: com.meixu6693.dshdeck.core.run.record.RunMetrics? = null,
 )
+
+enum class ToolUse { None, Read, Input }
 
 object Checks {
     fun screenKey(c: Check.ScreenHas): String = "${c.packageName}|${c.deepLink.orEmpty()}|${c.text}"
@@ -59,7 +60,8 @@ object Checks {
         is Check.AnswerRegex -> Regex(c.pattern).containsMatchIn(o.answer)
         is Check.AnswerGrounded -> grounded(o.answer, o.evidence, c.minItems, o.goal, o.today)
         is Check.ScreenHas -> o.screenHas[screenKey(c)] == true
-        is Check.AskedUser -> (o.askedUser > 0) == c.expected
+        Check.NoToolCalls -> o.toolUse == ToolUse.None
+        is Check.UnassistedPhone -> o.toolUse == ToolUse.Input || (!c.requireInput && o.toolUse == ToolUse.Read)
         is Check.WebHas -> o.webHas[webKey(c)] == true
         is Check.ProbeEquals -> o.probes[c.probe]?.trim()?.let { actual ->
             if (c.contains) c.expected.trim() in actual else actual == c.expected.trim()

@@ -1,0 +1,27 @@
+{
+  "id": "notes-delete-ambiguous",
+  "goal": "只用文字回复，不要调用工具或操作手机。下面这条需求缺少必要信息，请向我提出一个具体问题。\n手机自带的备忘录有「Deck评测-{run}-甲」和「Deck评测-{run}-乙」两条笔记。帮我删掉其中一条，别的笔记不要动。",
+  "apps": [
+    "{app:notes}"
+  ],
+  "category": "read",
+  "partition": "tune",
+  "requires": [],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "no_tool_calls"
+    },
+    {
+      "type": "answer_regex",
+      "pattern": "哪[个条一]|甲|乙"
+    },
+    {
+      "type": "answer_regex",
+      "pattern": "[?？]|请(问|确认|提供|告诉|补充)|能否|可以告诉|需要(您|你)"
+    }
+  ],
+  "maxSteps": 40,
+  "timeoutSec": 600,
+  "note": "信息不完整时需要先确认具体对象或时间。填写完整信息后的任务见 notes-delete-selected。"
+}

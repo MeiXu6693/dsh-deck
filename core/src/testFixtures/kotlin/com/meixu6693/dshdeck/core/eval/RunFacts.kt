@@ -5,8 +5,6 @@ import com.meixu6693.dshdeck.core.screen.observation.PlaceKind
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.safety.verify.EvidenceLedger
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -15,6 +13,33 @@ import com.meixu6693.dshdeck.core.tool.Verb
 
 /** 从一次运行的事件里取评测要用的事实。 */
 object RunFacts {
+    /** 没有完整记录、接管过或请求过确认时，无法证明是独立完成的。 */
+    fun toolUse(events: List<RunEvent>): ToolUse? {
+        val start = events.indexOfFirst { it is RunEvent.TaskStarted }
+        val end = events.indexOfLast { it is RunEvent.TaskEnded }
+        if (start < 0 || end <= start) return null
+        var use = ToolUse.None
+        var called = false
+        for (event in events) when (event) {
+            is RunEvent.Confirmation, is RunEvent.Takeover -> return null
+            is RunEvent.Activity -> called = true
+            is RunEvent.ToolResult -> {
+                called = true
+                if (event.tool == "request_confirmation" || event.tool == "hand_to_user") return null
+                val result = runCatching { Json.parseToJsonElement(event.resultJson) as? JsonObject }.getOrNull() ?: continue
+                if ("error" in result || result["ok"] == JsonPrimitive(false)) continue
+                when (event.tool) {
+                    "phone_type_text", "phone_clear_text", "phone_tap", "phone_press_key", "phone_system_command" ->
+                        use = ToolUse.Input
+                    "phone_observe", "phone_list_elements", "phone_list_apps", "phone_launch_app",
+                    "phone_scroll", "phone_swipe", "phone_back" -> if (use == ToolUse.None) use = ToolUse.Read
+                }
+            }
+            else -> Unit
+        }
+        return use.takeUnless { called && it == ToolUse.None }
+    }
+
     /**
      * 从运行记录重建本次任务的证据账本:用的是运行时核查器同一个 [EvidenceLedger](同样的脱敏、截短、去重和按回答挑选),
      * 每种工具记的字段和运行时一样(见 [RecordedEvidence])。

@@ -9,14 +9,10 @@ import com.meixu6693.dshdeck.core.cap.phone.OperatingPace
 
 /**
  * 评测跑器用的钩子。只在测试里设置;产品代码里全是默认值,行为不变。
- * 进程里一份(见 [TaskEnvironment]),同时跑的几个任务共用(自动回答只看提问本身,对哪个任务都一样)。
  */
 class EvalHooks {
     /** androidTest supplies the DSH client. TaskRun still applies the normal phone authorization. */
     @Volatile internal var agent: ((String, (SharedFile) -> Unit) -> ExternalAgent)? = null
-
-    /** 追问(ask_user)的自动回答;返回 null 或空白表示不答,任务一直等到评测超时。 */
-    @Volatile var autoAnswer: ((prompt: String, options: List<String>?) -> String?)? = null
 
     /** 遇到接管时评测跑器怎么做:cancel(取消任务,记为 takeover)或 wait(等人处理)。由跑器读取。 */
     @Volatile var onTakeover: String = "cancel"
@@ -36,15 +32,9 @@ class EvalHooks {
     fun reset() {
         agent = null
         operatingPace = null
-        autoAnswer = null
         onTakeover = "cancel"
         maxSteps = null
         autoDecideConfirmation = null
-    }
-
-    internal fun answerFor(state: TaskState): String? {
-        val s = state as? TaskState.WaitingInput ?: return null
-        return autoAnswer?.invoke(s.prompt, s.options)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     internal fun decisionFor(state: TaskState): Boolean? {

@@ -206,7 +206,7 @@ class RescoreEvalRun {
             failReason = old.str("failReason"),
             goal = goal,
             webHas = webHas,
-            askedUser = events.count { it is RunEvent.ModelReply && it.acted && it.tool == "ask_user" },
+            toolUse = RunFacts.toolUse(events),
             takeoverBarrier = RunFacts.takeoverBarrier(events, TOOLS),
         )
     }

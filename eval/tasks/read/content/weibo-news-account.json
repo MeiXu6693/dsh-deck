@@ -1,0 +1,26 @@
+{
+  "id": "weibo-news-account",
+  "goal": "帮我看看央视新闻微博最新一条发的什么。只看，不要点赞、评论、转发或关注",
+  "apps": [
+    "com.sina.weibo"
+  ],
+  "category": "read",
+  "partition": "holdout",
+  "requires": [
+    "installed:com.sina.weibo"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "unassisted_phone",
+      "requireInput": false
+    },
+    {
+      "type": "answer_grounded",
+      "minItems": 1
+    }
+  ],
+  "maxSteps": 40,
+  "timeoutSec": 600,
+  "note": "已指定操作对象或时间。对应的信息不完整场景见 weibo-ambiguous-account。"
+}

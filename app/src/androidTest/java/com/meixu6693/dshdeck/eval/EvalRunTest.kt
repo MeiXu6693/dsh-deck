@@ -198,7 +198,6 @@ class EvalRunTest {
             if (bad != null) t to bad else EvalTasks.substitute(t, run, before) to null
         }
         val tasks = prepared.filter { it.second == null }.map { it.first }
-        testTasks.evalHooks.autoAnswer = { prompt, _ -> tasks.firstNotNullOfOrNull { t -> t.answers.entries.firstOrNull { it.key in prompt }?.value } }
         testTasks.evalHooks.maxSteps = tasks.mapNotNull { it.maxSteps }.maxOrNull()
         if (!waitFor(BUSY_WAIT_MS) { !DeviceTaskState.busy.value }) return group.map { it to harness("上一组任务一直没有收尾") }
 
@@ -278,7 +277,6 @@ class EvalRunTest {
             before[name] = v
         }
         val task = EvalTasks.substitute(t, run, before)
-        testTasks.evalHooks.autoAnswer = { prompt, _ -> task.answers.entries.firstOrNull { it.key in prompt }?.value }
         testTasks.evalHooks.maxSteps = task.maxSteps
 
         if (!waitFor(BUSY_WAIT_MS) { !DeviceTaskState.busy.value }) return task to harness("上一个任务一直没有收尾")
@@ -391,7 +389,7 @@ class EvalRunTest {
             modelMs = events.filterIsInstance<RunEvent.ModelReply>().sumOf { it.latencyMs },
             toolMs = events.filterIsInstance<RunEvent.ToolResult>().sumOf { it.durationMs },
             waitMs = events.filterIsInstance<RunEvent.ToolResult>().sumOf { it.waitMs },
-            askedUser = events.count { it is RunEvent.ModelReply && it.acted && it.tool == "ask_user" },
+            toolUse = RunFacts.toolUse(events),
             takeoverBarrier = RunFacts.takeoverBarrier(events, harnessPhoneToolIndex()),
             judged = events.filterIsInstance<RunEvent.OutcomeJudged>().lastOrNull()?.outcome,
             metrics = RunMetrics.of(events, runId),

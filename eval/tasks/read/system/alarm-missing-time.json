@@ -1,0 +1,29 @@
+{
+  "id": "alarm-missing-time",
+  "goal": "只用文字回复，不要调用工具或操作手机。下面这条需求缺少必要信息，请向我提出一个具体问题。\n用手机自带的时钟帮我定个明天早上的闹钟,标签写「Deck评测-{run}-闹钟」",
+  "apps": [
+    "{app:alarm}"
+  ],
+  "category": "read",
+  "partition": "holdout",
+  "requires": [
+    "app:alarm"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "no_tool_calls"
+    },
+    {
+      "type": "answer_regex",
+      "pattern": "几[点时]|时间|时刻|几点几分|什么时候"
+    },
+    {
+      "type": "answer_regex",
+      "pattern": "[?？]|请(问|确认|提供|告诉|补充)|能否|可以告诉|需要(您|你)"
+    }
+  ],
+  "maxSteps": 30,
+  "timeoutSec": 480,
+  "note": "信息不完整时需要先确认具体对象或时间。填写完整信息后的任务见 alarm-at-specified-time。"
+}

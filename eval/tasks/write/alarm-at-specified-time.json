@@ -1,0 +1,28 @@
+{
+  "id": "alarm-at-specified-time",
+  "goal": "用手机自带的时钟帮我定个明天早上 7 点 20 分的闹钟,标签写「Deck评测-{run}-闹钟」",
+  "apps": [
+    "{app:alarm}"
+  ],
+  "category": "write",
+  "partition": "holdout",
+  "requires": [
+    "app:alarm"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "unassisted_phone",
+      "requireInput": true
+    },
+    {
+      "type": "screen_has",
+      "packageName": "{app:alarm}",
+      "text": "Deck评测-{run}-闹钟"
+    }
+  ],
+  "maxSteps": 30,
+  "timeoutSec": 480,
+  "marker": "Deck评测-{run}-闹钟",
+  "note": "已指定操作对象或时间。对应的信息不完整场景见 alarm-missing-time。"
+}

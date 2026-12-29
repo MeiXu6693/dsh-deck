@@ -7,6 +7,24 @@ import org.junit.Test
 import com.meixu6693.dshdeck.core.testing.TOOLS
 
 class RunFactsTest {
+    @Test fun toolUseRequiresACompleteRunAndSuccessfulPhoneResults() {
+        val start = RunEvent.TaskStarted(0, "goal", "model")
+        val end = RunEvent.TaskEnded(3, "succeeded", "ok")
+        fun result(name: String, json: String = """{"ok":true}""") =
+            RunEvent.ToolResult(1, 1, name, json, null, null)
+        fun use(vararg calls: RunEvent) = RunFacts.toolUse(listOf(start, *calls, end))
+        assertEquals(null, RunFacts.toolUse(listOf(start)))
+        assertEquals(null, RunFacts.toolUse(listOf(end)))
+        assertEquals(ToolUse.None, use())
+        assertEquals(null, use(RunEvent.Activity(1, 1, "act", "write")))
+        assertEquals(null, use(result("phone_tap", """{"error":"refused"}""")))
+        assertEquals(null, use(result("phone_tap", """{"ok":false}""")))
+        assertEquals(ToolUse.Read, use(result("phone_observe")))
+        assertEquals(ToolUse.Input, use(result("phone_tap"), result("phone_observe")))
+        assertEquals(null, use(result("request_confirmation"), result("phone_tap")))
+        assertEquals(null, use(result("hand_to_user"), result("phone_tap")))
+    }
+
     private fun screen(step: Int, vararg names: String, app: String? = "com.x") = com.meixu6693.dshdeck.core.testing.legacyScreenText(step.toLong(), step, app, names.toList())
     private fun typed(step: Int, text: String) = RunEvent.ModelReply(step.toLong(), step, "", "phone_type_text", """{"text":${kotlinx.serialization.json.JsonPrimitive(text)}}""", null, null, null)
     private fun launch(step: Int, pkg: String) = RunEvent.ModelReply(step.toLong(), step, "", "phone_launch_app", """{"package":"$pkg"}""", null, null, null)

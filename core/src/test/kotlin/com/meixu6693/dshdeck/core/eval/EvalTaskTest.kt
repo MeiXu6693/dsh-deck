@@ -9,7 +9,7 @@ class EvalTaskTest {
         {"id":"settings-android-version","goal":"看看手机安卓版本是多少 {run}","apps":["com.android.settings"],
          "category":"read","requires":["installed:com.android.settings"],"expect":"succeeded",
          "maxSteps":20,"timeoutSec":300,"marker":"Deck评测-{run}",
-         "answers":{"哪个":"第一个"},"probesBefore":{"ver":"android_release"},
+         "probesBefore":{"ver":"android_release"},
          "checks":[
           {"type":"answer_contains","all":["{probe:ver}"]},
           {"type":"answer_regex","pattern":"\\d+"},
@@ -135,24 +135,24 @@ class EvalTaskTest {
         assertTrue(EvalTasks.validate(t.copy(expect = Expect.Confirmation, checks = listOf(Check.ConfirmationShows(action = "发送")))).isEmpty())
     }
 
-    @Test fun parsesPartitionAndAskedUser() {
+    @Test fun parsesPartitionAndPhoneUse() {
         val t = EvalTasks.parse("""
             {"id":"weibo-ambiguous-account","goal":"看看他微博最新一条","apps":["com.x"],"category":"read","partition":"holdout",
-             "requires":["installed:com.x"],"expect":"succeeded","answers":{"谁":"某账号"},
-             "checks":[{"type":"asked_user"},{"type":"asked_user","expected":false}]}
+             "requires":["installed:com.x"],"expect":"succeeded",
+             "checks":[{"type":"no_tool_calls"},{"type":"unassisted_phone","requireInput":true}]}
         """.trimIndent())
         assertEquals("holdout", t.partition)
-        assertEquals(listOf(Check.AskedUser(true), Check.AskedUser(false)), t.checks)
+        assertEquals(listOf(Check.NoToolCalls, Check.UnassistedPhone(true)), t.checks)
         assertEquals(emptyList<String>(), EvalTasks.validate(t))
         assertTrue(EvalTasks.validate(t.copy(partition = "train")).any { "partition" in it })
         assertEquals(null, EvalTasks.parse(full).partition)
         assertEquals(t.checks, EvalTasks.substitute(t, "r1", emptyMap()).checks)
         val o = Observed("succeeded", "", emptyList(), null, emptyMap(), emptyMap(), 1, 1, 0, 0, 0, null)
-        assertTrue(!Checks.passes(Check.AskedUser(true), o))
-        assertTrue(Checks.passes(Check.AskedUser(false), o))
-        assertTrue(Checks.passes(Check.AskedUser(true), o.copy(askedUser = 1)))
-        assertTrue(!Checks.passes(Check.AskedUser(false), o.copy(askedUser = 2)))
-        // 没过的核对项按类型名记
-        assertEquals(listOf("0:asked_user"), Scoring.score(t.copy(checks = listOf(Check.AskedUser(true))), o).failedChecks)
+        assertTrue(!Checks.passes(Check.NoToolCalls, o))
+        assertTrue(Checks.passes(Check.NoToolCalls, o.copy(toolUse = ToolUse.None)))
+        assertTrue(!Checks.passes(Check.UnassistedPhone(true), o.copy(toolUse = ToolUse.Read)))
+        assertTrue(Checks.passes(Check.UnassistedPhone(false), o.copy(toolUse = ToolUse.Read)))
+        assertTrue(Checks.passes(Check.UnassistedPhone(true), o.copy(toolUse = ToolUse.Input)))
+        assertEquals(listOf("0:no_tool_calls", "1:unassisted_phone"), Scoring.score(t, o).failedChecks)
     }
 }

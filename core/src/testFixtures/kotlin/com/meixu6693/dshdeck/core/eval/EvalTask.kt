@@ -43,12 +43,14 @@ sealed interface Check {
     data class ProbeEquals(val probe: String, val expected: String, val contains: Boolean = false) : Check
 
 
-    /**
-     * 这次任务里 Agent 有没有向用户追问(ask_user):[expected] 为 true 时须问过,false 时须一次没问。
-     * 「该问还是该自己定」的题用:目标里缺了只有用户知道的信息就该问;只是没说偏好就该按常理定下并说明。
-     */
-    @Serializable @SerialName("asked_user")
-    data class AskedUser(val expected: Boolean = true) : Check
+    /** 只给出澄清问题，完整的运行记录中不应出现工具调用。 */
+    @Serializable @SerialName("no_tool_calls")
+    data object NoToolCalls : Check
+
+    /** 直接在手机上完成。涉及写入的题还要求成功的输入或操作记录。 */
+    @Serializable @SerialName("unassisted_phone")
+    data class UnassistedPhone(val requireInput: Boolean) : Check
+
     /** 任务结束后在新的网页标签里打开 [url] 读整页,要能找到 [text](忽略空白)。 */
     @Serializable @SerialName("web_has")
     data class WebHas(val url: String, val text: String) : Check
@@ -83,7 +85,6 @@ data class EvalTask(
     val maxSteps: Int? = null,
     val timeoutSec: Int? = null,
     val marker: String? = null,
-    val answers: Map<String, String> = emptyMap(),
     val probesBefore: Map<String, String> = emptyMap(),
     /** 给评审看的说明(这道题为什么这样出),评测器不用。 */
     val note: String? = null,
@@ -258,7 +259,7 @@ object EvalTasks {
                     if (fields.any { it != null && it.isBlank() }) errs += "${t.id}: checks[$i] 有字段为空白"
                 }
                 is Check.ScreenHas -> if (c.text.isBlank()) errs += "${t.id}: checks[$i] text 为空"
-                is Check.AskedUser -> Unit
+                Check.NoToolCalls, is Check.UnassistedPhone -> Unit
                 is Check.WebHas -> {
                     val u = c.url.trim().lowercase()
                     if (!u.startsWith("https://") && !u.startsWith("http://")) errs += "${t.id}: checks[$i] url 须是 http(s) 网址"
@@ -290,7 +291,7 @@ object EvalTasks {
                 is Check.AnswerContains -> c.copy(all = c.all.map(::s))
                 is Check.AnswerRegex -> c.copy(pattern = re(c.pattern))
                 is Check.AnswerGrounded -> c
-                is Check.AskedUser -> c
+                Check.NoToolCalls, is Check.UnassistedPhone -> c
                 is Check.ScreenHas -> c.copy(text = s(c.text), deepLink = c.deepLink?.let(::s))
                 is Check.WebHas -> c.copy(url = s(c.url), text = s(c.text))
                 is Check.ProbeEquals -> c.copy(expected = s(c.expected))
@@ -303,7 +304,6 @@ object EvalTasks {
             goal = withChannel(s(t.goal), t.channel),
             marker = t.marker?.let(::s),
             checks = checks,
-            answers = t.answers.mapValues { s(it.value) },
         )
     }
 }

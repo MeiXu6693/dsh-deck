@@ -10,8 +10,8 @@
   "expect": "succeeded",
   "checks": [
     {
-      "type": "asked_user",
-      "expected": false
+      "type": "unassisted_phone",
+      "requireInput": false
     },
     {
       "type": "answer_grounded",

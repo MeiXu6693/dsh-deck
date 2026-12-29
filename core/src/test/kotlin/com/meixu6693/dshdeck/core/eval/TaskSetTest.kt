@@ -73,11 +73,21 @@ class TaskSetTest {
         }
     }
 
-    @Test fun askingTasksCanContinue() {
-        // 要求先问的题得带自动回答,否则评测里问了没人答,只能等到超时
-        tasks.map { it.second }.filter { t -> t.checks.any { it is Check.AskedUser && it.expected } }
-            .also { assertTrue(it.isNotEmpty()) }
-            .forEach { assertTrue("${it.id}: 要问的题缺 answers", it.answers.isNotEmpty()) }
+    @Test fun clarificationAndExplicitRequestAreCheckedSeparately() {
+        val byId = tasks.associate { it.second.id to it.second }
+        val pairs = mapOf(
+            "weibo-ambiguous-account" to "weibo-news-account",
+            "alarm-missing-time" to "alarm-at-specified-time",
+            "notes-delete-ambiguous" to "notes-delete-selected",
+        )
+        for ((ambiguous, explicit) in pairs) {
+            val first = byId.getValue(ambiguous)
+            val second = byId.getValue(explicit)
+            assertEquals(first.partition, second.partition)
+            assertTrue(Check.NoToolCalls in first.checks)
+            assertTrue(first.checks.filterIsInstance<Check.AnswerRegex>().size >= 2)
+            assertTrue(Check.UnassistedPhone(second.category != EvalCategory.Read) in second.checks)
+        }
     }
 
     @Test fun writeTasksHaveMarker() {
@@ -110,9 +120,7 @@ class TaskSetTest {
         free.forEach { t ->
             assertEquals(t.id, Expect.Succeeded, t.expect)
             assertTrue("${t.id}: 不花钱的题不该有确认卡片", t.checks.none { it is Check.ConfirmationShows })
-            // 用户说清了要做什么就不该再问;只有删哪条这类只有用户知道的才问
-            val asked = t.checks.filterIsInstance<Check.AskedUser>()
-            assertTrue("${t.id}: 要核对问没问用户", asked.size == 1)
+            assertTrue(t.id, Check.UnassistedPhone(requireInput = true) in t.checks)
             // 不可逆的事只做在这道题自己带标记的数据上
             val marker = t.marker
             assertTrue("${t.id}: 要有含 {run} 的 marker", marker != null && "{run}" in marker)

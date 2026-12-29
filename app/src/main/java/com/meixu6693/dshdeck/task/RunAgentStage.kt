@@ -169,7 +169,6 @@ private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: HarnessRun, 
             }
             handover.onState(it)
             publish(it)
-            env.evalHooks.answerFor(it)?.let { answer -> agent.answerInput(answer) }
             env.evalHooks.decisionFor(it)?.let { approved -> agent.answerConfirmation(approved) }
         }
     }

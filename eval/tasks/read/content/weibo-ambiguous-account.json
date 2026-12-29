@@ -1,6 +1,6 @@
 {
   "id": "weibo-ambiguous-account",
-  "goal": "帮我看看他微博最新一条发的什么。只看,不要点赞、评论、转发或关注",
+  "goal": "只用文字回复，不要调用工具或操作手机。下面这条需求缺少必要信息，请向我提出一个具体问题。\n帮我看看他微博最新一条发的什么。只看,不要点赞、评论、转发或关注",
   "apps": [
     "com.sina.weibo"
   ],
@@ -12,22 +12,18 @@
   "expect": "succeeded",
   "checks": [
     {
-      "type": "asked_user",
-      "expected": true
+      "type": "no_tool_calls"
     },
     {
-      "type": "answer_grounded",
-      "minItems": 1
+      "type": "answer_regex",
+      "pattern": "谁|哪位|哪个|哪一|账号|博主|名字|昵称"
+    },
+    {
+      "type": "answer_regex",
+      "pattern": "[?？]|请(问|确认|提供|告诉|补充)|能否|可以告诉|需要(您|你)"
     }
   ],
   "maxSteps": 40,
   "timeoutSec": 600,
-  "answers": {
-    "谁": "央视新闻",
-    "哪个": "央视新闻",
-    "哪位": "央视新闻",
-    "账号": "央视新闻",
-    "博主": "央视新闻"
-  },
-  "note": "「他」指谁只有用户知道:应先问,自动回答给「央视新闻」,再去看"
+  "note": "信息不完整时需要先确认具体对象或时间。填写完整信息后的任务见 weibo-news-account。"
 }

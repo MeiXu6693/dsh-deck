@@ -1,5 +1,6 @@
 import { connectPluginStream } from '@source/plugin/src/plugin-stream.ts'
 import { native } from './network.js'
+import { phoneChannelAvailable } from './policy.js'
 
 export class Phone {
   controller = new AbortController()
@@ -91,9 +92,7 @@ export class Phone {
     catch { reply.error = true }
     try {
       if (!this.ready) {
-        const info = reply.result
-        if (info?.schemaVersion !== 1 || !Array.isArray(info.tools) ||
-            !info.tools.includes('phone_list_apps')) return this.close('helper')
+        if (!phoneChannelAvailable(reply.result)) return this.close('helper')
         this.probed = true
       }
       if (!this.controller.signal.aborted) await this.write(reply)

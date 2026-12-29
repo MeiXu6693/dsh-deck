@@ -1,6 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextVersion, phoneIssue, pluginProblem, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
+import { nextVersion, phoneChannelAvailable, phoneIssue, pluginProblem, readInventory, resumeAllowed, retrySeconds, terminalProblem } from './policy.js'
+
+test('terminal recovery may bind without offering phone UI tools', () => {
+  const info = { schemaVersion: 1, tools: [] }
+  for (const state of ['available', 'recoverable']) {
+    assert.equal(phoneChannelAvailable({ ...info, androidTerminal: { state } }), true)
+  }
+  for (const state of [undefined, 'off', 'unavailable', 'unknown', 'invalid']) {
+    assert.equal(phoneChannelAvailable({ ...info, androidTerminal: { state } }), false)
+  }
+  assert.equal(phoneChannelAvailable({ ...info, tools: ['phone_list_apps'] }), true)
+  assert.equal(phoneChannelAvailable({ ...info, tools: ['phone_tap'] }), false)
+  assert.equal(phoneChannelAvailable({ schemaVersion: 2, tools: ['phone_list_apps'] }), false)
+  assert.equal(phoneChannelAvailable({ schemaVersion: 1, androidTerminal: { state: 'available' } }), false)
+})
 
 test('select only newer compatible bundles without opting stable users into dev', () => {
   const rows = ['0.6.13','0.6.14-dev.9','0.6.14-dev.11','0.6.14-dev.2','0.6.14','0.6.15-dev.1'].map(version => ({ version, bundle: true }))

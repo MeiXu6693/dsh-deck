@@ -30,6 +30,13 @@ export function nextVersion(installed, versions) {
   return target
 }
 
+// This admits a transport only. Android checks the selected session, terminal
+// policy and current tool set again for each request.
+export function phoneChannelAvailable(info) {
+  return info?.schemaVersion === 1 && Array.isArray(info.tools) &&
+    (info.tools.includes('phone_list_apps') || ['available', 'recoverable'].includes(info.androidTerminal?.state))
+}
+
 export function phoneIssue(row, stream) {
   if (!row?.installed || row.availability === 'missing') return 'missing'
   if (!row.enabled || row.error) return 'disabled'

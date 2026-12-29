@@ -5,7 +5,6 @@ import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.TEST_PACKAGE
 import com.meixu6693.dshdeck.cap.phone.shell.AsciiTextKeys
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.screen.uistate.UiElement
 import com.meixu6693.dshdeck.shell.IDeckShell
 import kotlinx.coroutines.delay
@@ -31,7 +30,7 @@ class UnseenTextKeysDeviceTest {
             assertEquals(AsciiTextKeys.NOT_SENT, shell.injectAsciiText(id, task, TEST_PACKAGE, "Partial中文"))
             assertEquals(AsciiTextKeys.NOT_SENT, shell.injectAsciiText(id, task, TEST_PACKAGE, "Wrong\n"))
 
-            val tools = toolDispatcher(screen)
+            val tools = DeviceSupport.phoneTools(screen)
             val first = "A'z %s & 2"
             val firstResult = tools.typeAtTestPoint(title, first, pressEnter = true)
             assertKeyDispatch(firstResult, screen.peek().elements)
@@ -51,7 +50,7 @@ class UnseenTextKeysDeviceTest {
     fun doesNotReplayWhenRejectedPasteAlreadyChangedTheField() = runBlocking {
         withEditor(failPasteAfter = "Prefix") { _, _, screen ->
             val title = screen.focusEditor("Title")
-            val result = toolDispatcher(screen).typeAtTestPoint(title, "PrefixAndRest", pressEnter = true)
+            val result = DeviceSupport.phoneTools(screen).typeAtTestPoint(title, "PrefixAndRest", pressEnter = true)
             assertEquals(result.toString(), "unknown", result["verification"]?.jsonPrimitive?.content)
             assertEquals(result.toString(), "true", result["enterSkipped"]?.jsonPrimitive?.content)
             assertTrue(result.toString(), result["hint"]?.jsonPrimitive?.content?.contains("The paste shortcut") == true)

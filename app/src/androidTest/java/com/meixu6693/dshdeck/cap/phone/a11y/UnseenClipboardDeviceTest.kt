@@ -5,7 +5,6 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.meixu6693.dshdeck.cap.phone.shell.AsciiTextKeys
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.screen.uistate.UiElement
@@ -31,7 +30,7 @@ class UnseenClipboardDeviceTest {
         withEditor(rejectPasteShortcut = true) { screen ->
             val field = screen.awaitEditor("Description")
             val text = "中文测试"
-            val result = toolDispatcher(screen).typeAtTestPoint(field, text, pressEnter = true)
+            val result = DeviceSupport.phoneTools(screen).typeAtTestPoint(field, text, pressEnter = true)
             assertEquals(result.toString(), "true", result["ok"]?.jsonPrimitive?.content)
             assertEquals(result.toString(), "unknown", result["verification"]?.jsonPrimitive?.content)
             assertEquals(result.toString(), "true", result["enterSkipped"]?.jsonPrimitive?.content)
@@ -46,7 +45,7 @@ class UnseenClipboardDeviceTest {
         withEditor { screen ->
             val field = screen.awaitEditor("Shortcut")
             val text = "延迟读取"
-            val result = toolDispatcher(screen).typeAtTestPoint(field, text)
+            val result = DeviceSupport.phoneTools(screen).typeAtTestPoint(field, text)
             assertEquals(result.toString(), "true", result["ok"]?.jsonPrimitive?.content)
             screen.awaitEditor("Shortcut: $text")
             assertFalse(screen.keyboardUp())

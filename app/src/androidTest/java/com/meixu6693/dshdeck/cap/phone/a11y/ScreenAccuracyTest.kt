@@ -126,7 +126,7 @@ class ScreenAccuracyTest {
     fun scrollDownShowsContentFurtherDown() = runBlocking<Unit> {
         ok(screen.openApp(DeviceSupport.SETTINGS, cold = true))
         val before = snapUntil { s -> s.elements.any { it.clickable && it.name.startsWith("WLAN") } }
-        val tools = com.meixu6693.dshdeck.core.assembly.toolDispatcher(screen)
+        val tools = DeviceSupport.phoneTools(screen)
         val r = tools.runAction(com.meixu6693.dshdeck.core.model.Part.ToolCall("c1", "phone_scroll", """{"direction":"down"}""")).content
         assertEquals(r.toString(), "true", r["changed"].toString())
         assertEquals(r.toString(), "\"up\"", r["fingerMoved"].toString())

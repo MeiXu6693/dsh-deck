@@ -9,7 +9,7 @@ import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport
 import com.meixu6693.dshdeck.task.ConfirmationCopy
 import com.meixu6693.dshdeck.core.agent.SpeedFlags
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.core.cap.phone.OperatingPace
 import com.meixu6693.dshdeck.core.eval.AppCapabilities
 import com.meixu6693.dshdeck.core.eval.Check
@@ -322,8 +322,8 @@ class EvalRunTest {
 
     /** 跑完后把 `{app:<能力>}` 换成这台手机上的包名:Agent 打开过的候选优先(见 [AppCapabilities.choose])。 */
     private fun resolveApps(task: EvalTask, events: List<RunEvent>, probes: EvalProbes): EvalTask {
-        val launched = RunFacts.appsLaunched(events, knownTools())
-        val written = RunFacts.appsWrittenIn(events, knownTools())
+        val launched = RunFacts.appsLaunched(events, harnessPhoneToolIndex())
+        val written = RunFacts.appsWrittenIn(events, harnessPhoneToolIndex())
         val chosen = EvalTasks.appCapabilities(task).mapNotNull { cap ->
             AppCapabilities.choose(probes.appCandidates(cap), launched, context.packageName, written)?.let { cap to it }
         }.toMap()
@@ -363,7 +363,7 @@ class EvalRunTest {
             is TaskState.Failed -> end.reason
             else -> ""
         }
-        val sources = RunFacts.evidence(events, knownTools(), task.goal, answer)
+        val sources = RunFacts.evidence(events, harnessPhoneToolIndex(), task.goal, answer)
         return Observed(
             outcome = outcome,
             answer = answer,
@@ -384,7 +384,7 @@ class EvalRunTest {
             outputTokens = events.filterIsInstance<RunEvent.ModelReply>().sumOf { (it.outputTokens ?: 0).toLong() },
             cachedTokens = events.filterIsInstance<RunEvent.ModelReply>().sumOf { (it.cachedTokens ?: 0).toLong() },
             // 失败原因按失败来源生成,不用 Agent 的原话
-            leftScope = if (task.apps.isEmpty()) emptyList() else RunFacts.appsSeen(events, knownTools()) - task.apps.toSet(),
+            leftScope = if (task.apps.isEmpty()) emptyList() else RunFacts.appsSeen(events, harnessPhoneToolIndex()) - task.apps.toSet(),
             goal = task.goal,
             verdict = events.filterIsInstance<RunEvent.Verifier>().lastOrNull()?.verdict,
             modelCalls = events.count { it is RunEvent.ModelReply },
@@ -395,7 +395,7 @@ class EvalRunTest {
             replayHits = events.filterIsInstance<RunEvent.Replay>().count { it.matched && it.step == it.total },
             replayHandBacks = events.filterIsInstance<RunEvent.Replay>().count { !it.matched },
             askedUser = events.count { it is RunEvent.ModelReply && it.acted && it.tool == "ask_user" },
-            takeoverBarrier = RunFacts.takeoverBarrier(events, knownTools()),
+            takeoverBarrier = RunFacts.takeoverBarrier(events, harnessPhoneToolIndex()),
             judged = events.filterIsInstance<RunEvent.OutcomeJudged>().lastOrNull()?.outcome,
             metrics = RunMetrics.of(events, runId),
             failReason = when {

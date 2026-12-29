@@ -5,6 +5,10 @@ import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import com.meixu6693.dshdeck.cap.phone.display.AgentDisplay
 import com.meixu6693.dshdeck.cap.phone.display.LazyAgentDisplay
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
+import com.meixu6693.dshdeck.core.run.RunId
+import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.shell.IDeckShell
 import com.meixu6693.dshdeck.cap.phone.shell.ShellBinding
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
@@ -59,6 +63,10 @@ object DeviceSupport {
         val d = AgentDisplay(shell, 720, 1600, 320, InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(android.hardware.display.DisplayManager::class.java))
         return Agent(d, AndroidScreen(service(), shell, ready(d)))
     }
+
+    fun phoneTools(screen: ScreenPort) = harnessPhoneDispatcher(
+        RunSpec(RunId("device"), "Device interaction", "device"), screen,
+    )
 
     /** 已经建好的屏:测试自己先建屏(还可能先往上放 App),读屏不必等 phone_launch_app。 */
     fun ready(d: AgentDisplay): LazyAgentDisplay = LazyAgentDisplay(d.width, d.height) { d }.also { runBlocking { it.get() } }

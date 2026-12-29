@@ -111,7 +111,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -119,7 +118,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * WebShell 的主界面:整屏 WebView 承载本机 DSH 页面。
@@ -152,9 +150,6 @@ class WebShellActivity : ComponentActivity() {
     private var hostStateJob: Job? = null
     private var healthJob: Job? = null
     private val health = HostHealthTracker()
-
-    /** 切回前台时让探活立刻补一次，不用等到下一个 5s。 */
-    private val probeNow = Channel<Unit>(Channel.CONFLATED)
 
     /** 当前顶部提示是不是探活给的；宿主恢复后只自动清掉这一条。 */
     private var probeNotice: ShellNotice? = null
@@ -362,6 +357,14 @@ class WebShellActivity : ComponentActivity() {
     private fun observePhoneRecovery() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch {
+                    // 页面可能先挂载卡片再上报当前会话。只通知重读，授权仍由原生桥逐次核对。
+                    combine(WebPhoneTurns.takeoverChanges, composer) { _, _ -> Unit }.collect {
+                        if (::webView.isInitialized && !rendererGone && onLoopbackPage) {
+                            webView.evaluateJavascript("window.dispatchEvent(new Event('deck-takeover-changed'))", null)
+                        }
+                    }
+                }
                 combine(PhoneRecoveryPrompt.current, composer) { request, visible ->
                     request?.takeIf { it.session == phoneWire(visible) }
                 }.collectLatest { request ->
@@ -594,33 +597,37 @@ class WebShellActivity : ComponentActivity() {
     /**
      * 探活只是「进程还在但不响应」的兜底；真正的退出由 [WebShellHostKeeper] 观察进程给出。
      * 一次本机回环超时不算断线：连续 [HostHealthTracker.FAILURES_TO_DOWN] 次才提示，
-     * 任意一次成功就清掉提示；切回前台由 [probeNow] 立刻补探一次。
+     * 任意一次成功就清掉提示。页面停止时取消定时器，重新可见时立刻补探一次。
      */
     private fun watchHost(parsed: ShellEndpoint) {
         healthJob?.cancel()
         health.reset()
         healthJob = lifecycleScope.launch {
-            while (isActive) {
-                withTimeoutOrNull(PROBE_INTERVAL_MS) { probeNow.receive() }
-                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || rendererGone) continue
-                val reachable = ShellProbe.reachable(parsed)
-                if (health.onProbe(reachable)) {
-                    // 已有更具体的提示（宿主退出、启动失败）时不覆盖
-                    if (noticeState.value != null) continue
-                    val notice = ShellNotice(
-                        message = "连接已断开",
-                        hint = "DSH 服务没有响应",
-                        retryLabel = "重新连接",
-                        retryAction = { retryHost() },
-                    )
-                    probeNotice = notice
-                    noticeState.value = notice
-                }
-                if (reachable && probeNotice != null && noticeState.value === probeNotice) {
-                    probeNotice = null
-                    noticeState.value = null
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    if (!rendererGone) probeHost(parsed)
+                    delay(PROBE_INTERVAL_MS)
                 }
             }
+        }
+    }
+
+    private suspend fun probeHost(parsed: ShellEndpoint) {
+        val reachable = ShellProbe.reachable(parsed)
+        if (health.onProbe(reachable) && noticeState.value == null) {
+            // 已有更具体的提示（宿主退出、启动失败）时不覆盖
+            val notice = ShellNotice(
+                message = "连接已断开",
+                hint = "DSH 服务没有响应",
+                retryLabel = "重新连接",
+                retryAction = { retryHost() },
+            )
+            probeNotice = notice
+            noticeState.value = notice
+        }
+        if (reachable && probeNotice != null && noticeState.value === probeNotice) {
+            probeNotice = null
+            noticeState.value = null
         }
     }
 
@@ -1408,8 +1415,6 @@ class WebShellActivity : ComponentActivity() {
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.resume(this)
         voicePage.foreground = true
         PreviewVoice.attach(this)
-        // 回到前台立刻补一次探活：后台期间暂停，恢复后不该还挂着旧提示。
-        if (healthJob?.isActive == true) probeNow.trySend(Unit)
         if (WebShellHostKeeper.state.value is HostState.Ready && NotificationPermission.isBackported(this)) {
             WebShellKeepAliveService.start(this)
         }

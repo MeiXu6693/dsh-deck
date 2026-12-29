@@ -64,10 +64,13 @@ internal object WebPhoneTurns {
     // Web TaskRuns can outlive a prompt. The phone lease ends with the actual turn.
     private val activeWire = MutableStateFlow<String?>(null)
     internal val previewOwner = activeWire.asStateFlow()
+    private val takeoverRequests = MutableStateFlow<List<String>>(emptyList())
+    internal val takeoverChanges = takeoverRequests.asStateFlow()
 
     init {
         control.onChange { snapshot ->
             activeWire.value = snapshot.lease.owner.takeIf { snapshot.lease.turn != null }
+            takeoverRequests.value = snapshot.waiting.mapNotNull(control::takeoverId)
         }
     }
 

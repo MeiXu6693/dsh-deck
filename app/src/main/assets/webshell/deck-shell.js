@@ -42,6 +42,7 @@
         return method === "getAppSettings" ? settingsSnapshot(value) : value;
       };
     }
+    bridge.takeoverEvents = true;
     Object.defineProperty(window, "DeckShellBridge", { value: Object.freeze(bridge) });
   }
 

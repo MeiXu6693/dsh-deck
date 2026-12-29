@@ -29,7 +29,6 @@ import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.agent.HarnessRun
-import com.meixu6693.dshdeck.core.agent.TaskStages
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
@@ -174,12 +173,6 @@ class TaskRun(
 
     override suspend fun screenBack(width: Int, height: Int) = manualInput(width, height) { it.port.back() }
     override suspend fun screenText(width: Int, height: Int, text: String) = manualInput(width, height) { it.port.typeText(null, null, text) }
-    internal val chipStages = TaskStages {
-        try { service.refreshNotifications(this) } catch (e: RuntimeException) {
-            // The action already ran. A notification failure must never turn it into a failed tool call.
-            Log.w(TAG, "could not refresh stage notification", e)
-        }
-    }
     internal var provenance = RunProvenance()
     internal var mcpExternalId: String? = null
     internal var harnessScheduleAttachment: com.meixu6693.dshdeck.harness.HarnessScheduledAttachment? = null

@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.RunProgress
-import com.meixu6693.dshdeck.core.agent.TaskStage
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
@@ -15,8 +14,7 @@ import org.junit.Test
 class TaskChipLabelTest {
     @get:Rule val texts = ChineseTexts()
     private val running = TaskState.Running(3, "private note", reason = "private reason")
-    private val stage = TaskStage(1, 3, "查票", "铁路12306 · 查票")
-    private fun label(state: TaskState) = taskChip(RunOrigin.Ui, state, stage)
+    private fun label(state: TaskState) = taskChip(RunOrigin.Ui, state)
 
     @Test fun onlyActiveUserStartedTasksRequestAChip() {
         for (origin in RunOrigin.entries - RunOrigin.Ui) assertNull(taskChip(origin, running))
@@ -25,13 +23,13 @@ class TaskChipLabelTest {
         }
     }
 
-    @Test fun currentStageSurvivesToolsThinkingAndUnrelatedQuantities() {
-        for (tool in listOf(null, "phone_observe", "phone_tap", "web_navigate")) {
-            assertEquals("1/3 查票", label(running.copy(tool = tool, progress = RunProgress.Batch(20))))
+    @Test fun compactLabelKeepsProgressAndToolDetailsPrivate() {
+        for (tool in listOf(null, "phone_observe", "phone_tap", "phone_system_command")) {
+            assertEquals("正在执行", label(running.copy(tool = tool, progress = RunProgress.Batch(20))))
         }
-        assertEquals("1/3 查票", label(running.copy(progress = RunProgress.Task("private", 5, 8, null))))
-        assertEquals("1/3 · 铁路12306 · 查票", chipDetail(running, stage))
+        assertEquals("正在执行", label(running.copy(progress = RunProgress.Task("private", 5, 8, null))))
         assertEquals("正在准备", taskChip(RunOrigin.Ui, running.copy(step = 0)))
+        assertEquals("正在执行", label(running.copy(step = 1, tool = "phone_tap")))
         assertEquals("正在执行", taskChip(RunOrigin.Ui, running))
         assertEquals("正在思考", chipDetail(running))
     }

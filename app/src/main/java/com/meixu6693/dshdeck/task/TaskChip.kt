@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.core.agent.TaskStage
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.core.run.RunOrigin
@@ -11,8 +10,8 @@ import com.meixu6693.dshdeck.ui.ToolLabels
 private val tools by lazy { harnessPhoneToolIndex() }
 private val labels by lazy { ToolLabels(tools) }
 
-/** 收起时优先显示需要用户处理的事项，运行中显示当前大阶段。 */
-internal fun taskChip(origin: RunOrigin, state: TaskState, stage: TaskStage? = null): String? {
+/** 收起时优先显示需要用户处理的事项，执行期间隐藏任务内容。 */
+internal fun taskChip(origin: RunOrigin, state: TaskState): String? {
     if (origin != RunOrigin.Ui) return null
     val label = when (state) {
         is TaskState.WaitingConfirmation -> R.string.chat_wait_approval
@@ -25,15 +24,14 @@ internal fun taskChip(origin: RunOrigin, state: TaskState, stage: TaskStage? = n
             else -> R.string.chat_paused
         }
         TaskState.Idle, is TaskState.Terminal -> return null
-        is TaskState.Running -> return stage?.compact ?: tr(
-            if (state.step <= 1) R.string.runtime_preparing else R.string.task_running)
+        is TaskState.Running -> return tr(
+            if (state.step == 0) R.string.runtime_preparing else R.string.task_running)
     }
     return tr(label)
 }
 
 /** 没有旁白时展开卡片也能看懂当前动作；等模型时不沿用上一步的工具名。 */
-internal fun chipDetail(state: TaskState.Running, stage: TaskStage? = null): String {
-    if (stage != null) return "${stage.ordinal} · ${stage.detail}"
+internal fun chipDetail(state: TaskState.Running): String {
     val tool = state.tool
     return when {
         state.progress != null || state.step == 0 -> TaskService.describe(state).second

@@ -91,7 +91,6 @@ import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.meixu6693.dshdeck.chat.ui.StepRow
 import com.meixu6693.dshdeck.setup.ui.Onboarding
 import com.meixu6693.dshdeck.setup.ui.OnboardingStep
 import com.meixu6693.dshdeck.ui.DiagnosticsSheet

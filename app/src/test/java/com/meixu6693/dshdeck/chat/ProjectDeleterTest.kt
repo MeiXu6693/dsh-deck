@@ -81,7 +81,7 @@ class ProjectDeleterTest {
         val conversations = ConversationStore(tmp.newFolder("chats"))
         val p = projects.create("科研").getOrThrow()
         val p2 = projects.create("日常").getOrThrow()
-        // 和 ChatViewModel.begin 一样:交给服务之前先写旁文件
+        // 交给服务之前先写旁文件
         conversations.setProject("fresh", p.id)
         // 别的项目里同样还没存下首轮的,不算
         conversations.setProject("elsewhere", p2.id)

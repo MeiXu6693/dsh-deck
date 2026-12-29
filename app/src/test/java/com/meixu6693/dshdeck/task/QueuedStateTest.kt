@@ -9,7 +9,7 @@ import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.i18n.ChineseTexts
 import com.meixu6693.dshdeck.chat.ui.ChatCopy
-import com.meixu6693.dshdeck.chat.ui.ChatViewModel
+import com.meixu6693.dshdeck.chat.ui.ChatReduce
 import com.meixu6693.dshdeck.chat.ui.Exchange
 import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import org.junit.Assert.assertEquals
@@ -30,7 +30,7 @@ class QueuedStateTest {
     }
 
     @Test fun chatCardShowsQueuedNotPaused() {
-        val ex = ChatViewModel.reduce(Exchange("订会议室", emptyList(), ExchangeStatus.Working, live = true), queued)
+        val ex = ChatReduce.reduce(Exchange("订会议室", emptyList(), ExchangeStatus.Working, live = true), queued)
         assertEquals(ExchangeStatus.Queued(why), ex.status)
         assertFalse(ChatCopy.paused(ex.status))
         assertEquals("排队中", ChatCopy.progressLine(ex))
@@ -40,8 +40,8 @@ class QueuedStateTest {
     // 不能点继续的等待(比如等你在屏幕上选一下)在对话里也不给继续
     @Test fun chatCardOffersContinueOnlyWhenResumable() {
         val ex = Exchange("x", emptyList(), ExchangeStatus.Working, live = true)
-        assertEquals(ExchangeStatus.Paused("挪走了", true), ChatViewModel.reduce(ex, TaskState.Held(TaskGate.paused("挪走了"))).status)
-        assertEquals(ExchangeStatus.Paused("选一下", false), ChatViewModel.reduce(ex, TaskState.Held(TaskGate.userStep("选一下"))).status)
+        assertEquals(ExchangeStatus.Paused("挪走了", true), ChatReduce.reduce(ex, TaskState.Held(TaskGate.paused("挪走了"))).status)
+        assertEquals(ExchangeStatus.Paused("选一下", false), ChatReduce.reduce(ex, TaskState.Held(TaskGate.userStep("选一下"))).status)
     }
 
     @Test fun notificationSaysQueued() {

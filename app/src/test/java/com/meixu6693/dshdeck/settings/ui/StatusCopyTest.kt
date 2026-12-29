@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import com.meixu6693.dshdeck.settings.AccessibilityState
 import com.meixu6693.dshdeck.settings.Problem
 import org.junit.Test
-import com.meixu6693.dshdeck.chat.ui.ChatViewModel
+import com.meixu6693.dshdeck.chat.ui.ChatReduce
 import com.meixu6693.dshdeck.chat.ui.Exchange
 import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import com.meixu6693.dshdeck.chat.ui.StepRow
@@ -69,9 +69,9 @@ class StatusCopyTest {
         assertEquals("已收集 · 12/36 · 2026-10-31", StatusCopy.progress(RunProgress.Task("已收集", 12, 36, "2026-10-31")))
 
         val ex = Exchange("查电量", emptyList(), ExchangeStatus.Working, live = true)
-        val replaying = ChatViewModel.reduce(ex, TaskState.Running(0, "按以往的做法操作", progress = RunProgress.Replay(2, 5)))
+        val replaying = ChatReduce.reduce(ex, TaskState.Running(0, "按以往的做法操作", progress = RunProgress.Replay(2, 5)))
         assertEquals("按以往的做法快速执行中(第 2/5 步)", liveLine(replaying))
-        val batching = ChatViewModel.reduce(replaying, TaskState.Running(1, "一起做", "do_steps", RunProgress.Batch(3)))
+        val batching = ChatReduce.reduce(replaying, TaskState.Running(1, "一起做", "do_steps", RunProgress.Batch(3)))
         assertEquals("一次执行 3 步", liveLine(batching))
         // 步骤列表只列实际做过的事
         assertEquals(emptyList<StepRow>(), batching.steps)

@@ -37,7 +37,7 @@ import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.task.TaskService.Companion.isActive
 import com.meixu6693.dshdeck.takeover.TakeoverQueue
 import com.meixu6693.dshdeck.chat.ui.FollowUpMode
-import com.meixu6693.dshdeck.chat.ui.ChatViewModel
+import com.meixu6693.dshdeck.chat.ui.ChatReduce
 import com.meixu6693.dshdeck.chat.ui.Exchange
 import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import com.meixu6693.dshdeck.ui.ToolLabels
@@ -340,7 +340,7 @@ class CapsuleController(
 
     internal fun exchange(r: TaskRun, s: TaskState, acts: List<RunEvent.Activity>): Exchange {
         val before = exchanges[r.key] ?: Exchange(r.goal, emptyList(), ExchangeStatus.Working, live = true)
-        return ChatViewModel.reduce(before.copy(activities = acts), s, ::appLabel, toolLabels::label).also { exchanges[r.key] = it }
+        return ChatReduce.reduce(before.copy(activities = acts), s, ::appLabel, toolLabels::label).also { exchanges[r.key] = it }
     }
 
     /** 按着标题栏上下拖卡片(左右居中不动);松手记下上边的比例,下次展开、换卡片和转屏后按它摆。 */

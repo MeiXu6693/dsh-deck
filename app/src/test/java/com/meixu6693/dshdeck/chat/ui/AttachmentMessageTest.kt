@@ -49,7 +49,7 @@ class AttachmentMessageTest {
         assertEquals(1, p.files.size)
         assertEquals("附件:/workspace/inbox/a.png(3 KB)", AttachmentLines.compose("", listOf("/workspace/inbox/a.png" to "3 KB")))
         // 交给任务的写法和以前一样
-        assertEquals(text, ChatViewModel.withAttachments("查一下", listOf("/workspace/inbox/a.png" to 3072L, "/workspace/inbox/b.docx" to 1024L * 1024)))
+        assertEquals(text, ChatReduce.withAttachments("查一下", listOf("/workspace/inbox/a.png" to 3072L, "/workspace/inbox/b.docx" to 1024L * 1024)))
     }
 
     @Test fun plainDropsThePathLines() {

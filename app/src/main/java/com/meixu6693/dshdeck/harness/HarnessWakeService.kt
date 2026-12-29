@@ -262,7 +262,7 @@ class HarnessWakeService : Service() {
         // Conversation results stay available when system notifications are disabled.
         if (!manager.areNotificationsEnabled()) return true
         val key = "harness-schedule:${receipt.message}"
-        val open = openActivity(key, conversation)
+        val open = openActivity(key)
         val body = text?.takeIf { it.isNotBlank() }?.take(360) ?: task.title
         return runCatching {
             manager.notify(key, RESULT_NOTIFICATION, Notification.Builder(this, TaskService.CHANNEL_RESULT)
@@ -274,11 +274,10 @@ class HarnessWakeService : Service() {
         }.isSuccess
     }
 
-    private fun openActivity(key: String, conversation: String?): PendingIntent {
+    private fun openActivity(key: String): PendingIntent {
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .setData(android.net.Uri.Builder().scheme("deck-harness").authority("notification").appendPath(key).build())
-        if (conversation != null) intent.putExtra(MainActivity.EXTRA_OPEN_CONVERSATION, conversation)
         return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -290,7 +289,7 @@ class HarnessWakeService : Service() {
             else R.string.harness_schedule_background,
         ))
         .setOnlyAlertOnce(true).setOngoing(true)
-        .setContentIntent(openActivity("harness-schedule-running", null))
+        .setContentIntent(openActivity("harness-schedule-running"))
         .applyScheduledQuietHours(this).build()
 
     override fun onDestroy() {

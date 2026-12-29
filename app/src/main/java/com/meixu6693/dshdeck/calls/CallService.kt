@@ -59,14 +59,13 @@ internal class CallNotifications(private val context: Context) {
         val takeOverIntent = Intent(context, CallNotificationAction::class.java)
             .setAction(ACTION).setData(Uri.fromParts("deck-call", callId, null))
         val takeOver = PendingIntent.getBroadcast(context, 0, takeOverIntent, PendingIntent.FLAG_IMMUTABLE)
-        val openCalls = PendingIntent.getActivity(context, ID, Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(MainActivity.EXTRA_OPEN_CALLS, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val openDeck = PendingIntent.getActivity(context, ID, Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = Notification.Builder(context, CHANNEL)
             .setContentTitle(context.getString(R.string.app_name)).setContentText(message)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setOnlyAlertOnce(true).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setContentIntent(openCalls)
+            .setContentIntent(openDeck)
             .addAction(Notification.Action.Builder(null,
                 context.getString(if (ringing) R.string.calls_cancel_ai_answer else R.string.calls_takeover), takeOver).build())
         manager?.notify(ID, builder.build()) ?: return false
@@ -105,11 +104,9 @@ internal class CallNotifications(private val context: Context) {
             notificationManager.getNotificationChannel(COMPLETED_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return@runCatching
         val notificationId = completedId(callId)
         if (onlyIfActive && notificationManager.activeNotifications.none { it.id == notificationId }) return@runCatching
-        val openDetail = Intent(context, MainActivity::class.java)
+        val openDeck = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(MainActivity.EXTRA_OPEN_CALLS, true)
-            .putExtra(MainActivity.EXTRA_CALL_HISTORY_ID, callId)
-        val pending = PendingIntent.getActivity(context, callId.hashCode(), openDetail,
+        val pending = PendingIntent.getActivity(context, callId.hashCode(), openDeck,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val caller = number?.takeIf { it.isNotBlank() } ?: context.getString(R.string.calls_completed_notification_text)
         val titleRes = if (direction == CallDirection.OUTGOING) R.string.calls_completed_notification_title_outgoing

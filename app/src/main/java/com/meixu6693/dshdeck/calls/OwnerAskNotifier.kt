@@ -83,11 +83,10 @@ internal class OwnerAskNotifier(
                 .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
             // 锁着屏也能直接回,对方还在电话那头等
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) action.setAuthenticationRequired(false)
-            // 点开:有所属会话就进会话(在那里也能回),没有就进 AI 电话页
+            // 按会话区分通知，点击后进入 Deck。
             val open = if (conversationId != null) TaskService.openApp(context, conversationId)
             else PendingIntent.getActivity(context, NOTIFICATION_ID, Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(MainActivity.EXTRA_OPEN_CALLS, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notification = Notification.Builder(context, CallNotifications.OWNER_ASK_CHANNEL)
                 .setSmallIcon(android.R.drawable.sym_action_call)
                 .setContentTitle(context.getString(R.string.calls_owner_ask_title))

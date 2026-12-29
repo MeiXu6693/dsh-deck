@@ -85,10 +85,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** 旧通知/胶囊/任务仍会带上这些 extra;启动入口不再看它们,留着只为 intent 兼容。 */
-        const val EXTRA_OPEN_CONVERSATION = "open_conversation"
-        const val EXTRA_OPEN_CALLS = "open_calls"
-        const val EXTRA_CALL_HISTORY_ID = "call_history_id"
         private const val TAG = "DeckMain"
     }
 }

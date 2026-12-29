@@ -14,6 +14,7 @@ import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.cap.phone.setup.PairingNotifier
 import com.meixu6693.dshdeck.core.device.shell.PairingChannelHealth
 import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
+import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.R

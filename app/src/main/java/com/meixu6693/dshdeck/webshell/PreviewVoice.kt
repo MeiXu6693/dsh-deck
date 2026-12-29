@@ -171,11 +171,15 @@ internal object PreviewVoice {
         val started = android.os.SystemClock.elapsedRealtime()
         var lastSpeech = 0L
         var voiced = 0
+        var nextCheck = 0L
         while (current === capture && recording) {
             delay(50)
             if (current !== capture || !recording) return
             val elapsed = android.os.SystemClock.elapsedRealtime() - started
-            if (!wake.canListen(capture.app)) return clear(null)
+            if (elapsed >= nextCheck) {
+                if (!wake.canListen(capture.app)) return clear(null)
+                nextCheck = elapsed + 200
+            }
             if (elapsed > 1500 && capture.mic.silenced.value) return clear(R.string.overlay_voice_mic)
             val level = capture.mic.level.value
             wake.level = level
@@ -183,6 +187,9 @@ internal object PreviewVoice {
             if (level >= 0.035f) {
                 lastSpeech = elapsed
                 voiced++
+            } else if (voiced < 3) {
+                // Ignore isolated transients such as the launch chime or a tap.
+                voiced = 0
             }
             if (voiced >= 3 && elapsed - lastSpeech >= 1400) return finish()
             if (voiced < 3 && elapsed >= 8000) return clear(R.string.overlay_voice_empty)

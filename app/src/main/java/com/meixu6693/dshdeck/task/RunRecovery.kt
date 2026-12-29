@@ -22,13 +22,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 恢复时要告诉定时触发的几件事;产品里转给 [TriggerRuntime]。 */
-interface TriggerOutcomes {
-    fun interrupted(key: String, reason: String)
-    fun delivered(key: String)
-    fun actionFailed(key: String, reason: String)
-}
-
 /**
  * 对「中断了的运行」的善后:补送已有的回复、状态不明的不重发、否则告知「运行中断」并写进对话。
  * 两个入口:进程重启后的 [recover](App 启动和任务服务启动都会调,进程里只做一次,后到的什么都不做;
@@ -42,14 +35,12 @@ class RunRecovery(
     private val store: RunStore,
     private val outbox: Outbox,
     private val channels: (String) -> Channel?,
-    private val triggers: TriggerOutcomes,
     private val conversations: ConversationStore,
     private val scope: CoroutineScope,
     private val records: RunRecords? = null,
     private val label: (String) -> String = { it },
     private val appLabel: (String) -> String = { it },
     private val languageTag: () -> String? = { null },
-    private val scheduledLocalChannel: Channel? = null,
 ) {
     private val done = AtomicBoolean(false)
     private val lock = Mutex()
@@ -85,12 +76,8 @@ class RunRecovery(
     private fun told(run: StoredRun) = noticeIds(run).any { outbox.get(it) != null }
 
     private suspend fun settle(run: StoredRun) {
-        run.triggerWindowKey?.let { triggers.interrupted(it, "run interrupted before the result was confirmed") }
         val peer = run.channelPeer ?: ChannelPeer(LocalChannel.ID, "phone-owner", run.threadId)
-        val scheduledChannel = scheduledLocalChannel.takeIf {
-            peer.channelId == LocalChannel.ID && run.triggerWindowKey != null
-        }
-        val channel = scheduledChannel ?: channels(peer.channelId) ?: return
+        val channel = channels(peer.channelId) ?: return
         val deliveryId = resultId(run)
         val prior = deliveryId?.let(outbox::get)
         val reply = run.reply ?: (prior?.delivery as? Delivery.Result)?.text
@@ -99,11 +86,11 @@ class RunRecovery(
                 ?: Delivery.Result(deliveryId, run.threadId, reply, restored = true, title = tr(R.string.recovered_result))
             val state = ResultDelivery.send(outbox, channel, peer, result)
             when (state) {
-                DeliveryState.Delivered -> finish(run, reply)
+                DeliveryState.Delivered -> finish(run)
                 else -> Unit // ResultDelivery has recorded the failure/uncertainty notice for the entire batch.
             }
         } else {
-            val said = run.userText ?: run.goal
+            val said = run.goal
             val turnId = "interrupted:${run.id.value}"
             if (conversations.turns(run.threadId).none { it.runId == turnId }) {
                 val reason = tr(R.string.recover_interrupted_turn)
@@ -130,11 +117,8 @@ class RunRecovery(
         return text.take(RECOVERY_SUMMARY_CHARS) + if (text.length > RECOVERY_SUMMARY_CHARS) "…" else ""
     }
 
-    private fun finish(run: StoredRun, reply: String) {
+    private fun finish(run: StoredRun) {
         store.save(run.copy(phase = RunPhase.Ended, roundInProgress = false))
-        run.triggerWindowKey?.let { key ->
-            if (run.runSucceeded == false) triggers.actionFailed(key, reply) else triggers.delivered(key)
-        }
     }
 
     private companion object {

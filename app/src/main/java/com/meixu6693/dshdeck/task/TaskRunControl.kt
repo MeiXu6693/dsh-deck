@@ -5,12 +5,10 @@ import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.agent.AgentLoop
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.run.ChildAgentRunner
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.InputReceipt
 import com.meixu6693.dshdeck.core.run.RunInbox
 import com.meixu6693.dshdeck.core.run.RunInput
-import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.trPlural
@@ -32,18 +30,15 @@ internal class TaskRunControl(
     private val loop: () -> AgentLoop?,
     private val gate: () -> TaskGate?,
     private val takeover: () -> Takeover?,
-    private val children: () -> ChildAgentRunner?,
     private val job: () -> Job?,
     private val cancelRequested: () -> Boolean,
     private val setCancelRequested: (Boolean) -> Unit,
     private val shownRef: () -> Boolean,
     private val publish: (TaskState) -> Unit,
-    private val key: String,
     private val setStopPressed: (Boolean) -> Unit,
 ) {
     fun cancel() {
         setStopPressed(true)
-        children()?.cancelAll(RunId(key))
         val running = loop()
         val t = takeover()
         when {

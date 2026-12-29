@@ -155,9 +155,9 @@ class TaskCenter<R : Any>(
         store.get(RunId(keyOf(run)))?.let { store.save(it.copy(recordId = recordId)) }
     }
 
-    @Synchronized fun markResult(run: R, reply: String?, deliveryId: String? = null, successful: Boolean? = null) {
+    @Synchronized fun markResult(run: R, reply: String?, deliveryId: String? = null) {
         store.get(RunId(keyOf(run)))?.let { store.save(it.copy(phase = RunPhase.Aftercare, reply = reply,
-            deliveryId = deliveryId, runSucceeded = successful)) }
+            deliveryId = deliveryId)) }
     }
 
     @Synchronized fun markDelivered(run: R) {

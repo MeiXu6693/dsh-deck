@@ -67,8 +67,6 @@ import com.meixu6693.dshdeck.task.TaskCenterState
 import com.meixu6693.dshdeck.task.TaskEnvironment
 import com.meixu6693.dshdeck.task.TaskRecovery
 import com.meixu6693.dshdeck.task.TaskService
-import com.meixu6693.dshdeck.task.TriggerOutcomes
-import com.meixu6693.dshdeck.task.TriggerRuntime
 import com.meixu6693.dshdeck.harness.HarnessAlarm
 import com.meixu6693.dshdeck.chat.ui.AttachFiles
 import com.meixu6693.dshdeck.chat.ui.ChatCopy
@@ -255,20 +253,15 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 没结束的运行的善后(标中断、补送、告知):进程里只做一次,App 启动和任务服务启动都调它。 */
     val runRecovery: RunRecovery by lazy {
         val app = this
-        fun localChannel(scheduled: Boolean) = LocalChannel { _, delivery ->
+        val local = LocalChannel { _, delivery ->
             TaskService.ensureChannels(app)
-            TaskService.notifyDelivery(app, delivery, TaskService.nextResultId(), scheduled)
+            TaskService.notifyDelivery(app, delivery, TaskService.nextResultId())
         }
-        val local = localChannel(scheduled = false)
         val labels = com.meixu6693.dshdeck.ui.ToolLabels(com.meixu6693.dshdeck.core.assembly.knownTools())
-        RunRecovery(runStore, outbox, { id -> if (id == LocalChannel.ID) local else wechat.channelFor(id) }, object : TriggerOutcomes {
-            override fun interrupted(key: String, reason: String) = TriggerRuntime.interrupted(app, key, reason)
-            override fun delivered(key: String) = TriggerRuntime.delivered(app, key)
-            override fun actionFailed(key: String, reason: String) = TriggerRuntime.actionFailed(app, key, reason)
-        }, conversations, scope, records = com.meixu6693.dshdeck.record.RunStore(app).reader(), label = labels::label,
+        RunRecovery(runStore, outbox, { id -> if (id == LocalChannel.ID) local else wechat.channelFor(id) },
+            conversations, scope, records = com.meixu6693.dshdeck.record.RunStore(app).reader(), label = labels::label,
             appLabel = { com.meixu6693.dshdeck.task.ConfirmationNotifier.appLabel(app, it) },
-            languageTag = { com.meixu6693.dshdeck.i18n.AppLanguage.resolved(app).tag },
-            scheduledLocalChannel = localChannel(scheduled = true))
+            languageTag = { com.meixu6693.dshdeck.i18n.AppLanguage.resolved(app).tag })
     }
 
     /** 站点登记表(登录过的网站等):设置页和标签池共用。 */

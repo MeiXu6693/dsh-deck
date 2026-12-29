@@ -43,16 +43,16 @@ class ResultDeliveryTest {
         assertEquals(image.sha256, (channel.sent[1] as Delivery.Image).sha256)
     }
 
-    @Test fun scheduledFailureStreakIsSavedBeforeSending() = runTest {
+    @Test fun failureTitleAndReasonAreSavedBeforeSending() = runTest {
         val outbox = Outbox()
         val channel = RecordingChannel()
         val failure = TaskState.Failed("没有打开网页", FailKind.Environment)
-        val result = TaskService.resultDelivery("result:plan", peer.threadId, failure, failureStreak = 3)
+        val result = TaskService.resultDelivery("result:failed", peer.threadId, failure)
 
         ResultDelivery.prepare(outbox, channel, peer, result, emptyList())
         val saved = outbox.pendingRecovery().single().delivery as Delivery.Result
-        assertEquals("定时任务已连续失败 3 次", saved.title)
-        assertEquals("没有打开网页\n可以在定时任务页暂停或修改这个计划。", saved.text)
+        assertEquals("任务没有完成", saved.title)
+        assertEquals("没有打开网页", saved.text)
         assertEquals(DeliveryState.Delivered, ResultDelivery.send(outbox, channel, peer, result))
         assertEquals(listOf(saved), channel.sent)
     }

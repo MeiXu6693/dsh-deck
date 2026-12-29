@@ -36,7 +36,6 @@ import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderConnection
 import com.meixu6693.dshdeck.settings.SystemStatusMonitor
 import com.meixu6693.dshdeck.settings.WebSearchSettings
-import com.meixu6693.dshdeck.task.TriggerRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
@@ -93,7 +92,6 @@ class AndroidSelfPort(
             taskState = run?.state?.value?.let(::stateName),
             taskStep = running?.step,
             otherRuns = app.taskState.runs.value.count { it.conversationId != conversationId },
-            plans = TriggerRuntime.list(app).count { it.threadId == conversationId },
             updateVersion = app.updates.state.value.update?.version,
             sandbox = sandboxName(app.sandboxState.status.value),
             mcpInbound = app.mcp.settings.enabled.value || app.mcp.usb.enabled.value,

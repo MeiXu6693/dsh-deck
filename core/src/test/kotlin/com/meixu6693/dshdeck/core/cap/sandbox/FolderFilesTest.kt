@@ -67,7 +67,7 @@ class FolderFilesTest {
     }
 
     @Test fun folderAccessCannotBeReachedFromUnattendedOrRemoteRuns() = runTest {
-        for (s in listOf(spec(RunOrigin.Channel), spec(RunOrigin.Trigger), spec(RunOrigin.Mcp), spec(RunOrigin.Child), spec(attendance = Attendance.Unattended))) {
+        for (s in listOf(spec(RunOrigin.Channel), spec(RunOrigin.HarnessSchedule), spec(RunOrigin.Mcp), spec(RunOrigin.Child), spec(attendance = Attendance.Unattended))) {
             val d = dispatcher(s)
             assertFalse(d.definitions().any { it.name == "list_folder_files" })
             val r = d.execute(call("write_file", buildJsonObject { put("path", "/folders/test/a.md"); put("content", "x") }), ActionPass()).content

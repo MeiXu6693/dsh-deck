@@ -3,8 +3,6 @@ package com.meixu6693.dshdeck.task
 import org.junit.Rule
 import com.meixu6693.dshdeck.ChineseUi
 import com.meixu6693.dshdeck.DeviceTaskState
-import android.app.Notification
-import android.app.NotificationManager
 import android.content.Context
 import android.os.PowerManager
 import android.view.Display
@@ -14,8 +12,6 @@ import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.SETTINGS
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.pollUntil
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.sh
-import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.model.Capabilities
 import com.meixu6693.dshdeck.core.model.ChatModel
@@ -24,10 +20,7 @@ import com.meixu6693.dshdeck.core.model.ModelReply
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.model.ToolSpec
-import com.meixu6693.dshdeck.core.trigger.TriggerDefinition
-import com.meixu6693.dshdeck.core.trigger.TriggerWindowState
 import com.meixu6693.dshdeck.core.safety.verify.Verifier
-import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.shell.IDeckShell
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -329,76 +322,6 @@ class TaskServiceTest {
         assertNotNull(resumed)
         assertEquals(3, model.awaitCall().number)
         finishAndAwait()
-    }
-
-    @Test
-    fun scheduledTaskFailsAndNotifiesWhenUnlockIsNotAllowed() {
-        val access = (context.applicationContext as DeckApp).deviceAccess
-        val wasEnabled = access.settings.config.value.enabled
-        val power = context.getSystemService(PowerManager::class.java)
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        val before = notifications.activeNotifications.map { it.key }.toSet()
-        val conversation = "test-scheduled-unlock-${System.nanoTime()}"
-        access.settings.setEnabled(false)
-        try {
-            TaskService.startTrigger(context, "测试定时任务", conversation, conversation, null)
-            assertEquals(1, model.awaitCall().number)
-            sh("input keyevent KEYCODE_SLEEP")
-            assertNotNull("screen did not turn off", pollUntil(5_000) { true.takeIf { !power.isInteractive } })
-
-            model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-            val end = awaitState { it is TaskState.Failed } as TaskState.Failed
-            val expected = context.getString(com.meixu6693.dshdeck.R.string.trigger_unlock_failed) + " [disabled]"
-            assertEquals(expected, end.reason)
-            assertEquals(FailKind.Environment, end.kind)
-
-            val posted = pollUntil(5_000) {
-                notifications.activeNotifications.firstOrNull {
-                    it.key !in before && it.notification.channelId == TaskService.CHANNEL_RESULT &&
-                        it.notification.extras.getCharSequence(Notification.EXTRA_TEXT) == expected
-                }
-            }
-            assertNotNull("missing scheduled-task failure notification", posted)
-        } finally {
-            access.settings.setEnabled(wasEnabled)
-            sh("input keyevent KEYCODE_WAKEUP")
-        }
-    }
-
-    @Test
-    fun scheduledPartialOutcomeKeepsOneShotPlan() {
-        val id = "test-partial-trigger-${System.nanoTime()}"
-        val plan = TriggerDefinition(id, "thread-$id", "执行部分结果测试", System.currentTimeMillis() + 86_400_000)
-        val judge = object : ChatModel {
-            override val capabilities = Capabilities(toolCalls = false, vision = false, contextTokens = 8_000, reasoning = false)
-            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
-                ModelReply(listOf(Part.Text("""{"outcome":"partial","reason":"只完成了一部分"}""")), StopReason.EndTurn, null)
-        }
-        started++
-        testTasks.lightModelFactory = { _, _ -> judge }
-        val flags = FeatureFlags.get(context)
-        val oldQuit = flags.quitRequested()
-        flags.setQuitRequested(false)
-        try {
-            TriggerRuntime.schedule(context, plan)
-            TriggerRuntime.runNow(context, id)
-            assertEquals(1, model.awaitCall().number)
-            model.answer("已完成一部分")
-
-            val key = pollUntil(5_000) {
-                TriggerRuntime.snapshot(context).windows.firstOrNull { it.triggerId == id }?.key
-            } ?: error("trigger window was not created")
-            val failed = pollUntil(20_000) {
-                TriggerRuntime.snapshot(context).windows.firstOrNull { it.key == key }?.state
-                    ?.takeIf { it == TriggerWindowState.Failed }
-            }
-            assertEquals(TriggerWindowState.Failed, failed)
-            assertNotNull(TriggerRuntime.list(context).singleOrNull { it.id == id })
-        } finally {
-            TriggerRuntime.remove(context, id)
-            testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-            flags.setQuitRequested(oldQuit)
-        }
     }
 
     @Test

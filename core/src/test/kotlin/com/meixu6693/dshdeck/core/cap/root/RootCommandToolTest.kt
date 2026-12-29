@@ -113,7 +113,7 @@ class RootCommandToolTest {
     fun unattendedRunsDoNotChangeAnything() = runTest {
         val port = FakeRoot()
         val m = FakeModel(root("rm /sdcard/x"), root("ls /sdcard"), FINISH)
-        val spec = RunSpec(RunId("r"), "t", "th", provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended))
+        val spec = RunSpec(RunId("r"), "t", "th", provenance = RunProvenance(RunOrigin.HarnessSchedule, Attendance.Unattended))
         loop(m, port).run(spec, RunInbox())
         assertEquals(listOf("ls /sdcard"), port.ran)
         assertEquals("approval_unavailable", m.result(1).s("error"))

@@ -51,7 +51,7 @@ fun harnessPhoneDispatcher(
         )
     }
     val config = ToolConfig(
-        visionEnabled = true, recordFrames = true, vision = null,
+        visionEnabled = false, recordFrames = true, vision = null,
         inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps,
         memory = null, profile = null, utterances = null, conversationId = spec.threadId, runSpec = spec,
     )

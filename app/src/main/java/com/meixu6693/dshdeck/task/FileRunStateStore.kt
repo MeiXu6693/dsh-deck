@@ -32,13 +32,10 @@ class FileRunStateStore(private val file: File) : RunStore {
                     phase(o.getValue("phase").jsonPrimitive.content),
                     o["reply"]?.jsonPrimitive?.contentOrNull, o["deliveryId"]?.jsonPrimitive?.contentOrNull,
                     o["roundInProgress"]?.jsonPrimitive?.content == "true",
-                    o["triggerWindowKey"]?.jsonPrimitive?.contentOrNull,
-                    o["runSucceeded"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull(),
-                    channelPeer(o),
-                    o["channelMessageId"]?.jsonPrimitive?.contentOrNull,
-                    o["userText"]?.jsonPrimitive?.contentOrNull,
-                    o["followUpId"]?.jsonPrimitive?.contentOrNull,
-                    o["recordId"]?.jsonPrimitive?.contentOrNull,
+                    channelPeer = channelPeer(o),
+                    channelMessageId = o["channelMessageId"]?.jsonPrimitive?.contentOrNull,
+                    followUpId = o["followUpId"]?.jsonPrimitive?.contentOrNull,
+                    recordId = o["recordId"]?.jsonPrimitive?.contentOrNull,
                 )
             }
         }.onFailure {
@@ -56,13 +53,10 @@ class FileRunStateStore(private val file: File) : RunStore {
             put("phase", code(r.phase)); put("reply", r.reply)
             put("deliveryId", r.deliveryId)
             put("roundInProgress", r.roundInProgress)
-            put("triggerWindowKey", r.triggerWindowKey)
-            put("runSucceeded", r.runSucceeded)
             r.channelPeer?.let { peer -> put("channelPeer", buildJsonObject {
                 put("channelId", peer.channelId); put("peerId", peer.peerId); put("threadId", peer.threadId)
             }) }
             put("channelMessageId", r.channelMessageId)
-            put("userText", r.userText)
             put("followUpId", r.followUpId)
             put("recordId", r.recordId)
         } }).toString()

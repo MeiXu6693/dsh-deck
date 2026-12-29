@@ -196,7 +196,7 @@ class FolderFileRoutingTest {
     }
 
     @Test fun restrictedRunsCannotReachFilesByCallingAKnownToolDirectly() = runTest {
-        val denied = listOf(RunOrigin.Channel, RunOrigin.Trigger, RunOrigin.Mcp, RunOrigin.Child).map { dispatcher(origin = it) } +
+        val denied = listOf(RunOrigin.Channel, RunOrigin.HarnessSchedule, RunOrigin.Mcp, RunOrigin.Child).map { dispatcher(origin = it) } +
             dispatcher(attendance = Attendance.Unattended)
         for (tools in denied) {
             val names = tools.definitions().map { it.name }

@@ -173,7 +173,7 @@ internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end:
     photos: List<com.meixu6693.dshdeck.core.chat.GeneratedPhoto> = emptyList(),
     steers: List<String> = emptyList(), groups: List<String> = emptyList(), interrupted: List<String> = emptyList(),
     finished: List<String> = emptyList()) {
-    val goal = run.triggerCondition ?: run.goal
+    val goal = run.goal
     val turn = when (end) {
         // 没核对过的(聊天、回答里没有可核对的值)和核实过的一样记成 succeeded;核对过却没能核实的才记 unverified
         is TaskState.Succeeded -> if (end.doubtful) Turn(goal, end.answer, "unverified", end.note, unconfirmed = end.unconfirmed, verified = false)

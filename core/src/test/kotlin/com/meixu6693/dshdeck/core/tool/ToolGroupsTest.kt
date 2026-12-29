@@ -184,7 +184,7 @@ class ToolGroupsTest {
         assertTrue("web_observe" in names(child.offeredNow()))
         // 定时触发的任务(没人在场):接管不给,其余同样分层
         val scheduled = toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = RunSpec(RunId("s"), "查", "t",
-            provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended)))
+            provenance = RunProvenance(RunOrigin.HarnessSchedule, Attendance.Unattended)))
         assertFalse("phone_observe" in names(scheduled.offeredNow()))
         scheduled.execute(call("phone_launch_app", """{"package":"com.x"}"""))
         val now = names(scheduled.offeredNow())

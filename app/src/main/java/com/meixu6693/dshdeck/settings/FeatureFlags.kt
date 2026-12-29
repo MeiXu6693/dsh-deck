@@ -93,16 +93,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     }
 
     /**
-     * 定时任务一次最多跑多少分钟(无人在场,卡住了没人停);null 表示不限制。默认不限制,和步数上限一样,下次触发起生效。
-     * 只认 [TRIGGER_RUN_MINUTES] 里的几档,存了别的值按不限制算。
-     */
-    fun triggerRunMinutes(): Int? = prefs.getInt(TRIGGER_RUN_LIMIT, 0).takeIf { it in TRIGGER_RUN_MINUTES }
-
-    fun setTriggerRunMinutes(minutes: Int?) {
-        prefs.edit().putInt(TRIGGER_RUN_LIMIT, minutes?.takeIf { it in TRIGGER_RUN_MINUTES } ?: 0).commit()
-    }
-
-    /**
      * 一个任务里沙箱命令累计最多跑多少分钟(装依赖、编译这类活容易超);只认 [SANDBOX_BUDGET_MINUTES] 里的几档,
      * 没设或存了别的值按默认(与 [SANDBOX_BUDGET_MS] 一致)算,下一个任务起生效。
      */
@@ -527,8 +517,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val SCHEDULED_QUIET_HOURS = "scheduled_quiet_hours"
         /** 每个任务步数上限能设的最大值;0/null 表示不限制。 */
         const val MAX_TASK_STEP_LIMIT = 500
-        /** 定时任务最长运行时间可选的几档(分钟)。 */
-        val TRIGGER_RUN_MINUTES = listOf(15, 30, 60, 120)
         /** 每任务沙箱命令累计时长可选的几档(分钟)。 */
         val SANDBOX_BUDGET_MINUTES = listOf(30, 60, 120, 240)
         /** 每任务沙箱命令累计时长没设(或存了档位外的值)时按这个算,与 core 的 [SANDBOX_BUDGET_MS] 一致。 */
@@ -555,7 +543,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         )
         private const val PARALLEL_MAX = "parallel_max"
         private const val TASK_STEP_LIMIT = "task_step_limit"
-        private const val TRIGGER_RUN_LIMIT = "trigger_run_limit_minutes"
         private const val SANDBOX_BUDGET_LIMIT = "sandbox_budget_limit_minutes"
         private const val ATTACHMENT_FILE_LIMIT = "attachment_file_limit_mb"
         private const val WORKSPACE_LIMIT = "workspace_limit_gb"

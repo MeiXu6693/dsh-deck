@@ -12,12 +12,10 @@ import kotlinx.coroutines.SupervisorJob
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.core.cap.phone.AppPacePlan
 import com.meixu6693.dshdeck.core.device.shell.AccessibilityRepair
-import com.meixu6693.dshdeck.core.device.shell.HelperRestart
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.DeadObjectException
-import android.os.IBinder
 import android.util.DisplayMetrics
 import android.os.RemoteException
 import android.util.Log
@@ -46,26 +44,18 @@ import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.Prerequisites
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.meixu6693.dshdeck.core.cap.web.WEB
-import com.meixu6693.dshdeck.task.TaskRun.Companion.SHELL_WAIT_MS
 import com.meixu6693.dshdeck.task.TaskRun.Companion.DISPLAY_RETRY_MS
 import com.meixu6693.dshdeck.task.TaskRun.Companion.WAITING_DISPLAY
 import com.meixu6693.dshdeck.task.TaskRun.Companion.A11Y_WAIT_MS
-import com.meixu6693.dshdeck.task.TaskRun.Companion.NO_PHONE_HELPER
-import com.meixu6693.dshdeck.task.TaskRun.Companion.NO_PHONE_HELPER_USB
-import com.meixu6693.dshdeck.task.TaskRun.Companion.NO_PHONE_HELPER_SHIZUKU
 import com.meixu6693.dshdeck.task.TaskRun.Companion.TAG
 
 // 运行装配:接手机、准备手机端口、锁屏关卡
@@ -99,8 +89,8 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
         calendarBulkWriter = { events ->
             withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
         },
-    ) { connectPhone(a, appAccess, metrics, pace, shellUp, states) }
-    if (a.externalAgent != null) a.reconnectPhone = prepare@{ target, reading, opensDisplay, valid ->
+    ) { connectPhone(a, appAccess, metrics, pace, states) }
+    a.reconnectPhone = prepare@{ target, reading, opensDisplay, valid ->
         val manager = phoneServices.shellManager
         val dm = service.getSystemService(DisplayManager::class.java)
         val main = useMainScreen()
@@ -252,64 +242,29 @@ private suspend fun TaskRun.assembleGuestPhone(
 }
 
 /** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
-internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu6693.dshdeck.settings.AppAccessStore, metrics: DisplayMetrics, pace: AppPacePlan, shellUp: MutableStateFlow<Boolean>, states: DeviceStateWatcher): AndroidScreen {
+internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu6693.dshdeck.settings.AppAccessStore, metrics: DisplayMetrics, pace: AppPacePlan, states: DeviceStateWatcher): AndroidScreen {
     var connection by a::connection
     var mute by a::mute
-    var shellDeath by a::shellDeath
-    var shellBinder by a::shellBinder
     var dispatcher by a::dispatcher
     val resources = a.resources
-    val harness = a.externalAgent != null
-    val side = if (harness) {
-        val job = SupervisorJob(a.side.coroutineContext[Job])
-        a.phoneSideJob = job
-        CoroutineScope(a.side.coroutineContext + job)
-    } else a.side
+    val phoneJob = SupervisorJob(a.side.coroutineContext[Job])
+    a.phoneSideJob = phoneJob
+    val side = CoroutineScope(a.side.coroutineContext + phoneJob)
     // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
     if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
     fun unavailable(): Nothing {
         phoneServices.setupPrompt.request(conversationId, runState.runId.value)
-        val hint = if (a.externalAgent != null || provenance.origin == RunOrigin.Mcp ||
-            phoneServices.shellControl.transport != a.transport
-        ) tr(R.string.phone_selected_transport_unavailable) else when (phoneServices.shellControl.restart) {
-            HelperRestart.UsbCommand -> NO_PHONE_HELPER_USB
-            HelperRestart.Shizuku -> NO_PHONE_HELPER_SHIZUKU
-            HelperRestart.Wireless, HelperRestart.None -> NO_PHONE_HELPER
-        }
-        throw PhoneUnavailable(hint)
+        throw PhoneUnavailable(tr(R.string.phone_selected_transport_unavailable))
     }
     if (phoneServices.shellControl.transport != a.transport) unavailable()
-    val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
-    val shell = if (harness) phoneServices.hub.shell.value ?: unavailable()
-    else withTimeoutOrNull(SHELL_WAIT_MS) {
-        conn.shell.filterNotNull().first { phoneServices.hub.matchesTransport(it, a.transport) }
-    } ?: unavailable()
+    if (connection == null) connection = phoneServices.sharedShell.acquire()
+    val shell = phoneServices.hub.shell.value ?: unavailable()
     if (phoneServices.shellControl.transport != a.transport) unavailable()
     // 服务卡在「开着却没运行」、正在自动重启时多等一会儿,修好了接着做,放弃了照常报错
     val a11y = AccessibilityRepair.awaitService(ScreenAccessibility.instance, phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS)
         ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
     recovery.beginRun(shell, key)
-    // 只有用过手机的任务才跟着 shell 的死活:shell 没了,虚拟屏和上面的 App 一起没了
-    if (!harness) {
-        shellDeath = IBinder.DeathRecipient {
-            shellDied = true
-            val running = loop
-            if (running != null) running.cancel() else job?.cancel()
-        }.also { shell.asBinder().linkToDeath(it, 0) }
-        shellBinder = shell.asBinder()
-        side.launch {
-            combine(conn.shell, phoneServices.shellManager.transport) { current, transport ->
-                current === shell && transport == a.transport && phoneServices.hub.matchesTransport(shell, a.transport)
-            }.collect { sameConnection ->
-                shellUp.value = sameConnection
-                if (!sameConnection) {
-                    val running = loop
-                    if (running != null) running.cancel() else job?.cancel()
-                }
-            }
-        }
-    }
-    val main = harness && useMainScreen()
+    val main = useMainScreen()
     val agentDisplay = LazyAgentDisplay(metrics.widthPixels, metrics.heightPixels, sizeOf = { it.width to it.height }) {
         check(!main) { "A main screen session cannot create a virtual display" }
         suspend fun create() = resources.acquire(Dispatchers.IO, AgentDisplay::release) { AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java)) }
@@ -324,7 +279,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
             while (service.otherRunHasDisplay(this@connectPhone)) delay(DISPLAY_RETRY_MS)
             create()
         }.also { d ->
-            if (harness) phoneDisplayGeneration.incrementAndGet()
+            phoneDisplayGeneration.incrementAndGet()
             activePhoneDisplay = d
             runState._displayId.value = d.displayId
             runState._pipInput.value = PipInputImpl(shell, d, manualControl, webPhoneWire?.substringAfter('.'))
@@ -466,15 +421,10 @@ internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
     }
     val app = service.application as DeckApp
     // 微信只使用当前绑定会话的独立授权；仍保留 Channel 来源及原有确认/接管规则。
-    // 界面任务跟着本机开关走(判定每次重查);定时任务远程/本机两个开关任一即可。
     val unlockAuthorized = taskUnlockAuthorization(provenance.origin, channelPeer,
         localUnlockEnabled = { app.deviceAccess.settings.localEnabled }) { peer ->
         app.wechat.store.canUnlock(peer)
     }
-    // 本机任务(界面/定时)在本机开关开着时走本机分流;远程来源永远走远程分流
-    fun useLocalUnlock() = (provenance.origin == RunOrigin.Ui || provenance.origin == RunOrigin.Trigger) &&
-        app.deviceAccess.settings.localEnabled
-    var unlockWasLocal = false
     val taskGate = TaskGate(states.locked, shellUp,
         refreshLocked = states::refresh,
         unattendedUnlock = unlockAuthorized?.let { authorized ->
@@ -487,9 +437,8 @@ internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
                     states.refresh()
                     "notification_unavailable"
                 } else {
-                    unlockWasLocal = useLocalUnlock()
                     val result = try {
-                        if (unlockWasLocal) app.deviceAccess.access.unlockLocal(authorized)
+                        if (provenance.origin == RunOrigin.Ui) app.deviceAccess.access.unlockLocal(authorized)
                         else app.deviceAccess.access.unlock(authorized)
                     } catch (e: CancellationException) {
                         // 取消后系统仍可能完成已注入的输入:换常驻警告,提醒用户检查锁屏
@@ -511,12 +460,7 @@ internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
         recoverUnlockFailure = { unlockAuthorized != null },
         onRecoveryFailure = { status -> service.notifyUnlockRecoveryNeeded(conversationId, status) },
         unlockFailureMessage = {
-            tr(when {
-                provenance.origin == RunOrigin.Channel -> R.string.wechat_unlock_failed
-                // 界面任务只有本机分流;定时任务按这次实际走的分流给指引
-                provenance.origin == RunOrigin.Ui || unlockWasLocal -> R.string.device_local_unlock_failed
-                else -> R.string.trigger_unlock_failed
-            })
+            tr(if (provenance.origin == RunOrigin.Channel) R.string.wechat_unlock_failed else R.string.device_local_unlock_failed)
         },
     ) {
         moveBackTarget(ph)

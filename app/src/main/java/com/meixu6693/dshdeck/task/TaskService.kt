@@ -90,8 +90,7 @@ class TaskService : Service() {
         }
     }
     internal val outbox get() = (application as com.meixu6693.dshdeck.DeckApp).outbox
-    internal val localChannel by lazy { localDeliveryChannel(scheduled = false) }
-    internal val scheduledLocalChannel by lazy { localDeliveryChannel(scheduled = true) }
+    internal val localChannel by lazy { localDeliveryChannel() }
 
     /** 前台常驻通知属于哪个任务;收尾后留着,直到换成别的任务。 */
     @Volatile internal var foreground: TaskRun? = null
@@ -236,12 +235,6 @@ class TaskService : Service() {
                 val requestId = intent.data?.lastPathSegment
                 if (wire != null && requestId != null) WebPhoneTurns.grantTakeover(wire, requestId)
             }
-            ACTION_START_TRIGGER -> begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
-                provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended),
-                triggerKey = intent.getStringExtra(EXTRA_TRIGGER_KEY),
-                triggerActionGoal = intent.getStringExtra(EXTRA_TRIGGER_ACTION),
-                triggerThreadId = intent.getStringExtra(EXTRA_TRIGGER_THREAD),
-                triggerCondition = intent.getStringExtra(EXTRA_TRIGGER_CONDITION))
             ACTION_START_WORKFLOW -> {
                 workflowStarts.incrementAndGet()
                 keepForeground()
@@ -384,7 +377,7 @@ class TaskService : Service() {
         keeper.close(KeptPageClose.AppExit)
         getSystemService(NotificationManager::class.java).cancel(ID_KEPT)
         if (center.runs().isNotEmpty()) {
-            // 标中断后当场善后(定时窗口、补送、告知、写进对话):进程还在,不等下次启动;用 App 级作用域,服务没了也做完
+            // 标中断后当场善后(补送、告知、写进对话):进程还在,不等下次启动;用 App 级作用域,服务没了也做完
             center.store.interruptUnfinished()
             val app = application as com.meixu6693.dshdeck.DeckApp
             center.runs().forEach { r -> r.workflowAttemptId?.let(app::workflowInterrupted) }
@@ -396,8 +389,6 @@ class TaskService : Service() {
             taskState.shownRun = null
         }
         taskState._busy.value = false // 收尾被取消时也不能一直挡着新任务
-        runCatching { TriggerRuntime.recoverAfterServiceStop(this) }
-            .onFailure { Log.w(TAG, "could not recover trigger windows after service stop", it) }
         super.onDestroy()
     }
 
@@ -428,7 +419,7 @@ class TaskService : Service() {
          * 结果与提示发成通知(服务里的与 App 启动时恢复用的共用);[resultId] 是结果通知的编号。
          * [ownResult] 为 false 时结果不发通知:前台正跟着这次运行,由它汇报(见 [ownResultNotice])。
          */
-        internal fun notifyDelivery(context: Context, delivery: Delivery, resultId: Int, scheduled: Boolean = false, ownResult: Boolean = true): SendOutcome {
+        internal fun notifyDelivery(context: Context, delivery: Delivery, resultId: Int, ownResult: Boolean = true): SendOutcome {
             val nm = context.getSystemService(NotificationManager::class.java)
             when (delivery) {
                 is Delivery.Result -> if (ownResult) nm.notify(resultId, Notification.Builder(context, CHANNEL_RESULT)
@@ -438,12 +429,10 @@ class TaskService : Service() {
                     .setStyle(Notification.BigTextStyle().bigText(delivery.text))
                     .setContentIntent(openApp(context, delivery.threadId))
                     .setAutoCancel(true)
-                    .apply { if (scheduled) applyScheduledQuietHours(context) }
                     .build())
                 is Delivery.Notice -> nm.notify(nextResultId(), Notification.Builder(context, CHANNEL_RESULT)
                     .setSmallIcon(R.drawable.ic_notification).setContentTitle("Deck")
                     .setContentText(delivery.text).setContentIntent(openApp(context, delivery.threadId)).setAutoCancel(true)
-                    .apply { if (scheduled) applyScheduledQuietHours(context) }
                     .build())
                 is Delivery.Ask, is Delivery.Progress, is Delivery.Image -> {}
             }
@@ -467,7 +456,6 @@ class TaskService : Service() {
         internal const val EXTRA_WEB_PHONE_REQUEST = "web_phone_request"
         internal const val ACTION_PHONE_TAKEOVER = "com.meixu6693.dshdeck.task.PHONE_TAKEOVER"
         internal const val EXTRA_PHONE_TAKEOVER_WIRE = "phone_takeover_wire"
-        const val ACTION_START_TRIGGER = "com.meixu6693.dshdeck.task.START_TRIGGER"
         internal const val ACTION_START_WORKFLOW = "com.meixu6693.dshdeck.task.START_WORKFLOW"
         internal const val EXTRA_WORKFLOW_ATTEMPT = "workflow_attempt"
         const val ACTION_START_MCP = "com.meixu6693.dshdeck.task.START_MCP"
@@ -490,17 +478,11 @@ class TaskService : Service() {
         /** 关掉任务结束后留在后台的那一页(通知上的按钮)。 */
         const val ACTION_CLOSE_KEPT_PAGE = "com.meixu6693.dshdeck.task.CLOSE_KEPT_PAGE"
         const val ACTION_DECLINE = "com.meixu6693.dshdeck.task.DECLINE"
-        /** 定时任务连着失败到这么多次(含这次)起,结果通知里写明连续失败。 */
-        internal const val FAILURE_STREAK_NOTICE = 3
         internal const val EXTRA_GOAL = "goal"
         internal const val EXTRA_MESSAGE_ID = "message_id"
         internal const val EXTRA_BRIEF = "brief"
         internal const val EXTRA_SOURCE = "source"
         internal const val EXTRA_CONVERSATION = "conversation"
-        internal const val EXTRA_TRIGGER_KEY = "trigger_key"
-        internal const val EXTRA_TRIGGER_ACTION = "trigger_action"
-        internal const val EXTRA_TRIGGER_THREAD = "trigger_thread"
-        internal const val EXTRA_TRIGGER_CONDITION = "trigger_condition"
         internal const val EXTRA_MCP_ID = "mcp_id"
         internal const val EXTRA_ATTENDANCE = "attendance"
         internal const val EXTRA_CHANNEL_ID = "channel_id"
@@ -635,17 +617,6 @@ class TaskService : Service() {
             }
         }
 
-        /** [checkGoal] 是只读检查目标,[condition] 是给人看的用户条件原文;动作仍使用 [goal]。 */
-        fun startTrigger(context: Context, goal: String, threadId: String, windowKey: String,
-            checkGoal: String? = null, condition: String? = null) {
-            if (FeatureFlags.get(context).quitRequested()) return
-            val checking = checkGoal != null
-            context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_START_TRIGGER)
-                .putExtra(EXTRA_GOAL, checkGoal ?: goal).putExtra(EXTRA_CONVERSATION, threadId)
-                .putExtra(EXTRA_TRIGGER_KEY, windowKey).putExtra(EXTRA_TRIGGER_THREAD, threadId)
-                .apply { if (checking) putExtra(EXTRA_TRIGGER_ACTION, goal).putExtra(EXTRA_TRIGGER_CONDITION, condition) })
-        }
-
         /** 渠道交来的任务保留回复地址；消息编号由登记处持久化去重。 */
         fun startChannel(context: Context, peer: ChannelPeer, messageId: String, goal: String) {
             if (FeatureFlags.get(context).quitRequested()) return
@@ -755,11 +726,9 @@ class TaskService : Service() {
             else -> true
         }
 
-        internal fun resultDelivery(deliveryId: String, threadId: String, end: TaskState, failureStreak: Int?): Delivery.Result {
+        internal fun resultDelivery(deliveryId: String, threadId: String, end: TaskState): Delivery.Result {
             val (title, text) = describe(end)
-            return if (failureStreak == null) Delivery.Result(deliveryId, threadId, text, title = title)
-            else Delivery.Result(deliveryId, threadId, "$text\n${tr(R.string.trigger_failed_streak_hint)}",
-                title = tr(R.string.trigger_failed_streak, failureStreak))
+            return Delivery.Result(deliveryId, threadId, text, title = title)
         }
 
         /** 通知的标题和正文;[appLabel] 把包名换成 App 名。 */

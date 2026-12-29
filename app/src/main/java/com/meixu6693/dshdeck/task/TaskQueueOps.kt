@@ -6,7 +6,6 @@ import android.app.ActivityManager
 import android.os.Build
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.ConversationStore
-import com.meixu6693.dshdeck.core.agent.Conversation
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Channel
@@ -21,7 +20,7 @@ import com.meixu6693.dshdeck.task.TaskService.Companion.ID_RESULT
 import com.meixu6693.dshdeck.task.TaskService.Companion.start
 
 // 任务服务:并发名额、追问排队与渠道回执
-internal fun TaskService.localDeliveryChannel(scheduled: Boolean) = LocalChannel { _, delivery ->
+internal fun TaskService.localDeliveryChannel() = LocalChannel { _, delivery ->
     if (delivery is Delivery.Ask) {
         center.byConversation(delivery.threadId)?.let(::refreshNotifications)
         SendOutcome.Delivered
@@ -30,7 +29,7 @@ internal fun TaskService.localDeliveryChannel(scheduled: Boolean) = LocalChannel
         val resultId = if (delivery is Delivery.Result && run?.parallel == false) ID_RESULT else nextResultId()
         val own = delivery !is Delivery.Result ||
             ownResultNotice(delivery, run?.key, run?.state?.value ?: TaskState.Idle, (application as DeckApp).deskReportsEnding)
-        notifyDelivery(this, delivery, resultId, scheduled, ownResult = own)
+        notifyDelivery(this, delivery, resultId, ownResult = own)
     }
 }
 
@@ -91,8 +90,8 @@ internal fun TaskService.startFollowUp(item: QueuedFollowUp) {
     }.onFailure { center.followUps.add(item) }
 }
 
-internal fun TaskService.channelFor(peer: ChannelPeer, scheduled: Boolean = false): Channel = when (peer.channelId) {
-    LocalChannel.ID -> if (scheduled) scheduledLocalChannel else localChannel
+internal fun TaskService.channelFor(peer: ChannelPeer): Channel = when (peer.channelId) {
+    LocalChannel.ID -> localChannel
     else -> checkNotNull((application as com.meixu6693.dshdeck.DeckApp).wechat.channelFor(peer.channelId)) {
         "unknown channel ${peer.channelId}"
     }
@@ -120,9 +119,6 @@ internal fun TaskService.cancelQueued(run: TaskRun) {
     run.mcpExternalId?.let { (application as com.meixu6693.dshdeck.DeckApp).remoteTasks.ended(it, TaskState.Cancelled, run.steers.value, run.runId.value, run.sharedFiles.value) }
     run.workflowAttemptId?.let { attempt ->
         (application as com.meixu6693.dshdeck.DeckApp).workflowInterrupted(attempt)
-    }
-    run.triggerWindowKey?.let { key ->
-        TriggerRuntime.actionFailed(this, key, Conversation.CANCELLED_OUTCOME)
     }
     run.end(TaskState.Cancelled)
     recordTurn(ConversationStore.shared(this), run, TaskState.Cancelled, null, audios = run.audios.value)

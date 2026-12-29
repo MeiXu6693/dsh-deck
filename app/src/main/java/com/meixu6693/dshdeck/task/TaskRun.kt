@@ -1,12 +1,20 @@
 package com.meixu6693.dshdeck.task
 
+import com.meixu6693.dshdeck.core.agent.ExternalAgent
+import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.run.RunId
+import com.meixu6693.dshdeck.harness.HarnessAgent
+import com.meixu6693.dshdeck.harness.HarnessScheduledAgent
+import com.meixu6693.dshdeck.harness.HarnessRuntime
+import com.meixu6693.dshdeck.harness.HarnessConversationLinks
+import com.meixu6693.dshdeck.harness.harnessSessionId
+import com.meixu6693.dshdeck.harness.HarnessPhoneAccess
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.browser.UserBrowser
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
@@ -24,7 +32,6 @@ import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.JudgedOutcome
 import com.meixu6693.dshdeck.core.agent.LearnGate
 import com.meixu6693.dshdeck.core.agent.NoticeTurn
@@ -34,12 +41,9 @@ import com.meixu6693.dshdeck.core.agent.StopSummary
 import com.meixu6693.dshdeck.core.agent.TaskStages
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.Turn
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.run.ChildAgentRunner
 import com.meixu6693.dshdeck.core.model.ModelSession
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
-import com.meixu6693.dshdeck.core.run.ResourceScope
 import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.RunInbox
@@ -47,7 +51,6 @@ import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.model.usage.DeepSeekPriceCache
 import com.meixu6693.dshdeck.i18n.tr
-import com.meixu6693.dshdeck.memory.MemoryRuntime
 import com.meixu6693.dshdeck.knowledge.FileRouteStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderStore
@@ -214,17 +217,10 @@ class TaskRun(
         }
     }
     internal var provenance = RunProvenance()
-    internal var triggerWindowKey: String? = null
-    internal var triggerActionGoal: String? = null
-    /** 条件检查运行时用户写的条件原文;对话和通知显示它,不显示生成的检查目标 [goal]。 */
-    internal var triggerCondition: String? = null
-    internal var triggerThreadId: String? = null
     internal var mcpExternalId: String? = null
     internal var harnessScheduleAttachment: com.meixu6693.dshdeck.harness.HarnessScheduledAttachment? = null
     /** DSH Web 会话的 phone run：这一轮只服务 [webPhoneWire] 那个会话的手机工具。 */
     internal var webPhoneWire: String? = null
-    internal var harnessPhoneAgent = false
-        private set
     internal var webPhoneWorkspace: WorkspaceKey? = null
     internal val phoneDisplayGeneration = java.util.concurrent.atomic.AtomicLong()
     internal var workflowAttemptId: String? = null
@@ -235,18 +231,6 @@ class TaskRun(
     /** 主循环已经给出结局的时间；与结果实际发出之间的耗时用于定位渠道回传延迟。 */
     @Volatile internal var resultReadyAtMs = 0L
         private set
-    internal val conditionCheck get() = triggerActionGoal != null
-    @Volatile internal var children: ChildAgentRunner? = null
-    /** 这次任务连上的外部 MCP server;结束时关闭会话。 */
-    @Volatile internal var mcpConnections: com.meixu6693.dshdeck.settings.McpConnections? = null
-
-    /**
-     * 这次任务接上的全部外部 MCP 端点,交给 toolDispatcher 的就这一份。别的来源(以后的扩展等)也提供这类端点时在这里拼上,
-     * 不给 toolDispatcher 另加参数;各来源连上的都要归任务的 ResourceScope,收尾时一起关。
-     */
-    internal fun mcpEndpoints(): List<com.meixu6693.dshdeck.core.cap.mcp.McpConnection> = buildList {
-        mcpConnections?.let { addAll(it.connections) }
-    }
     /** 本次任务使用的沙箱工作区(同项目对话共用 `p:<projectId>`,其余沿用对话工作区)。 */
     internal val workspaceKey: WorkspaceKey by lazy { webPhoneWorkspace ?: WorkspaceResolver.resolveFor(service, conversationId) }
 
@@ -255,9 +239,8 @@ class TaskRun(
     internal val env = TaskEnvironment.of(service)
     /** 这段对话对外的会话号:这次运行建的模型(主、轻量、看图,及核查、意图判断、停止交代等旁路)都用它。 */
     internal val session = ModelSession.of(conversationId)
-    /** App 给的手机服务(共用的 shell 连接、「去设置」提示)、记忆、经验路线、异常退出后的恢复。 */
+    /** App 给的手机服务(共用的 shell 连接、「去设置」提示)、经验路线、异常退出后的恢复。 */
     internal val phoneServices = PhoneServices.of(service)
-    internal val memoryRuntime = MemoryRuntime.of(service)
     internal val routeStore = FileRouteStore.shared(service)
     internal val recovery = TaskRecovery.of(service)
 
@@ -276,11 +259,10 @@ class TaskRun(
     private val runControl = TaskRunControl(
         service, conversationId, scope, runState, inbox,
         loop = { loop }, gate = { gate }, takeover = { takeover },
-        children = { children }, job = { job },
+        job = { job },
         cancelRequested = { cancelRequested }, setCancelRequested = { cancelRequested = it },
         shownRef = { service.taskState.shownRun === this },
         publish = ::publish,
-        key = key,
         setStopPressed = { stopPressed = it },
     )
     /** 收尾后的交代与学习。 */
@@ -601,12 +583,7 @@ class TaskRun(
         if (awake != null && service.hasQueuedRuns()) wakeHandoff = service.wakeLock.lease().also { it.acquire() }
         awake?.close()
         awake = null
-        c.shellDeath?.let { d -> runCatching { c.shellBinder?.unlinkToDeath(d, 0) } }
         loop = null
-        children = null
-        // 早点关:后面收尾要等屏和网页;resources 关时还会再关一次(只关一次,不重复)
-        mcpConnections?.close()
-        mcpConnections = null
         c.mcpEvents?.close()
         c.liveFeed?.close()
         c.approval?.let { c.approvalControl.end(it) }
@@ -614,8 +591,6 @@ class TaskRun(
         takeover = null
         handoverRef = null
         sideScope = null
-        // 借来的页面还回浏览器页(在关掉网页这一套之前)
-        withContext(Dispatchers.Main + NonCancellable) { runCatching { UserBrowser.existing()?.loans?.end(key) } }
         withContext(Dispatchers.IO + NonCancellable) {
             // 前面哪步抛错,屏和网页显示也照放(按建的反序)
             try {
@@ -641,7 +616,7 @@ class TaskRun(
                 try { c.mute?.restoreAll() } finally { recovery.endRun(key) }
                 c.watcher?.close()
             } finally {
-                try { c.resources.close() } finally { c.smsLogin?.close() }
+                c.resources.close()
             }
         }
         phone = null
@@ -665,7 +640,7 @@ class TaskRun(
             phoneTarget = com.meixu6693.dshdeck.settings.PhoneTarget.current,
             transport = phoneServices.shellControl.transport,
             // 整个运行共用一份已报告 Token 预算；子任务沿用协程上下文里的这份，不另开额度。
-            tokenBudget = if (conditionCheck) null else FeatureFlags.get(service).taskTokenBudget(),
+            tokenBudget = FeatureFlags.get(service).taskTokenBudget(),
             showCost = FeatureFlags.get(service).showTaskCost(),
             approvalControl = (service.application as DeckApp).approvalControl,
             // 任务期间的旁路协程(助手连接状态、静音与挪走监视、状态发布),任务结束一并取消
@@ -684,97 +659,85 @@ class TaskRun(
             wakeHandoff = null
             val receipt = harnessScheduleAttachment
             val webPhone = webPhoneWire
-            if (receipt != null) {
-                a.externalAgent = com.meixu6693.dshdeck.harness.HarnessScheduledAgent(service, receipt)
-            } else if (webPhone != null) {
-                a.externalAgent = com.meixu6693.dshdeck.core.agent.ExternalAgent { turn ->
-                    WebPhoneTurns.serve(webPhone, this, turn)
-                }
-            } else if (!conditionCheck) {
-                val runtime = com.meixu6693.dshdeck.harness.HarnessRuntime(service).active()
-                a.externalAgent = com.meixu6693.dshdeck.harness.HarnessAgent(service, conversationId, runtime, workspaceKey)
+            val delegate = when {
+                receipt != null -> HarnessScheduledAgent(service, receipt)
+                webPhone != null -> ExternalAgent { turn -> WebPhoneTurns.serve(webPhone, this, turn) }
+                else -> HarnessAgent(service, conversationId, HarnessRuntime(service).active(), workspaceKey)
             }
-            harnessPhoneAgent = a.externalAgent != null && (receipt != null || webPhone != null || a.externalAgent is com.meixu6693.dshdeck.harness.HarnessAgent)
-            val m = assembleModels(a.externalAgent != null) ?: return TaskState.Failed(tr(R.string.fail_no_task_model), FailKind.Environment)
             val ph = assemblePhone(a)
-            if (a.externalAgent != null) {
-                val agent = checkNotNull(a.externalAgent)
-                val sdkSession = receipt?.session ?: com.meixu6693.dshdeck.harness.HarnessConversationLinks(service)
-                    .session(conversationId, workspaceKey) ?: com.meixu6693.dshdeck.harness.harnessSessionId(conversationId, workspaceKey)
-                a.externalAgent = com.meixu6693.dshdeck.core.agent.ExternalAgent { turn ->
-                    agent.run(com.meixu6693.dshdeck.harness.HarnessPhoneAccess(
-                        service, webPhone?.let { "web:${workspaceKey.wire}:${it.substringAfter('.')}" } ?: sdkSession,
-                        turn, receipt, webPhone, ph.guest == null,
-                        com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader.myUser,
-                        manualControl,
-                        { manualControl.state.value == com.meixu6693.dshdeck.core.run.ManualControl.State.Automatic &&
-                            handoverRef?.handedOver != true },
-                        phoneDisplayGeneration::get,
-                        checkConnection = {
-                            if (ph.guest != null) ph.guest.connected()
-                            else {
-                                // 有路就用：shell 或无访问任一就绪即可；能力差异由 shellReady 细分。
-                                val shell = kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
-                                    phoneServices.shellManager.readyHelper()
-                                } != null
-                                val ready = shell || com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null
-                                if (!ready) phoneServices.setupPrompt.request(conversationId, runState.runId.value)
-                                ready
-                            }
-                        },
-                        shellReady = {
-                            if (ph.guest != null) ph.guest.connected()
-                            else kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
+            val sessionId = when {
+                webPhone != null -> "web:${workspaceKey.wire}:${webPhone.substringAfter('.')}"
+                receipt != null -> receipt.session
+                else -> HarnessConversationLinks(service).session(conversationId, workspaceKey)
+                    ?: harnessSessionId(conversationId, workspaceKey)
+            }
+            val external = ExternalAgent { turn ->
+                delegate.run(HarnessPhoneAccess(
+                    service, sessionId,
+                    turn, receipt, webPhone, ph.guest == null,
+                    com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader.myUser,
+                    manualControl,
+                    { manualControl.state.value == com.meixu6693.dshdeck.core.run.ManualControl.State.Automatic &&
+                        handoverRef?.handedOver != true },
+                    phoneDisplayGeneration::get,
+                    checkConnection = {
+                        if (ph.guest != null) ph.guest.connected()
+                        else {
+                            // 有路就用：shell 或无访问任一就绪即可；能力差异由 shellReady 细分。
+                            val shell = kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
                                 phoneServices.shellManager.readyHelper()
                             } != null
-                        },
-                        foreground = {
-                            if (ph.guest != null) ph.guest.peek().packageName
-                            else withContext(Dispatchers.IO) { basicScreen?.metadata()?.packageName ?: phone?.screen?.foregroundTaskPackage() }
-                        },
-                        foregroundWindow = {
-                            if (ph.guest != null) ph.guest.peek().packageName
-                            else withContext(Dispatchers.IO) {
-                                if (mainScreenSelected && PhoneCapabilities.isBasicControl(phoneServices.interactiveTools(true))) {
-                                    ScreenAccessibility.instance.value?.let { BasicScreen(it, phoneDisplayGeneration.get()).metadata()?.packageName }
-                                } else phone?.screen?.takeIf { it.mainScreen == mainScreenSelected }?.foregroundWindowPackage()
-                            }
-                        },
-                        scopeDescription = { app ->
-                            val appName = ConfirmationNotifier.appLabel(service, app.packageName)
-                            service.getString(if (ph.guest == null) R.string.phone_permission_app_scope
-                                else R.string.phone_permission_guest_scope, appName, app.packageName, app.user)
-                        },
-                        prepare = { app, read, writesOwnDisplay, valid ->
-                            a.reconnectPhone?.invoke(app, read, writesOwnDisplay, valid)
-                                ?: com.meixu6693.dshdeck.harness.PhoneDisplay(0, ph.guest?.connected() == true)
-                        },
-                        stillConnected = {
-                            ph.guest?.peerAvailable() ?: basicScreen?.connected() ?:
-                                (phone?.let { phoneServices.hub.shell.value === it.shell && it.shell.asBinder().isBinderAlive } == true)
-                        },
-                        androidUseWindow = { app ->
-                            if (ph.guest != null || app == null) null
-                            else if (basicScreen != null) withContext(Dispatchers.IO) {
-                                basicScreen?.metadata()?.takeIf { it.packageName == app.packageName && it.user == app.user }
-                            }
-                            else com.meixu6693.dshdeck.harness.AndroidUseWindow.read(phone?.screen, app, phoneDisplayGeneration.get())
-                        },
-                    ))
-                }
+                            val ready = shell || com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null
+                            if (!ready) phoneServices.setupPrompt.request(conversationId, runState.runId.value)
+                            ready
+                        }
+                    },
+                    shellReady = {
+                        if (ph.guest != null) ph.guest.connected()
+                        else kotlinx.coroutines.withTimeoutOrNull(HARNESS_RECOVERY_MS) {
+                            phoneServices.shellManager.readyHelper()
+                        } != null
+                    },
+                    foreground = {
+                        if (ph.guest != null) ph.guest.peek().packageName
+                        else withContext(Dispatchers.IO) { basicScreen?.metadata()?.packageName ?: phone?.screen?.foregroundTaskPackage() }
+                    },
+                    foregroundWindow = {
+                        if (ph.guest != null) ph.guest.peek().packageName
+                        else withContext(Dispatchers.IO) {
+                            if (mainScreenSelected && PhoneCapabilities.isBasicControl(phoneServices.interactiveTools(true))) {
+                                ScreenAccessibility.instance.value?.let { BasicScreen(it, phoneDisplayGeneration.get()).metadata()?.packageName }
+                            } else phone?.screen?.takeIf { it.mainScreen == mainScreenSelected }?.foregroundWindowPackage()
+                        }
+                    },
+                    scopeDescription = { app ->
+                        val appName = ConfirmationNotifier.appLabel(service, app.packageName)
+                        service.getString(if (ph.guest == null) R.string.phone_permission_app_scope
+                            else R.string.phone_permission_guest_scope, appName, app.packageName, app.user)
+                    },
+                    prepare = { app, read, writesOwnDisplay, valid ->
+                        a.reconnectPhone?.invoke(app, read, writesOwnDisplay, valid)
+                            ?: com.meixu6693.dshdeck.harness.PhoneDisplay(0, ph.guest?.connected() == true)
+                    },
+                    stillConnected = {
+                        ph.guest?.peerAvailable() ?: basicScreen?.connected() ?:
+                            (phone?.let { phoneServices.hub.shell.value === it.shell && it.shell.asBinder().isBinderAlive } == true)
+                    },
+                    androidUseWindow = { app ->
+                        if (ph.guest != null || app == null) null
+                        else if (basicScreen != null) withContext(Dispatchers.IO) {
+                            basicScreen?.metadata()?.takeIf { it.packageName == app.packageName && it.user == app.user }
+                        }
+                        else com.meixu6693.dshdeck.harness.AndroidUseWindow.read(phone?.screen, app, phoneDisplayGeneration.get())
+                    },
+                ))
             }
-            val taskGate = assembleGate(ph)
-            val rec = assembleRecord(a)
-            val mem = assembleMemory(ph, external = a.externalAgent != null)
-            // 系统里没有 WebView 时没有网页工具
-            val web = assembleWeb(a, ph)
-            if (conditionCheck && web == null) return TaskState.Failed(tr(R.string.fail_no_web), FailKind.Environment)
-            lendPage(a, m, ph, web)
-            val pr = assemblePrompt(a, priorTurns)
-            val t = assembleTools(a, m, ph, mem, rec, pr, web)
-            val agent = assembleAgent(a, m, ph, taskGate, mem, rec, pr, web, t, priorTurns)
-            assembleTakeover(a, agent, ph, t)
-            val end = withContext(a.tally) { agent.run(pr.runSpec, inbox) }
+            val spec = RunSpec(
+                RunId(key), goal, conversationId, priorTurns, provenance,
+                stepBudget = FeatureFlags.get(service).taskStepLimit(), tokenBudget = a.tokenBudget,
+            )
+            val agent = assembleAgent(a, ph, assembleGate(ph), spec, external)
+            val end = withContext(a.tally) { agent.run(spec, inbox) }
             resultReadyAtMs = SystemClock.elapsedRealtime()
             return end.also { manualControl.awaitAutomatic(); usedGroups = agent.usedGroups.toList() }.let(::localizeTaskFailure)
         } finally {
@@ -835,9 +798,6 @@ class TaskRun(
     internal fun takeoverMessage(state: TaskState): String? = runControl.takeoverMessage(state)
 
     internal companion object {
-        /** 网页界面时画中画取画面的间隔。 */
-        const val WEB_FRAME_MS = 500L
-        const val SHELL_WAIT_MS = 15_000L
         const val DISPLAY_RETRY_MS = 1_000L
         val WAITING_DISPLAY: String get() = tr(R.string.task_waiting_display)
         const val A11Y_WAIT_MS = 5_000L

@@ -499,7 +499,6 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".task.TriggerAlarmReceiver" android:exported="false" />
 
     </application>
 

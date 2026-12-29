@@ -1,35 +1,29 @@
 package com.meixu6693.dshdeck.task
 
+import com.meixu6693.dshdeck.core.agent.ExternalAgent
+import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
+import com.meixu6693.dshdeck.core.safety.gate.ScreenRecoveryRequired
 import android.os.Build
 import android.util.Log
 import android.view.Display
 import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.cap.web.LazyWebPort
 import com.meixu6693.dshdeck.cap.web.WebHandover
 import com.meixu6693.dshdeck.core.action.OutwardPacing
 import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.agent.ModelRouter
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.cap.web.WEB
-import com.meixu6693.dshdeck.core.model.ChatModel
-import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.learn.replay.RouteMatcher
 import com.meixu6693.dshdeck.core.run.InputReceipt
 import com.meixu6693.dshdeck.core.run.RunInput
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.tool.HandBack
 import com.meixu6693.dshdeck.settings.FeatureFlags
-import com.meixu6693.dshdeck.settings.ProviderStore
-import com.meixu6693.dshdeck.settings.mainFallbackChain
-import com.meixu6693.dshdeck.settings.mainProviderId
 import com.meixu6693.dshdeck.takeover.HandoverActivity
 import com.meixu6693.dshdeck.takeover.HandoverActivityCounter
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.takeover.TakeoverPort
 import com.meixu6693.dshdeck.takeover.stoppedAt
 import com.meixu6693.dshdeck.task.TaskRun.Companion.TAG
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,99 +32,53 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// 运行装配:Agent 循环与接管
-internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: RunPhone, taskGate: TaskGate, mem: RunMemory, rec: RunRecord, pr: RunPrompt, web: LazyWebPort?, t: RunTools, priorTurns: List<Turn>): AgentLoop {
-    var runStore by a::runStore
-    var dispatcher by a::dispatcher
-    var mcpEvents by a::mcpEvents
-    var liveFeed by a::liveFeed
-    val model = m.model
-    val light = m.light
-    val decision = m.decision
-    val routedLight = m.routedLight
-    val lightFallbacks = m.lightFallbacks
-    val apps = mem.apps
-    val speed = mem.speed
-    val memory = mem.memory
-    val profileSnapshot = mem.profileSnapshot
-    val sink = rec.sink
-    val trace = rec.trace
-    val userScreens = pr.userScreens
-    val basePrompt = pr.basePrompt
-    val personaLabel = pr.personaLabel
-    val runSpec = pr.runSpec
-    val runApproval = t.runApproval
-    val tools = t.tools
-    // 主动能力从通知里攒下、够格带进任务的那一段:只给用户在手机上发起的任务(不给定时、渠道、电脑交来的,也不给条件检查和子任务);
-    // 主动能力没开时不去碰它(连对象都不建)
-    val native = a.externalAgent == null
-    val observed = if (native && provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).proactive()) {
-        try {
-            (service.application as DeckApp).proactive.observedForTasks()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "could not read what was gathered from notifications: ${e.javaClass.simpleName}")
-            null
-        }
-    } else null
-
-    val (chainModels, chainProviderIds) = if (native && env.modelFactory === TaskEnvironment.defaultModelFactory) {
-        val store = ProviderStore.get(service)
-        val (models, providers) = store.mainFallbackChain(session)
-        models to (listOf(store.mainProviderId()) + providers)
-    } else emptyList<ChatModel>() to emptyList<String?>()
+internal suspend fun TaskRun.assembleAgent(
+    a: RunAssembly,
+    ph: RunPhone,
+    taskGate: TaskGate,
+    spec: RunSpec,
+    external: ExternalAgent,
+): AgentLoop {
+    val record = assembleRecord(a)
+    val speed = FeatureFlags.get(service).speedFlags()
+    val tools = assembleTools(a, ph, spec, speed)
+    val app = service.application as DeckApp
     val agent = AgentLoop(
-        model, tools,
-        basePrompt,
-        // 助手断开、被挪走只在这一步用的是手机时才查
-        gate = { w ->
-            if (ph.acquired && dispatcher?.surface != WEB) phone?.screen?.let { phoneRuntime.awaitUserPick(it, taskGate, w) }
-            // 等关卡期间发生过锁屏周期:按旧屏幕准备好的动作作废,执行入口换成说明结果喂回模型
-            if (taskGate.pass({ ph.acquired && dispatcher?.surface != WEB }, w))
-                throw com.meixu6693.dshdeck.core.safety.gate.ScreenRecoveryRequired()
-        }, sink = sink, trace = trace, installedApps = { apps },
-        maxSteps = env.evalHooks.maxSteps ?: runSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
+        model = HarnessModelLabel,
+        tools = tools.tools,
+        basePrompt = "",
+        gate = { waiting ->
+            if (ph.acquired) phone?.screen?.let { phoneRuntime.awaitUserPick(it, taskGate, waiting) }
+            // A lock cycle invalidates any action prepared against the previous screen.
+            if (taskGate.pass({ ph.acquired }, waiting)) throw ScreenRecoveryRequired()
+        },
+        sink = record.sink,
+        trace = record.trace,
+        maxSteps = env.evalHooks.maxSteps ?: spec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
         reviewFinalAnswer = false,
         inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,
-        // 询问 / 自主:询问时只有花钱的一步先问(有确认关卡和 request_confirmation);自主时连付款也不问。
-        // 开工时询问、中途换成自主的,下一步起不再问;开工时自主的,换成询问留给下一个任务
-        confirmations = if (a.externalAgent != null) com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate() else runApproval.gate(),
-        approvals = runApproval,
-        autonomous = native && runApproval.startedAutonomous,
-        observed = observed,
+        confirmations = ConfirmationGate(),
+        approvals = tools.runApproval,
+        autonomous = false,
         deskNote = brief,
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
         selfPackage = service.packageName,
         flags = speed,
-        // 只在 lightSteps 打开、轻量模型能调工具且与主模型不是同一份配置时生效
-        modelFallbacks = chainModels, modelChainProviderIds = chainProviderIds,
-        router = routedLight?.let { ModelRouter(model, it, fallbacks = lightFallbacks) },
-        intentJudge = if (native && provenance.origin == RunOrigin.Ui) light ?: model else null,
-        intentDecision = if (native && provenance.origin == RunOrigin.Ui) decision else null,
-        // 选路线是辅助判断:用轻量模型,没配用主模型
-        routes = if (native && speed.replay) RouteMatcher(light ?: model, routeStore, decision) { detail ->
-            sink.event(RunEvent.State(System.currentTimeMillis(), "jev_route", detail))
-        } else null,
-        memory = memory,
         interaction = service.interaction(conversationId, channelPeer),
-        profileSnapshot = profileSnapshot,
         streamReplies = true,
         stages = chipStages.takeIf { Build.VERSION.SDK_INT >= 36 && provenance.origin == RunOrigin.Ui },
-        userScreens = userScreens,
-        // 同一网站、App 里连着联系别人、提交:两次之间隔一段随机的时间
+        userScreens = app.userScreens.source(conversationId),
         outwardPacing = OutwardPacing.human(),
-        personaLabel = personaLabel,
-        externalAgent = a.externalAgent,
+        externalAgent = external,
     )
     loop = agent
-    liveFeed = agent.events.subscribe(liveEvents)
-    mcpExternalId?.let { mcpEvents = (service.application as DeckApp).remoteTasks.attach(it, agent.events) }
-    if (native) resultContext = RunResultContext(tools, agent, model, light, runStore, agent.flags.replay, priorTurns)
+    a.liveFeed = agent.events.subscribe(liveEvents)
+    mcpExternalId?.let { a.mcpEvents = app.remoteTasks.attach(it, agent.events) }
+    assembleTakeover(a, agent, ph, tools)
     return agent
 }
 
-internal suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, ph: RunPhone, t: RunTools) {
+private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, ph: RunPhone, t: RunTools) {
     var webStack by a::webStack
     val side = a.side
     val tools = t.tools

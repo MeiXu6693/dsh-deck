@@ -48,7 +48,7 @@ class DeviceFilesTest {
         assertTrue("list_device_files" in names(spec()))
         assertTrue("copy_device_file" in names(spec()))
         assertFalse("copy_device_file" in names(spec(readOnly = true)))
-        for (origin in listOf(RunOrigin.Channel, RunOrigin.Trigger, RunOrigin.Mcp)) assertFalse("list_device_files" in names(spec(origin)))
+        for (origin in listOf(RunOrigin.Channel, RunOrigin.HarnessSchedule, RunOrigin.Mcp)) assertFalse("list_device_files" in names(spec(origin)))
         val child = toolDispatcher(FakeScreen(), web = com.meixu6693.dshdeck.core.cap.web.FakeWebPort(), deviceFiles = port, runSpec = spec(RunOrigin.Child))
         assertFalse(child.definitions().any { it.name == "list_device_files" })
         assertFalse("list_device_files" in names(spec(attendance = Attendance.Unattended)))

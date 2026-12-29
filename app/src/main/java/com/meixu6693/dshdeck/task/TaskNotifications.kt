@@ -35,7 +35,6 @@ import com.meixu6693.dshdeck.task.TaskService.Companion.EXTRA_WAIT_KEY
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_ANSWER
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_APPROVE
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_DECLINE
-import com.meixu6693.dshdeck.task.TaskService.Companion.FAILURE_STREAK_NOTICE
 import com.meixu6693.dshdeck.task.TaskService.Companion.EXTRA_ANSWER
 import com.meixu6693.dshdeck.task.TaskService.Companion.EXTRA_RUN
 import com.meixu6693.dshdeck.task.TaskService.Companion.KEY_REPLY
@@ -78,7 +77,7 @@ internal fun TaskService.progressNotification(run: TaskRun, state: TaskState): N
         (if (state is TaskState.WaitingTakeover && !takeoverFirst(run)) "\n$TAKEOVER_QUEUED" else "")
     val b = Notification.Builder(this, CHANNEL_PROGRESS)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(tr(R.string.task_notif_title, ScreenCopy.plain(run.triggerCondition ?: run.goal)))
+        .setContentTitle(tr(R.string.task_notif_title, ScreenCopy.plain(run.goal)))
         .setContentText(text + warning)
         .setStyle(Notification.BigTextStyle().bigText(text + warning))
         .setOngoing(true)
@@ -138,7 +137,7 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
         )
     }
     if (state is TaskState.WaitingTakeover && !takeoverFirst(run)) return null
-    if (state is TaskState.WaitingTakeover && run.harnessPhoneAgent) {
+    if (state is TaskState.WaitingTakeover) {
         run.takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }?.let {
             return phoneHandoffNotification(run, state, it.waitKey)
         }
@@ -265,31 +264,20 @@ internal fun TaskService.answerAction(run: TaskRun, option: String, index: Int):
 }
 
 internal suspend fun TaskService.prepareResult(run: TaskRun, end: TaskState, deliveryId: String): Delivery.Result {
-    val result = resultDelivery(deliveryId, run.conversationId, end, failureStreak(run, end))
+    val result = resultDelivery(deliveryId, run.conversationId, end)
     val peer = run.channelPeer ?: ChannelPeer(LocalChannel.ID, "phone-owner", run.conversationId)
-    ResultDelivery.prepare(outbox, channelFor(peer, run.triggerWindowKey != null), peer, result, run.sharedFiles.value)
+    ResultDelivery.prepare(outbox, channelFor(peer), peer, result, run.sharedFiles.value)
     return result
 }
 
 internal suspend fun TaskService.notifyResult(run: TaskRun, result: Delivery.Result): DeliveryState {
     val peer = run.channelPeer ?: ChannelPeer(LocalChannel.ID, "phone-owner", run.conversationId)
     val started = SystemClock.elapsedRealtime()
-    val delivered = ResultDelivery.send(outbox, channelFor(peer, run.triggerWindowKey != null), peer, result)
+    val delivered = ResultDelivery.send(outbox, channelFor(peer), peer, result)
     val finished = SystemClock.elapsedRealtime()
     val sinceReady = if (run.resultReadyAtMs > 0) finished - run.resultReadyAtMs else -1
     Log.i(TAG, "result $delivered: delivery ${finished - started} ms, since ready $sinceReady ms")
     return delivered
-}
-
-/**
- * 定时任务这次又没成,连上之前接连失败的到了 [FAILURE_STREAK_NOTICE] 次及以上时是总次数(含这次):
- * 通知标题写明连着失败了几次、提醒去暂停或修改,免得每次只看到一条普通的失败。查不到记录时按没有连续失败算。
- */
-internal fun TaskService.failureStreak(run: TaskRun, end: TaskState): Int? {
-    val key = run.triggerWindowKey ?: return null
-    if (end is TaskState.Succeeded || end == TaskState.Cancelled) return null
-    val streak = runCatching { TriggerRuntime.failureStreakBefore(this, key) }.getOrDefault(0) + 1
-    return streak.takeIf { it >= FAILURE_STREAK_NOTICE }
 }
 
 internal fun TaskService.action(run: TaskRun, title: String, action: String, code: Int): Notification.Action {

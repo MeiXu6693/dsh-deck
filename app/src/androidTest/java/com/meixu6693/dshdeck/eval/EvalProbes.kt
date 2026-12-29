@@ -1,6 +1,16 @@
 package com.meixu6693.dshdeck.eval
 
 import android.hardware.display.DisplayManager
+import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import android.util.DisplayMetrics
 import android.view.Display
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,18 +21,15 @@ import com.meixu6693.dshdeck.core.eval.AppCapabilities
 import com.meixu6693.dshdeck.core.eval.PROBE_ALLOWLIST
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.cap.phone.display.AgentDisplay
-import com.meixu6693.dshdeck.core.cap.web.WebUrlPolicy
-import com.meixu6693.dshdeck.cap.web.PageScript
-import com.meixu6693.dshdeck.cap.web.WebHost
-import com.meixu6693.dshdeck.cap.web.WebTab
+import com.meixu6693.dshdeck.core.cap.web.DownloadAddressPolicy
+import com.meixu6693.dshdeck.remote.RemoteKeepAliveHost
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
+import java.io.ByteArrayInputStream
 import java.io.File
 
 /**
@@ -96,47 +103,74 @@ class EvalProbes(private val sh: (String) -> String, private val loggedIn: File)
         }
     }
 
-    /**
-     * 在一个新的后台网页标签里打开 [url],读整页文字(至多 [WEB_PAGES] 段),找 [text](忽略空白)。
-     * 用 deck 网页配置,登录状态和 Agent 用的一样。
-     */
-    suspend fun webHas(url: String, text: String): Boolean {
-        require(WebUrlPolicy.checkNavigable(url) == null) { "bad url: $url" }
-        val instr = InstrumentationRegistry.getInstrumentation()
-        val ctx = instr.targetContext
-        val metrics = DisplayMetrics().also {
-            ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(it)
-        }
-        lateinit var host: WebHost
-        lateinit var tab: WebTab
-        withContext(Dispatchers.Main) {
-            host = WebHost(ctx, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
-            tab = WebTab(ctx, "probe", "eval")
-            host.attach(tab)
-        }
-        try {
-            tab.load(url)
-            val page = PageScript(tab)
-            page.install()
-            val want = text.replace(WS, "")
-            var offset = 0
-            repeat(WEB_PAGES) {
-                val o = runCatching { Json.parseToJsonElement(page.readPage(30_000, offset)).jsonObject }.getOrNull() ?: return false
-                val got = (o["text"] as? JsonPrimitive)?.content.orEmpty().replace(WS, "")
-                if (want in got) return true
-                offset = (o["nextOffset"] as? JsonPrimitive)?.intOrNull ?: return false
-            }
-            return false
-        } finally {
-            withContext(Dispatchers.Main + NonCancellable) {
-                tab.destroy()
-                host.close()
+    /** 评测只读页面正文，不接入 DSH 的 WebView 桥。支持多配置时使用独立配置。 */
+    suspend fun webHas(url: String, text: String): Boolean = withContext(Dispatchers.Main) {
+        require(text.isNotBlank() && DownloadAddressPolicy.refusal(url) == null)
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val metrics = ctx.resources.displayMetrics
+        RemoteKeepAliveHost(ctx).use { host ->
+            val view = WebView(ctx)
+            try {
+                val cookies = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                    val profile = ProfileStore.getInstance().getOrCreateProfile("deck-eval")
+                    WebViewCompat.setProfile(view, "deck-eval")
+                    profile.cookieManager
+                } else CookieManager.getInstance()
+                cookies.setAcceptThirdPartyCookies(view, false)
+                view.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    safeBrowsingEnabled = true
+                    setGeolocationEnabled(false)
+                    javaScriptCanOpenWindowsAutomatically = false
+                }
+                view.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
+                check(host.attach(view, preserveViewport = true))
+                val loaded = CompletableDeferred<Boolean>()
+                view.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest) =
+                        DownloadAddressPolicy.refusal(request.url.toString()) != null
+
+                    override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? =
+                        if (DownloadAddressPolicy.refusal(request.url.toString()) == null) null
+                        else WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(byteArrayOf()))
+
+                    override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) loaded.complete(false)
+                    }
+
+                    override fun onReceivedHttpError(v: WebView, request: WebResourceRequest, error: WebResourceResponse) {
+                        if (request.isForMainFrame) loaded.complete(false)
+                    }
+
+                    override fun onPageFinished(v: WebView, finished: String) {
+                        if (v.url == finished) loaded.complete(DownloadAddressPolicy.refusal(finished) == null)
+                    }
+                }
+                withTimeoutOrNull(20_000) {
+                    view.loadUrl(url)
+                    if (!loaded.await()) return@withTimeoutOrNull false
+                    // Only the bound enters JavaScript. The expected text stays on the Kotlin side.
+                    val body = CompletableDeferred<String>()
+                    view.evaluateJavascript("(document.body?.innerText || '').slice(0, $WEB_TEXT_LIMIT)") {
+                        body.complete(it)
+                    }
+                    val rendered = Json.decodeFromString<String>(body.await())
+                    text.replace(WS, "") in rendered.replace(WS, "")
+                } ?: false
+            } finally {
+                host.detach(view)
+                view.stopLoading()
+                view.destroy()
             }
         }
     }
 
     private companion object {
-        const val WEB_PAGES = 5
+        const val WEB_TEXT_LIMIT = 5 * 30_000
         val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
         val WS = Regex("\\s+")
         const val SCREEN_WAIT_MS = 10_000L

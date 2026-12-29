@@ -13,9 +13,7 @@ import com.meixu6693.dshdeck.core.agent.StopSummary
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.assembly.knownTools
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeDrafter
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.learn.memory.MemoryExtractor
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.learn.memory.TaskMemoryRecorder
@@ -42,7 +40,7 @@ import java.util.UUID
 /** 学习相关的一组运行时依赖;由 execute 开局时拼好,收尾/学习阶段读它。 */
 internal class LearnKit(
     val switches: MemorySwitches, val memory: MemoryStore?, val utterances: UserUtterances?, val dispatcher: ToolDispatcher,
-    val agent: AgentLoop, val catalog: GuideCatalog, val knowledge: KnowledgeStore,
+    val agent: AgentLoop, val catalog: GuideCatalog,
     val model: ChatModel, val light: ChatModel?, val runStore: RunStore?,
     val routesOn: Boolean, val priorTurns: List<Turn>,
 )
@@ -137,8 +135,6 @@ internal class RunTeardown(
             k.switches, k.memory, memoryRuntime.skills(), k.catalog,
             extractor = k.memory?.let { MemoryExtractor(k.light ?: k.model) },
             drafter = SkillDrafter(k.model),
-            appDrafter = AppKnowledgeDrafter(k.light ?: k.model),
-            appDrafts = memoryRuntime.appKnowledge(),
             screenMaps = memoryRuntime.screenMaps(),
             ids = { UUID.randomUUID().toString() },
             autoApprove = env.evalHooks.autoApproveSkillDrafts,
@@ -149,7 +145,6 @@ internal class RunTeardown(
             k.dispatcher.definitions().map { it.name }.toSet(), k.dispatcher.index,
             events = { withContext(Dispatchers.IO) { runId?.let { k.runStore?.events(it) }.orEmpty() } },
             origin = provenance().origin,
-            knowledge = k.knowledge,
             outcome = outcome ?: RunOutcome.Unknown,
             noticeTainted = noticeTainted() || k.agent.carriedObserved,
         ))

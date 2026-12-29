@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.learn.knowledge
 
-/** 解析 APP.md 的头部:`key: value`、`key: [a, b]`、带引号字符串。值为 String 或 List<String>。 */
+/** 解析 Markdown 头部:`key: value`、`key: [a, b]`、带引号字符串。值为 String 或 List<String>。 */
 object FrontMatter {
     fun parse(md: String): Pair<Map<String, Any>, String> {
         val text = md.removePrefix("﻿").replace("\r\n", "\n")

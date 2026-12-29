@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.learn.skills
 
-import com.meixu6693.dshdeck.core.learn.knowledge.SiteMatch
 import com.meixu6693.dshdeck.core.learn.knowledge.SkillPlaces
 import com.meixu6693.dshdeck.core.screen.observation.Place
 import com.meixu6693.dshdeck.core.screen.observation.PlaceKind
@@ -30,7 +29,7 @@ object SkillFollow {
         }.keys
 
     private fun actedAfter(events: List<RunEvent>, at: Long, tools: ToolIndex, places: SkillPlaces): Boolean {
-        val domains = places.domains.toList()
+        val domains = places.domains.map { it.lowercase() }
         return events.filterIsInstance<RunEvent.ToolResult>().any { result ->
             val verb = tools.verb(result.tool)
             if (result.atMs <= at || verb !in ACTION_VERBS) return@any false
@@ -40,7 +39,10 @@ object SkillFollow {
             val place = actionPlace(verb, content) ?: return@any false
             when (place.kind) {
                 PlaceKind.App -> place.name in places.packages
-                PlaceKind.Site -> SiteMatch.score(place.name, domains) != null
+                PlaceKind.Site -> {
+                    val host = place.name.lowercase().removePrefix("www.")
+                    domains.any { host == it || host.endsWith(".$it") }
+                }
                 else -> false
             }
         }

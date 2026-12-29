@@ -9,11 +9,6 @@ import com.meixu6693.dshdeck.core.agent.RunOutcome
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.learn.knowledge.FrontMatter
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeDrafter
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeDraftStore
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeStage
-import com.meixu6693.dshdeck.core.learn.knowledge.AppRunInput
 import com.meixu6693.dshdeck.core.learn.memory.Change
 import com.meixu6693.dshdeck.core.learn.memory.MemoryExtractor
 import com.meixu6693.dshdeck.core.learn.memory.MemorySource
@@ -61,7 +56,6 @@ data class RunAftermath(
     /** 这次运行的事件(从运行记录读);读不到为空。 */
     val events: suspend () -> List<RunEvent>,
     val origin: RunOrigin = RunOrigin.Ui,
-    val knowledge: KnowledgeStore? = null,
     /** 交出回答后判的结局;只从办成的学([LearnGate])。没判成、没判过为 [RunOutcome.Unknown]。 */
     val outcome: RunOutcome = RunOutcome.Unknown,
     /**
@@ -73,8 +67,7 @@ data class RunAftermath(
 )
 
 /**
- * 任务结束后:记下用到的个人技能和试用中 App 知识的结果(可能自动停用、转正式或归档)、从用户的话里提取记忆、
- * 办成的任务起草技能;动过手的 App 从办成的、没办成的和磕磕绊绊的运行里起草知识补充的修订(见 [AppKnowledgeDrafter])。
+ * 任务结束后记录个人技能的使用结果，从用户的话里提取记忆，并为办成的任务起草技能。
  * 办成按交出回答后判的结局([RunAftermath.outcome])算,不按「交出了回答」,也不要求跑过最终核查([LearnGate])。
  * 全在结果通知发出之后的后台协程里做([launchAfter]);哪一步出错都不影响任务结局。
  *
@@ -93,8 +86,6 @@ class RunLearning(
     /** 评测钩子:草稿起好直接收下(训练轮)。 */
     private val autoApprove: Boolean = false,
     private val yieldToForeground: suspend () -> Unit = {},
-    private val appDrafter: AppKnowledgeDrafter? = null,
-    private val appDrafts: AppKnowledgeDraftStore? = null,
     /** 各 App 的屏图仓库;为 null 时收尾不长图。 */
     private val screenMaps: ScreenMapStore? = null,
 ) {
@@ -106,10 +97,6 @@ class RunLearning(
         // 照着做了的技能(只读过的不算):记结果和要不要起草都看它
         val followed = SkillFollow.followed(events, used, a.tools, catalog::skillPlaces)
         val skillNotes = recordOutcomes(followed, used, a.end, a.outcome).toMutableList()
-        // 试用中的 App 知识和个人技能按同一种结果算:取消的、没判成的不记
-        val trial = SkillOutcomes.resultOf(a.end, a.outcome)?.takeIf { it != SkillResult.unreviewed }
-        val trialNames = events.filterIsInstance<RunEvent.State>().filter { it.name == "knowledge_trial_used" }.map { it.detail }.distinct()
-        if (trial != null) trialNames.forEach { name -> guarded(null) { appDrafts?.recordTrial(name, trial == SkillResult.verified) } }
 
         val changes = a.saved.toMutableList()
         val store = store
@@ -134,8 +121,6 @@ class RunLearning(
         // 做法只从办成的学:回答如实说没办成、只办了一部分,或没判成的,不起草
         val done = learnable && LearnGate.done(a.end, a.outcome)
         if (done) draft(a, events, followed.toList())?.let(skillNotes::add)
-        // App 知识也从没办成、磕磕绊绊的运行里学(值不值得由 AppKnowledgeDrafter 按经过判)
-        if (a.origin == RunOrigin.Ui) skillNotes += draftApps(a, events)
         return RunNotes(a.conversationId, a.runId.orEmpty(), MemoryExtractor.notes(changes), a.usedMemory, skillNotes)
     }
 
@@ -182,26 +167,6 @@ class RunLearning(
         }
         val description = FrontMatter.parse(draft.skill.markdown).first["description"] as? String ?: draft.skill.name
         return SkillNote(tr(R.string.skill_learned, description), draftId = id)
-    }
-
-    /** 这次动过手、有知识条目的每个 App 各判一次;同一个 App 已有待确认的修订就不再起草。 */
-    private suspend fun draftApps(a: RunAftermath, events: List<RunEvent>): List<SkillNote> {
-        val drafter = appDrafter ?: return emptyList()
-        val drafts = appDrafts ?: return emptyList()
-        val knowledge = a.knowledge ?: return emptyList()
-        val runId = a.runId ?: return emptyList()
-        if (!switches.learnSkills) return emptyList()
-        val run = AppRunInput(runId, a.goal, a.end, a.outcome, events, a.tools)
-        return AppKnowledgeDrafter.touched(events, a.tools, knowledge).mapNotNull { app ->
-            if (guarded(true) { drafts.all().any { it.appName == app.name && it.stage == AppKnowledgeStage.Draft } }) return@mapNotNull null
-            val current = guarded(null) { drafts.inUse(app.name) }
-            val draft = guarded(null) {
-                yieldToForeground()
-                drafter.draft(run, app, knowledge.builtIn(app.name), current, ids(), events.lastOrNull()?.atMs ?: 0L)
-            } ?: return@mapNotNull null
-            if (!guarded(false) { drafts.putPending(draft) }) return@mapNotNull null
-            SkillNote(tr(if (draft.revises != null) R.string.skill_app_revised else R.string.skill_app_draft, app.display))
-        }
     }
 
     /** 学的每一步出错都不影响别的步骤;取消照常往外抛。 */

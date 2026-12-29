@@ -18,10 +18,6 @@ import com.meixu6693.dshdeck.core.assembly.knownToolNames
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkill
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkills
 import com.meixu6693.dshdeck.core.learn.skills.SkillStatus
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeDraftStore
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeDrafter
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeStage
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeTrial
 import com.meixu6693.dshdeck.settings.MemorySettings
 import com.meixu6693.dshdeck.settings.MemorySwitches
 import kotlinx.coroutines.CoroutineScope
@@ -57,8 +53,8 @@ data class MemoryUi(
     val clearStage: Int = 0,
     val skills: SkillsUi = SkillsUi(),
 ) {
-    /** 「待确认」段的条数:待批准的记忆 + 技能草稿 + 还没收下的 App 知识草稿。 */
-    val pendingCount: Int get() = pending.size + skills.drafts.size + skills.appKnowledge.count { it.stage == AppKnowledgeStage.Draft }
+    /** 「待确认」段的条数:待批准的记忆 + 技能草稿。 */
+    val pendingCount: Int get() = pending.size + skills.drafts.size
 }
 
 /**
@@ -78,7 +74,6 @@ class MemoryViewModel(
     private val onForgotten: (String) -> Unit = {},
     /** 收下改过的技能时校验提到的工具名。 */
     private val toolNames: Set<String> = knownToolNames(),
-    private val appDrafts: AppKnowledgeDraftStore? = null,
     /** 示范草稿收下、拒绝或删除后清掉本机轨迹。 */
     private val onSkillRetired: (PersonalSkill) -> Unit = {},
     /** 跨会话任务摘要;开关关着或没给时为 null。 */
@@ -150,7 +145,7 @@ class MemoryViewModel(
     private fun row(m: MemoryItem) = Row(m.id, m.kind, m.content, m.keywords, sourceLine(m.source), m.pinned, m.status == MemoryStatus.pending, m.replaces)
 
     // ---- 技能分段 ----
-    private fun skillsUi(): SkillsUi = skills?.let { SkillsUi.of(it, appDrafts) } ?: SkillsUi()
+    private fun skillsUi(): SkillsUi = skills?.let { SkillsUi.of(it) } ?: SkillsUi()
     private fun skillsChanged() = skillsVersion.update { it + 1 }
 
     /**
@@ -194,9 +189,6 @@ class MemoryViewModel(
             is SkillImport.Result.Rejected -> SKILL_PROBLEMS[r.problem] ?: tr(R.string.skill_bad_format)
         }
     }
-
-    fun approveAppDraft(id: String) { appDrafts?.approve(id); skillsChanged() }
-    fun rejectAppDraft(id: String) { appDrafts?.reject(id); skillsChanged() }
 
     fun suspendSkill(name: String) = changeSkill(name) { it.copy(status = SkillStatus.suspended) }
 
@@ -247,34 +239,17 @@ class MemoryViewModel(
     }
 }
 
-/**
- * 一份 App 知识补充。待确认的:[revision] 为 true 是对在用那份的修订,否则是第一次补充;
- * [changedLines] 是相对在用那份(第一次补充时相对空白)加了、去掉的行。
- * [replaced]:收下的修订正在试用,暂时顶替了这一份(不注入;修订被归档就换回来)。
- */
-data class AppKnowledgeRow(val id: String, val name: String, val markdown: String, val stage: AppKnowledgeStage,
-    val revision: Boolean = false, val changedLines: List<String> = emptyList(), val replaced: Boolean = false)
-
 /** 技能分段的内容:待收下的草稿和已收下的个人技能(在用的在前)。 */
 
-data class SkillsUi(val drafts: List<SkillRow> = emptyList(), val installed: List<SkillRow> = emptyList(),
-    val appKnowledge: List<AppKnowledgeRow> = emptyList()) {
+data class SkillsUi(val drafts: List<SkillRow> = emptyList(), val installed: List<SkillRow> = emptyList()) {
     companion object {
-        fun of(skills: PersonalSkills, appDrafts: AppKnowledgeDraftStore? = null): SkillsUi {
+        fun of(skills: PersonalSkills): SkillsUi {
             val installed = skills.list()
             val byName = installed.associateBy { it.name }
             val drafts = skills.drafts().map { (id, d) ->
                 row(id, d).copy(changedLines = d.replacesDraftOf?.let { byName[it] }?.let { changedLines(it.markdown, d.markdown) }.orEmpty())
             }
-            val all = appDrafts?.all().orEmpty()
-            val byId = all.associateBy { it.id }
-            val appRows = all.filter { it.stage != AppKnowledgeStage.Archived }.map { d ->
-                val row = AppKnowledgeRow(d.id, d.display.ifBlank { d.appName }, d.markdown, d.stage)
-                if (d.stage != AppKnowledgeStage.Draft) row.copy(replaced = AppKnowledgeTrial.inUse(all, d.appName)?.id != d.id)
-                else row.copy(revision = d.revises != null,
-                    changedLines = changedLines(d.revises?.let { byId[it] }?.markdown?.let(AppKnowledgeDrafter::facts).orEmpty(), d.markdown))
-            }
-            return SkillsUi(drafts, installed.sortedBy { it.status == SkillStatus.suspended }.map { row(it.name, it, skills) }, appRows)
+            return SkillsUi(drafts, installed.sortedBy { it.status == SkillStatus.suspended }.map { row(it.name, it, skills) })
         }
 
         private fun row(id: String, s: PersonalSkill, skills: PersonalSkills? = null): SkillRow {
@@ -289,7 +264,7 @@ data class SkillsUi(val drafts: List<SkillRow> = emptyList(), val installed: Lis
             )
         }
 
-        /** 更新草稿相对原来那份(技能或 App 知识补充):「+ 」新增的行、「- 」去掉的行(不比空行)。 */
+        /** 更新草稿相对原技能:「+ 」新增的行、「- 」去掉的行(不比空行)。 */
         fun changedLines(old: String, new: String): List<String> {
             val before = old.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
             val after = new.lines().map { it.trimEnd() }.filter { it.isNotBlank() }

@@ -11,7 +11,6 @@ import com.meixu6693.dshdeck.core.learn.skills.SkillNote
 import com.meixu6693.dshdeck.settings.KeystoreKeyCipher
 import com.meixu6693.dshdeck.settings.MemorySettings
 import com.meixu6693.dshdeck.skills.PersonalSkillFiles
-import com.meixu6693.dshdeck.knowledge.AppKnowledgeFiles
 import com.meixu6693.dshdeck.knowledge.FileScreenMapStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +48,6 @@ class MemoryRuntime(context: Context) {
     private var skills: PersonalSkillFiles? = null
     private var settings: MemorySettings? = null
     private var profile: ProfileStore? = null
-    private var appKnowledge: AppKnowledgeFiles? = null
     private var screenMaps: FileScreenMapStore? = null
     private var taskMemoryFile: TaskMemoryFile? = null
     private var taskMemory: TaskMemoryStore? = null
@@ -94,9 +92,6 @@ class MemoryRuntime(context: Context) {
     @Synchronized fun profile(): ProfileStore =
         profile ?: ProfileStore(FileProfileBackend(File(app.filesDir, "memory/profile.bin"), KeystoreKeyCipher(KEY_ALIAS)), ids = { UUID.randomUUID().toString() }).also { profile = it }
 
-    @Synchronized fun appKnowledge(): AppKnowledgeFiles =
-        appKnowledge ?: AppKnowledgeFiles(app.filesDir).also { appKnowledge = it }
-
     @Synchronized fun screenMaps(): FileScreenMapStore =
         screenMaps ?: FileScreenMapStore(app.filesDir).also { screenMaps = it }
 
@@ -117,7 +112,6 @@ class MemoryRuntime(context: Context) {
         taskMemoryFile().wipe()
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
         File(app.filesDir, "skills").deleteRecursively()
-        File(app.filesDir, "knowledge/app-drafts").deleteRecursively()
         File(app.filesDir, "knowledge/apps").deleteRecursively()
         stripMemory(null)
         _notes.update { m -> m.mapValues { (_, n) -> n.copy(skillNotes = emptyList()) } }

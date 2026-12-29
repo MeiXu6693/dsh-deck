@@ -80,7 +80,6 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
                 runtime.store(), runtime.settings(), runtime.skills(), scope, runtime.file().brokenNotice,
                 wipe = { runtime.scope.launch(Dispatchers.IO) { runtime.wipeAll() } },
                 onForgotten = { id -> runtime.scope.launch(Dispatchers.IO) { runtime.stripMemory(setOf(id)) } },
-                appDrafts = runtime.appKnowledge(),
                 taskMemory = runtime.taskMemory(),
             )
         }

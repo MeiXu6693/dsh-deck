@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.skills.ui
 
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.i18n.tr
 import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.meixu6693.dshdeck.core.learn.knowledge.AppKnowledgeStage
 import com.meixu6693.dshdeck.core.learn.knowledge.FrontMatter
 import com.meixu6693.dshdeck.core.learn.skills.SkillImport
 import com.meixu6693.dshdeck.ui.components.ActionSheet
@@ -40,14 +38,13 @@ import com.meixu6693.dshdeck.ui.components.RowChevron
 import com.meixu6693.dshdeck.ui.components.SheetAction
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
-import com.meixu6693.dshdeck.memory.ui.AppKnowledgeRow
 import com.meixu6693.dshdeck.memory.ui.MemoryViewModel
 import com.meixu6693.dshdeck.memory.ui.SkillRow
 import com.meixu6693.dshdeck.memory.ui.SkillsUi
 
 /**
- * 技能相关的两块内容。[pending] 为假是「技能」段:已收下的个人技能(开关即启用/停用)和在用的 App 知识;
- * 为真是「待确认」段里的部分:新技能草稿(看全文、改一改再收下、收下、不要)和 App 知识草稿。
+ * 技能相关的两块内容。[pending] 为假是「技能」段:已收下的个人技能(开关即启用/停用);
+ * 为真是「待确认」段里的部分:新技能草稿(看全文、改一改再收下、收下、不要)。
  * 个人技能可以分享全文出去,别人分享来的全文从「导入技能」粘进来,先进「待确认」(#165)。
  */
 @Composable
@@ -78,13 +75,6 @@ internal fun SkillsSection(vm: MemoryViewModel, ui: SkillsUi, pending: Boolean, 
                 }
             }
         }
-        val drafts = ui.appKnowledge.filter { it.stage == AppKnowledgeStage.Draft }
-        if (drafts.isNotEmpty()) {
-            GroupLabel(stringResource(R.string.skills_app_drafts))
-            GroupCard {
-                drafts.forEachIndexed { i, row -> AppKnowledgeItem(vm, row, i == 0, viewing == row.id) { toggle(row.id) } }
-            }
-        }
     } else {
         GroupLabel(stringResource(R.string.skills_mine))
         GroupCard {
@@ -108,13 +98,6 @@ internal fun SkillsSection(vm: MemoryViewModel, ui: SkillsUi, pending: Boolean, 
             }
             ListRow(null, stringResource(R.string.market_title), onClick = onMarket) {
                 RowChevron()
-            }
-        }
-        val inUse = ui.appKnowledge.filter { it.stage != AppKnowledgeStage.Draft }
-        if (inUse.isNotEmpty()) {
-            GroupLabel(stringResource(R.string.skills_app_knowledge))
-            GroupCard {
-                inUse.forEachIndexed { i, row -> AppKnowledgeItem(vm, row, i == 0, viewing == row.id) { toggle(row.id) } }
             }
         }
     }
@@ -169,28 +152,6 @@ internal fun SkillsSection(vm: MemoryViewModel, ui: SkillsUi, pending: Boolean, 
             confirmButton = { TextButton({ vm.approveSkill(d.id, text); editing = null }) { Text(stringResource(R.string.skills_accept_try)) } },
             dismissButton = { TextButton({ editing = null }) { Text(stringResource(R.string.cancel)) } },
         )
-    }
-}
-
-/** 一条 App 知识:点开看全文;草稿可收下试用,没核实的可归档;被试用中的修订暂时顶替的那份只看不动。 */
-@Composable
-private fun AppKnowledgeItem(vm: MemoryViewModel, row: AppKnowledgeRow, first: Boolean, expanded: Boolean, onToggle: () -> Unit) {
-    val stage = if (row.replaced) tr(R.string.skills_app_replaced) else when (row.stage) {
-        AppKnowledgeStage.Draft -> tr(if (row.revision) R.string.skills_app_revision else R.string.skills_app_addition)
-        AppKnowledgeStage.Trial -> stringResource(R.string.skills_trial)
-        AppKnowledgeStage.Verified -> tr(R.string.skills_verified)
-        AppKnowledgeStage.Archived -> tr(R.string.skills_archived)
-    }
-    Column {
-        ListRow(null, row.name, stage, first = first, onClick = onToggle)
-        ChangesAndText(row.changedLines, expanded) {
-            Text(row.markdown, Modifier.padding(top = 6.dp), style = DeckType.Hint, color = DeckTheme.colors.ink2)
-        }
-        RowActions {
-            DeckButton(if (expanded) stringResource(R.string.skills_hide_full) else stringResource(R.string.skills_view_full), onToggle, kind = ButtonKind.Tonal, size = ButtonSize.Small)
-            if (row.stage == AppKnowledgeStage.Draft) DeckButton(stringResource(R.string.skills_accept_try), { vm.approveAppDraft(row.id) }, size = ButtonSize.Small)
-            if (row.stage != AppKnowledgeStage.Verified && !row.replaced) DeckButton(stringResource(R.string.skills_archive), { vm.rejectAppDraft(row.id) }, kind = ButtonKind.Tonal, size = ButtonSize.Small)
-        }
     }
 }
 

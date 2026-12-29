@@ -35,8 +35,7 @@ internal fun CapsuleController.CardOverlay() {
                 cardOut = true
                 syncWindowVisibility()
             }) {
-                if (quitConfirm) QuitCard(actions, height)
-                else CapsuleCard(
+                CapsuleCard(
                     c, preview, zoomed, actions, { elapsed(it) }, input = inputUi, thread = thread, height = height, onHandle = ::onHandle,
                     queuedCount = CapsuleCards.conversationOf(c)?.let { id ->
                         followUps.count { it.conversationId == id && !it.claimed && it.source == com.meixu6693.dshdeck.task.QueuedSource.Explicit }

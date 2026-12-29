@@ -60,9 +60,6 @@ class CapsuleCardContentTest {
         override fun captureScreen() { calls += "capture" }
         override fun dropScreen() { calls += "drop" }
         override fun setFollowUpMode(mode: com.meixu6693.dshdeck.chat.ui.FollowUpMode) { calls += "mode:$mode" }
-        override fun askQuit() { calls += "askQuit" }
-        override fun cancelQuit() { calls += "cancelQuit" }
-        override fun quit() { calls += "quit" }
         override fun teach() { calls += "teach" }
         override fun voiceChat() { calls += "voiceChat" }
     }
@@ -536,22 +533,21 @@ class CapsuleCardContentTest {
         compose.runOnIdle { assertEquals(listOf("openQueued"), calls) }
     }
 
-    /** 标题栏的电源按钮只问一句,不直接退;确认卡片里「退出」「取消」各走各的。 */
-    @Test fun quitIsConfirmedInsideTheCard() {
+    @Test fun runningHeaderOnlyCollapsesTheCard() {
         show(detail(run("a", TaskState.Running(1, "n"), CapsuleKind.Running, "在搜")))
-        compose.onNodeWithContentDescription("完全退出 Deck").performClick()
-        compose.runOnIdle { assertEquals(listOf("askQuit"), calls) }
+        assertCollapseOnly()
     }
 
-    @Test fun quitCardOffersQuitAndCancel() {
-        compose.setContent {
-            DeckTheme(dark = false, reduceMotion = true) { QuitCard(actions, 420.dp) }
-        }
-        compose.onNodeWithText("完全退出 Deck").assertIsDisplayed()
-        compose.onNodeWithText("下次打开 Deck 就回来。", substring = true).assertIsDisplayed()
-        compose.onNodeWithTag("capsule-quit").performClick()
-        compose.onNodeWithTag("capsule-quit-cancel").performClick()
-        compose.runOnIdle { assertEquals(listOf("quit", "cancelQuit"), calls) }
+    @Test fun idleHeaderOnlyCollapsesTheCard() {
+        show(CardView.Chat("c1", title = "t"), thread = idleThread())
+        assertCollapseOnly()
+    }
+
+    private fun assertCollapseOnly() {
+        compose.onNodeWithContentDescription("完全退出 Deck").assertDoesNotExist()
+        compose.onNodeWithTag("capsule-quit").assertDoesNotExist()
+        compose.onNodeWithContentDescription(CardCopy.COLLAPSE).performClick()
+        compose.runOnIdle { assertEquals(listOf("collapse"), calls) }
     }
 
     @Test fun chatThreadShowsScrollToBottomWhenAwayFromTailAndReturnsOnClick() {

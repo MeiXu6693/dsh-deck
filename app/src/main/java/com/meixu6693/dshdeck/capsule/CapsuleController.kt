@@ -124,8 +124,6 @@ class CapsuleController(
     internal var follow: String? = null
     /** 空闲卡片接着的最近那段对话(点开空闲图标时读一次)。 */
     internal var idle: CardView.Chat? = null
-    /** 卡片标题栏的电源按钮点过:卡片里换成「完全退出」的确认,不马上退。 */
-    internal var quitConfirm by mutableStateOf(false)
 
     /**
      * 对话卡片的来回:[threadOf] 那个对话记下的全部轮次([past],后台从 [ConversationStore] 读,和对话页同一份;还没读到为 null),
@@ -274,13 +272,11 @@ class CapsuleController(
 
     /** 用户点了「完全退出」:马上拆掉浮层。进程可能被无障碍服务重新拉起,届时按退出标记不再画(见 [start])。 */
     fun stopNow() {
-        quitConfirm = false
         hide()
     }
 
     /** 用户又打开了 Deck:退出标记已清掉,按此刻的状态重新画(进程没被杀、又回到前台时用得上)。 */
     fun resume() {
-        quitConfirm = false
         refresh()
     }
 
@@ -473,19 +469,6 @@ class CapsuleController(
         }
         override fun setFollowUpMode(mode: FollowUpMode) {
             inputUi = inputUi.copy(followUpMode = mode)
-        }
-        override fun askQuit() {
-            closeInput()
-            // 确认卡片没有自己的标题栏可拖,别拿上一张卡片的位置当把手
-            cardHandle = null
-            applyDrag()
-            quitConfirm = true
-        }
-        override fun cancelQuit() {
-            quitConfirm = false
-        }
-        override fun quit() {
-            com.meixu6693.dshdeck.DeckQuit.quit(context)
         }
         override fun closeKeptPage() {
             keeper.close(KeptPageClose.User)

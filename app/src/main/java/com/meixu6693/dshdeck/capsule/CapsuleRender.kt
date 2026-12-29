@@ -138,7 +138,6 @@ internal fun CapsuleController.resetCard() {
     syncWindowVisibility()
     follow = null
     zoomed = false
-    quitConfirm = false
     cardHandle = null
     closeInput()
     inputUi = inputUi.collapsed()

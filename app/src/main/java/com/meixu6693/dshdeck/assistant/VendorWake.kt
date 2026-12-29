@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.assistant
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.pm.ApplicationInfo
-import com.meixu6693.dshdeck.webshell.WakeVoice
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +13,7 @@ import android.view.accessibility.AccessibilityEvent
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.settings.FeatureFlags
+import com.meixu6693.dshdeck.webshell.WakeVoice
 
 /** Match an assistant surface, never screen text or the wake phrase itself. */
 internal class VendorWake(private val service: ScreenAccessibility) {
@@ -36,7 +36,7 @@ internal class VendorWake(private val service: ScreenAccessibility) {
             val name = event.className?.toString()?.substringAfterLast('.')?.lowercase() ?: return
             if (ignored.any(name::contains)) {
                 excluded = id
-                if (candidate == id) close()
+                if (candidate == id) resetCandidate()
                 return
             }
             if (surfaces.none(name::contains)) return
@@ -45,7 +45,7 @@ internal class VendorWake(private val service: ScreenAccessibility) {
         } else {
             if (event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) {
                 if (excluded == id) excluded = -1
-                if (candidate == id) close()
+                if (candidate == id) resetCandidate()
                 return
             }
             if (id == excluded || event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_ADDED == 0) return
@@ -60,7 +60,7 @@ internal class VendorWake(private val service: ScreenAccessibility) {
     private val resolve = Runnable {
         val id = candidate
         val expected = activityPackage
-        close()
+        resetCandidate()
         // Window ids are reused. Check ownership, focus and policy at dispatch time.
         runCatching { launch(id, expected) }
     }
@@ -88,17 +88,31 @@ internal class VendorWake(private val service: ScreenAccessibility) {
         }
         if (!WakeVoice.available(app) || !service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) return
         lastLaunch = now
-        // Let Back reach the vendor window before a focusable overlay can receive it.
+        // Send Back only once. Wait for slow vendor exit animations without
+        // letting the new overlay intercept the Back meant for the assistant.
+        awaitDismissal(id, pkg)
+    }
+
+    private fun awaitDismissal(id: Int, pkg: String) {
         handler.postDelayed({
-            if (ScreenAccessibility.instance.value !== service || !flags.vendorWake() || flags.quitRequested()) return@postDelayed
-            val dismissed = runCatching {
-                service.windowsOn(Display.DEFAULT_DISPLAY).none { it.id == id && (it.isActive || it.isFocused) }
-            }.getOrDefault(false)
-            if (dismissed) WakeVoice.open(app)
-        }, 280)
+            val app = service.application as DeckApp
+            if (ScreenAccessibility.instance.value !== service || !flags.vendorWake() || flags.quitRequested() ||
+                SystemClock.elapsedRealtime() - lastLaunch > 1200 || app.appAccess.current().denial(pkg) != null) {
+                return@postDelayed
+            }
+            val windows = runCatching { service.windowsOn(Display.DEFAULT_DISPLAY) }.getOrNull() ?: return@postDelayed
+            if (windows.any { it.id == id && (it.isActive || it.isFocused) }) awaitDismissal(id, pkg)
+            else WakeVoice.open(app)
+        }, 120)
     }
 
     fun close() {
+        handler.removeCallbacksAndMessages(null)
+        excluded = -1
+        resetCandidate()
+    }
+
+    private fun resetCandidate() {
         handler.removeCallbacks(resolve)
         candidate = -1
         activityPackage = null

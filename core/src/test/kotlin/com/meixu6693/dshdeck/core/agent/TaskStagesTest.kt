@@ -26,7 +26,7 @@ class TaskStagesTest {
     // Ordinary words in the coffee request can also be launcher app names.
     private val installed = listOf(amap to "高德地图", dianping to "大众点评", xhs to "小红书",
         "example.search" to "搜索", "example.notes" to "笔记")
-    private fun stages(words: String) = TaskStages().apply { prepare(words, emptyList(), emptyList()) }
+    private fun stages(words: String) = TaskStages().apply { prepare(words, emptyList()) }
 
     @Test fun coffeeFollowsTaskToolsWithoutAnyProgressReports() = runTest {
         var pkg = "android"
@@ -52,7 +52,7 @@ class TaskStagesTest {
 
     @Test fun incidentalAppNamesAreNotNavigationButGenuinelyNamedNotesStillCount() {
         fun first(words: String, apps: List<Pair<String, String>> = installed): String? =
-            TaskStages().apply { prepare(words, apps, emptyList()) }.current?.compact
+            TaskStages().apply { prepare(words, apps) }.current?.compact
         assertEquals("1/3 高德", first(coffee))
         assertEquals("1/3 高德", first(coffee, installed.filter { it.second != "笔记" }))
         assertEquals("1/3 高德", first(coffee, installed.filter { it.second != "搜索" }))

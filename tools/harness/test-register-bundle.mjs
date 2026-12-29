@@ -9,12 +9,11 @@ const script = fileURLToPath(new URL('../../app/src/main/assets/harness/deck-reg
 const name = 'dsh-deck-bridge'
 const roots = []
 
-function writeBundle(dir, version, withDisabledPhone = false) {
-  const bundleDependencies = ['dsh-cua-android', 'dsh-deck-touch']
-  if (withDisabledPhone) bundleDependencies.push('dsh-deck-phone')
+function writeBundle(dir, version, bundleDependencies = ['dsh-cua-android', 'dsh-deck-touch']) {
+  const dependencies = Object.fromEntries(bundleDependencies.map(child => [child, '1.0.0']))
   fs.mkdirSync(join(dir, 'lib'), { recursive: true })
   fs.writeFileSync(join(dir, 'package.json'), JSON.stringify({
-    name, version, bundleDependencies, dsh: { bundle: { patch: './cordis.patch.yml' } },
+    name, version, dependencies, bundleDependencies, dsh: { bundle: { patch: './cordis.patch.yml' } },
   }))
   fs.writeFileSync(join(dir, 'cordis.patch.yml'), [
     '- insert:',
@@ -22,11 +21,6 @@ function writeBundle(dir, version, withDisabledPhone = false) {
     '      name: dsh-deck-bridge',
     '    - id: dsh-deck-touch',
     '      name: dsh-deck-touch',
-    ...(withDisabledPhone ? [
-      '    - id: dsh-deck-phone',
-      '      name: dsh-deck-phone',
-      '      disabled: true',
-    ] : []),
     '- id: ui-cua',
     "  name: '@deepseek-ai/dsh-cua'",
     '  disabled: false',
@@ -73,11 +67,11 @@ function markerHas(f, line) {
 
 try {
   // Audit the freshly installed profile with the same node -e entry as the device test.
-  for (const withPhone of [false, true]) {
+  {
     const f = fixture()
-    writeBundle(f.source, '0.5.0', withPhone)
+    writeBundle(f.source, '0.5.0')
     const pins = { dependencies: { [name]: '0.5.0' }, children: {
-      'dsh-cua-android': '1.0.0', 'dsh-deck-touch': '1.0.0', ...(withPhone ? { 'dsh-deck-phone': '1.0.0' } : {}),
+      'dsh-cua-android': '1.0.0', 'dsh-deck-touch': '1.0.0',
     } }
     const audit = () => f.run('audit-profile', JSON.stringify(pins)).toString().trim()
     assert.throws(audit)
@@ -137,15 +131,20 @@ try {
     assert.deepEqual(readJson(f.manifest), { dependencies: {} })
   }
 
-  // An installed package may include a disabled phone plugin. Reject a second active provider.
-  {
+  // Reject unsupported plugin groups before moving the seed or changing the profile.
+  for (const children of [
+    ['dsh-cua-android'],
+    ['dsh-cua-android', 'dsh-cua-android'],
+    ['dsh-cua-android', 'dsh-deck-touch', 'dsh-deck-phone'],
+  ]) {
     const f = fixture()
-    writeBundle(f.source, '1.0.0', true)
-    f.run()
-    assert.ok(markerHas(f, 'registry'))
+    writeBundle(f.source, '1.0.0', children)
+    assert.throws(f.run, error => error.stderr.toString().includes('Error: Invalid Deck bundle'))
+    assert.ok(fs.existsSync(f.source) && !fs.existsSync(f.profile))
   }
   for (const [before, after] of [
-    ['disabled: true', 'disabled: false'],
+    ['name: dsh-deck-touch', 'name: dsh-deck-touch\n      disabled: true'],
+    ['- id: ui-cua', '    - id: extra\n      name: extra\n      disabled: true\n- id: ui-cua'],
     ['inject: [cuaEnabled, deckPhoneBridge, computerUse]', 'inject: [deckPhoneBridge]'],
     ['id: cua-runtime', 'id: other'],
     ['disabled: false', 'disabled: true'],
@@ -153,7 +152,7 @@ try {
     ['name: dsh-cua-android', 'name: other'],
   ]) {
     const f = fixture()
-    writeBundle(f.source, '1.0.0', true)
+    writeBundle(f.source, '1.0.0')
     const patch = join(f.source, 'cordis.patch.yml')
     fs.writeFileSync(patch, fs.readFileSync(patch, 'utf8').replace(before, after))
     assert.throws(f.run)

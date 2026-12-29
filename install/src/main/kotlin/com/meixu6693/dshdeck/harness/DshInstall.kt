@@ -12,6 +12,7 @@ import kotlinx.serialization.json.put
 /** Package versions and guest commands. No Android I/O or activation. */
 object DshInstall {
     const val BUNDLE_NAME = "dsh-deck-bridge"
+    private val bundleChildren = setOf("dsh-cua-android", "dsh-deck-touch")
     private const val DSH = "@deepseek-ai/dsh"
     const val LOCK_ASSET = "harness/package-lock.json"
     const val REGISTER_ASSET = "harness/deck-register-bundle.cjs"
@@ -23,7 +24,7 @@ object DshInstall {
     data class Bundle(val release: String, val integrity: String, val children: Map<String, String>) {
         init {
             require(version.matches(release) && integrity.matches(Regex("sha512-[A-Za-z0-9+/]{86}==")))
-            require(children.keys - "dsh-deck-phone" == setOf("dsh-cua-android", "dsh-deck-touch"))
+            require(children.keys == bundleChildren) { "Unexpected Android Use components" }
             require(children.values.all(version::matches)) { "Android Use must declare exact component versions" }
         }
     }
@@ -43,10 +44,15 @@ object DshInstall {
     private fun bundle(packages: JsonObject): Bundle {
         val path = "node_modules/$BUNDLE_NAME"
         val pkg = packages.getValue(path).jsonObject
+        val children = pkg.getValue("bundleDependencies").jsonArray.map { it.jsonPrimitive.content }
+        val dependencies = pkg.getValue("dependencies").jsonObject
+        require(children.size == bundleChildren.size && children.toSet() == bundleChildren &&
+            dependencies.keys == bundleChildren) { "Unexpected Android Use components" }
         return Bundle(pkg.getValue("version").jsonPrimitive.content, pkg.getValue("integrity").jsonPrimitive.content,
-            pkg.getValue("bundleDependencies").jsonArray.associate {
-                val child = it.jsonPrimitive.content
-                child to packages.getValue("$path/node_modules/$child").jsonObject.getValue("version").jsonPrimitive.content
+            children.associateWith { child ->
+                val installed = packages.getValue("$path/node_modules/$child").jsonObject.getValue("version")
+                require(installed == dependencies.getValue(child)) { "Android Use component version mismatch" }
+                installed.jsonPrimitive.content
             })
     }
 
@@ -77,14 +83,7 @@ object DshInstall {
             put("name", "deck-runtime")
             put("private", true)
             put("dependencies", dependencies)
-            put("overrides", buildJsonObject {
-                put("koffi", root.getValue("koffi"))
-                // Some published bundles ship a disabled phone plugin with a narrower peer range.
-                val phone = children["dsh-deck-phone"]?.jsonPrimitive?.content
-                if (locked && phone != null) {
-                    put("dsh-deck-phone@$phone", buildJsonObject { put("@deepseek-ai/dsh-mcp-client", selected) })
-                }
-            })
+            put("overrides", buildJsonObject { put("koffi", root.getValue("koffi")) })
         }
         val pins = buildJsonObject {
             put("dependencies", dependencies)

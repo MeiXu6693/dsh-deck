@@ -55,6 +55,7 @@ def validate_lock(data):
             and manifest["name"] == "deck-runtime" and manifest["private"] is True, "Unexpected install manifest")
     deps = manifest["dependencies"]
     require(set(deps) == {"@deepseek-ai/dsh", BUNDLE, "koffi", "pnpm"}, "Unexpected direct package")
+    require(manifest["overrides"] == {"koffi": deps["koffi"]}, "Unexpected dependency overrides")
     require(set(lock) == {"name", "lockfileVersion", "requires", "packages"} and
             lock["name"] == "deck-runtime" and lock["lockfileVersion"] == 3 and lock["requires"] is True,
             "Require a v3 npm lock")
@@ -65,10 +66,14 @@ def validate_lock(data):
     require(shared_dsh_graph(packages, deps["@deepseek-ai/dsh"]), "CLI mismatch or missing/duplicate shared DSH service")
     parent = "node_modules/" + BUNDLE
     children = packages[parent]["bundleDependencies"]
-    require(isinstance(children, list) and len(children) == len(set(children))
-            and set(children) in (CHILDREN, CHILDREN | {"dsh-deck-phone"}), "Unexpected plugins")
+    dependencies = packages[parent].get("dependencies")
+    require(isinstance(children, list) and len(children) == len(CHILDREN) and set(children) == CHILDREN
+            and isinstance(dependencies, dict) and dependencies.keys() == CHILDREN, "Unexpected plugins")
     bundled = {parent + "/node_modules/" + child for child in children}
     require(bundled <= packages.keys(), "Incomplete plugin group")
+    for child in children:
+        require(packages[parent + "/node_modules/" + child]["version"] == dependencies[child],
+                "Bundled plugin version mismatch")
     for path, entry in packages.items():
         if not path:
             continue

@@ -9,6 +9,7 @@ const { isMainThread } = require('node:worker_threads')
 
 const bridge = 'dsh-deck-bridge'
 const provider = 'dsh-cua-android'
+const touch = 'dsh-deck-touch'
 const target = '@deepseek-ai/dsh-cua'
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const url = file => pathToFileURL(file).href
@@ -22,6 +23,12 @@ function regular(dir, relative) {
   return file
 }
 const json = (dir, relative = 'package.json') => JSON.parse(fs.readFileSync(regular(dir, relative), 'utf8'))
+
+function hasBundleMembers(bundle) {
+  const children = bundle.bundleDependencies
+  return Array.isArray(children) && children.length === 2 && children.includes(provider) && children.includes(touch) &&
+    Object.keys(bundle.dependencies ?? {}).length === 2 && children.every(name => bundle.dependencies[name])
+}
 
 function declaration(profile, runtime, candidate) {
   const pkg = json(profile)
@@ -48,7 +55,7 @@ function declaration(profile, runtime, candidate) {
   const seeded = spec === 'latest' || (spec === 'dev' && /^\d+\.\d+\.\d+-dev\.\d+$/.test(bundle.version))
   requireThat(bundle.name === bridge && /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(bundle.version) &&
     (seeded || spec === bundle.version) &&
-    bundle.bundleDependencies?.includes(provider) && bundle.dsh?.bundle?.patch === './cordis.patch.yml',
+    hasBundleMembers(bundle) && bundle.dsh?.bundle?.patch === './cordis.patch.yml',
     'untrusted bundle')
   const android = json(child)
   requireThat(android.name === provider && android.version && bundle.dependencies?.[provider] === android.version,
@@ -224,7 +231,9 @@ function inspect(runtime, request, activate) {
     const seed = path.join(runtime, 'node_modules', '.deck-profile-seed-' + bridge)
     const child = path.join(seed, 'node_modules', provider)
     requireThat(fs.existsSync(path.join(child, 'lib/deck-compat.json')), 'unsupported manifest')
-    selected = { child, bundle: json(seed), android: json(child), manifest: json(child, 'lib/deck-compat.json') }
+    const bundle = json(seed)
+    requireThat(hasBundleMembers(bundle), 'untrusted bundle')
+    selected = { child, bundle, android: json(child), manifest: json(child, 'lib/deck-compat.json') }
   }
   if (!selected) {
     sharedServices(runtime, services)
@@ -306,7 +315,7 @@ function readCandidate(runtime, request) {
   const prefix = 'package/node_modules/' + provider + '/'
   const files = new Map()
   const wanted = ['package/package.json', prefix + 'package.json', prefix + 'lib/deck-compat.json',
-    'package/node_modules/dsh-deck-touch/package.json']
+    'package/node_modules/' + touch + '/package.json']
   const bytes = fs.readFileSync(request.archive)
   requireThat(createHash('sha512').update(bytes).digest('base64') === request.digest, 'artifact changed')
   const tar = load('tar')
@@ -319,13 +328,12 @@ function readCandidate(runtime, request) {
     entry.resume()
   } })
   parser.end(require('node:zlib').gunzipSync(bytes, { maxOutputLength: 16 * 1024 * 1024 }))
-  const [bundle, android, manifest, touch] = wanted.map(key =>
+  const [bundle, android, manifest, touchPackage] = wanted.map(key =>
     files.has(key) ? JSON.parse(Buffer.concat(files.get(key)).toString('utf8')) : null)
   requireThat(bundle?.name === bridge && bundle.version === request.target &&
-    bundle.dsh?.bundle?.patch === './cordis.patch.yml', 'invalid archive')
-  for (const [name, pkg] of [[provider, android], ['dsh-deck-touch', touch]]) {
-    requireThat(pkg?.name === name && pkg.version && bundle.bundleDependencies?.includes(name) &&
-      bundle.dependencies?.[name] === pkg.version, 'invalid archive')
+    hasBundleMembers(bundle) && bundle.dsh?.bundle?.patch === './cordis.patch.yml', 'invalid archive')
+  for (const [name, pkg] of [[provider, android], [touch, touchPackage]]) {
+    requireThat(pkg?.name === name && pkg.version && bundle.dependencies[name] === pkg.version, 'invalid archive')
   }
   return { from: request.from, bundle, android, manifest }
 }

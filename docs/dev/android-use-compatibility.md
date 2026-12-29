@@ -36,6 +36,8 @@ DSH CUA 负责应用选择、审批和按需启动。Android Use 将应用句柄
 
 ## 运行环境兼容性
 
+Bridge 组合包只包含 Android Use（`dsh-cua-android`）和 Touch（`dsh-deck-touch`）。首次安装、启动和更新检查都要求这两个成员各声明一次，额外成员即使默认停用也不接受。用户仍可在 DSH 中停用或移除插件。
+
 组合包在 Android Use 的 `lib/deck-compat.json` 中维护唯一的适配声明。`runtime.dsh` 以 DSH 精确版本为键。每项的 `requires` 数组列出需要的宿主能力。当前加载器提供 `phoneBridge` 和 `clientAssets`，分别对应手机控制通道和进程内客户端资源适配。宿主能力不代表已获控制授权。Node.js 约束读取包的 `engines.node`。
 
 通道只负责发现版本。锁文件固定安装输入，避免沿用另一版 CLI 的旧依赖树。启动和配置写入必须共享启动模块与服务注册表，检查器比较模块实际解析到的目录。其他工具库可以按各自的依赖关系使用不同版本。支持某版 DSH 也不代表它实际安装的所有 CUA 文件都能打补丁。

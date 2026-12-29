@@ -334,10 +334,10 @@ SOFTWARE.
 
 ## DSH Deck plugins
 
-- The Android bridge plugins previously installed from npm are not part of this single-APK offline build.
-- DSH runs inside the Appine guest after the user selects an npm channel; profile patches in assets/harness only configure
-  official DSH prompts/plugins and the Deck host-control plugin (source in this repository).
-- Plugin installation/update remains available through DSH's own plugin page when the user enables networking.
+After channel selection, Deck downloads `dsh-deck-bridge` from npm. The bundle
+includes Android Use (`dsh-cua-android`) and Touch (`dsh-deck-touch`). Bridge
+and Touch use Apache-2.0. See the [Android Use project](https://github.com/MeiXu6693/dsh-cua-android)
+for its source and package information. DSH manages subsequent plugin updates.
 
 ## Appine runtime
 
@@ -371,10 +371,9 @@ distribution provides its own package and license files.
 
 ## Deck web and command-line dependencies
 
-The first npm install requests dsh-deck-bridge@latest. The Deck integration includes
-the touch and phone components supplied with the bundle. See the installed package
-notices for their exact versions and terms. The project licenses are Apache-2.0
-for Bridge and Touch and GPL-3.0-only for Phone.
+The initial install selects the Bridge bundle from the `dev` or `latest` npm tag
+according to the app channel. See the installed packages for the exact versions
+and license notices of their dependencies.
 
 ## Janux
 

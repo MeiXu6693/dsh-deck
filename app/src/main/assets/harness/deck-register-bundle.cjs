@@ -30,7 +30,6 @@ const write = (file, text) => {
 
 const load = require('node:module').createRequire(path.join(runtime, 'package.json'))
 const required = ['dsh-cua-android', 'dsh-deck-touch']
-const disabled = 'dsh-deck-phone'
 
 function entry(dir, expected, version) {
   const pkg = read(path.join(dir, 'package.json'))
@@ -46,11 +45,11 @@ function validatePackagedBundle(dir, pins) {
   const pkg = entry(dir, name, pins?.dependencies[name])
   const children = pkg.bundleDependencies
   if (pkg.dsh?.bundle?.patch !== './cordis.patch.yml' || !Array.isArray(children) ||
-      new Set(children).size !== children.length || !required.every(child => children.includes(child)) ||
-      children.some(child => !required.includes(child) && child !== disabled) ||
-      (pins && (Object.keys(pins.children).length !== children.length ||
-        children.some(child => !pins.children[child])))) throw Error('Invalid Deck bundle')
-  for (const child of children) entry(path.join(dir, 'node_modules', child), child, pins?.children[child])
+      children.length !== required.length || Object.keys(pkg.dependencies ?? {}).length !== required.length ||
+      !required.every(child => children.includes(child) && pkg.dependencies[child]) ||
+      (pins && (Object.keys(pins.children).length !== required.length ||
+        required.some(child => pins.children[child] !== pkg.dependencies[child])))) throw Error('Invalid Deck bundle')
+  for (const child of required) entry(path.join(dir, 'node_modules', child), child, pkg.dependencies[child])
 
   const patch = load('yaml').parse(fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8'))
   const [base, ui, runtime] = Array.isArray(patch) ? patch : []
@@ -64,7 +63,7 @@ function validatePackagedBundle(dir, pins) {
   const rows = [...base.insert, ...runtime.insert]
   for (const id of [name, ...children]) {
     const row = rows.find(item => item?.name === id && item.id === id)
-    if (!row || (id === disabled ? row.disabled !== true : (row.disabled ?? false) !== false)) {
+    if (!row || (row.disabled ?? false) !== false) {
       throw Error('Invalid Deck plugin row ' + id)
     }
     if (id === 'dsh-cua-android' && (!Array.isArray(row.inject) ||

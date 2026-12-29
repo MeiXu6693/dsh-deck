@@ -43,9 +43,9 @@ plugins/dist/
 dsh-go/
 Mika/
 
-# 三个插件仓库各自独立，Mika 只在本机组合使用，不跟踪它们的内容
+# 与 Deck 分仓维护的三个插件
 dsh-deck-bridge/
-dsh-deck-phone/
+dsh-cua-android/
 dsh-deck-touch/
 
 # Verified build inputs from the runtime asset release.

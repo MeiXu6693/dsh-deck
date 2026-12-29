@@ -53,11 +53,13 @@ class DshInstallTest {
             val deps = manifest.getValue("dependencies").jsonObject
             assertEquals(version, deps.getValue(dsh).jsonPrimitive.content)
             assertEquals(dependencies - dsh, deps - dsh)
+            assertEquals(setOf("koffi"), manifest.getValue("overrides").jsonObject.keys)
             assertNull(plan.lock)
             val pins = Json.parseToJsonElement(plan.pins).jsonObject
             assertEquals(deps, pins.getValue("dependencies"))
             assertEquals(deps.keys - dsh, pins.getValue("integrity").jsonObject.keys)
             val children = pins.getValue("children").jsonObject
+            assertEquals(setOf("dsh-cua-android", "dsh-deck-touch"), children.keys)
             val packages = Json.parseToJsonElement(bytes.decodeToString()).jsonObject.getValue("packages").jsonObject
             for (child in listOf("dsh-cua-android", "dsh-deck-touch")) {
                 val entry = packages.getValue("node_modules/dsh-deck-bridge/node_modules/$child").jsonObject
@@ -82,6 +84,10 @@ class DshInstallTest {
         }
         assertThrows(IllegalArgumentException::class.java) { original.copy(integrity = "") }
         assertThrows(IllegalArgumentException::class.java) { original.copy(children = emptyMap()) }
+        assertThrows(IllegalArgumentException::class.java) { original.copy(children = original.children - "dsh-deck-touch") }
+        assertThrows(IllegalArgumentException::class.java) {
+            original.copy(children = original.children + ("extra-provider" to "1.0.0"))
+        }
     }
 
     @Test fun selectionRequiresSuccessfulInstallForThisStore() {

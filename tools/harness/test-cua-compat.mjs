@@ -11,6 +11,7 @@ const preload = resolve(import.meta.dirname, '../../app/src/main/assets/harness/
 const sha = text => createHash('sha256').update(text).digest('hex')
 const name = 'dsh-deck-bridge'
 const provider = 'dsh-cua-android'
+const touch = 'dsh-deck-touch'
 const target = '@deepseek-ai/dsh-cua'
 const rule = { before: sha('export default 1'), after: sha('export default 2'), edits: [['default 1', 'default 2']] }
 
@@ -33,14 +34,16 @@ test('preload presents both CUA copies and both client read paths together witho
   const support = { requires: ['phoneBridge', 'clientAssets'] }
   const manifest = { schema: 1, target, runtime: { dsh: { '1.0.0': support } }, versions: { a: 'fix', b: 'fix' }, patches: { fix: { index: rule, client: rule } } }
   write(join(profile, 'package.json'), { dependencies: { [name]: 'latest' }, dsh: { profile: { bundles: [name] } } })
-  write(join(bridge, 'package.json'), { name, version: '1.0.0', dependencies: { [provider]: '1' },
-    bundleDependencies: [provider], dsh: { bundle: { patch: './cordis.patch.yml' } } })
+  const bundle = { name, version: '1.0.0', dependencies: { [provider]: '1', [touch]: '1' },
+    bundleDependencies: [touch, provider], dsh: { bundle: { patch: './cordis.patch.yml' } } }
+  write(join(bridge, 'package.json'), bundle)
   write(join(bridge, 'cordis.patch.yml'), [
-    { insert: [{ id: name, name }] },
+    { insert: [{ id: name, name }, { id: touch, name: touch }] },
     { id: 'ui-cua', name: target, disabled: false },
     { id: 'cua-runtime', insert: [{ id: provider, name: provider }] },
   ])
   write(join(bridge, 'node_modules', provider, 'package.json'), { name: provider, version: '1' })
+  write(join(bridge, 'node_modules', touch, 'package.json'), { name: touch, version: '1' })
   const declaration = join('node_modules', provider, 'lib/deck-compat.json')
   write(join(bridge, declaration), manifest)
   cpSync(bridge, seed, { recursive: true })
@@ -80,6 +83,12 @@ test('preload presents both CUA copies and both client read paths together witho
   }
   assert.equal(check('1.0.0'), 'ready')
   assert.equal(check('2.0.0'), 'pending')
+  for (const bundleDependencies of [[provider], [provider, provider], [provider, touch, 'extra-provider']]) {
+    write(join(bridge, 'package.json'), { ...bundle, bundleDependencies })
+    assert.equal(check('1.0.0'), 'registry')
+    run(1)
+  }
+  write(join(bridge, 'package.json'), bundle)
   const files = {
     'dsh-cua/lib/index.js': rule.before, 'dsh-cua/lib/client.js': rule.before,
     'dsh-client-modules/lib/index.js': sha(readFileSync(entry)),

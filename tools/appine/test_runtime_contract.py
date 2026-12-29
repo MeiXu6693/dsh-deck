@@ -104,6 +104,18 @@ class RuntimeContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check([(audit.JANUX_NATIVE, self.lib)])
 
+    def test_bridge_requires_exactly_the_two_declared_plugins(self):
+        for children in (["dsh-cua-android"], ["dsh-cua-android", "dsh-cua-android"],
+                         ["dsh-cua-android", "dsh-deck-touch", "extra-provider"]):
+            lock = json.loads(self.files[LOCK])
+            lock["packages"]["node_modules/dsh-deck-bridge"]["bundleDependencies"] = children
+            with self.subTest(children=children), self.assertRaisesRegex(ValueError, "Unexpected plugins"):
+                validate_lock(json.dumps(lock).encode())
+        lock = json.loads(self.files[LOCK])
+        lock["packages"]["node_modules/dsh-deck-bridge"]["dependencies"]["dsh-deck-touch"] = "0.0.0"
+        with self.assertRaisesRegex(ValueError, "Bundled plugin version mismatch"):
+            validate_lock(json.dumps(lock).encode())
+
     def test_even_rehashed_lock_requires_registry_metadata(self):
         for change in ({"resolved":"file:/tmp/pkg"}, {"resolved":"https://example.org/pkg.tgz"},
                        {"scripts":{"install":"run"}}, {"integrity":"invalid"}, {"inBundle":True}):

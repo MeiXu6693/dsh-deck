@@ -29,6 +29,10 @@ internal class DeckShellBridge(
     private val deckPermissionRequests get() = permissions()
 
     @JavascriptInterface
+    fun takeResumeSession(proof: String?): String =
+        if (authorized(proof)) activity.takeResumeSession() else ""
+
+    @JavascriptInterface
     fun getPhoneTakeover(proof: String?, session: String): String =
         if (!authorized(proof)) "" else activity.phoneWire(session)?.let(WebPhoneTurns::takeoverId).orEmpty()
 

@@ -27,12 +27,8 @@ import kotlinx.coroutines.flow.combine
 import com.meixu6693.dshdeck.remote.RemoteActivity
 import kotlinx.coroutines.launch
 
-/**
- * DSH Web host 的前台服务：宿主在跑，通知栏就常驻一条「服务运行中」。
- *
- * 观察本地服务和当前加密连接，不主动启动宿主或重连。被系统重建时，
- * 没有活着的宿主就立刻停（绝不偷偷拉起），有宿主才继续挂通知。
- */
+/** One notification for the local host or the selected remote connection.
+ * A sticky restart goes through the same recovery gate as a system binding. */
 class WebShellKeepAliveService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observer: Job? = null
@@ -44,13 +40,16 @@ class WebShellKeepAliveService : Service() {
         super.onCreate()
         ensureChannel()
         val initial = WebShellHostKeeper.state.value
-        startForeground(NOTIFICATION_ID, notification(initial, remote.value))
-        started = true
-        if (inactive(initial, remote.value)) {
+        try {
+            startForeground(NOTIFICATION_ID, notification(initial, remote.value))
+        } catch (denied: RuntimeException) {
+            Log.w(TAG, "Cannot enter foreground: " + denied.javaClass.simpleName)
             stopSelf()
             return
         }
+        started = true
         hosting = true
+        if (inactive(initial, remote.value)) DeckRecovery.serviceReady(this)
         observer = scope.launch {
             combine(WebShellHostKeeper.state, remote) { host, session -> host to session }
                 .collect { (current, session) ->
@@ -68,7 +67,7 @@ class WebShellKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (FeatureFlags.get(this).quitRequested()) {
+        if (!started || FeatureFlags.get(this).quitRequested()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -103,7 +102,7 @@ class WebShellKeepAliveService : Service() {
     }
 
     private fun inactive(state: HostState, session: Session?) =
-        session == null && (state is HostState.Stopped || state is HostState.Exited)
+        session == null && (state is HostState.Stopped || state is HostState.Exited || state is HostState.Failed)
 
     private fun notification(state: HostState, session: Session?): Notification {
         val title = getString(R.string.app_name)
@@ -117,7 +116,7 @@ class WebShellKeepAliveService : Service() {
         )
         val detail = when {
             session?.recovering == true -> getString(R.string.remote_wait_notification, place)
-            session == null && state is HostState.Starting -> getString(R.string.webshell_service_starting)
+            session == null && state !is HostState.Ready -> getString(R.string.webshell_service_starting)
             else -> getString(R.string.remote_running, place)
         }
         val builder = DeckNotify.service(this, CHANNEL, title, detail)
@@ -163,11 +162,14 @@ class WebShellKeepAliveService : Service() {
         private const val CHANNEL = "deck_webshell_host"
         private const val NOTIFICATION_ID = 43199
 
-        fun start(context: Context) {
-            if (!NotificationPermission.mayPostWithoutPrompt(context)) return
+        fun start(context: Context): Boolean {
+            if (hosting) return true
+            if (FeatureFlags.get(context).quitRequested() || !NotificationPermission.mayPostWithoutPrompt(context)) return false
             val intent = Intent(context, WebShellKeepAliveService::class.java)
-            runCatching { ContextCompat.startForegroundService(context, intent) }
-                .onFailure { Log.w(TAG, "Android declined the WebShell foreground service", it) }
+            return runCatching {
+                ContextCompat.startForegroundService(context, intent)
+                true
+            }.onFailure { Log.w(TAG, "Android declined the WebShell foreground service", it) }.getOrDefault(false)
         }
 
         fun stop(context: Context) {

@@ -319,7 +319,7 @@ class WebShellActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Direct links and process restoration can bypass MainActivity.
-        WebShellHostKeeper.startForEntry(this)
+        DeckRecovery.local(this)
         lifecycleScope.launch {
             val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this@WebShellActivity)
             kotlinx.coroutines.flow.combine(phone.shellManager.root.state, phone.shellManager.shizuku.state,
@@ -816,6 +816,10 @@ class WebShellActivity : ComponentActivity() {
                     else -> activeComposer
                 }
                 if (next != activeComposer) {
+                    if (next != null && next.matches(Regex("[a-zA-Z0-9_-]{1,128}")) &&
+                        WebShellHostKeeper.current()?.rescue == false) {
+                        sessionPrefs.edit().putString(sessionKey, next).apply()
+                    }
                     composer.value = next
                     PreviewVoice.composerChanged(this)
                 }
@@ -1157,6 +1161,11 @@ class WebShellActivity : ComponentActivity() {
             }
             if (uri == null || !ep.matches(uri)) return
             pageAccess.begin(ep.origin)
+            // The plugin consumes this once, only after DSH lists a live,
+            // non-archived main session. Never store drafts or commands.
+            resumeHint.set(sessionPrefs.getString(sessionKey, null)?.takeIf {
+                WebShellHostKeeper.current()?.rescue == false
+            }?.let { (SystemClock.elapsedRealtime() + 15_000L) to it })
             blockedNavigations = 0
             noticeState.value = null
             documentStartScript?.let { view.evaluateJavascript(it, null) }
@@ -1221,6 +1230,11 @@ class WebShellActivity : ComponentActivity() {
             revokePageAccess()
             rendererGone = true
             releaseWebView(view)
+            if (!intent.getBooleanExtra("recoveredRenderer", false)) {
+                intent.putExtra("recoveredRenderer", true)
+                recreate()
+                return true
+            }
             updateGestureEnabled()
             noticeState.value = ShellNotice(
                 message = "页面进程已退出，需要重新打开 WebShell。",
@@ -1323,8 +1337,24 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
+    private val resumeHint = java.util.concurrent.atomic.AtomicReference<Pair<Long, String>?>(null)
+    private val sessionPrefs by lazy { getSharedPreferences("deck-local-session", MODE_PRIVATE) }
+    private val sessionKey get() = com.meixu6693.dshdeck.cap.sandbox.GuestBackend.selected.id
+
+    internal fun takeResumeSession(): String {
+        val hint = resumeHint.getAndSet(null) ?: return ""
+        return hint.second.takeIf { SystemClock.elapsedRealtime() < hint.first }.orEmpty()
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) resumeHint.set(null)
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) resumeHint.set(null)
+        return com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
+    }
 
     private fun releaseWebView(view: WebView) {
         (view.parent as? android.view.ViewGroup)?.removeView(view)

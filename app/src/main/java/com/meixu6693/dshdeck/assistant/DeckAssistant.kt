@@ -14,6 +14,7 @@ import com.meixu6693.dshdeck.webshell.WebShellActivity
 class DeckAssistant : VoiceInteractionService() {
     override fun onReady() {
         super.onReady()
+        com.meixu6693.dshdeck.webshell.DeckRecovery.request(this)
         setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
     }
 }

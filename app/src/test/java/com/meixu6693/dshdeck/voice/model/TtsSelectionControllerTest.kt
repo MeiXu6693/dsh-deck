@@ -4,6 +4,9 @@ import android.content.ContextWrapper
 import com.meixu6693.dshdeck.core.model.StreamingTtsModel
 import com.meixu6693.dshdeck.core.model.TtsCapabilities
 import com.meixu6693.dshdeck.settings.AesGcmKeyCipher
+import com.meixu6693.dshdeck.settings.FeatureFlagsCapsuleTest.MemoryPrefs
+import com.meixu6693.dshdeck.settings.Provider
+import com.meixu6693.dshdeck.settings.VoiceSettings
 import com.meixu6693.dshdeck.settings.ProviderConfig
 import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.settings.connect
@@ -20,6 +23,27 @@ class TtsSelectionControllerTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private val context = ContextWrapper(null)
+
+    @Test fun `voice speed and streaming preferences survive selection changes`() {
+        val settings = VoiceSettings(MemoryPrefs())
+        settings.setVoice("alloy")
+        settings.setSpeed(1.25f)
+        settings.setStreaming(true)
+        val provider = Provider("p1", "Provider", ProviderConfig.Kind.OpenAiCompat, "https://provider.example/v1")
+        val catalog = VoiceCatalogStore(MemoryVoiceCatalogBackend(), migrated = true)
+        catalog.upsertService(VoiceService("provider:p1", "Provider", VoiceAccount.ExistingProvider("p1")))
+        catalog.upsertModel(VoiceModel("provider:p1", "voice-1", "Voice", tts = TtsBinding(TtsProtocol.OpenAiSpeech)))
+        val environment = voiceTestEnvironment(catalog, FakeVoiceProviderAccountSource(provider))
+        environment.tts.select(VoiceModelRef("provider:p1", "voice-1", VoiceCapability.TTS))
+        val tts = environment.tts
+
+        // Changing the catalog selection must not touch usage preferences.
+        tts.select(null)
+
+        assertEquals("alloy", settings.state.value.voice)
+        assertEquals(1.25f, settings.state.value.speed)
+        assertTrue(settings.state.value.streaming)
+    }
 
     @Test fun `migrated TTS does not require a legacy chat role marker`() {
         val store = ProviderStore(tmp.root, AesGcmKeyCipher { error("No credentials in this fixture") })

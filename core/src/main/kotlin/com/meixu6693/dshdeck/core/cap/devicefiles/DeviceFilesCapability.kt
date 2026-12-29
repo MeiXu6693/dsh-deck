@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.core.cap.devicefiles
 import com.meixu6693.dshdeck.core.capability.Capability
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
 import com.meixu6693.dshdeck.core.capability.CapabilityStatus
-import com.meixu6693.dshdeck.core.capability.PromptEnv
 import com.meixu6693.dshdeck.core.prompt.Prompts
 import com.meixu6693.dshdeck.core.tool.*
 import com.meixu6693.dshdeck.core.workspace.SandboxError
@@ -17,8 +16,6 @@ internal class DeviceFilesCapability(val port: DeviceFilesPort, val workspace: (
     override fun status() = CapabilityStatus.Available
     override fun tools(): List<AgentTool> = fileTools
     override fun onTaskStart(ctx: ToolContext) { ctx[KEY] = this }
-    override fun sections(env: PromptEnv): List<String> =
-        if (env.isOpen(id) && tools().any { it.name in env.offered }) listOf(env.gate(Prompts.capability(id))) else emptyList()
     companion object { val KEY = CapabilityKey<DeviceFilesCapability>(DEVICE_FILES) }
 }
 

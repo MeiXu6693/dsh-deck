@@ -42,15 +42,6 @@ class FolderFilesTest {
         assertEquals(JsonPrimitive("/folders/other"), other["path"])
     }
 
-    @Test fun folderGuidanceOnlyAppearsWhenItsToolIsOffered() {
-        val text = com.meixu6693.dshdeck.core.prompt.Prompts.capability("sandbox")
-        val absent = com.meixu6693.dshdeck.core.capability.PromptEnv(emptySet(), false).gate(text)
-        val present = com.meixu6693.dshdeck.core.capability.PromptEnv(setOf("list_folder_files"), false).gate(text)
-        assertFalse(absent.contains("list_folder_files"))
-        assertTrue(present.contains("list_folder_files"))
-        assertFalse(present.contains("<!-- needs:"))
-    }
-
     @Test fun readsUnicodeAndPassesRevisionToWrite() = runTest {
         val d = dispatcher()
         val read = d.execute(call("read_file", buildJsonObject { put("path", "/folders/test/study.md"); put("limit", 4) }), ActionPass()).content

@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.assembly
 
 import com.meixu6693.dshdeck.core.capability.Capability
-import com.meixu6693.dshdeck.core.agent.CoreSections
 import com.meixu6693.dshdeck.core.general.GeneralGroup
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.run.Attendance
@@ -39,7 +38,7 @@ internal class RunAssembler(private val providers: List<CapabilityProvider>) {
         val capabilityTools = capabilities.flatMap { it.tools() }.filter { !readOnly || it.risk == Risk.Read ||
             it.capability == "web" && it.verb == Verb.Navigate }
         return ToolDispatcher(capabilities, general + capabilityTools,
-            listOf(CoreSections) + capabilities, config, { ctx -> Interfaces.attach(ctx, capabilities.mapNotNull { it.surface }, stableRefs) },
+            config, { ctx -> Interfaces.attach(ctx, capabilities.mapNotNull { it.surface }, stableRefs) },
             dynamicCapabilities = capabilities.filter { it.dynamicAvailability }.map { it.id }.toSet())
     }
 }

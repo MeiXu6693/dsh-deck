@@ -3,9 +3,7 @@ package com.meixu6693.dshdeck.core.prompt
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 原生客户端的提示词存放在 prompts/ 下。
- * system/ 身份(L0)、capabilities/ 各能力一段(L1)、tools/ 每个工具的说明、feedback/ 工具与主循环给模型的反馈、
- * roles/ 内部角色(列标准、核查、描述、定位……)。
+ * 工具、反馈与 DSH 运行环境共用的资源读取入口。
  * 文字里的 {{name}} 由调用方填;漏填的直接报错,不把占位符发给模型。
  */
 object Prompts {
@@ -15,12 +13,6 @@ object Prompts {
     fun read(path: String): String = cache.getOrPut(path) {
         checkNotNull(Prompts::class.java.getResourceAsStream("/prompts/$path")) { "missing prompts/$path" }
             .bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
-    }
-
-    fun system(name: String): String = read("system/$name.md")
-
-    fun capability(name: String): String = read("capabilities/$name.md").let {
-        if (name == "sandbox") GuestPrompts.current.sandbox(it) else it
     }
 
     fun role(name: String): String = read("roles/$name.md")

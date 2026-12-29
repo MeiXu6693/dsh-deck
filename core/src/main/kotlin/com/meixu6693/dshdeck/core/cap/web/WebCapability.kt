@@ -4,11 +4,9 @@ import com.meixu6693.dshdeck.core.agent.AttachedPage
 import com.meixu6693.dshdeck.core.capability.Capability
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
 import com.meixu6693.dshdeck.core.capability.CapabilityStatus
-import com.meixu6693.dshdeck.core.capability.PromptEnv
 import com.meixu6693.dshdeck.core.screen.uistate.Surface
 import com.meixu6693.dshdeck.core.screen.observation.Look
 import com.meixu6693.dshdeck.core.net.UrlHost
-import com.meixu6693.dshdeck.core.prompt.Prompts
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
@@ -60,10 +58,6 @@ internal class WebCapability(
         Surface(WEB_FAMILY, WebScreen(p, dwell), declaredTarget = ::declaredHost, targetNote = "the site host shown as currentSite (e.g. shop.example.com)",
             mode = { siteMode(p) })
     }
-
-    /** 网页那一组收着时不给。 */
-    override fun sections(env: PromptEnv): List<String> =
-        if (env.isOpen(id) && WebGroup.tools.any { it.name in env.offered }) listOf(env.gate(Prompts.capability(WEB))) else emptyList()
 
     override fun onTaskStart(ctx: ToolContext) {
         ctx[KEY] = this

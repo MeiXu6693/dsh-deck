@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.core.cap.wechat
 import com.meixu6693.dshdeck.core.capability.Capability
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
 import com.meixu6693.dshdeck.core.capability.CapabilityStatus
-import com.meixu6693.dshdeck.core.capability.PromptEnv
 import com.meixu6693.dshdeck.core.prompt.Prompts
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.Args
@@ -69,9 +68,6 @@ internal class WechatOwnerCapability(private val port: WechatOwnerPort?) : Capab
 
     override fun tools(): List<AgentTool> = if (port == null) emptyList() else wechatOwnerAgentTools
 
-    override fun sections(env: PromptEnv): List<String> =
-        if (port != null && env.isOpen(id) && SEND_OWNER in env.offered) listOf(SECTION) else emptyList()
-
     override fun onTaskStart(ctx: ToolContext) {
         port?.let { ctx[KEY] = it }
     }
@@ -82,13 +78,6 @@ internal class WechatOwnerCapability(private val port: WechatOwnerPort?) : Capab
         /** 一次推送正文的上限(字)。 */
         const val TEXT_MAX = 4000
         val KEY = CapabilityKey<WechatOwnerPort>(WECHAT_OWNER)
-
-        /** 行为守则:工具被供给时随系统提示词给出。 */
-        private const val SECTION = "WeChat owner push: the user explicitly asked for this task's result to be sent to their bound WeChat chat. " +
-            "Call wechat_send_owner once, when the task is done, with only the final result and any honest uncertainty. " +
-            "A delivered status means the channel accepted the text, not that the owner has read it. " +
-            "If delivery fails or is uncertain, report exactly that and never resend on your own. " +
-            "Never use the WeChat app or a browser chat as a substitute for this tool."
     }
 }
 

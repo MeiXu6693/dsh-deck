@@ -5,16 +5,9 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Fixed APK text only. DSH resolves the live session policy when it builds the Web context. */
 class GuestPrompts(private val backend: String) {
     private val os = parts.getValue("$backend.os")
-    private val names = parts.getValue("$backend.names")
     private val environment = parts.getValue("$backend.environment")
 
     internal fun command(template: String) = template.replace("{{os}}", os)
-
-    internal fun sandbox(template: String): String {
-        val common = command(template).replace("{{guest_names}}", names)
-        // Preserve the default core prompt. Web, ACP and SDK always get the environment.
-        return if (backend == "appine") common else "$common\n- $environment"
-    }
 
     /** JSON strings are valid quoted scalars in both the JS and YAML overlays. */
     fun renderHarness(asset: String): String = slot.replace(asset) { match ->

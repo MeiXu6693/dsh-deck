@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.cap.wechat
 
-import com.meixu6693.dshdeck.core.capability.PromptEnv
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ArgError
 import com.meixu6693.dshdeck.core.tool.Args
@@ -16,7 +15,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,10 +47,9 @@ class WechatOwnerToolTest {
     @Test fun noPortOffersNothing() {
         val capability = WechatOwnerCapability(null)
         assertTrue(capability.tools().isEmpty())
-        assertTrue(capability.sections(PromptEnv(offered = setOf("wechat_send_owner"), inlineScreen = false)).isEmpty())
     }
 
-    @Test fun toolAndSectionOfferedWithPort() {
+    @Test fun toolOfferedWithPort() {
         val capability = WechatOwnerCapability(FakePort(WechatOwnerResult(WechatOwnerResult.Status.Delivered)))
         val tool = capability.tools().single()
         assertEquals("wechat_send_owner", tool.name)
@@ -60,9 +57,6 @@ class WechatOwnerToolTest {
         assertTrue(tool.offScreen)
         assertTrue(tool.logged)
         assertTrue(tool.available(ctx(capability)))
-        assertFalse(capability.sections(PromptEnv(offered = setOf("wechat_send_owner"), inlineScreen = false)).isEmpty())
-        // 工具不在本任务供给里时守则也不出现
-        assertTrue(capability.sections(PromptEnv(offered = emptySet(), inlineScreen = false)).isEmpty())
     }
 
     @Test fun overlongTextRejected() {

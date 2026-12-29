@@ -19,44 +19,10 @@ sealed interface CapabilityStatus {
 }
 
 /**
- * 拼系统提示词时各组段落看得到的:本任务发给模型的工具名与开关;
- * [screens] 是本任务发给模型的工具里有几种屏幕(手机、网页……,收着的只给了入口也算)。
- */
-class PromptEnv(
-    val offered: Set<String>, val inlineScreen: Boolean, val screens: Int = 1,
-    /** 展开了的能力(不收的也在内);null 是当全都展开了。收着的能力不给自己的段落。 */
-    val open: Set<String>? = null,
-    /** [screens] 里已展开的那几块屏。 */
-    val openScreens: Int = screens,
-) {
-    /** 能力 [id] 已展开(或不收)。 */
-    fun isOpen(id: String): Boolean = open == null || id in open
-
-    /**
-     * 段落里只在某些工具提供时才成立的一行,行首写 `<!-- needs: 工具名, … -->`:那些工具都在本任务的工具列表里才留下(去掉标记),
-     * 否则整行不要。没有标记的行原样留着。
-     */
-    fun gate(text: String): String = text.lines().mapNotNull { line ->
-        val m = NEEDS.find(line) ?: return@mapNotNull line
-        val tools = m.groupValues[2].split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        if (tools.all { it in offered }) m.groupValues[1] + m.groupValues[3] else null
-    }.joinToString("\n")
-
-    private companion object {
-        val NEEDS = Regex("^(\\s*)<!-- needs: ([a-z0-9_, ]+) -->\\s?(.*)$")
-    }
-}
-
-/** 系统提示词里的一组段落;能力各给一组,核心自己也有。 */
-internal fun interface PromptSections {
-    fun sections(env: PromptEnv): List<String>
-}
-
-/**
- * 一种能力(手机、网页、沙箱……):自己的工具、系统提示词里的段落、屏幕与守卫。
+ * 一种能力(手机、网页、沙箱……):自己的工具、屏幕与守卫。
  * 核心只经这个接口认识能力;一个任务一份实例,端口在构造时给。
  */
-internal interface Capability : PromptSections {
+internal interface Capability {
     val id: String
 
     fun status(): CapabilityStatus

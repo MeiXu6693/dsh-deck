@@ -20,15 +20,13 @@ class GuestPromptsTest {
                 val text = prompts.command(Prompts.read("$layer/run_command.md"))
                 assertTrue("$layer/$id", "($label, /bin/sh -lc)" in text)
             }
-            val sandbox = prompts.sandbox(Prompts.read("capabilities/sandbox.md"))
-            assertTrue(label in sandbox && "{{network}}" in sandbox)
             for (name in listOf("acp", "sdk", "web")) {
                 val text = prompts.slot(name)
                 assertEquals(id == "appine", "Debian 13" in text)
                 assertEquals(id == "janux", "nix shell" in text)
                 if (id == "janux") {
-                    assertFalse("Debian" in sandbox || "Appine" in text)
-                    assertTrue("nix shell" in sandbox && "Phone directories are not mounted in ACP or SDK" in text)
+                    assertFalse("Debian" in text || "Appine" in text)
+                    assertTrue("Phone directories are not mounted in ACP or SDK" in text)
                     assertTrue("/workspace/storage" in text && "originals" in text)
                 }
             }
@@ -54,7 +52,7 @@ class GuestPromptsTest {
         assertEquals(listOf("guest.md"), folder.list()?.toList())
         val entries = Feedback.parse(Prompts.read("runtime/guest.md"))
         val expected = listOf("appine", "janux").flatMap { id ->
-            listOf("os", "names", "environment").map { "$id.$it" }
+            listOf("os", "environment").map { "$id.$it" }
         } + listOf("assistant", "acp", "sdk", "web")
         assertEquals(expected.sorted(), entries.map { it.first }.sorted())
         assertTrue(entries.all { it.second.isNotBlank() })

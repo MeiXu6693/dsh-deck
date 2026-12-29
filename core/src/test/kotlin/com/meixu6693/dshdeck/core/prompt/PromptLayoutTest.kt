@@ -9,31 +9,14 @@ import java.io.File
 import com.meixu6693.dshdeck.core.testing.BATCHABLE
 import com.meixu6693.dshdeck.core.assembly.allTools
 
-/** prompts/ 的分层规矩:高层不点工具名、每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
+/** prompts/ 的分层规矩:每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
 class PromptLayoutTest {
+    private val layers = listOf("tools", "entries", "feedback", "roles", "runtime")
     private val root = File("src/main/resources/prompts")
     private fun files(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
     private fun size(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.sumOf { it.readBytes().size }
 
     private val toolNames = allTools().map { it.name } + BatchRunner.spec(BATCHABLE).name
-    /** 也是普通英文词的工具名:system/ 里照常当词用,不算点名。 */
-    private val plainWords = setOf("phone_screenshot", "phone_back", "wait", "phone_tap", "phone_scroll", "phone_swipe")
-
-    @Test fun systemLayerNamesNoTools() {
-        for (f in files("system")) {
-            val text = File(root, "system/$f").readText()
-            val named = toolNames.filter { it !in plainWords && Regex("(?<![A-Za-z_])${Regex.escape(it)}(?![A-Za-z_])").containsMatchIn(text) }
-            assertTrue("system/$f names tools $named; tool rules belong in capabilities/ or tools/", named.isEmpty())
-        }
-    }
-
-    /** 通用工具的总规则一直都在,不点名任何能力的工具(没有那种能力时也照样出现)。 */
-    @Test fun generalNamesNoCapabilityTool() {
-        val text = File(root, "capabilities/general.md").readText()
-        val named = allTools().filter { it.capability != null }.map { it.name }
-            .filter { Regex("(?<![A-Za-z_])${Regex.escape(it)}(?![A-Za-z_])").containsMatchIn(text) }
-        assertTrue("capabilities/general.md names capability tools $named; put them in that capability's section", named.isEmpty())
-    }
 
     @Test fun everyToolHasExactlyOneDescriptionFile() {
         val used = allTools().associate { it.name to it.promptFile } + (BatchRunner.spec(BATCHABLE).name to "do_steps")
@@ -61,8 +44,7 @@ class PromptLayoutTest {
     }
 
     @Test fun noOrphanFiles() {
-        assertEquals(setOf("identity.md", "principles.md"), files("system"))
-        assertEquals((listOf("phone", "app-access", "batch", "web", "sandbox", "general", "inline-screen", "channels", "groups", "handover", "device_files")).map { "$it.md" }.toSet(), files("capabilities"))
+        assertEquals(layers.toSet(), root.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.toSet())
         assertEquals(Feedback.FILES.map { "$it.md" }.toSet(), files("feedback"))
         val roles = setOf("describe", "locate", "verifier", "outcome_judge", "user_screen", "view_image")
         assertEquals(roles.map { "$it.md" }.toSet(), files("roles"))
@@ -129,7 +111,7 @@ class PromptLayoutTest {
      */
     @Test fun layerSizesRendered() {
         val text = buildString {
-            for (layer in listOf("system", "capabilities", "tools", "entries", "feedback", "roles")) {
+            for (layer in layers) {
                 appendLine("$layer: ${size(layer)} bytes, ${files(layer).size} files")
             }
         }

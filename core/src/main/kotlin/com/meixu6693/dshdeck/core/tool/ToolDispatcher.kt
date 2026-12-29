@@ -22,8 +22,6 @@ import kotlinx.serialization.json.put
 import com.meixu6693.dshdeck.core.screen.visual.Shots
 import com.meixu6693.dshdeck.core.capability.Capability
 import com.meixu6693.dshdeck.core.capability.Paced
-import com.meixu6693.dshdeck.core.capability.PromptEnv
-import com.meixu6693.dshdeck.core.capability.PromptSections
 import com.meixu6693.dshdeck.core.safety.guard.OffScreenGuard
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.harness.PhoneLaunchRecovery
@@ -54,7 +52,7 @@ private data class ScreenControlAccess(val allowWithoutFreshObservation: Boolean
 /**
  * 工具调用的入口:解析参数,按名字在 [ToolRegistry] 里找到工具执行,再做所有工具共用的收尾
  * (动作之后附屏幕、清掉看图得来的点、动作清单、核查材料)。具体工具都在各自的能力里,这里不认识。
- * 由装配层按本任务的能力造出来:[tools] 是全部工具(按发给模型的顺序),[sections] 是系统提示词各组段落(按拼接顺序)。
+ * 由装配层按本任务的能力造出来:[tools] 是全部工具(按发给模型的顺序)。
  *
  * 有界面的能力(手机、网页)的界面状态不在这里:装配层给一个 [SurfaceLayer],分发器每次调用前后只经它做界面上的事。
  * 每次调用前按工具所属的屏记下在操作哪块屏([aim]),用错了屏的编号时不交给端口,直接说明该用哪一套工具。
@@ -62,7 +60,6 @@ private data class ScreenControlAccess(val allowWithoutFreshObservation: Boolean
 class ToolDispatcher internal constructor(
     private val capabilities: List<Capability>,
     tools: List<AgentTool>,
-    private val sections: List<PromptSections>,
     config: ToolConfig,
     /** 有界面的能力共用的那一层;按本任务的工具上下文造(界面状态放进上下文,能力的工具从那里取)。 */
     surfaceLayer: (ToolContext) -> SurfaceLayer,
@@ -144,20 +141,6 @@ class ToolDispatcher internal constructor(
 
     /** 运行状态里写的此刻那个地方的版本(网页的手机版、电脑版);没有或读不到为 null。 */
     suspend fun placeMode(): String? = surfaces.mode()
-
-    /**
-     * 系统提示词里各能力与核心的段落,按发给模型的同一份工具列表 [specs] 判断有没有;收着的能力组只在展开后才有自己的段落。
-     * [all] 时当每组都展开了(提示词版本按全部的样子算)。
-     */
-    fun promptSections(specs: List<ToolSpec>, all: Boolean = false): List<String> {
-        val offered = specs.map { it.name }.toSet()
-        val screens = capabilities.filter { it.family != null }.count { c -> offered.any { n -> ctx.tools[n]?.capability == c.id } }
-        val open = if (all) null else capabilities.filter { !it.folds || it.id in expanded }.map { it.id }.toSet()
-        val openScreens = capabilities.filter { it.family != null && (open == null || it.id in open) }
-            .count { c -> offered.any { n -> ctx.tools[n]?.capability == c.id } }
-        val env = PromptEnv(offered, inlineScreen, screens, open, openScreens)
-        return sections.flatMap { it.sections(env) }
-    }
 
     /** 不动屏幕的工具的守卫(本任务一份);没有为 null。 */
     fun offScreenGuard(): OffScreenGuard? = capabilities.firstNotNullOfOrNull { it.guard() }

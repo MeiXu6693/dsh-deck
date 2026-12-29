@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
-import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.agent.ExternalAgent
@@ -12,7 +11,6 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal class HarnessAgent(
@@ -36,14 +34,9 @@ internal class HarnessAgent(
             check(Files.isDirectory(project.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Harness workspace is unavailable" }
         }
         val session = HarnessConversationLinks(context).session(conversation, workspace) ?: harnessSessionId(conversation, workspace)
-        val result = HarnessSdkSessionHost.get(context).run(
+        HarnessSdkSessionHost.get(context).run(
             access.sandbox, access.configuration,
             workspace.wire, "/workspace/${project.name}", session, turn,
         )
-        // 这一轮把 DSH 跑起来了：之前没同步成功的归档 / 置顶顺手补一遍（不挡任务结束）。
-        (context.applicationContext as? DeckApp)?.let { app ->
-            app.appScope.launch { HarnessSessionSync.flush(context) }
-        }
-        result
     }
 }

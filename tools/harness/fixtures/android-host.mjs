@@ -31,7 +31,7 @@ async function checkControl() {
     assert.equal((await request(authorization)).error?.code, 'unauthorized')
   }
   assert.ok(Array.isArray((await request(control.authorization)).result))
-  for (const operation of ['credentials/list', 'provider/catalog', 'session/sandbox-mode', 'settings/write-path', 'settings/read', 'settings/write', 'bash/limits', 'timeline/view']) {
+  for (const operation of ['credentials/list', 'provider/catalog', 'session/sandbox-mode', 'session/state', 'session/title', 'settings/write-path', 'settings/read', 'settings/write', 'bash/limits', 'timeline/view']) {
     assert.equal((await request(control.authorization, operation)).error?.code, 'unsupported_operation')
   }
   assert.equal((await request(randomUUID(), 'model/selection')).error?.code, 'unauthorized')

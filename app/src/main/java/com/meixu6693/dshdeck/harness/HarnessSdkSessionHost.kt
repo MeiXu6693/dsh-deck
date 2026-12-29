@@ -454,8 +454,6 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                     rpc.request("session/resume", session, timeoutMs = 60_000)
                     opened += sessionId
                 }
-                // 会话这时候是 live 的：把 Deck 里改过、DSH 还没收到的标题补上。
-                HarnessSessionSync.applyPendingTitle(context, control, sessionId)
                 submitted = true
                 val receipt = rpc.request("session/prompt", buildJsonObject {
                     put("sessionId", sessionId)

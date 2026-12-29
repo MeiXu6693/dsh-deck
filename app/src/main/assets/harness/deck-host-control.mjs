@@ -340,41 +340,6 @@ async function execute(ctx, request) {
       agent.cancel({ kind: 'user' })
       return true
     }
-    // 会话状态同步:DSH 的 workspace 注册表存着归档集合和置顶集合(Web 端同名操作改的就是它们)。
-    case 'session/state': {
-      const registry = ctx.get('workspaceRegistry')
-      if (registry === undefined) refuse('workspace_registry_missing', 'The DSH workspace registry is unavailable', 'operation')
-      const id = identifier(request)
-      try {
-        if (typeof request.archived === 'boolean') {
-          // 与 Web 端「停止并归档」一致:会话还在跑时先收掉活动,再写归档集合。
-          if (request.archived) await registry.archiveSession(id, { stopActivity: true })
-          else await registry.unarchiveSession(id)
-        }
-        if (typeof request.pinned === 'boolean') {
-          if (request.pinned) await registry.pinSession(id)
-          else await registry.unpinSession(id)
-        }
-      } catch (error) {
-        // 没在 DSH 里存在过的会话:写不进去,调用方据此把待办清掉。
-        if (error?.name === 'WorkspaceUnknownSessionError') return { unknown: true }
-        throw error
-      }
-      return { applied: true }
-    }
-    // 会话改名:DSH 的标题是写进 live 会话的 session/title 事件,没 resume 过的会话改不了。
-    case 'session/title': {
-      const id = identifier(request)
-      const title = request.title
-      if (typeof title !== 'string' || title.trim().length === 0 || Buffer.byteLength(title, 'utf8') > 2048) {
-        refuse('bad_title', 'Invalid session title', 'title')
-      }
-      const agent = ctx.agents.get(id)
-      const titles = ctx.get('sessionTitle')
-      if (agent === undefined || titles === undefined) return { live: false }
-      await titles.rename(agent.session, title)
-      return { live: true }
-    }
     default:
       refuse('unsupported_operation', `Unsupported operation ${String(request.operation)}`, 'operation')
   }

@@ -15,7 +15,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -68,32 +67,6 @@ internal class HarnessHostControl(
 
     suspend fun cancelSession(id: String): Boolean =
         request("session/cancel") { put("id", id) }.jsonPrimitive == JsonPrimitive(true)
-
-    /**
-     * 归档 / 置顶 DSH 会话:改的是 DSH workspace 注册表里的归档集合和置顶集合。
-     * [archived] / [pinned] 为 null 表示这次不改那一项。
-     */
-    suspend fun setSessionState(id: String, archived: Boolean? = null, pinned: Boolean? = null): SessionState {
-        val result = request("session/state") {
-            put("id", id)
-            if (archived != null) put("archived", archived)
-            if (pinned != null) put("pinned", pinned)
-        }.jsonObject
-        return if (result["unknown"]?.jsonPrimitive?.boolean == true) SessionState.Unknown else SessionState.Applied
-    }
-
-    /** 同步结果:写进去了,或者 DSH 里根本没有这个会话(不必再补)。 */
-    internal enum class SessionState { Applied, Unknown }
-
-    /**
-     * 改名:DSH 的标题只能写进 live 会话(`session/title` 事件),所以传 false 时
-     * 表示这个会话还没 resume 起来,调用方留着下次再补。
-     */
-    suspend fun setSessionTitle(id: String, title: String): Boolean =
-        request("session/title") {
-            put("id", id)
-            put("title", title)
-        }.jsonObject["live"]?.jsonPrimitive?.boolean == true
 
     // ------------------------------------------------------------------
     // Sandbox policy

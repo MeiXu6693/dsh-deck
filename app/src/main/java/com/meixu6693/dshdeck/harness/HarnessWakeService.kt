@@ -160,6 +160,7 @@ class HarnessWakeService : Service() {
         }
         TaskService.ensureChannels(this)
         startForeground(WORK_NOTIFICATION, statusNotification())
+        (application as com.meixu6693.dshdeck.DeckApp).prepareForWork()
         val mode = if (HarnessSettings(this).keepResident) START_STICKY else START_NOT_STICKY
         if (monitor?.isActive == true) {
             wake.trySend(Unit)

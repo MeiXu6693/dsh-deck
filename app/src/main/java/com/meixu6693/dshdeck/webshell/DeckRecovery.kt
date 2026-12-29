@@ -18,6 +18,7 @@ internal object DeckRecovery {
     }
 
     fun eligible(context: Context): Boolean {
+        if ((context.applicationContext as? com.meixu6693.dshdeck.DeckApp)?.foreground?.entered?.value != true) return false
         if (FeatureFlags.get(context).quitRequested()) return false
         if (RemoteActivity.preferred(context)) return prefs(context).getBoolean("restoreRemote", false)
         return prefs(context).getBoolean("restoreLocal", false) && ChannelSetup(context).completed

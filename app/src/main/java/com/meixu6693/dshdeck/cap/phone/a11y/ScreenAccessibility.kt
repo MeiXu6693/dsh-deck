@@ -45,7 +45,8 @@ open class ScreenAccessibility : AccessibilityService() {
             }
             // 只有音量键熄屏总开关打开时才请求过滤按键;关着时不监听音量键。
             // 配置文件里已声明 canRequestFilterKeyEvents,这里按运行时再补一次,防止系统沿用旧的服务配置
-            if (FeatureFlags.get(this).volumeKeyDarkScreen()) {
+            if ((application as? com.meixu6693.dshdeck.DeckApp)?.foreground?.entered?.value == true &&
+                FeatureFlags.get(this).volumeKeyDarkScreen()) {
                 flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             } else {
                 flags = flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
@@ -124,6 +125,9 @@ open class ScreenAccessibility : AccessibilityService() {
             windowGeneration.incrementAndGet()
         }
         val app = application as? com.meixu6693.dshdeck.DeckApp
+        if (app != null && !app.foreground.entered.value && !app.taskState.busy.value &&
+            !app.teachReady && app.runningCalls == null &&
+            events.subscriptionCount.value == 0 && notifications.subscriptionCount.value == 0) return
         // Do not copy local consent fields or privately filled code events into teaching/observers.
         if (app != null && (app.appAccess.sensitiveUi && event.packageName?.toString() == app.packageName ||
                 app.phone.smsLogin.isPrivate(event.packageName?.toString()) ||

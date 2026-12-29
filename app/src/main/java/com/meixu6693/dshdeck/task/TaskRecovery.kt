@@ -259,6 +259,13 @@ class TaskRecovery(context: Context, private val sharedShell: SharedShell) {
         /** 每个任务的静音记录名是 muted_<任务 key>;旧版只有一份,名为 muted,照样恢复。 */
         private const val MUTED = "muted"
 
+        /** Avoid constructing the phone stack when an idle binding has no pending repairs. */
+        internal fun needsCleanup(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return prefs.getBoolean(CLIP_HELD, false) ||
+                prefs.all.keys.any { it.startsWith(MUTED) && it.endsWith(".keys") }
+        }
+
         fun of(context: Context): TaskRecovery = (context.applicationContext as? Owner)?.taskRecovery
             ?: error("the Application (${context.applicationContext.javaClass.name}) must implement TaskRecovery.Owner to give the task recovery")
 

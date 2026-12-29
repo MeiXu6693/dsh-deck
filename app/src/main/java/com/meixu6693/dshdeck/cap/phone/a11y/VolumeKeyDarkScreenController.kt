@@ -72,13 +72,11 @@ internal class VolumeKeyDarkScreenController(private val app: DeckApp) : VolumeK
                 }
             }
         }
-        // 进程上次被杀时可能还留着熄屏状态:启动后先恢复
-        io.launch { restoreStale() }
     }
 
     /** 总开关一变就挂上或摘掉端口;关掉后马上恢复屏和系统超时。 */
-    private fun syncSwitch() {
-        val on = FeatureFlags.get(app).volumeKeyDarkScreen()
+    internal fun syncSwitch() {
+        val on = app.foreground.entered.value && FeatureFlags.get(app).volumeKeyDarkScreen()
         if (on == listening) return
         listening = on
         if (on) {
@@ -261,11 +259,17 @@ internal class VolumeKeyDarkScreenController(private val app: DeckApp) : VolumeK
         overlay = null
     }
 
-    private companion object {
-        const val TAG = "DeckDarkScreen"
-        const val PREFS = "dark_screen"
-        const val KEY_ORIGINAL = "original_timeout"
-        const val KEY_ACTIVE = "active"
-        const val MAX_TIMEOUT = 2_147_483_647
+    companion object {
+        internal fun recoverIfNeeded(app: DeckApp) {
+            if (app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ACTIVE, false)) {
+                val controller = app.volumeKeyDarkScreen
+                controller.io.launch { controller.restoreStale() }
+            }
+        }
+        private const val TAG = "DeckDarkScreen"
+        private const val PREFS = "dark_screen"
+        private const val KEY_ORIGINAL = "original_timeout"
+        private const val KEY_ACTIVE = "active"
+        private const val MAX_TIMEOUT = 2_147_483_647
     }
 }

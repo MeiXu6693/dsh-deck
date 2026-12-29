@@ -3,7 +3,7 @@ package com.meixu6693.dshdeck.voice
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** 把 16 位单声道 PCM 包成标准 WAV(44 字节头 + 小端数据),给服务商的转文字接口上传用。 */
+/** 把 16 位单声道 PCM 包成标准 WAV(44 字节头 + 小端数据),供 Web 语音输入使用。 */
 object Wav {
     const val RATE = 16_000
     private const val HEADER = 44
@@ -27,7 +27,4 @@ object Wav {
         for (s in pcm16) buf.putShort(s)
         return buf.array()
     }
-
-    /** 一段全零的静音 WAV,用来试探某个模型能不能转文字(不需要真录音)。 */
-    fun silence(ms: Int, rate: Int = RATE): ByteArray = encode(ShortArray(rate * ms / 1000), rate)
 }

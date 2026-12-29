@@ -5,10 +5,6 @@ import com.meixu6693.dshdeck.core.model.KeyPoolManager
 import com.meixu6693.dshdeck.core.model.Capabilities
 import com.meixu6693.dshdeck.core.model.Author
 import com.meixu6693.dshdeck.core.model.ChatModel
-import com.meixu6693.dshdeck.core.model.GeminiTtsModel
-import com.meixu6693.dshdeck.core.model.OpenAiSpeechModel
-import com.meixu6693.dshdeck.core.model.TtsCapabilities
-import com.meixu6693.dshdeck.core.model.TtsModel
 import com.meixu6693.dshdeck.core.model.GeminiImageModel
 import com.meixu6693.dshdeck.core.model.ImageCapabilities
 import com.meixu6693.dshdeck.core.model.ImageModel
@@ -185,24 +181,6 @@ fun ProviderStore.googleGroundingSearch(session: ModelSession = ModelSession.fre
             headers = headers(target.sessionHeader, session),
         )
     }
-
-/**
- * 声音模型:地址、Key、请求头取这家服务商;不套对话模型的计量(朗读用量由调用方另记)。
- * 服务商不存在或地址不合法时为 null。合成比一句话慢，读超时放到 120 秒。
- */
-fun ProviderStore.ttsModel(choice: VoiceChoice, capabilities: TtsCapabilities): TtsModel? {
-    val p = provider(choice.providerId) ?: return null
-    val model = choice.model.trim()
-    if (p.baseUrl.trim().toHttpUrlOrNull() == null) return null
-    val client = modelHttp.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
-    val header = headers(p.sessionHeader, ModelSession.fresh())
-    val key = activeApiKey(p.id) ?: providerKey(p.id)?.let { KeyPoolManager.shared.parseKeys(it).firstOrNull() }
-    return when (choice.protocol) {
-        TtsProtocol.OpenAiSpeech -> OpenAiSpeechModel(p.baseUrl, key, model, capabilities, client, header)
-        TtsProtocol.GeminiTts -> GeminiTtsModel(p.baseUrl, key.orEmpty(), model, capabilities, client, header)
-        TtsProtocol.AndroidSystem -> null
-    }
-}
 
 /**
  * 图片生成用的模型:地址、Key、请求头都取这家服务商;不套对话模型的计量(图片用量由调用方另记)。

@@ -38,7 +38,7 @@ class WavTest {
 
     @Test
     fun `静音同长度且数据全零`() {
-        val wav = Wav.silence(1000)
+        val wav = Wav.encode(ShortArray(Wav.RATE))
         assertEquals(44 + 32000, wav.size)
         assertTrue(wav.drop(44).all { it == 0.toByte() })
     }

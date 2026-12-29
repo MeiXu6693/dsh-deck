@@ -121,7 +121,7 @@ internal object PreviewVoice {
             host.requestPreviewMicrophone()
             return
         }
-        if (!runCatching { capture.mic.start() }.getOrDefault(false)) {
+        if (!runCatching { capture.mic.start(scope) }.getOrDefault(false)) {
             clear(R.string.overlay_voice_mic)
             return
         }
@@ -172,7 +172,7 @@ internal object PreviewVoice {
             val encoded = withContext(Dispatchers.IO) {
                 runCatching {
                     val pcm = capture.mic.stop()
-                    if (pcm.isEmpty() || capture.mic.silenced.value) null
+                    if (pcm.isEmpty() || capture.mic.silenced) null
                     else Base64.encodeToString(Wav.encode(pcm), Base64.NO_WRAP)
                 }.getOrNull()
             }

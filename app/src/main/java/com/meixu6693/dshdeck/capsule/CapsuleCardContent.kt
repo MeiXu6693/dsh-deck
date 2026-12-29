@@ -42,7 +42,6 @@ import com.meixu6693.dshdeck.chat.ui.FollowUpMode
 import androidx.compose.ui.graphics.ImageBitmap
 import com.meixu6693.dshdeck.ui.theme.DeckMotion
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
-import com.meixu6693.dshdeck.voice.HoldToTalk
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -125,9 +124,6 @@ data class CardInputUi(val open: Boolean = false, val draft: String = "", val sc
 
     /** 卡片收起、胶囊藏起时:输入框收起,截下的那一屏不留,没发出的字留着,下次展开接着改。 */
     fun collapsed(): CardInputUi = CardInputUi(draft = draft)
-
-    /** 说的话接在没发出的字后面(和对话页输入框同一个接法)。 */
-    fun withSpoken(text: String): CardInputUi = copy(draft = HoldToTalk.join(draft, text))
 }
 
 /**

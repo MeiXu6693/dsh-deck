@@ -18,7 +18,6 @@ import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
 import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.model.ToolSpec
-import com.meixu6693.dshdeck.core.model.TtsCapabilities
 import com.meixu6693.dshdeck.core.model.Usage
 import com.meixu6693.dshdeck.core.search.GoogleGroundingSearch
 import com.meixu6693.dshdeck.core.search.WebSearchResult
@@ -314,28 +313,6 @@ class ProviderStoreTest {
         assertEquals("m1", reopened.configFor(ModelRole.Main)?.model)
         assertEquals("m2", reopened.configFor(ModelRole.Vision)?.model)
         assertEquals(reopened.roles.value, store().roles.value)
-    }
-
-    @Test fun ttsAdapterBuildsForAnyNonBlankModel() {
-        val s = store()
-        val p = connected(s)
-        val choice = VoiceChoice(p.id, " manual-tts ", TtsProtocol.OpenAiSpeech)
-        val capabilities = TtsCapabilities()
-        // 不再要求模型标为 TTS;模型名去空格后直接建
-        assertEquals("manual-tts", s.ttsModel(choice, capabilities)?.name)
-        assertEquals("m1", s.ttsModel(choice.copy(model = "m1"), capabilities)?.name)
-    }
-
-    /** 地址读回来不合法(手改过的文件):不建朗读模型、不抛,试听和朗读按没选处理。 */
-    @Test fun ttsAdapterIsNullForAnInvalidBaseUrl() {
-        val s = store()
-        val p = connected(s)
-        val file = File(tmp.root, "providers.json")
-        file.writeText(file.readText().replace("https://p.test/v1", "not a url"))
-        val reopened = store()
-        assertEquals("not a url", reopened.provider(p.id)?.baseUrl)
-        assertNull(reopened.ttsModel(VoiceChoice(p.id, "tts-1", TtsProtocol.OpenAiSpeech), TtsCapabilities()))
-        assertNull(reopened.ttsModel(VoiceChoice(p.id, "tts-1", TtsProtocol.GeminiTts), TtsCapabilities()))
     }
 
     /** 文件里已有的空手填名读入时丢掉。 */

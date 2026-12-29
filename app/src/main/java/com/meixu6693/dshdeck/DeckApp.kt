@@ -64,11 +64,10 @@ import kotlinx.coroutines.launch
  * 其余代码经构造参数拿到。助手进程(HelperMain、ShellService)没有这个对象,不用这里的任何服务。
  */
 class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneServices.Owner,
-    ProviderStore.Owner, TaskRecovery.Owner,
-    com.meixu6693.dshdeck.settings.VoiceSettings.Owner {
+    ProviderStore.Owner, TaskRecovery.Owner {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** 比页面长寿的作用域:页面销毁后仍要跑完的收尾(如通话转写写回)放这里。 */
+    /** 比页面长寿的作用域:用于页面销毁后仍要完成的任务收尾。 */
     val appScope: CoroutineScope get() = scope
 
     /** 手机能力的服务:内置助手、共用的 shell 连接、配对、「去设置」提示。 */
@@ -126,16 +125,8 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     override val providers: ProviderStore by lazy {
         ProviderStore.create(this, usage, "Deck/${BuildConfig.VERSION_NAME}", usage::providerTokensToday,
             proactiveUsage = usage::proactiveTokensToday, proactiveLimit = { FeatureFlags.get(this).proactiveDailyTokenBudget() },
-            proactiveCalls = usage::proactiveCallsToday).also { store ->
-            voiceSettings.reconcileTtsChoice(store)
-            scope.launch(Dispatchers.Main.immediate) {
-                store.providers.collect { voiceSettings.reconcileTtsChoice(store) }
-            }
-        }
+            proactiveCalls = usage::proactiveCallsToday)
     }
-
-    /** 语音转文字的选择:整个进程一份,设置页改了输入框立刻看得到(两份实例互相看不到对方的 set)。 */
-    val speech: com.meixu6693.dshdeck.voice.SpeechSettings by lazy { com.meixu6693.dshdeck.voice.SpeechSettings.get(this) }
 
     /** 用 ChatGPT 登录:跑在 App 的作用域里,期间开前台服务撑住进程(见 [com.meixu6693.dshdeck.settings.ChatGptSignIns])。 */
     val chatGptSignIn by lazy {
@@ -287,10 +278,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     }
     /** 浮在别的 App 上的悬浮胶囊。 */
     val capsule: CapsuleController by lazy { CapsuleController(this, taskState, foreground, resources.takeoverQueue) }
-
-    override val voiceSettings by lazy {
-        com.meixu6693.dshdeck.settings.VoiceSettings(getSharedPreferences(FeatureFlags.PREFS, MODE_PRIVATE))
-    }
 
     override fun onCreate() {
         super.onCreate()

@@ -1,6 +1,15 @@
 package com.meixu6693.dshdeck.core.cap.phone.grant
 
 import com.meixu6693.dshdeck.core.agent.harnessPhoneToolSpecs
+import com.meixu6693.dshdeck.core.assembly.HarnessPhoneTools
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
+import com.meixu6693.dshdeck.core.run.Attendance
+import com.meixu6693.dshdeck.core.run.RunId
+import com.meixu6693.dshdeck.core.run.RunProvenance
+import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.tool.FakeScreen
+import com.meixu6693.dshdeck.core.tool.ToolInfo
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -30,5 +39,25 @@ class PhoneToolContractTest {
     fun exposesExactlyTheContract() {
         val actual = harnessPhoneToolSpecs().map { it.name }.toSet()
         assertEquals(exposed, actual)
+    }
+
+    private val turn = RunSpec(RunId("handset"), "check", "thread")
+
+    @Test fun runningTurnRegistersOnlyTheAdvertisedHandlers() {
+        val dispatcher = harnessPhoneDispatcher(turn, FakeScreen())
+        assertEquals(exposed, dispatcher.index.names)
+        assertEquals(exposed, dispatcher.definitions().map { it.name }.toSet())
+        val tool = checkNotNull(dispatcher.index["phone_launch_app"])
+        assertFalse(HarnessPhoneTools.allows(object : ToolInfo by tool {}))
+        assertFalse(HarnessPhoneTools.allows(null))
+    }
+
+    @Test fun runPolicyCanOnlyReduceThePhoneCatalog() {
+        val dialog = setOf("request_confirmation", "hand_to_user")
+        val unattended = turn.copy(provenance = RunProvenance(attendance = Attendance.Unattended))
+        assertEquals(exposed - dialog, harnessPhoneDispatcher(unattended, FakeScreen()).index.names)
+        assertEquals(dialog, harnessPhoneDispatcher(turn.copy(capabilities = emptySet()), FakeScreen()).index.names)
+        val readOnly = harnessPhoneDispatcher(turn.copy(readOnly = true), FakeScreen())
+        assertFalse(readOnly.index.names.any { it in setOf("phone_tap", "phone_launch_app", "phone_system_command") })
     }
 }

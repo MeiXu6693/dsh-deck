@@ -40,11 +40,11 @@ internal class PhoneCapability(
     appCapped: (String) -> Boolean = { false },
     idle: IdleScroll? = null,
     val smsLogin: com.meixu6693.dshdeck.core.cap.phone.sms.SmsLoginPort? = null,
+    private val tools: List<AgentTool> = PhoneGroup.tools,
 ) : Capability {
     val dwell = AppDwell(pacing, appTempo, appCapped, idle)
 
     override val id = PHONE
-    private val tools = PhoneGroup.tools
 
     override val folds = true
 

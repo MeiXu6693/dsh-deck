@@ -6,6 +6,7 @@ import com.meixu6693.dshdeck.core.action.ActionRecorder
 import com.meixu6693.dshdeck.core.action.ApprovalSettings
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.action.Origin
+import com.meixu6693.dshdeck.core.assembly.HarnessPhoneTools
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.ToolSpec
 import com.meixu6693.dshdeck.core.run.RunInbox
@@ -15,7 +16,6 @@ import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.tool.Outcome
 import com.meixu6693.dshdeck.core.tool.ToolExecution
-import com.meixu6693.dshdeck.core.tool.Verb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,28 +42,15 @@ interface ExternalTurn {
         if (approve(request)) ConfirmChoice.Once else ConfirmChoice.Deny
 }
 
-private val phoneVerbs = setOf(
-    Verb.Observe, Verb.ListElements, Verb.Screenshot, Verb.ListApps, Verb.LaunchApp,
-    Verb.Tap, Verb.TypeText, Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back, Verb.PressKey, Verb.PhoneCommand,
-    Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser,
-)
-
-/** Candidate descriptions for a scheduled DSH turn before Android has allocated its run. */
-fun harnessPhoneToolSpecs(): List<ToolSpec> =
-    com.meixu6693.dshdeck.core.assembly.allTools().filter {
-        it.verb in phoneVerbs && (it.sandboxCallable || it.verb in userPhoneVerbs)
-    }.map { it.def.spec() }
-
-private val userPhoneVerbs = setOf(Verb.RequestConfirmation, Verb.HandToUser)
+/** Candidate descriptions before the phone session has been allocated. */
+fun harnessPhoneToolSpecs(): List<ToolSpec> = HarnessPhoneTools.all.map { it.def.spec() }
 
 internal suspend fun AgentLoop.runExternal(
     external: ExternalAgent, raw: String, prior: List<Turn>, inbox: RunInbox?,
 ): TaskState {
     val opening = prepareOpening(raw, prior)
     val offered = tools.offeredNow(all = true).filter { spec ->
-        tools.verb(spec.name) in phoneVerbs &&
-            (tools.index[spec.name]?.sandboxCallable == true ||
-                tools.verb(spec.name) in userPhoneVerbs)
+        HarnessPhoneTools.allows(tools.index[spec.name])
     }
     val offeredNames = offered.mapTo(hashSetOf()) { it.name }
     val guards = OperationGuards(maxSteps)

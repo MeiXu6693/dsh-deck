@@ -8,6 +8,7 @@ import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.tool.Risk
+import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolConfig
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.screen.uistate.Interfaces
@@ -19,14 +20,19 @@ internal interface CapabilityProvider {
 }
 
 internal class RunAssembler(private val providers: List<CapabilityProvider>) {
-    fun assemble(spec: RunSpec, config: ToolConfig, stableRefs: Boolean): ToolDispatcher {
+    fun assemble(
+        spec: RunSpec,
+        config: ToolConfig,
+        stableRefs: Boolean,
+        generalTools: List<AgentTool> = GeneralGroup.tools,
+    ): ToolDispatcher {
         check(providers.map { it.id }.distinct().size == providers.size) { "duplicate capability provider ids" }
         val child = spec.provenance.origin == RunOrigin.Child
         val readOnly = spec.readOnly || child
         val capabilities = providers.filter { (spec.capabilities == null || it.id in spec.capabilities) &&
             (!child || it.id in setOf("web", "sandbox")) }
             .mapNotNull { it.open(spec) }
-        val general = GeneralGroup.tools.filterNot { (spec.readOnly || child) && it.verb == Verb.MemoryEdit }
+        val general = generalTools.filterNot { (spec.readOnly || child) && it.verb == Verb.MemoryEdit }
             .filterNot { spec.provenance.attendance == Attendance.Unattended &&
             it.verb in setOf(Verb.AskUser, Verb.RequestConfirmation, Verb.HandToUser, Verb.ScheduleTask, Verb.ProfileEdit, Verb.MemoryEdit) }
             .filterNot { spec.provenance.origin == RunOrigin.Child && it.verb in setOf(Verb.SpawnAgent, Verb.MemorySave, Verb.MemoryEdit, Verb.ProfileEdit, Verb.ScheduleTask,

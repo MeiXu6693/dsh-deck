@@ -5,13 +5,9 @@ import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import com.meixu6693.dshdeck.harness.DeckLog
 
 import android.app.Application
-import android.net.Uri
 import android.util.Log
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
-import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
-import com.meixu6693.dshdeck.cap.sandbox.AttachmentLimits
-import com.meixu6693.dshdeck.cap.sandbox.Attachments
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SandboxNetworkObserver
 import com.meixu6693.dshdeck.cap.sandbox.SandboxOwner
@@ -24,7 +20,6 @@ import com.meixu6693.dshdeck.cap.web.WebOwner
 import com.meixu6693.dshdeck.cap.web.cdp.WebDevtools
 import com.meixu6693.dshdeck.capsule.AppForeground
 import com.meixu6693.dshdeck.capsule.CapsuleController
-import com.meixu6693.dshdeck.chat.AndroidBranchWorkspace
 import com.meixu6693.dshdeck.chat.AutoArchive
 import com.meixu6693.dshdeck.chat.ConversationDeleter
 import com.meixu6693.dshdeck.chat.ConversationStore
@@ -33,10 +28,7 @@ import com.meixu6693.dshdeck.chat.ProjectDeleter
 import com.meixu6693.dshdeck.chat.ProjectStore
 import com.meixu6693.dshdeck.chat.SharedDraftStore
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
-import com.meixu6693.dshdeck.frontdesk.DeskRegistry
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
-import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.core.run.Outbox
 import com.meixu6693.dshdeck.core.run.RunStore
 import com.meixu6693.dshdeck.core.model.usage.UsageLedger
@@ -51,10 +43,8 @@ import com.meixu6693.dshdeck.settings.ApprovalControl
 import com.meixu6693.dshdeck.settings.ApprovalStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.ProviderStore
-import com.meixu6693.dshdeck.settings.modelFor
 import com.meixu6693.dshdeck.settings.proactiveTarget
 import com.meixu6693.dshdeck.settings.proactiveTargeted
-import com.meixu6693.dshdeck.settings.ttsModel
 import com.meixu6693.dshdeck.task.FileOutboxStore
 import com.meixu6693.dshdeck.task.FileRunStateStore
 import com.meixu6693.dshdeck.task.LocalChannel
@@ -66,20 +56,14 @@ import com.meixu6693.dshdeck.task.TaskEnvironment
 import com.meixu6693.dshdeck.task.TaskRecovery
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.harness.HarnessAlarm
-import com.meixu6693.dshdeck.chat.ui.AttachFiles
-import com.meixu6693.dshdeck.chat.ui.ChatCopy
-import com.meixu6693.dshdeck.chat.ui.ChatViewModel
-import com.meixu6693.dshdeck.chat.ui.TaskActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -189,9 +173,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 语音转文字的选择:整个进程一份,设置页改了输入框立刻看得到(两份实例互相看不到对方的 set)。 */
     val speech: com.meixu6693.dshdeck.voice.SpeechSettings by lazy { com.meixu6693.dshdeck.voice.SpeechSettings.get(this) }
 
-    /** 语音输入的入口,输入框和悬浮胶囊共用。 */
-    val voice: com.meixu6693.dshdeck.voice.VoiceInput by lazy { com.meixu6693.dshdeck.voice.VoiceInput(this, speech, providers) }
-
     /** 用 ChatGPT 登录:跑在 App 的作用域里,期间开前台服务撑住进程(见 [com.meixu6693.dshdeck.settings.ChatGptSignIns])。 */
     val chatGptSignIn by lazy {
         com.meixu6693.dshdeck.settings.ChatGptSignIns(scope,
@@ -264,7 +245,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 项目定义:整个进程一份。 */
     val projects: ProjectStore by lazy { ProjectStore(this) }
 
-    /** 对话编号到工作区的解析器(不依赖 [chat] 避免循环 lazy)。 */
+    /** 对话编号到工作区的解析器。 */
     val workspaceResolver: WorkspaceResolver by lazy {
         val links = com.meixu6693.dshdeck.harness.HarnessConversationLinks(this)
         WorkspaceResolver(conversations, projects, linkedWorkspace = links::workspace)
@@ -276,11 +257,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             java.io.File(sessionFiles, "shared-drafts"),
             com.meixu6693.dshdeck.chat.AndroidSharedUriReadAccess(contentResolver),
         )
-    }
-
-    /** 用户自己打开的终端(按工作区):只从界面进,不交给任何任务,也不写运行记录。 */
-    val terminals: com.meixu6693.dshdeck.terminal.TerminalHub by lazy {
-        com.meixu6693.dshdeck.terminal.TerminalHub(this, conversations, projects)
     }
 
     /** 删项目:停掉旗下对话的当前任务、删除项目内对话与项目定义,并清掉共享工作区 `p-<id>`。 */
@@ -300,18 +276,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             },
         )
     }
-
-    private val deskRegistry = lazy { DeskRegistry(this) }
-
-    /** 每条会话一个常驻前台:聊天页、语音通话等入口从这里拿同一个前台、它的工具执行器和背景。 */
-    val desks: DeskRegistry by deskRegistry
-
-    /**
-     * 给任务服务问的:运行 runKey 以 end 收尾时,是不是有前台正跟着这次运行、会把结局说出来(见 [DeskRegistry.reportsEnding]);
-     * 是的话任务不再自己发「任务完成」。一个前台都还没建过时不为这一问去建。
-     */
-    val deskReportsEnding: (runKey: String, end: TaskState) -> Boolean =
-        { runKey, end -> deskRegistry.isInitialized() && desks.reportsEnding(runKey, end) }
 
     /** 删对话(侧栏长按):停掉它的当前任务并删工作区(同项目对话保留共享工作区),保留定时任务。 */
     val conversationDeleter: ConversationDeleter by lazy {
@@ -353,13 +317,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         )) { phone.shellManager.commandRunner }
     }
 
-    val savedChecklists by lazy {
-        com.meixu6693.dshdeck.chat.SavedChecklistStore(
-            java.io.File(filesDir, com.meixu6693.dshdeck.chat.SavedChecklistStore.FILE),
-            com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-saved-checklists"),
-        )
-    }
-
     /** 全局的询问 / 自主和各任务自己的那一份;开发者选项里的「自主模式」经它改。 */
     val approvalControl: ApprovalControl by lazy { ApprovalControl(approvals) }
 
@@ -391,228 +348,11 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     internal val apkUpdater by lazy {
         com.meixu6693.dshdeck.about.ApkUpdater(this, mirrorSettings = updateMirrors::snapshot)
     }
-    internal val automaticUpdates by lazy { com.meixu6693.dshdeck.about.AutomaticUpdates(this, apkUpdater) }
-
     /** 浮在别的 App 上的悬浮胶囊。 */
     val capsule: CapsuleController by lazy { CapsuleController(this, taskState, foreground, resources.takeoverQueue) }
 
-    /** Deck 自己的朗读播放器:全进程一个,聊天里的「朗读」和设置页的测试共用。 */
-    val voicePlayer by lazy { com.meixu6693.dshdeck.voice.VoicePlayer(this) }
     override val voiceSettings by lazy {
         com.meixu6693.dshdeck.settings.VoiceSettings(getSharedPreferences(FeatureFlags.PREFS, MODE_PRIVATE))
-    }
-
-    /** 播放工作区里的一段音频(生成结果);读不到时什么都不做。 */
-    private suspend fun playWorkspaceAudio(conversationId: String, path: String) {
-        val prefix = com.meixu6693.dshdeck.core.workspace.SandboxPaths.WORKSPACE + "/"
-        if (!path.startsWith(prefix)) return
-        val rel = path.removePrefix(prefix)
-        if (rel.isEmpty() || rel.split('/').any { it.isEmpty() || it == "." || it == ".." }) return
-        val dirs = com.meixu6693.dshdeck.cap.sandbox.SandboxDirs(this)
-        val key = workspaceResolver.resolve(conversationId)
-        val bytes = dirs.tree.shared {
-            dirs.gate.openRead(dirs.workspace(key), rel).use { g ->
-                if (g.size > 20L * 1024 * 1024) null else g.read(0, g.size.toInt())
-            }
-        } ?: return
-        val mime = android.webkit.MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(path.substringAfterLast('.', "").lowercase())
-            ?.takeIf { it.startsWith("audio/") } ?: "audio/wav"
-        voicePlayer.play(bytes, mime)
-    }
-
-    /** 合成一句话并在本机播放;关闭或未配置时跳过,失败交给聊天页显示。 */
-    internal suspend fun speak(
-        text: String,
-        synthesize: suspend (String) -> Unit = { words ->
-            val voiceModels = com.meixu6693.dshdeck.voice.model.VoiceModelEnvironment.get(this)
-            if (voiceModels.tts.migrated) {
-                com.meixu6693.dshdeck.media.readAloudMigrated(
-                    words,
-                    voiceSettings,
-                    this,
-                    voiceModels.tts,
-                    play = { model, requests, streaming -> voicePlayer.playRequests(model, requests, streaming) },
-                )
-            } else {
-                com.meixu6693.dshdeck.media.readAloud(
-                    words,
-                    voiceSettings,
-                    model = { choice, caps -> ProviderStore.get(this).ttsModel(choice, caps) },
-                    play = { model, requests, streaming -> voicePlayer.playRequests(model, requests, streaming) },
-                )
-            }
-        },
-    ) = synthesize(text)
-
-    /** 对话页的状态跟进程走:界面关了再打开,正在跑的任务的步骤还在。 */
-    val chat: ChatViewModel by lazy {
-        val app = this
-        ChatViewModel(
-            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            taskState.state,
-            taskState.takeoverStage,
-            object : TaskActions {
-                override fun start(goal: String, conversationId: String) = TaskService.start(app, goal, conversationId)
-                override fun steer(conversationId: String, messageId: String, text: String) = TaskService.start(app, text, conversationId, messageId)
-                override fun enqueueFollowUp(conversationId: String, messageId: String, text: String, startIfIdle: Boolean) =
-                    TaskService.enqueueFollowUp(app, conversationId, messageId, text, startIfIdle = startIfIdle)
-                override fun cancelFollowUp(conversationId: String, messageId: String): Boolean =
-                    app.followUpQueue.cancel(messageId) != null
-                override fun drainFollowUps(conversationId: String) = TaskService.drainFollowUps(app, conversationId)
-                override fun withdrawSteer(conversationId: String, messageId: String) = taskState.run(conversationId)?.withdrawSteer(messageId) ?: false
-                override fun cancel() = TaskService.cancel(app)
-                override fun resume() = TaskService.resume(app)
-                override fun takeOver() = TaskService.takeOver(app)
-                override fun handBack() = TaskService.handBack(app)
-                override fun finishedMyself() = TaskService.finishedMyself(app)
-                override fun skip() = TaskService.skip(app)
-                override fun answer(text: String) = TaskService.answer(app, text)
-                override fun approvePhoneScope(key: Int) = TaskService.approvePhoneScope(app, key)
-                override fun approvePhoneScopeIn(conversationId: String, key: Int) { key(conversationId)?.let { TaskService.approvePhoneScope(app, key, it) } }
-                override fun approve(key: Int) = TaskService.approve(app, key)
-                override fun decline(key: Int) = TaskService.decline(app, key)
-                override fun show(conversationId: String) = taskState.show(conversationId)
-
-                // 按下那一刻就换成该对话任务的编号:之后切了对话、或那个任务换了,动作也不会落到别的任务上
-                private fun key(conversationId: String) = taskState.run(conversationId)?.key
-                override fun cancelIn(conversationId: String) { key(conversationId)?.let { TaskService.cancel(app, it) } }
-                override fun resumeIn(conversationId: String) { key(conversationId)?.let { TaskService.resume(app, it) } }
-                override fun takeOverIn(conversationId: String) { key(conversationId)?.let { TaskService.takeOver(app, runKey = it) } }
-                override fun handBackIn(conversationId: String) { key(conversationId)?.let { TaskService.handBack(app, runKey = it) } }
-                override fun finishedMyselfIn(conversationId: String) { key(conversationId)?.let { TaskService.finishedMyself(app, runKey = it) } }
-                override fun skipIn(conversationId: String) { key(conversationId)?.let { TaskService.skip(app, runKey = it) } }
-                override fun answerIn(conversationId: String, text: String) { key(conversationId)?.let { TaskService.answer(app, text, it) } }
-                override fun approveIn(conversationId: String, key: Int) { key(conversationId)?.let { TaskService.approve(app, key, it) } }
-                override fun declineIn(conversationId: String, key: Int) { key(conversationId)?.let { TaskService.decline(app, key, it) } }
-                override fun togglePipSoundIn(conversationId: String) { taskState.run(conversationId)?.togglePipSound() }
-            },
-            conversations,
-            // 通话里在等主人回话时,这个对话里的下一句就是回话
-            ownerAnswer = { id, text -> ownerQuestions.answerIn(id, text) },
-            followUps = followUpQueue.changes,
-            serviceBusy = taskState.busy,
-            appLabel = { ConfirmationNotifier.appLabel(app, it) },
-            // 虚拟屏上打开过 App,或在用内置浏览器:画中画才有画面可看(只建了空屏的不算)
-            screenOpen = tasks.previewOpen
-                .stateIn(scope, SharingStarted.Eagerly, tasks.agentAppShown.value || tasks.webScreenOpen.value),
-            endedRunId = taskState.endedRunId,
-            // 按对话取它自己的任务,不用服务对外那一份(并行时那是显示中的别的任务)
-            liveRunId = { taskState.run(it)?.runId?.value },
-            endedRunIds = taskState.endedRunIds,
-            parallelFlag = { FeatureFlags.get(app).speedFlags().parallelTasks },
-            shownTask = taskState.shownTask,
-            activeConversations = taskState.activeConversations,
-            runGoal = { taskState.run(it)?.goal },
-            runState = { taskState.run(it)?.state },
-            runStage = { taskState.run(it)?.takeoverStage },
-            // 附件进对话的工作区,不需要运行环境已准备好:设备支持就给附件按钮
-            sandboxReady = SandboxState.get(app).status.map { it !is SandboxStatus.Unsupported }
-                .stateIn(scope, SharingStarted.Eagerly, SandboxState.get(app).status.value !is SandboxStatus.Unsupported),
-            sharedFiles = taskState.sharedFiles,
-            generatedAudios = taskState.audios,
-            playAudio = { id, path -> playWorkspaceAudio(id, path) },
-            generatedPhotos = taskState.photos,
-            activities = taskState.activities,
-            steers = taskState.steers,
-            summarizing = taskState.summarizing,
-            materializeAttachments = { id, items ->
-                val sandbox = AndroidSandbox(app, SandboxState.get(app))
-                val dirs = SandboxDirs(app)
-                val key = workspaceResolver.resolve(id)
-                val flags = FeatureFlags.get(app)
-                val sources = items.map {
-                    Attachments.Source(Uri.parse(it.uri), it.name, it.retainedShare)
-                }
-                Attachments.importSources(app, sources, dirs.workspace(key), dirs.gate, dirs.tree,
-                    freeBytes = sandbox::freeBytes, workspaceBytes = { sandbox.workspaceBytes(key) },
-                    limits = AttachmentLimits(flags.attachmentMaxBytes(), flags.workspaceMaxBytes()))
-            },
-            describeAttachments = { uris -> AttachFiles.describe(app, uris) },
-            deletionImpact = conversationDeleter::impact,
-            removeConversation = { id -> followUpQueue.dropConversation(id); conversationDeleter.delete(id) },
-            keptPage = pageKeeper.page,
-            closeKept = { pageKeeper.close(com.meixu6693.dshdeck.core.cap.web.KeptPageClose.User) },
-            branchWorkspace = AndroidBranchWorkspace(app),
-            // 标题后面加当前界面语言的「分支」后缀;源标题太长时先截短,后缀留着
-            branchTitle = { base -> ChatCopy.branchTitle(base, tr(R.string.chat_branch_title_suffix)) },
-            sharedDrafts = sharedDrafts,
-            sharedDraftUri = { attachment ->
-                if (attachment.retainedUri) sharedDrafts.retainedUri(attachment).orEmpty()
-                else sharedDrafts.attachmentFile(attachment.fileName)?.let { file ->
-                    androidx.core.content.FileProvider.getUriForFile(
-                        app, com.meixu6693.dshdeck.chat.AttachFilesProvider.authority(app.packageName), file, attachment.name,
-                    ).toString()
-                }.orEmpty()
-            },
-            voiceReady = voiceSettings.state.map { it.enabled && it.choice != null }
-                .stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.enabled && voiceSettings.state.value.choice != null),
-            autoRead = voiceSettings.state.map { it.enabled && it.autoRead }
-                .stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.let { it.enabled && it.autoRead }),
-            voicePlayback = voicePlayer.state,
-            speakText = { text -> speak(text) },
-            stopVoice = { voicePlayer.stop() },
-            voiceFailed = voicePlayer::fail,
-            projectStore = projects,
-            projectDeletionImpact = projectDeleter::impact,
-            removeProject = { pid ->
-                val members = projectDeleter.memberConversationIds(pid)
-                // DSH 没有删除接口:删项目时先把成员会话在 DSH 侧归档(按删前的项目算编号)
-                com.meixu6693.dshdeck.harness.HarnessSessionSync.markDeleted(app, members)
-                members.forEach(followUpQueue::dropConversation)
-                projectDeleter.delete(pid)
-                app.appScope.launch { com.meixu6693.dshdeck.harness.HarnessSessionSync.flush(app) }
-            },
-            workspaceResolver = workspaceResolver,
-            // 归档 / 置顶同时告诉 DSH;DSH 没就绪时先记下来,等下次能用宿主时补发
-            syncHarnessSession = { ids, archived, pinned ->
-                app.appScope.launch {
-                    com.meixu6693.dshdeck.harness.HarnessSessionSync.update(app, ids, archived, pinned)
-                }
-            },
-            // 改名排队,等这个会话下一轮 resume 起来再写进 DSH(标题事件要求 live 会话)
-            syncHarnessTitle = { id, title ->
-                app.appScope.launch {
-                    com.meixu6693.dshdeck.harness.HarnessSessionSync.updateTitle(app, id, title)
-                }
-            },
-            // 删除:DSH 没有删除会话的接口,删除前先解析会话编号,退而归档
-            syncHarnessDeleted = { ids ->
-                com.meixu6693.dshdeck.harness.HarnessSessionSync.markDeleted(app, ids)
-                app.appScope.launch { com.meixu6693.dshdeck.harness.HarnessSessionSync.flush(app) }
-            },
-            // 聊天走前台:和通话共用这条会话的前台与账本;没配思考模型时为 null,发出去会引导去设置
-            desk = com.meixu6693.dshdeck.chat.ui.DeskChatDeps(
-                desk = { id -> desks.desk(id) },
-                executor = { id, words -> desks.executor(id, words) },
-                brain = { id ->
-                    com.meixu6693.dshdeck.frontdesk.deskModel(app)?.let { model ->
-                        com.meixu6693.dshdeck.core.frontdesk.LlmBrain(
-                            model,
-                            com.meixu6693.dshdeck.core.frontdesk.DeskPrompt.user(
-                                spoken = false, persona = com.meixu6693.dshdeck.frontdesk.deskPersona(app),
-                            ),
-                            com.meixu6693.dshdeck.core.frontdesk.DeskTools.specs(com.meixu6693.dshdeck.core.frontdesk.DeskToolSet.User)
-                                .map(com.meixu6693.dshdeck.core.frontdesk.LlmBrain::toolSpec),
-                            background = desks.background(id),
-                            log = { Log.w("DeckDesk", it) },
-                        )
-                    }
-                },
-                // 前台接的新对话不经任务那边起标题,这里按第一句话起一次;轻量模型在前,主模型兜底,用量记在这条对话上
-                title = { id, first ->
-                    kotlinx.coroutines.withContext(conversations.meter(id)) {
-                        com.meixu6693.dshdeck.chat.ConversationTitler.ensure(conversations, id, first) {
-                            val session = com.meixu6693.dshdeck.core.model.ModelSession.of(id)
-                            listOfNotNull(
-                                providers.modelFor(com.meixu6693.dshdeck.core.model.ModelRole.Light, session),
-                                providers.modelFor(com.meixu6693.dshdeck.core.model.ModelRole.Main, session),
-                            )
-                        }
-                    }
-                },
-            ),
-        )
     }
 
     override fun onCreate() {

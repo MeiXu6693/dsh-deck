@@ -28,32 +28,28 @@ class OlderAndroidTaskDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val model = ScriptedModel().apply { intent = "ACT" }
+    private val agent = ScriptedAgent()
 
     @Before
     fun setUp() {
         assertNotNull(pollUntil(10_000) { true.takeIf { !DeviceTaskState.busy.value } })
-        testTasks.modelFactory = { _, _ -> model }
-        testTasks.lightModelFactory = { _, _ -> null }
-        testTasks.visionModelFactory = { _, _ -> null }
+        testTasks.evalHooks.agent = { _, _ -> agent }
     }
 
     @After
     fun tearDown() {
         TaskService.cancel(context)
         pollUntil(10_000) { true.takeIf { !DeviceTaskState.busy.value } }
-        testTasks.modelFactory = TaskEnvironment.defaultModelFactory
-        testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-        testTasks.visionModelFactory = TaskEnvironment.defaultVisionModelFactory
+        testTasks.evalHooks.agent = null
     }
 
     private fun start(goal: String = "Reply with done") {
         TaskService.start(context, goal, "older-android-${UUID.randomUUID()}")
-        assertEquals(1, model.awaitCall().number)
+        assertEquals(1, agent.awaitCall().number)
     }
 
     private fun finish() {
-        model.answer("done")
+        agent.answer("done")
         val end = pollUntil(15_000) {
             DeviceTaskState.state.value.takeIf {
                 it is TaskState.Succeeded || it is TaskState.Failed || it is TaskState.Cancelled
@@ -72,8 +68,8 @@ class OlderAndroidTaskDeviceTest {
     @Test
     fun phoneControlReportsVersionRequirementAndTaskCanContinue() {
         start("Open Android settings")
-        model.feed("phone_launch_app", """{"package":"com.android.settings"}""")
-        val result = model.awaitCall().messages.last().toString()
+        agent.feed("phone_launch_app", """{"package":"com.android.settings"}""")
+        val result = agent.awaitCall().result
         assertTrue(result, "phone_unavailable" in result)
         assertTrue(result, TaskService.TOO_OLD in result)
         assertEquals(-1, testTasks.agentDisplayId.value)

@@ -13,14 +13,6 @@ import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.SETTINGS
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.pollUntil
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.sh
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.model.Capabilities
-import com.meixu6693.dshdeck.core.model.ChatModel
-import com.meixu6693.dshdeck.core.model.Message
-import com.meixu6693.dshdeck.core.model.ModelReply
-import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.StopReason
-import com.meixu6693.dshdeck.core.model.ToolSpec
-import com.meixu6693.dshdeck.core.safety.verify.Verifier
 import com.meixu6693.dshdeck.shell.IDeckShell
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,10 +23,9 @@ import org.junit.Before
 import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 真机测试:用脚本模型驱动 TaskService,在虚拟屏上打开系统设置,检验常亮、静音、被挪走暂停与锁屏等待。
+ * 真机测试:用脚本客户端驱动 TaskService,在虚拟屏上打开系统设置,检验常亮、静音、被挪走暂停与锁屏等待。
  * 需要内置助手在运行、Deck 无障碍服务已开启。
  */
 @RunWith(AndroidJUnit4::class)
@@ -43,17 +34,12 @@ class TaskServiceTest {
 
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private lateinit var shell: IDeckShell
-    /**
-     * 每个任务一个脚本模型:模型的调用编号、核查次数各任务分开数。共用一个时,上一个任务没取走的调用
-     * (核查、收尾)会被下一个任务的等待取到,测试就跑到了任务前面。
-     * 一个任务里向工厂要模型的不止任务本身:新对话起标题、停止后写交代也各要一次,而且和任务并发,
-     * 谁先要到说不准。所以工厂不按「第几次被要」发模型,一律给最近开始的那个任务的模型(见 [model])。
-     */
-    private val models = List(MAX_TASKS) { ScriptedModel() }
+    // One script per task, with an independent request sequence.
+    private val agents = List(MAX_TASKS) { ScriptedAgent() }
     /** 工厂在任务服务的线程上读它。 */
     @Volatile private var started = 0
-    /** 最近一次 [start] 开始的那个任务的模型(还没开始任务时是第一个任务要用的)。 */
-    private val model: ScriptedModel get() = models[maxOf(0, started - 1)]
+    /** 最近一次 [start] 使用的客户端。 */
+    private val agent: ScriptedAgent get() = agents[maxOf(0, started - 1)]
 
     private fun start(goal: String) {
         started++
@@ -68,11 +54,7 @@ class TaskServiceTest {
         DeviceSupport.service()
         sh("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         priorAudio = shell.getAudioMode(SETTINGS)!!
-        // 这里的任务都从界面发起,提议第一个工具调用时会另问一次意图;一律答「要操作」,不占脚本
-        models.forEach { it.intent = "ACT" }
-        testTasks.modelFactory = { _, _ -> model }
-        testTasks.lightModelFactory = { _, _ -> null }
-        testTasks.visionModelFactory = { _, _ -> null }
+        testTasks.evalHooks.agent = { _, _ -> agent }
     }
 
     @After
@@ -82,9 +64,7 @@ class TaskServiceTest {
         pollUntil(10_000) { DeviceTaskState.busy.value.takeIf { !it } }
         // 测试中途失败时设置可能还留在主屏:只结束这个测试自己挪过去的任务
         if (settingsTask >= 0 && shell.topTaskId(Display.DEFAULT_DISPLAY) == settingsTask) sh("am force-stop $SETTINGS")
-        testTasks.modelFactory = TaskEnvironment.defaultModelFactory
-        testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-        testTasks.visionModelFactory = TaskEnvironment.defaultVisionModelFactory
+        testTasks.evalHooks.agent = null
     }
 
     private fun TaskState.running() = this !is TaskState.Succeeded && this !is TaskState.Failed && this !is TaskState.Cancelled
@@ -92,9 +72,9 @@ class TaskServiceTest {
     /** 开任务并让它在虚拟屏上打开设置,返回虚拟屏编号;此时模型正等着第二步。 */
     private fun startWithSettingsOpen(): Int {
         start("测试任务")
-        assertEquals(1, model.awaitCall().number)
-        model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        assertEquals(2, model.awaitCall().number)
+        assertEquals(1, agent.awaitCall().number)
+        agent.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
+        assertEquals(2, agent.awaitCall().number)
         val displayId = testTasks.agentDisplayId.value
         assertTrue(displayId > 0)
         settingsTask = shell.topTaskId(displayId)
@@ -102,9 +82,9 @@ class TaskServiceTest {
         return displayId
     }
 
-    /** 交出一个不带可核对值的回答,等任务结束:字面核对没有要对的,不另请核查,结局是办成。[appOpened] 只为调用处读起来清楚。 */
+    /** 等待 DSH 提交最终回答。[appOpened] 只为调用处读起来清楚。 */
     private fun finishAndAwait(@Suppress("UNUSED_PARAMETER") appOpened: Boolean = true) {
-        model.answer("done")
+        agent.answer("done")
         val end = pollUntil(15_000) { DeviceTaskState.state.value.takeIf { !it.running() } }
         assertTrue("$end", end is TaskState.Succeeded && end.answer == "done" && !end.doubtful)
         // 状态先一步变成结束,恢复声音等收尾做完后 busy 才变回 false
@@ -117,35 +97,16 @@ class TaskServiceTest {
     private fun deckScreenLock(): String? =
         sh("dumpsys power").lines().map { it.trim() }.firstOrNull { "'Deck:task'" in it }
 
-    /**
-     * 产品路径上回答不另请核查(任务以 reviewFinalAnswer = false 运行):模型给的回答原样交出,结局是办成、未经核查;
-     * 主模型和轻量模型都收不到核查请求。核查本身的规则由核心的单元测试管。
-     */
     @Test
     fun answerHandedOverWithoutReview() {
-        val lightChecks = AtomicInteger()
-        testTasks.lightModelFactory = { _, _ ->
-            object : ChatModel {
-                override val capabilities = Capabilities(toolCalls = false, vision = false, contextTokens = 8_000, reasoning = false)
-                override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-                    // 配了轻量模型时,判意图、起标题先问它;别的只可能是核查,数下来
-                    if (system == INTENT) return ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null)
-                    if (system == TITLE) return ModelReply(listOf(Part.Text("测试对话")), StopReason.EndTurn, null)
-                    if (system == Verifier.PROMPT) lightChecks.incrementAndGet()
-                    return ModelReply(listOf(Part.Text(ScriptedModel.CANNOT_VERIFY)), StopReason.EndTurn, null)
-                }
-            }
-        }
-        model.verdict = ScriptedModel.CANNOT_VERIFY
         start("测试任务")
-        assertEquals(1, model.awaitCall().number)
-        model.feed("phone_observe")
-        assertEquals(2, model.awaitCall().number)
-        model.answer("电量是 9731 毫安时")
+        assertEquals(1, agent.awaitCall().number)
+        agent.feed("phone_observe")
+        assertEquals(2, agent.awaitCall().number)
+        agent.answer("电量是 9731 毫安时")
         val end = pollUntil(15_000) { DeviceTaskState.state.value.takeIf { !it.running() } }
-        assertTrue("$end", end is TaskState.Succeeded && end.answer == "电量是 9731 毫安时" && !end.reviewed && end.unconfirmed.isEmpty())
-        assertEquals(0, lightChecks.get())
-        assertEquals(0, model.verifierRequests.get())
+        assertTrue("$end", end is TaskState.Succeeded && end.answer == "电量是 9731 毫安时" && !end.reviewed && !end.verified && end.unconfirmed.isEmpty())
+        assertEquals("No extra turn for review", 2, agent.callCount)
         pollUntil(10_000) { DeviceTaskState.busy.value.takeIf { !it } }
     }
 
@@ -153,30 +114,30 @@ class TaskServiceTest {
     @Test
     fun noDisplayUntilLaunchApp() {
         start("你好")
-        assertEquals(1, model.awaitCall().number)
-        model.feed("phone_observe")
-        val second = model.awaitCall()
-        assertTrue(second.messages.last().toString(), "Start with phone_launch_app" in second.messages.last().toString())
-        model.feed("phone_tap", """{"x":500,"y":500}""")
-        val third = model.awaitCall()
-        assertTrue(third.messages.last().toString(), "no_app_open" in third.messages.last().toString())
+        assertEquals(1, agent.awaitCall().number)
+        agent.feed("phone_observe")
+        val second = agent.awaitCall()
+        assertTrue(second.result, "Start with phone_launch_app" in second.result)
+        agent.feed("phone_tap", """{"x":500,"y":500}""")
+        val third = agent.awaitCall()
+        assertTrue(third.result, "no_app_open" in third.result)
         assertEquals(-1, testTasks.agentDisplayId.value)
         assertEquals(null, DeviceTaskState.frames.value)
         assertEquals(null, DeviceTaskState.runs.value.single().phoneFrames.value)
         finishAndAwait(appOpened = false)
         assertEquals(-1, testTasks.agentDisplayId.value)
 
-        // 第一次 phone_launch_app 才建屏,而且只建一块。第二个任务有它自己的脚本模型,调用从 1 数起
+        // 第一次 phone_launch_app 才建屏,而且只建一块。第二个任务有它自己的脚本客户端,调用从 1 数起
         start("测试任务")
-        assertEquals(1, model.awaitCall().number)
+        assertEquals(1, agent.awaitCall().number)
         assertEquals(-1, testTasks.agentDisplayId.value)
-        model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        assertEquals(2, model.awaitCall().number)
+        agent.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
+        assertEquals(2, agent.awaitCall().number)
         val first = testTasks.agentDisplayId.value
         assertTrue(first > 0)
         settingsTask = shell.topTaskId(first)
-        model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        assertEquals(3, model.awaitCall().number)
+        agent.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
+        assertEquals(3, agent.awaitCall().number)
         assertEquals(first, testTasks.agentDisplayId.value)
         assertNotNull(pollUntil(5_000) { DeviceTaskState.frames.value })
         val run = DeviceTaskState.runs.value.single()
@@ -197,14 +158,14 @@ class TaskServiceTest {
         assertTrue(shell.moveTask(settingsTask, Display.DEFAULT_DISPLAY))
         // 模型还在「推理」(没走到 gate)时就应立即显示暂停
         assertEquals(TaskState.Held(TaskGate.paused(TaskGate.MOVED_AWAY)), awaitState { it is TaskState.Held })
-        model.feed("phone_back")
+        agent.feed("phone_back")
         assertEquals(TaskState.Held(TaskGate.paused(TaskGate.MOVED_AWAY)), awaitState { it is TaskState.Held })
         // 暂停期间不自动挪回
         Thread.sleep(1_500)
         assertEquals(settingsTask, shell.topTaskId(Display.DEFAULT_DISPLAY))
 
         TaskService.resume(context)
-        assertEquals(3, model.awaitCall().number)
+        assertEquals(3, agent.awaitCall().number)
         assertEquals(settingsTask, pollUntil(5_000) { shell.topTaskId(displayId).takeIf { it == settingsTask } })
         assertTrue(shell.topTaskId(Display.DEFAULT_DISPLAY) != settingsTask)
 
@@ -236,76 +197,40 @@ class TaskServiceTest {
         assertTrue("screen wake lock still held after the task: ${deckScreenLock()}", released == true)
     }
 
-    /** 第一步之前的准备(开模型、读知识、选路线)也算在跑:模型还没开出来时屏幕锁就已拿上。 */
+    /** 客户端还在等待首次请求时就要持有屏幕唤醒锁。 */
     @Test
     fun keepsScreenOnWhilePreparing() {
-        val opening = java.util.concurrent.CountDownLatch(1)
-        testTasks.modelFactory = { _, _ -> opening.await(); model }
+        val opening = kotlinx.coroutines.CompletableDeferred<Unit>()
+        testTasks.evalHooks.agent = { _, _ ->
+            com.meixu6693.dshdeck.core.agent.ExternalAgent { turn ->
+                opening.await()
+                agent.run(turn)
+            }
+        }
         start("测试任务")
         val held = pollUntil(5_000) { deckScreenLock() }
-        opening.countDown()
+        opening.complete(Unit)
         assertNotNull("Deck holds no screen wake lock while preparing", held)
-        assertEquals(1, model.awaitCall().number)
+        assertEquals(1, agent.awaitCall().number)
         finishAndAwait()
     }
 
-    /**
-     * 停止:界面当场是已停止,随后补上一段交代当作这一轮的回答(结局照旧是取消)。交代请轻量模型写,不给工具;
-     * 轻量模型出错时换主模型,主模型也写不出就按记录直接拼。
-     */
     @Test
     fun stopLeavesASummaryAsTheAnswer() {
-        val asked = AtomicInteger()
-        val gate = java.util.concurrent.CountDownLatch(1)
-        testTasks.lightModelFactory = { _, _ ->
-            object : ChatModel {
-                override val capabilities = Capabilities(toolCalls = false, vision = false, contextTokens = 8_000, reasoning = false)
-                override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-                    // 开局判意图的那一问答「要操作」,别的轻量调用只有写交代这一次
-                    if (system == INTENT) return ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null)
-                    if (system != SUMMARY) throw IllegalStateException("not for this test")
-                    assertTrue(tools.isEmpty())
-                    asked.incrementAndGet()
-                    // 交代先别写完:看得到「正在整理」
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { gate.await(10, java.util.concurrent.TimeUnit.SECONDS) }
-                    return ModelReply(listOf(Part.Text("停止前打开了设置,还没看任何页面。")), StopReason.EndTurn, null)
-                }
-            }
-        }
         startWithSettingsOpen()
         val conversation = DeviceTaskState.conversationId.value!!
         TaskService.cancel(context)
         assertEquals(TaskState.Cancelled, awaitState { !it.running() })
         val runId = pollUntil(5_000) { DeviceTaskState.endedRunIds.value[conversation] }!!
-        assertTrue(runId in pollUntil(5_000) { DeviceTaskState.summarizing.value.takeIf { runId in it } }.orEmpty())
         val store = com.meixu6693.dshdeck.chat.ConversationStore.shared(context)
-        // 先记下「已取消」,停止不等交代
-        val placeholder = pollUntil(5_000) { store.turns(conversation).lastOrNull { it.runId == runId } }!!
-        assertEquals("cancelled" to "已取消", placeholder.status to placeholder.outcome)
-        gate.countDown()
-        val turn = pollUntil(15_000) { store.turns(conversation).lastOrNull { it.runId == runId && it.outcome != "已取消" } }!!
-        assertEquals("停止前打开了设置,还没看任何页面。", turn.outcome)
+        val turn = pollUntil(15_000) {
+            store.turns(conversation).lastOrNull { it.runId == runId && it.outcome.startsWith("已经停下,停止前做了这些:") }
+        } ?: error("Missing summary for stopped turn")
         assertEquals("cancelled", turn.status)
-        assertEquals(1, asked.get())
+        assertTrue(turn.outcome, "打开 App" in turn.outcome)
+        assertEquals("No extra turn for a summary", 2, agent.callCount)
         assertNotNull(pollUntil(5_000) { DeviceTaskState.summarizing.value.takeIf { runId !in it } })
         pollUntil(10_000) { DeviceTaskState.busy.value.takeIf { !it } }
-
-        // 轻量模型出错、主模型交白卷:按记录直接拼
-        testTasks.lightModelFactory = { _, _ ->
-            object : ChatModel {
-                override val capabilities = Capabilities(toolCalls = false, vision = false, contextTokens = 8_000, reasoning = false)
-                override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
-                    if (system == INTENT) ModelReply(listOf(Part.Text("ACT")), StopReason.EndTurn, null) else throw IllegalStateException("down")
-            }
-        }
-        startWithSettingsOpen()
-        val second = DeviceTaskState.conversationId.value!!
-        val secondRun = pollUntil(5_000) { DeviceTaskState.run(second)?.runId?.value }!!
-        TaskService.cancel(context)
-        assertEquals(TaskState.Cancelled, awaitState { !it.running() })
-        val plain = pollUntil(20_000) { store.turns(second).lastOrNull { it.runId == secondRun && it.outcome != "已取消" } }!!
-        assertTrue(plain.outcome, plain.outcome.startsWith("已经停下,停止前做了这些:"))
-        assertEquals(1, model.summaryRequests.get())
     }
 
     // 绝不能在无人值守时启用:它会发 KEYCODE_SLEEP 让手机熄屏上锁,只有人能输入密码解锁。
@@ -315,12 +240,12 @@ class TaskServiceTest {
     fun lockPausesAndUnlockResumes() {
         startWithSettingsOpen()
         sh("input keyevent KEYCODE_SLEEP")
-        model.feed("phone_back")
+        agent.feed("phone_back")
         assertEquals(TaskState.Held(TaskGate.LOCKED), awaitState { it == TaskState.Held(TaskGate.LOCKED) })
         // 由人解锁;解锁后应自动继续,不需要点继续
         val resumed = pollUntil(120_000) { DeviceTaskState.state.value.takeIf { it is TaskState.Running } }
         assertNotNull(resumed)
-        assertEquals(3, model.awaitCall().number)
+        assertEquals(3, agent.awaitCall().number)
         finishAndAwait()
     }
 
@@ -329,11 +254,11 @@ class TaskServiceTest {
         val power = context.getSystemService(PowerManager::class.java)
         try {
             start("测试普通任务")
-            assertEquals(1, model.awaitCall().number)
+            assertEquals(1, agent.awaitCall().number)
             sh("input keyevent KEYCODE_SLEEP")
             assertNotNull("screen did not turn off", pollUntil(5_000) { true.takeIf { !power.isInteractive } })
 
-            model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
+            agent.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
             assertEquals(TaskState.Held(TaskGate.LOCKED), awaitState { it == TaskState.Held(TaskGate.LOCKED) })
             Thread.sleep(1_500)
             assertEquals("ordinary task attempted unattended unlock", TaskState.Held(TaskGate.LOCKED), DeviceTaskState.state.value)
@@ -344,8 +269,5 @@ class TaskServiceTest {
 
     private companion object {
         const val MAX_TASKS = 4
-        val INTENT by lazy { com.meixu6693.dshdeck.core.prompt.Prompts.role("intent_gate") }
-        val SUMMARY by lazy { com.meixu6693.dshdeck.core.prompt.Prompts.role("stop_summary") }
-        val TITLE by lazy { com.meixu6693.dshdeck.core.prompt.Prompts.role("conversation_title") }
     }
 }

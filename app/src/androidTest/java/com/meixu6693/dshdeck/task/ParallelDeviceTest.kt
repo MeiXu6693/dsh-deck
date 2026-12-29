@@ -31,15 +31,15 @@ import java.io.File
 
 /**
  * 真机测试:开关 parallelTasks 打开时,两个对话的任务同时跑,各占一块虚拟屏。
- * 需要安卓 14+、内置助手在运行、Deck 无障碍服务已开启。脚本模型按开始顺序分给两个任务。
+ * 需要安卓 14+、内置助手在运行、Deck 无障碍服务已开启。脚本客户端按开始顺序分给两个任务。
  */
 @RunWith(AndroidJUnit4::class)
 class ParallelDeviceTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private lateinit var shell: IDeckShell
-    private val models = listOf(ScriptedModel(), ScriptedModel())
-    /** 按对话分脚本模型:起标题等也会向工厂要模型,按调用次数分会错位;同一对话(同一会话号)始终拿同一个。 */
-    private val bySession = java.util.concurrent.ConcurrentHashMap<String, ScriptedModel>()
+    private val agents = listOf(ScriptedAgent(), ScriptedAgent())
+    /** 每条会话始终使用同一个客户端。 */
+    private val bySession = java.util.concurrent.ConcurrentHashMap<String, ScriptedAgent>()
     private lateinit var priorFlags: SpeedFlags
 
     @Before
@@ -53,11 +53,9 @@ class ParallelDeviceTest {
         priorFlags = killRecord.takeIf { it.exists() }?.let { runCatching { SpeedFlags.parse(JSONObject(it.readText()).getString(FLAGS_KEY)) }.getOrNull() }
             ?: flags.speedFlags()
         flags.setSpeed(priorFlags.copy(parallelTasks = true))
-        testTasks.modelFactory = { _, session ->
-            synchronized(bySession) { bySession.getOrPut(session.id) { models[bySession.size.coerceAtMost(1)] } }
+        testTasks.evalHooks.agent = { conversation, _ ->
+            synchronized(bySession) { bySession.getOrPut(conversation) { agents[bySession.size.coerceAtMost(1)] } }
         }
-        testTasks.lightModelFactory = { _, _ -> null }
-        testTasks.visionModelFactory = { _, _ -> null }
     }
 
     @After
@@ -66,27 +64,25 @@ class ParallelDeviceTest {
         DeviceTaskState.runs.value.forEach { it.cancel() }
         pollUntil(15_000) { DeviceTaskState.busy.value.takeIf { !it } }
         FeatureFlags.get(context).setSpeed(priorFlags)
-        testTasks.modelFactory = TaskEnvironment.defaultModelFactory
-        testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-        testTasks.visionModelFactory = TaskEnvironment.defaultVisionModelFactory
+        testTasks.evalHooks.agent = null
     }
 
     private fun clockPackage(): String =
         context.packageManager.resolveActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0)?.activityInfo?.packageName
             ?: error("no clock app handles ACTION_SHOW_ALARMS")
 
-    /** 开一个新对话的任务,等它的模型第一次被调到;返回对话编号。 */
-    private fun startTask(goal: String, model: ScriptedModel): String {
+    /** 开一个新对话的任务,等待首次 DSH 请求;返回对话编号。 */
+    private fun startTask(goal: String, agent: ScriptedAgent): String {
         val before = DeviceTaskState.conversationId.value
         TaskService.start(context, goal)
-        assertEquals(1, model.awaitCall().number)
+        assertEquals(1, agent.awaitCall().number)
         return pollUntil(5_000) { DeviceTaskState.conversationId.value?.takeIf { it != before } } ?: error("task did not start")
     }
 
     private fun displayOf(conversationId: String): Int =
         pollUntil(10_000) { DeviceTaskState.run(conversationId)?.displayId?.value?.takeIf { it >= 0 } } ?: -1
 
-    private fun finish(model: ScriptedModel) = model.answer("done")
+    private fun finish(agent: ScriptedAgent) = agent.answer("done")
 
     private fun ended(conversationId: String): TaskState? {
         val run = DeviceTaskState.run(conversationId) ?: return TaskState.Cancelled
@@ -97,7 +93,7 @@ class ParallelDeviceTest {
     @Test
     fun twoTasksRunOnTwoDisplays() {
         val mainBefore = DeviceSupport.mainScreenState(shell)
-        val (a, b) = models
+        val (a, b) = agents
         val first = startTask("设置版本号", a)
         val second = startTask("在时钟里新建一个带标记的闹钟", b)
         assertEquals(2, DeviceTaskState.runs.value.size)
@@ -130,7 +126,7 @@ class ParallelDeviceTest {
     /** 两个任务都要开设置:后开的那个拿到 app_in_use_by_other_task,不把设置从第一个任务手里抢走。 */
     @Test
     fun sameAppSecondTaskGetsConflictError() {
-        val (a, b) = models
+        val (a, b) = agents
         val first = startTask("设置版本号", a)
         a.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
         assertEquals(2, a.awaitCall().number)
@@ -139,7 +135,7 @@ class ParallelDeviceTest {
 
         startTask("设置里看存储", b)
         b.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        val result = b.awaitCall().messages.last().toString()
+        val result = b.awaitCall().result
         assertTrue(result, "app_in_use_by_other_task" in result)
         assertEquals(settingsTask, shell.topTaskId(displayA))
 
@@ -180,7 +176,7 @@ class ParallelDeviceTest {
         val clock = clockPackage()
         val prior = JSONObject().put(SETTINGS, shell.getAudioMode(SETTINGS)).put(clock, shell.getAudioMode(clock))
             .put(FLAGS_KEY, priorFlags.describe())
-        val (a, b) = models
+        val (a, b) = agents
         startTask("设置版本号", a)
         startTask("在时钟里新建一个带标记的闹钟", b)
         a.feed("phone_launch_app", """{"package":"$SETTINGS"}""")

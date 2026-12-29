@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 class CancelLeakDeviceTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val models = List(ROUNDS) { ScriptedModel() }
+    private val agents = List(ROUNDS) { ScriptedAgent() }
     private val handed = AtomicInteger()
 
     @Before
@@ -32,9 +32,7 @@ class CancelLeakDeviceTest {
         DeviceSupport.shell()
         DeviceSupport.service()
         sh("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
-        testTasks.modelFactory = { _, _ -> models[handed.getAndIncrement().coerceAtMost(ROUNDS - 1)] }
-        testTasks.lightModelFactory = { _, _ -> null }
-        testTasks.visionModelFactory = { _, _ -> null }
+        testTasks.evalHooks.agent = { _, _ -> agents[handed.getAndIncrement().coerceAtMost(ROUNDS - 1)] }
     }
 
     @After
@@ -42,20 +40,18 @@ class CancelLeakDeviceTest {
         TaskService.cancel(context)
         pollUntil(15_000) { DeviceTaskState.busy.value.takeIf { !it } }
         sh("am force-stop $SETTINGS")
-        testTasks.modelFactory = TaskEnvironment.defaultModelFactory
-        testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-        testTasks.visionModelFactory = TaskEnvironment.defaultVisionModelFactory
+        testTasks.evalHooks.agent = null
     }
 
     @Test
     fun quickCancelLeavesNoDisplay() {
         repeat(ROUNDS) { i ->
-            val model = models[i]
+            val agent = agents[i]
             TaskService.start(context, "测试任务 $i")
-            assertEquals(1, model.awaitCall().number)
-            // 轮流建虚拟屏、网页显示
-            if (i % 2 == 0) model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-            else model.feed("web_navigate", """{"url":"https://example.com/"}""")
+            assertEquals(1, agent.awaitCall().number)
+            // Alternate cancelling during display creation and during a read-only catalog call.
+            if (i % 2 == 0) agent.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
+            else agent.feed("phone_list_apps")
             Thread.sleep((i / 2 % 5) * 40L)
             TaskService.cancel(context)
             assertNotNull("round $i did not end", pollUntil(15_000) { DeviceTaskState.busy.value.takeIf { !it } })

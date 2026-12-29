@@ -178,14 +178,12 @@ class RemoteTaskRecoveryDeviceTest {
         val id = driver ?: UUID.randomUUID().toString()
         val goal = "Recovery check $id"
         val service = RemoteTaskService(app.remoteTasks)
-        val model = ScriptedModel().apply { intent = "ACT" }
+        val agent = ScriptedAgent()
         val pool = Executors.newFixedThreadPool(6)
         val usb = app.mcp.usb.enabled.value
         var chat: String? = null
         try {
-            testTasks.modelFactory = { _, _ -> model }
-            testTasks.lightModelFactory = { _, _ -> null }
-            testTasks.visionModelFactory = { _, _ -> null }
+            testTasks.evalHooks.agent = { _, _ -> agent }
             if (driver != null) {
                 ui.runOnIdle { app.mcp.setUsbEnabled(true) }
                 ui.waitUntil(30_000) { app.mcp.state.value is McpServerState.Listening }
@@ -204,7 +202,7 @@ class RemoteTaskRecoveryDeviceTest {
                 val error = runCatching { service.start(otherGoal, thread, id) }.exceptionOrNull() as RemoteTaskError
                 assertEquals(RemoteTaskError.Code.CONFLICT, error.code)
             }
-            model.awaitCall()
+            agent.awaitCall()
             assertEquals(1, app.taskState.runs.value.count { it.conversationId == conversation })
             if (driver == null) {
                 // Make exactly this receipt write fail until the ordinary phone turn has been saved.
@@ -212,20 +210,20 @@ class RemoteTaskRecoveryDeviceTest {
                     db.execSQL("""CREATE TRIGGER reject_test_result BEFORE UPDATE OF result ON receipts
                         WHEN NEW.id='$id' BEGIN SELECT RAISE(ABORT,'test write failure'); END""")
                     try {
-                        model.answer("Recovered answer")
+                        agent.answer("Recovered answer")
                         ui.waitUntil(30_000) { app.conversations.turns(conversation).any { it.userText == goal } }
                         val failure = runCatching { service.get(id) }.exceptionOrNull() as RemoteTaskError
                         assertEquals(RemoteTaskError.Code.UNAVAILABLE, failure.code)
                     } finally { db.execSQL("DROP TRIGGER reject_test_result") }
                 }
-            } else model.answer("Recovered answer")
+            } else agent.answer("Recovered answer")
             ui.waitUntil(30_000) { service.get(id).state is TaskState.Succeeded }
             assertEquals("Recovered answer", (service.start(goal, null, id).state as TaskState.Succeeded).answer)
             ui.waitUntil(20_000) { app.conversations.turns(conversation).count { it.userText == goal } == 1 }
             if (driver != null) {
                 val interrupted = requireNotNull(InstrumentationRegistry.getArguments().getString("interruptId"))
                 service.start("Interrupt check $interrupted", conversation, interrupted)
-                model.awaitCall()
+                agent.awaitCall()
                 File(app.cacheDir, "recovery-ready-$id").writeText("ready")
                 // The disposable emulator driver force-stops this process here.
                 ui.waitUntil(90_000) { false }
@@ -236,9 +234,7 @@ class RemoteTaskRecoveryDeviceTest {
             assertEquals(RemoteTaskError.Code.GONE, gone.code)
         } finally {
             pool.shutdownNow()
-            testTasks.modelFactory = TaskEnvironment.defaultModelFactory
-            testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-            testTasks.visionModelFactory = TaskEnvironment.defaultVisionModelFactory
+            testTasks.evalHooks.agent = null
             if (driver != null && !usb) ui.runOnIdle { app.mcp.setUsbEnabled(false) }
             chat?.let { runBlocking { app.conversationDeleter.delete(it) } }
         }

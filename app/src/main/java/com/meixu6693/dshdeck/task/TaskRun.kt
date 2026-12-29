@@ -203,7 +203,7 @@ class TaskRun(
     /** 本次任务使用的沙箱工作区(同项目对话共用 `p:<projectId>`,其余沿用对话工作区)。 */
     internal val workspaceKey: WorkspaceKey by lazy { webPhoneWorkspace ?: WorkspaceResolver.resolveFor(service, conversationId) }
 
-    /** App 给的模型来源、评测钩子、屏幕画面的开关。 */
+    /** 任务显示状态和评测钩子。 */
     internal val env = TaskEnvironment.of(service)
     /** App 给的手机服务(共用的 shell 连接、「去设置」提示)、异常退出后的恢复。 */
     internal val phoneServices = PhoneServices.of(service)
@@ -510,9 +510,15 @@ class TaskRun(
             wakeHandoff = null
             val receipt = harnessScheduleAttachment
             val webPhone = webPhoneWire
+            val script = if (BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug") env.evalHooks.agent else null
             val delegate = when {
                 receipt != null -> HarnessScheduledAgent(service, receipt)
                 webPhone != null -> ExternalAgent { turn -> WebPhoneTurns.serve(webPhone, this, turn) }
+                script != null -> script(conversationId) { shared ->
+                    synchronized(service.taskState.shownLock) {
+                        runState._sharedFiles.value = runState._sharedFiles.value + shared
+                    }
+                }
                 else -> HarnessAgent(service, conversationId, HarnessRuntime(service).active(), workspaceKey)
             }
             val ph = assemblePhone(a)

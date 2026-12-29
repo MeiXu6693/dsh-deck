@@ -25,10 +25,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
+import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import java.util.Base64
 import java.util.UUID
 
-/** Uses the production authenticated listener, task service, inbox and MediaStore with a local scripted model. */
+/** Uses the production authenticated listener, task service, inbox and MediaStore with a scripted DSH client. */
 @RunWith(AndroidJUnit4::class)
 class RemoteTaskFilesDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
@@ -37,7 +39,7 @@ class RemoteTaskFilesDeviceTest {
         val app = ApplicationProvider.getApplicationContext<DeckApp>()
         val usb = app.mcp.usb.enabled.value
         val conversation = "mcp-" + UUID.randomUUID()
-        val model = ScriptedModel().apply { intent = "ACT" }
+        val agent = ScriptedAgent()
         val client = OkHttpClient()
         val csv = "SKU,数量\n".repeat(40_000).toByteArray()
         val args = InstrumentationRegistry.getArguments()
@@ -45,10 +47,12 @@ class RemoteTaskFilesDeviceTest {
         val receipt = File(app.cacheDir, "desktop-file-test-$driverId")
         var usedConversation = conversation
         var exported: Uri? = null
+        lateinit var export: AndroidSandbox
         try {
-            testTasks.modelFactory = { _, _ -> model }
-            testTasks.lightModelFactory = { _, _ -> null }
-            testTasks.visionModelFactory = { _, _ -> null }
+            testTasks.evalHooks.agent = { _, onShared ->
+                export = AndroidSandbox(app, SandboxState.get(app), onShared)
+                agent
+            }
             receipt.delete()
             if (!usb) ui.runOnIdle { app.mcp.setUsbEnabled(true) }
             ui.waitUntil(20_000) { app.mcp.state.value is McpServerState.Listening }
@@ -105,11 +109,14 @@ class RemoteTaskFilesDeviceTest {
                 assertEquals(1, bitmap.width)
                 bitmap.recycle()
             }
-            model.awaitCall()
-            model.feed("share_file", JSONObject().put("path", input).put("name", "核对结果.csv").toString())
-            val reply = model.awaitCall()
-            assertTrue("share_file did not export: " + reply.messages.last(), app.remoteTasks.get(task)!!.files.isNotEmpty())
-            model.answer("文件已经导出")
+            agent.awaitCall()
+            // The DSH client produces the file. Exercise the real workspace gate, export and task receipt.
+            agent.step {
+                export.share(File(workspace, input.removePrefix("/workspace/")), "核对结果.csv")
+            }
+            val reply = agent.awaitCall()
+            assertTrue("File export failed: " + reply.result, app.remoteTasks.get(task)!!.files.isNotEmpty())
+            agent.answer("文件已经导出")
             ui.waitUntil(30_000) { request("/tasks/$task").getString("status") == "done" }
             val file = request("/tasks/$task").getJSONArray("files").getJSONObject(0)
             val result = ByteArrayOutputStream()
@@ -125,9 +132,7 @@ class RemoteTaskFilesDeviceTest {
             if (driverId != null) ui.waitUntil(120_000) { receipt.exists() }
         } finally {
             if (!usb) ui.runOnIdle { app.mcp.setUsbEnabled(false) }
-            testTasks.modelFactory = TaskEnvironment.defaultModelFactory
-            testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-            testTasks.visionModelFactory = TaskEnvironment.defaultVisionModelFactory
+            testTasks.evalHooks.agent = null
             receipt.delete()
             exported?.let { app.contentResolver.delete(it, null, null) }
             app.conversations.delete(usedConversation)

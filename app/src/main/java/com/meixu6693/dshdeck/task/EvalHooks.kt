@@ -1,5 +1,8 @@
 package com.meixu6693.dshdeck.task
 
+import com.meixu6693.dshdeck.chat.SharedFile
+import com.meixu6693.dshdeck.core.agent.ExternalAgent
+
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.cap.phone.OperatingPace
@@ -9,6 +12,9 @@ import com.meixu6693.dshdeck.core.cap.phone.OperatingPace
  * 进程里一份(见 [TaskEnvironment]),同时跑的几个任务共用(自动回答只看提问本身,对哪个任务都一样)。
  */
 class EvalHooks {
+    /** androidTest supplies the DSH client. TaskRun still applies the normal phone authorization. */
+    @Volatile internal var agent: ((String, (SharedFile) -> Unit) -> ExternalAgent)? = null
+
     /** 追问(ask_user)的自动回答;返回 null 或空白表示不答,任务一直等到评测超时。 */
     @Volatile var autoAnswer: ((prompt: String, options: List<String>?) -> String?)? = null
 
@@ -28,6 +34,7 @@ class EvalHooks {
     @Volatile var operatingPace: OperatingPace? = null
 
     fun reset() {
+        agent = null
         operatingPace = null
         autoAnswer = null
         onTakeover = "cancel"

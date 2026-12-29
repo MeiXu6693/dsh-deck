@@ -15,10 +15,8 @@ import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.SETTINGS
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.pollUntil
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport.sh
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.Role
 import com.meixu6693.dshdeck.shell.IDeckShell
-import com.meixu6693.dshdeck.task.ScriptedModel
+import com.meixu6693.dshdeck.task.ScriptedAgent
 import com.meixu6693.dshdeck.task.TaskService
 import android.util.Log
 import org.junit.After
@@ -28,10 +26,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.meixu6693.dshdeck.task.testTasks
-import com.meixu6693.dshdeck.task.TaskEnvironment
 
 /**
- * 真机测试:脚本模型在虚拟屏的设置里申报一次花钱的操作(只是申报,从不真的去做;只有花钱要同意,申报都带金额),
+ * 真机测试:脚本客户端在虚拟屏的设置里申报一次花钱的操作(只是申报,从不真的去做;只有花钱要同意,申报都带金额),
  * 检查高优先级通知的标题、正文和「同意」「不同意」按钮,以及不同意、同意、评测自动拒绝三条路。
  * 需要内置助手在运行、Deck 无障碍服务已开启。
  */
@@ -42,7 +39,7 @@ class ConfirmationDeviceTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private lateinit var shell: IDeckShell
     // 界面发起的任务在第一个工具调用前另问一次意图(没配轻量模型时问的就是这个模型):固定答 ACT,不占脚本
-    private val model = ScriptedModel().apply { intent = "ACT" }
+    private val agent = ScriptedAgent()
     private var appTask = -1
 
     @Before
@@ -50,9 +47,7 @@ class ConfirmationDeviceTest {
         shell = DeviceSupport.shell()
         DeviceSupport.service()
         sh("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
-        testTasks.modelFactory = { _, _ -> model }
-        testTasks.lightModelFactory = { _, _ -> null }
-        testTasks.visionModelFactory = { _, _ -> null }
+        testTasks.evalHooks.agent = { _, _ -> agent }
     }
 
     @After
@@ -62,9 +57,7 @@ class ConfirmationDeviceTest {
         pollUntil(10_000) { DeviceTaskState.state.value.takeIf { !it.running() } }
         pollUntil(10_000) { DeviceTaskState.busy.value.takeIf { !it } }
         if (appTask >= 0 && shell.topTaskId(Display.DEFAULT_DISPLAY) == appTask) sh("am force-stop $SETTINGS")
-        testTasks.modelFactory = TaskEnvironment.defaultModelFactory
-        testTasks.lightModelFactory = TaskEnvironment.defaultLightModelFactory
-        testTasks.visionModelFactory = TaskEnvironment.defaultVisionModelFactory
+        testTasks.evalHooks.agent = null
     }
 
     private fun TaskState.running() = this !is TaskState.Succeeded && this !is TaskState.Failed && this !is TaskState.Cancelled
@@ -76,17 +69,14 @@ class ConfirmationDeviceTest {
         .firstOrNull { it.notification.channelId == TaskService.CHANNEL_ATTENTION && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
         ?.notification
 
-    private fun lastToolResult(call: ScriptedModel.Call): String =
-        call.messages.last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().single().content
-
     /** 在虚拟屏上打开设置,然后申报「下单」;返回时任务正等用户同意。 */
     private fun startAndRequest() {
         TaskService.start(context, "测试确认关卡")
-        assertEquals(1, model.awaitCall().number)
-        model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        assertEquals(2, model.awaitCall().number)
+        assertEquals(1, agent.awaitCall().number)
+        agent.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
+        assertEquals(2, agent.awaitCall().number)
         appTask = shell.topTaskId(testTasks.agentDisplayId.value)
-        model.feed("request_confirmation", """{"action":"order","target":"测试项","content":"买测试项\n第二行","amount":"¥25","app":"$SETTINGS"}""")
+        agent.feed("request_confirmation", """{"action":"order","target":"测试项","content":"买测试项\n第二行","amount":"¥25","app":"$SETTINGS"}""")
         awaitState { it is TaskState.WaitingConfirmation }
     }
 
@@ -119,10 +109,10 @@ class ConfirmationDeviceTest {
         assertTrue(DeviceTaskState.state.value.toString(), DeviceTaskState.state.value is TaskState.WaitingConfirmation)
 
         TaskService.decline(context, ConfirmationNotifier.requestKey(DeviceTaskState.state.value as TaskState.WaitingConfirmation))
-        val result = lastToolResult(model.awaitCall())
+        val result = agent.awaitCall().result
         assertTrue(result, "confirmation_declined" in result)
         assertEquals(true, pollUntil(3_000) { if (attention() == null) true else null })
-        model.feed("end_not_done", """{"message":"用户没有同意下单,没有做这一步"}""")
+        agent.fail("用户没有同意下单,没有做这一步")
         val end = pollUntil(15_000) { DeviceTaskState.state.value.takeIf { !it.running() } }
         assertTrue(end.toString(), end is TaskState.Failed && "用户没有同意下单" in end.reason)
     }
@@ -133,11 +123,11 @@ class ConfirmationDeviceTest {
         val n = pollUntil(5_000) { attention()?.takeIf { it.actions?.size == 2 } } ?: error("no confirmation notification")
         // 按通知上的「同意」按钮本身发出的 Intent
         n.actions.first { it.title.toString() == "同意" }.actionIntent.send()
-        val result = lastToolResult(model.awaitCall())
+        val result = agent.awaitCall().result
         assertTrue(result, "\"approved\":true" in result)
         assertTrue(DeviceTaskState.state.value.toString(), DeviceTaskState.state.value !is TaskState.WaitingConfirmation)
         // 同意之后不真的去做:直接结束
-        model.feed("end_not_done", """{"message":"测试到此为止"}""")
+        agent.fail("测试到此为止")
         pollUntil(15_000) { DeviceTaskState.state.value.takeIf { !it.running() } }
     }
 
@@ -145,14 +135,14 @@ class ConfirmationDeviceTest {
     fun evalAutoDeclineSkipsTheUser() {
         testTasks.evalHooks.autoDecideConfirmation = { false }
         TaskService.start(context, "测试确认关卡")
-        assertEquals(1, model.awaitCall().number)
-        model.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
-        assertEquals(2, model.awaitCall().number)
+        assertEquals(1, agent.awaitCall().number)
+        agent.feed("phone_launch_app", """{"package":"$SETTINGS"}""")
+        assertEquals(2, agent.awaitCall().number)
         appTask = shell.topTaskId(testTasks.agentDisplayId.value)
-        model.feed("request_confirmation", """{"action":"send","target":"测试","content":"转账","amount":"¥25","app":"$SETTINGS"}""")
-        val result = lastToolResult(model.awaitCall())
+        agent.feed("request_confirmation", """{"action":"send","target":"测试","content":"转账","amount":"¥25","app":"$SETTINGS"}""")
+        val result = agent.awaitCall().result
         assertTrue(result, "confirmation_declined" in result)
-        model.feed("end_not_done", """{"message":"没有同意"}""")
+        agent.fail("没有同意")
         val end = pollUntil(15_000) { DeviceTaskState.state.value.takeIf { !it.running() } }
         assertTrue(end.toString(), end is TaskState.Failed)
     }
@@ -164,9 +154,9 @@ class ConfirmationDeviceTest {
         val first = pollUntil(5_000) { attention()?.takeIf { it.actions?.size == 2 } } ?: error("no confirmation notification")
         val firstApprove = first.actions.first { it.title.toString() == "同意" }.actionIntent
         TaskService.decline(context, ConfirmationNotifier.requestKey(DeviceTaskState.state.value as TaskState.WaitingConfirmation))
-        assertTrue(lastToolResult(model.awaitCall()).contains("confirmation_declined"))
+        assertTrue(agent.awaitCall().result.contains("confirmation_declined"))
         // 换一类动作再申报一次(同类同 App 被拒过就不会再问)
-        model.feed("request_confirmation", """{"action":"submit","target":"测试项","content":"提交测试项","amount":"¥25","app":"$SETTINGS"}""")
+        agent.feed("request_confirmation", """{"action":"submit","target":"测试项","content":"提交测试项","amount":"¥25","app":"$SETTINGS"}""")
         awaitState { it is TaskState.WaitingConfirmation && it.request.action.name == "submit" }
         pollUntil(5_000) { attention()?.takeIf { it.extras.getCharSequence(Notification.EXTRA_TITLE).toString() == "要你同意:提交" } }
         runCatching { firstApprove.send() } // 旧按钮可能已被系统作废,作废也算通过

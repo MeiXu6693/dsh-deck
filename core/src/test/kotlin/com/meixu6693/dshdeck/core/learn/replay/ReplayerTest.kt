@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.action.ActionExecutor
 import com.meixu6693.dshdeck.core.action.ActionRecorder
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.gate.TargetAppRestoreFailed
-import com.meixu6693.dshdeck.core.learn.knowledge.Link
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
@@ -207,8 +206,8 @@ class ReplayerTest {
         assertTrue(tap.resultJson, "\"portRef\":\"@e2\"" in tap.resultJson)
     }
 
-    private fun linkRoute() = Notes.route(listOf(
-        RouteStep("phone_open_link", """{"uri":"notes://new","package":"com.notes"}""", null, Anchors(null, emptyList()), Notes.editorA),
+    private fun linkRoute(args: String = """{"uri":"notes://new","package":"com.notes"}""") = Notes.route(listOf(
+        RouteStep("phone_open_link", args, null, Anchors(null, emptyList()), Notes.editorA),
     ))
 
     private class LinkScreen(val result: ActionResult) : ScreenPort by Notes.screen() {
@@ -216,8 +215,8 @@ class ReplayerTest {
         override suspend fun openLink(action: String?, uri: String?, packageName: String?): ActionResult { opened++; return result }
     }
 
-    // 路线里记着的链接此刻不在参考资料里:不去开,交还时说明没执行
-    @Test fun linkNoLongerAllowedStopsBeforeOpening() = runTest {
+    // 不执行路线里的任意链接
+    @Test fun rawLinkStopsBeforeOpening() = runTest {
         val s = LinkScreen(ActionResult.Ok(changed = true))
         val d = toolDispatcher(s, deepLinks = true).also { it.captureTargets = true }
         val out = replayerOn(d, Events()).run(RouteChoice(linkRoute(), emptyList()))
@@ -252,8 +251,8 @@ class ReplayerTest {
     // 执行前就被拒(另一个任务占着 App):executed 为假,错误码交给模型
     @Test fun preExecutionRejectionIsNotExecuted() = runTest {
         val s = LinkScreen(ActionResult.Failed("app_in_use_by_other_task"))
-        val d = toolDispatcher(s, deepLinks = true).also { it.captureTargets = true; it.allowLinks(listOf(Link("新建笔记", "notes://new", "com.notes"))) }
-        val out = replayerOn(d, Events()).run(RouteChoice(linkRoute(), emptyList()))
+        val d = toolDispatcher(s, deepLinks = true).also { it.captureTargets = true }
+        val out = replayerOn(d, Events()).run(RouteChoice(linkRoute("""{"action":"android.settings.SETTINGS"}"""), emptyList()))
         out as ReplayOutcome.Diverged
         assertFalse(out.executed)
         assertEquals("app_in_use_by_other_task", out.error)

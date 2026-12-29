@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.core.tool
 
 import com.meixu6693.dshdeck.core.safety.gate.IrreversibleDetector
 import com.meixu6693.dshdeck.core.safety.gate.needsCheck
-import com.meixu6693.dshdeck.core.learn.knowledge.Link
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
@@ -37,16 +36,13 @@ private class LinkScreen(
 class OpenLinkTest {
     private fun call(args: String) = Part.ToolCall("c1", "phone_open_link", args)
     private fun JsonObject.s(k: String) = this[k]!!.jsonPrimitive.content
-    private val listed = listOf(
-        Link("活动页", "https://example.com/a", "com.example.app"), Link("页面", "someapp://page/1"), Link("订单", "someapp://order/1"),
-    )
-    private fun d(s: ScreenPort) = toolDispatcher(s, deepLinks = true).also { it.allowLinks(listed) }
+    private fun d(s: ScreenPort) = toolDispatcher(s, deepLinks = true)
 
     @Test fun rejectsBlockedSchemes() = runTest {
         val s = LinkScreen()
         for (u in listOf("intent://x#Intent;end", "file:///sdcard/a", "content://media/1", "javascript:alert(1)")) {
             val r = d(s).execute(call("""{"uri":"$u","package":"com.x.y"}"""))
-            assertEquals(u, "invalid_link", r.content.s("error"))
+            assertEquals(u, "invalid_arguments", r.content.s("error"))
             assertFalse(r.content["ok"]!!.jsonPrimitive.boolean)
             assertTrue(r.content.containsKey("message")); assertTrue(r.content.containsKey("recoverable"))
         }
@@ -59,14 +55,14 @@ class OpenLinkTest {
         }
     }
 
-    @Test fun httpRequiresPackage() = runTest {
+    @Test fun rejectsHttpEvenWithPackage() = runTest {
         val s = LinkScreen()
-        assertEquals("invalid_link", d(s).execute(call("""{"uri":"https://example.com/a"}""")).content.s("error"))
-        assertEquals("invalid_link", d(s).execute(call("""{"uri":"http://example.com/a"}""")).content.s("error"))
+        assertEquals("invalid_arguments", d(s).execute(call("""{"uri":"https://example.com/a"}""")).content.s("error"))
+        assertEquals("invalid_arguments", d(s).execute(call("""{"uri":"http://example.com/a"}""")).content.s("error"))
         assertTrue(s.opened.isEmpty())
         val r = d(s).execute(call("""{"uri":"https://example.com/a","package":"com.example.app"}"""))
-        assertTrue(r.content.toString(), r.content["ok"]!!.jsonPrimitive.boolean)
-        assertEquals(listOf(Triple(null, "https://example.com/a", "com.example.app")), s.opened)
+        assertEquals("invalid_arguments", r.content.s("error"))
+        assertTrue(s.opened.isEmpty())
     }
 
     @Test fun unknownSettingsActionRejected() = runTest {
@@ -102,20 +98,20 @@ class OpenLinkTest {
         assertTrue(r.content.toString(), r.content["ok"]!!.jsonPrimitive.boolean)
     }
 
-    @Test fun needsUriOrAction() = runTest {
-        assertEquals("invalid_link", d(LinkScreen()).execute(call("{}")).content.s("error"))
+    @Test fun needsSettingsAction() = runTest {
+        assertEquals("invalid_arguments", d(LinkScreen()).execute(call("{}")).content.s("error"))
     }
 
     @Test fun unresolvedMapsToLinkUnresolved() = runTest {
         val s = LinkScreen(ActionResult.Failed("link_unresolved"))
-        val r = d(s).execute(call("""{"uri":"someapp://page/1"}"""))
+        val r = d(s).execute(call("""{"action":"android.settings.SETTINGS"}"""))
         assertEquals("link_unresolved", r.content.s("error"))
         assertTrue(r.content["recoverable"]!!.jsonPrimitive.boolean)
         assertTrue(r.content.s("message").contains("phone_launch_app"))
         s.result = ActionResult.Failed("app_in_use_by_user")
-        assertEquals("app_in_use_by_user", d(s).execute(call("""{"uri":"someapp://page/1"}""")).content.s("error"))
+        assertEquals("app_in_use_by_user", d(s).execute(call("""{"action":"android.settings.SETTINGS"}""")).content.s("error"))
         s.result = ActionResult.Failed("invalid_link")
-        assertEquals("invalid_link", d(s).execute(call("""{"uri":"someapp://page/1"}""")).content.s("error"))
+        assertEquals("invalid_link", d(s).execute(call("""{"action":"android.settings.SETTINGS"}""")).content.s("error"))
     }
 
     @Test fun portWithoutLinksIsUnsupported() = runTest {
@@ -143,24 +139,20 @@ class OpenLinkTest {
 
     @Test fun landingOnPaymentPageDoesNotRequestTakeover() = runTest {
         val s = LinkScreen(elements = listOf("确认付款", "¥ 25.00", "立即支付"))
-        val r = d(s).execute(call("""{"uri":"someapp://order/1"}"""))
+        val r = d(s).execute(call("""{"action":"android.settings.SETTINGS"}"""))
         assertTrue(r.content["ok"]!!.jsonPrimitive.boolean)
         assertTrue(r.content["paymentPage"]!!.jsonPrimitive.boolean)
         assertFalse(r.content.toString().contains("hand_to_user"))
     }
 
-    @Test fun onlyListedLinksOpen() = runTest {
+    @Test fun onlySettingsActionsOpen() = runTest {
         val s = LinkScreen()
         val r = d(s).execute(call("""{"uri":"someapp://other/2"}"""))
-        assertEquals("invalid_link", r.content.s("error"))
-        assertTrue(r.content.s("message").contains("reference notes"))
-        // 包名也要和列出的一致
-        assertEquals("invalid_link", d(s).execute(call("""{"uri":"https://example.com/a","package":"com.other.app"}""")).content.s("error"))
-        assertEquals("invalid_link", d(s).execute(call("""{"uri":"someapp://page/1","package":"com.other.app"}""")).content.s("error"))
-        assertEquals("invalid_link", toolDispatcher(s, deepLinks = true).execute(call("""{"uri":"someapp://page/1"}""")).content.s("error"))
+        assertEquals("invalid_arguments", r.content.s("error"))
+        assertEquals("invalid_arguments", d(s).execute(call("""{"uri":"https://example.com/a","package":"com.other.app"}""")).content.s("error"))
+        assertEquals("invalid_arguments", d(s).execute(call("""{"uri":"someapp://page/1","package":"com.other.app"}""")).content.s("error"))
+        assertEquals("invalid_arguments", toolDispatcher(s, deepLinks = true).execute(call("""{"uri":"someapp://page/1"}""")).content.s("error"))
         assertTrue(s.opened.isEmpty())
-        assertTrue(d(s).execute(call("""{"uri":"someapp://page/1"}""")).content["ok"]!!.jsonPrimitive.boolean)
-        // 设置页不需要列出
         assertTrue(toolDispatcher(s, deepLinks = true).execute(call("""{"action":"android.settings.SETTINGS"}""")).content["ok"]!!.jsonPrimitive.boolean)
     }
 

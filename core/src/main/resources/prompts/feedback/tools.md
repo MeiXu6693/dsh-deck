@@ -523,9 +523,6 @@ The screen could not be captured right now.
 ## vision_unavailable
 The vision model could not describe the screen this time: {{error}}. Read the element list instead, or try again.
 
-## link_not_listed
-Only links from the reference notes can be opened, exactly as listed (with the same package). Use phone_launch_app and navigate instead.
-
 ## located_stale
 ref_expired: the screen has changed since it was located, or this located reference is unknown or expired. Locate it on the screen again.
 

@@ -102,9 +102,6 @@ internal class ToolContext(
         get() = shots.step
         set(v) { shots.step = v }
 
-    /** 参考资料里给过模型的链接;不带 action 的 open_link 只能开这些(uri 与包名都要一致)。 */
-    val allowedLinks = mutableSetOf<Pair<String, String?>>()
-
     private val saved = mutableListOf<Change>()
     val savedChanges: List<Change> get() = synchronized(saved) { saved.toList() }
     fun noteSaved(c: Change) = synchronized(saved) { saved += c }

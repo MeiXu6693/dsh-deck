@@ -89,10 +89,10 @@ class Replayer(
                 find(snap, sel, choice.slots) ?: return diverged("the target element is not unique or not found", seen)
             }
             if (verb == Verb.Tap && target == null) return diverged("the tap has no target to check", seen)
-            // 链接只开参考资料里此刻还在的:资料改过,路线里记着的链接就不再放行
+            // 回放同样只允许明确的系统设置动作
             if (verb == Verb.OpenLink) {
                 fun arg(k: String) = (args[k] as? JsonPrimitive)?.contentOrNull
-                if (!tools.linkAllowed(arg("action"), arg("uri"), arg("package"))) return diverged("the link is no longer in the reference material", seen)
+                if (!tools.linkAllowed(arg("action"), arg("uri"), arg("package"))) return diverged("only approved Android settings actions can be opened", seen)
             }
             val call = target?.let { JsonObject(args + mapOf("ref" to JsonPrimitive(it.ref), "snapshotId" to JsonPrimitive(snap.snapshotId))) } ?: args
 

@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.cap.phone
 
 import com.meixu6693.dshdeck.core.safety.gate.IrreversibleDetector
-import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.prompt.Prompts
 import com.meixu6693.dshdeck.core.tool.Args
 import com.meixu6693.dshdeck.core.tool.Risk
@@ -19,10 +18,7 @@ import com.meixu6693.dshdeck.core.tool.LinkPolicy
 import com.meixu6693.dshdeck.core.screen.uistate.action
 import com.meixu6693.dshdeck.core.screen.uistate.session
 
-/**
- * 打开链接或设置页;只在提速开关 deepLinks 打开时提供。不可逆判定里它只是打开页面;
- * 落到付款页时让模型交给用户,页面上的操作照常过关卡。
- */
+/** 只开放系统设置动作，打开后的每一步仍走正常检查。 */
 internal object OpenLink : PhoneTool {
     override val verb = Verb.OpenLink
     override val batchable = true
@@ -33,24 +29,19 @@ internal object OpenLink : PhoneTool {
     override val def = ToolDef("phone_open_link",
         Prompts.tool("phone_open_link", "settings_actions" to LinkPolicy.SETTINGS_ACTIONS.joinToString(), "app_details" to LinkPolicy.APP_DETAILS),
         mapOf(
-            "uri" to str("The link to open, e.g. a link from the reference notes, or package:<name> for app details."),
             "action" to str("An Android settings action from the list above."),
-            "package" to str("Exact package name of the app that should open the link; required for http(s) links."),
-        ))
+            "uri" to str("Use package:<name> only for the app details action."),
+        ), listOf("action"))
 
     override fun available(ctx: ToolContext) = ctx.phone.deepLinks
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
         val uri = a.str("uri", max = 2000)?.trim()
-        val action = a.str("action")?.trim()
-        val pkg = a.str("package")?.trim()
-        LinkPolicy.check(action, uri, pkg)?.let { return fail("invalid_link", it) }
-        if (action == null && (uri to pkg) !in ctx.allowedLinks) {
-            return fail("invalid_link", Feedback["link_not_listed"])
-        }
+        val action = a.str("action")!!.trim()
+        LinkPolicy.check(action, uri, null)?.let { return fail("invalid_link", it) }
         // 换了页面,之前被拒的付款申报就不是这次的了
         ctx.refusedPay = null
-        val r = ctx.action(ctx.phone.screen.openLink(action, uri, pkg))
+        val r = ctx.action(ctx.phone.screen.openLink(action, uri, null))
         if (r.content["ok"] != JsonPrimitive(true)) return r
         ctx.appOpened = true
         val s = ctx.session.peek()
@@ -63,5 +54,5 @@ internal object OpenLink : PhoneTool {
         }), changed = r.changed)
     }
 
-    override fun logTarget(o: JsonObject, r: ToolExecution, ctx: ToolContext) = o.argStr("action") ?: o.argStr("uri")
+    override fun logTarget(o: JsonObject, r: ToolExecution, ctx: ToolContext) = o.argStr("action")
 }

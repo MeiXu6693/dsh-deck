@@ -278,7 +278,7 @@ class PaymentOnlyAskTest {
         assertEquals("own_app", m.result(2).s("error"))
         // 从别的 App 打开 Deck、打开它的应用详情:不做
         s.app = "com.chat"
-        val m2 = FakeModel(OBSERVE, tools(call("phone_launch_app", """{"package":"com.deck"}""")), tools(call("phone_open_link", """{"uri":"package:com.deck"}""")), GIVE_UP)
+        val m2 = FakeModel(OBSERVE, tools(call("phone_launch_app", """{"package":"com.deck"}""")), tools(call("phone_open_link", """{"action":"android.settings.APPLICATION_DETAILS_SETTINGS","uri":"package:com.deck"}""")), GIVE_UP)
         loop(m2, s, self = "com.deck").run("t")
         assertTrue(s.opened.isEmpty())
         assertEquals("own_app", m2.result(2).s("error"))

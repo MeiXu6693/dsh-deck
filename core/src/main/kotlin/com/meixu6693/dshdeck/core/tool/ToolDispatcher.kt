@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.tool
 
-import com.meixu6693.dshdeck.core.learn.knowledge.Link
 import com.meixu6693.dshdeck.core.screen.observation.CORE_SOURCE
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
 import com.meixu6693.dshdeck.core.screen.observation.Observation
@@ -543,14 +542,9 @@ class ToolDispatcher internal constructor(
     /** 主模型能看图时动作之后再看一眼:内容和画面是同一时刻的;什么都没打开时为 null。读到的记进账本。 */
     suspend fun lookNow(): Glance? = surfaces.viewNow()?.let { v -> Glance(v.content, v.image, v.imageId, remember(v.observations, surface)) }
 
-    /** 打开链接的工具此刻会不会放行这组参数(只看链接规则与参考资料,不执行)。 */
+    /** 回放前核对系统设置动作，不实际打开。 */
     fun linkAllowed(action: String?, uri: String?, pkg: String?): Boolean =
-        LinkPolicy.check(action, uri, pkg) == null && (action != null || (uri to pkg) in ctx.allowedLinks)
-
-    /** 循环把带链接的参考资料交给模型时登记这些链接。 */
-    fun allowLinks(links: List<Link>) {
-        links.forEach { ctx.allowedLinks += it.uri to it.packageName }
-    }
+        action != null && LinkPolicy.check(action, uri, pkg) == null
 
     /** 本次任务里 memory_save / memory_edit 写下的(结果卡片显示变更并可撤销)。 */
     val savedChanges: List<Change> get() = ctx.savedChanges

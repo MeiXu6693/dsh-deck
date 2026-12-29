@@ -6,6 +6,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.meixu6693.dshdeck.settings.FeatureFlags
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import com.meixu6693.dshdeck.ui.components.DeckSwitch
 import androidx.compose.foundation.layout.Column
@@ -161,6 +163,30 @@ internal fun VendorWakeDialog(onAccessibility: () -> Unit, onMicrophone: () -> U
     val context = LocalContext.current
     val flags = remember { FeatureFlags.get(context) }
     val enabled by remember(flags) { flags.vendorWakeChanges() }.collectAsState(flags.vendorWake())
+    val automatic by remember(flags) { flags.voiceAutoSubmitChanges() }.collectAsState(flags.voiceAutoSubmit())
+    var confirmAuto by remember { mutableStateOf(false) }
+    fun changeAuto(on: Boolean) {
+        if (on) confirmAuto = true else flags.setVoiceAutoSubmit(false)
+    }
+    if (confirmAuto) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmAuto = false },
+            title = { androidx.compose.material3.Text(stringResource(R.string.vendor_auto_title)) },
+            text = { androidx.compose.material3.Text(stringResource(R.string.vendor_auto_detail)) },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmAuto = false }) {
+                    androidx.compose.material3.Text(stringResource(android.R.string.cancel))
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    flags.setVoiceAutoSubmit(true)
+                    confirmAuto = false
+                }) { androidx.compose.material3.Text(stringResource(R.string.vendor_wake_enable)) }
+            },
+        )
+        return
+    }
     fun change(on: Boolean) {
         flags.setVendorWake(on)
         if (on && context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
@@ -170,7 +196,7 @@ internal fun VendorWakeDialog(onAccessibility: () -> Unit, onMicrophone: () -> U
         onDismissRequest = onClose,
         title = { androidx.compose.material3.Text(stringResource(R.string.vendor_wake_short)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 GroupCard {
                     ListRow(DeckIcons.Apps, stringResource(R.string.vendor_wake), first = true,
                         onClick = { change(!enabled) }) {
@@ -178,6 +204,13 @@ internal fun VendorWakeDialog(onAccessibility: () -> Unit, onMicrophone: () -> U
                     }
                 }
                 FooterNote(stringResource(R.string.vendor_wake_detail))
+                GroupCard {
+                    ListRow(DeckIcons.Apps, stringResource(R.string.vendor_auto_title), first = true,
+                        onClick = { changeAuto(!automatic) }) {
+                        DeckSwitch(automatic, ::changeAuto, Modifier.testTag("vendor-auto-submit"))
+                    }
+                }
+                FooterNote(stringResource(if (automatic) R.string.vendor_auto_hint else R.string.vendor_review_hint))
             }
         },
         dismissButton = {

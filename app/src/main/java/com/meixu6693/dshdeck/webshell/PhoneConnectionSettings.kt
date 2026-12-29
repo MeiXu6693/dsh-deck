@@ -48,23 +48,28 @@ internal class PhoneConnectionSettings(
     }
 
     /** A page can request forwarding. Only the phone owner can enable it. */
-    fun requestVendorWake(enabled: Boolean, current: () -> Boolean, refresh: () -> Unit) {
+    fun requestVoiceSetting(key: String, enabled: Boolean, current: () -> Boolean, refresh: () -> Unit) {
+        if (key != "vendorWake" && key != "voiceAutoSubmit") return
+        val auto = key == "voiceAutoSubmit"
+        fun save(on: Boolean) {
+            if (auto) flags.setVoiceAutoSubmit(on) else flags.setVendorWake(on)
+        }
         fun active() = current() && !activity.isFinishing && !activity.isDestroyed &&
             activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         if (!active() || !activity.hasWindowFocus()) return
-        if (!enabled || flags.vendorWake()) {
-            if (!enabled) flags.setVendorWake(false)
+        if (!enabled || (if (auto) flags.voiceAutoSubmit() else flags.vendorWake())) {
+            if (!enabled) save(false)
             refresh()
             return
         }
         val dialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.vendor_wake)
-            .setMessage(R.string.vendor_wake_detail)
+            .setTitle(if (auto) R.string.vendor_auto_title else R.string.vendor_wake)
+            .setMessage(if (auto) R.string.vendor_auto_detail else R.string.vendor_wake_detail)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.vendor_wake_enable) { _, _ ->
                 if (active()) {
-                    flags.setVendorWake(true)
-                    if (!DeckPermissions.granted(activity, android.Manifest.permission.RECORD_AUDIO)) {
+                    save(true)
+                    if (!auto && !DeckPermissions.granted(activity, android.Manifest.permission.RECORD_AUDIO)) {
                         deckPermissionRequests.request(DeckPermission.Microphone)
                     }
                 }
@@ -176,6 +181,7 @@ internal class PhoneConnectionSettings(
             .put("previewOutside", flags.previewOutside())
             .put("previewAutoHide", flags.previewAutoHide())
             .put("vendorWake", flags.vendorWake())
+            .put("voiceAutoSubmit", flags.voiceAutoSubmit())
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
             .put("phone", resources.getString(when {
                 lost -> R.string.phone_access_lost

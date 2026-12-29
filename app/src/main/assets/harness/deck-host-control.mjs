@@ -516,7 +516,8 @@ async function voiceTargets(ctx, run) {
 async function voiceRequest(ctx, request) {
   if (process.env.DECK_SESSION_CONTROLLER_SHIM !== '0') return { status: 'disabled' }
   const id = identifier(request)
-  if (request.operation === 'voice/begin') {
+  const wake = request.operation === 'voice/wake'
+  if (wake || request.operation === 'voice/begin') {
     if (voice) dropVoice(voice)
     const speech = ctx.get('speechController')
     const sessions = ctx.get('sessionController')
@@ -531,11 +532,12 @@ async function voiceRequest(ctx, request) {
     }
     const limit = Math.min(catalog.maxAudioBytes, 44 + 32000 * Math.min(60, catalog.maxDurationSeconds))
     if (!Number.isFinite(limit) || limit <= 44) return { status: 'unavailable' }
-    const run = { id, speech, sessions, providerId, language, limit, abort: new AbortController(),
+    const run = { id, wake, speech, sessions, providerId, language, limit, abort: new AbortController(),
       phase: 'starting', chunks: [], size: 0 }
     voice = run
     run.timer = setTimeout(() => dropVoice(run), 160_000)
-    run.targets = await voiceTargets(ctx, run)
+    // A wake command always creates its own session, even while other agents run.
+    run.targets = wake ? [{ label: null }] : await voiceTargets(ctx, run)
     if (voice !== run || run.targets.length > 64) return { status: 'changed' }
     run.phase = 'recording'
     return { status: 'ready' }
@@ -574,7 +576,9 @@ async function voiceRequest(ctx, request) {
   if (request.operation === 'voice/confirm' && run.phase === 'review' && Number.isInteger(request.index)) {
     run.phase = 'sending'
     const target = run.targets[request.index]
-    if (!target || !(await voiceTargets(ctx, run)).some(row => row.id === target.id)) return { status: 'changed' }
+    if (!target || (!run.wake && !(await voiceTargets(ctx, run)).some(row => row.id === target.id))) {
+      return { status: 'changed' }
+    }
     if (voice !== run || !sameService(ctx, 'sessionController', run.sessions)) return { status: 'changed' }
     const sessionId = target.id ?? (await run.sessions.create({})).sessionId
     if (!sessionId || voice !== run || !sameService(ctx, 'sessionController', run.sessions) ||
@@ -634,6 +638,7 @@ async function execute(ctx, request, signal) {
       return providerCatalog(ctx)
     case 'bash/limits':
       return ctx.get('deckBashLimits') ?? globalThis.__deckBashLimits ?? null
+    case 'voice/wake':
     case 'voice/begin':
     case 'voice/audio':
     case 'voice/transcribe':

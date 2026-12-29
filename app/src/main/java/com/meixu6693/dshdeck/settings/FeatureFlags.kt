@@ -400,6 +400,10 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         if (on && !floatingWindows()) setFloatingWindows(true)
     }
 
+    fun voiceAutoSubmit(): Boolean = prefs.getBoolean(VOICE_AUTO_SUBMIT, false)
+    fun setVoiceAutoSubmit(on: Boolean) { prefs.edit().putBoolean(VOICE_AUTO_SUBMIT, on).apply() }
+    fun voiceAutoSubmitChanges(): Flow<Boolean> = booleanChanges(VOICE_AUTO_SUBMIT, ::voiceAutoSubmit)
+
     fun vendorWake(): Boolean = prefs.getBoolean(VENDOR_WAKE, false)
     fun setVendorWake(on: Boolean) { prefs.edit().putBoolean(VENDOR_WAKE, on).apply() }
     fun vendorWakeChanges(): Flow<Boolean> = booleanChanges(VENDOR_WAKE, ::vendorWake)
@@ -615,6 +619,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val CAPSULE_MODE = "capsule_mode"
         private const val CAPSULE_RESUME_MODE = "capsule_resume_mode"
         // The old launch-only preference did not authorize microphone capture.
+        private const val VOICE_AUTO_SUBMIT = "voice_wake_auto_submit"
         private const val VENDOR_WAKE = "vendor_assistant_wake_record"
         private const val CAPSULE_HIDE_AT_EDGE = "capsule_hide_at_edge"
         private const val CAPSULE_HIDE_FULLSCREEN = "capsule_hide_fullscreen"

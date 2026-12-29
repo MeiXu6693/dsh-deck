@@ -200,7 +200,6 @@ class WebShellActivity : ComponentActivity() {
 
     private val uploadStaging by lazy { WebUploadStaging(File(cacheDir, "webupload")) }
 
-    private val wakeVoice = mutableStateOf<WakeVoice?>(null)
     private val vendorWakeSettings = mutableStateOf(false)
     private val noticeState = mutableStateOf<ShellNotice?>(null)
 
@@ -312,9 +311,9 @@ class WebShellActivity : ComponentActivity() {
         DeckPermissionRequests(this, { deckPermissionLauncher.launch(it) })
     }
 
-    internal fun requestVendorWake(connections: PhoneConnectionSettings, enabled: Boolean) {
+    internal fun requestVoiceSetting(connections: PhoneConnectionSettings, key: String, enabled: Boolean) {
         val ticket = pageAccess.ticket ?: return
-        connections.requestVendorWake(enabled, { pageAccess.accepts(ticket) }, ::publishPermissionChange)
+        connections.requestVoiceSetting(key, enabled, { pageAccess.accepts(ticket) }, ::publishPermissionChange)
     }
 
     private fun publishPermissionChange() {
@@ -682,9 +681,6 @@ class WebShellActivity : ComponentActivity() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
             setContent {
                 DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
-                    wakeVoice.value?.let { wake ->
-                        if (!wake.closed) WakeVoicePanel(wake)
-                    }
                     if (vendorWakeSettings.value) {
                         com.meixu6693.dshdeck.capsule.ui.VendorWakeDialog(
                             onAccessibility = { deckPermissionRequests.request(DeckPermission.Accessibility) },
@@ -1432,8 +1428,6 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onPause() {
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.pause(this)
-        wakeVoice.value?.let(PreviewVoice::cancelWake)
-        wakeVoice.value = null
         PreviewVoice.detach(microphonePrompt)
         voicePage.foreground = false
         if (::webView.isInitialized && !rendererGone && !voicePage.active) webView.onPause()
@@ -1456,16 +1450,11 @@ class WebShellActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == WebShellKeepAliveService.PICK_LOCATION || intent.action == WAKE_SETTINGS ||
-            intent.hasExtra(com.meixu6693.dshdeck.assistant.VendorWake.EXTRA)) setIntent(intent)
+        if (intent.action == WebShellKeepAliveService.PICK_LOCATION || intent.action == WAKE_SETTINGS) setIntent(intent)
     }
 
     override fun onPostResume() {
         super.onPostResume()
-        if (com.meixu6693.dshdeck.assistant.VendorWake.consume(intent) &&
-            FeatureFlags.get(this).vendorWake() && !vendorWakeSettings.value && wakeVoice.value?.closed != false) {
-            wakeVoice.value = WakeVoice()
-        }
         if (intent.action == WAKE_SETTINGS) {
             intent.action = null
             vendorWakeSettings.value = true

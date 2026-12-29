@@ -2,9 +2,8 @@ package com.meixu6693.dshdeck.assistant
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
-import android.content.Intent
 import android.content.pm.ApplicationInfo
-import java.util.UUID
+import com.meixu6693.dshdeck.webshell.WakeVoice
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -87,9 +86,16 @@ internal class VendorWake(private val service: ScreenAccessibility) {
             window.getBoundsInScreen(bounds)
             if (bounds.isEmpty || bounds.height() >= service.resources.displayMetrics.heightPixels * .9f) return
         }
+        if (!WakeVoice.available(app) || !service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) return
         lastLaunch = now
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-        openAssistantEntry(app, vendorWake = true)
+        // Let Back reach the vendor window before a focusable overlay can receive it.
+        handler.postDelayed({
+            if (ScreenAccessibility.instance.value !== service || !flags.vendorWake() || flags.quitRequested()) return@postDelayed
+            val dismissed = runCatching {
+                service.windowsOn(Display.DEFAULT_DISPLAY).none { it.id == id && (it.isActive || it.isFocused) }
+            }.getOrDefault(false)
+            if (dismissed) WakeVoice.open(app)
+        }, 280)
     }
 
     fun close() {
@@ -98,27 +104,7 @@ internal class VendorWake(private val service: ScreenAccessibility) {
         activityPackage = null
     }
 
-    companion object {
-        const val EXTRA = "deck.vendor.wake"
-        private var pending: String? = null
-        private var issued = 0L
-
-        // Only the just-observed window can start a capture. A restored Intent
-        // or a second delivery has no matching live request.
-        fun mark(intent: Intent) {
-            pending = UUID.randomUUID().toString()
-            issued = SystemClock.elapsedRealtime()
-            intent.putExtra(EXTRA, pending)
-        }
-
-        fun consume(intent: Intent): Boolean {
-            val id = intent.getStringExtra(EXTRA) ?: return false
-            intent.removeExtra(EXTRA)
-            if (pending != id) return false
-            pending = null
-            return SystemClock.elapsedRealtime() - issued in 0L..4_000L
-        }
-
+    private companion object {
         private val assistants = setOf(
             "com.miui.voiceassist", "com.miui.voicetrigger", "com.xiaomi.voiceassistant", "com.xiaomi.aiasst.service",
             "com.vivo.agent", "com.vivo.ai.copilot", "com.vivo.assistant", "com.vivo.voicewakeup",

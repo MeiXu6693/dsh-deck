@@ -33,7 +33,12 @@ class WechatOwnerToolTest {
 
     private fun ctx(capability: WechatOwnerCapability): ToolContext {
         val ctx = ToolContext(
-            ToolConfig(false, null, false, null, false, false, null, null, null, null, null),
+            ToolConfig(
+                visionEnabled = false, recordFrames = false, vision = null,
+                inlineScreen = false, adaptiveVision = false,
+                memory = null, profile = null, utterances = null,
+                conversationId = null, imageOps = null,
+            ),
             EvidenceLog(), ToolIndex(capability.tools()), Shots(),
         )
         capability.onTaskStart(ctx)

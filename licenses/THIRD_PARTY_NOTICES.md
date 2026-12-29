@@ -16,18 +16,15 @@
   - `core/src/main/kotlin/com/meixu6693/dshdeck/core/calls/`
   - `app/src/test/java/com/meixu6693/dshdeck/calls/`
   - `app/src/test/java/com/meixu6693/dshdeck/cap/phone/shell/ShellCallAudioTest.kt`
-  - `app/src/test/java/com/meixu6693/dshdeck/ui/CallDeviceReadinessTest.kt`
   - `core/src/test/kotlin/com/meixu6693/dshdeck/core/mcp/McpCallToolsTest.kt`
 - Modifications: 默认问候语等产品文案按 DSH Deck 调整为「DSH Deck AI 电话助手」,相关测试断言随之同步。
 - Additional port: FlashPhone v1.1.6–v1.1.12 (through `8bcd8d89a20141f47d4d24c61debc42dabaa2676`):
-  foreground voice briefing (`calls/briefing/`, `ui/CallVoiceBriefingHost.kt`), call-bound DTMF
-  (`CallDtmfExecutor`, `ui/CallDtmfKeypad.kt`), protocol/ASR fixes and their unit/UI tests.
-  Adapted to DSH Deck voice profiles, provider interface, existing task form, theme and translations;
-  FlashPhone standalone navigation, recording and remote-device services are not included.
+  call-bound DTMF (CallDtmfExecutor), protocol and ASR fixes, adapted to Deck's voice
+  providers, with corresponding unit tests.
 - Follow-up port: FlashPhone v1.1.13 (`554e69207de151329f71821f915cde997f8e69fc`),
-  per-carrier-call task binding and compact latest-transcript context; adapted to DSH Deck's
-  existing call card and transcript role labels, with ownership/lifetime regressions.
-- Service: 实时语音经火山引擎（Volcengine）的 WebSocket 接口,凭证由用户在通话设置页填写。
+  per-carrier-call task binding and compact latest-transcript context, with tests
+  for ownership and lifetime.
+- Service: 通话通过配置的实时语音服务或语音级联处理。火山引擎通道使用 Volcengine WebSocket 接口。
 
 ## scrcpy
 
@@ -35,15 +32,15 @@
 - License: Apache-2.0
 - Usage: 以 shell 身份取得系统上下文(ActivityThread / 伪装包名的 Context)的做法仿照 scrcpy。
   源文件头部保留出处:
-  - `app/src/main/java/com/meixu6693/dshdeck/shell/ShellContext.kt`
+  - `app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/ShellContext.kt`
 
 ## Apache Commons Compress
 
 - Project: https://commons.apache.org/
 - Artifact: `org.apache.commons:commons-compress:1.28.0`
 - License: Apache-2.0
-- Usage: 以库的形式依赖,用于辅助处理旧归档与删除目录树
-  (`core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/RootfsExtractor.kt`);Appine 运行环境改由上游 importRootfs 导入。
+- Usage: Janux 通过 `core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/RootfsExtractor.kt`
+  读取已校验的 Alpine 根文件系统归档。Appine 使用自身的导入接口。
 - NOTICE:
 
 ```
@@ -113,7 +110,7 @@ The Apache Software Foundation (https://www.apache.org/).
 ## kotlinx.coroutines
 
 - Project: https://github.com/Kotlin/kotlinx.coroutines
-- Artifacts: `org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0`、`kotlinx-coroutines-core-jvm:1.9.0`、`kotlinx-coroutines-android:1.9.0`
+- Artifacts: `org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2`、`kotlinx-coroutines-core-jvm:1.10.2`、`kotlinx-coroutines-android:1.10.2`
 - License: Apache-2.0(依据各自 POM)
 - Usage: 以库的形式依赖,打进 APK。
 
@@ -143,7 +140,7 @@ The Apache Software Foundation (https://www.apache.org/).
 - Project: https://square.github.io/okhttp/
 - Artifact: `com.squareup.okhttp3:okhttp:4.12.0`
 - License: Apache-2.0(依据 POM)
-- Usage: 以库的形式依赖,用于访问模型接口。
+- Usage: 安装、更新和应用网络请求。
 
 ## Okio
 
@@ -162,7 +159,6 @@ The Apache Software Foundation (https://www.apache.org/).
     `compose.material:material-icons-core`、`material-ripple`(以上各含 `-android` 变体)
   - `compose.material3:material3:1.3.1`
   - `activity:activity`、`activity-ktx`、`activity-compose`:1.9.3
-  - `window:window`、`window-core`:1.3.0(折叠姿态与铰链信息)
   - `lifecycle:*`(common、common-java8、livedata-core、process、runtime、runtime-compose、runtime-ktx、viewmodel、
     viewmodel-ktx、viewmodel-savedstate):2.8.3
   - `core:core`、`core-ktx`:1.13.1;`annotation:annotation`:1.8.1;`annotation-experimental`:1.4.1;
@@ -170,7 +166,7 @@ The Apache Software Foundation (https://www.apache.org/).
     `savedstate:savedstate`、`savedstate-ktx`:1.2.1;`emoji2:emoji2`:1.3.0;`profileinstaller`:1.3.1;
     `startup:startup-runtime`:1.1.1;`concurrent:concurrent-futures`:1.1.0;`autofill`:1.0.0;
     `customview:customview-poolingcontainer`:1.0.0;`graphics:graphics-path`:1.0.1;`interpolator`:1.0.0;
-    `tracing`:1.0.0;`versionedparcelable`:1.1.1;`webkit:webkit`:1.12.1(内置浏览器)
+    `tracing`:1.2.0;`versionedparcelable`:1.1.1;`webkit:webkit`:1.12.1(本地及远程 WebView)
 - Usage: 界面与系统组件库,打进 APK。
 
 ## Debian GNU/Linux
@@ -189,7 +185,7 @@ The Apache Software Foundation (https://www.apache.org/).
 - Project: https://github.com/zxing/zxing
 - Artifact: `com.google.zxing:core:3.5.3`
 - License: Apache-2.0(依据 Maven POM)
-- Usage: 以库的形式依赖,未修改其代码;只用于在 Android 本机生成微信绑定二维码。
+- Usage: 在 Android 设备上识别远程配对二维码。
 
 ## commonmark-java
 
@@ -229,9 +225,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## xterm.js
 
 - Project: https://github.com/xtermjs/xterm.js
-- Version: `@xterm/xterm` 5.5.0, `@xterm/addon-fit` 0.10.0
 - License: MIT
-- Usage: 用户终端页面的终端仿真器，随 APK 打包在 `app/src/main/assets/terminal/`。
+- Usage: DSH 终端依赖 xterm.js 系列包。版本见随 DSH 安装的包清单。
 
 ```
 Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)

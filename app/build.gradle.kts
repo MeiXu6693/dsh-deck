@@ -300,19 +300,17 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // androidx.test (Espresso/Compose tests) needs androidx.tracing.Trace.forceEnableAppTracing().
     implementation("androidx.tracing:tracing:1.2.0")
-    implementation(libs.androidx.window)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.xz)
     implementation(libs.commonmark)
     implementation(libs.commonmark.ext.gfm.tables)
     implementation(libs.commonmark.ext.gfm.strikethrough)
     // 两种识别模型都随 APK 安装；首次使用不依赖 Play 服务下载。
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.text.recognition.chinese)
-    // 微信绑定二维码只在本机编码，不调用在线图片服务。
+    // 远程配对二维码由相机画面在本地识别。
     implementation(libs.zxing.core)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
@@ -326,8 +324,6 @@ dependencies {
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
-    // Older transitive Espresso reflects on InputManager.getInstance(), removed on newer devices.
-    androidTestImplementation(libs.androidx.test.espresso)
     debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

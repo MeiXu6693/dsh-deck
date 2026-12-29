@@ -38,7 +38,10 @@ class LicensesTest {
         assertTrue(Licenses.GPL_SOURCE_OFFER.contains("Debian"))
         assertTrue(Licenses.GPL_SOURCE_OFFER.contains("待核") || Licenses.GPL_SOURCE_OFFER.contains("复核"))
         assertTrue(byName.getValue("Debian GNU/Linux").note.contains("Appine"))
-        assertEquals("0BSD", byName.getValue("XZ for Java").license)
+        assertTrue("XZ for Java" !in byName)
+        assertEquals("Apache-2.0", byName.getValue("Apache Commons Compress").license)
+        assertEquals("Apache-2.0", byName.getValue("ZXing").license)
+        assertEquals("MIT", byName.getValue("xterm.js").license)
     }
 
     @Test

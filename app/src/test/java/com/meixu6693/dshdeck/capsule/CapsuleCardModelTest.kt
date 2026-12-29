@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.capsule
 
 import org.junit.Rule
 import com.meixu6693.dshdeck.i18n.ChineseTexts
-import com.meixu6693.dshdeck.cap.web.KeptPage
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.GateReason
@@ -36,18 +35,6 @@ class CapsuleCardModelTest {
     private val running = TaskState.Running(2, "note", "tap")
 
     // ---------- 只说一件 ----------
-
-    @Test fun keptPageCardWhenNothingElse() {
-        val kept = KeptPage(3, "c-k", "r-k", "播放课程", "course.example.com", null, null, 0, 7_200_000)
-        val v = CapsuleCards.of(emptyList(), null, idle = CardView.Chat("c-x"), kept = kept)
-        assertEquals(CardView.Kept(kept), v)
-        // 卡片上没有输入框、没有停止;「打开对话」去它来自的对话
-        assertNull(CapsuleCards.input(v!!))
-        assertNull(CapsuleCards.stopKey(v))
-        assertEquals("c-k", CapsuleCards.conversationOf(v))
-        // 有任务(进行中或刚结束)时还是说任务
-        assertEquals("a", keyOf(CapsuleCards.of(listOf(card("a", running)), null, kept = kept)))
-    }
 
     @Test fun oneRunOpensItsDetailDirectly() {
         val v = CapsuleCards.of(listOf(card("a", running)), null) as CardView.Detail
@@ -223,8 +210,5 @@ class CapsuleCardModelTest {
         assertEquals("a", keyOf(CapsuleCards.of(listOf(ended), null, idle = CardView.Chat("c-a", current = true))))
         // 兜底那张「最近对话」不抢:它不是用户此刻在的
         assertEquals("a", keyOf(CapsuleCards.of(listOf(ended), null, idle = CardView.Chat("c-z", title = "别的"))))
-        // 没有任务、后台还留着一页:照旧是那一页的卡片,不被空闲卡片顶掉
-        val kept = KeptPage(3, "c-k", "r-k", "播放课程", "course.example.com", null, null, 0, 7_200_000)
-        assertEquals(CardView.Kept(kept), CapsuleCards.of(emptyList(), null, idle = fresh, kept = kept))
     }
 }

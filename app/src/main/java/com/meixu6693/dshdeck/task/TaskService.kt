@@ -41,7 +41,6 @@ import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.time.LocalTime
-import com.meixu6693.dshdeck.core.cap.web.KeptPageClose
 
 /**
  * 这条通知照发、照进通知栏,但不响、不振、不弹横幅:用系统的分组提醒规则(只让组摘要提醒,这条是组里的普通通知,
@@ -113,9 +112,6 @@ class TaskService : Service() {
         return ChannelInteraction(outbox, channelFor(peer), peer)
     }
 
-    /** 任务结束后留在后台的那一页(见 [com.meixu6693.dshdeck.cap.web.PageKeeper]):留着时服务不退,前台通知换成它的。 */
-    internal val keeper get() = (application as com.meixu6693.dshdeck.DeckApp).pageKeeper
-
     internal fun otherRunHasDisplay(run: TaskRun) = center.running().any { it !== run && it.displayId.value >= 0 }
     internal fun hasActiveRuns() = center.running().isNotEmpty()
     internal fun screenControlRuns(): List<TaskRun> = center.running() + webPhoneRuns.values
@@ -134,7 +130,7 @@ class TaskService : Service() {
     /** 一个 web-phone run 收尾：都收完了、也没有别的活时才退服务。 */
     internal fun endWebPhoneRun() {
         if (webPhoneRunCount.decrementAndGet() == 0 &&
-            !taskState._busy.value && keeper.page.value == null) {
+            !taskState._busy.value) {
             stopSelf(lastStartId)
         }
     }
@@ -167,16 +163,6 @@ class TaskService : Service() {
         super.onCreate()
         (application as com.meixu6693.dshdeck.DeckApp).prepareForWork()
         ensureChannels(this)
-        // 留着的那一页变了:通知跟着换;关掉了而没有任务时退出前台、停掉服务
-        // 只跟「留着 → 换了 / 关了」:开头那个「没有」不算,免得和正在开始的任务抢着停服务
-        scope.launch {
-            var had = false
-            keeper.page.collect { p ->
-                if (p == null && !had) return@collect
-                had = p != null
-                onKeptPage(p)
-            }
-        }
         // 没结束的运行在 App 启动时就处理过了;这里只补一道(进程里只做一次),并把此刻在跑的运行排除在外
         if (!FeatureFlags.get(this).quitRequested()) {
             (application as com.meixu6693.dshdeck.DeckApp).runRecovery.recover(center.runs().map { RunId(it.key) }.toSet())
@@ -287,7 +273,6 @@ class TaskService : Service() {
                     ?: intent.getStringExtra(EXTRA_ANSWER)
                 if (!text.isNullOrBlank()) run?.answer(text.trim(), ::answerTooLate)
             }
-            ACTION_CLOSE_KEPT_PAGE -> keeper.close(KeptPageClose.User)
             ACTION_APPROVE, ACTION_DECLINE -> {
                 val key = if (intent.hasExtra(ConfirmationNotifier.EXTRA_REQUEST)) intent.getIntExtra(ConfirmationNotifier.EXTRA_REQUEST, 0) else null
                 val choice = when {
@@ -308,7 +293,7 @@ class TaskService : Service() {
                 }
             }
         }
-        if (webPhoneRunCount.get() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(startId)
+        if (webPhoneRunCount.get() == 0 && !taskState._busy.value) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -345,9 +330,6 @@ class TaskService : Service() {
     override fun onDestroy() {
         pocketGuard.close()
         scope.cancel()
-        // 服务没了就撑不住进程:留着的那一页如实关掉,对话里记下
-        keeper.close(KeptPageClose.AppExit)
-        getSystemService(NotificationManager::class.java).cancel(ID_KEPT)
         if (center.runs().isNotEmpty()) {
             // 标中断后当场善后(补送、告知、写进对话):进程还在,不等下次启动;用 App 级作用域,服务没了也做完
             center.store.interruptUnfinished()
@@ -443,8 +425,6 @@ class TaskService : Service() {
         internal const val EXTRA_HANDOFF_MAIN_DONE = "com.meixu6693.dshdeck.task.HANDOFF_MAIN_DONE"
         const val ACTION_ANSWER = "com.meixu6693.dshdeck.task.ANSWER"
         const val ACTION_APPROVE = "com.meixu6693.dshdeck.task.APPROVE"
-        /** 关掉任务结束后留在后台的那一页(通知上的按钮)。 */
-        const val ACTION_CLOSE_KEPT_PAGE = "com.meixu6693.dshdeck.task.CLOSE_KEPT_PAGE"
         const val ACTION_DECLINE = "com.meixu6693.dshdeck.task.DECLINE"
         internal const val EXTRA_GOAL = "goal"
         internal const val EXTRA_MESSAGE_ID = "message_id"
@@ -475,8 +455,6 @@ class TaskService : Service() {
         internal const val ID_PROGRESS = 1
         internal const val ID_RESULT = 2
         internal const val ID_ATTENTION = 3
-        /** 留在后台的那一页的常驻通知(全局只有一页,不分槽位)。 */
-        internal const val ID_KEPT = 4
         /** 解锁守卫与回锁失败警告共用的编号(全局一个,警告换下守卫)。 */
         internal const val ID_RELOCK = 5
         /** 回锁前等主屏空闲的宽限:等待期里用户动过主屏时,这段没再动才锁。 */
@@ -484,7 +462,6 @@ class TaskService : Service() {
         /** 回锁动作发出后等系统确认的次数与间隔。 */
         internal const val RELOCK_POLL_TRIES = 20
         internal const val RELOCK_POLL_MS = 100L
-        internal const val REQUEST_CLOSE_KEPT = 99
         /** 第 n 个槽位的任务通知编号与请求码都加 n × 它;第一个槽位与只跑一个任务时一样。 */
         internal const val SLOT_STRIDE = 100
         /** 并行时结果通知的编号段,在槽位编号之外;循环使用,最多同时留这么多条。 */

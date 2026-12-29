@@ -5,8 +5,6 @@ import android.widget.Toast
 import com.meixu6693.dshdeck.share.ShareIntake
 import com.meixu6693.dshdeck.share.ShareEntryActivity
 import com.meixu6693.dshdeck.webshell.PhonePreviewOverlay
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.chat.ConversationStore
@@ -83,7 +81,6 @@ internal fun CapsuleController.submit(c: CardView, kind: CardInputKind, text: St
     val run = when (c) {
         is CardView.Detail -> c.run.run
         is CardView.Chat -> c.run?.run
-        is CardView.Kept -> null
     }
     when (kind) {
         CardInputKind.Steer -> run?.let {

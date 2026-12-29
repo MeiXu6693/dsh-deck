@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.capsule
 
 import org.junit.Rule
 import com.meixu6693.dshdeck.i18n.ChineseTexts
-import com.meixu6693.dshdeck.cap.web.KeptPage
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.RunProgress
@@ -39,10 +38,7 @@ class CapsuleModelTest {
         interactive: Boolean = true,
         service: Boolean = true,
         cardOpen: Boolean = false,
-        kept: KeptPage? = null,
-    ) = CapsuleInputs(runs.toList(), mode, foreground, interactive, service, cardOpen, kept)
-
-    private val kept = KeptPage(1, "c-k", "r-k", "把这门课点开,挂着别关", "course.example.com", null, null, 0, 7_200_000)
+    ) = CapsuleInputs(runs.toList(), mode, foreground, interactive, service, cardOpen)
 
     private fun run(key: String, state: TaskState, stage: Takeover.Stage = Takeover.Stage.None) = CapsuleRun(key, "c-$key", state, stage)
     private fun running(said: String? = null, step: Int = 3, reason: String? = null, progress: RunProgress? = null) =
@@ -71,30 +67,13 @@ class CapsuleModelTest {
         assertEquals(CapsuleView.Hidden, model.update(inputs(mode = CapsuleMode.Always, interactive = false), 0))
     }
 
-    // ---------- 留在后台运行的那一页 ----------
-
-    @Test fun keptPageStaysShownWhenNoTaskRuns() {
-        // 没有任务:展开成「后台网页运行中」,说的是它来自的对话;「一直显示」时也是它,不是空闲图标
-        for (mode in listOf(CapsuleMode.DuringTasks, CapsuleMode.Always)) {
-            val v = shown(model.update(inputs(mode = mode, kept = kept), 0))
-            assertEquals(CapsuleKind.KeptPage, v.kind)
-            assertEquals("后台网页运行中", v.text)
-            assertEquals("c-k", v.conversationId)
-            assertTrue(v.pill)
-        }
-        // 开关是「从不显示」、在 Deck 里、锁屏时照样不显示(靠通知)
-        assertEquals(CapsuleView.Hidden, model.update(inputs(mode = CapsuleMode.Off, kept = kept), 0))
-        assertEquals(CapsuleView.Hidden, model.update(inputs(foreground = true, kept = kept), 0))
-        assertEquals(CapsuleView.Hidden, model.update(inputs(interactive = false, kept = kept), 0))
-    }
-
-    @Test fun runningTaskAndFreshResultComeBeforeKeptPage() {
-        assertEquals(CapsuleKind.Running, shown(model.update(inputs(run("a", running("在搜")), kept = kept), 0)).kind)
-        // 刚办完的结果先停一会儿,停完才是留着的那一页
+    @Test fun runningTaskAndFreshResultGiveWayToIdleAfterLinger() {
+        assertEquals(CapsuleKind.Running, shown(model.update(inputs(run("a", running("在搜"))), 0)).kind)
         val done = run("a", TaskState.Succeeded("好了"))
-        assertEquals(CapsuleKind.Done, shown(model.update(inputs(done, kept = kept), 10)).kind)
-        assertEquals(CapsuleKind.KeptPage, shown(model.update(inputs(done, kept = kept), 10 + CapsuleModel.LINGER_MS)).kind)
-        assertTrue(!CapsuleKind.KeptPage.active && !CapsuleKind.KeptPage.needsYou)
+        assertEquals(CapsuleKind.Done, shown(model.update(inputs(done), 10)).kind)
+        val after = 10 + CapsuleModel.LINGER_MS
+        assertEquals(CapsuleView.Hidden, model.update(inputs(done), after))
+        assertEquals(CapsuleKind.Idle, shown(model.update(inputs(done, mode = CapsuleMode.Always), after + 1)).kind)
     }
 
     @Test fun modeParsesWithAlwaysDefault() {
@@ -479,9 +458,9 @@ class CapsuleModelTest {
 
     // ---------- 值得提醒 ----------
 
-    private fun notices(n: Int, vararg runs: CapsuleRun, mode: CapsuleMode = CapsuleMode.Always, kept: KeptPage? = null,
+    private fun notices(n: Int, vararg runs: CapsuleRun, mode: CapsuleMode = CapsuleMode.Always,
         foreground: Boolean = false, interactive: Boolean = true, service: Boolean = true) =
-        inputs(*runs, mode = mode, foreground = foreground, interactive = interactive, service = service, kept = kept).copy(notices = n)
+        inputs(*runs, mode = mode, foreground = foreground, interactive = interactive, service = service).copy(notices = n)
 
     @Test fun noticeShowsOnlyCountOnTheIcon() {
         val v = shown(model.update(notices(3), 0))
@@ -521,9 +500,7 @@ class CapsuleModelTest {
             assertNotEquals(CapsuleKind.Notice, shown(m.update(notices(2, done), 10)).kind)
             assertEquals(CapsuleKind.Notice, shown(m.update(notices(2, done), 10 + CapsuleModel.LINGER_MS)).kind)
         }
-        // 留着的那一页在它前面
-        assertEquals(CapsuleKind.KeptPage, shown(CapsuleModel().update(notices(2, kept = kept), 0)).kind)
-        assertTrue(CapsuleKind.KeptPage.ordinal < CapsuleKind.Notice.ordinal && CapsuleKind.Notice.ordinal < CapsuleKind.Idle.ordinal)
+        assertTrue(CapsuleKind.Notice.ordinal < CapsuleKind.Idle.ordinal)
     }
 
     @Test fun noticeOnlyWhenAlwaysAndHiddenUnderEveryHideRule() {

@@ -2,8 +2,6 @@ package com.meixu6693.dshdeck.capsule
 
 import android.util.Log
 import android.view.Gravity
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayPlacement
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayWindow
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
@@ -23,7 +21,7 @@ internal fun CapsuleController.render(s: Snapshot) {
     }
     val inputs = CapsuleInputs(
         s.runs, s.mode, s.deckInForeground, screenInteractive = !s.locked,
-        serviceAvailable = service != null && service !== failedOn, cardOpen = expanded, kept = s.kept, fullscreen = s.fullscreen,
+        serviceAvailable = service != null && service !== failedOn, cardOpen = expanded, fullscreen = s.fullscreen,
         notices = s.notices, webWaiting = s.webWaiting,
     )
     val shown = model.update(inputs, System.currentTimeMillis()) as? CapsuleView.Shown
@@ -35,15 +33,13 @@ internal fun CapsuleController.render(s: Snapshot) {
     // App 已交到你手上:顶部那一条代替卡片
     if (shown.kind == CapsuleKind.HandedOver) resetCard()
     view = shown
-    card = if (expanded) CapsuleCards.of(model.cardRuns(), follow, idle, s.kept) else null
+    card = if (expanded) CapsuleCards.of(model.cardRuns(), follow, idle) else null
     if (expanded && card == null) resetCard()
     updateThread(card as? CardView.Chat, s.runs)
     // 换成了没有输入框的内容(例如变成要你同意):输入框收起,焦点还给下面的 App
     if (inputUi.open && card?.let(CapsuleCards::input) == null) closeInput()
     val detail = card as? CardView.Detail
-    val keptCard = card as? CardView.Kept
-    if (keptCard != null) watchKept(keptCard.page.id)
-    else watchPreview(detail?.takeIf { CapsuleCards.showsScreen(it.content) }?.run?.run?.key)
+    watchPreview(detail?.takeIf { CapsuleCards.showsScreen(it.content) }?.run?.run?.key)
     val w = window ?: openWindows(service)
     if (w == null) {
         view = null

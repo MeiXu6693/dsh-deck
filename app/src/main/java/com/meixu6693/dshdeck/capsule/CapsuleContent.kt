@@ -247,17 +247,7 @@ private fun Leading(kind: CapsuleKind) {
         kind == CapsuleKind.Done -> Icon(DeckIcons.Check, null, Modifier.size(16.dp), tint = c.ok)
         kind == CapsuleKind.Failed -> Icon(DeckIcons.Exclaim, null, Modifier.size(16.dp), tint = c.ink3)
         kind == CapsuleKind.Cancelled -> Icon(DeckIcons.Stop, null, Modifier.size(16.dp), tint = c.ink3)
-        kind == CapsuleKind.KeptPage -> LiveDot(c)
         else -> Unit
-    }
-}
-
-/** 后台网页运行中:绿色圆点,外面一圈淡绿。 */
-@Composable
-private fun LiveDot(c: DeckColors) {
-    Box(Modifier.size(14.dp).testTag("capsule-live-dot"), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(14.dp).background(c.okSoft, DeckShapes.Pill))
-        Box(Modifier.size(8.dp).background(c.ok, DeckShapes.Pill))
     }
 }
 

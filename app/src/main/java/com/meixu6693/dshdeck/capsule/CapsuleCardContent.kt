@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.capsule
 
-
-
-
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import android.graphics.Bitmap
@@ -21,7 +18,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -108,8 +104,6 @@ interface CardActions {
     fun captureScreen()
     /** 附件条上的 ×:不要这张截图。 */
     fun dropScreen()
-    /** 留在后台运行的那一页的卡片上的「关闭网页」。 */
-    fun closeKeptPage() {}
     /** 卡片最底下的「关闭悬浮胶囊」:设置里的开关改成关闭,胶囊和卡片当场收掉(任务照常跑、照常发通知)。 */
     fun hideCapsule() {}
     /** 胶囊卡片里切换「引导 / 排队」。 */
@@ -181,7 +175,6 @@ fun CapsuleCard(
             zoomed && preview != null -> Zoomed(preview, actions)
             card is CardView.Detail -> Detail(card, preview, actions, elapsed, h, handle, inputRow, queuedCount, onQueued)
             card is CardView.Chat -> ChatCard(card, thread, actions, elapsed, h, handle, inputRow, queuedCount, onQueued)
-            card is CardView.Kept -> KeptCard(card, preview, actions, h, handle)
         }
     }
 }

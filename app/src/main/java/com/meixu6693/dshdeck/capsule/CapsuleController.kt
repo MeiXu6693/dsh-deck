@@ -18,8 +18,6 @@ import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import android.graphics.Rect
 import com.meixu6693.dshdeck.record.RunStore
-import com.meixu6693.dshdeck.cap.web.KeptPage
-import com.meixu6693.dshdeck.core.cap.web.KeptPageClose
 import com.meixu6693.dshdeck.chat.ConversationStore
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.DeckApp
@@ -88,7 +86,6 @@ class CapsuleController(
     internal val model = CapsuleModel(::reasonLabel)
     internal val flags = FeatureFlags.get(context)
     /** 任务结束后留在后台运行的那一页(没有任务时胶囊说它,卡片里能看画面、关掉)。 */
-    internal val keeper get() = (context.applicationContext as DeckApp).pageKeeper
     internal val toolLabels by lazy { ToolLabels(harnessPhoneToolIndex()) }
     internal val appLabels = HashMap<String, String>()
     /** 各任务这一问一答此刻的样子,和对话页同一套推法(步骤、要你做的事、结果)。 */
@@ -233,12 +230,11 @@ class CapsuleController(
                         opacity = settings.opacity, hideAtEdge = settings.hideAtEdge, cardScale = settings.cardScale)
                 }.combine(fullscreen) { s, full -> s.copy(fullscreen = full) },
                 ticks,
-                keeper.page,
                 // 主动能力判为值得提醒、还没看的条数(只要个数)
                 com.meixu6693.dshdeck.proactive.NoticeHintList.unseenCount(context),
                 pending,
-            ) { s, _, kept, notices, waiting ->
-                s.copy(kept = kept, notices = notices, webWaiting = waiting)
+            ) { s, _, notices, waiting ->
+                s.copy(notices = notices, webWaiting = waiting)
             }.collect(::render)
         }
         scope.launch {
@@ -300,8 +296,6 @@ class CapsuleController(
     internal data class Snapshot(
         val runs: List<CapsuleRun>, val mode: CapsuleMode, val deckInForeground: Boolean, val locked: Boolean,
         val service: ScreenAccessibility?,
-        /** 任务结束后留在后台运行的那一页。 */
-        val kept: KeptPage? = null,
         val opacity: CapsuleIdleOpacity = CapsuleIdleOpacity.DEFAULT,
         val notices: Int = 0,
         /** 展开卡片的缩放档位,改了当场生效(见 [CardOverlay])。 */
@@ -475,10 +469,6 @@ class CapsuleController(
         }
         override fun setFollowUpMode(mode: FollowUpMode) {
             inputUi = inputUi.copy(followUpMode = mode)
-        }
-        override fun closeKeptPage() {
-            keeper.close(KeptPageClose.User)
-            collapse()
         }
         override fun hideCapsule() {
             // 和设置 › 悬浮胶囊里选「关闭」同一处:开关一变,render 按 CapsuleModel 收掉胶囊和卡片(hide),任务和通知不受影响

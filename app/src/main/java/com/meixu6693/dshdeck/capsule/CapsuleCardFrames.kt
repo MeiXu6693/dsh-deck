@@ -1,17 +1,8 @@
 package com.meixu6693.dshdeck.capsule
 
-import kotlinx.coroutines.delay
-
-import androidx.compose.runtime.produceState
-
-import com.meixu6693.dshdeck.chat.ui.KeptPageCopy
-
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,17 +21,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -170,55 +154,6 @@ internal fun Detail(
         FooterLinks(actions, CardCopy.SEE_PROCESS to { actions.openDeck(r.run.conversationId) })
     }
 }
-
-/**
- * 留在后台运行的那一页的卡片:标题「后台网页 · 还剩 1 小时 52 分」,实时画面(它那块显示的最新一帧,点一下放大),
- * 站点和来自哪个对话,下面「打开对话」「关闭网页」。按内容高。剩下的时间每分钟走一次。
- */
-@Composable
-internal fun KeptCard(card: CardView.Kept, preview: Bitmap?, actions: CardActions, height: Dp, handle: Modifier) {
-    val c = DeckTheme.colors
-    val p = card.page
-    val now by produceState(System.currentTimeMillis(), p.id) {
-        while (true) {
-            delay(KEPT_TICK_MS)
-            value = System.currentTimeMillis()
-        }
-    }
-    CardFrame(height, fixed = false) {
-        Header(tr(R.string.kept_card_title), tr(R.string.kept_card_left, KeptPageCopy.duration(p.closesAt - now)), actions, handle)
-        Column(Modifier.padding(top = 10.dp).weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (preview != null) {
-                val image = remember(preview) { preview.asImageBitmap() }
-                Box(
-                    Modifier.testTag("kept-live").fillMaxWidth().aspectRatio(ratio(preview)).clip(ScreenShape)
-                        .border(1.dp, c.glassEdge, ScreenShape).background(Color.Black)
-                        .clickable(role = Role.Image, onClickLabel = CardCopy.SCREEN) { actions.zoom(true) }
-                        .semantics { contentDescription = tr(R.string.kept_card_live) },
-                ) {
-                    Image(image, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
-                }
-            }
-            Text(p.host, style = Strong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf(tr(R.string.kept_card_from, ScreenCopy.plain(p.goal).let { if (it.length > TITLE_MAX) it.take(TITLE_MAX) + "…" else it }), tr(R.string.kept_card_live))
-                    .joinToString(" · "),
-                style = Sub, color = c.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).testTag("kept-open")) { Action(tr(R.string.kept_open_chat), ButtonKind.Tonal) { actions.openDeck(p.conversationId) } }
-            // 关闭是红字的淡红按钮,和别的按钮分开
-            Box(
-                Modifier.weight(1f).height(40.dp).testTag("kept-close").clip(DeckShapes.Pill).background(c.badSoft)
-                    .clickable(role = Role.Button, onClick = actions::closeKeptPage),
-                contentAlignment = Alignment.Center,
-            ) { Text(tr(R.string.kept_close), style = Strong, color = c.bad) }
-        }
-    }
-}
-
-private const val KEPT_TICK_MS = 30_000L
 
 /** 要你点的按钮(接管、同意、选项、继续),固定在卡片中间那段的下面,不跟着滚。 */
 @Composable

@@ -1,8 +1,6 @@
 package com.meixu6693.dshdeck.capsule
 
-import androidx.compose.runtime.getValue
 import com.meixu6693.dshdeck.webshell.PreviewVoice
-import androidx.compose.runtime.setValue
 import com.meixu6693.dshdeck.chat.ConversationStore
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
@@ -176,18 +174,5 @@ internal fun CapsuleController.watchPreview(key: String?) {
         run.frames.filterNotNull().previewFrames(same = ::sameFrame).flowOn(Dispatchers.Default).collect {
             preview = it.takeIf { run.frames.value != null }
         }
-    }
-}
-
-/** 留在后台运行的那一页的卡片:收它那块显示的画面(和任务卡片的小画面同一个节流)。 */
-internal fun CapsuleController.watchKept(id: Long) {
-    val key = "kept:$id"
-    if (key == previewKey) return
-    previewKey = key
-    previewJob?.cancel()
-    preview = null
-    zoomed = false
-    previewJob = scope.launch {
-        keeper.frames().filterNotNull().previewFrames(same = ::sameFrame).flowOn(Dispatchers.Default).collect { preview = it }
     }
 }

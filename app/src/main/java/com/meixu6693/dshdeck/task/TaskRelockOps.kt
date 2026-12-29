@@ -24,7 +24,7 @@ internal fun TaskService.noteTaskUnlock() = taskRelock.unlocked(
 
 /**
  * 任务收尾时调用([ignore] 是正在收尾的这个)。还有任务在跑或排队就等;都结束了才裁决:
- * 已锁→了结;不能锁(无障碍不在、或还留着一页)→警告;等待期里用户动了主屏→等一段空闲再裁;
+ * 已锁→了结;不能锁(无障碍不可用)→警告;等待期里用户动了主屏→等一段空闲再裁;
  * 否则经全局动作回锁,并轮询等系统确认,两次不确认就换成常驻警告。
  */
 internal suspend fun TaskService.finishTaskRelock(ignore: TaskRun? = null) = relockMutex.withLock {
@@ -34,7 +34,7 @@ internal suspend fun TaskService.finishTaskRelock(ignore: TaskRun? = null) = rel
     fun accessibility() = com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value
     fun decision() = taskRelock.decide(
         runsRemain = runsRemain(), locked = systemLockConfirmed(keyguard), interactions = count(),
-        canLock = accessibility() != null && keeper.page.value == null,
+        canLock = accessibility() != null,
     )
     var result = decision()
     if (result == TaskRelock.Decision.WAIT_IDLE) {

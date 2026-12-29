@@ -62,9 +62,9 @@ class PromptLayoutTest {
 
     @Test fun noOrphanFiles() {
         assertEquals(setOf("identity.md", "principles.md"), files("system"))
-        assertEquals((listOf("phone", "app-access", "batch", "web", "sandbox", "general", "inline-screen", "channels", "groups", "handover", "root", "device_files")).map { "$it.md" }.toSet(), files("capabilities"))
+        assertEquals((listOf("phone", "app-access", "batch", "web", "sandbox", "general", "inline-screen", "channels", "groups", "handover", "device_files")).map { "$it.md" }.toSet(), files("capabilities"))
         assertEquals(Feedback.FILES.map { "$it.md" }.toSet(), files("feedback"))
-        val roles = setOf("describe", "intent_gate", "task_stages", "intent_decision", "locate", "route_match", "route_decision", "verifier", "outcome_judge", "user_screen", "view_image", "stop_summary")
+        val roles = setOf("describe", "locate", "verifier", "outcome_judge", "user_screen", "view_image")
         assertEquals(roles.map { "$it.md" }.toSet(), files("roles"))
         roles.forEach { assertTrue(Prompts.role(it).isNotBlank()) }
         assertEquals(emptySet<String>(), root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet())

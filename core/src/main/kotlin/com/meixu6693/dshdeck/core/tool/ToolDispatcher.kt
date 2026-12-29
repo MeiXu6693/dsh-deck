@@ -131,6 +131,7 @@ class ToolDispatcher internal constructor(
     val seesImages: Boolean get() = ctx.config.visionEnabled
     /** 写操作成功后等界面稳定再读一屏,把与上一屏的差异放进结果的 screen 字段。 */
     val inlineScreen: Boolean get() = ctx.config.inlineScreen
+    internal val recordFrames: Boolean get() = ctx.config.recordFrames
     private val imageOps: ImageOps? get() = ctx.config.imageOps
 
     /** 最近在用的那个有界面的能力的 id;任务开始时是第一个(手机)。 */

@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.task
 
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.core.agent.SpeedFlags
 import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
@@ -12,6 +13,7 @@ import kotlinx.coroutines.launch
 internal fun TaskRun.assembleTools(a: RunAssembly, ph: RunPhone, spec: RunSpec, speed: SpeedFlags): ToolDispatcher {
     val tools = harnessPhoneDispatcher(
         spec, ph.privatePhone,
+        recordFrames = BuildConfig.DEBUG && a.record != null,
         inlineScreen = speed.inlineScreen,
         adaptiveVision = speed.adaptiveVision,
         imageOps = BitmapImageOps,

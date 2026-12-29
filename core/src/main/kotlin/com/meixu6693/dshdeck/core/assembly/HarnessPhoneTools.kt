@@ -51,6 +51,7 @@ fun harnessPhoneDispatcher(
     tempo: (String) -> AppTempo = { AppTempo.NORMAL },
     capped: (String) -> Boolean = { false },
     idle: IdleScroll? = null,
+    recordFrames: Boolean = false,
 ): ToolDispatcher {
     val phone = object : CapabilityProvider {
         override val id = PHONE
@@ -60,7 +61,7 @@ fun harnessPhoneDispatcher(
         )
     }
     val config = ToolConfig(
-        visionEnabled = false, recordFrames = true, vision = null,
+        visionEnabled = false, recordFrames = recordFrames, vision = null,
         inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps,
         runSpec = spec,
     )

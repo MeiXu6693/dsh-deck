@@ -16,9 +16,10 @@ internal fun phoneDispatcher(
     inlineScreen: Boolean = false,
     adaptiveVision: Boolean = false,
     imageOps: ImageOps? = null,
+    recordFrames: Boolean = false,
 ) = harnessPhoneDispatcher(
     RunSpec(RunId("phone"), "phone", "test"), screen,
-    inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps,
+    inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps, recordFrames = recordFrames,
 )
 
 /** 测试用:Deck 全部工具的声明。 */

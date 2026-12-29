@@ -148,7 +148,7 @@ class HarnessRun(
         }
         val offeredNames = offered.mapTo(hashSetOf()) { it.name }
         val guards = OperationGuards(maxSteps)
-        val recorder = ActionRecorder(sink, clock, saveScreen = { id, png -> sink.media(id, png) })
+        val recorder = ActionRecorder(sink, clock, saveScreen = if (tools.recordFrames) sink::media else null)
         val executor = ActionExecutor(tools, guards, confirmations, gate = {
             owner.ensureActive()
             awaitGate()

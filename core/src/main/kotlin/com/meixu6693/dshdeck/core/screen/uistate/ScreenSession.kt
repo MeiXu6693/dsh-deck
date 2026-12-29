@@ -266,7 +266,7 @@ internal class ScreenSession(
         val kept = png?.takeIf { visionEnabled }
         shots.remember(Recall(shotId, shots.step, s.packageName, kept, observationText(s, ocr.orEmpty())))
         val image = png.takeIf { sendImage }
-        return ToolExecution(content, image = image, frame = png, imageIds = listOfNotNull(image?.let { shotId }), observations = listOf(seen))
+        return ToolExecution(content, image = image, frame = png?.takeIf { recordFrames }, imageIds = listOfNotNull(image?.let { shotId }), observations = listOf(seen))
     }
 
     /**

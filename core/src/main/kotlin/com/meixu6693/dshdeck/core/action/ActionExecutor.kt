@@ -290,7 +290,9 @@ class ActionExecutor(
         if (!s.offScreen) onScreenAction?.invoke(s.verb, s.args, exec)
 
         // 画面:模型单步交给调用方按它的顺序存;子步界面变了才当场存
-        val picture = if (policy.frames == Frames.Caller && s.verb != Verb.ViewPastScreens && !s.offScreen) exec.image ?: exec.frame else null
+        val picture = if (recorder.savesScreens && policy.frames == Frames.Caller && s.verb != Verb.ViewPastScreens && !s.offScreen) {
+            exec.image ?: exec.frame
+        } else null
         val shotId = when (policy.frames) {
             Frames.Caller -> picture?.let { recorder.nextShot() }
             Frames.WhenChanged -> (exec.image ?: exec.frame)?.takeIf { exec.changed != false }?.let(recorder::saveFrame)

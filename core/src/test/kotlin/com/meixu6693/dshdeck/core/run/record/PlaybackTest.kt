@@ -3,12 +3,13 @@ package com.meixu6693.dshdeck.core.run.record
 import com.meixu6693.dshdeck.core.action.ActionExecutor
 import com.meixu6693.dshdeck.core.action.ActionRecorder
 import com.meixu6693.dshdeck.core.action.Origin
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.tool.execute
+import com.meixu6693.dshdeck.core.tool.captureScreen
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
@@ -33,14 +34,14 @@ class PlaybackTest {
         assertNull(PlaybackMark.of(Verb.Swipe, args("""{"startX":1,"startY":1,"endX":1,"endY":1}"""), null, null))
     }
 
-    @Test fun captureWorksWithoutVisionAndDoesNotEnterModelContent() = runTest {
+    @Test fun diagnosticFramesStayOutOfModelContent() = runTest {
         val fake = FakeScreen()
         var frame = 1
         val screen = object : ScreenPort by fake {
             override suspend fun screenshotPng() = byteArrayOf(frame.toByte())
             override suspend fun tapXY(x: Int, y: Int): ActionResult { frame = 2; return fake.tapXY(x, y) }
         }
-        val tools = toolDispatcher(screen, visionEnabled = false, recordFrames = true)
+        val tools = phoneDispatcher(screen, recordFrames = true)
         val result = tools.execute(Part.ToolCall("tap", "phone_tap", """{"x":500,"y":200}"""))
         assertArrayEquals(byteArrayOf(1), result.playback!!.before)
         assertArrayEquals(byteArrayOf(2), result.playback!!.after)
@@ -50,6 +51,22 @@ class PlaybackTest {
         assertSame(result.playback, result.with().playback)
     }
 
+    @Test fun regularReadsNeverCaptureAnUnrequestedFrame() = runTest {
+        var captures = 0
+        val screen = object : ScreenPort by FakeScreen() {
+            override suspend fun screenshotPng(): ByteArray { captures++; return byteArrayOf(1) }
+        }
+        val tools = phoneDispatcher(screen)
+        val read = tools.execute(Part.ToolCall("read", "phone_observe", "{}"))
+        assertNull(read.frame)
+        assertTrue(read.images.isEmpty())
+        assertEquals(0, captures)
+        val capture = tools.captureScreen(pixelsOnly = false)
+        assertArrayEquals(byteArrayOf(1), capture.image)
+        assertEquals(1, captures)
+        assertNull(capture.frame)
+    }
+
     @Test fun secureScreensAreNeverCapturedAndDisabledRecordingIsInert() = runTest {
         var captures = 0
         val screen = object : ScreenPort by FakeScreen() {
@@ -57,19 +74,19 @@ class PlaybackTest {
             override suspend fun isProtected() = true
             override suspend fun screenshotPng(): ByteArray { captures++; return byteArrayOf(1) }
         }
-        val tools = toolDispatcher(screen, recordFrames = true)
+        val tools = phoneDispatcher(screen, recordFrames = true)
         val result = tools.execute(Part.ToolCall("back", "phone_back", "{}"))
         assertNull(result.playback?.before)
         assertNull(result.playback?.after)
         assertEquals(0, captures)
-        val off = toolDispatcher(FakeScreen(), recordFrames = false).execute(Part.ToolCall("back", "phone_back", "{}"))
+        val off = phoneDispatcher(FakeScreen(), recordFrames = false).execute(Part.ToolCall("back", "phone_back", "{}"))
         assertNull(off.playback)
     }
 
     @Test fun executedActionsHaveDistinctFrameIdsAndRoundTrip() = runTest {
         val events = mutableListOf<RunEvent>()
         val frames = mutableMapOf<Int, ByteArray>()
-        val tools = toolDispatcher(FakeScreen(), recordFrames = true)
+        val tools = phoneDispatcher(FakeScreen(), recordFrames = true)
         val recorder = ActionRecorder(object : RunSink { override fun event(e: RunEvent) { events += e } }, saveScreen = { id, png -> frames[id] = png })
         val executor = ActionExecutor(tools, OperationGuards(), null, gate = {}, recorder = recorder)
         executor.run(Part.ToolCall("tap", "phone_tap", """{"x":500,"y":200}"""), Origin.Model(1))
@@ -83,7 +100,7 @@ class PlaybackTest {
     }
 
     @Test fun elementMarkerIsPreservedAsAnEstimateNotAnActualTouch() = runTest {
-        val tools = toolDispatcher(FakeScreen(), recordFrames = true)
+        val tools = phoneDispatcher(FakeScreen(), recordFrames = true)
         tools.execute(Part.ToolCall("observe", "phone_observe", "{}"))
         val result = tools.execute(Part.ToolCall("tap", "phone_tap", """{"ref":"@e1","snapshotId":"snap1"}"""))
         assertEquals(PlaybackMark("tap", 500, 50, approximate = true), result.playback!!.mark)

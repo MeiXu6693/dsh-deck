@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.tool
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.safety.gate.IrreversibleDetector
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.prompt.Feedback
@@ -9,10 +9,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.uistate.UnseenField
 import com.meixu6693.dshdeck.core.screen.uistate.Verification
-import com.meixu6693.dshdeck.core.screen.vision.JvmTestImageOps
 import com.meixu6693.dshdeck.core.screen.vision.LocScreen
-import com.meixu6693.dshdeck.core.screen.vision.VisionService
-import com.meixu6693.dshdeck.core.screen.vision.says
 import com.meixu6693.dshdeck.core.screen.vision.uiEl
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -40,7 +37,7 @@ class TypeAtPointTest {
     private var seq = 0
     private fun call(name: String, args: String) = Part.ToolCall("t${++seq}", name, args)
     private fun JsonObject.s(k: String) = this[k]!!.jsonPrimitive.content
-    private fun d(s: PointScreen) = toolDispatcher(s, vision = VisionService(says(), JvmTestImageOps))
+    private fun d(s: PointScreen) = phoneDispatcher(s)
 
     @Test fun treeRefTypesDirectlyAsBefore() = runTest {
         val s = PointScreen()
@@ -85,15 +82,9 @@ class TypeAtPointTest {
         assertEquals(listOf("typeAt 540,2161 Draft"), screen.calls)
     }
 
-    @Test fun visionRefTypesAtTheFoundPoint() = runTest {
+    @Test fun clearAtPointUsesDisplayCoordinates() = runTest {
         val s = PointScreen()
         val d = d(s)
-        val found = d.execute(call("phone_find_visually", """{"target":"WLAN","text":"WLAN"}""")).content
-        val r = d.execute(call("phone_type_text", """{"text":"hi","ref":"${found.s("ref")}","snapshotId":"${found.s("snapshotId")}"}""")).content
-        assertEquals(r.toString(), "true", r.s("ok"))
-        assertEquals(listOf("typeAt 540,312 hi"), s.calls)
-        assertEquals("WLAN", r.s("located"))
-        // 清空同样接受一点
         val c = d.execute(call("phone_clear_text", """{"x":10,"y":20}""")).content
         assertEquals("true", c.s("ok"))
         assertEquals("clearAt 11,48", s.calls.last())

@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.tool
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.safety.gate.IrreversibleDetector
 import com.meixu6693.dshdeck.core.safety.gate.classify
 import com.meixu6693.dshdeck.core.model.Part
@@ -33,7 +33,7 @@ class RealTaskFailuresTest {
     }
 
     @Test fun openButUnreadableWindowIsNotNothingOpen() = runTest {
-        val d = toolDispatcher(UnreadableScreen())
+        val d = phoneDispatcher(UnreadableScreen())
         val o = d.execute(call("phone_observe")).content
         assertEquals("com.bank", o.s("currentApp"))
         assertEquals("false", o.s("readable"))
@@ -44,9 +44,6 @@ class RealTaskFailuresTest {
         val l = d.execute(call("phone_launch_app", """{"package":"com.bank"}""")).content
         assertEquals("true", l.s("ok")); assertEquals("false", l.s("readable"))
         assertTrue(l.s("hint"), "do not launch it again" in l.s("hint"))
-        val c = d.execute(call("phone_diagnose")).content
-        assertEquals("com.bank", c.s("currentApp"))
-        assertTrue(c.s("hint"), "do not launch it again" in c.s("hint"))
     }
 
     @Test fun nothingLaunchedStillSaysStartWithLaunch() = runTest {
@@ -54,14 +51,14 @@ class RealTaskFailuresTest {
             override suspend fun snapshot() = ScreenSnapshot("p1", null, emptyList(), 1080, 2400, hasWindow = false)
             override suspend fun peek() = snapshot()
         }
-        val o = toolDispatcher(empty).execute(call("phone_observe")).content
+        val o = phoneDispatcher(empty).execute(call("phone_observe")).content
         assertTrue(o.s("hint"), "phone_launch_app" in o.s("hint"))
         assertFalse("readable" in o)
     }
 
     @Test fun appThatNeverReachesTheForegroundIsAFailure() = runTest {
         val screen = FakeScreen().apply { result = com.meixu6693.dshdeck.core.screen.uistate.ActionResult.Failed("app_not_in_front", hint = "In the foreground now: com.launcher.") }
-        val r = toolDispatcher(screen).execute(call("phone_launch_app", """{"package":"com.x"}""")).content
+        val r = phoneDispatcher(screen).execute(call("phone_launch_app", """{"package":"com.x"}""")).content
         assertEquals("false", r.s("ok")); assertEquals("app_not_in_front", r.s("error"))
         assertTrue(r.s("message"), "did not come to the foreground" in r.s("message") && "com.launcher" in r.s("message"))
     }
@@ -76,8 +73,8 @@ class RealTaskFailuresTest {
         // 打了字之后名字就是打的字:靠控件自己的提示语、角色或语义认出搜索框
         assertNull(IrreversibleDetector.classify("phone_type_text", enter, snap(el("耳机", placeholder = "搜索商品"))))
         assertNull(IrreversibleDetector.classify("phone_type_text", enter, snap(el("耳机", role = "SearchView\$SearchAutoComplete"))))
-        assertNull(IrreversibleDetector.classify("web_type_text", enter, snap(el("耳机", role = "searchbox"))))
-        assertNull(IrreversibleDetector.classify("web_type_text", enter, snap(el("耳机", role = "textbox", search = true))))
+        assertNull(IrreversibleDetector.classify("phone_type_text", enter, snap(el("耳机", role = "searchbox"))))
+        assertNull(IrreversibleDetector.classify("phone_type_text", enter, snap(el("耳机", role = "textbox", search = true))))
         // 别的输入框里回车照旧按发送
         assertEquals(IrrevAction.send, IrreversibleDetector.classify("phone_type_text", enter, snap(el("耳机", placeholder = "说点什么")))?.action)
         assertEquals(IrrevAction.send, IrreversibleDetector.classify("phone_type_text", enter, snap(el("帮我搜索一下")))?.action)

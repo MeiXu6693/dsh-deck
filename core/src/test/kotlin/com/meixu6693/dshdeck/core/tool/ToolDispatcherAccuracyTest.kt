@@ -17,7 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 
 /** 端口核实到的事实(变化、被切走、重定位、回读、防截屏、诊断)要原样交给模型。 */
 class ToolDispatcherAccuracyTest {
@@ -29,7 +29,7 @@ class ToolDispatcherAccuracyTest {
 
     @Test fun unchangedTapReportsNoEffectAndAnotherWay() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Ok(changed = false) }
-        val r = toolDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
+        val r = phoneDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
         assertEquals(false, r.changed)
         assertFalse(r.content.b("changed"))
         assertEquals("no_effect", r.content.effect().s("kind"))
@@ -43,7 +43,7 @@ class ToolDispatcherAccuracyTest {
 
     @Test fun portChangeWithoutVisibleTreeChangeIsSmallChange() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Ok(changed = true) }
-        val r = toolDispatcher(s).execute(call("phone_tap", """{"x":1,"y":1}"""))
+        val r = phoneDispatcher(s).execute(call("phone_tap", """{"x":1,"y":1}"""))
         assertEquals(true, r.changed); assertTrue(r.content.b("changed"))
         assertEquals("small_change", r.content.effect().s("kind"))
         assertTrue(r.content.s("hint"), "Check" in r.content.s("hint"))
@@ -52,7 +52,7 @@ class ToolDispatcherAccuracyTest {
     }
 
     @Test fun portWithoutVerificationGetsChangedFromTheEffect() = runTest {
-        val r = toolDispatcher(FakeScreen()).execute(call("phone_back"))
+        val r = phoneDispatcher(FakeScreen()).execute(call("phone_back"))
         // 端口没说变没变:按前后两屏判,两屏一样就是没变
         assertEquals(false, r.changed); assertNull(r.content["changed"])
         assertEquals("no_effect", r.content.effect().s("kind"))
@@ -60,13 +60,13 @@ class ToolDispatcherAccuracyTest {
 
     @Test fun unchangedBackHasBackSpecificHint() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Ok(changed = false) }
-        val r = toolDispatcher(s).execute(call("phone_back"))
+        val r = phoneDispatcher(s).execute(call("phone_back"))
         assertTrue(r.content.s("hint"), "back or close control" in r.content.s("hint"))
     }
 
     @Test fun appSwitchAndRelocationAreSurfaced() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Ok(changed = true, appSwitched = "com.other", relocated = true) }
-        val r = toolDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
+        val r = phoneDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
         assertEquals("com.other", r.content.s("app_switched"))
         assertTrue(r.content.b("relocated"))
         assertTrue("com.other" in r.content.s("hint") && "phone_launch_app" in r.content.s("hint"))
@@ -74,19 +74,19 @@ class ToolDispatcherAccuracyTest {
 
     @Test fun relocatedTargetNameIsSurfaced() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Ok(changed = true, relocated = true, relocatedTo = "跳过 2") }
-        val r = toolDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
+        val r = phoneDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
         assertTrue(r.content.b("relocated")); assertEquals("跳过 2", r.content.s("relocatedTo"))
     }
 
     @Test fun typeTextCarriesRelocation() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Ok(verification = Verification.MATCH, relocated = true, relocatedTo = "搜索框") }
-        val r = toolDispatcher(s).execute(call("phone_type_text", """{"text":"hi","ref":"@e1","snapshotId":"a"}"""))
+        val r = phoneDispatcher(s).execute(call("phone_type_text", """{"text":"hi","ref":"@e1","snapshotId":"a"}"""))
         assertTrue(r.content.b("relocated")); assertEquals("搜索框", r.content.s("relocatedTo"))
     }
 
     @Test fun appOpenedByTheTargetIsWordedSoftly() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Ok(changed = true, appSwitched = "com.share", switchedByTarget = true) }
-        val r = toolDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
+        val r = phoneDispatcher(s).execute(call("phone_tap", """{"ref":"@e1","snapshotId":"a"}"""))
         assertEquals("com.share", r.content.s("app_switched"))
         assertTrue(r.content.b("opened_by_target"))
         val h = r.content.s("hint")
@@ -95,7 +95,7 @@ class ToolDispatcherAccuracyTest {
 
     @Test fun appInUseByUserHasExplanation() = runTest {
         val s = FakeScreen().apply { result = ActionResult.Failed("app_in_use_by_user") }
-        val r = toolDispatcher(s).execute(call("phone_launch_app", """{"package":"com.x"}"""))
+        val r = phoneDispatcher(s).execute(call("phone_launch_app", """{"package":"com.x"}"""))
         assertEquals("app_in_use_by_user", r.content.s("error"))
         assertTrue("hand_to_user" in r.content.s("message"))
     }
@@ -108,18 +108,18 @@ class ToolDispatcherAccuracyTest {
 
     @Test fun enterOnlyAfterVerifiedReadback() = runTest {
         val match = TypingScreen(Verification.MATCH)
-        val r = toolDispatcher(match).execute(call("phone_type_text", """{"text":"WLAN","pressEnter":true}"""))
+        val r = phoneDispatcher(match).execute(call("phone_type_text", """{"text":"WLAN","pressEnter":true}"""))
         assertEquals(listOf(66), match.keys)
         assertEquals("match", r.content.s("verification")); assertTrue(r.content.b("pressedEnter"))
 
         val unknown = TypingScreen(Verification.UNKNOWN)
-        val u = toolDispatcher(unknown).execute(call("phone_type_text", """{"text":"WLAN","pressEnter":true}"""))
+        val u = phoneDispatcher(unknown).execute(call("phone_type_text", """{"text":"WLAN","pressEnter":true}"""))
         assertTrue(unknown.keys.isEmpty())
         assertTrue(u.content.b("ok")); assertEquals("unknown", u.content.s("verification"))
         assertFalse(u.content.b("pressedEnter")); assertTrue(u.content.b("enterSkipped")); assertTrue("Enter" in u.content.s("hint"))
 
         val mismatch = TypingScreen(Verification.MISMATCH)
-        val m = toolDispatcher(mismatch).execute(call("phone_type_text", """{"text":"WLAN","pressEnter":true}"""))
+        val m = phoneDispatcher(mismatch).execute(call("phone_type_text", """{"text":"WLAN","pressEnter":true}"""))
         assertTrue(mismatch.keys.isEmpty())
         assertFalse(m.content.b("ok")); assertEquals("action_not_applied", m.content.s("error"))
         assertEquals("mismatch", m.content.s("verification"))
@@ -131,52 +131,35 @@ class ToolDispatcherAccuracyTest {
     }
 
     @Test fun observeReportsChangedDuringReadAndProtected() = runTest {
-        val plain = toolDispatcher(FlagScreen(false, false)).execute(call("phone_observe"))
+        val plain = phoneDispatcher(FlagScreen(false, false)).execute(call("phone_observe"))
         assertFalse(plain.content.b("screenChangedDuringRead")); assertNull(plain.content["protected"])
 
-        val moving = toolDispatcher(FlagScreen(true, false)).execute(call("phone_list_elements"))
+        val moving = phoneDispatcher(FlagScreen(true, false)).execute(call("phone_list_elements"))
         assertTrue(moving.content.b("screenChangedDuringRead")); assertTrue("note" in moving.content)
 
-        val prot = toolDispatcher(FlagScreen(false, true), visionEnabled = true).execute(call("phone_observe"))
+        val prot = phoneDispatcher(FlagScreen(false, true)).captureScreen(pixelsOnly = false)
         assertTrue(prot.content.b("protected")); assertTrue("hand_to_user" in prot.content.s("hint"))
         assertNull(prot.image) // 黑屏图不给模型
     }
 
     @Test fun screenshotOfProtectedPage() = runTest {
-        val r = toolDispatcher(FlagScreen(false, true), visionEnabled = true).execute(call("phone_screenshot"))
+        val r = phoneDispatcher(FlagScreen(false, true)).captureScreen(pixelsOnly = true)
         assertFalse(r.content.b("ok")); assertEquals("protected_content", r.content.s("error"))
-        assertTrue(r.content.b("protected")); assertNull(r.image)
-    }
-
-    @Test fun checkScreenUsesPortDiagnosis() = runTest {
-        val s = object : ScreenPort by FakeScreen() {
-            override suspend fun checkScreen() = ScreenCheck(ScreenState.PROTECTED, "com.bank", true, "other", "secure window")
-        }
-        val r = toolDispatcher(s).execute(call("phone_diagnose"))
-        assertEquals("protected", r.content.s("state")); assertTrue(r.content.b("needsHuman"))
-        assertEquals("other", r.content.s("takeoverReason")); assertFalse(r.content.b("usable"))
-        assertTrue("hand_to_user" in r.content.s("hint"))
-        assertEquals("com.bank", r.content.s("currentApp"))
-
-        val normal = object : ScreenPort by FakeScreen() {
-            override suspend fun checkScreen() = ScreenCheck(ScreenState.NORMAL, "com.x", false)
-        }
-        val n = toolDispatcher(normal).execute(call("phone_diagnose"))
-        assertTrue(n.content.b("usable")); assertFalse(n.content.b("needsHuman")); assertNull(n.content["hint"])
+        assertNull(r.image); assertNull(r.frame)
     }
 
     @Test fun scrollDescriptionSaysPlainlyWhichWayIsWhich() {
-        val spec = toolDispatcher(FakeScreen()).definitions().single { it.name == "phone_scroll" }
+        val spec = phoneDispatcher(FakeScreen()).definitions().single { it.name == "phone_scroll" }
         val text = spec.description + spec.parametersJsonSchema
         assertTrue(text, "further down" in text && "finger" in text)
     }
 
     @Test fun scrollResultSaysFingerDirectionAndEndWhenNothingMoved() = runTest {
-        val moved = toolDispatcher(FakeScreen().apply { result = ActionResult.Ok(changed = true) })
+        val moved = phoneDispatcher(FakeScreen().apply { result = ActionResult.Ok(changed = true) })
             .execute(call("phone_scroll", """{"direction":"down"}""")).content
         assertEquals("up", moved.s("fingerMoved")); assertNull(moved["atEnd"]); assertNull(moved.effect()["kind"]?.takeIf { it.jsonPrimitive.content == "no_effect" })
 
-        val stuck = toolDispatcher(FakeScreen().apply { result = ActionResult.Ok(changed = false) })
+        val stuck = phoneDispatcher(FakeScreen().apply { result = ActionResult.Ok(changed = false) })
             .execute(call("phone_scroll", """{"direction":"up"}""")).content
         assertEquals("down", stuck.s("fingerMoved"))
         assertTrue(stuck.b("atEnd"))
@@ -196,18 +179,14 @@ class ToolDispatcherAccuracyTest {
     }
 
     @Test fun unreadableWindowIsNotCalledEmpty() = runTest {
-        val d = toolDispatcher(UnreadableScreen())
-        for (tool in listOf("phone_observe", "phone_diagnose")) {
-            val h = d.execute(call(tool)).content["hint"]?.jsonPrimitive?.content.orEmpty()
-            assertFalse("$tool: $h", "screen is empty" in h)
-        }
+        val d = phoneDispatcher(UnreadableScreen())
+        val h = d.execute(call("phone_observe")).content["hint"]?.jsonPrimitive?.content.orEmpty()
+        assertFalse("phone_observe: $h", "screen is empty" in h)
     }
 
     @Test fun emptyVirtualScreenSaysStartWithLaunchApp() = runTest {
-        val d = toolDispatcher(EmptyScreen())
-        for (tool in listOf("phone_observe", "phone_diagnose")) {
-            val h = d.execute(call(tool)).content.s("hint")
-            assertTrue("$tool: $h", "empty" in h && "phone_launch_app" in h)
-        }
+        val d = phoneDispatcher(EmptyScreen())
+        val h = d.execute(call("phone_observe")).content.s("hint")
+        assertTrue("phone_observe: $h", "empty" in h && "phone_launch_app" in h)
     }
 }

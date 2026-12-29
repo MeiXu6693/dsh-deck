@@ -1,6 +1,10 @@
 package com.meixu6693.dshdeck.core.tool
 
+import com.meixu6693.dshdeck.core.harness.AndroidUseBounds
+import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
+import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.model.Part
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 
@@ -10,3 +14,11 @@ internal suspend fun ToolDispatcher.execute(call: Part.ToolCall, step: Int? = nu
 
 /** 测试里按名字问工具的声明(产品代码经本任务的分发器问)。 */
 internal fun isWritingTool(name: String, @Suppress("UNUSED_PARAMETER") args: JsonObject): Boolean = phoneDispatcher(FakeScreen()).writesScreen(name)
+
+/** 与 FakeScreen 的显示尺寸、包名一致。受信任窗口信息由调用环境提供。 */
+internal suspend fun ToolDispatcher.captureScreen(pixelsOnly: Boolean): ToolExecution {
+    val window = AndroidUseMetadata("com.x", 0, 3, 1, "a", 1080, 2400, AndroidUseBounds(0, 0, 1080, 2400), "display:3:gen:1")
+    return withContext(PhoneCallAdmission("turn", { true }, window, captureWindow = true, captureOnly = pixelsOnly)) {
+        execute(Part.ToolCall("capture", "phone_observe", "{}"))
+    }
+}

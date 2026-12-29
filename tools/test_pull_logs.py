@@ -28,14 +28,16 @@ class FakeAdb:
         self.directories = directories or {}
         self.missing = missing
         self.transfer = transfer
+        self.exported = None
 
     def __call__(self, command, **options):
         if self.missing:
             raise FileNotFoundError(2, "No such file or directory", command[0])
         if "test" in command:
             returncode, stderr = self.directories.get(command[-1], (1, b""))
-        elif "tar" in command and self.transfer is not None:
-            returncode, stderr = self.transfer
+        elif "tar" in command:
+            self.exported = command[command.index("tar") + 3:]
+            returncode, stderr = self.transfer or self.run_as
         else:
             returncode, stderr = self.run_as
         if options.get("check") and returncode != 0:
@@ -60,6 +62,19 @@ class PullLogsTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             self.export(adb)
         return str(caught.exception)
+
+    def test_export_includes_only_the_selected_run_and_trace_directories(self):
+        for runs in ("no_backup/janux-sessions/runs", "files/runs"):
+            with self.subTest(runs=runs):
+                adb = FakeAdb(directories={runs: (0, b""), "no_backup/harness-traces": (0, b"")})
+                self.export(adb)
+                self.assertEqual([runs, "no_backup/harness-traces"], adb.exported)
+
+    def test_janux_runs_without_detailed_traces_are_exported(self):
+        runs = "no_backup/janux-sessions/runs"
+        adb = FakeAdb(directories={runs: (0, b"")})
+        self.export(adb)
+        self.assertEqual([runs], adb.exported)
 
     def test_adb_failure_is_not_reported_as_missing_records(self):
         # A phone that dropped off mid-export exits 1 like `test -d` does, and only adb's

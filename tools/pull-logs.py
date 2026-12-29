@@ -34,7 +34,8 @@ def main():
     except OSError as error:
         raise SystemExit("Cannot run {}: {}".format(args.adb, error.strerror or error)) from None
     paths = []
-    for path in ("files/runs", "no_backup/harness-traces"):
+    # Keep the scope inside RunStore and DetailedTraces. The session roots also contain user data.
+    for path in ("no_backup/janux-sessions/runs", "files/runs", "no_backup/harness-traces"):
         exists = subprocess.run(adb + ["test", "-d", path], capture_output=True)
         if exists.returncode == 0:
             paths.append(path)

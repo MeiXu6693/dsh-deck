@@ -18,7 +18,6 @@ import com.meixu6693.dshdeck.core.screen.uistate.screen
 
 internal class Back(f: ScreenFamily) : ScreenTool(f, "back") {
     override val verb = Verb.Back
-    override val batchable = true
     override val label = "返回"
     override val risk = Risk.Write
     override val showsScreenAfter = true
@@ -32,7 +31,6 @@ internal class Back(f: ScreenFamily) : ScreenTool(f, "back") {
 /** 按键(回车、确认键可能是提交,要按目标判不可逆)。 */
 internal class PressKey(f: ScreenFamily) : ScreenTool(f, "press_key") {
     override val verb = Verb.PressKey
-    override val batchable = true
     override val label = "按键"
     override val risk = Risk.External
     override val gateTarget = GateTarget.Key

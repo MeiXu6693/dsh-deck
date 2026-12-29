@@ -21,7 +21,6 @@ import com.meixu6693.dshdeck.core.screen.uistate.session
 /** 只开放系统设置动作，打开后的每一步仍走正常检查。 */
 internal object OpenLink : PhoneTool {
     override val verb = Verb.OpenLink
-    override val batchable = true
     override val risk = Risk.Write
     override val showsScreenAfter = true
     override val logged = true

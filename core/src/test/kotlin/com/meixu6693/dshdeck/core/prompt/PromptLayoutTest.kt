@@ -1,12 +1,10 @@
 package com.meixu6693.dshdeck.core.prompt
 
-import com.meixu6693.dshdeck.core.agent.BatchRunner
 import com.meixu6693.dshdeck.core.testing.PromptSurface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import com.meixu6693.dshdeck.core.testing.BATCHABLE
 import com.meixu6693.dshdeck.core.assembly.allTools
 
 /** prompts/ 的分层规矩:每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
@@ -16,11 +14,11 @@ class PromptLayoutTest {
     private fun files(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
     private fun size(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.sumOf { it.readBytes().size }
 
-    private val toolNames = allTools().map { it.name } + BatchRunner.spec(BATCHABLE).name
+    private val toolNames = allTools().map { it.name }
 
     @Test fun everyToolHasExactlyOneDescriptionFile() {
-        val used = allTools().associate { it.name to it.promptFile } + (BatchRunner.spec(BATCHABLE).name to "do_steps")
-        val defs = allTools().associate { it.name to it.description } + (BatchRunner.spec(BATCHABLE).name to BatchRunner.spec(BATCHABLE).description)
+        val used = allTools().associate { it.name to it.promptFile }
+        val defs = allTools().associate { it.name to it.description }
         for ((tool, file) in used) {
             assertTrue("$tool: missing prompts/tools/$file.md", File(root, "tools/$file.md").isFile)
             // 说明确实出自这份文件:模板里的占位符换成「任意文字」后能对上

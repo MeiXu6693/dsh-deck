@@ -119,7 +119,6 @@ class SmsLoginTest {
         val dispatcher = toolDispatcher(FakeScreen(), smsLogin = port)
         assertTrue(PhoneSmsLogin.available(dispatcher.ctx))
         assertFalse(PhoneSmsLogin.sandboxCallable)
-        assertFalse(PhoneSmsLogin.batchable)
         val args = Json.parseToJsonElement("""{"app":"$pkg"}""") as kotlinx.serialization.json.JsonObject
         val result = PhoneSmsLogin.execute(Args(PhoneSmsLogin.def, args), dispatcher.ctx)
         assertEquals(1, calls)

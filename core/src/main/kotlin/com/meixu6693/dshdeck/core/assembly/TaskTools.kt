@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.assembly
 
-import com.meixu6693.dshdeck.core.agent.DO_STEPS_TOOL
 import com.meixu6693.dshdeck.core.cap.phone.AppPacing
 import com.meixu6693.dshdeck.core.cap.phone.AppTempo
 import com.meixu6693.dshdeck.core.cap.phone.PHONE
@@ -135,4 +134,4 @@ internal fun allTools(): List<AgentTool> =
 fun knownTools(): ToolIndex = ToolIndex(allTools())
 
 /** 供工具清单和文档校验使用的完整工具名。 */
-fun knownToolNames(): Set<String> = knownTools().names + DO_STEPS_TOOL
+fun knownToolNames(): Set<String> = knownTools().names

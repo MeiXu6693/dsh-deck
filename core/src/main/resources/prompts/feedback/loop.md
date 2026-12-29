@@ -6,9 +6,6 @@ request_confirmation is not available.
 ## confirm_app_mismatch
 app {{app}} is not the app on screen now ({{foreground}}). Observe, then call request_confirmation again with the package of the app on screen.
 
-## batch.mixed_surface
-These steps act on more than one screen ({{surfaces}}); one do_steps call stays on one screen. Nothing was run: split them into separate calls, one screen per batch.
-
 ## confirmation_declined
 The user did not approve. Do not try this action again; report where things stand, then end.
 

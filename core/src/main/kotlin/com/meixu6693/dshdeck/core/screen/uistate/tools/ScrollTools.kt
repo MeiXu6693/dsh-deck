@@ -34,7 +34,6 @@ import com.meixu6693.dshdeck.core.screen.uistate.screen
 /** 滑动(横滑可能是「滑动删除」,要按目标判不可逆)。 */
 internal class Scroll(f: ScreenFamily) : ScreenTool(f, "scroll") {
     override val verb = Verb.Scroll
-    override val batchable = true
     override val label = "滚动"
     override val risk = Risk.External
     override val gateTarget = GateTarget.Swipe
@@ -134,7 +133,6 @@ private fun windowScroll(
 
 internal class Swipe(f: ScreenFamily) : ScreenTool(f, "swipe") {
     override val verb = Verb.Swipe
-    override val batchable = true
     override val label = "滑动"
     override val risk = Risk.External
     override val gateTarget = GateTarget.Swipe

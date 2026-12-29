@@ -11,9 +11,6 @@ internal val TOOLS: ToolIndex get() = knownTools()
 /** 测试用:按工具名查它做的动作。 */
 internal fun verb(name: String): Verb? = TOOLS.verb(name)
 
-/** 测试用:能放进 do_steps 的工具名,按定义里的顺序。 */
-internal val BATCHABLE: List<String> get() = TOOLS.names.filter { TOOLS[it]!!.batchable }
-
 /** 测试用:沙箱一组的工具名。 */
 internal val SANDBOX_TOOLS: Set<String> get() = TOOLS.names.filter { TOOLS[it]!!.capability == SANDBOX }.toSet()
 

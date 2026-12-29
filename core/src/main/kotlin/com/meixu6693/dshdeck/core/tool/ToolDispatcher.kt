@@ -156,11 +156,8 @@ class ToolDispatcher internal constructor(
         return (args["reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
     }
 
-    /** 按名字查工具的声明(动作、能否批量、界面上的说法……)。 */
+    /** 按名字查工具的声明(动作、界面上的说法……)。 */
     val index: ToolIndex get() = ctx.tools
-
-    /** 能放进 do_steps 的工具名,按定义里列出的顺序。 */
-    fun batchable(): List<String> = registry.batchable()
 
     /** 这个工具做的动作;不认识的名字为 null。 */
     fun verb(name: String?): Verb? = ctx.tools.verb(name)

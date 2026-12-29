@@ -38,8 +38,6 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
     private val clock = vm.clock
     private val branchWorkspace = vm.branchWorkspace
     private val sharedDrafts = vm.sharedDrafts
-    private val teaching = vm.teaching
-    private val onTeachingBlocked = vm.onTeachingBlocked
     private val projectStore = vm.projectStore
     private val workspaceResolver = vm.workspaceResolver
 
@@ -61,10 +59,6 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
      * 前台派出的子任务的对话不走前台(见 [ChatDesk.handles]):任务在跑时这句插给它,空着时开新的一件,带附件时随新任务开。
      */
     fun send(text: String, check: Prerequisites.Check): Boolean {
-        if (teaching()) {
-            onTeachingBlocked()
-            return false
-        }
         session.refreshParallel()
         val ui = _ui.value
         if (ui.importing) return false

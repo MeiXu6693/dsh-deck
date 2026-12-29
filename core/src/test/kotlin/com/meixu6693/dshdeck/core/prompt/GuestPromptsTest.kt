@@ -44,7 +44,7 @@ class GuestPromptsTest {
         assertFalse("terminal_open" in web)
         assertThrows(NoSuchElementException::class.java) { prompts.slot("terminal") }
         assertThrows(NoSuchElementException::class.java) { prompts.slot("retirement") }
-        assertTrue("已脱敏" in prompts.slot("skill"))
+        assertThrows(NoSuchElementException::class.java) { prompts.slot("skill") }
         assertThrows(NoSuchElementException::class.java) { prompts.slot("missing") }
         assertThrows(NoSuchElementException::class.java) { GuestPrompts("missing") }
     }
@@ -55,7 +55,7 @@ class GuestPromptsTest {
         val entries = Feedback.parse(Prompts.read("runtime/guest.md"))
         val expected = listOf("appine", "janux").flatMap { id ->
             listOf("os", "names", "environment").map { "$id.$it" }
-        } + listOf("assistant", "acp", "sdk", "web", "skill")
+        } + listOf("assistant", "acp", "sdk", "web")
         assertEquals(expected.sorted(), entries.map { it.first }.sorted())
         assertTrue(entries.all { it.second.isNotBlank() })
     }

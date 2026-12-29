@@ -20,8 +20,6 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -218,77 +216,6 @@ class ChatAttachmentsTest {
         } finally {
             file.delete()
         }
-    }
-
-    private fun photosPage(access: PhotoAccess, recent: List<PendingAttachment>?, selected: List<PendingAttachment> = emptyList(), onGrant: () -> Unit = {}) =
-        compose.setContent {
-            DeckTheme {
-                CompositionLocalProvider(LocalAttachImages provides images) {
-                    PlusPhotosPage(access, recent, selected, {}, onGrant, {}, {})
-                }
-            }
-        }
-
-    @Test fun photosPageWithoutPhotoAccessExplainsAndOffersToAllow() {
-        var granted = 0
-        photosPage(PhotoAccess.None, emptyList(), onGrant = { granted++ })
-        compose.onNodeWithText(AttachCopy.NEED_ACCESS).assertIsDisplayed()
-        compose.onNodeWithText(AttachCopy.GRANT).performClick()
-        assertEquals(1, granted)
-        compose.onAllNodesWithTag("recent-photo").assertCountEquals(0)
-    }
-
-    @Test fun photosPageListsRecentPhotosWithNumberedSelection() {
-        val recent = (1..6).map { PendingAttachment("content://m/$it", "p$it.jpg", 1, photo = true) }
-        photosPage(PhotoAccess.Full, recent, selected = listOf(recent[4], recent[1]))
-        compose.onNodeWithText(AttachCopy.RECENT).assertIsDisplayed()
-        compose.onNodeWithText(AttachCopy.ALL).assertIsDisplayed()
-        compose.onAllNodesWithTag("recent-photo").assertCountEquals(6)
-        compose.onAllNodes(hasTestTag("recent-photo") and isSelected()).assertCountEquals(2)
-        compose.onNodeWithText("1").assertIsDisplayed()
-        compose.onNodeWithText("2").assertIsDisplayed()
-    }
-
-    @Test fun partialAccessOffersToChangeTheSelection() {
-        photosPage(PhotoAccess.Partial, listOf(PendingAttachment("content://m/1", "p.jpg", 1, photo = true)))
-        compose.onNodeWithText(AttachCopy.RECENT_PARTIAL).assertIsDisplayed()
-        compose.onNodeWithText(AttachCopy.CHANGE).assertIsDisplayed()
-    }
-
-    @Test fun plusSheetGroupsIntoAttachTurnAndReuse() {
-        // 避免「首次打开弹照片权限」打断断言
-        RecentPhotos.markAsked(compose.activity)
-        compose.setContent {
-            DeckTheme {
-                ChatPlusSheet(
-                    selected = emptyList(),
-                    onDismiss = {},
-                    onPicked = {},
-                    onToggle = { false },
-                    onFull = {},
-                    onDeviceFiles = null,
-                    onPaste = {},
-                    onTeach = {},
-                    onChecklists = {},
-                    onWorkflows = {},
-                    tasks = emptyList(),
-                    onPickTask = {},
-                    onPickSkill = {},
-                )
-            }
-        }
-        // 第一排四个按钮,中间教 Deck 和技能,下面一行「常用」
-        listOf("plus-camera", "plus-album", "plus-files", "plus-clipboard", "plus-teach", "plus-skills")
-            .forEach { compose.onNodeWithTag(it).assertExists() }
-        compose.onNodeWithText("常用").assertExists()
-        // 浏览器、清单、流程不再直接列在面板上
-        compose.onAllNodesWithText("浏览器").assertCountEquals(0)
-        compose.onAllNodesWithText("已存清单").assertCountEquals(0)
-        // 「常用」里是常用说法,再往下是已存清单和流程
-        compose.onNodeWithText("常用").performClick()
-        compose.onNodeWithText("常用说法").assertExists()
-        compose.onNodeWithText("已存清单").assertExists()
-        compose.onNodeWithText("流程").assertExists()
     }
 
     private fun bubble(text: String) = compose.setContent {

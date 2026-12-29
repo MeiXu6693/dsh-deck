@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.harness
 
 import android.content.Context
 import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.core.agent.ExternalAgent
@@ -37,27 +36,14 @@ internal class HarnessAgent(
             check(Files.isDirectory(project.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Harness workspace is unavailable" }
         }
         val session = HarnessConversationLinks(context).session(conversation, workspace) ?: harnessSessionId(conversation, workspace)
-        val lesson = if (recentLesson.containsMatchIn(turn.prompt)) {
-            (context.applicationContext as? DeckApp)?.teach?.savedSkillFor(workspace)
-        } else null
-        val submitted = lesson?.let { name ->
-            object : ExternalTurn by turn {
-                override val prompt = turn.prompt + "\n\n" + context.getString(R.string.harness_teach_use_prompt, name)
-            }
-        } ?: turn
         val result = HarnessSdkSessionHost.get(context).run(
             access.sandbox, access.configuration,
-            workspace.wire, "/workspace/${project.name}", session, submitted,
+            workspace.wire, "/workspace/${project.name}", session, turn,
         )
         // 这一轮把 DSH 跑起来了：之前没同步成功的归档 / 置顶顺手补一遍（不挡任务结束）。
         (context.applicationContext as? DeckApp)?.let { app ->
             app.appScope.launch { HarnessSessionSync.flush(context) }
         }
         result
-    }
-
-    private companion object {
-        val recentLesson = Regex("按刚(?:刚|才)?教的(?:流程|步骤|方法)|(?:use|follow) the (?:skill|steps|workflow) I just taught",
-            RegexOption.IGNORE_CASE)
     }
 }

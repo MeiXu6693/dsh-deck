@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.ChineseUi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.content.ClipboardManager
@@ -20,18 +18,12 @@ import com.meixu6693.dshdeck.about.CheckStatus
 import com.meixu6693.dshdeck.about.DeckLinks
 import com.meixu6693.dshdeck.about.ReleaseInfo
 import com.meixu6693.dshdeck.about.UpdateState
-import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
-import com.meixu6693.dshdeck.settings.AccessibilityState
-import com.meixu6693.dshdeck.settings.Prerequisites
-import com.meixu6693.dshdeck.settings.SystemStatus
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.meixu6693.dshdeck.chat.ui.ChatDrawer
-import com.meixu6693.dshdeck.chat.ui.DrawerSections
 import com.meixu6693.dshdeck.ui.awaitOne
 
 @RunWith(AndroidJUnit4::class)
@@ -256,52 +248,5 @@ class AboutScreenTest {
         compose.onNodeWithText(AboutCopy.CHANGELOG_ALL).performClick()
         compose.waitForIdle()
         assertEquals(listOf(DeckLinks.RELEASES), calls.urls)
-    }
-
-    /** 侧栏最底下一行:设置靠左;有新版时右边才出现「更新」带红点(红点在最右边),点它进「关于 Deck」。 */
-    @Test
-    fun drawerFooterShowsUpdateOnlyWhenAvailable() {
-        val calls = mutableListOf<String>()
-        compose.setContent {
-            DeckTheme {
-                ChatDrawer(
-                    Prerequisites.Check(emptyList()), DrawerSections(emptyList(), emptyList()), canSwitch = true,
-                    onNew = {},
-                    onSettings = { calls += "settings" }, onOpen = {},
-                    onAbout = { calls += "about" }, aboutDot = true,
-                )
-            }
-        }
-        compose.onNodeWithText("设置").assertIsDisplayed()
-        compose.onNodeWithText("更新").assertIsDisplayed()
-        compose.onNodeWithTag("update-dot", useUnmergedTree = true).assertExists()
-        val footer = compose.onNodeWithTag("drawer-footer").getUnclippedBoundsInRoot()
-        // 量文字本身(未合并的树):合并后的可点行节点比文字宽,量它判断不了左右半边
-        val settings = compose.onNodeWithText("设置", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val update = compose.onNodeWithText("更新", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val dot = compose.onNodeWithTag("update-dot", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val mid = (footer.left + footer.right) / 2
-        assertTrue(settings.right < mid)
-        assertTrue(update.left > mid)
-        // 更新那一项贴着右边:红点离行的右边只隔两层内边距(行 12dp + 项 12dp)
-        assertTrue(footer.right - dot.right <= 25.dp)
-        compose.onNodeWithText("设置").performClick()
-        compose.onNodeWithText("更新").performClick()
-        assertEquals(listOf("settings", "about"), calls)
-    }
-
-    @Test
-    fun drawerFooterNoUpdateEntryWithoutUpdate() {
-        compose.setContent {
-            DeckTheme {
-                ChatDrawer(
-                    Prerequisites.Check(emptyList()), DrawerSections(emptyList(), emptyList()), canSwitch = true,
-                    onNew = {}, onSettings = {}, onOpen = {},
-                )
-            }
-        }
-        compose.onNodeWithText("设置").assertIsDisplayed()
-        compose.onNodeWithText("更新").assertDoesNotExist()
-        compose.onAllNodesWithTag("update-dot", useUnmergedTree = true).assertCountEquals(0)
     }
 }

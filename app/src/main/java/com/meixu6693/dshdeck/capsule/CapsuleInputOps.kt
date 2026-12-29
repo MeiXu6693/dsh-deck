@@ -66,11 +66,6 @@ internal fun CapsuleController.zoom(on: Boolean) {
  * Deck 问你时作为回答,办完后在同一个对话里接着说,空闲时接着最近的对话或开新对话;后两种之后卡片跟着那个对话的任务看回答。
  */
 internal fun CapsuleController.send() {
-    val app = context.applicationContext as? com.meixu6693.dshdeck.DeckApp
-    if (app != null && app.teachReady && app.teach.blocksTasks()) {
-        android.widget.Toast.makeText(context, com.meixu6693.dshdeck.i18n.tr(com.meixu6693.dshdeck.R.string.teach_blocked_task), android.widget.Toast.LENGTH_LONG).show()
-        return
-    }
     val text = inputUi.draft.trim()
     val shot = inputUi.screen?.shot
     val c = card ?: return

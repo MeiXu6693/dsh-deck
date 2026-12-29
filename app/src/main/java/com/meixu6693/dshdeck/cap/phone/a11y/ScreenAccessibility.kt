@@ -124,19 +124,13 @@ open class ScreenAccessibility : AccessibilityService() {
             windowGeneration.incrementAndGet()
         }
         val app = application as? com.meixu6693.dshdeck.DeckApp
-        // Do not copy local consent fields or privately filled code events into teaching/observers.
+        // Do not copy local consent fields or privately filled code events to observers.
         if (app != null && (app.appAccess.sensitiveUi && event.packageName?.toString() == app.packageName ||
                 app.phone.smsLogin.isPrivate(event.packageName?.toString()) ||
                 app.phone.smsLogin.privateLoginActive && event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED)) return
         val access = app?.appAccess?.current()
         if (access != null && access.denial(event.packageName?.toString()) != null) return
         app?.runningCalls?.onCallerLabelEvent(this, event)
-        if (app != null && app.teachReady && app.teach.wantsEvents()) {
-            val displayId = displayOf(event)
-            if (displayId != Display.INVALID_DISPLAY) {
-                com.meixu6693.dshdeck.teach.TeachEvents.capture(event, displayId)?.let(app.teach::offer)
-            }
-        }
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED && notifications.subscriptionCount.value > 0) {
             val notification = event.parcelableData as? Notification
             val title = notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()

@@ -112,10 +112,6 @@ interface CardActions {
     fun closeKeptPage() {}
     /** 卡片最底下的「关闭悬浮胶囊」:设置里的开关改成关闭,胶囊和卡片当场收掉(任务照常跑、照常发通知)。 */
     fun hideCapsule() {}
-    /** 空闲卡片上的「教 Deck」。 */
-    fun teach() {}
-    /** 空闲卡片上的「语音聊天」:打开 Deck 直进通话页。 */
-    fun voiceChat() {}
     /** 胶囊卡片里切换「引导 / 排队」。 */
     fun setFollowUpMode(mode: FollowUpMode) {}
 }

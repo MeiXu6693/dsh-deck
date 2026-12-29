@@ -149,9 +149,6 @@ class ChatViewModel(
     internal val sharedDraftUri: (SharedDraftAttachment) -> String = { it.fileName },
     /** 读写对话记录、复制分支在哪儿做。 */
     internal val io: CoroutineContext = Dispatchers.IO,
-    /** 正在跟用户学习时不另开任务，也不把这句话记成已经开始。 */
-    internal val teaching: () -> Boolean = { false },
-    internal val onTeachingBlocked: () -> Unit = {},
     /** 朗读一条回答;没配置声音模型时不做。 */
     private val speakText: suspend (String) -> Unit = {},
     private val stopVoice: () -> Unit = {},

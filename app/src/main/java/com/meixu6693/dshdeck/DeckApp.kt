@@ -70,7 +70,6 @@ import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.task.TriggerOutcomes
 import com.meixu6693.dshdeck.task.TriggerRuntime
 import com.meixu6693.dshdeck.harness.HarnessAlarm
-import com.meixu6693.dshdeck.teach.TeachRuntime
 import com.meixu6693.dshdeck.chat.ui.AttachFiles
 import com.meixu6693.dshdeck.chat.ui.ChatCopy
 import com.meixu6693.dshdeck.chat.ui.ChatViewModel
@@ -497,11 +496,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         },
     ) = synthesize(text)
 
-    /** 人工示范。onCreate 里建好；在那之前的无障碍事件不采集。 */
-    lateinit var teach: TeachRuntime
-        private set
-    val teachReady: Boolean get() = ::teach.isInitialized
-
     /** 对话页的状态跟进程走:界面关了再打开,正在跑的任务的步骤还在。 */
     val chat: ChatViewModel by lazy {
         val app = this
@@ -601,10 +595,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                         app, com.meixu6693.dshdeck.chat.AttachFilesProvider.authority(app.packageName), file, attachment.name,
                     ).toString()
                 }.orEmpty()
-            },
-            teaching = { teach.blocksTasks() },
-            onTeachingBlocked = {
-                android.widget.Toast.makeText(app, tr(R.string.teach_blocked_task), android.widget.Toast.LENGTH_LONG).show()
             },
             voiceReady = voiceSettings.state.map { it.enabled && it.choice != null }
                 .stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.enabled && voiceSettings.state.value.choice != null),
@@ -713,8 +703,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         // 界面以外的文字(通知、服务、悬浮胶囊)按 App 语言取
         AppLanguage.applyDefaultLocale(this)
         UiText.source = ResourceTexts { AppLanguage.resources(this) }
-        teach = TeachRuntime(this, taskState)
-        teach.recover()
         registerActivityLifecycleCallbacks(foreground)
         val flags = FeatureFlags.get(this)
         // 用户点了「完全退出」:进程可能被无障碍服务重新拉起。胶囊照样接线(开关按退出算关着,见 CapsuleController),

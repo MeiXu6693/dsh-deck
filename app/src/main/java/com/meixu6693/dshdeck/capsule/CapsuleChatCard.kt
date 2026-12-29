@@ -1,12 +1,8 @@
 package com.meixu6693.dshdeck.capsule
 
-
-
-
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,16 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.collapse
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.expand
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,8 +42,6 @@ import com.meixu6693.dshdeck.ui.components.ScrollToBottomButton
 import com.meixu6693.dshdeck.ui.components.glassSource
 import com.meixu6693.dshdeck.ui.components.rememberGlassBackdrop
 import com.meixu6693.dshdeck.ui.components.scrollListToBottom
-import com.meixu6693.dshdeck.ui.theme.DeckIcons
-import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -85,44 +70,8 @@ internal fun ChatCard(
         }
         if (r != null) Pinned(card.content, r.run.key, actions)
         QueuedLine(queuedCount, onQueued)
-        if (r == null) TeachShelf(actions::teach, actions::voiceChat)
         input()
         FooterLinks(actions, card.target?.let { id -> CardCopy.BACK_TO_DECK to { actions.openDeck(id) } })
-    }
-}
-
-/**
- * 空闲卡片输入栏正上方的「教 Deck」:默认只留一个箭头,点开才出现入口,再点收起。
- * 收起时箭头朝上,展开时朝下。学习中的浮层不走这里。
- */
-@Composable
-private fun TeachShelf(onTeach: () -> Unit, onVoiceChat: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val name = tr(R.string.teach_menu)
-    val expandLabel = tr(R.string.teach_shelf_expand)
-    val collapseLabel = tr(R.string.teach_shelf_collapse)
-    val action = if (open) collapseLabel else expandLabel
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (open) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            TextLink(name, onClick = onTeach)
-            TextLink(tr(R.string.voicecall_menu), onClick = onVoiceChat)
-        }
-        Box(
-            Modifier.testTag("capsule-teach-shelf").widthIn(min = 48.dp).height(28.dp).clip(DeckShapes.Pill)
-                .clickable(role = Role.Button, onClickLabel = action) { open = !open }
-                .semantics {
-                    contentDescription = name
-                    stateDescription = action
-                    if (open) collapse(collapseLabel) { open = false; true } else expand(expandLabel) { open = true; true }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                DeckIcons.Chevron, null,
-                Modifier.size(16.dp).graphicsLayer { rotationZ = if (open) 90f else -90f },
-                tint = DeckTheme.colors.ink3,
-            )
-        }
     }
 }
 

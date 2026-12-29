@@ -346,11 +346,6 @@ class CapsuleController(
         return ChatViewModel.reduce(before.copy(activities = acts), s, ::appLabel, toolLabels::label).also { exchanges[r.key] = it }
     }
 
-    /** 示范开始后收起卡片，免得盖住用户要指的地方。 */
-    fun yieldToTeaching() {
-        if (expanded) collapse()
-    }
-
     /** 按着标题栏上下拖卡片(左右居中不动);松手记下上边的比例,下次展开、换卡片和转屏后按它摆。 */
     internal val cardDrag = object : OverlayDrag {
         override fun start() {
@@ -480,20 +475,6 @@ class CapsuleController(
         }
         override fun closeKeptPage() {
             keeper.close(KeptPageClose.User)
-            collapse()
-        }
-        override fun teach() {
-            val hint = inputUi.draft.trim().takeIf { it.isNotEmpty() }
-            val intent = com.meixu6693.dshdeck.task.TaskService.openAppIntent(context)
-                .putExtra(com.meixu6693.dshdeck.ui.MainActivity.EXTRA_OPEN_TEACH, true)
-            if (hint != null) intent.putExtra(com.meixu6693.dshdeck.ui.MainActivity.EXTRA_TEACH_GOAL, hint)
-            runCatching { context.startActivity(intent) }
-            collapse()
-        }
-        override fun voiceChat() {
-            val intent = com.meixu6693.dshdeck.task.TaskService.openAppIntent(context)
-                .putExtra(com.meixu6693.dshdeck.ui.MainActivity.EXTRA_OPEN_VOICE_CALL, true)
-            runCatching { context.startActivity(intent) }
             collapse()
         }
         override fun hideCapsule() {

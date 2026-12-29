@@ -4,7 +4,6 @@ import { realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { isAbsolute, join, relative } from 'node:path'
-const { BlockAssembler, createUserMessage } = await dshModule('dsh-llm')
 const { setSandboxMode } = await dshModule('dsh-sandbox-policy')
 
 export const name = 'deck-host-control'
@@ -141,31 +140,6 @@ function projectNextAlarm(ctx) {
   ctx.on('schedule/changed', publish)
   ctx.effect(() => () => update.catch(() => {}))
   publish()
-}
-
-const skillPrompt = '__DECK_PROMPT_skill__'
-
-async function draftSkill(ctx, request, signal) {
-  const sessionId = identifier(request)
-  const { provider, model, input } = request
-  if (typeof input !== 'string' || Buffer.byteLength(input) > 60 * 1024 || !input.trim() ||
-      typeof provider !== 'string' || !ROUTE.test(provider) ||
-      typeof model !== 'string' || !MODEL.test(model)) {
-    throw new Error('Invalid skill draft request')
-  }
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(50_000)])
-  const call = await ctx.llm.prepareCall({ provider, model, maxTokens: 6_000 }, deadline)
-  const assembler = new BlockAssembler()
-  const messages = [createUserMessage({ content: [{ type: 'text', text: input }], source: { kind: 'deck-teach' } })]
-  for await (const chunk of call.stream({
-    ...call.config, messages, system: skillPrompt, tools: [], sessionId, signal: deadline,
-  })) {
-    deadline.throwIfAborted()
-    assembler.push(chunk)
-  }
-  const text = assembler.blocks().filter(block => block.type === 'text').map(block => block.text).join('').trim()
-  if (!text || Buffer.byteLength(text) > 48 * 1024) throw new Error('Invalid skill draft response')
-  return text
 }
 
 // ---------------------------------------------------------------------------
@@ -515,8 +489,6 @@ async function execute(ctx, request, signal) {
       return providerCatalog(ctx)
     case 'bash/limits':
       return ctx.get('deckBashLimits') ?? globalThis.__deckBashLimits ?? null
-    case 'skill/draft':
-      return draftSkill(ctx, request, signal)
     case 'schedule/outcome':
       return scheduleOutcome(ctx, request)
     case 'schedule/catalog':

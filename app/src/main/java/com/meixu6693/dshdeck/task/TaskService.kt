@@ -255,8 +255,7 @@ class TaskService : Service() {
                             }
                         }
                         if (dispatch != null) {
-                            if (teachingBlocks()) withContext(Dispatchers.IO) { workflows.complete(attemptId, false, "", "start_failed") }
-                            else withContext(Dispatchers.Main) {
+                            withContext(Dispatchers.Main) {
                                 begin(getString(R.string.workflow_step_prompt, dispatch.step.instruction, dispatch.input, dispatch.previous),
                                     dispatch.conversationId, workflowAttemptId = dispatch.attemptId)
                             }

@@ -79,7 +79,6 @@ internal fun TaskService.queueFollowUp(threadId: String, text: String, messageId
 
 /** 取这个对话的下一件;只取一件,由 startNew 登记或放回。 */
 internal fun TaskService.drainReady(conversationId: String?) {
-    if (teachingBlocks()) return
     center.takeReady(conversationId).forEach(::startFollowUp)
 }
 

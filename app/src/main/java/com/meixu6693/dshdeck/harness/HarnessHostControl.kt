@@ -52,14 +52,6 @@ internal class HarnessHostControl(
             put("messageId", messageId)
         }.jsonObject
 
-    suspend fun draftSkill(trace: String, provider: String, model: String, input: String): String =
-        request("skill/draft") {
-            put("id", trace)
-            put("provider", provider)
-            put("model", model)
-            put("input", input)
-        }.jsonPrimitive.content
-
     suspend fun ensureSession(id: String, cwd: String) {
         val session = request("session/ensure") {
             put("id", id)

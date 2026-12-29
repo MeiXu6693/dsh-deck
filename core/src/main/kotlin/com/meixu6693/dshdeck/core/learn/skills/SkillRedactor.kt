@@ -49,17 +49,14 @@ object SkillRedactor {
     }
 
     /**
-     * 草稿全文再扫一遍:剩下的金额、2 位以上数字串一律换掉(单号、电话、价格多半是这一次的值);
-     * [keepDigits] 是 App 名字里自带的数字(内置技能的名字、别名里出现的),保留。
+     * 草稿全文再扫一遍:剩下的金额、2 位以上数字串一律换掉(单号、电话、价格多半是这一次的值)。
      */
-    fun scrubNumbers(md: String, keepDigits: Set<String>): String {
+    fun scrubNumbers(md: String): String {
         val lines = norm(md).lines()
         val frontEnd = if (lines.firstOrNull()?.trimEnd() == "---") (1 until lines.size).firstOrNull { lines[it].trimEnd() == "---" } ?: -1 else -1
         return lines.mapIndexed { i, line ->
             if (i in 1 until frontEnd && KEEP_LINES.containsMatchIn(line)) line
-            else DIGITS.replace(AMOUNT.replace(line) { m -> if (m.value.filter(Char::isDigit) in keepDigits) m.value else PLACEHOLDER }) { m ->
-                if (m.value in keepDigits) m.value else PLACEHOLDER
-            }
+            else DIGITS.replace(AMOUNT.replace(line, PLACEHOLDER), PLACEHOLDER)
         }.joinToString("\n")
     }
 

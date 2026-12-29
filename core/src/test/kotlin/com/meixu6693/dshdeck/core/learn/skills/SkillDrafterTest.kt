@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.learn.skills
 
 import com.meixu6693.dshdeck.core.agent.FakeModel
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.model.ModelError
 import com.meixu6693.dshdeck.core.model.ModelReply
 import com.meixu6693.dshdeck.core.model.Part
@@ -14,7 +13,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.meixu6693.dshdeck.core.testing.TOOLS
-import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.assembly.knownToolNames
 import com.meixu6693.dshdeck.core.testing.SANDBOX_TOOLS
 import com.meixu6693.dshdeck.core.testing.WEB_TOOLS
@@ -79,11 +77,10 @@ class SkillDrafterTest {
     }
 
     private fun text(s: String) = ModelReply(listOf(Part.Text(s)), StopReason.EndTurn, null)
-    private val bundled = GuideCatalog.loadBundled()
 
     private fun draft(reply: Any, existing: PersonalSkills = InMemoryPersonalSkills(), model: FakeModel = FakeModel(reply)): DraftResult =
         runBlocking {
-            SkillDrafter(model).draft(DraftInput("r1", goal, answer, emptyList(), runEvents(), tools, TOOLS), existing, GuideCatalog.withPersonal(bundled, existing))
+            SkillDrafter(model).draft(DraftInput("r1", goal, answer, emptyList(), runEvents(), tools, TOOLS), existing)
         }
 
     @Test fun eligibilityRules() {
@@ -149,7 +146,7 @@ class SkillDrafterTest {
     @Test fun numbersFromTheRunNeverInDraft() {
         val ev = runEvents()
         val model = FakeModel(text(md(body = "\n3. 核对 订单20241023001已提交,单号 20241023001,共 35元")))
-        val d = runBlocking { SkillDrafter(model).draft(DraftInput("r1", goal, "订单20241023001已提交", emptyList(), ev, tools, TOOLS), InMemoryPersonalSkills(), bundled) } as DraftResult.Draft
+        val d = runBlocking { SkillDrafter(model).draft(DraftInput("r1", goal, "订单20241023001已提交", emptyList(), ev, tools, TOOLS), InMemoryPersonalSkills()) } as DraftResult.Draft
         assertFalse(d.skill.markdown.contains("20241023001"))
         assertFalse(d.skill.markdown.contains("35"))
         val request = model.requests.single().flatMap { it.parts }.filterIsInstance<Part.Text>().joinToString { it.text }
@@ -159,14 +156,14 @@ class SkillDrafterTest {
 
     @Test fun learnedFromIsTheRealRunIdEvenWithDigits() {
         val runId = "20261031-155435-xjx9g3"
-        val d = runBlocking { SkillDrafter(FakeModel(text(md()))).draft(DraftInput(runId, goal, answer, emptyList(), runEvents(), tools, TOOLS), InMemoryPersonalSkills(), bundled) } as DraftResult.Draft
+        val d = runBlocking { SkillDrafter(FakeModel(text(md()))).draft(DraftInput(runId, goal, answer, emptyList(), runEvents(), tools, TOOLS), InMemoryPersonalSkills()) } as DraftResult.Draft
         assertTrue(d.skill.markdown, d.skill.markdown.contains("learned_from: $runId\n"))
     }
 
     @Test fun interfaceNamesFromTheAnswerStayInTheDraft() {
         // 回答里提到的页面名字正是做法本身:草稿里写到它不算照抄,照收
         val model = FakeModel(text(md(body = "\n3. 进「关于手机」页看版本号")))
-        val r = runBlocking { SkillDrafter(model).draft(DraftInput("r1", goal, "版本号在「关于手机」页上", emptyList(), runEvents(), tools, TOOLS), InMemoryPersonalSkills(), bundled) }
+        val r = runBlocking { SkillDrafter(model).draft(DraftInput("r1", goal, "版本号在「关于手机」页上", emptyList(), runEvents(), tools, TOOLS), InMemoryPersonalSkills()) }
         assertTrue((r as DraftResult.Draft).skill.markdown.contains("关于手机"))
     }
 
@@ -193,7 +190,7 @@ class SkillDrafterTest {
         assertFalse(d.skill.markdown.contains("updates:"))
     }
 
-    // 指向不存在的技能(或内置技能)的 updates 不算数:当作新的一份
+    // 指向不存在的技能的 updates 不算数:当作新的一份
     @Test fun bogusUpdatesTreatedAsNew() {
         val mine = personalSkill("wechat-msg", display = "微信消息")
         for (bogus in listOf("no-such-skill", "messaging")) {
@@ -248,27 +245,6 @@ class SkillDrafterTest {
         assertEquals(DraftResult.Dropped("unknown_tool"), draft(text(md(body = "\n3. 用 `open_chat` 打开聊天"))))
     }
 
-    // 沙箱技能脚本:只有清单里标为可运行的才能写进草稿
-    @Test fun runScriptOnlyForRunnableManifestEntries() {
-        val runnable = bundled.runnableScripts()
-        assertTrue("skills/documents/scripts/extract_pdf.py" in runnable)
-        assertFalse(runnable.any { it.endsWith("scripts/fetch_transcript.py") })
-        val withSandbox = tools + "run_bundled_script"
-        fun check(body: String) = SkillDrafter.validate(md(body = body), withSandbox, TOOLS.nameOf(Verb.RunBundledScript), runnable)
-        assertNull(check("\n3. 用 `run_bundled_script` 跑 skills/documents/scripts/extract_pdf.py 取 PDF 文字"))
-        assertNull(check("\n3. 用 `run_bundled_script` 跑 scripts/extract_pdf.py"))
-        assertEquals("unrunnable_script", check("\n3. 用 `run_bundled_script` 跑 sites/youtube.com/scripts/fetch_transcript.py"))
-        assertEquals("unrunnable_script", check("\n3. 用 `run_bundled_script` 跑 scripts/palettes.py 和 scripts/extract_marker.py"))
-        assertEquals("unrunnable_script", check("\n3. 用 `run_bundled_script` 跑一个脚本"))
-        // 起草路径用目录里的清单
-        val events = runEvents()
-        val r = runBlocking {
-            SkillDrafter(FakeModel(text(md(body = "\n3. 用 `run_bundled_script` 跑 sites/youtube.com/scripts/fetch_transcript.py"))))
-                .draft(DraftInput("r1", goal, answer, emptyList(), events, withSandbox, TOOLS), InMemoryPersonalSkills(), bundled)
-        }
-        assertEquals(DraftResult.Dropped("unrunnable_script"), r)
-    }
-
     // 网页任务:网页工具名算已知工具;网址里的查询词和读到的网页正文都不进起草请求
     @Test fun webRunDraftKeepsUrlsAndPageTextOut() {
         val known = knownToolNames()
@@ -283,7 +259,7 @@ class SkillDrafterTest {
         val model = FakeModel(text(md(body = "\n3. 用 `web_navigate` 打开搜索页")))
         val r = runBlocking {
             SkillDrafter(model).draft(DraftInput("r1", goal, answer, emptyList(), runEvents(extra = web), tools + WEB_TOOLS, TOOLS),
-                InMemoryPersonalSkills(), bundled)
+                InMemoryPersonalSkills())
         }
         assertTrue(r is DraftResult.Draft)
         val sent = model.requests.single().toString()
@@ -296,7 +272,7 @@ class SkillDrafterTest {
 
     @Test fun invalidOrTakenNameDropped() {
         assertEquals(DraftResult.Dropped("invalid_name"), draft(text(md(name = "Send_Wechat"))))
-        assertEquals(DraftResult.Dropped("name_taken"), draft(text(md(name = "wechat")))) // 与内置同名
+        assertEquals(DraftResult.Dropped("name_taken"), draft(text(md(name = "wechat")), existing = InMemoryPersonalSkills(personalSkill("wechat"))))
     }
 
     @Test fun modelErrorDropped() {

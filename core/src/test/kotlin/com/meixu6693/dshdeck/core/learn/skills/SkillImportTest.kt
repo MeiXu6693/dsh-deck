@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.core.learn.skills
 
 import com.meixu6693.dshdeck.core.assembly.knownToolNames
 import com.meixu6693.dshdeck.core.learn.knowledge.FrontMatter
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,8 +10,6 @@ import org.junit.Test
 
 /** 别人分享来的 SKILL.md 进待收下(#165):出处、校验、内置名、同名更新、已有草稿。 */
 class SkillImportTest {
-    private val builtin = GuideCatalog.loadBundled().items.map { it.name }.toSet()
-
     private fun md(name: String = "meeting-notes", extra: String = "", steps: String = "1. 提取决定、负责人和截止时间\n2. 按主题整理待办") = """
         |---
         |name: $name
@@ -32,7 +29,7 @@ class SkillImportTest {
         |""".trimMargin()
 
     private fun prepare(raw: String, store: PersonalSkills = InMemoryPersonalSkills()) =
-        SkillImport.prepare(raw, store, builtin, knownToolNames(), scriptTool = null, id = "imp1", now = 42L)
+        SkillImport.prepare(raw, store, knownToolNames(), id = "imp1", now = 42L)
 
     @Test fun becomesAPendingDraftMarkedImported() {
         val r = prepare(md()) as SkillImport.Result.Ready
@@ -65,11 +62,6 @@ class SkillImportTest {
         assertEquals(SkillImport.Result.Rejected("invalid_name"), prepare(md(name = "Meeting Notes")))
         assertEquals(SkillImport.Result.Rejected("unknown_tool"), prepare(md(steps = "1. 调用 `missing_tool` 整理记录")))
         assertEquals(SkillImport.Result.Rejected("too_long"), prepare(md(steps = "1. " + "很长".repeat(SkillDrafter.MAX_CHARS))))
-    }
-
-    @Test fun builtinNamesAreRefused() {
-        val name = builtin.first()
-        assertEquals(SkillImport.Result.Rejected("builtin_name"), prepare(md(name = name)))
     }
 
     @Test fun sameNameAsMySkillBecomesAnUpdateDraft() {

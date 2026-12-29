@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.MemoryKind
 import com.meixu6693.dshdeck.core.learn.memory.TaskMemory
 import com.meixu6693.dshdeck.memory.MemoryRuntime
@@ -77,14 +76,11 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
     val scope = rememberCoroutineScope()
     return produceState<MemoryViewModel?>(null, runtime) {
         value = withContext(Dispatchers.IO) {
-            val bundled = GuideCatalog.loadBundled()
             MemoryViewModel(
                 runtime.store(), runtime.settings(), runtime.skills(), scope, runtime.file().brokenNotice,
                 wipe = { runtime.scope.launch(Dispatchers.IO) { runtime.wipeAll() } },
                 onForgotten = { id -> runtime.scope.launch(Dispatchers.IO) { runtime.stripMemory(setOf(id)) } },
-                runnableScripts = bundled.runnableScripts(),
                 appDrafts = runtime.appKnowledge(),
-                builtinSkillNames = bundled.items.map { it.name }.toSet(),
                 taskMemory = runtime.taskMemory(),
             )
         }

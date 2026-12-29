@@ -50,7 +50,7 @@ class TeachFilesTest {
         assertTrue(raw.contains("筛选"))
 
         val skills = PersonalSkillFiles(File(tmp.root, "skills-root"))
-        val drafted = TeachDraft.draft(session, TeachRoute.fold(session.steps, emptySet(), emptySet()) { it }, null, emptySet(), null, emptySet(), { false }, 5L)
+        val drafted = TeachDraft.draft(session, TeachRoute.fold(session.steps, emptySet(), emptySet()) { it }, null, emptySet(), { false }, 5L)
         assertNotNull(drafted)
         val skill = drafted!!.skill
         assertEquals(SkillStatus.pending, skill.status)

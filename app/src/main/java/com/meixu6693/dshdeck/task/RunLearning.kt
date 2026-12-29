@@ -170,7 +170,7 @@ class RunLearning(
         if (Eligibility.check(events, followed, a.tools, done = LearnGate.done(a.end, a.outcome)) != null) return null
         val r = guarded(null) {
             yieldToForeground()
-            d.draft(DraftInput(runId, a.goal, done?.answer.orEmpty(), done?.sources.orEmpty(), events, a.toolNames, a.tools), skills, catalog)
+            d.draft(DraftInput(runId, a.goal, done?.answer.orEmpty(), done?.sources.orEmpty(), events, a.toolNames, a.tools), skills)
         }
         val draft = r as? DraftResult.Draft ?: return null
         // 是对一份待确认草稿的更新:写回那份草稿,不另起一份

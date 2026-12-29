@@ -33,11 +33,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.UUID
 import com.meixu6693.dshdeck.i18n.uiLocale
-import com.meixu6693.dshdeck.core.assembly.knownTools
-import com.meixu6693.dshdeck.core.tool.Verb
 
 /** 页面三段:已记下的、个人技能、等你确认的(待批准的做法 + 技能与 App 知识草稿)。 */
 enum class Segment { Memories, Skills, Pending }
@@ -81,13 +78,7 @@ class MemoryViewModel(
     private val onForgotten: (String) -> Unit = {},
     /** 收下改过的技能时校验提到的工具名。 */
     private val toolNames: Set<String> = knownToolNames(),
-    /** 跑技能脚本的工具名。 */
-    private val scriptTool: String? = knownTools().nameOf(Verb.RunBundledScript),
-    /** 收下改过的技能时:提到跑脚本的工具的,脚本得是清单里标为可运行的。 */
-    private val runnableScripts: Set<String> = emptySet(),
     private val appDrafts: AppKnowledgeDraftStore? = null,
-    /** 内置技能的名字:导入的技能不能用。 */
-    private val builtinSkillNames: Set<String> = emptySet(),
     /** 示范草稿收下、拒绝或删除后清掉本机轨迹。 */
     private val onSkillRetired: (PersonalSkill) -> Unit = {},
     /** 跨会话任务摘要;开关关着或没给时为 null。 */
@@ -169,7 +160,7 @@ class MemoryViewModel(
     fun approveSkill(draftId: String, edited: String? = null) {
         val p = skills ?: return
         val checked = edited ?: p.drafts()[draftId]?.takeIf { it.imported }?.markdown
-        val problem = checked?.let { SkillDrafter.validate(it, toolNames, scriptTool, runnableScripts) }
+        val problem = checked?.let { SkillDrafter.validate(it, toolNames) }
         if (problem != null) {
             local.update { it.copy(message = SKILL_PROBLEMS[problem] ?: tr(R.string.skill_bad_format)) }
             return
@@ -193,7 +184,7 @@ class MemoryViewModel(
      */
     fun importSkill(text: String): String? {
         val p = skills ?: return tr(R.string.skill_bad_format)
-        return when (val r = SkillImport.prepare(text, p, builtinSkillNames, toolNames, scriptTool, runnableScripts, UUID.randomUUID().toString(), clock())) {
+        return when (val r = SkillImport.prepare(text, p, toolNames, UUID.randomUUID().toString(), clock())) {
             is SkillImport.Result.Ready -> {
                 p.putPending(r.id, r.skill)
                 skillsChanged()
@@ -242,7 +233,6 @@ class MemoryViewModel(
             "missing_section" to tr(R.string.skill_missing_section),
             "too_long" to tr(R.string.skill_too_long),
             "unknown_tool" to tr(R.string.skill_unknown_tool),
-            "builtin_name" to tr(R.string.skill_builtin_name),
             "draft_pending" to tr(R.string.skill_draft_pending),
         )
 

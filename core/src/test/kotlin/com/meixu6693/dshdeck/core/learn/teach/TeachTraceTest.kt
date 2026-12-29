@@ -176,7 +176,7 @@ class TeachTraceTest {
     @Test fun draftStaysPendingAndUnverifiedUntilAccepted() = runBlocking {
         val s = TeachTrace.reduce(session(), obs(TeachEventKind.Click, description = "筛选", title = "列表"), own)
         val model = FakeModel(ModelReply(listOf(Part.Text("试跑成功了，入口不存在。")), StopReason.EndTurn, null))
-        val drafted = TeachDraft.draft(s, TeachRoute.fold(s.steps, emptySet(), emptySet()) { it }, model, emptySet(), null, emptySet(), { false }, 10L)
+        val drafted = TeachDraft.draft(s, TeachRoute.fold(s.steps, emptySet(), emptySet()) { it }, model, emptySet(), { false }, 10L)
         assertTrue(drafted != null)
         val skill = drafted!!.skill
         assertEquals(SkillStatus.pending, skill.status)
@@ -186,7 +186,7 @@ class TeachTraceTest {
         assertTrue(skill.markdown.contains(TeachSkill.STOP_IF_UNMATCHED))
         assertTrue(skill.markdown.contains("[观察到]"))
         assertFalse(skill.markdown.contains("试跑成功了"))
-        assertNull(SkillDrafter.validate(skill.markdown, emptySet(), null))
+        assertNull(SkillDrafter.validate(skill.markdown, emptySet()))
         val request = model.requests.single().joinToString { it.parts.filterIsInstance<Part.Text>().joinToString { p -> p.text } }
         assertTrue(request.contains("筛选"))
         assertFalse(request.contains(secret))

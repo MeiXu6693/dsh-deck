@@ -2,8 +2,6 @@ package com.meixu6693.dshdeck.core.learn.skills
 
 import com.meixu6693.dshdeck.core.model.Author
 import com.meixu6693.dshdeck.core.learn.knowledge.FrontMatter
-import com.meixu6693.dshdeck.core.learn.knowledge.PERSONAL_KIND
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.SensitiveFilter
 import com.meixu6693.dshdeck.core.model.ChatModel
 import com.meixu6693.dshdeck.core.model.Message
@@ -16,7 +14,6 @@ import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.safety.verify.AnswerSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -36,7 +33,7 @@ data class DraftInput(
 
 /** 做事的动作(手机、网页、沙箱);读屏、查技能、收尾这类不算步数。 */
 internal val ACTION_VERBS = setOf(Verb.Tap, Verb.Scroll, Verb.Swipe, Verb.TypeText, Verb.ClearText, Verb.Back, Verb.PressKey, Verb.LaunchApp, Verb.ShareText,
-    Verb.Navigate, Verb.Upload, Verb.Tabs, Verb.RunCommand, Verb.RunBundledScript, Verb.WriteFile, Verb.ShareFile)
+    Verb.Navigate, Verb.Upload, Verb.Tabs, Verb.RunCommand, Verb.WriteFile, Verb.ShareFile)
 
 /** 什么时候值得起草;开关与评测模式由调用方判断。 */
 object Eligibility {
@@ -126,7 +123,7 @@ object ActionDigest {
                         Verb.Navigate -> arg("url")?.let(UrlHost::of)
                         Verb.Tabs -> arg("action")
                         // 命令、路径、上传的文件可能带个人信息:不记
-                        Verb.RunCommand, Verb.RunBundledScript, Verb.WriteFile, Verb.ShareFile, Verb.Upload -> null
+                        Verb.RunCommand, Verb.WriteFile, Verb.ShareFile, Verb.Upload -> null
                         else -> arg("ref")?.let { names[it] }?.takeIf { it.isNotBlank() }
                     }
                     val result = parse(e.resultJson)
@@ -184,13 +181,12 @@ sealed interface DraftResult {
  * 另列出已有的个人技能(连同待确认的草稿):这次的事和哪份是同一类事,由模型在头部写 `updates: <名字>` 说明,代码只核对名字确有其事。
  */
 class SkillDrafter(private val model: ChatModel) {
-    suspend fun draft(input: DraftInput, existing: PersonalSkills, catalog: GuideCatalog): DraftResult {
+    suspend fun draft(input: DraftInput, existing: PersonalSkills): DraftResult {
         // 这一次的值(目标里引号内的、这次输入的文字、数字)换成占位,技能下次换个对象也用得上;
         // 回答和屏上的字照原样给、照原样收:里面的页面、按钮名字正是做法本身
         val literals = SkillRedactor.literals(input.goal, emptyList()) + SkillRedactor.textLiterals(typedTexts(input.events, input.tools))
-        val keepDigits = catalogDigits(catalog)
         // 已有技能的名字照原样给(换了数字就对不上了);它们是用户自己的技能,不是这一次的值
-        val request = SkillRedactor.scrubNumbers(SkillRedactor.redact(request(input), literals), keepDigits) + "\n" + existingSkills(existing)
+        val request = SkillRedactor.scrubNumbers(SkillRedactor.redact(request(input), literals)) + "\n" + existingSkills(existing)
         val reply = try {
             model.complete(PROMPT, listOf(Message(Role.User, listOf(Part.Text(request)), Author.Deck)), emptyList())
         } catch (e: CancellationException) {
@@ -203,19 +199,19 @@ class SkillDrafter(private val model: ChatModel) {
         if (SensitiveFilter.hit(redacted) != null) return DraftResult.Dropped("sensitive")
         // 要更新哪份在换数字之前取:技能名里的数字是名字的一部分
         val updates = (FrontMatter.parse(redacted).first["updates"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
-        val md = PersonalSkills.withoutField(SkillRedactor.scrubNumbers(redacted, keepDigits), "updates")
+        val md = PersonalSkills.withoutField(SkillRedactor.scrubNumbers(redacted), "updates")
 
-        validate(md, input.toolNames, input.tools.nameOf(Verb.RunBundledScript), catalog.runnableScripts())?.let { return DraftResult.Dropped(it) }
+        validate(md, input.toolNames)?.let { return DraftResult.Dropped(it) }
         val meta = FrontMatter.parse(md).first
         val name = meta["name"] as String
 
         // 模型指的是一份待确认的草稿:换掉那份(它若是某份已有技能的更新,新草稿接着更新那份);
-        // 指的是已收下的(在用、试用或停用的):作为它的更新。名字对不上的(没有这份、是内置技能)不算,当作新的一份
+        // 指的是已收下的(在用、试用或停用的):作为它的更新。名字对不上的不算,当作新的一份
         val pending = updates?.let { u -> existing.drafts().entries.firstOrNull { it.value.name == u } }
         val updateOf = if (pending != null) pending.value.replacesDraftOf else updates?.takeIf { existing.get(it) != null }
-        // 新起草的不能顶掉内置技能、已有个人技能或草稿;更新草稿一律用被更新那份的名字(收下时覆盖它,头部名字要对得上)
+        // 新起草的不能顶掉已有个人技能或草稿;更新草稿一律用被更新那份的名字(收下时覆盖它,头部名字要对得上)
         if (pending == null && updateOf == null &&
-            (existing.get(name) != null || existing.pending().any { it.name == name } || catalog.items.any { it.name == name }))
+            (existing.get(name) != null || existing.pending().any { it.name == name }))
             return DraftResult.Dropped("name_taken")
         val finalName = pending?.value?.name ?: updateOf ?: name
         // 出自哪次运行由代码写:请求里的数字都换成了占位,模型抄不出真的运行编号
@@ -247,11 +243,6 @@ class SkillDrafter(private val model: ChatModel) {
             (o?.get("text") as? JsonPrimitive)?.contentOrNull?.takeIf { it != "***" }
         }
 
-    /** 内置技能名字、显示名、别名里自带的数字(如铁路 App 的名字),草稿里保留。 */
-    private fun catalogDigits(catalog: GuideCatalog): Set<String> =
-        catalog.items.filter { it.kind != PERSONAL_KIND }.flatMap { listOf(it.name, it.display) + it.aliases }
-            .flatMap { Regex("\\d{2,}").findAll(SkillRedactor.norm(it)).map { m -> m.value }.toList() }.toSet()
-
     private fun request(input: DraftInput): String = buildString {
         appendLine("运行编号:${input.runId}")
         appendLine("目标:${input.goal}")
@@ -277,10 +268,9 @@ class SkillDrafter(private val model: ChatModel) {
 
         /**
          * 技能文档的格式与安全校验(起草的草稿、用户改过再收下的全文都过这一关);通过返回 null,否则返回原因:
-         * 名字合法、有描述、五个小节齐全、不超过 [MAX_CHARS] 字、反引号里的工具名都在 [toolNames] 里、敏感过滤不命中;
-         * 提到跑技能脚本的工具([scriptTool])时,文中的脚本路径至少有一个、且都得是 [runnableScripts](清单里标为可运行的)里的。
+         * 名字合法、有描述、五个小节齐全、不超过 [MAX_CHARS] 字、反引号里的工具名都在 [toolNames] 里、敏感过滤不命中。
          */
-        fun validate(md: String, toolNames: Set<String>, scriptTool: String?, runnableScripts: Set<String> = emptySet()): String? {
+        fun validate(md: String, toolNames: Set<String>): String? {
             val (meta, body) = FrontMatter.parse(md)
             val name = meta["name"] as? String
             if (name == null || !PersonalSkills.NAME.matches(name)) return "invalid_name"
@@ -289,19 +279,12 @@ class SkillDrafter(private val model: ChatModel) {
             if (SECTIONS.any { s -> headings.none { it.removePrefix("## ").trim().startsWith(s) } }) return "missing_section"
             if (md.length > MAX_CHARS) return "too_long"
             if (TOOL_MENTION.findAll(md).any { it.groupValues[1] !in toolNames }) return "unknown_tool"
-            if (scriptTool != null && TOOL_MENTION.findAll(md).any { it.groupValues[1] == scriptTool }) {
-                val scripts = SCRIPT_PATH.findAll(md).map { it.value }.toList()
-                fun runnable(path: String) = runnableScripts.any { it == path || it.endsWith("/$path") }
-                if (scripts.isEmpty() || !scripts.all(::runnable)) return "unrunnable_script"
-            }
             if (SensitiveFilter.hit(md) != null) return "sensitive"
             return null
         }
         val SECTIONS = listOf("入口", "步骤", "容易出错的地方", "怎样算办成", "什么时候停下交给用户")
         /** 反引号里形如工具名的标识符。 */
         private val TOOL_MENTION = Regex("`([a-z][a-z0-9_]*)`")
-        /** 文中的技能脚本路径,如 `scripts/extract_pdf.py` 或 `skills/documents/scripts/extract_pdf.py`。 */
-        private val SCRIPT_PATH = Regex("[A-Za-z0-9_./-]*scripts/[A-Za-z0-9_./-]+\\.(?:py|mjs|js|sh)(?![A-Za-z0-9_])")
 
         val PROMPT: String by lazy { Prompts.role("skill_draft") }
     }

@@ -24,7 +24,7 @@ class TeachDraftTest {
     }
 
     private suspend fun drafted(reply: String) = TeachDraft.draft(
-        session(), route(), FixedModel(reply), emptySet(), null, emptySet(), { false }, 1_000L,
+        session(), route(), FixedModel(reply), emptySet(), { false }, 1_000L,
     )
 
     private fun session() = TeachSession(
@@ -149,6 +149,6 @@ class TeachDraftTest {
             apps = listOf(RouteApp("com.xingin.xhs", "com.xingin.xhs", false)),
             folded = emptyList(),
         )
-        assertNull(TeachDraft.draft(session(), onlyLaunch, null, emptySet(), null, emptySet(), { false }, 1_000L))
+        assertNull(TeachDraft.draft(session(), onlyLaunch, null, emptySet(), { false }, 1_000L))
     }
 }

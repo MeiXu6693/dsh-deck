@@ -381,12 +381,6 @@ Nothing was saved: the document is longer than {{max}} characters. Keep only the
 ## skill.unknown_tool
 Nothing was saved: something in backticks is not one of your tool names. Use backticks only for tool names; write app names, buttons and other words without them.
 
-## skill.unrunnable_script
-Nothing was saved: the skill mentions running a script that is not a runnable built-in script. Leave the script out.
-
-## skill.builtin_name
-Nothing was saved: {{name}} is a built-in skill and cannot be replaced. Save under a new name.
-
 ## skill.draft_pending
 Nothing was saved: a learned draft named {{name}} is waiting for the user in Settings › Memory & skills. Use another name, or ask the user to accept or discard that draft first.
 

@@ -106,12 +106,12 @@ class SkillSaveTest {
         assertTrue(now.createdByUser)
     }
 
-    @Test fun refusesBuiltInNameAndPendingDraftName() {
+    @Test fun refusesPluginNameAndPendingDraftName() {
         val store = InMemoryPersonalSkills()
         store.putPending("d1", personalSkill("order-tea"))
         val s = setup(store)
-        assertEquals("builtin_name", s.tools.call("skill_save", save(md("messaging"))).s("error"))
-        assertNull(store.get("messaging"))
+        assertEquals("invalid_name", s.tools.call("skill_save", save(md("plugin/messaging"))).s("error"))
+        assertNull(store.get("plugin/messaging"))
         assertEquals("draft_pending", s.tools.call("skill_save", save(md("order-tea"))).s("error"))
         assertNull(store.get("order-tea"))
     }

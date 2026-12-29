@@ -145,8 +145,8 @@ class MemoryViewModelTest {
     private fun skillMd(name: String, body: String) = "---\nname: $name\ndisplay: 会议纪要整理\ndescription: 把会议记录整理成决定和待办\n---\n$body"
     private fun fullMd(name: String, steps: String) = skillMd(name, "## 入口\n打开一份会议记录\n## 步骤\n$steps\n## 容易出错的地方\n遗漏决定事项\n## 怎样算办成(核实证据)\n纪要包含决定和待办\n## 什么时候停下交给用户\n要登录时")
 
-    private fun TestScope.skillsVm(skills: com.meixu6693.dshdeck.task.MapSkills, builtin: Set<String> = emptySet()): MemoryViewModel =
-        MemoryViewModel(store, MemorySettings(File(tmp.newFolder(), "s.json")), skills, backgroundScope, builtinSkillNames = builtin)
+    private fun TestScope.skillsVm(skills: com.meixu6693.dshdeck.task.MapSkills): MemoryViewModel =
+        MemoryViewModel(store, MemorySettings(File(tmp.newFolder(), "s.json")), skills, backgroundScope)
             .also { it.select(Segment.Skills); runCurrent() }
 
     @Test fun approveWithEdit() = runTest {
@@ -214,9 +214,8 @@ class MemoryViewModelTest {
         assertTrue(vm.ui.value.skills.installed.single().imported)
     }
 
-    @Test fun importRefusesBadOrClashingSkills() = runTest {
-        val vm = skillsVm(com.meixu6693.dshdeck.task.MapSkills(), builtin = setOf("meeting-notes"))
-        assertEquals("和内置技能重名了，改个名字再试。", vm.importSkill(fullMd("meeting-notes", "1. 点搜索框")))
+    @Test fun importRefusesInvalidSkills() = runTest {
+        val vm = skillsVm(com.meixu6693.dshdeck.task.MapSkills())
         assertTrue(vm.importSkill(skillMd("other", "## 步骤\n1. 点搜索框"))!!.contains("五个小节"))
         // 原因由导入框自己显示,页面上不另弹提示
         assertEquals(null, vm.ui.value.message)

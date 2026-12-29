@@ -5,9 +5,7 @@ import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.assembly.knownToolNames
-import com.meixu6693.dshdeck.core.assembly.knownTools
 import com.meixu6693.dshdeck.core.learn.knowledge.FrontMatter
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.model.ChatModel
 import com.meixu6693.dshdeck.core.model.ModelRole
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkill
@@ -25,7 +23,6 @@ import com.meixu6693.dshdeck.core.learn.teach.TeachSummary
 import com.meixu6693.dshdeck.core.learn.teach.TeachTrace
 import com.meixu6693.dshdeck.core.learn.teach.TeachWatch
 import com.meixu6693.dshdeck.core.learn.teach.teachGoalAccepted
-import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.harness.HarnessSkillLibrary
 import com.meixu6693.dshdeck.harness.HarnessTeachDraft
 import com.meixu6693.dshdeck.settings.ProviderStore
@@ -475,13 +472,11 @@ class TeachRuntime(
 
     private suspend fun build(snapshot: TeachSession, route: TeachRoute): TeachDraft.Result? {
         val skills = skills()
-        val bundled = GuideCatalog.loadBundled()
         val taken = { name: String ->
-            skills.get(name) != null || skills.pending().any { it.name == name } || bundled.items.any { it.name == name }
+            skills.get(name) != null || skills.pending().any { it.name == name }
         }
         return TeachDraft.draft(
-            snapshot, route, null, knownToolNames(), knownTools().nameOf(Verb.RunBundledScript),
-            bundled.runnableScripts(), taken, System.currentTimeMillis(),
+            snapshot, route, null, knownToolNames(), taken, System.currentTimeMillis(),
             generate = { observations ->
                 try {
                     HarnessTeachDraft.generate(app, snapshot.id, observations)

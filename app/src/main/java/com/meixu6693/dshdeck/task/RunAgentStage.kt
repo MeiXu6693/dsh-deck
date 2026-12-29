@@ -2,18 +2,15 @@ package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.core.agent.ExternalAgent
 import com.meixu6693.dshdeck.core.run.RunSpec
-import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.gate.ScreenRecoveryRequired
-import android.os.Build
 import android.util.Log
 import android.view.Display
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.core.action.OutwardPacing
-import com.meixu6693.dshdeck.core.agent.AgentLoop
+import com.meixu6693.dshdeck.core.agent.HarnessRun
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.InputReceipt
 import com.meixu6693.dshdeck.core.run.RunInput
-import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.tool.HandBack
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.takeover.HandoverActivity
@@ -36,17 +33,13 @@ internal suspend fun TaskRun.assembleAgent(
     taskGate: TaskGate,
     spec: RunSpec,
     external: ExternalAgent,
-): AgentLoop {
+): HarnessRun {
     val record = assembleRecord(a)
     val speed = FeatureFlags.get(service).speedFlags()
-    val approval = a.approvalControl.start(alwaysAsk = provenance.origin == RunOrigin.Mcp)
-    a.approval = approval
     val dispatcher = assembleTools(a, ph, spec, speed)
     val app = service.application as DeckApp
-    val agent = AgentLoop(
-        model = HarnessModelLabel,
+    val agent = HarnessRun(
         tools = dispatcher,
-        basePrompt = "",
         gate = { waiting ->
             if (ph.acquired) phone?.screen?.let { phoneRuntime.awaitUserPick(it, taskGate, waiting) }
             // A lock cycle invalidates any action prepared against the previous screen.
@@ -54,21 +47,14 @@ internal suspend fun TaskRun.assembleAgent(
         },
         sink = record.sink,
         trace = record.trace,
-        maxSteps = env.evalHooks.maxSteps ?: spec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
-        reviewFinalAnswer = false,
+        maxSteps = env.evalHooks.maxSteps ?: spec.stepBudget ?: HarnessRun.UNLIMITED_STEPS,
         inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,
-        confirmations = ConfirmationGate(),
-        approvals = approval,
-        autonomous = false,
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
         selfPackage = service.packageName,
-        flags = speed,
         interaction = service.interaction(conversationId, channelPeer),
-        streamReplies = true,
-        stages = chipStages.takeIf { Build.VERSION.SDK_INT >= 36 && provenance.origin == RunOrigin.Ui },
         userScreens = app.userScreens.source(conversationId),
         outwardPacing = OutwardPacing.human(),
-        externalAgent = external,
+        agent = external,
     )
     loop = agent
     a.liveFeed = agent.events.subscribe(liveEvents)
@@ -77,7 +63,7 @@ internal suspend fun TaskRun.assembleAgent(
     return agent
 }
 
-private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: AgentLoop, ph: RunPhone) {
+private suspend fun TaskRun.assembleTakeover(a: RunAssembly, agent: HarnessRun, ph: RunPhone) {
     val side = a.side
     suspend fun <T> io(fallback: T, call: () -> T): T =
         withContext(Dispatchers.IO) { runCatching(call).getOrDefault(fallback) }

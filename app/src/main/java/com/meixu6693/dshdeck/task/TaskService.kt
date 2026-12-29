@@ -16,7 +16,7 @@ import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.task.ConfirmationCopy
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
-import com.meixu6693.dshdeck.core.agent.AgentLoop
+import com.meixu6693.dshdeck.core.agent.HarnessRun
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.ChannelPeer
@@ -61,7 +61,7 @@ private const val QUIET_GROUP = "com.meixu6693.dshdeck.quiet"
  * 每个任务各有一组通知(编号与按钮请求码按 [TaskRun.slot] 分开,按钮带着对话编号),
  * 前台常驻通知是其中一个任务的进度通知,同时有几个任务时注明「n 个任务进行中」。
  * 任务在跑时屏幕常亮([KeepAwake],不改系统设置和亮度);任务期间目标 App 静音(原模式持久化,异常退出后下次启动恢复),
- * AgentLoop 的 gate 由 [TaskGate] 实现:熄屏/锁屏等待解锁,App 被挪到主屏或手机操作助手断开则暂停到用户点「继续」。
+ * HarnessRun 的 gate 由 [TaskGate] 实现:熄屏/锁屏等待解锁,App 被挪到主屏或手机操作助手断开则暂停到用户点「继续」。
  * Agent 请求接管或提问时另发一条醒目的通知,接管流程见 [Takeover]。
  *
  * 前台服务类型用 specialUse:dataSync 在安卓 15 有每日 6 小时上限且语义不符;
@@ -391,8 +391,8 @@ class TaskService : Service() {
             return SendOutcome.Delivered
         }
 
-        /** 追问等回答的时限:交给 AgentLoop,通知和卡片上写的分钟数也从这里来。 */
-        const val INPUT_TIMEOUT_MS = AgentLoop.DEFAULT_INPUT_TIMEOUT_MS
+        /** 追问等回答的时限:交给 HarnessRun,通知和卡片上写的分钟数也从这里来。 */
+        const val INPUT_TIMEOUT_MS = HarnessRun.DEFAULT_INPUT_TIMEOUT_MS
         const val INPUT_TIMEOUT_MINUTES = INPUT_TIMEOUT_MS / 60_000
         const val ACTION_START = "com.meixu6693.dshdeck.task.START"
         const val ACTION_ENQUEUE_FOLLOWUP = "com.meixu6693.dshdeck.task.ENQUEUE_FOLLOWUP"

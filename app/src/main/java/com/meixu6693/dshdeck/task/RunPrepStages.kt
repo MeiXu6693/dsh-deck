@@ -8,17 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.meixu6693.dshdeck.task.TaskRun.Companion.TAG
 
-/** Only identifies the DSH turn in local records. The SDK owns model selection and inference. */
-internal object HarnessModelLabel : com.meixu6693.dshdeck.core.model.ChatModel {
-    override val name = "DeepSeek Harness"
-    override val capabilities = com.meixu6693.dshdeck.core.model.Capabilities(true, false, 0, false)
-    override suspend fun complete(
-        system: String,
-        messages: List<com.meixu6693.dshdeck.core.model.Message>,
-        tools: List<com.meixu6693.dshdeck.core.model.ToolSpec>,
-    ): com.meixu6693.dshdeck.core.model.ModelReply = error("The Harness owns model calls")
-}
-
 internal suspend fun TaskRun.assembleRecord(a: RunAssembly): RunRecord {
     var record by a::record
     var runStore by a::runStore

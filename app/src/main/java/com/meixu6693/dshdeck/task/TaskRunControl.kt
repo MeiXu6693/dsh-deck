@@ -2,7 +2,7 @@ package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
-import com.meixu6693.dshdeck.core.agent.AgentLoop
+import com.meixu6693.dshdeck.core.agent.HarnessRun
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.Delivery
@@ -27,7 +27,7 @@ internal class TaskRunControl(
     private val scope: CoroutineScope,
     private val state: TaskRunState,
     private val inbox: RunInbox,
-    private val loop: () -> AgentLoop?,
+    private val loop: () -> HarnessRun?,
     private val gate: () -> TaskGate?,
     private val takeover: () -> Takeover?,
     private val job: () -> Job?,

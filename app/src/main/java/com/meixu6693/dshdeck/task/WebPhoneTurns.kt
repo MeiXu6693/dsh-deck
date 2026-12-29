@@ -296,7 +296,7 @@ internal object WebPhoneTurns {
         val job = service.scope.launch(start = CoroutineStart.LAZY) {
             if (pending[wire] !== entry) return@launch
             val end = try {
-                run.execute(emptyList())
+                run.execute()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

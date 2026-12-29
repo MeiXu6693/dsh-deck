@@ -168,7 +168,6 @@ class AgentLoop(
     /** 这一轮用的人格(名字 · 修订号);只写进运行记录,不参与提示词拼装。没有人格为 null。 */
     internal val personaLabel: String? = null,
     internal val stages: TaskStages? = null,
-    internal val externalAgent: ExternalAgent? = null,
 ) {
     init {
         require(maxSteps > 0) { "maxSteps must be positive" }
@@ -300,9 +299,7 @@ class AgentLoop(
             coroutineScope {
                 // 插话的信号装在整个运行的上下文里:撤掉也不丢东西的等待据此提前结束(见 waitOrSteer)
                 val body = async(inbox?.signal ?: EmptyCoroutineContext) {
-                    val external = externalAgent
-                    if (external == null) loop(task, priorTurns, inbox)
-                    else runExternal(external, task, priorTurns, inbox)
+                    loop(task, priorTurns, inbox)
                 }
                 job = body
                 if (cancelRequested) body.cancel()

@@ -28,10 +28,9 @@ import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
-import com.meixu6693.dshdeck.core.agent.AgentLoop
+import com.meixu6693.dshdeck.core.agent.HarnessRun
 import com.meixu6693.dshdeck.core.agent.TaskStages
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.run.ChannelPeer
@@ -273,7 +272,7 @@ class TaskRun(
     @Volatile private var cancelRequested = false
     /** 用户点了停止:还没交给模型的插话一起作废,不当成下一件事。 */
     @Volatile internal var stopPressed = false
-    @Volatile internal var loop: AgentLoop? = null
+    @Volatile internal var loop: HarnessRun? = null
     val activeAsk: Delivery.Ask? get() = runControl.activeAsk
     @Volatile internal var gate: TaskGate? = null
     @Volatile var takeover: Takeover? = null
@@ -432,7 +431,6 @@ class TaskRun(
         loop = null
         c.mcpEvents?.close()
         c.liveFeed?.close()
-        c.approval?.let { c.approvalControl.end(it) }
         gate = null
         takeover = null
         handoverRef = null
@@ -467,14 +465,13 @@ class TaskRun(
         withContext(Dispatchers.Main + NonCancellable) { service.finishTaskRelock(this@TaskRun) }
     }
 
-    suspend fun execute(priorTurns: List<Turn>): TaskState {
+    suspend fun execute(): TaskState {
         phone = null
         basicScreen = null
         val a = RunAssembly(
             traces = (service.application as DeckApp).detailedTraces,
             phoneTarget = com.meixu6693.dshdeck.settings.PhoneTarget.current,
             transport = phoneServices.shellControl.transport,
-            approvalControl = (service.application as DeckApp).approvalControl,
             // 任务期间的旁路协程(助手连接状态、静音与挪走监视、状态发布),任务结束一并取消
             side = CoroutineScope(
                 scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) +
@@ -570,7 +567,7 @@ class TaskRun(
                 ))
             }
             val spec = RunSpec(
-                RunId(key), goal, conversationId, priorTurns, provenance,
+                RunId(key), goal, conversationId, provenance = provenance,
                 stepBudget = FeatureFlags.get(service).taskStepLimit(),
             )
             val agent = assembleAgent(a, ph, assembleGate(ph), spec, external)

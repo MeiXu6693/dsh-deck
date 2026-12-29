@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.task
 
-import com.meixu6693.dshdeck.core.agent.AgentLoop
+import com.meixu6693.dshdeck.core.agent.HarnessRun
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.InputReceipt
@@ -16,7 +16,7 @@ internal class SteerCoordinator(
     private val conversationId: String,
     private val state: TaskRunState,
     private val inbox: RunInbox,
-    private val loop: () -> AgentLoop?,
+    private val loop: () -> HarnessRun?,
     private val stopPressed: () -> Boolean,
     private val mcpExternalId: () -> String?,
 ) {

@@ -13,7 +13,6 @@ import com.meixu6693.dshdeck.core.run.trace.RunTrace
 import com.meixu6693.dshdeck.record.DetailedTraces
 import com.meixu6693.dshdeck.record.RunHandle
 import com.meixu6693.dshdeck.record.RunStore
-import com.meixu6693.dshdeck.settings.RunApproval
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +25,6 @@ internal class RunAssembly(
     val traces: DetailedTraces,
     val phoneTarget: PhoneTarget,
     val transport: com.meixu6693.dshdeck.core.device.shell.ShellTransport,
-    // 询问 / 自主:开工时取一份,开发者选项里换开关时跟着变;收尾时交还
-    val approvalControl: com.meixu6693.dshdeck.settings.ApprovalControl,
     // 任务期间的旁路协程(助手连接状态、静音与挪走监视、状态发布),任务结束一并取消
     val side: CoroutineScope,
 ) {
@@ -46,7 +43,6 @@ internal class RunAssembly(
     var runStore: RunStore? = null
     var mcpEvents: AutoCloseable? = null
     var liveFeed: AutoCloseable? = null
-    var approval: RunApproval? = null
     // 应用访问边界:工具和预览画面共用一份(接手机端口时建),窗口没变时核对结果直接沿用,预览不必每一帧都问窗口
     var accessGuard: com.meixu6693.dshdeck.core.screen.uistate.AppAccessScreenPort? = null
     var smsPrivacy: com.meixu6693.dshdeck.core.cap.phone.sms.SmsPrivateScreen? = null

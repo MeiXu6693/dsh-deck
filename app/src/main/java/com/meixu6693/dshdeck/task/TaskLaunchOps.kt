@@ -147,8 +147,7 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
     run.job = scope.launch {
         center.markRunning(run)
         val result = try {
-            val prior = runCatching { store.turns(run.conversationId) }.getOrDefault(emptyList())
-            run.execute(prior)
+            run.execute()
         } catch (e: CancellationException) {
             TaskState.Cancelled
         } catch (e: RemoteException) {

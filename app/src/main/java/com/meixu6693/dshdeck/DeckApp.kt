@@ -81,6 +81,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -738,8 +739,11 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         com.meixu6693.dshdeck.settings.NetProxyStore.get(this)
         com.meixu6693.dshdeck.core.net.NetProxy.shared.installSocksAuth()
         scope.launch(Dispatchers.IO) {
-            foreground.visible.collect { visible ->
-                if (visible) runCatching { com.meixu6693.dshdeck.about.DailyUsage.report(this@DeckApp) }
+            foreground.visible.collectLatest { visible ->
+                if (visible && com.meixu6693.dshdeck.about.DailyUsage.report(this@DeckApp)) {
+                    kotlinx.coroutines.delay(20_000)
+                    com.meixu6693.dshdeck.about.DailyUsage.report(this@DeckApp)
+                }
             }
         }
         // 内置浏览器:设了代理才给 WebView 设上(读设置要解密,放到后台;没设代理不为此加载 WebView)

@@ -124,6 +124,7 @@ internal class PhoneConnectionSettings(
         return JSONObject()
             .put("version", BuildConfig.VERSION_NAME)
             .put("dailyUsage", true)
+            .put("deviceUsage", true)
             .put("permissionGroups", DeckPermissions.groups(activity))
             .put("floatingWindows", flags.floatingWindows())
             .put("floatingVisible", flags.floatingVisible())

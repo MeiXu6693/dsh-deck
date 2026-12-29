@@ -26,13 +26,7 @@ data class SharedDraft(
     val conversationId: String,
     val text: String,
     val attachments: List<SharedDraftAttachment> = emptyList(),
-) {
-    constructor(conversationId: String, text: String, attachment: SharedDraftAttachment?) :
-        this(conversationId, text, listOfNotNull(attachment))
-
-    /** 兼容单附件读取;没有附件时为 null。 */
-    val attachment: SharedDraftAttachment? get() = attachments.firstOrNull()
-}
+)
 
 /**
  * 系统分享草稿按对话保存的落盘点。对话编号由对话页决定;这里只负责让草稿跨进程存下来。
@@ -239,11 +233,9 @@ class SharedDraftStore internal constructor(private val dir: File, readAccess: S
         return f.takeIf { runCatching { it.canonicalFile.parentFile == dir.canonicalFile }.getOrDefault(false) }
     }
 
-    private fun decodeAttachment(fields: JsonObject, requirePhoto: Boolean): SharedDraftAttachment? {
+    private fun decodeAttachment(fields: JsonObject): SharedDraftAttachment? {
         fun string(obj: JsonObject, key: String) = (obj[key] as? JsonPrimitive)?.contentOrNull
-        val photo = if (requirePhoto) {
-            string(fields, "photo")?.toBooleanStrictOrNull() ?: return null
-        } else true
+        val photo = string(fields, "photo")?.toBooleanStrictOrNull() ?: return null
         return SharedDraftAttachment(
             string(fields, "file") ?: return null,
             string(fields, "name") ?: return null,
@@ -255,21 +247,11 @@ class SharedDraftStore internal constructor(private val dir: File, readAccess: S
 
     private fun decodeDraft(o: JsonObject): SharedDraft? {
         fun string(obj: JsonObject, key: String) = (obj[key] as? JsonPrimitive)?.contentOrNull
-        val attachments = when {
-            "attachments" in o -> {
-                val arr = o["attachments"] as? JsonArray ?: return null
-                arr.map { element ->
-                    val fields = element as? JsonObject ?: return null
-                    decodeAttachment(fields, requirePhoto = true) ?: return null
-                }
-            }
-            // 兼容旧版单附件格式(attachment)及更早的单图片格式(image,无 photo 标记)。
-            "attachment" in o || "image" in o -> {
-                val encoded = o["attachment"] ?: o["image"]
-                val fields = encoded as? JsonObject ?: return null
-                listOf(decodeAttachment(fields, requirePhoto = "attachment" in o) ?: return null)
-            }
-            else -> emptyList()
+        if (o.keys.any { it != "conversation" && it != "text" && it != "attachments" }) return null
+        val attachments = when (val entries = o["attachments"]) {
+            null -> emptyList()
+            is JsonArray -> entries.map { decodeAttachment(it as? JsonObject ?: return null) ?: return null }
+            else -> return null
         }
         return SharedDraft(
             string(o, "conversation") ?: return null,
@@ -280,8 +262,7 @@ class SharedDraftStore internal constructor(private val dir: File, readAccess: S
 
     private fun readState(): Pair<List<SharedDraft>, SharedDraft?> = runCatching {
         val root = Json.parseToJsonElement(metadata.readText()) as? JsonObject ?: return emptyList<SharedDraft>() to null
-        // 兼容原来只有一份分享草稿的文件。
-        val entries = (root["drafts"] as? JsonArray)?.toList() ?: listOf(root)
+        val entries = root["drafts"] as? JsonArray ?: return emptyList<SharedDraft>() to null
         val drafts = entries.mapNotNull { (it as? JsonObject)?.let(::decodeDraft) }
         val pending = (root["pending"] as? JsonObject)?.let(::decodeDraft)
         drafts to pending

@@ -57,6 +57,6 @@ Linux 和工作区放在 Deck 的私有空间里。AI 可以在里面运行 Pyth
 
 ---
 
-[参与开发](docs/dev/README.md) · [设计原则](docs/dev/architecture.md) · [开发进度](docs/dev/development-status.md) · [应用与网站知识](core/src/main/resources/knowledge) · [技能](core/src/main/resources/skills)
+[参与开发](docs/dev/README.md) · [设计原则](docs/dev/architecture.md) · [开发进度](docs/dev/development-status.md)
 
 DSH Deck 采用 [MPL-2.0](LICENSE)。[版权声明](NOTICE) · [第三方许可](licenses/THIRD_PARTY_NOTICES.md)

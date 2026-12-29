@@ -44,21 +44,6 @@ dependencies {
     testFixturesImplementation(libs.junit)
 }
 
-// 运行时列不了资源目录:构建时扫 knowledge/apps、knowledge/sites、skills 的头部,校验后生成索引资源;校验不过构建失败
-val knowledgeIndex by tasks.registering(JavaExec::class) {
-    val resources = file("src/main/resources")
-    val out = layout.buildDirectory.dir("generated/knowledge-index")
-    inputs.dir(resources.resolve("knowledge")).withPropertyName("knowledge")
-    inputs.dir(resources.resolve("skills")).withPropertyName("skills")
-    outputs.dir(out)
-    classpath = sourceSets.main.get().output.classesDirs + configurations.runtimeClasspath.get()
-    mainClass.set("com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeIndex")
-    argumentProviders.add(CommandLineArgumentProvider {
-        listOf(resources.absolutePath, out.get().file("knowledge/index.json").asFile.absolutePath)
-    })
-}
-sourceSets.main { resources.srcDir(knowledgeIndex) }
-
 // 桌面上对着 OpenAI 真实服务走一遍「用 ChatGPT 登录」(登录、列模型、Responses、工具调用、换新令牌)。
 // 单独的源码集:不进 core 的产物,也不进 app
 val chatgptCheck by sourceSets.creating {

@@ -101,12 +101,3 @@ internal fun AgentLoop.noteResultEvents(verb: Verb?, content: JsonObject) {
     if (verb == Verb.MemorySave && content["ok"] == JsonPrimitive(true)) emit(RunEvent.MemorySaved(now(),
         content["id"]?.jsonPrimitive?.content ?: "", content["kind"]?.jsonPrimitive?.content ?: "", content["status"]?.jsonPrimitive?.content ?: ""))
 }
-
-/** MCP 调用进行中把 Running 标上连接器名,结束(含失败、取消)时收回;返回的闭包由调用方在 finally 里调。 */
-internal fun AgentLoop.showMcpCall(connector: String): () -> Unit {
-    val before = _state.value
-    if (before !is TaskState.Running) return {}
-    val calling = before.copy(mcpConnector = connector)
-    _state.compareAndSet(before, calling)
-    return { _state.compareAndSet(calling, before) }
-}

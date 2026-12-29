@@ -173,7 +173,6 @@ class AgentLoop(
         require(maxSteps > 0) { "maxSteps must be positive" }
         // 只有开着回放才在写操作前取目标元素与锚点
         tools.captureTargets = flags.replay
-        tools.observeMcpCalls(::showMcpCall)
     }
 
     /** 运行记录:按因果先后写(见 [RecordOrder])。 */

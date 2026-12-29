@@ -60,11 +60,6 @@ sealed interface Origin {
         override val policy get() = REPLAY
     }
 
-    /** MCP 服务端的低层工具调用；没有模型，但仍须经过同一执行入口。 */
-    data class McpTool(override val step: Int) : Origin {
-        override val policy get() = MCP_TOOL
-    }
-
     companion object {
         /** 一个页面脚本动作的上限:打开网址最多等 20 秒加载,再留余量等页面安静。 */
         const val SCRIPT_ACTION_CAP_MS = 40_000L
@@ -91,11 +86,6 @@ sealed interface Origin {
             "replay", usesGrant = false, judgeWithoutGate = false, refuseUnresolved = true, stopOnGuardWarning = true,
             gatedByCaller = true, isolatedReads = false, actionCapMs = null, frames = Frames.None, routeTargets = true,
             recordsRefusal = false, refusals = RefusalStyle.Code,
-        )
-        private val MCP_TOOL = OriginPolicy(
-            "mcp_tool", usesGrant = false, judgeWithoutGate = true, refuseUnresolved = true, stopOnGuardWarning = true,
-            gatedByCaller = false, isolatedReads = false, actionCapMs = null, frames = Frames.None, routeTargets = false,
-            recordsRefusal = true, refusals = RefusalStyle.Code,
         )
     }
 }

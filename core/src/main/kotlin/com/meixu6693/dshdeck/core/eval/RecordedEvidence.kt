@@ -100,7 +100,6 @@ internal object RecordedEvidence {
                 if (tabs.isNotEmpty()) add(ObsKind.Fact, tabs.joinToString("\n", "$name:\n") { "标签 ${it.s("tabId")}:网址 ${it.s("url")},网页标题「${it.s("title")}」" })
             }
             Verb.EvaluateJs -> if (ok) r.s("result")?.let { add(ObsKind.Read, "网页数据脚本的结果(${site ?: "当前网页"})\n$it", site?.let(Place::site)) }
-            Verb.SiteCommand -> if (ok) r.s("result")?.let { add(ObsKind.Read, "站点命令 ${a.s("name")} 的结果(${site ?: "当前网页"})\n$it", site?.let(Place::site)) }
             Verb.Script -> r.s("result")?.takeIf { it != "null" }?.let { add(ObsKind.Read, "页面脚本的结果(${site ?: "当前网页"})\n$it", site?.let(Place::site)) }
             Verb.Downloads -> if (ok) r.list("downloads").takeIf { it.isNotEmpty() }?.let { list ->
                 add(ObsKind.Read, list.joinToString("\n", "下载列表(文件名来自网页):\n") { d ->

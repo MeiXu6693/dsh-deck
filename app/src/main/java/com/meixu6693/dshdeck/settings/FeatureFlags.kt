@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.capsule.CapsuleMode
 import com.meixu6693.dshdeck.capsule.DockSide
 import com.meixu6693.dshdeck.core.agent.SpeedFlags
 import com.meixu6693.dshdeck.core.cap.phone.OperatingPace
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.chat.AutoArchive
 import com.meixu6693.dshdeck.core.model.usage.ProactiveBudget
 import com.meixu6693.dshdeck.core.model.usage.TokenBudgetLimits
@@ -202,20 +201,10 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putString(OPERATING_PACE, pace.name).commit()
     }
 
-    /**
-     * 按应用的操作节奏覆盖(包名 → 档位)。列表还没初始化过时先把内置 App 知识标 careful 的 App 预置为「像人」
-     * (见 [GuideCatalog.carefulApps]);之后运行时只看这份列表,App 知识的 pace 不再参与。
-     * 解析失败按没初始化处理(下次读取重新预置)。
-     */
+    /** 按包名覆盖全局操作节奏，未设置或无法解析时跟随全局。 */
     fun appPaceOverrides(): Map<String, OperatingPace> {
-        val stored = prefs.getString(APP_PACE_OVERRIDES, null)
-        if (stored != null) {
-            val parsed = runCatching { parseAppPaceOverrides(stored) }.getOrNull()
-            if (parsed != null) return parsed
-        }
-        val seeded = GuideCatalog.loadBundled().carefulApps().associateWith { OperatingPace.HUMAN }
-        setAppPaceOverrides(seeded)
-        return seeded
+        val stored = prefs.getString(APP_PACE_OVERRIDES, null) ?: return emptyMap()
+        return runCatching { parseAppPaceOverrides(stored) }.getOrDefault(emptyMap())
     }
 
     /** 整表写回(设置页增删改后调用);空表也落盘(用户删光 = 明确不再按应用区分,别再重新预置)。 */

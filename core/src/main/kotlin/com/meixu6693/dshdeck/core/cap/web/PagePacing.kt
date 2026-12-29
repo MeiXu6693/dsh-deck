@@ -14,7 +14,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
  *   都不超过 [Limits.maxDwellMs];
  * - 停留从那一页来的时刻算起,模型自己想、读页面花掉的时间都算在内,只补不够的部分;
  * - 网站按可注册域名认(www.example.com 和 m.example.com 是同一个);去另一个网站不等,那边从第一页算起。
- * - 站点知识说这个网站限制浏览快慢([PlacePace.CAREFUL])时,这个网站的页按 [careful] 的范围停留(更久)。
+ * - 这个网站限制浏览快慢([PlacePace.CAREFUL])时,这个网站的页按 [careful] 的范围停留(更久)。
  * - 给了页数上限([Limits.pageCap])时,一个任务里同一个网站来的页至多这么多,到了之后 [capReached] 为真,调用方不再换页;
  *   默认不设(硬停下来问人会让读、汇总一类的任务和没人在旁边的任务做不完,被拦的风险靠停留去压);
  *   用户答过话([userAnswered])后重新计数。上限只管浏览:本任务在这个网站上做过对外动作([outwardDone],发送、提交一类)之后,
@@ -57,7 +57,7 @@ class PagePacing(private val random: Random?, val limits: Limits = Limits(), val
 
     /**
      * 网站在 [site] 上来了一页新内容(主机名或网址都行);返回这一页定下的停留时长。
-     * [pace] 是站点知识对这个网站浏览快慢的说法。
+     * [pace] 是这个网站的浏览节奏。
      */
     @Synchronized
     fun noteLoad(site: String, nowMs: Long, pace: PlacePace = PlacePace.NORMAL): Long {

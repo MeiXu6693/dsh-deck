@@ -161,7 +161,7 @@ object Redactor {
     )
 
     /**
-     * 读脚本、站点命令从页面上读出来的数据(JSON):和网络响应正文同一套规则(凭据名字的字段、JWT、又长又杂的串、Key),
+     * 读脚本从页面上读出来的数据(JSON):和网络响应正文同一套规则(凭据名字的字段、JWT、又长又杂的串、Key),
      * 只是长串不跨斜杠认(结果里常有网址,路径各段分开看)。
      */
     fun pageData(s: String): String = values(maskBody(s), slash = false)

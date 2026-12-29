@@ -61,8 +61,8 @@ class ToolDispatcherWebTest {
         assertEquals("unknown_tool", plain.execute(call("web_observe")).content.s("error"))
         val o = plain.execute(call("phone_observe")).content
         assertFalse("surface" in o); assertEquals("com.x", o.s("currentApp"))
-        // 网页的整套工具都在(看图的几个要有看图模型,站点命令要有声明了命令的站点知识)
-        val vision = setOf(Verb.Screenshot, Verb.Describe, Verb.FindVisually, Verb.SiteCommand)
+        // 网页的整套工具都在(看图的几个要有看图模型)
+        val vision = setOf(Verb.Screenshot, Verb.Describe, Verb.FindVisually)
         assertEquals(WEB_TOOLS.filter { verb(it) !in vision }.toSet(), d().definitions().map { it.name }.filter { it.startsWith("web_") }.toSet())
     }
 
@@ -308,22 +308,6 @@ class ToolDispatcherWebTest {
         web.eval = EvalJs.Ok("1", false, fresh = true)
         assertEquals("new", t.execute(call("web_evaluate_js", """{"script":"1","timeoutMs":3000}""")).content.s("state"))
         assertEquals(1, web.calls.count { it.startsWith("eval 4000") })
-    }
-
-    @Test fun siteCommandsAreOfferedOnlyForDeclaredSitesAndRunWithCheckedArgs() = runTest {
-        val catalog = com.meixu6693.dshdeck.core.learn.knowledge.testCatalog(*com.meixu6693.dshdeck.core.learn.knowledge.SiteCommandsTest.files)
-        val web = FakeWebPort().apply { tabList = listOf(com.meixu6693.dshdeck.core.cap.web.TabInfo("t1", "https://www.shop.test/list", "list", true)) }
-        val t = toolDispatcher(FakeScreen(), web = web, skills = catalog)
-        assertTrue(t.definitions().any { it.name == "web_run_site_command" })
-        web.eval = EvalJs.Ok("""[{"title":"a"}]""", false)
-        val r = t.execute(call("web_run_site_command", """{"name":"list_items","args":{"query":"a","limit":2}}""")).content
-        assertEquals(r.toString(), "true", r.s("ok"))
-        assertEquals("""{"query":"a","limit":2}""", web.evalArgs.toString())
-        assertTrue(web.calls.last().startsWith("eval "))
-        assertEquals("unknown_command", t.execute(call("web_run_site_command", """{"name":"nope"}""")).content.s("error"))
-        assertEquals("invalid_arguments", t.execute(call("web_run_site_command", """{"name":"list_items","args":{"limit":2}}""")).content.s("error"))
-        web.tabList = listOf(com.meixu6693.dshdeck.core.cap.web.TabInfo("t1", "https://other.test/", "x", true))
-        assertEquals("unknown_command", t.execute(call("web_run_site_command", """{"name":"list_items","args":{"query":"a"}}""")).content.s("error"))
     }
 
     @Test fun tabsActionValidation() = runTest {

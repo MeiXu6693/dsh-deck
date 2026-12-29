@@ -276,7 +276,7 @@ internal class NewDataTracker {
         const val LIMIT = 3
         private val COLLECTION_VERBS = setOf(
             Verb.Observe, Verb.ListElements, Verb.Query, Verb.Collect, Verb.PhoneExtract,
-            Verb.ReadPage, Verb.EvaluateJs, Verb.SiteCommand, Verb.Scroll, Verb.Swipe,
+            Verb.ReadPage, Verb.EvaluateJs, Verb.Scroll, Verb.Swipe,
         )
     }
 }

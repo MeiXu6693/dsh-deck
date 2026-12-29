@@ -77,16 +77,16 @@ fun toolDispatcher(
     workspacePath: ((String) -> WorkspacePathCheck)? = null,
     /** 网页一页一页看的节奏(换页前补足停留,见 [PagePacing]);默认不等。 */
     webPacing: () -> PagePacing = { PagePacing.Off },
-    /** 网站对浏览快慢的要求(按主机名);默认按 [skills] 里站点知识的 pace。 */
-    webPlacePace: (String) -> PlacePace = { host -> PlacePace.of(skills?.sitePace(host)) },
+    /** 网站对浏览快慢的要求(按主机名)。 */
+    webPlacePace: (String) -> PlacePace = { PlacePace.NORMAL },
     /** 网页停留时轻轻滚几下页面(见 [IdleScroll]);默认不滚。 */
     webIdleScroll: () -> IdleScroll? = { null },
     /** 在 App 里一步一步操作的节奏(改动屏幕的动作之前补足停留,见 [AppPacing]);默认不等。 */
     appPacing: () -> AppPacing = { AppPacing.Off },
-    /** App 的实际操作节奏(按包名,见 [AppTempo]);默认按 [skills] 里 App 知识的 pace。 */
-    appTempo: (String) -> AppTempo = { pkg -> AppTempo.of(skills?.appPace(pkg)) },
-    /** 哪些 App 限制浏览快慢(按包名,计屏数、受上限);默认同 [appTempo] 取 App 知识里标 careful 的。 */
-    appCapped: (String) -> Boolean = { pkg -> PlacePace.of(skills?.appPace(pkg)) == PlacePace.CAREFUL },
+    /** App 的实际操作节奏(按包名,见 [AppTempo])。 */
+    appTempo: (String) -> AppTempo = { AppTempo.NORMAL },
+    /** 哪些 App 限制浏览快慢(按包名,计屏数、受上限)。 */
+    appCapped: (String) -> Boolean = { false },
     /** App 里新的一屏上的停留时轻轻滚几下(见 [IdleScroll]);默认不滚。 */
     appIdleScroll: () -> IdleScroll? = { null },
     /** 跨读屏的稳定编号:读屏给模型编号和 s<N>,动作前翻译回端口编号。 */

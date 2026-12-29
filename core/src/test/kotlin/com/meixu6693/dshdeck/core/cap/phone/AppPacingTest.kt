@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.cap.phone
 
-import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -145,11 +144,9 @@ class AppPacingTest {
         assertEquals(AppPacing.Limits.CAREFUL, OperatingPace.HUMAN.appPacing().limits)
         assertTrue(OperatingPace.HUMAN.appPacing().paced)
 
-        assertSame(TypingPacing.Instant, OperatingPace.FAST.typing(PlacePace.CAREFUL))
-        assertEquals(TypingPacing.Limits(), OperatingPace.STANDARD.typing(PlacePace.NORMAL).limits)
-        assertEquals(TypingPacing.Limits.CAREFUL, OperatingPace.STANDARD.typing(PlacePace.CAREFUL).limits)
-        assertEquals(TypingPacing.Limits.CAREFUL, OperatingPace.HUMAN.typing(PlacePace.NORMAL).limits)
-
+        assertSame(TypingPacing.Instant, OperatingPace.FAST.typing())
+        assertEquals(TypingPacing.Limits(), OperatingPace.STANDARD.typing().limits)
+        assertEquals(TypingPacing.Limits.CAREFUL, OperatingPace.HUMAN.typing().limits)
         assertEquals(AppTempo.FAST, OperatingPace.FAST.tempo)
         assertEquals(AppTempo.NORMAL, OperatingPace.STANDARD.tempo)
         assertEquals(AppTempo.CAREFUL, OperatingPace.HUMAN.tempo)
@@ -161,9 +158,6 @@ class AppPacingTest {
         assertEquals(OperatingPace.FAST, OperatingPace.parse(" FAST "))
         assertEquals(null, OperatingPace.parse("quick"))
         assertEquals(null, OperatingPace.parse(null))
-        assertEquals(AppTempo.CAREFUL, AppTempo.of("careful"))
-        assertEquals(AppTempo.NORMAL, AppTempo.of(null))
-        assertEquals(AppTempo.NORMAL, AppTempo.of("brisk"))
     }
 
     @Test fun planResolvesPerApp() {

@@ -108,7 +108,7 @@ interface WebPort : ScreenPort {
         if (req.url == null) readPage(req.maxChars, req.offset, req.lazy) else throw UnsupportedOperationException("background reads are not available")
     /**
      * 读脚本:在当前标签真实页面的读取世界里只读地跑 [script](见 [ReadScriptProtocol]),上限 [timeoutMs];
-     * [args] 是站点命令的参数(脚本里的 args)。同一标签同一文档上的几次调用共用 state。
+     * [args] 作为脚本参数传入。同一标签同一文档上的几次调用共用 state。
      * DevTools 用不了时报 devtools_unavailable,不退回别的做法。
      */
     suspend fun evaluate(script: String, timeoutMs: Long, args: JsonObject? = null): EvalJs

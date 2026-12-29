@@ -1,24 +1,17 @@
 package com.meixu6693.dshdeck.settings
 
 import com.meixu6693.dshdeck.core.cap.phone.OperatingPace
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 按应用操作节奏:首次读取把内置 careful App 预置为「像人」,之后只看存下的列表;删光也不再重新预置。 */
 class FeatureFlagsAppPaceTest {
     private fun flags() = FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs())
 
-    @Test fun seedsBuiltInCarefulAppsOnFirstRead() {
-        val f = flags()
-        val overrides = f.appPaceOverrides()
-        // 内置 App 知识标 careful 的全部包名,预置为「像人」
-        val careful = GuideCatalog.loadBundled().carefulApps()
-        assertTrue(careful.isNotEmpty())
-        assertEquals(careful.associateWith { OperatingPace.HUMAN }, overrides)
-        // 已落盘:第二次读同一份,不再重新预置
-        assertEquals(overrides, f.appPaceOverrides())
+    @Test fun followsGlobalPaceWithoutWritingOnFirstRead() {
+        val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
+        assertTrue(FeatureFlags(prefs).appPaceOverrides().isEmpty())
+        assertTrue(!prefs.contains("app_pace_overrides"))
     }
 
     @Test fun keepsEditsAndEmptyMeansEmpty() {
@@ -26,7 +19,6 @@ class FeatureFlagsAppPaceTest {
         f.appPaceOverrides()
         f.setAppPaceOverrides(mapOf("com.xing" to OperatingPace.FAST))
         assertEquals(mapOf("com.xing" to OperatingPace.FAST), f.appPaceOverrides())
-        // 删光 = 明确不再按应用区分,不重新预置
         f.setAppPaceOverrides(emptyMap())
         assertEquals(emptyMap<String, OperatingPace>(), f.appPaceOverrides())
     }
@@ -41,10 +33,11 @@ class FeatureFlagsAppPaceTest {
         assertEquals(mapOf("com.a" to OperatingPace.FAST), FeatureFlags(prefs).appPaceOverrides())
     }
 
-    @Test fun corruptStoredJsonFallsBackToSeeding() {
+    @Test fun corruptStoredJsonFollowsGlobalPace() {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
         prefs.edit().putString("app_pace_overrides", "{oops").commit()
         val overrides = FeatureFlags(prefs).appPaceOverrides()
-        assertEquals(GuideCatalog.loadBundled().carefulApps().associateWith { OperatingPace.HUMAN }, overrides)
+        assertTrue(overrides.isEmpty())
+        assertEquals("{oops", prefs.getString("app_pace_overrides", null))
     }
 }

@@ -44,7 +44,7 @@ class ToolRiskTest {
     )
     private val oldSandbox = setOf("run_command", "read_file", "write_file", "search_files", "share_file", "view_image", "list_folder_files")
     private val oldWeb = setOf(
-        "web_navigate", "web_read_page", "web_evaluate_js", "web_run_site_command", "web_tabs", "web_downloads", "web_upload",
+        "web_navigate", "web_read_page", "web_evaluate_js", "web_tabs", "web_downloads", "web_upload",
         "web_site_mode", "web_script", "web_interact", "web_capture", "web_wait_for", "web_keep_open",
     ) + both("observe", "list_elements", "screenshot", "describe", "find_visually", "tap", "scroll", "swipe",
         "type_text", "clear_text", "back", "press_key", "diagnose").filter { it.startsWith("web_") }

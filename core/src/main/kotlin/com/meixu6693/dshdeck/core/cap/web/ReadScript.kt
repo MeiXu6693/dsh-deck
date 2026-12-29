@@ -15,7 +15,7 @@ const val READ_SCRIPT_MAX_TIMEOUT_MS = 30_000
 const val READ_SLEEP_MAX_MS = 5_000
 
 /**
- * 读脚本(web_evaluate_js、站点命令)的做法:在当前标签主框架的一个隔离世界里跑,看得到真实的 DOM,但碰不到原件。
+ * 读脚本(web_evaluate_js)的做法:在当前标签主框架的一个隔离世界里跑,看得到真实的 DOM,但碰不到原件。
  * - 模型代码按 web_script 的办法编译:这个世界全局对象上的名字都当参数遮住,只留纯 ECMAScript 内置和下面给的几个名字
  *   (document、window、location、fetch、state、args、sleep、getComputedStyle、URL、URLSearchParams)。
  * - 给的页面对象都是包装:读属性照读(读到的对象再包一层),写、删、定义属性、改原型一律报 read_only;
@@ -433,7 +433,7 @@ ${SelectorPolicy.JS}  const DENIED = new Set(${js(DENIED_PROPS)});
 //# sourceURL=$PRELUDE_URL
 """.trimStart()
 
-    /** 跑一次读脚本的表达式(在读取世界里求值,等 Promise,按值返回)。[args] 是站点命令的参数。 */
+    /** 跑一次读脚本的表达式(在读取世界里求值,等 Promise,按值返回)。[args] 是传入的脚本参数。 */
     fun run(code: String, args: JsonObject?, resultChars: Int): String =
         "globalThis.__deckReadRun(${JsonPrimitive(code)}, ${args ?: "null"}, " +
             "{resultChars: $resultChars, sleepMs: $READ_SLEEP_MAX_MS})"

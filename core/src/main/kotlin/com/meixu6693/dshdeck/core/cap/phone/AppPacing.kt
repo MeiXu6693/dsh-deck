@@ -14,7 +14,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
  *   ([Limits.readMsPerChar],至多 [Limits.maxReadMs]);
  * - 偶尔([Limits.pauseChance])多停一会儿([Limits.pauseMs]);一次停留不超过 [Limits.maxDwellMs];
  * - 停留从上一个动作做完算起,模型想、读屏花掉的时间都算在内,只补不够的部分。
- * - 这个 App 的实际节奏是 [AppTempo.CAREFUL](设置里像人、按应用覆盖、App 知识说它限制浏览快慢)时按 [careful] 的范围停(更久);
+ * - 这个 App 的实际节奏是 [AppTempo.CAREFUL](全局或按应用设为像人)时按 [careful] 的范围停(更久);
  *   [AppTempo.FAST] 的 App 里做完的动作不记停留,还把之前记下的清掉:里面不等,出去也不补旧的停留。
  * - 限制浏览快慢的 App([capped] 为真)换到新的一屏的次数照样记;给了 [screenCap] 时一个任务里换屏至多这么多次,到了之后 [capReached] 为真,
  *   调用方不再换屏;用户答过话([userAnswered])后重新计数;本任务在这个 App 里做成过对外动作([outwardDone],发送、提交一类)

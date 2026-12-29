@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.core.cap.web.PagePacing
-import com.meixu6693.dshdeck.core.screen.uistate.PlacePace
 import kotlin.random.Random
 import com.meixu6693.dshdeck.core.action.OutwardPacing
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
@@ -97,7 +96,7 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
                     metrics.densityDpi, childResources)
             } else web
             val childTools = toolDispatcher(privatePhone, model.capabilities.vision,
-                web = childWeb, webPacing = { PagePacing.human() }, webPlacePace = { PlacePace.of(catalog.sitePace(it)) },
+                web = childWeb, webPacing = { PagePacing.human() },
                 webIdleScroll = { IdleScroll(Random.Default) },
                 appPacing = { pace.appPacing() }, appTempo = { pace.of(it).tempo }, appCapped = { pace.capped(it) }, appIdleScroll = { IdleScroll(Random.Default) },
                 sandbox = sandbox, workspace = { workspaceKey.wire }, runSpec = childSpec,

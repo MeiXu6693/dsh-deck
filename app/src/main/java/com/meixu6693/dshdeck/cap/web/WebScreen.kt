@@ -88,7 +88,7 @@ import kotlin.math.roundToInt
  * 标签由 [currentTab] 提供(标签池接手后是当前任务的当前标签)。
  * 当前标签是借来的(用户在浏览器页上看着的那一个,见 [WebTabPool.attachExternal])时:它不在网页显示上,截图直接画这个视图;
  * 读屏前把用户的双指放大缩回整页(编号的坐标按整页算);停留时不轻滚;打开网址另开新标签,不把用户的这一页换走。
- * 读脚本(web_evaluate_js、站点命令)在当前标签的读取世界里只读地跑,每个标签一个 [ReadScriptRunner]。
+ * 读脚本(web_evaluate_js)在当前标签的读取世界里只读地跑,每个标签一个 [ReadScriptRunner]。
  */
 class WebScreen(
     internal val currentTab: () -> WebTab?,

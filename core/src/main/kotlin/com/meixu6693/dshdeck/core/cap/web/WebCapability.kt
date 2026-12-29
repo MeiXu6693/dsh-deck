@@ -28,7 +28,7 @@ private val HOST_RE = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$")
 /**
  * 内置浏览器:网页那一套屏幕工具,再加打开网页、读页、页面脚本、下载上传;接了网页端口([port])才提供工具。
  * [workspacePath] 是上传时的工作区路径检查(规范化、符号链接解析由 app 侧做)。
- * [pacing] 是一页一页看的节奏(见 [PagePacing]):换页的动作之前补足这一页的停留;[sitePace] 按主机名给出站点知识对浏览快慢的说法;
+ * [pacing] 是一页一页看的节奏(见 [PagePacing]):换页的动作之前补足这一页的停留;[sitePace] 按主机名给出网站的浏览节奏;
  * [idle] 给了时停留里轻轻滚几下页面(见 [IdleScroll])。
  */
 internal class WebCapability(

@@ -63,6 +63,15 @@ DSH 的持久终端插件负责工具注册、Agent 归属和关闭清理。Deck
 
 用户按[验收清单](user-acceptance.md)判断可见行为。整树读取次数、回传量和耗时单独测量，界面流畅不能证明没有重读。
 
+## 下一版待清理项
+
+以下项目仍有测试或共享代码依赖，留待下一版处理。手机工具以 [HarnessPhoneTools.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/assembly/HarnessPhoneTools.kt) 和 [PhoneToolContractTest.kt](../../core/src/test/kotlin/com/meixu6693/dshdeck/core/cap/phone/grant/PhoneToolContractTest.kt) 为准。先迁移检查，再删除无调用的实现，最后清理提示资源。
+
+- [ ] **旧工具目录**　[TaskTools.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/assembly/TaskTools.kt) 和 [PhoneGroup.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/phone/PhoneGroup.kt) 仍为测试组装扩展目录。将旧沙箱、设备文件和手机操作检查逐项对照正式入口。保留仍有效的权限、只读和操作目标断言，删除只服务于下线工具的注册和实现。验收时核对 Web、定时任务与手机调用共用正式目录，受限任务不能额外获得工具。
+- [ ] **原生视觉接口**　[VisionService.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/screen/vision/VisionService.kt) 和 [VisionTools.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/screen/uistate/tools/VisionTools.kt) 仍被[旧视觉测试](../../core/src/test/kotlin/com/meixu6693/dshdeck/core/tool/ToolDispatcherVisionTest.kt)引用。移除脚本模型、专用视觉工具和失效配置分支。保留 DSH 图片输入、控件树、OCR 和 Android Use 授权取图。验收时确认普通读屏不额外抓图，受保护窗口不返回画面。
+- [ ] **历史画面回看**　[ViewPastScreens.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/general/ViewPastScreens.kt)、[ViewUserScreen.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/general/ViewUserScreen.kt) 与[回看测试](../../core/src/test/kotlin/com/meixu6693/dshdeck/core/tool/ToolDispatcherRecallTest.kt) 仍使用旧工具链。核对 [ScreenSession.kt](../../core/src/main/kotlin/com/meixu6693/dshdeck/core/screen/uistate/ScreenSession.kt) 中的缓存和编号，移除仅供回看的部分。保留用户主动发送的屏幕附件、调试记录和控件快照。验收时确认过期控件引用不能触发操作。
+- [ ] **提示与文案**　[提示目录](../../core/src/main/resources/prompts/) 还包含扩展目录的工具说明、角色和反馈。按剩余调用核对动态错误码，删除孤立文件、旧模型分工注释和失效提示。同步[提示快照](../../core/src/test/resources/prompt-surface/)，用 [PromptLayoutTest.kt](../../core/src/test/kotlin/com/meixu6693/dshdeck/core/prompt/PromptLayoutTest.kt) 和 [ToolNamesInTextTest.kt](../../core/src/test/kotlin/com/meixu6693/dshdeck/core/prompt/ToolNamesInTextTest.kt) 核对说明与注册项一致，再检查 APK 资源清单。
+
 ## 当前限制
 
 - Android Use 只承诺[提供方声明的操作](https://github.com/MeiXu6693/dsh-cua-android/blob/main/lib/cua/operations.js)。桌面系统级输入、浏览器专用控制和任意 Shell 命令不属于该通道。操作受 Android 版本、系统权限、厂商限制和应用是否允许副屏运行影响。

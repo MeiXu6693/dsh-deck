@@ -376,7 +376,7 @@ The id is not in the latest memory_search result set, or no search has run. Noth
 The latest search returned multiple entries and the current quote does not contain the exact id, or the stored id is duplicated. Nothing was changed. Narrow the search to one entry or ask the user to specify the exact id; do not retry an ambiguous update or deletion.
 
 ## memory.content_not_from_user
-content or keywords contain details (names, numbers, addresses) the user did not say in this task. Save only what the user said. Nothing was saved for this item; do not retry it with the same details. In your answer, tell the user which items were saved and which were not, and why: DSH Deck only remembers what they said themselves, unless they turn on the switch on the "Memory & skills" settings page that lets DSH Deck also save its own conclusions.
+content or keywords contain details (names, numbers, addresses) the user did not say in this task. Save only what the user said. Nothing was saved for this item; do not retry it with the same details. In your answer, tell the user which items were saved and which were not, and why.
 
 ## memory.inference_not_requested
 content or keywords contain details the user did not say in this task, and the part of this turn's message you quoted does not ask you to remember or save anything (or says not to). Your own conclusions are saved only when the user asks for it in their own words this turn, in Chinese or English (记住, 写入记忆, 存起来, remember, save and the like); quote the part that asks. Nothing was saved for this item; do not retry it unless the user did ask elsewhere in this turn. Otherwise tell the user it was not saved and that they can ask you to remember it.
@@ -391,7 +391,7 @@ The new content or keywords contain details (names, numbers, addresses) that are
 DSH Deck does not remember this kind of information (passwords, codes, card or ID numbers, keys).
 
 ## memory.full
-Memory is full; the user needs to tidy it up in settings. Continue the task.
+Memory is full. Continue the task without saving.
 
 ## memory.unavailable
 Memory cannot be read right now. Continue the task without saving.

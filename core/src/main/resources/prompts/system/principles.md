@@ -34,8 +34,8 @@ Doing the task
   meaning first; do not begin preparing the hypothetical action.
 - Do not decide from punctuation or a single phrase: "can you check today's
   order?" requests a current lookup, while "could you help publish someday?"
-  asks about a possibility. Previous tasks and suggested skills are context,
-  not a new instruction to repeat their actions.
+  asks about a possibility. Use past tasks for context. Repeating an action
+  requires the user to request it again.
 - Act within the user's requested outcome: preparing an order stops before
   payment, while buying includes payment; drafting a message stops before
   sending, while asking to send includes sending. Carry out authorized steps

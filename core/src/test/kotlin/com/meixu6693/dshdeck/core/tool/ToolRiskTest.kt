@@ -11,22 +11,6 @@ import org.junit.Test
 import com.meixu6693.dshdeck.core.testing.WEB_SCRIPT_TOOL
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.assembly.allTools
-import com.meixu6693.dshdeck.core.cap.audio.AudioPort
-import com.meixu6693.dshdeck.core.cap.image.ImagePort
-import com.meixu6693.dshdeck.core.cap.image.SavedImage
-import com.meixu6693.dshdeck.core.cap.image.StoredImage
-import com.meixu6693.dshdeck.core.cap.transcribe.TranscribePort
-import com.meixu6693.dshdeck.core.cap.transcribe.Transcript
-import com.meixu6693.dshdeck.core.model.GeneratedImage
-import com.meixu6693.dshdeck.core.model.ImageCapabilities
-import com.meixu6693.dshdeck.core.model.ImageReference
-import com.meixu6693.dshdeck.core.model.ImageRequest
-import com.meixu6693.dshdeck.core.model.ImageResponse
-import com.meixu6693.dshdeck.core.model.SavedAudio
-import com.meixu6693.dshdeck.core.model.StoredAudio
-import com.meixu6693.dshdeck.core.model.TtsCapabilities
-import com.meixu6693.dshdeck.core.model.TtsRequest
-import com.meixu6693.dshdeck.core.model.TtsResponse
 import com.meixu6693.dshdeck.core.testing.SANDBOX_TOOLS
 import com.meixu6693.dshdeck.core.testing.WEB_TOOLS
 
@@ -58,39 +42,15 @@ class ToolRiskTest {
         assertEquals(oldWeb, WEB_TOOLS)
     }
 
-    private object NoTranscribePort : TranscribePort {
-        override suspend fun transcribe(path: String, language: String?) = Transcript("")
-    }
-
-    private object NoAudioPort : AudioPort {
-        override val modelName = "test-voice"
-        override val capabilities = TtsCapabilities(maxChars = 100, formats = setOf("wav"))
-        override suspend fun synthesize(request: TtsRequest) = TtsResponse(ByteArray(0), "audio/wav")
-        override suspend fun store(response: TtsResponse, nameHint: String?, text: String) = StoredAudio("/workspace/out/audio/x.wav", 0, "audio/wav")
-        override suspend fun saveToMusic(path: String, name: String?) = SavedAudio("Music/Deck/x.wav", "content://x", 0)
-        override suspend fun speak(request: TtsRequest) {}
-    }
-
-    private object NoImagePort : ImagePort {
-        override val modelName = "test-image"
-        override val capabilities = ImageCapabilities(supportsEdit = true, maxReferences = 1, maxCount = 1)
-        override suspend fun generate(request: ImageRequest) = ImageResponse(emptyList())
-        override suspend fun readReference(path: String) = ImageReference(ByteArray(0), "image/png")
-        override suspend fun store(image: GeneratedImage, nameHint: String?, prompt: String) = StoredImage("/workspace/out/images/x.png", 0, 0, 0)
-        override suspend fun saveToGallery(path: String, name: String?) = SavedImage("Pictures/Deck/x.png", "content://x", 0)
-    }
-
     @Test fun readCallsRefuseWhatTheOldListsRefused() = runTest {
         val refused = oldWriting + oldSandbox + WEB_SCRIPT_TOOL +
             setOf("phone_find", "phone_collect", "phone_dialog", "phone_run", "do_each", "phone_system_command", "phone_calendar_bulk_insert", "spawn_agent", "settings_set", "root_run_command",
                 "deck_open_screen", "deck_open_file", "deck_notify", "deck_copy",
                 "deck_open_in_browser", "deck_search_in_browser", "deck_login_site", "deck_confirm_login", "deck_favorites",
                 "list_device_files", "copy_device_file", "search_device_files", "list_device_directory_hints", "update_device_directory_description",
-                "audio_generate", "audio_save", "audio_transcribe", "speak",
-                "image_generate", "image_edit", "image_save", "wechat_send_owner")
+                "wechat_send_owner")
         assertEquals(refused, allTools().filter { !it.readOnly }.map { it.name }.toSet())
-        val d = toolDispatcher(FakeScreen(), audio = NoAudioPort, audioSaveEnabled = true, audioSpeakTool = true, transcribe = NoTranscribePort,
-            image = NoImagePort, imageSaveEnabled = true, root = object : com.meixu6693.dshdeck.core.cap.root.RootPort {
+        val d = toolDispatcher(FakeScreen(), root = object : com.meixu6693.dshdeck.core.cap.root.RootPort {
             override suspend fun run(command: String, timeoutMs: Long) = com.meixu6693.dshdeck.core.cap.root.RootRun.Unavailable
         }, deviceFiles = object : com.meixu6693.dshdeck.core.cap.devicefiles.DeviceFilesPort {
             override suspend fun search(query: com.meixu6693.dshdeck.core.workspace.DeviceFileSearchQuery): com.meixu6693.dshdeck.core.workspace.DeviceFileSearchResult = error("read call reached device files")

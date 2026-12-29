@@ -31,8 +31,6 @@ enum class Verb {
     Navigate, ReadPage, EvaluateJs, Tabs, Downloads, Upload, SiteMode, Script, Interact, Capture, WaitFor, KeepOpen,
     RunCommand, ReadFile, WriteFile, SearchFiles, ShareFile, ViewImage, ListFolderFiles,
     ListDeviceFiles, CopyDeviceFile, SearchDeviceFiles, ListDeviceDirectoryHints, UpdateDeviceDirectoryDescription,
-    AudioGenerate, AudioSave, AudioTranscribe, Speak,
-    ImageGenerate, ImageEdit, ImageSave,
     RootCommand,
     Wait, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
     MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, WechatSendOwner,

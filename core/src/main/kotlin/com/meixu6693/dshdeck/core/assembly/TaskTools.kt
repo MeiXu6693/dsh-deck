@@ -113,26 +113,6 @@ fun toolDispatcher(
     selfConfig: com.meixu6693.dshdeck.core.self.SelfConfig? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read(查之前几轮读到的东西)。 */
     runRecords: RunRecords? = null,
-    /** 声音生成/保存;为空时不装音频能力(没配置声音模型或用户没打开)。 */
-    audio: com.meixu6693.dshdeck.core.cap.audio.AudioPort? = null,
-    /** 用户允许把音频存进音乐库;默认关。 */
-    audioSaveEnabled: Boolean = false,
-    /** 每次保存前是否问用户;默认问。 */
-    audioAskBeforeSave: Boolean = true,
-    /** 用户允许模型主动说话;默认关。 */
-    audioSpeakTool: Boolean = false,
-    /** 固定音频转写端口;为空且未给 [transcribeProvider] 时不装转写能力。 */
-    transcribe: com.meixu6693.dshdeck.core.cap.transcribe.TranscribePort? = null,
-    /** 随当前 STT 选择动态解析转写端口;目录和执行都重新检查,不重建任务内其他状态。 */
-    transcribeProvider: (() -> com.meixu6693.dshdeck.core.cap.transcribe.TranscribePort?)? = null,
-    /** 图片生成/改图/存相册;为空时不装图片能力(没配置图片模型或用户没打开)。 */
-    image: com.meixu6693.dshdeck.core.cap.image.ImagePort? = null,
-    /** 用户允许保存图片到相册;默认关。 */
-    imageSaveEnabled: Boolean = false,
-    /** 每次保存前是否问用户;默认问。 */
-    imageAskBeforeSave: Boolean = true,
-    /** 每个任务最多生成几张;超过后工具拒绝,不去花服务商的钱。 */
-    imageMaxPerTask: Int = 8,
     /** 以 root 跑命令(已 root 的手机上用户打开了「允许 Deck 执行 root 命令」才给);为空时 root 工具不登记。 */
     root: RootPort? = null,
     /** 读 Deck 自己的状态;只对手机上、有用户的 UI 主任务给。 */
@@ -184,24 +164,7 @@ fun toolDispatcher(
             override fun open(spec: RunSpec) =
                 wechatOwner?.let { com.meixu6693.dshdeck.core.cap.wechat.WechatOwnerCapability(it) }
         },
-    ) + listOfNotNull(if (transcribe != null || transcribeProvider != null) {
-        object : CapabilityProvider {
-            override val id = com.meixu6693.dshdeck.core.cap.transcribe.TRANSCRIBE
-            override fun open(spec: RunSpec) = com.meixu6693.dshdeck.core.cap.transcribe.TranscribeCapability(transcribe, transcribeProvider)
-        }
-    } else null) + listOfNotNull(audio?.let { port ->
-        object : CapabilityProvider {
-            override val id = com.meixu6693.dshdeck.core.cap.audio.AUDIO
-            override fun open(spec: RunSpec) = com.meixu6693.dshdeck.core.cap.audio.AudioCapability(port, audioSaveEnabled, audioAskBeforeSave, audioSpeakTool)
-        }
-    }) + listOfNotNull(image?.let { port ->
-        object : CapabilityProvider {
-            override val id = com.meixu6693.dshdeck.core.cap.image.IMAGE
-            override fun open(spec: RunSpec) = com.meixu6693.dshdeck.core.cap.image.ImageCapability(
-                port, imageSaveEnabled, imageAskBeforeSave, imageMaxPerTask,
-            )
-        }
-    }) + listOfNotNull(root?.let { port ->
+    ) + listOfNotNull(root?.let { port ->
         object : CapabilityProvider {
             override val id = RootCapability.KEY.name
             override fun open(spec: RunSpec) = RootCapability(port)
@@ -217,7 +180,7 @@ fun toolDispatcher(
 
 /** Deck 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.meixu6693.dshdeck.core.cap.audio.AudioGroup.tools + com.meixu6693.dshdeck.core.cap.transcribe.TranscribeGroup.tools + com.meixu6693.dshdeck.core.cap.image.ImageGroup.tools + RootGroup.tools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
+    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + RootGroup.tools + helperFileTools + com.meixu6693.dshdeck.core.cap.wechat.wechatOwnerAgentTools
 
 /** Deck 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())

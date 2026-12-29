@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.capsule
 
+import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import com.meixu6693.dshdeck.webshell.PreviewVoice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,8 +54,12 @@ internal fun CapsuleController.CapsuleOverlay() {
     val shown = view ?: return
     if (card != null && cardOut && !closing) return
     val voiceLabel = PreviewVoice.label.takeIf { PreviewVoice.fromCapsule }
-    val v = if (voiceLabel != null) shown.copy(text = voiceLabel, detail = null, count = 0, needCount = 0, pill = true)
-        else shown
+    val v = when {
+        voiceLabel != null -> shown.copy(text = voiceLabel, detail = null, count = 0, needCount = 0, pill = true)
+        shown.kind == CapsuleKind.Idle && PhonePreviewPopup.awaitingTakeover -> shown.copy(kind = CapsuleKind.NeedTakeover)
+        shown.kind == CapsuleKind.Idle && PhonePreviewPopup.showRunningMark -> shown.copy(kind = CapsuleKind.Running)
+        else -> shown
+    }
     if (edgeHidden) {
         DeckTheme(reduceMotion = animationsOff(context)) {
             CapsuleEdgeContent(dock.side, alpha) {

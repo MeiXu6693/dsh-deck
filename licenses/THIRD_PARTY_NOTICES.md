@@ -306,6 +306,32 @@ SOFTWARE.
 - Usage: The original mark is used in the Android launcher, notification, in-app and desktop icons. The splash animation uses the original `breach-atlas.webp` from `@deepseek-ai/dsh-client-ui-brand-official`.
 - Brand owner: DeepSeek. DSH Deck is an independent project using DeepSeek Harness. See the [DeepSeek Harness brand guidelines](https://github.com/deepseek-ai/deepseek-harness/blob/master/BRAND_GUIDELINES.md).
 
+- Running whale: `@deepseek-ai/dsh-client-ui-chat@0.4.0-rc.1/src/client/assets/running-whale@2x.png`. Original frames packed into a lossless WebP atlas for Android floating controls.
+
+```text
+MIT License
+
+Copyright (c) 2026 DeepSeek
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## DSH Deck plugins
 
 - The Android bridge plugins previously installed from npm are not part of this single-APK offline build.

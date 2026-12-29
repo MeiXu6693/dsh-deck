@@ -70,6 +70,7 @@ import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.TaskRun
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
+import com.meixu6693.dshdeck.ui.components.TakeoverYellow
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import kotlin.coroutines.resume
@@ -149,6 +150,15 @@ object PhonePreviewPopup {
     }
 
     internal val hasRunningSessions get() = !activeSessions.isNullOrEmpty()
+
+    // Remote reports are decorative only. They cannot finish local previews or block a runtime switch.
+    private var remoteIndicator by mutableStateOf<Any?>(null)
+    internal val showRunningMark get() = hasRunningSessions || remoteIndicator != null
+    internal val awaitingTakeover get() = frame != null && needsYou && !done && mainInput == null
+
+    internal fun showRemoteActivity(owner: Any, running: Boolean) {
+        if (running) remoteIndicator = owner else if (remoteIndicator === owner) remoteIndicator = null
+    }
 
     fun runningChanged(active: Set<String>) {
         val session = (pipInput as? PreviewPhoneInput)?.sessionId
@@ -988,7 +998,7 @@ object PhonePreviewPopup {
                 .background(colors.glass, DeckShapes.Card)
                 .border(if (done) 0.5.dp else 2.dp, when {
                     done -> colors.glassEdge
-                    needsYou -> colors.warnSolid
+                    needsYou -> TakeoverYellow
                     else -> colors.ok
                 }, DeckShapes.Card)
                 .clip(DeckShapes.Card).clickable { if (!moving) expand() }
@@ -997,7 +1007,7 @@ object PhonePreviewPopup {
                 }.padding(3.dp),
         ) {
             FrameCanvas(Modifier.fillMaxSize().clip(DeckShapes.Chip))
-            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
+            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp), running = !done, waiting = needsYou && !done)
         }
     }
 
@@ -1052,7 +1062,7 @@ object PhonePreviewPopup {
         var dragFrom by remember { mutableStateOf(0L) }
         // 首次拖动仍只接管，避免把接管时正在变化的画面滑走。
         var swallowDrag by remember { mutableStateOf(false) }
-        val ring = if (takingOver || needsYou) colors.warnSolid else if (done) colors.glassEdge else colors.ok
+        val ring = if (takingOver) colors.warnSolid else if (done) colors.glassEdge else if (needsYou) TakeoverYellow else colors.ok
         Box(
             Modifier
                 .fillMaxSize()

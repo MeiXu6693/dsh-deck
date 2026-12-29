@@ -18,6 +18,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.ShellPage
+import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
@@ -104,6 +105,7 @@ internal class RemoteDshWeb(
 
     // The page can briefly show a default composer while the workspace loads.
     // Do not give that session a phone lease during an unattended reconnect.
+    private val indicatorOwner = Any()
     private var visibleComposer: String? = null
     private var resume = resume.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,128}")) }.orEmpty()
     private var awaitingResume = automatic || this.resume.isNotEmpty()
@@ -314,6 +316,7 @@ internal class RemoteDshWeb(
                 connection.ui?.devicePanel?.revoke(view)
                 connection.ui?.files?.cancel(this@RemoteDshWeb)
                 resetUpdater()
+                PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
                 visibleComposer = null
                 if (ready.isCompleted) awaitingResume = resume.isNotEmpty() || !connection.foreground
                 select(null)
@@ -521,8 +524,13 @@ internal class RemoteDshWeb(
         WebViewCompat.addWebMessageListener(view, "DeckPreviewSessions", setOf(origin)) { source, message, from, main, _ ->
             if (!accept(source, from, main)) return@addWebMessageListener
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
-            if (raw.length > 320) return@addWebMessageListener
+            if (raw.length > 64 * 1024) return@addWebMessageListener
             val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+            data.optJSONArray("active")?.let {
+                PhonePreviewPopup.showRemoteActivity(indicatorOwner, it.length() > 0)
+                return@addWebMessageListener
+            }
+            if (raw.length > 320) return@addWebMessageListener
             val opened = data.optString("opened")
             if (opened.matches(Regex("[a-zA-Z0-9_-]{1,128}"))) {
                 visibleComposer = opened
@@ -590,6 +598,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
         updateDocument = null
         parked?.detach(view)
         parked = null

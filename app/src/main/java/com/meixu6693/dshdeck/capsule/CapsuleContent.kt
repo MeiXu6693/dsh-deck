@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.capsule
 
 import com.meixu6693.dshdeck.i18n.tr
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,7 +46,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -71,6 +69,7 @@ import com.meixu6693.dshdeck.chat.ui.ScreenCopy
 import com.meixu6693.dshdeck.ui.components.ButtonSize
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
+import com.meixu6693.dshdeck.ui.components.TakeoverYellow
 import com.meixu6693.dshdeck.ui.theme.DeckColors
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
@@ -93,7 +92,6 @@ private const val HOLD_SCALE = 0.06f
 private val HoldRing = 3.dp
 private const val HOLD_MS = 180
 /** 干活中的圈转一周的时长。 */
-private const val SPIN_MS = 1_200
 private val CapsuleText = TextStyle(fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
 private val BarDetail = TextStyle(fontSize = 11.5.sp, lineHeight = 15.sp)
 private val CountText = TextStyle(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -203,7 +201,7 @@ private fun Capsule(view: CapsuleView.Shown, end: Boolean, onTap: () -> Unit, ta
                 .morphLayout(morph, end),
         ) {
             if (view.pill) PillRow(view, end, need)
-            else Box(Modifier.size(CapsuleHeight), contentAlignment = Alignment.Center) { CapsuleLogo() }
+            else Box(Modifier.size(CapsuleHeight), contentAlignment = Alignment.Center) { CapsuleLogo(view) }
             if (glow.value > 0f) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.White.copy(alpha = glow.value)))
         }
         // 外圈和角标不随底淡下去;缩回时贴着图标那一边,不跟着还没收完的宽度走
@@ -230,13 +228,13 @@ private fun PillRow(view: CapsuleView.Shown, end: Boolean, need: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, if (end) Alignment.End else Alignment.Start),
     ) {
-        if (!end) CapsuleLogo()
+        if (!end) CapsuleLogo(view)
         Leading(view.kind)
         Text(
             view.text, Modifier.weight(1f, fill = false), style = CapsuleText,
             color = if (need) c.warn else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (end) CapsuleLogo()
+        if (end) CapsuleLogo(view)
     }
 }
 
@@ -279,31 +277,21 @@ private fun breathe(still: Float): Float = if (DeckTheme.reduceMotion) still els
     0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "breathe",
 ).value
 
-/** 一颗图标的外圈:干活中一段蓝弧绕着转(关了动画时是一整圈不动),等条件灰色一整圈,要你处理橙色一整圈一呼一吸;其余没有。 */
+/** 等待接管时保持黄圈常亮，其他需要处理的请求仍使用呼吸提示。 */
 @Composable
 private fun Ring(kind: CapsuleKind, need: Boolean, modifier: Modifier) {
     val c = DeckTheme.colors
     val color = when {
+        kind == CapsuleKind.NeedTakeover -> TakeoverYellow
         need -> c.warnSolid
         kind == CapsuleKind.Running -> c.accent
         kind == CapsuleKind.Held -> c.ink3
         else -> return
     }
-    val spin = kind == CapsuleKind.Running && !need && !DeckTheme.reduceMotion
-    val angle = if (!spin) 0f else rememberInfiniteTransition(label = "spin").animateFloat(
-        0f, 360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)), label = "spin",
-    ).value
-    val strength = if (need) 0.45f + 0.55f * breathe(still = 1f) else 1f
+    val strength = if (need && kind != CapsuleKind.NeedTakeover) 0.45f + 0.55f * breathe(still = 1f) else 1f
     Canvas(modifier.testTag("capsule-ring")) {
         val stroke = 2.dp.toPx()
-        val topLeft = Offset(stroke / 2, stroke / 2)
-        val box = Size(size.width - stroke, size.height - stroke)
-        if (spin) {
-            drawArc(c.accentSoft, 0f, 360f, useCenter = false, topLeft = topLeft, size = box, style = Stroke(stroke))
-            drawArc(color, angle - 90f, 100f, useCenter = false, topLeft = topLeft, size = box, style = Stroke(stroke, cap = StrokeCap.Round))
-        } else {
-            drawArc(color.copy(alpha = strength), 0f, 360f, useCenter = false, topLeft = topLeft, size = box, style = Stroke(stroke))
-        }
+        drawCircle(color.copy(alpha = strength), radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
     }
 }
 
@@ -445,8 +433,12 @@ private fun TakeoverBar(view: CapsuleView.Shown, onStop: () -> Unit, onHandBack:
 
 /** 胶囊上的 Deck 图标(圆形)。 */
 @Composable
-private fun CapsuleLogo() {
-    DeckFloatingMark(LogoSize)
+private fun CapsuleLogo(view: CapsuleView.Shown? = null) {
+    val takeover = view?.kind == CapsuleKind.NeedTakeover
+    DeckFloatingMark(
+        LogoSize, running = view?.kind == CapsuleKind.Running || takeover,
+        waiting = takeover && view?.pill == true,
+    )
 }
 
 /**

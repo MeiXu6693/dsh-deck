@@ -34,7 +34,6 @@ enum class Verb {
     AudioGenerate, AudioSave, AudioTranscribe, Speak,
     ImageGenerate, ImageEdit, ImageSave,
     RootCommand,
-    CallState, CallDial, CallAnswer, CallHangup, CallTakeover,
     Wait, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
     MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, WebSearch, WechatSendOwner,
     TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStep,

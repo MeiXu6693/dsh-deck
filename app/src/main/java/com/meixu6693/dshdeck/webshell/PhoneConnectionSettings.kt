@@ -68,6 +68,10 @@ internal class PhoneConnectionSettings(
     }
 
     fun setPhoneSource(key: String, on: Boolean): String {
+        if (key == "basic") {
+            if (!settings.setBasicEnabled(on)) return phoneActionResult(false, "save_failed")
+            return phoneActionResult(true, if (on) "enabled" else "off")
+        }
         val source = when (key) {
             "wireless" -> HelperSource.WirelessDebugging
             "shizuku" -> HelperSource.Shizuku
@@ -138,7 +142,11 @@ internal class PhoneConnectionSettings(
             .put("androidTerminal", settings.terminal.value)
             .put("operationScreen", settings.operationScreen)
             .put("phoneSources", org.json.JSONObject()
-                .put("basic", JSONObject().put("singleProfile", BasicScreen.singleProfile(activity)))
+                .put("basic", JSONObject()
+                    .put("enabled", settings.basicEnabled)
+                    .put("authorized", phoneService.basicAuthorized())
+                    .put("only", phoneService.basicOnly())
+                    .put("singleProfile", BasicScreen.singleProfile(activity)))
                 .put("wireless", phoneService.shellManager.sourceEnabled(HelperSource.WirelessDebugging) && phoneService.shellControl.paired)
                 .put("shizuku", phoneService.shellManager.sourceEnabled(HelperSource.Shizuku) && phoneService.shellManager.shizuku.state.value.permissionGranted)
                 .put("root", phoneService.shellManager.root.state.value.enabled)

@@ -16,6 +16,8 @@ import com.meixu6693.dshdeck.cap.phone.shell.HelperHub
 import com.meixu6693.dshdeck.cap.phone.shell.SharedShell
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellControl
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
+import com.meixu6693.dshdeck.harness.PhoneControlSettings
+import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.settings.Prerequisites
 import com.meixu6693.dshdeck.settings.RecoverySettings
 
@@ -46,6 +48,12 @@ class PhoneServices(context: Context) {
     internal fun sdkDisplayAvailable() = displayAccessible() &&
         (helperConnected() || helperRecoverable())
 
+    internal fun basicAuthorized() = displayAccessible() || DeckPermissions.assistantHeld(app)
+
+    // Pairing or a known grant counts even while the privileged helper is starting.
+    internal fun basicOnly() = !helperConnected() && !helperRecoverable() &&
+        PhoneControlSettings.get(app).basicEnabled && basicAuthorized()
+
     /** Discovery never pairs, starts a helper or changes the selected display. */
     internal fun interactiveTools(mainScreen: Boolean): Set<String> {
         if (displayAccessible() && helperConnected()) {
@@ -53,6 +61,7 @@ class PhoneServices(context: Context) {
             return if (mainScreen && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
                 PhoneCapabilities.withoutCapture else PhoneCapabilities.webTools
         }
+        if (!PhoneControlSettings.get(app).basicEnabled) return emptySet()
         val accessible = displayAccessible() && AssistantWindow.primaryUnlocked(app)
         val control = mainScreen && accessible && BasicScreen.singleProfile(app)
         val assistant = !control && AssistantWindow.active(app)

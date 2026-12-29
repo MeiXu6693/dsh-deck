@@ -486,7 +486,7 @@ internal class RemoteDshWeb(
                         return ['off','helper','root'].includes(mode) && changeSwitch('terminal:' + mode);
                     },
                     setPhoneSource: (key, on) => {
-                        if (!['wireless','shizuku','root'].includes(key) || typeof on !== 'boolean') return {ok:false};
+                        if (!['wireless','shizuku','root','basic'].includes(key) || typeof on !== 'boolean') return {ok:false};
                         return {ok:changeSwitch(key + (on ? ':on' : ':off'))};
                     },
                     requestOperationScreen: value => {

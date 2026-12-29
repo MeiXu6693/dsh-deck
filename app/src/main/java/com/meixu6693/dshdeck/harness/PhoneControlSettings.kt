@@ -26,11 +26,30 @@ internal class PhoneControlSettings private constructor(context: Context) {
     val enabled = _enabled.asStateFlow()
     @Volatile private var version = 0L
     private var webVersion = 0L
-    @get:Synchronized val operationScreen get() = if (prefs.getBoolean("mainScreen", false)) "main" else "secondary"
+    // Limit the fallback provider without disabling accessibility for an advanced
+    // connection or changing the user's Android assistant role.
+    val basicEnabled get() = if (prefs.contains("basicEnabled")) prefs.getBoolean("basicEnabled", false)
+        else PhoneServices.of(app).basicAuthorized()
+
+    @Synchronized fun setBasicEnabled(on: Boolean): Boolean {
+        val previous = basicEnabled
+        if (!prefs.edit().putBoolean("basicEnabled", on).commit()) {
+            prefs.edit().putBoolean("basicEnabled", previous).apply()
+            return false
+        }
+        webVersion++
+        return true
+    }
+
+    // A basic-only grant has no secondary display. Preserve the preferred screen so
+    // a short service interruption cannot permanently change an advanced connection.
+    val operationScreen get() = if (prefs.getBoolean("mainScreen", false) ||
+        PhoneServices.of(app).basicOnly()) "main" else "secondary"
 
     @Synchronized fun setOperationScreen(value: String): Boolean {
         if (value != "main" && value != "secondary") return false
-        val previous = operationScreen
+        if (value == "secondary" && PhoneServices.of(app).basicOnly()) return false
+        val previous = if (prefs.getBoolean("mainScreen", false)) "main" else "secondary"
         if (previous == value) return true
         webVersion++
         val saved = prefs.edit().putBoolean("mainScreen", value == "main").commit()
@@ -39,16 +58,19 @@ internal class PhoneControlSettings private constructor(context: Context) {
     }
 
     private var lastTools: Set<String>? = null
+    private var lastScreen: String? = null
 
     fun webTools() = PhoneServices.of(app).interactiveTools(operationScreen == "main")
 
     @Synchronized fun webGeneration(): Long {
         // A claim for full control cannot survive a downgrade to read-only,
         // and a read-only claim must not silently gain input on reconnect.
-        val tools = webTools()
-        if (lastTools != tools) {
+        val screen = operationScreen
+        val tools = PhoneServices.of(app).interactiveTools(screen == "main")
+        if (lastTools != tools || lastScreen != screen) {
             if (lastTools != null) webVersion++
             lastTools = tools
+            lastScreen = screen
         }
         return webVersion
     }

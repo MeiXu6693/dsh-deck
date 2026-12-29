@@ -49,9 +49,15 @@ internal class RemoteDeviceSettings(
                 if (!connections(activity).setTerminal(command.substringAfter(':')))
                     activity.toast(activity.getString(R.string.remote_source_failed))
             }
-            "wireless:on", "wireless:off", "shizuku:on", "shizuku:off", "root:on", "root:off" -> {
+            "wireless:on", "wireless:off", "shizuku:on", "shizuku:off", "root:on", "root:off",
+            "basic:on", "basic:off" -> {
                 val result = JSONObject(connections(activity).setPhoneSource(command.substringBefore(':'), command.endsWith(":on")))
                 if (!result.optBoolean("ok")) activity.toast(activity.getString(R.string.remote_source_failed))
+                else {
+                    connection.revokePhone()
+                    if (phoneServiceReady(activity) || PhoneControlSettings.get(activity).terminal.value != "off")
+                        connection.refreshPhone()
+                }
             }
             "main", "secondary" -> {
                 connection.revokePhone()

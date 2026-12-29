@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.setup.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -41,6 +44,7 @@ import com.meixu6693.dshdeck.settings.SystemStatus
 import com.meixu6693.dshdeck.settings.ui.Fix
 import com.meixu6693.dshdeck.settings.ui.PhoneSetupScreen
 import com.meixu6693.dshdeck.ui.components.DeckButton
+import com.meixu6693.dshdeck.ui.components.DeckDialog
 import com.meixu6693.dshdeck.ui.components.DeckLogo
 import com.meixu6693.dshdeck.ui.components.FooterNote
 import com.meixu6693.dshdeck.ui.components.GroupCard
@@ -79,10 +83,33 @@ internal fun FirstRunPhoneSetup(
     var connecting by rememberSaveable { mutableStateOf(false) }
     var assistant by rememberSaveable { mutableStateOf(DeckPermissions.assistantHeld(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { assistant = DeckPermissions.assistantHeld(context) }
+    val onboarding = remember(context) { context.getSharedPreferences("setup_permissions", Context.MODE_PRIVATE) }
+    var offerAssistant by rememberSaveable {
+        mutableStateOf(!assistant && DeckPermission.Assistant.supported(context) &&
+            !onboarding.getBoolean("assistantOffered", false))
+    }
+    if (offerAssistant) {
+        // One invitation across local and remote setup. Opening Settings still requires a tap.
+        LaunchedEffect(Unit) { onboarding.edit().putBoolean("assistantOffered", true).apply() }
+        DeckDialog(
+            onDismissRequest = { offerAssistant = false },
+            title = { Text(tr(R.string.setup_assistant_title)) },
+            text = { Text(tr(R.string.setup_assistant_help)) },
+            dismissButton = {
+                TextButton(onClick = { offerAssistant = false }) { Text(tr(R.string.first_run_phone_later)) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    offerAssistant = false
+                    request(DeckPermission.Assistant)
+                }) { Text(tr(R.string.setup_assistant_settings)) }
+            },
+        )
+    }
 
     // 配对码和 Shizuku 授权都可能在后台完成。回到前台，确认助手真的可用再进入。
-    LaunchedEffect(helper, lifecycle, status.builtinShell, wireless, status.wirelessPaired, connecting) {
-        if (remote && !connecting) return@LaunchedEffect
+    LaunchedEffect(helper, lifecycle, status.builtinShell, wireless, status.wirelessPaired, connecting, offerAssistant) {
+        if (offerAssistant || (remote && !connecting)) return@LaunchedEffect
         val shell = helper ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if ((!wireless || phone.shellControl.paired) && phone.shellManager.isResponsive(shell)) enter()

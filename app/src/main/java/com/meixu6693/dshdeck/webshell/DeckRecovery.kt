@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.webshell
 
 import android.content.Context
 import com.meixu6693.dshdeck.remote.RemoteActivity
+import com.meixu6693.dshdeck.remote.RemoteConnection
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 
@@ -18,14 +19,14 @@ internal object DeckRecovery {
 
     fun eligible(context: Context): Boolean {
         if (FeatureFlags.get(context).quitRequested()) return false
-        if (RemoteActivity.preferred(context)) return false
+        if (RemoteActivity.preferred(context)) return prefs(context).getBoolean("restoreRemote", false)
         return prefs(context).getBoolean("restoreLocal", false) && ChannelSetup(context).completed
     }
 
     fun serviceReady(context: Context) {
         requested = false
         if (!eligible(context)) return
-        local(context)
+        if (RemoteActivity.preferred(context)) RemoteConnection.restore(context) else local(context)
     }
 
     fun local(context: Context) {

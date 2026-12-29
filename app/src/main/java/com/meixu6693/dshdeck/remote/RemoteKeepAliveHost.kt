@@ -10,7 +10,7 @@ import java.io.Closeable
  * 远程会话的不可见 WebView 宿主。Activity 退到后台、窗口不再可见后，Chromium 仍会把页面当作可见，
  * 因而控制页的轮询/重试定时器和官方站点的同源请求可以继续运行。显示内容不参与用户界面。
  *
- * 生命周期跟 RemoteActivity 绑定；进程保活仍由 WebShellKeepAliveService 的前台通知负责。
+ * 生命周期跟进程中的 RemoteConnection 绑定；进程保活仍由 WebShellKeepAliveService 的前台通知负责。
  */
 internal class RemoteKeepAliveHost(context: Context) : Closeable {
     private val host = WebHost(

@@ -19,7 +19,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /** One native lease per stream. Only the existing Android Use service can dispatch input. */
-internal class RemotePhone(private val activity: RemoteActivity) {
+internal class RemotePhone(private val connection: RemoteConnection) {
     private class Lease(val handle: String, val session: String) {
         var bridge: WebPhoneBridge? = null
         var terminals: RemoteTerminals? = null
@@ -50,7 +50,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
     suspend fun open(msg: JSONObject): Boolean {
         val session = msg.getString("session")
         require(session.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && lease == null)
-        if (!phoneServiceReady(activity) || !activity.phoneSession(session)) return false
+        if (!phoneServiceReady(connection) || !connection.phoneSession(session)) return false
         val grant = Lease(msg.getString("handle"), session)
         lease = grant
         var accepted = false
@@ -58,9 +58,9 @@ internal class RemotePhone(private val activity: RemoteActivity) {
             withContext(NonCancellable) {
                 val endpoint = withContext(Dispatchers.IO) {
                     WebPhoneBridge.open(WorkspaceKey.Conversation("remote-" + UUID.randomUUID()), "/workspace",
-                        WebPhoneTurns.producer(activity), PhoneControlSettings.get(activity))
+                        WebPhoneTurns.producer(connection), PhoneControlSettings.get(connection))
                 }
-                if (lease !== grant || activity.isDestroyed || !activity.phoneSession(session)) endpoint.close()
+                if (lease !== grant || !connection.phoneSession(session)) endpoint.close()
                 else {
                     grant.bridge = endpoint
                     accepted = true
@@ -77,8 +77,8 @@ internal class RemotePhone(private val activity: RemoteActivity) {
         val id = msg.getString("requestId")
         require(grant.handle == msg.getString("handle") && id in grant.requests && id !in grant.cancelled)
         val wire = requireNotNull(grant.bridge).hostId + "." + grant.session
-        val main = PhoneControlSettings.get(activity).operationScreen == "main"
-        return WebPhoneTurns.openHandoff(activity, wire, id, main) == null
+        val main = PhoneControlSettings.get(connection).operationScreen == "main"
+        return WebPhoneTurns.openHandoff(connection.ui?.takeIf { connection.foreground } ?: return false, wire, id, main) == null
     }
 
     suspend fun cancel(msg: JSONObject) {
@@ -102,11 +102,11 @@ internal class RemotePhone(private val activity: RemoteActivity) {
             require(scope == "automatic" || scope == "user")
             when (method) {
                 "terminal/open", "terminal/read", "terminal/write", "terminal/close" -> {
-                    require(scope == "automatic" && activity.phoneSession(grant.session) &&
-                        params.getString("session") == grant.session && activity.controlling)
-                    val terminals = grant.terminals ?: RemoteTerminals(activity.applicationContext).also { grant.terminals = it }
+                    require(scope == "automatic" && connection.phoneSession(grant.session) &&
+                        params.getString("session") == grant.session && connection.controlling)
+                    val terminals = grant.terminals ?: RemoteTerminals(connection.applicationContext).also { grant.terminals = it }
                     val result = terminals.handle(method, params)
-                    require(lease === grant && activity.phoneSession(grant.session) && id !in grant.cancelled)
+                    require(lease === grant && connection.phoneSession(grant.session) && id !in grant.cancelled)
                     return result
                 }
                 "phone/capabilities", "tools/list" -> Unit
@@ -129,7 +129,7 @@ internal class RemotePhone(private val activity: RemoteActivity) {
                 else -> error("Unsupported method")
             }
             require(grant === lease && id !in grant.cancelled)
-            require(activity.phoneSession(grant.session))
+            require(connection.phoneSession(grant.session))
             val result = send(grant, id, method, params, scope)
             require(grant === lease && id !in grant.cancelled)
             if (!result.optBoolean("isError")) {

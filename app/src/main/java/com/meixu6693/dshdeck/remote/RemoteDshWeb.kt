@@ -4,7 +4,8 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.SslErrorHandler
-import androidx.lifecycle.lifecycleScope
+import android.content.MutableContextWrapper
+import com.meixu6693.dshdeck.webshell.DeckDevicePanel
 import kotlinx.coroutines.launch
 import android.net.Uri
 import android.view.ViewGroup
@@ -35,12 +36,13 @@ import org.json.JSONObject
  * renderer the packaged client's credential, network, or phone-control port.
  */
 internal class RemoteDshWeb(
-    private val activity: RemoteActivity,
+    private val connection: RemoteConnection,
     url: String,
     var name: String,
     val controls: Boolean,
     val official: OfficialDsh?,
     private val resume: String,
+    private val automatic: Boolean,
     private val failed: (RemoteDshWeb) -> Unit,
     private val changed: (String?) -> Unit,
     private val picker: () -> Unit,
@@ -57,7 +59,30 @@ internal class RemoteDshWeb(
     private var navigation = 0
     private var checkedNavigation = -1
     private var loginPage = false
-    val view = WebView(activity)
+    private val context = MutableContextWrapper(connection.applicationContext)
+    val view = WebView(context)
+    private var parked: RemoteKeepAliveHost? = null
+    private var holder: EdgeGestureHost? = null
+    val host get() = requireNotNull(holder)
+
+    fun present(activity: RemoteActivity) {
+        if (closed) return
+        parked?.detach(view)
+        parked = null
+        context.baseContext = activity
+        activity.devicePanel.bind(view)
+        if (holder == null) holder = createHost(activity)
+        official?.setBackground(false)
+    }
+
+    fun park(display: RemoteKeepAliveHost?) {
+        if (closed) return
+        official?.setBackground(true)
+        holder?.removeView(view)
+        holder = null
+        context.baseContext = connection.applicationContext
+        if (parked == null && display?.attach(view) == true) parked = display
+    }
     val ready = CompletableDeferred<Boolean>()
     private var closed = false
     private var isolated = false
@@ -77,6 +102,25 @@ internal class RemoteDshWeb(
             target.username.isEmpty() && target.password.isEmpty()
     }
 
+    // The page can briefly show a default composer while the workspace loads.
+    // Do not give that session a phone lease during an unattended reconnect.
+    private var visibleComposer: String? = null
+    private var awaitingResume = automatic
+    fun resumeVisible() {
+        if (!connection.foreground || !awaitingResume) return
+        if (resume.isEmpty()) {
+            awaitingResume = false
+            select(visibleComposer)
+        }
+    }
+
+    fun userInput() {
+        if (connection.foreground && awaitingResume) {
+            awaitingResume = false
+            select(visibleComposer)
+        }
+    }
+
     private fun select(value: String?) {
         if (session == value) return
         session = value
@@ -91,8 +135,8 @@ internal class RemoteDshWeb(
         updateJob?.second?.complete(true)
     }
 
-    val updates = RemoteUpdates(activity, this)
-    val deviceSettings = RemoteDeviceSettings(activity, this) { activity.activeWeb(this) }
+    val updates = RemoteUpdates(connection, this)
+    val deviceSettings = RemoteDeviceSettings(connection, this) { connection.activeWeb(this) }
     private var query: Pair<String, CompletableDeferred<JSONObject>>? = null
     private var webQuery: Pair<String, CompletableDeferred<JSONObject>>? = null
     private var unifiedUpdates = false
@@ -115,11 +159,11 @@ internal class RemoteDshWeb(
         }
         // A hot reload can detach the plugin's web RPC. Only retry a read
         // over the same authenticated upstream connection as upgrade checks.
-        check(activity.activeWeb(this))
+        check(connection.activeWeb(this))
         val job = UUID.randomUUID().toString() to CompletableDeferred<JSONObject>()
         query = job
         return try {
-            activity.checkHostPlugin(job.first)
+            connection.checkHostPlugin(job.first)
             job.second.await()
         } finally {
             if (query === job) query = null
@@ -128,7 +172,7 @@ internal class RemoteDshWeb(
 
     fun checked(msg: JSONObject): Boolean {
         val job = query ?: return false
-        if (job.first != msg.optString("job") || !activity.activeWeb(this)) return false
+        if (job.first != msg.optString("job") || !connection.activeWeb(this)) return false
         return job.second.complete(msg)
     }
 
@@ -160,7 +204,7 @@ internal class RemoteDshWeb(
     }
 
     private var captured = false
-    val host by lazy {
+    private fun createHost(activity: RemoteActivity) =
         EdgeGestureHost(activity).apply {
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
             view.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -178,7 +222,6 @@ internal class RemoteDshWeb(
                 insets
             }
         }
-    }
 
     fun back(fallback: () -> Unit) {
         if (broken || closed) return
@@ -193,7 +236,7 @@ internal class RemoteDshWeb(
         if (closed || broken) return
         Log.w("DeckWeb", reason)
         broken = true
-        if (!ready.complete(false)) view.post { if (!closed) failed(this) }
+        if (!ready.complete(false)) android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) failed(this) }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -210,8 +253,10 @@ internal class RemoteDshWeb(
             setSupportMultipleWindows(false)
             setGeolocationEnabled(false)
         }
-        activity.files.attach(this, origin)
-        activity.devicePanel.install(view, origin) { !closed && !broken && activity.ownsWeb(this) }
+        RemoteFiles.attach(this, origin) { connection.ui?.takeIf { connection.foreground }?.files }
+        DeckDevicePanel.installPort(view, origin, { connection.ui?.devicePanel }) {
+            !closed && !broken && connection.foreground && connection.ownsWeb(this)
+        }
         // A native postUrl may send an opaque Origin. Use the upstream same-origin
         // POST + 303 handoff. Only the validated, single-use field enters the form.
         val form = """<!doctype html><meta name="referrer" content="same-origin">
@@ -230,7 +275,7 @@ internal class RemoteDshWeb(
                 // navigate the top document. It gets no Deck message listeners.
                 if (official != null && !official.authenticated && validSignInUrl(url)) return false
                 if (request.isForMainFrame && request.hasGesture() && !request.isRedirect) {
-                    activity.files.external(this@RemoteDshWeb, url)
+                    connection.ui?.takeIf { connection.foreground }?.files?.external(this@RemoteDshWeb, url)
                 }
                 return true
             }
@@ -258,22 +303,23 @@ internal class RemoteDshWeb(
                     return
                 }
                 official?.navigating()
-                activity.devicePanel.revoke(view)
-                activity.files.cancel(this@RemoteDshWeb)
+                connection.ui?.devicePanel?.revoke(view)
+                connection.ui?.files?.cancel(this@RemoteDshWeb)
                 resetUpdater()
+                visibleComposer = null
                 select(null)
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
                 if (official == null) loaded(view, url)
-                else if (!closed && !broken && !allowed(url)) activity.showLogin(this@RemoteDshWeb)
+                else if (!closed && !broken && !allowed(url)) connection.showLogin(this@RemoteDshWeb)
             }
 
             // A hidden WebView may finish navigation without a visible frame.
             // Do not confuse bootstrap, a redirect, or an HTTP error with the app.
             override fun onPageFinished(view: WebView, url: String) {
                 if (view.url?.substringBefore('#') == root.toString()) loaded(view, url)
-                else if (official != null && !closed && !broken && view.url == url) activity.showLogin(this@RemoteDshWeb)
+                else if (official != null && !closed && !broken && view.url == url) connection.showLogin(this@RemoteDshWeb)
             }
 
             private fun loaded(view: WebView, url: String) {
@@ -283,7 +329,7 @@ internal class RemoteDshWeb(
                 val index = navigation
                 if (checkedNavigation == index) return
                 checkedNavigation = index
-                activity.lifecycleScope.launch {
+                connection.scope.launch {
                     val answer = site.verify(view, loginPage)
                     if (closed || broken || index != navigation) return@launch
                     when (answer) {
@@ -291,15 +337,15 @@ internal class RemoteDshWeb(
                             val reloaded = ready.isCompleted
                             site.verified(view)
                             commit()
-                            if (reloaded && activity.activeWeb(this@RemoteDshWeb)) activity.pluginReady()
+                            if (reloaded && connection.activeWeb(this@RemoteDshWeb)) connection.pluginReady()
                             deviceSettings.refresh()
-                            if (session != null && activity.activeWeb(this@RemoteDshWeb)) activity.refreshPhone()
+                            if (session != null && connection.activeWeb(this@RemoteDshWeb)) connection.refreshPhone()
                         }
                         "login" -> {
                             val outcome = site.resumeLogin()
                             if (closed || broken || index != navigation) return@launch
                             when (outcome) {
-                                null -> activity.showLogin(this@RemoteDshWeb)
+                                null -> connection.showLogin(this@RemoteDshWeb)
                                 "reload" -> view.loadUrl(root.toString())
                                 else -> { site.problem = outcome; fail("login") }
                             }
@@ -448,7 +494,7 @@ internal class RemoteDshWeb(
                 });
                 port.postMessage('read');
             }
-            ${ShellPage.installer(activity)}(${JSONObject.quote(origin)}, "");
+            ${ShellPage.installer(connection)}(${JSONObject.quote(origin)}, "");
         """.trimIndent()
         WebViewCompat.addDocumentStartJavaScript(view, script, setOf(origin))
         // The existing Deck plugin can only report the visible composer or ask to
@@ -459,8 +505,17 @@ internal class RemoteDshWeb(
             if (raw.length > 320) return@addWebMessageListener
             val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
             val opened = data.optString("opened")
-            if (opened.matches(Regex("[a-zA-Z0-9_-]{1,128}"))) select(opened)
-            else if (data.optString("closed") == session) select(null)
+            if (opened.matches(Regex("[a-zA-Z0-9_-]{1,128}"))) {
+                visibleComposer = opened
+                if (awaitingResume && opened != resume && (resume.isNotEmpty() || !connection.foreground)) {
+                    return@addWebMessageListener
+                }
+                awaitingResume = false
+                select(opened)
+            } else if (data.optString("closed") == visibleComposer) {
+                visibleComposer = null
+                select(null)
+            }
         }
         WebViewCompat.addWebMessageListener(view, "DeckLocationPicker", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main) && runCatching { message.data }.getOrNull() == "open") picker()
@@ -476,8 +531,8 @@ internal class RemoteDshWeb(
                     updatePort = reply
                     unifiedUpdates = true
                     // DSH can install or reload Android Use without reloading this page.
-                    if (official != null && ready.isCompleted && activity.activeWeb(this@RemoteDshWeb)) {
-                        activity.pluginReady()
+                    if (official != null && ready.isCompleted && connection.activeWeb(this@RemoteDshWeb)) {
+                        connection.pluginReady()
                     }
                 }
                 else -> {
@@ -516,8 +571,11 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
-        activity.devicePanel.detach(view)
-        activity.files.cancel(this)
+        parked?.detach(view)
+        parked = null
+        holder = null
+        connection.ui?.devicePanel?.detach(view)
+        connection.ui?.files?.cancel(this)
         resetUpdater()
         ready.complete(false)
         select(null)

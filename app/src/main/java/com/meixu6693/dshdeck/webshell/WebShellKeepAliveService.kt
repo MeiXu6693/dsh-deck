@@ -56,11 +56,7 @@ class WebShellKeepAliveService : Service() {
                     if (inactive(current, session)) stopSelf()
                     else {
                         val built = notification(current, session)
-                        if (started) getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, built)
-                        else {
-                            startForeground(NOTIFICATION_ID, built)
-                            started = true
-                        }
+                        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, built)
                     }
                 }
         }

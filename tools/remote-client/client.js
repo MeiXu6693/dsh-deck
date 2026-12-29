@@ -255,6 +255,8 @@ async function directory(entry, problem = '') {
   try {
     // A saved Web host must work without a Remote account or its directory.
     const direct = findSite(automatic ? login.last.deviceId : entry?.target)
+    if (direct && automatic && direct.root !== login.last.membershipId)
+      return stopRecovery('identity', allHosts())
     if (direct) return await connect(direct, { automatic: Boolean(automatic), fromLocal: entry?.fromLocal })
     const items = await refreshDirectory(n, automatic ? login.last.deviceId : entry?.target)
     if (!current(n)) return
@@ -264,14 +266,19 @@ async function directory(entry, problem = '') {
     }
     const target = automatic ? login.last.deviceId : entry?.target
     const host = items.find(item => item.deviceId === target)
+    if (automatic && !host) return stopRecovery('denied', allHosts())
     if (!host) return showHosts(items.length ? items : allHosts(), target ? 'denied' : problem)
     if (automatic && !host.online && resumeAllowed(login, host)) return void recover(null, 'offline')
     if (automatic && !resumeAllowed(login, host)) {
-      return showHosts(items, 'identity')
+      return stopRecovery('identity', items)
     }
     await connect(host, { automatic: Boolean(automatic), fromLocal: entry.fromLocal, items })
   } catch (e) {
-    if (current(n) && automatic && !terminalProblem(e)) return void recover(null, 'network')
+    if (current(n) && automatic) {
+      const terminal = terminalProblem(e)
+      if (terminal) return stopRecovery(terminal, allHosts([]))
+      return void recover(null, 'network')
+    }
     if (current(n)) showHosts(allHosts([]), terminalProblem(e) || 'network')
   }
 }
@@ -445,6 +452,10 @@ let recovery
 async function stopRecovery(problem, items) {
   recovery = undefined
   await native('selection.clear')
+  if (problem === 'expired') {
+    const paired = login.pairs?.some(row => row.deviceId === login.last?.deviceId)
+    return loginPage(problem, !paired)
+  }
   return showHosts(items, problem)
 }
 
@@ -987,8 +998,10 @@ async function start() {
   if (!entry.state) return loginPage()
   const { pendingPair, ...saved } = JSON.parse(entry.state)
   login = saved.credentials || saved.sites?.length || saved.pairs?.length ? saved : undefined
-  if (pendingPair) return scan(undefined, pendingPair)
+  if (entry.disconnected) delete saved.last
+  if (pendingPair && !entry.background) return scan(undefined, pendingPair)
   if (!login) return loginPage()
+  if (entry.background && (!login.last || !login.phoneSetupDone)) return showHosts(allHosts())
   await afterLogin(entry)
 }
 start().catch(() => showHosts([], 'storage'))

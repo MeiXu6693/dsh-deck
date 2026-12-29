@@ -173,9 +173,7 @@ internal object HarnessSettingCatalog {
             })),
         HarnessSetting("updates.app", R.string.harness_app_updates, R.string.hsettings_app_updates_help,
             "APK version 应用更新 版本", SettingGroup.Updates,
-            SettingBinding.Status {
-                SettingState(JsonPrimitive(com.meixu6693.dshdeck.BuildConfig.VERSION_NAME))
-            })),
+            SettingBinding.Status { SettingState(JsonPrimitive(com.meixu6693.dshdeck.BuildConfig.VERSION_NAME)) }),
         HarnessSetting("updates.harness", R.string.harness_runtime_updates, R.string.hsettings_runtime_updates_help,
             "DSH version 运行时 Harness 更新", SettingGroup.Updates,
             SettingBinding.Status {

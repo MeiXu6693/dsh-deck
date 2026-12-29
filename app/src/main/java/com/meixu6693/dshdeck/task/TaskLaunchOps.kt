@@ -148,8 +148,7 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
             }
         }
     }
-    val meter = store.meter(run.conversationId)
-    run.job = scope.launch(meter) {
+    run.job = scope.launch {
         center.markRunning(run)
         val result = try {
             val prior = runCatching { store.turns(run.conversationId) }.getOrDefault(emptyList())

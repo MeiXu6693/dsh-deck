@@ -41,7 +41,7 @@ private fun TaskRun.stopSummary(draft: String? = null): String? {
  * 写好或写不成都从「正在整理」里拿掉。
  */
 internal fun TaskService.summarizeStop(run: TaskRun, runId: String, draft: String?, store: ConversationStore) {
-    (application as DeckApp).appScope.launch(store.meter(run.conversationId)) {
+    (application as DeckApp).appScope.launch {
         try {
             val text = runCatching { run.stopSummary(draft) }.onFailure { Log.w(TAG, "stop summary failed", it) }.getOrNull()
             if (text != null) withContext(Dispatchers.IO) {

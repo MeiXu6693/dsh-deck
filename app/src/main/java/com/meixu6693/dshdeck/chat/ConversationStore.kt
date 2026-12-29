@@ -2,10 +2,6 @@ package com.meixu6693.dshdeck.chat
 
 import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import android.content.Context
-import com.meixu6693.dshdeck.core.agent.NoticeTurn
-import com.meixu6693.dshdeck.core.run.record.RunMetricsStore
-import com.meixu6693.dshdeck.core.model.usage.ConversationMeter
-import com.meixu6693.dshdeck.core.model.usage.ConversationUsage
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.settings.PersonaStore
 import com.meixu6693.dshdeck.core.chat.GeneratedAudio
@@ -50,46 +46,6 @@ class ConversationStore(
     constructor(context: Context) : this(File(context.sessionFiles, "conversations"))
 
     fun newConversation(): String = UUID.randomUUID().toString()
-
-    // Separate invalidation: model requests must not reload the transcript, reorder chats or reset auto-archive.
-    private val usageRevision = MutableStateFlow(0L)
-    private val metrics = RunMetricsStore(File(dir.parentFile, RunMetricsStore.FILE_NAME))
-    private val usageJson = Json { ignoreUnknownKeys = true }
-
-    fun observeUsage(id: String): Flow<ConversationUsage> =
-        usageRevision.map { usageSnapshot(id) }.distinctUntilChanged().flowOn(Dispatchers.IO)
-
-    fun meter(id: String) = ConversationMeter { change -> updateUsage(id, change) }
-
-    private fun usageFile(id: String) = File(dir, "${file(id).name}.usage")
-
-    @Synchronized
-    internal fun usageSnapshot(id: String): ConversationUsage {
-        val saved = usageFile(id)
-        if (saved.isFile) return usageJson.decodeFromString(ConversationUsage.serializer(), saved.readText())
-        val branch = branchOrigin(id)
-        val inherited = branch?.let { it.parentTurn + if (it.afterTurn) 1 else 0 } ?: 0
-        val history = turns(id).drop(inherited).filterNot(NoticeTurn::isNotice)
-        if (history.isEmpty()) return ConversationUsage()
-        val summaries = metrics.byIds(history.mapNotNull { it.runId }.toSet()).values
-        // Historical summaries lack cache-report coverage and may omit calls made after a task ended.
-        return ConversationUsage(input = summaries.sumOf { it.allInputTokens ?: it.inputTokens },
-            output = summaries.sumOf { it.allOutputTokens ?: it.outputTokens }, partial = true)
-    }
-
-    @Synchronized
-    private fun updateUsage(id: String, change: (ConversationUsage) -> ConversationUsage) {
-        if (safe(id) in deleted) return
-        val old = usageSnapshot(id)
-        val next = change(old)
-        if (old == next) return
-        dir.mkdirs()
-        val dest = usageFile(id)
-        val tmp = File(dir, "${dest.name}.tmp")
-        tmp.writeText(usageJson.encodeToString(ConversationUsage.serializer(), next))
-        Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        usageRevision.value++
-    }
 
     private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -244,7 +200,6 @@ class ConversationStore(
             if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) throw IOException("Unexpected conversation directory: ${file.name}")
             Files.deleteIfExists(path)
         }
-        usageRevision.value++
         deleted += safe(conversationId)
         firstMessages.remove(main)
         messageTimes.remove(main)

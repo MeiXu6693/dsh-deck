@@ -1,23 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_empty_prompt">Что поручить Deck?</string>
-    <string name="chat_working_on">Работает в приложении «%1$s»</string>
-    <string name="chat_working">Работает</string>
     <string name="share_draft_failed">Не удалось добавить материал в разговор</string>
-    <string name="chat_wait_unlock">Ждёт, пока вы разблокируете телефон</string>
     <string name="chat_waiting_for_you">Ждёт вас</string>
     <string name="chat_paused">На паузе</string>
     <string name="chat_queued">В очереди</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="one">%1$d предыдущий шаг</item>
-        <item quantity="few">%1$d предыдущих шага</item>
-        <item quantity="many">%1$d предыдущих шагов</item>
-        <item quantity="other">%1$d предыдущего шага</item>
-    </plurals>
-    <string name="chat_background_note">Работает в фоне: пользуйтесь телефоном как обычно. Нажмите на маленькое окно, чтобы увеличить его.</string>
     <string name="chat_placeholder_busy">Дополните или измените детали…</string>
-    <string name="chat_placeholder_answer">Ответьте на вопрос Deck</string>
-    <string name="chat_placeholder_more">Добавьте что-нибудь…</string>
     <string name="chat_go_settings">Открыть настройки</string>
     <string name="chat_new">Новый чат</string>
     <string name="chat_allow_once">Разрешить один раз</string>
@@ -26,9 +14,7 @@
     <string name="chat_send">Отправить</string>
     <string name="chat_scroll_to_bottom">Перейти вниз</string>
     <string name="settings_title">Настройки</string>
-    <string name="chat_unconfirmed">Не удалось подтвердить: %1$s</string>
     <string name="chat_unverified">Готово, но проверить не удалось</string>
-    <string name="chat_unverified_because">Готово, но проверить не удалось: %1$s</string>
     <string name="chat_wait_answer">Ждёт вашего ответа</string>
     <string name="chat_wait_approval">Ждёт вашего согласия</string>
     <string name="steer_received">Принято — следующий шаг учтёт это в текущей задаче</string>
@@ -38,29 +24,6 @@
     <string name="steer_cancelled">Отменено</string>
     <string name="step_viewed">Просмотрено: %1$s</string>
     <string name="step_viewed_part">Просмотрено: %2$s в «%1$s»</string>
-    <string name="step_failed">Не удалось</string>
-    <string name="step_declined_not_said">Не записано: это не ваши слова</string>
-    <string name="step_declined_sensitive">Не записано: конфиденциальные данные</string>
-    <string name="step_declined_not_asked">Без изменений: вы об этом не просили</string>
-    <string name="step_declined_not_requested">Не записано: в этом сообщении не было просьбы запомнить</string>
-    <string name="step_number">Шаг %1$d</string>
-    <string name="source_label">Источник</string>
-    <plurals name="screenshots">
-        <item quantity="one">%1$d снимок экрана</item>
-        <item quantity="few">%1$d снимка экрана</item>
-        <item quantity="many">%1$d снимков экрана</item>
-        <item quantity="other">%1$d снимка экрана</item>
-    </plurals>
-    <string name="attach_files">Файлы</string>
-    <string name="attach_photos_and_files">Фото и файлы</string>
-    <string name="attach_photo">Фото</string>
-    <plurals name="attach_n_photos">
-        <item quantity="one">%1$d фото</item>
-        <item quantity="few">%1$d фото</item>
-        <item quantity="many">%1$d фото</item>
-        <item quantity="other">%1$d фото</item>
-    </plurals>
-    <string name="attach_file_and_more">%1$s и ещё файлов: %2$d</string>
     <string name="screen_tag">Ваш экран сейчас</string>
     <string name="screen_blocked">Не удалось снять экран: эта страница запрещает снимки экрана</string>
     <string name="screen_camera">Снять этот экран для Deck</string>

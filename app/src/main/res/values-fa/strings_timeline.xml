@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="result_effective">موفق بود</string>
-    <string name="result_unchanged">بدون تغییر</string>
     <string name="result_completed">انجام شد</string>
-    <string name="effect_small_change">اندکی تغییر کرد</string>
 </resources>

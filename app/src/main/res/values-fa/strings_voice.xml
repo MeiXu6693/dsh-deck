@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Chat composer: hold to talk -->
-    <string name="voice_placeholder_idle">تایپ کنید یا برای صحبت نگه دارید</string>
-    <string name="voice_placeholder_busy">به کار تایپ کنید یا برای صحبت نگه دارید</string>
-    <string name="voice_placeholder_answer">پاسخ را تایپ کنید یا برای صحبت نگه دارید</string>
     <string name="voice_converting">در حال تبدیل…</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">صحبت</string>

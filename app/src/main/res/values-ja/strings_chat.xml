@@ -1,20 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_empty_prompt">Deck に何をお願いしますか？</string>
-    <string name="chat_working_on">%1$s で作業中</string>
-    <string name="chat_working">作業中</string>
     <string name="share_draft_failed">共有された内容を会話に追加できませんでした</string>
-    <string name="chat_wait_unlock">ロック解除を待っています</string>
     <string name="chat_waiting_for_you">あなたの対応を待っています</string>
     <string name="chat_paused">一時停止中</string>
     <string name="chat_queued">待機中</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="other">これまでの %1$d ステップ</item>
-    </plurals>
-    <string name="chat_background_note">バックグラウンドで実行中です。そのままスマホを使えます。小さな表示をタップすると拡大します。</string>
     <string name="chat_placeholder_busy">補足や変更を入力…</string>
-    <string name="chat_placeholder_answer">Deck の質問に答える</string>
-    <string name="chat_placeholder_more">さらにひとこと…</string>
     <string name="chat_go_settings">設定を開く</string>
     <string name="chat_new">新しいチャット</string>
     <string name="chat_allow_once">今回だけ許可</string>
@@ -23,9 +14,7 @@
     <string name="chat_send">送信</string>
     <string name="chat_scroll_to_bottom">一番下へ移動</string>
     <string name="settings_title">設定</string>
-    <string name="chat_unconfirmed">確認できませんでした: %1$s</string>
     <string name="chat_unverified">完了しましたが、確認できませんでした</string>
-    <string name="chat_unverified_because">完了しましたが、確認できませんでした: %1$s</string>
     <string name="chat_wait_answer">あなたの回答を待っています</string>
     <string name="chat_wait_approval">あなたの許可を待っています</string>
     <string name="steer_received">了解です — 次のステップで現在のタスクを調整します</string>
@@ -35,23 +24,6 @@
     <string name="steer_cancelled">キャンセルしました</string>
     <string name="step_viewed">%1$s を確認</string>
     <string name="step_viewed_part">%1$s の %2$s を確認</string>
-    <string name="step_failed">失敗</string>
-    <string name="step_declined_not_said">あなた自身の言葉ではないため、書き込みませんでした</string>
-    <string name="step_declined_sensitive">機密情報が含まれるため、書き込みませんでした</string>
-    <string name="step_declined_not_asked">変更や削除の指示がなかったため、変更していません</string>
-    <string name="step_declined_not_requested">このメッセージでは覚えるよう頼まれていないため、書き込みませんでした</string>
-    <string name="step_number">ステップ %1$d</string>
-    <string name="source_label">ソース</string>
-    <plurals name="screenshots">
-        <item quantity="other">スクリーンショット %1$d 枚</item>
-    </plurals>
-    <string name="attach_files">ファイル</string>
-    <string name="attach_photos_and_files">写真とファイル</string>
-    <string name="attach_photo">写真</string>
-    <plurals name="attach_n_photos">
-        <item quantity="other">写真 %1$d 枚</item>
-    </plurals>
-    <string name="attach_file_and_more">%1$s ほか %2$d 件のファイル</string>
     <string name="screen_tag">今のあなたの画面</string>
     <string name="screen_blocked">キャプチャできませんでした: このページではスクリーンショットが許可されていません</string>
     <string name="screen_camera">この画面を Deck にキャプチャ</string>

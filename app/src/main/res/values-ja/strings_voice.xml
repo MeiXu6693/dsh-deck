@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Chat composer: hold to talk -->
-    <string name="voice_placeholder_idle">入力、または長押しで話す</string>
-    <string name="voice_placeholder_busy">タスクに入力、または長押しで話す</string>
-    <string name="voice_placeholder_answer">回答を入力、または長押しで話す</string>
     <string name="voice_converting">変換中…</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">話す</string>

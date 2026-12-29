@@ -1,20 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_empty_prompt">想讓 Deck 做什麼？</string>
-    <string name="chat_working_on">正在操作%1$s</string>
-    <string name="chat_working">正在處理</string>
     <string name="share_draft_failed">沒能把分享內容放進對話</string>
-    <string name="chat_wait_unlock">等你解鎖手機</string>
     <string name="chat_waiting_for_you">等你處理</string>
     <string name="chat_paused">已暫停</string>
     <string name="chat_queued">排隊中</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="other">前面還有 %1$d 步</item>
-    </plurals>
-    <string name="chat_background_note">在背景進行，可以繼續用手機。點小畫面可以放大看。</string>
     <string name="chat_placeholder_busy">補充或改要求…</string>
-    <string name="chat_placeholder_answer">回答 Deck 的問題</string>
-    <string name="chat_placeholder_more">繼續說點什麼…</string>
     <string name="chat_go_settings">去設定</string>
     <string name="chat_new">新對話</string>
     <string name="chat_allow_once">允許這一次</string>
@@ -23,9 +14,7 @@
     <string name="chat_send">傳送</string>
     <string name="chat_scroll_to_bottom">回到底部</string>
     <string name="settings_title">設定</string>
-    <string name="chat_unconfirmed">這幾處沒能確認:%1$s</string>
     <string name="chat_unverified">辦完了,但沒能核實</string>
-    <string name="chat_unverified_because">辦完了,但沒能核實:%1$s</string>
     <string name="chat_wait_answer">等你回答</string>
     <string name="chat_wait_approval">等你同意</string>
     <string name="steer_received">已收到，下一步調整目前任務</string>
@@ -35,23 +24,6 @@
     <string name="steer_cancelled">已取消</string>
     <string name="step_viewed">看了%1$s</string>
     <string name="step_viewed_part">看了%1$s的%2$s</string>
-    <string name="step_failed">沒成功</string>
-    <string name="step_declined_not_said">不是你親口說的,沒有寫入</string>
-    <string name="step_declined_sensitive">含敏感資訊,沒有寫入</string>
-    <string name="step_declined_not_asked">你沒明確要改或刪,沒有改動</string>
-    <string name="step_declined_not_requested">這句話沒讓它記,沒有寫入</string>
-    <string name="step_number">第 %1$d 步</string>
-    <string name="source_label">來源</string>
-    <plurals name="screenshots">
-        <item quantity="other">%1$d 張截圖</item>
-    </plurals>
-    <string name="attach_files">檔案</string>
-    <string name="attach_photos_and_files">照片和檔案</string>
-    <string name="attach_photo">照片</string>
-    <plurals name="attach_n_photos">
-        <item quantity="other">%1$d 張照片</item>
-    </plurals>
-    <string name="attach_file_and_more">%1$s 等 %2$d 個檔案</string>
     <string name="screen_tag">你此刻的螢幕</string>
     <string name="screen_blocked">沒截到：這個頁面不允許截圖</string>
     <string name="screen_camera">截目前螢幕發給 Deck</string>

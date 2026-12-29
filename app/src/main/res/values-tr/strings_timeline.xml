@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="result_effective">İşe yaradı</string>
-    <string name="result_unchanged">Değişiklik yok</string>
     <string name="result_completed">Tamamlandı</string>
-    <string name="effect_small_change">Biraz değişti</string>
 </resources>

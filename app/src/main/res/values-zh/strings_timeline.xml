@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="result_effective">生效</string>
-    <string name="result_unchanged">没变化</string>
     <string name="result_completed">完成</string>
-    <string name="effect_small_change">有变化</string>
 </resources>

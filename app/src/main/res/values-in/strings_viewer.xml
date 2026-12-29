@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="viewer_no_open_app">Tidak ada aplikasi yang bisa membuka berkas ini</string>
-    <string name="viewer_no_share_app">Tidak ada aplikasi yang bisa membagikan berkas ini</string>
-</resources>

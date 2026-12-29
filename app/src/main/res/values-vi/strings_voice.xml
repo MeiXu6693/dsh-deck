@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Chat composer: hold to talk -->
-    <string name="voice_placeholder_idle">Nhập chữ, hoặc giữ để nói</string>
-    <string name="voice_placeholder_busy">Nhập cho tác vụ, hoặc giữ để nói</string>
-    <string name="voice_placeholder_answer">Nhập câu trả lời của bạn, hoặc giữ để nói</string>
     <string name="voice_converting">Đang chuyển đổi…</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">Nói</string>

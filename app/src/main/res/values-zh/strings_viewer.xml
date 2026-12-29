@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="viewer_no_open_app">没有能打开这个文件的 App</string>
-    <string name="viewer_no_share_app">没有能分享这个文件的 App</string>
-</resources>

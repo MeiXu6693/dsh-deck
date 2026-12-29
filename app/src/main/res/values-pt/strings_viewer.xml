@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="viewer_no_open_app">Nenhum app consegue abrir este arquivo</string>
-    <string name="viewer_no_share_app">Nenhum app consegue compartilhar este arquivo</string>
-</resources>

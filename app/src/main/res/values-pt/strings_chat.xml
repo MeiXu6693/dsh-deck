@@ -1,22 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_empty_prompt">O que o Deck deve fazer?</string>
-    <string name="chat_working_on">Trabalhando em %1$s</string>
-    <string name="chat_working">Trabalhando</string>
     <string name="share_draft_failed">Não foi possível adicionar o conteúdo compartilhado à conversa</string>
-    <string name="chat_wait_unlock">Aguardando você desbloquear</string>
     <string name="chat_waiting_for_you">Aguardando você</string>
     <string name="chat_paused">Pausado</string>
     <string name="chat_queued">Na fila</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="one">%1$d passo anterior</item>
-        <item quantity="many">%1$d passos anteriores</item>
-        <item quantity="other">%1$d passos anteriores</item>
-    </plurals>
-    <string name="chat_background_note">Rodando em segundo plano — continue usando o celular. Toque na miniatura para ampliar.</string>
     <string name="chat_placeholder_busy">Adicione ou altere detalhes…</string>
-    <string name="chat_placeholder_answer">Responda à pergunta do Deck</string>
-    <string name="chat_placeholder_more">Diga mais alguma coisa…</string>
     <string name="chat_go_settings">Abrir Configurações</string>
     <string name="chat_new">Nova conversa</string>
     <string name="chat_allow_once">Permitir só desta vez</string>
@@ -25,9 +14,7 @@
     <string name="chat_send">Enviar</string>
     <string name="chat_scroll_to_bottom">Ir para o final</string>
     <string name="settings_title">Configurações</string>
-    <string name="chat_unconfirmed">Não foi possível confirmar: %1$s</string>
     <string name="chat_unverified">Concluído, mas não foi possível verificar</string>
-    <string name="chat_unverified_because">Concluído, mas não foi possível verificar: %1$s</string>
     <string name="chat_wait_answer">Aguardando sua resposta</string>
     <string name="chat_wait_approval">Aguardando sua aprovação</string>
     <string name="steer_received">Entendi — o próximo passo vai ajustar a tarefa atual</string>
@@ -37,27 +24,6 @@
     <string name="steer_cancelled">Cancelado</string>
     <string name="step_viewed">Viu %1$s</string>
     <string name="step_viewed_part">Viu %2$s em %1$s</string>
-    <string name="step_failed">Falhou</string>
-    <string name="step_declined_not_said">Não foi gravado: não são palavras suas</string>
-    <string name="step_declined_sensitive">Não foi gravado: informação sensível</string>
-    <string name="step_declined_not_asked">Sem alterações: você não pediu</string>
-    <string name="step_declined_not_requested">Não foi gravado: esta mensagem não pedia para lembrar</string>
-    <string name="step_number">Passo %1$d</string>
-    <string name="source_label">Origem</string>
-    <plurals name="screenshots">
-        <item quantity="one">%1$d captura de tela</item>
-        <item quantity="many">%1$d capturas de tela</item>
-        <item quantity="other">%1$d capturas de tela</item>
-    </plurals>
-    <string name="attach_files">Arquivos</string>
-    <string name="attach_photos_and_files">Fotos e arquivos</string>
-    <string name="attach_photo">Foto</string>
-    <plurals name="attach_n_photos">
-        <item quantity="one">%1$d foto</item>
-        <item quantity="many">%1$d fotos</item>
-        <item quantity="other">%1$d fotos</item>
-    </plurals>
-    <string name="attach_file_and_more">%1$s e mais %2$d arquivos</string>
     <string name="screen_tag">Sua tela agora</string>
     <string name="screen_blocked">Não foi possível capturar: esta página não permite capturas de tela</string>
     <string name="screen_camera">Capturar esta tela para o Deck</string>

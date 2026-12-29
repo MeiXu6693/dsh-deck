@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="voice_placeholder_idle">Digite ou segure para falar</string>
-    <string name="voice_placeholder_busy">Digite para a tarefa ou segure para falar</string>
-    <string name="voice_placeholder_answer">Digite sua resposta ou segure para falar</string>
     <string name="voice_converting">Convertendo…</string>
     <string name="capsule_voice_talk">Falar</string>
 </resources>

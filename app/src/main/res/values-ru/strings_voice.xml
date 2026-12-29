@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Chat composer: hold to talk -->
-    <string name="voice_placeholder_idle">Печатайте или удерживайте для речи</string>
-    <string name="voice_placeholder_busy">Печатайте задаче или удерживайте для речи</string>
-    <string name="voice_placeholder_answer">Печатайте ответ или удерживайте для речи</string>
     <string name="voice_converting">Преобразование…</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">Говорить</string>

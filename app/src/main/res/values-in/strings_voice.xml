@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="voice_placeholder_idle">Ketik, atau tahan untuk bicara</string>
-    <string name="voice_placeholder_busy">Ketik ke tugas, atau tahan untuk bicara</string>
-    <string name="voice_placeholder_answer">Ketik jawaban, atau tahan untuk bicara</string>
     <string name="voice_converting">Mengubah…</string>
     <string name="capsule_voice_talk">Bicara</string>
 </resources>

@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Chat composer: hold to talk -->
-    <string name="voice_placeholder_idle">اكتب، أو اضغط مطولًا للتحدث</string>
-    <string name="voice_placeholder_busy">اكتب إلى المهمة، أو اضغط مطولًا للتحدث</string>
-    <string name="voice_placeholder_answer">اكتب إجابتك، أو اضغط مطولًا للتحدث</string>
     <string name="voice_converting">جارٍ التحويل…</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">تحدث</string>

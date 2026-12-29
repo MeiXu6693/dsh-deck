@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="result_effective">Đã có hiệu lực</string>
-    <string name="result_unchanged">Không thay đổi</string>
     <string name="result_completed">Xong</string>
-    <string name="effect_small_change">Thay đổi một chút</string>
 </resources>

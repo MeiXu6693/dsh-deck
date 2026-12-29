@@ -1,25 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_empty_prompt">ما الذي تريد من Deck أن تفعله؟</string>
-    <string name="chat_working_on">جارٍ العمل على %1$s</string>
-    <string name="chat_working">جارٍ العمل</string>
     <string name="share_draft_failed">تعذّرت إضافة المحتوى المشارَك إلى المحادثة</string>
-    <string name="chat_wait_unlock">بانتظار إلغاء قفل الهاتف</string>
     <string name="chat_waiting_for_you">بانتظارك</string>
     <string name="chat_paused">متوقف مؤقتًا</string>
     <string name="chat_queued">في قائمة الانتظار</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="zero">لا توجد خطوات سابقة (%1$d)</item>
-        <item quantity="one">خطوة سابقة واحدة (%1$d)</item>
-        <item quantity="two">خطوتان سابقتان (%1$d)</item>
-        <item quantity="few">%1$d من الخطوات السابقة</item>
-        <item quantity="many">%1$d خطوة سابقة</item>
-        <item quantity="other">%1$d خطوة سابقة</item>
-    </plurals>
-    <string name="chat_background_note">يعمل في الخلفية — واصل استخدام هاتفك. انقر على العرض المصغّر لتكبيره.</string>
     <string name="chat_placeholder_busy">أضف تفاصيل أو عدّلها…</string>
-    <string name="chat_placeholder_answer">أجب عن سؤال Deck</string>
-    <string name="chat_placeholder_more">أضف مزيدًا من التفاصيل…</string>
     <string name="chat_go_settings">افتح الإعدادات</string>
     <string name="chat_new">محادثة جديدة</string>
     <string name="chat_allow_once">السماح هذه المرة</string>
@@ -28,9 +14,7 @@
     <string name="chat_send">إرسال</string>
     <string name="chat_scroll_to_bottom">الانتقال إلى الأسفل</string>
     <string name="settings_title">الإعدادات</string>
-    <string name="chat_unconfirmed">تعذّر التأكيد: %1$s</string>
     <string name="chat_unverified">اكتمل، لكن تعذّر التحقق</string>
-    <string name="chat_unverified_because">اكتمل، لكن تعذّر التحقق: %1$s</string>
     <string name="chat_wait_answer">بانتظار إجابتك</string>
     <string name="chat_wait_approval">بانتظار موافقتك</string>
     <string name="steer_received">تم الاستلام — ستعدّل الخطوة التالية المهمة الحالية</string>
@@ -40,33 +24,6 @@
     <string name="steer_cancelled">أُلغيت</string>
     <string name="step_viewed">تم عرض %1$s</string>
     <string name="step_viewed_part">تم عرض %2$s في %1$s</string>
-    <string name="step_failed">فشلت</string>
-    <string name="step_declined_not_said">لم يُكتب: ليس من كلامك أنت</string>
-    <string name="step_declined_sensitive">لم يُكتب: معلومات حساسة</string>
-    <string name="step_declined_not_asked">لم يُغيَّر: لم تطلب ذلك</string>
-    <string name="step_declined_not_requested">لم يُكتب: هذه الرسالة لم تطلب التذكّر</string>
-    <string name="step_number">الخطوة %1$d</string>
-    <string name="source_label">المصدر</string>
-    <plurals name="screenshots">
-        <item quantity="zero">لا توجد لقطات شاشة (%1$d)</item>
-        <item quantity="one">لقطة شاشة واحدة (%1$d)</item>
-        <item quantity="two">لقطتا شاشة (%1$d)</item>
-        <item quantity="few">%1$d من لقطات الشاشة</item>
-        <item quantity="many">%1$d لقطة شاشة</item>
-        <item quantity="other">%1$d لقطة شاشة</item>
-    </plurals>
-    <string name="attach_files">الملفات</string>
-    <string name="attach_photos_and_files">الصور والملفات</string>
-    <string name="attach_photo">صورة</string>
-    <plurals name="attach_n_photos">
-        <item quantity="zero">لا توجد صور (%1$d)</item>
-        <item quantity="one">صورة واحدة (%1$d)</item>
-        <item quantity="two">صورتان (%1$d)</item>
-        <item quantity="few">%1$d من الصور</item>
-        <item quantity="many">%1$d صورة</item>
-        <item quantity="other">%1$d صورة</item>
-    </plurals>
-    <string name="attach_file_and_more">%1$s و%2$d من الملفات الأخرى</string>
     <string name="screen_tag">ما يظهر على شاشتك الآن</string>
     <string name="screen_blocked">تعذّر الالتقاط: هذه الصفحة لا تسمح بلقطات الشاشة</string>
     <string name="screen_camera">التقط صورة لهذه الشاشة لـ Deck</string>

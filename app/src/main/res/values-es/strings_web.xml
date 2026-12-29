@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- 任务结束后留在后台运行的那一页 -->
-    <string name="kept_chat_sub">1 página web en ejecución en segundo plano</string>
-</resources>

@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="voice_placeholder_idle">打字，或按住說話</string>
-    <string name="voice_placeholder_busy">打字插話，或按住說話</string>
-    <string name="voice_placeholder_answer">打字回答，或按住說話</string>
     <string name="voice_converting">轉文字…</string>
     <!-- 懸浮膠囊:長按說話 -->
     <string name="capsule_voice_talk">說話</string>

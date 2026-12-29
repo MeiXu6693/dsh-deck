@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="result_effective">効果あり</string>
-    <string name="result_unchanged">変化なし</string>
     <string name="result_completed">完了</string>
-    <string name="effect_small_change">少し変化しました</string>
 </resources>

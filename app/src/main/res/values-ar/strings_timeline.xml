@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="result_effective">تم بنجاح</string>
-    <string name="result_unchanged">لم يتغير شيء</string>
     <string name="result_completed">تم</string>
-    <string name="effect_small_change">تغيير طفيف</string>
 </resources>

@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="voice_placeholder_idle">입력 또는 길게 눌러 말하기</string>
-    <string name="voice_placeholder_busy">작업에 입력 또는 길게 눌러 말하기</string>
-    <string name="voice_placeholder_answer">답변 입력 또는 길게 눌러 말하기</string>
     <string name="voice_converting">변환 중…</string>
     <string name="capsule_voice_talk">말하기</string>
 </resources>

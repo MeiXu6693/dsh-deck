@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="result_effective">Worked</string>
-    <string name="result_unchanged">No change</string>
     <string name="result_completed">Done</string>
-    <string name="effect_small_change">Changed a little</string>
 </resources>

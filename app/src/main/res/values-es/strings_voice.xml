@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Chat composer: hold to talk -->
-    <string name="voice_placeholder_idle">Escribe o mantén pulsado para hablar</string>
-    <string name="voice_placeholder_busy">Escríbele a la tarea o mantén pulsado para hablar</string>
-    <string name="voice_placeholder_answer">Escribe tu respuesta o mantén pulsado para hablar</string>
     <string name="voice_converting">Convirtiendo…</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">Hablar</string>

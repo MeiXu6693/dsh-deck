@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="viewer_no_open_app">このファイルを開けるアプリがありません</string>
-    <string name="viewer_no_share_app">このファイルを共有できるアプリがありません</string>
-</resources>

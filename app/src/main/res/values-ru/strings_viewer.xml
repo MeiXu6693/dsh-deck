@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="viewer_no_open_app">Нет приложения, которое может открыть этот файл</string>
-    <string name="viewer_no_share_app">Нет приложения, с помощью которого можно отправить этот файл</string>
-</resources>

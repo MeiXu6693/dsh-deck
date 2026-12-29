@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- 任務結束後留在背景執行的那一頁 -->
-    <string name="kept_chat_sub">背景保持著 1 個網頁</string>
-</resources>

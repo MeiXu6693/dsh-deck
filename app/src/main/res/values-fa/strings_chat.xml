@@ -1,21 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_empty_prompt">Deck چه کاری انجام دهد؟</string>
-    <string name="chat_working_on">در حال کار در %1$s</string>
-    <string name="chat_working">در حال انجام</string>
     <string name="share_draft_failed">افزودن مورد اشتراک‌گذاری‌شده به گفتگوی جدید ممکن نشد</string>
-    <string name="chat_wait_unlock">در انتظار باز کردن قفل توسط شما</string>
     <string name="chat_waiting_for_you">در انتظار شما</string>
     <string name="chat_paused">متوقف موقت</string>
     <string name="chat_queued">در صف</string>
-    <plurals name="chat_earlier_steps">
-        <item quantity="one">%1$d مرحلهٔ قبلی</item>
-        <item quantity="other">%1$d مرحلهٔ قبلی</item>
-    </plurals>
-    <string name="chat_background_note">در پس‌زمینه اجرا می‌شود؛ می‌توانید به استفاده از گوشی ادامه دهید. برای بزرگ کردن نمای کوچک روی آن بزنید.</string>
     <string name="chat_placeholder_busy">جزئیات را اضافه یا تغییر دهید…</string>
-    <string name="chat_placeholder_answer">به پرسش Deck پاسخ دهید</string>
-    <string name="chat_placeholder_more">چیز دیگری بنویسید…</string>
     <string name="chat_go_settings">باز کردن تنظیمات</string>
     <string name="chat_new">گفتگوی جدید</string>
     <string name="chat_allow_once">فقط این بار اجازه بده</string>
@@ -24,9 +14,7 @@
     <string name="chat_send">ارسال</string>
     <string name="chat_scroll_to_bottom">رفتن به پایین</string>
     <string name="settings_title">تنظیمات</string>
-    <string name="chat_unconfirmed">تأیید ممکن نشد: %1$s</string>
     <string name="chat_unverified">انجام شد، اما تأیید نتیجه ممکن نشد</string>
-    <string name="chat_unverified_because">انجام شد، اما تأیید نتیجه ممکن نشد: %1$s</string>
     <string name="chat_wait_answer">در انتظار پاسخ شما</string>
     <string name="chat_wait_approval">در انتظار تأیید شما</string>
     <string name="steer_received">متوجه شدم؛ مرحلهٔ بعد با توجه به پیام شما کار فعلی را تنظیم می‌کند</string>
@@ -36,25 +24,6 @@
     <string name="steer_cancelled">لغو شد</string>
     <string name="step_viewed">%1$s مشاهده شد</string>
     <string name="step_viewed_part">%2$s در %1$s مشاهده شد</string>
-    <string name="step_failed">ناموفق بود</string>
-    <string name="step_declined_not_said">نوشته نشد: گفتهٔ خود شما نیست</string>
-    <string name="step_declined_sensitive">نوشته نشد: اطلاعات حساس</string>
-    <string name="step_declined_not_asked">تغییری نکرد: شما نخواسته بودید</string>
-    <string name="step_declined_not_requested">نوشته نشد: در این پیام خواسته نشده بود به خاطر سپرده شود</string>
-    <string name="step_number">مرحلهٔ %1$d</string>
-    <string name="source_label">منبع</string>
-    <plurals name="screenshots">
-        <item quantity="one">%1$d عکس صفحه</item>
-        <item quantity="other">%1$d عکس صفحه</item>
-    </plurals>
-    <string name="attach_files">فایل‌ها</string>
-    <string name="attach_photos_and_files">عکس‌ها و فایل‌ها</string>
-    <string name="attach_photo">عکس</string>
-    <plurals name="attach_n_photos">
-        <item quantity="one">%1$d عکس</item>
-        <item quantity="other">%1$d عکس</item>
-    </plurals>
-    <string name="attach_file_and_more">%1$s و %2$d فایل دیگر</string>
     <string name="screen_tag">صفحهٔ فعلی شما</string>
     <string name="screen_blocked">گرفتن عکس ممکن نشد: این صفحه اجازهٔ عکس‌برداری نمی‌دهد</string>
     <string name="screen_camera">گرفتن عکس از این صفحه برای Deck</string>

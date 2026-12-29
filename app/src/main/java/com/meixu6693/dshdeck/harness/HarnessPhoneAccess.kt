@@ -222,15 +222,17 @@ internal class HarnessPhoneAccess(
                 "phone_list_apps" -> {
                     val result = turn.call(name, arguments)
                     if (!web) return@withLock result
-                    val marked = if (settings.webTools() == PhoneCapabilities.webTools) markForegroundApp(result)
-                    else {
-                        // No profile or running-state inference from a previously bound display.
+                    val controlsDisplay = settings.webTools().any { it in PhoneCapabilities.inputs }
+                    val visible = if (controlsDisplay && settings.operationScreen != "main") result else {
+                        // Only the current Android user can launch on the main display.
+                        // Never report a running app inferred from a previously bound display.
                         val rows = result.content["apps"] as? JsonArray ?: return@withLock result
                         val local = rows.filterIsInstance<JsonObject>().filter {
                             it["user"] == null || it["user"] == JsonPrimitive(currentUser)
                         }.map { JsonObject(it - "isRunning") }
                         result.with(content = JsonObject(result.content + ("apps" to JsonArray(local))))
                     }
+                    val marked = if (controlsDisplay) markForegroundApp(visible) else visible
                     val apps = AndroidUseConsent.apps(marked.content, context.packageManager, currentUser)
                     if (!valid()) failure("phone_permission_changed") else marked.with(content = apps)
                 }
@@ -290,7 +292,7 @@ internal class HarnessPhoneAccess(
         // authorized app from the device foreground instead of requiring a launch.
         val deferredSelection = app == null &&
             (name == "phone_list_elements" || name == "phone_observe") && expected == null
-        if (web && settings.webTools() != PhoneCapabilities.webTools) {
+        if (web && settings.webTools().none { it in PhoneCapabilities.inputs }) {
             return primaryAction(name, app, checkNotNull(admission), arrival, valid, ::selectionMatches)
         }
         if (!deferredSelection && !matchesSelection()) return failure("phone_permission_changed")
@@ -457,15 +459,7 @@ internal class HarnessPhoneAccess(
                     readAfterUncertain = false
                     needsObservation = false
                 }
-                return if (expected == null) {
-                    failure(
-                        "phone_app_not_ready",
-                        "The authorized app has no ready window on the selected display yet. " +
-                            "If the app is not open, call app.launch() once; then call app.getWindows() again.",
-                    )
-                } else {
-                    failure("phone_metadata_unavailable", "Call app.getWindows() once and read the authorized window again.")
-                }
+                return failure(if (expected == null) "phone_app_not_ready" else "phone_metadata_unavailable")
             }
             if (deferredSelection) {
                 val candidate = deferredCandidate ?: current?.let { PhoneApp(it.packageName, it.user) }

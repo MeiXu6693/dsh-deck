@@ -14,6 +14,7 @@ object PhoneCapabilities {
     val actions = inputs + setOf("phone_launch_app", "hand_to_user")
     val appTools = observations + inputs + "phone_launch_app"
     val webTools = appTools + setOf("phone_list_apps", "hand_to_user")
+    val withoutCapture = webTools - setOf("phone_observe", "phone_screenshot")
     val discoverApps = setOf("phone_list_apps")
     val primaryApps = discoverApps + "phone_launch_app"
     val readOnlyWindow = primaryApps + "phone_list_elements"

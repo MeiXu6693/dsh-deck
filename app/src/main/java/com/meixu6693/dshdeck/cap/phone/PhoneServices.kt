@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.cap.phone
 
 import android.content.Context
+import android.os.Build
 import com.meixu6693.dshdeck.assistant.AssistantWindow
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
@@ -14,6 +15,7 @@ import com.meixu6693.dshdeck.cap.phone.shell.HelperHub
 import com.meixu6693.dshdeck.cap.phone.shell.SharedShell
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellControl
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
+import com.meixu6693.dshdeck.settings.Prerequisites
 import com.meixu6693.dshdeck.settings.RecoverySettings
 
 /**
@@ -37,12 +39,19 @@ class PhoneServices(context: Context) {
             sourceEnabled(HelperSource.WirelessDebugging) && wirelessPaired || root.state.value.enabled
     }
 
-    internal fun sdkDisplayAvailable() = ScreenAccessibility.instance.value != null &&
+    private fun displayAccessible() = Build.VERSION.SDK_INT >= Prerequisites.MIN_SDK &&
+        ScreenAccessibility.instance.value != null
+
+    internal fun sdkDisplayAvailable() = displayAccessible() &&
         (helperConnected() || helperRecoverable())
 
     /** Discovery never pairs, starts a helper or changes the selected display. */
     internal fun interactiveTools(mainScreen: Boolean): Set<String> {
-        if (helperConnected() && ScreenAccessibility.instance.value != null) return PhoneCapabilities.webTools
+        if (displayAccessible() && helperConnected()) {
+            // Never replace a per-window capture with a whole-screen image.
+            return if (mainScreen && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+                PhoneCapabilities.withoutCapture else PhoneCapabilities.webTools
+        }
         if (!AssistantWindow.active(app)) return emptySet()
         if (!mainScreen) return PhoneCapabilities.discoverApps
         return if (AssistantWindow.contextAllowed) PhoneCapabilities.readOnlyWindow else PhoneCapabilities.primaryApps

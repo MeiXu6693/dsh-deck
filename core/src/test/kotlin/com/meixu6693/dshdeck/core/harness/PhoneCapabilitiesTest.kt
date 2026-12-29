@@ -7,6 +7,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class PhoneCapabilitiesTest {
+    @Test fun windowCaptureAndInputAreIndependent() {
+        assertEquals(setOf("phone_observe", "phone_screenshot"),
+            PhoneCapabilities.webTools - PhoneCapabilities.withoutCapture)
+        assertEquals(PhoneCapabilities.inputs, PhoneCapabilities.withoutCapture.intersect(PhoneCapabilities.inputs))
+        assertEquals(setOf("phone_list_elements"),
+            PhoneCapabilities.withoutCapture.intersect(PhoneCapabilities.observations))
+        assertEquals(emptySet<String>(), PhoneCapabilities.readOnlyWindow.intersect(PhoneCapabilities.inputs))
+    }
+
     @Test fun connectedHelperIsDistinctFromAuthorizationOrPairing() {
         fun status(mode: String, connected: Boolean = false, recoverable: Boolean = false, root: Boolean = false) =
             PhoneCapabilities.terminalStatus(mode, connected, recoverable, root)

@@ -29,14 +29,8 @@ internal class ToolConfig(
     val childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;没有时不提供 view_user_screen。 */
     val userScreens: com.meixu6693.dshdeck.core.screen.user.UserScreenSource? = null,
-    /** 改 Deck 自己设置的白名单入口;为空(用户没允许)时不提供 settings_list、settings_set。 */
-    val selfConfig: com.meixu6693.dshdeck.core.self.SelfConfig? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read。 */
     val runRecords: com.meixu6693.dshdeck.core.run.record.RunRecords? = null,
-    /** 读 Deck 自己的状态;只对手机上、有用户的 UI 主任务给。 */
-    val self: com.meixu6693.dshdeck.core.self.SelfPort? = null,
-    /** 操作 Deck 自己的界面/文件/通知/剪贴板;用户打开「允许 Deck 操作自己的界面」时才给。 */
-    val selfOperate: com.meixu6693.dshdeck.core.self.SelfPort? = null,
     /** Save a captured PNG in this task's workspace; screen tools do not depend on the sandbox capability. */
     val saveScreenshot: (suspend (String, ByteArray) -> String)? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
@@ -73,12 +67,6 @@ internal class ToolContext(
     var callId = ""
     /** 自己不动界面的工具(页面脚本)里的动作经它回到执行入口;只读调用、测试里不给时里面的动作一律不做。 */
     var sub: SubActions? = null
-    /** 自身工具的当次同意;由 AgentLoop 把等用户回答的那条路接进来,测试里换成假实现。 */
-    var ask: AskPort? = null
-    /** 本任务已经发过几条自身通知(每任务限 3 条)。 */
-    var selfNotifies = 0
-    /** 本任务已经做过几次用户浏览器动作(打开/搜索/代登录,每任务限 5 次)。 */
-    var selfBrowserOps = 0
     /** 本次调用所在的轮次(循环的「第 N 步」)。 */
     var currentStep: Int
         get() = shots.step

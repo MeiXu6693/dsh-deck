@@ -109,16 +109,10 @@ fun toolDispatcher(
     childHost: ChildRunHost? = null,
     /** 这个对话里用户发来的屏幕;给了而这次的话或之前几轮里带着屏幕时提供 view_user_screen。 */
     userScreens: UserScreenSource? = null,
-    /** 改 Deck 自己设置的白名单入口;为空时不提供 settings_list、settings_set(见 [SelfConfig])。 */
-    selfConfig: com.meixu6693.dshdeck.core.self.SelfConfig? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read(查之前几轮读到的东西)。 */
     runRecords: RunRecords? = null,
     /** 以 root 跑命令(已 root 的手机上用户打开了「允许 Deck 执行 root 命令」才给);为空时 root 工具不登记。 */
     root: RootPort? = null,
-    /** 读 Deck 自己的状态;只对手机上、有用户的 UI 主任务给。 */
-    self: com.meixu6693.dshdeck.core.self.SelfPort? = null,
-    /** 操作 Deck 自己的界面/文件/通知/剪贴板;用户打开「允许 Deck 操作自己的界面」时才给。 */
-    selfOperate: com.meixu6693.dshdeck.core.self.SelfPort? = null,
     smsLogin: com.meixu6693.dshdeck.core.cap.phone.sms.SmsLoginPort? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
     taskMemory: com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore? = null,
@@ -137,7 +131,7 @@ fun toolDispatcher(
             (runSpec.capabilities == null || "sandbox" in runSpec.capabilities)
     }?.let { com.meixu6693.dshdeck.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
     val config = ToolConfig(visionEnabled, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
-        imageOps, runSpec, childHost, userScreens, selfConfig, runRecords, self, selfOperate,
+        imageOps, runSpec, childHost, userScreens, runRecords,
         screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory)
     val providers: List<CapabilityProvider> = listOf(
         object : CapabilityProvider {

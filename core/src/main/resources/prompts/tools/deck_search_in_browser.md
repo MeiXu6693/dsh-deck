@@ -1,1 +1,0 @@
-Search in the user's visible browser with its default search engine and open the results. Use it when the user wants to look at the results themselves. The user must approve it in the same call; otherwise nothing opens.

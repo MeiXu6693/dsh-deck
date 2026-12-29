@@ -8,6 +8,5 @@ internal object GeneralGroup {
         Wait, ViewPastScreens, ViewUserScreen, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
         MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, SpawnAgent,
         TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStepRead,
-        com.meixu6693.dshdeck.core.self.SettingsList, com.meixu6693.dshdeck.core.self.SettingsSet,
-    ) + com.meixu6693.dshdeck.core.self.SelfGroup.tools
+    )
 }

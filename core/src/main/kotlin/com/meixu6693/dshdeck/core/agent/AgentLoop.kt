@@ -46,7 +46,6 @@ import com.meixu6693.dshdeck.core.model.usage.RunUsageTally
 import com.meixu6693.dshdeck.core.tool.HandBack
 import com.meixu6693.dshdeck.core.tool.HandBackOutcome
 import com.meixu6693.dshdeck.core.tool.Outcome
-import com.meixu6693.dshdeck.core.tool.AskPort
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import com.meixu6693.dshdeck.core.tool.Verb
@@ -219,11 +218,6 @@ class AgentLoop(
     internal val utterances get() = tools.utterances
 
     internal val user = UserExchange(tools, confirmations, confirmTimeoutMs, inputTimeoutMs, { utterances }, { _state.value = it }, ::emit, ::now)
-    /** 自身工具的当次同意:复用等用户回答的那条路,同一次工具调用里等,不分成两步。 */
-    internal val askPort = object : AskPort {
-        override suspend fun awaitAnswer(prompt: String, options: List<String>?) = user.awaitAnswer(prompt, options)
-    }
-    init { tools.ctx.ask = askPort }
     internal val replay = routes?.let { RouteReplay(it, tools, ::awaitGate, { r -> gateState = r; _state.value = r }, ::emit, clock) }
 
     @Volatile internal var job: Job? = null

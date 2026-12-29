@@ -399,7 +399,7 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
             }
         }
         // 只在配置代理时应用 WebView 代理(读设置要解密,放到后台;没设代理不为此加载 WebView)
-        scope.launch(Dispatchers.IO) { runCatching { com.meixu6693.dshdeck.cap.web.WebProxy.apply(this@DeckApp) } }
+        scope.launch(Dispatchers.IO) { runCatching { com.meixu6693.dshdeck.settings.WebProxy.apply() } }
         capsule.start()
         com.meixu6693.dshdeck.webshell.PhonePreview.observe(this)
         // 内置助手的真实现,并开始看着助手(Deck 进程起来后,还活着的助手会自己交接 Binder)

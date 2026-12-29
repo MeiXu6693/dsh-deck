@@ -64,7 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meixu6693.dshdeck.DeckApp
-import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.browser.PageAskMode
 import com.meixu6693.dshdeck.browser.PageAskModel
 import com.meixu6693.dshdeck.browser.PageConversations
@@ -151,7 +151,7 @@ class PageChat(private val context: Context, private val browser: UserBrowser, p
     private val app = context.applicationContext as DeckApp
     private val store = ConversationStore.shared(context)
     private val model = CapsuleModel()
-    private val toolLabels by lazy { ToolLabels(knownTools()) }
+    private val toolLabels by lazy { ToolLabels(harnessPhoneToolIndex()) }
     private val appLabels = HashMap<String, String>()
 
     var conversationId by mutableStateOf<String?>(null)

@@ -12,7 +12,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.core.agent.StopSummary
-import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.ui.ToolLabels
 import com.meixu6693.dshdeck.chat.SharedFile
@@ -40,7 +40,7 @@ import com.meixu6693.dshdeck.task.TaskService.Companion.answer
 private fun TaskRun.stopSummary(draft: String? = null): String? {
     val events = synchronized(runState.activityLog) { runState.activityLog.toList() }
     if (!StopSummary.worthSaying(events, draft)) return null
-    val labels = ToolLabels(knownTools())
+    val labels = ToolLabels(harnessPhoneToolIndex())
     return StopSummary.plain(
         goal, events, draft, labels::label, { ConfirmationNotifier.appLabel(service, it) },
         language = AppLanguage.resolved(service).tag,

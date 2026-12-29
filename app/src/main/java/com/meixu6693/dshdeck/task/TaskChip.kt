@@ -3,12 +3,12 @@ package com.meixu6693.dshdeck.task
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.agent.TaskStage
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.ui.ToolLabels
 
-private val tools by lazy { knownTools() }
+private val tools by lazy { harnessPhoneToolIndex() }
 private val labels by lazy { ToolLabels(tools) }
 
 /** 收起时优先显示需要用户处理的事项，运行中显示当前大阶段。 */

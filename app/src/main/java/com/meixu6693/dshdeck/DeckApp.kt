@@ -242,7 +242,7 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             TaskService.ensureChannels(app)
             TaskService.notifyDelivery(app, delivery, TaskService.nextResultId())
         }
-        val labels = com.meixu6693.dshdeck.ui.ToolLabels(com.meixu6693.dshdeck.core.assembly.knownTools())
+        val labels = com.meixu6693.dshdeck.ui.ToolLabels(com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex())
         RunRecovery(runStore, outbox, { id -> if (id == LocalChannel.ID) local else wechat.channelFor(id) },
             conversations, scope, records = com.meixu6693.dshdeck.record.RunStore(app).reader(), label = labels::label,
             appLabel = { com.meixu6693.dshdeck.task.ConfirmationNotifier.appLabel(app, it) },

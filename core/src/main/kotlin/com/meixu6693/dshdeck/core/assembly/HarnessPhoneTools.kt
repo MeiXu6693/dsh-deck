@@ -2,8 +2,12 @@ package com.meixu6693.dshdeck.core.assembly
 
 import com.meixu6693.dshdeck.core.cap.phone.AppPacing
 import com.meixu6693.dshdeck.core.cap.phone.AppTempo
+import com.meixu6693.dshdeck.core.cap.phone.LaunchApp
+import com.meixu6693.dshdeck.core.cap.phone.ListApps
 import com.meixu6693.dshdeck.core.cap.phone.PHONE
 import com.meixu6693.dshdeck.core.cap.phone.PhoneCapability
+import com.meixu6693.dshdeck.core.cap.phone.PhoneCommand
+import com.meixu6693.dshdeck.core.cap.phone.PhoneScreenTools
 import com.meixu6693.dshdeck.core.general.HandToUser
 import com.meixu6693.dshdeck.core.general.RequestConfirmation
 import com.meixu6693.dshdeck.core.run.RunSpec
@@ -13,6 +17,7 @@ import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolConfig
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
+import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.tool.ToolInfo
 import com.meixu6693.dshdeck.core.tool.Verb
 
@@ -23,13 +28,17 @@ internal object HarnessPhoneTools {
         Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back, Verb.PressKey, Verb.PhoneCommand,
     )
     val interactive: List<AgentTool> = listOf(RequestConfirmation, HandToUser)
-    val commands = PhoneCapability.tools().filter { it.sandboxCallable && it.verb in actions }
+    val commands = (PhoneScreenTools.all + listOf(PhoneCommand, ListApps, LaunchApp))
+        .filter { it.sandboxCallable && it.verb in actions }
     val all = interactive + commands
-    private val handlers = all.associateBy { it.name }
+    val index = ToolIndex(all)
 
     // A provider cannot substitute an unrelated implementation under a familiar name.
-    fun allows(tool: ToolInfo?): Boolean = tool != null && handlers[tool.name] === tool
+    fun allows(tool: ToolInfo?): Boolean = tool != null && index[tool.name] === tool
 }
+
+/** Full DSH phone catalog for labels. The per-run dispatcher still enforces run policy. */
+fun harnessPhoneToolIndex(): ToolIndex = HarnessPhoneTools.index
 
 /** DSH owns the agent loop and workspace. Only the phone surface is local to this dispatcher. */
 fun harnessPhoneDispatcher(

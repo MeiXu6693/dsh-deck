@@ -29,7 +29,7 @@ import com.meixu6693.dshdeck.cap.phone.a11y.OverlayPlacement
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayWindow
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.task.DeviceStateWatcher
@@ -89,7 +89,7 @@ class CapsuleController(
     internal val flags = FeatureFlags.get(context)
     /** 任务结束后留在后台运行的那一页(没有任务时胶囊说它,卡片里能看画面、关掉)。 */
     internal val keeper get() = (context.applicationContext as DeckApp).pageKeeper
-    internal val toolLabels by lazy { ToolLabels(knownTools()) }
+    internal val toolLabels by lazy { ToolLabels(harnessPhoneToolIndex()) }
     internal val appLabels = HashMap<String, String>()
     /** 各任务这一问一答此刻的样子,和对话页同一套推法(步骤、要你做的事、结果)。 */
     internal val exchanges = HashMap<String, Exchange>()

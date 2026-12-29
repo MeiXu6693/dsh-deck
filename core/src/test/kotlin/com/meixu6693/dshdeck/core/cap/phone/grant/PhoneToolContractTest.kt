@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.core.cap.phone.grant
 import com.meixu6693.dshdeck.core.agent.harnessPhoneToolSpecs
 import com.meixu6693.dshdeck.core.assembly.HarnessPhoneTools
 import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunProvenance
@@ -11,6 +12,7 @@ import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.ToolInfo
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
@@ -46,6 +48,8 @@ class PhoneToolContractTest {
     @Test fun runningTurnRegistersOnlyTheAdvertisedHandlers() {
         val dispatcher = harnessPhoneDispatcher(turn, FakeScreen())
         assertEquals(exposed, dispatcher.index.names)
+        assertEquals(exposed, harnessPhoneToolIndex().names)
+        for (name in exposed) assertSame(harnessPhoneToolIndex()[name], dispatcher.index[name])
         assertEquals(exposed, dispatcher.definitions().map { it.name }.toSet())
         val tool = checkNotNull(dispatcher.index["phone_launch_app"])
         assertFalse(HarnessPhoneTools.allows(object : ToolInfo by tool {}))

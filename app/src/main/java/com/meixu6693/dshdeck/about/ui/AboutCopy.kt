@@ -3,10 +3,9 @@ package com.meixu6693.dshdeck.about.ui
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.about.CheckStatus
-import com.meixu6693.dshdeck.about.DeckLinks
 import com.meixu6693.dshdeck.about.UpdateState
 
-/** 关于页的文字,以及「检查更新」一行、设置首页「关于 Deck」一行、侧栏入口上的提示怎么显示。 */
+/** 关于页文案与更新状态。 */
 object AboutCopy {
     val TITLE: String get() = tr(R.string.settings_about)
     val TAGLINE: String get() = tr(R.string.about_tagline)
@@ -20,18 +19,15 @@ object AboutCopy {
     val OFFLINE: String get() = tr(R.string.about_offline)
     val OFFLINE_TOAST: String get() = tr(R.string.about_offline_toast)
     val CHANGELOG: String get() = tr(R.string.about_changelog)
-    val CHANGELOG_SUB: String get() = tr(R.string.about_changelog_sub)
     val CHANGELOG_EMPTY: String get() = tr(R.string.about_changelog_empty)
     val CHANGELOG_ALL: String get() = tr(R.string.about_changelog_all)
 
     val FEEDBACK: String get() = tr(R.string.about_feedback)
-    val FEEDBACK_SUB: String get() = tr(R.string.about_feedback_sub)
     val FEEDBACK_SHEET_SUB: String get() = tr(R.string.about_feedback_sheet_sub)
     val FEEDBACK_GITHUB: String get() = tr(R.string.about_feedback_github)
     val FEEDBACK_GITHUB_SUB: String get() = tr(R.string.about_feedback_github_sub)
 
     val GROUP: String get() = tr(R.string.about_group)
-    val GROUP_SUB: String get() = tr(R.string.about_group_sub)
     val GROUP_SHEET_TITLE: String get() = tr(R.string.about_group_sheet_title)
     val GROUP_SHEET_SUB: String get() = tr(R.string.about_group_sheet_sub)
     val GROUP_HINT: String get() = tr(R.string.about_group_hint)
@@ -40,7 +36,6 @@ object AboutCopy {
     val QR_SAVE_FAILED: String get() = tr(R.string.about_qr_save_failed)
 
     val FOLLOW: String get() = tr(R.string.about_follow)
-    val FOLLOW_SUB: String get() = tr(R.string.about_follow_sub, DeckLinks.X_HANDLE)
 
     val DIAGNOSTICS: String get() = tr(R.string.diagnostics_copy)
     val DIAGNOSTICS_SUB: String get() = tr(R.string.diagnostics_copy_sub)
@@ -52,9 +47,7 @@ object AboutCopy {
     val DIAGNOSTICS_LOADING: String get() = tr(R.string.diagnostics_loading)
 
     val REPO: String get() = tr(R.string.about_repo)
-    val REPO_SUB: String get() = tr(R.string.about_repo_sub, DeckLinks.REPO_LABEL)
     val GUIDE: String get() = tr(R.string.about_guide)
-    val GUIDE_SUB: String get() = tr(R.string.about_guide_sub)
 
     val DATA_NOTE: String get() = tr(R.string.about_data_note)
     val LICENSE_LINK: String get() = tr(R.string.about_license_link)
@@ -86,12 +79,4 @@ object AboutCopy {
         s.latest != null -> CheckValue(UP_TO_DATE)
         else -> CheckValue(null)
     }
-
-    /** 设置首页「关于 Deck」一行右边:有新版写「x 可更新」带红点,不然写当前版本号。 */
-    fun settingsValue(updateVersion: String?, versionName: String): CheckValue =
-        if (updateVersion != null) CheckValue(available(updateVersion), dot = true, highlight = true)
-        else CheckValue(versionName.takeIf { it.isNotEmpty() })
-
-    /** 侧栏「关于 Deck」上的红点。 */
-    fun drawerDot(s: UpdateState): Boolean = s.hasUpdate
 }

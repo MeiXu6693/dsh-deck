@@ -7,12 +7,10 @@ import java.net.URLEncoder
 /** Deck 对外的地址都在这里:仓库、问题、检查更新用的两个来源。换地址只改这一处。 */
 object DeckLinks {
     const val REPO = "https://github.com/MeiXu6693/dsh-deck"
-    const val REPO_LABEL = "github.com/MeiXu6693/dsh-deck"
     const val README = "$REPO#readme"
     const val RELEASES = "$REPO/releases"
     const val NEW_ISSUE = "$REPO/issues/new"
     const val X = "https://x.com/MeiXu6693"
-    const val X_HANDLE = "@MeiXu6693"
     /** 检查更新只问 GitHub 发布页(不登录,每小时有次数限制)。 */
     const val LATEST_RELEASE_API = "https://api.github.com/repos/MeiXu6693/dsh-deck/releases/latest"
     /** 开发版检查更新:官方发布列表里只挑 dev 预发布。 */

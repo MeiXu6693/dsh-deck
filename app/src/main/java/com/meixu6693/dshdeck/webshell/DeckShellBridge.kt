@@ -107,29 +107,12 @@ internal class DeckShellBridge(
         return true
     }
 
-    /** 在 Web 内打开 DSH 设置页（账号菜单 → 设置），不做原生兜底。 */
+    /** DSH owns navigation and the lifetime of the Deck settings section. */
     @JavascriptInterface
     fun openDeckSettings(proof: String?): Boolean {
         if (!authorized(proof)) return false
         bridgeOnShell {
-            evaluate(
-                "(function(){try{" +
-                    "var t=document.querySelector('[aria-label=\"打开侧边栏\"]');if(t)t.click();" +
-                    "var tries=0;" +
-                    "var open=setInterval(function(){" +
-                        "tries++;" +
-                        "var m=document.querySelector('[aria-label=\"账号菜单\"]');" +
-                        "if(m){m.click();clearInterval(open);" +
-                            "var pick=setInterval(function(){" +
-                                "var b=[].slice.call(document.querySelectorAll('*')).filter(function(x){" +
-                                    "return (x.textContent||'').trim()==='设置'&&x.children.length===0})[0];" +
-                                "if(b){(b.closest('[role=menuitem],button,a,[role=button]')||b).click();clearInterval(pick)}},120);" +
-                            "setTimeout(function(){clearInterval(pick)},1600)}" +
-                        "else if(tries>20){clearInterval(open)}" +
-                    "},120);" +
-                    "return true}catch(e){return false}})()",
-                null,
-            )
+            if (authorized(proof)) evaluate("window.dispatchEvent(new Event('deck-open-settings'))", null)
         }
         return true
     }

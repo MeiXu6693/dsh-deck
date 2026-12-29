@@ -8,16 +8,16 @@ import org.junit.Test
 
 class PhoneCapabilitiesTest {
     @Test fun connectedHelperIsDistinctFromAuthorizationOrPairing() {
-        val authorized = com.meixu6693.dshdeck.core.device.shell.ShizukuPlatformState(true, true, true)
-        fun snapshot(source: com.meixu6693.dshdeck.core.device.shell.HelperSource?) =
-            PhoneCapabilities.terminalStatus("off", source, authorized, true, true, true, false)
-        assertEquals("authorized", snapshot(null)["shizuku"]!!.jsonPrimitive.content)
-        assertEquals("paired", snapshot(null)["adb"]!!.jsonPrimitive.content)
-        assertEquals("none", snapshot(null)["helper"]!!.jsonPrimitive.content)
-        val bound = snapshot(com.meixu6693.dshdeck.core.device.shell.HelperSource.Shizuku)
-        assertEquals("shizuku", bound["helper"]!!.jsonPrimitive.content)
-        assertEquals("connected", bound["shizuku"]!!.jsonPrimitive.content)
-        assertEquals("off", bound["mode"]!!.jsonPrimitive.content)
+        fun status(mode: String, connected: Boolean = false, recoverable: Boolean = false, root: Boolean = false) =
+            PhoneCapabilities.terminalStatus(mode, connected, recoverable, root)
+        val bound = status("helper", connected = true, recoverable = true)
+        assertEquals("available", bound["state"]!!.jsonPrimitive.content)
+        assertEquals("recoverable", status("helper", recoverable = true)["state"]!!.jsonPrimitive.content)
+        assertEquals("unavailable", status("helper")["state"]!!.jsonPrimitive.content)
+        assertEquals("off", status("off", connected = true)["state"]!!.jsonPrimitive.content)
+        assertEquals("unavailable", status("root", connected = true)["state"]!!.jsonPrimitive.content)
+        assertEquals("available", status("root", root = true)["state"]!!.jsonPrimitive.content)
+        assertEquals(setOf("state"), bound.keys)
         assertEquals(bound, PhoneCapabilities.payload(emptyList(), terminal = bound)["androidTerminal"])
         assertFalse(PhoneCapabilities.payload(emptyList()).containsKey("androidTerminal"))
     }

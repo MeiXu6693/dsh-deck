@@ -239,12 +239,13 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         WebPhoneTurns.watchSdkAlive { wire -> runs.containsKey(wire) }
         val published = CompletableDeferred<Connection>()
         val phoneSettings = PhoneControlSettings.get(context)
+        val scheduledTools = harnessPhoneToolSpecs()
         val endpoint = LocalPhoneMcp(
             gateTakeover = true,
             claimPhone = { wire -> WebPhoneTurns.claimPhone(wire) },
             awaitPhone = { wire -> WebPhoneTurns.awaitPhone(wire) },
             phoneGeneration = phoneSettings::generation,
-            unboundTools = harnessPhoneToolSpecs(),
+            scheduledTools = { phoneSettings.sdkTools(scheduledTools) },
             awaitBinding = { sessionId ->
                 withTimeoutOrNull(20_000) { published.await().awaitScheduledBinding(sessionId) }
             },

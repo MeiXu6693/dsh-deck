@@ -13,6 +13,7 @@ import com.meixu6693.dshdeck.cap.phone.shell.BuiltinShellConnection
 import com.meixu6693.dshdeck.cap.phone.shell.HelperHub
 import com.meixu6693.dshdeck.cap.phone.shell.SharedShell
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellControl
+import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.settings.RecoverySettings
 
 /**
@@ -26,12 +27,22 @@ class PhoneServices(context: Context) {
     /** 助手交来 Binder 的落点:助手只认一个进程里的一个落点。 */
     val hub = HelperHub(app)
 
+    internal fun helperConnected(): Boolean {
+        val helper = hub.shell.value ?: return false
+        return helper.asBinder().isBinderAlive && hub.sourceOf(helper)?.let(shellManager::sourceEnabled) == true
+    }
+
+    internal fun helperRecoverable() = with(shellManager) {
+        sourceEnabled(HelperSource.Shizuku) && shizuku.state.value.ready ||
+            sourceEnabled(HelperSource.WirelessDebugging) && wirelessPaired || root.state.value.enabled
+    }
+
+    internal fun sdkDisplayAvailable() = ScreenAccessibility.instance.value != null &&
+        (helperConnected() || helperRecoverable())
+
     /** Discovery never pairs, starts a helper or changes the selected display. */
     internal fun interactiveTools(mainScreen: Boolean): Set<String> {
-        val helper = hub.shell.value
-        if (helper != null && helper.asBinder().isBinderAlive &&
-            hub.sourceOf(helper)?.let(shellManager::sourceEnabled) == true &&
-            ScreenAccessibility.instance.value != null) return PhoneCapabilities.webTools
+        if (helperConnected() && ScreenAccessibility.instance.value != null) return PhoneCapabilities.webTools
         if (!AssistantWindow.active(app)) return emptySet()
         if (!mainScreen) return PhoneCapabilities.discoverApps
         return if (AssistantWindow.contextAllowed) PhoneCapabilities.readOnlyWindow else PhoneCapabilities.primaryApps

@@ -1,7 +1,5 @@
 package com.meixu6693.dshdeck.core.harness
 
-import com.meixu6693.dshdeck.core.device.shell.HelperSource
-import com.meixu6693.dshdeck.core.device.shell.ShizukuPlatformState
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -20,39 +18,17 @@ object PhoneCapabilities {
     val primaryApps = discoverApps + "phone_launch_app"
     val readOnlyWindow = primaryApps + "phone_list_elements"
 
-    /** Passive snapshot. Only a bound helper counts as connected. No shell
-     * is opened to identify a UID. The terminal's greeting reports that. */
-    fun terminalStatus(
-        mode: String, source: HelperSource?, shizuku: ShizukuPlatformState,
-        shizukuEnabled: Boolean, wirelessEnabled: Boolean, paired: Boolean, rootEnabled: Boolean,
-    ): JsonObject = buildJsonObject {
-        put("mode", when (mode) { "off", "helper", "root" -> mode; else -> "unknown" })
-        put("helper", when (source) {
-            HelperSource.Shizuku -> "shizuku"
-            HelperSource.WirelessDebugging -> "adb"
-            HelperSource.Legacy -> "shell"
-            HelperSource.Root -> "root-shell"
-            null -> "none"
-        })
-        put("shizuku", when {
-            source == HelperSource.Shizuku -> "connected"
-            !shizukuEnabled -> "disabled"
-            !shizuku.installed -> "unavailable"
-            !shizuku.running -> "stopped"
-            !shizuku.permissionGranted -> "unauthorized"
-            else -> "authorized"
-        })
-        put("adb", when {
-            source == HelperSource.WirelessDebugging -> "connected"
-            !wirelessEnabled -> "disabled"
-            paired -> "paired"
-            else -> "unpaired"
-        })
-        put("rootEnabled", rootEnabled)
-        // Passive hint only. Opening a terminal still validates the live Binder and UID.
-        put("helperRecovery", mode == "helper" && source == null &&
-            (shizukuEnabled && shizuku.ready || wirelessEnabled && paired || rootEnabled))
-    }
+    /** A passive hint. Only opening a terminal can establish the actual UID. */
+    fun terminalStatus(mode: String, connected: Boolean, recoverable: Boolean, rootEnabled: Boolean): JsonObject =
+        buildJsonObject {
+            put("state", when {
+                mode == "off" -> "off"
+                mode == "root" && rootEnabled -> "available"
+                mode == "helper" && connected -> "available"
+                mode == "helper" && recoverable -> "recoverable"
+                else -> "unavailable"
+            })
+        }
 
     fun payload(tools: List<String>, appVersion: String = "", terminal: JsonObject? = null,
                 focusedTextInsertion: Boolean = false): JsonObject = buildJsonObject {

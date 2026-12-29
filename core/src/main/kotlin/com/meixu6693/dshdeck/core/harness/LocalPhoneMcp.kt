@@ -44,6 +44,7 @@ class LocalPhoneMcp(
     private val updatePhoneTurnGeneration: ((String, String, Long, Boolean) -> Boolean)? = null,
     private val terminalStatus: (() -> JsonObject)? = null,
     private val availableWebTools: () -> Set<String> = { PhoneCapabilities.webTools },
+    private val scheduledTools: (() -> List<ToolSpec>)? = null,
     private val resolve: (String?) -> Binding?,
 ) : AutoCloseable {
     data class Binding(val turn: ExternalTurn, val scope: CoroutineScope)
@@ -123,8 +124,12 @@ class LocalPhoneMcp(
         }
         val binding = resolve(sessionId)
         val epoch = phoneGeneration?.invoke()
-        val offered = if (directCall == null) binding?.turn?.tools ?: unboundTools.takeIf { sessionId != null }.orEmpty()
-            else unboundTools.takeIf { sessionId != null }.orEmpty()
+        val offered = when {
+            phoneGeneration != null && epoch == null -> emptyList()
+            directCall == null && binding != null -> binding.turn.tools
+            sessionId == null -> emptyList()
+            else -> scheduledTools?.invoke() ?: unboundTools
+        }
         val available = if (web) availableWebTools().intersect(PhoneCapabilities.webTools) else emptySet()
         val tools = if (web) offered.filter { it.name in available } else offered
         val result = when (method) {

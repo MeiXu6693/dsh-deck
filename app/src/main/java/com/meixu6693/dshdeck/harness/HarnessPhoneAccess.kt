@@ -75,6 +75,7 @@ internal class HarnessPhoneAccess(
     private val webObserver = ManualControl.Observer()
     private val web get() = webSession != null
     private val settings = PhoneControlSettings.get(context)
+    override val tools get() = if (web || !android) turn.tools else settings.sdkTools(turn.tools)
     private val journal = context.sessionPreferences(JOURNAL)
     private val lock = Mutex()
     private var target: PhoneApp? = null
@@ -195,6 +196,8 @@ internal class HarnessPhoneAccess(
     private suspend fun callLocked(name: String, arguments: JsonObject): ToolExecution {
         fun generation() = if (web) settings.webGeneration() else settings.generation()
         val epoch = generation() ?: return failure("phone_plugin_disabled")
+        if (!web && android && PhoneToolCatalog.groupOf(name)?.let(settings.grants::isGroupEnabled) == false)
+            return failure("phone_permission_denied")
         val admission = currentCoroutineContext()[PhoneCallAdmission]
         val takeover = UserTakeover.generation
         val manual = manualControl.version

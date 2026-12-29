@@ -1,12 +1,12 @@
 package com.meixu6693.dshdeck.ui
 
+import com.meixu6693.dshdeck.core.agent.AttachmentLines
 import com.meixu6693.dshdeck.core.agent.QuoteMessage
 import com.meixu6693.dshdeck.i18n.ChineseTexts
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import com.meixu6693.dshdeck.chat.ui.AttachmentMessage
-import com.meixu6693.dshdeck.chat.ui.ChatReduce
 import com.meixu6693.dshdeck.chat.ui.ScreenCopy
 
 /** 对话页上的引用:和附件一起时各归各,标题里不带引用;回答复制成纯文字。写进话里的样子见 core 的 QuoteMessageTest。 */
@@ -17,14 +17,14 @@ class QuoteMessageTest {
 
     // 引用加附件:附件行接在话后面,拆的时候各归各
     @Test fun quotesAndAttachmentsTogether() {
-        val goal = ChatReduce.withAttachments(QuoteMessage.compose(deck, "照这个改"), listOf("/workspace/inbox/a.pdf" to 2048L))
+        val goal = AttachmentLines.composeBytes(QuoteMessage.compose(deck, "照这个改"), listOf("/workspace/inbox/a.pdf" to 2048L))
         val q = QuoteMessage.parse(goal)
         assertEquals(deck, q.quote)
         val a = AttachmentMessage.parse(q.words)
         assertEquals("照这个改", a.words)
         assertEquals(listOf("a.pdf"), a.files.map { it.name })
         // 只有引用和附件、没写话
-        val only = QuoteMessage.parse(ChatReduce.withAttachments(QuoteMessage.compose(deck, ""), listOf("/workspace/inbox/a.pdf" to 2048L)))
+        val only = QuoteMessage.parse(AttachmentLines.composeBytes(QuoteMessage.compose(deck, ""), listOf("/workspace/inbox/a.pdf" to 2048L)))
         assertEquals(deck, only.quote)
         assertEquals("a.pdf", AttachmentMessage.plain(only.words))
     }

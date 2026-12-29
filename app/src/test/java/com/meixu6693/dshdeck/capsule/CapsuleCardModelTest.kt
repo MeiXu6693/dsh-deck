@@ -3,15 +3,13 @@ package com.meixu6693.dshdeck.capsule
 import org.junit.Rule
 import com.meixu6693.dshdeck.i18n.ChineseTexts
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
+import com.meixu6693.dshdeck.task.ConfirmationCopy
+import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
-import com.meixu6693.dshdeck.chat.ui.Exchange
-import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
-import com.meixu6693.dshdeck.chat.ui.StepRow
-import com.meixu6693.dshdeck.chat.ui.StepState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,8 +20,8 @@ class CapsuleCardModelTest {
 
     private fun card(
         key: String, state: TaskState, kind: CapsuleKind = CapsuleKind.Running, line: String = "", ahead: Int = 0, behind: Int = 0,
-        exchange: Exchange? = null, onScreen: Boolean = true,
-    ) = CardRun(CapsuleRun(key, "c-$key", state, goal = "目标$key", exchange = exchange, onScreen = onScreen), kind, line, ahead = ahead, behind = behind)
+        confirmationApp: String? = null, onScreen: Boolean = true,
+    ) = CardRun(CapsuleRun(key, "c-$key", state, goal = "目标$key", confirmationApp = confirmationApp, onScreen = onScreen), kind, line, ahead = ahead, behind = behind)
 
     /** 卡片说的是哪一件(任务卡片或对话卡片)。 */
     private fun keyOf(v: CardView?): String? = when (v) {
@@ -97,11 +95,11 @@ class CapsuleCardModelTest {
     // ---------- 每种状态放什么 ----------
 
     @Test fun workingListsAllStepsEndingWithTheCurrentLine() {
-        val ex = Exchange("g", listOf("打开购物", "点搜索框", "输入牙膏", "看结果").map { StepRow(1, it, "", StepState.Ok) }, ExchangeStatus.Working, live = true)
+        val ex = listOf("打开购物", "点搜索框", "输入牙膏", "看结果")
         assertEquals(listOf("打开购物", "点搜索框", "输入牙膏", "看结果", "挑销量高的"), CapsuleCards.steps(ex, "挑销量高的"))
         // 此刻那句就是最后一步:不重复
         assertEquals(listOf("打开购物", "点搜索框", "输入牙膏", "看结果"), CapsuleCards.steps(ex, "看结果"))
-        assertEquals(listOf("在想下一步"), CapsuleCards.steps(null, "在想下一步"))
+        assertEquals(listOf("在想下一步"), CapsuleCards.steps(emptyList(), "在想下一步"))
         assertEquals(CardContent.Working(listOf("在想")), CapsuleCards.content(card("a", running, line = "在想")))
     }
 
@@ -118,14 +116,32 @@ class CapsuleCardModelTest {
         assertNull((CapsuleCards.content(card("c", s, CapsuleKind.NeedTakeover)) as CardContent.Takeover).queueLine)
     }
 
-    @Test fun confirmUsesTheChatCardCopy() {
+    @Test fun confirmUsesTheResolvedAppAndTheNotificationKey() {
         val s = TaskState.WaitingConfirmation(ConfirmationRequest(IrrevAction.order, "店", "两支牙膏", "¥19.9", "com.shop"))
-        val ex = Exchange("g", emptyList(), ExchangeStatus.NeedsConfirmation("要你同意:下单", "在 购物\n金额:¥19.9", 42), live = true)
-        assertEquals(CardContent.Confirm("要你同意:下单", "在 购物\n金额:¥19.9", 42), CapsuleCards.content(card("a", s, CapsuleKind.NeedConfirm, exchange = ex)))
-        // 还没有这一问一答时也能同意:编号和对话页、通知用的同一个
+        val resolved = CapsuleCards.content(card("a", s, CapsuleKind.NeedConfirm, confirmationApp = "购物")) as CardContent.Confirm
+        assertEquals(ConfirmationCopy.title(s.request), resolved.title)
+        assertEquals(ConfirmationCopy.detail(s.request, "购物"), resolved.body)
+        assertEquals(ConfirmationNotifier.requestKey(s), resolved.key)
         val raw = CapsuleCards.content(card("a", s, CapsuleKind.NeedConfirm)) as CardContent.Confirm
         assertEquals(ConfirmationNotifier.requestKey(s), raw.key)
         assertTrue(raw.body.contains("金额:¥19.9"))
+    }
+
+    @Test fun streamingReusesStepsAndKeepsPhoneReasonsSeparate() {
+        val renderer = CapsuleSteps({ "购物" }, { it })
+        val state = TaskState.Running(1, "", reason = "点搜索")
+        val acts = listOf(
+            RunEvent.Activity(0, 1, "act", "ls", source = "harness"),
+            RunEvent.Activity(1, 1, "act", "tap", "com.shop"),
+            RunEvent.Activity(2, 2, "observe", "read", "com.shop"),
+            RunEvent.Activity(3, 3, "observe", "read", "com.shop"),
+        )
+        val progress = renderer.update(state, acts)
+        assertEquals(listOf("购物"), progress.places)
+        assertEquals(listOf("ls", "点搜索"), progress.steps.take(2))
+        assertEquals(3, progress.steps.size)
+        assertTrue(progress === renderer.update(state.copy(preview = "正在输入"), acts))
+        assertEquals("点返回", renderer.update(state.copy(reason = "点返回"), acts).steps[1])
     }
 
     @Test fun heldAndResults() {
@@ -137,7 +153,7 @@ class CapsuleCardModelTest {
     }
 
     @Test fun workingStepsAreCappedKeepingTheNewest() {
-        val ex = Exchange("g", (1..80).map { StepRow(1, "第 $it 步", "", StepState.Ok) }, ExchangeStatus.Working, live = true)
+        val ex = (1..80).map { "第 $it 步" }
         val steps = CapsuleCards.steps(ex, "在想下一步")
         assertEquals(CapsuleCards.STEPS, steps.size)
         assertEquals("第 32 步", steps.first())

@@ -68,7 +68,7 @@ internal fun CapsuleController.rebuildThread() {
     val id = threadOf ?: return
     val p = past ?: return
     val live = CapsuleThreads.liveTail(model.cardRuns(), id, p.mapNotNull { it.turn.runId }.toSet())
-    val built = CapsuleThreads.build(p, shownTurns, live, tasks.summarizing.value) { CapsuleThreads.places(it.run.exchange?.activities.orEmpty(), ::appLabel) }
+    val built = CapsuleThreads.build(p, shownTurns, live, tasks.summarizing.value) { it.run.progress.places }
     thread = pastTitle?.let { built.copy(title = it) } ?: built
 }
 

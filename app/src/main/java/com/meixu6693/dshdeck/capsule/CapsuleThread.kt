@@ -8,7 +8,6 @@ import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.tool.PACKAGE_NAME_RE
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
-import com.meixu6693.dshdeck.chat.ui.answerParts
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.chat.ui.steerLabel
 import com.meixu6693.dshdeck.chat.ui.steersAroundDraft
@@ -88,7 +87,7 @@ object CapsuleThreads {
             else -> CapsuleKind.Failed
         }
         val answer = when (kind) {
-            CapsuleKind.Done -> answerParts(turn.outcome).first
+            CapsuleKind.Done -> turn.outcome
             CapsuleKind.Failed -> turn.outcome
             else -> Conversation.stopSummary(turn).orEmpty()
         }
@@ -130,7 +129,7 @@ object CapsuleThreads {
                     is CardContent.Confirm -> ThreadItem.Answer("$base-a", c.title + "\n" + c.body)
                     is CardContent.Takeover -> ThreadItem.Answer("$base-a", listOf(c.need, c.body).filter(String::isNotBlank).joinToString("\n"))
                     is CardContent.Held -> ThreadItem.Note("$base-a", c.why, r.kind)
-                    else -> run.exchange?.draft?.takeIf(String::isNotBlank)
+                    else -> (s as? TaskState.Running)?.preview?.takeIf(String::isNotBlank)
                         ?.let { ThreadItem.Answer("$base-a", it, streaming = true) }
                         // 还没写出字:说此刻在做什么(在 App 里时那一行已经说了)
                         ?: ThreadItem.Note("$base-a", r.line, r.kind).takeIf { note == null && r.line.isNotBlank() }

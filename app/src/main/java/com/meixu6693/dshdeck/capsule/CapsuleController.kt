@@ -28,7 +28,6 @@ import com.meixu6693.dshdeck.cap.phone.a11y.OverlayWindow
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
-import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.task.DeviceStateWatcher
 import com.meixu6693.dshdeck.task.TaskCenterState
@@ -37,9 +36,6 @@ import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.task.TaskService.Companion.isActive
 import com.meixu6693.dshdeck.takeover.TakeoverQueue
 import com.meixu6693.dshdeck.chat.ui.FollowUpMode
-import com.meixu6693.dshdeck.chat.ui.ChatReduce
-import com.meixu6693.dshdeck.chat.ui.Exchange
-import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import com.meixu6693.dshdeck.ui.ToolLabels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,8 +83,7 @@ class CapsuleController(
     internal val flags = FeatureFlags.get(context)
     internal val toolLabels by lazy { ToolLabels(harnessPhoneToolIndex()) }
     internal val appLabels = HashMap<String, String>()
-    /** 各任务这一问一答此刻的样子,和对话页同一套推法(步骤、要你做的事、结果)。 */
-    internal val exchanges = HashMap<String, Exchange>()
+    private val stepsByRun = HashMap<String, CapsuleSteps>()
 
     internal var view by mutableStateOf<CapsuleView.Shown?>(null)
     internal var card by mutableStateOf<CardView?>(null)
@@ -313,13 +308,14 @@ class CapsuleController(
             val gone = previous.filter { r -> current.none { it === r } && !r.state.value.isActive() }
             previous = current
             val all = current + gone
-            exchanges.keys.retainAll(all.map { it.key }.toSet())
+            stepsByRun.keys.retainAll(all.map { it.key }.toSet())
             if (all.isEmpty()) flowOf(emptyList())
             else combine(all.map { r ->
-                // 此刻在操作画面:有自己的虚拟屏,或正在用内置浏览器(卡片据此选任务卡片还是对话卡片)
+                val steps = stepsByRun.getOrPut(r.key) { CapsuleSteps(::appLabel, toolLabels::label) }
                 combine(r.state, r.takeoverStage, r.activities, r.displayId) { s, st, acts, display ->
                     CapsuleRun(
-                        r.key, r.conversationId, s, st, r.goal, exchange(r, s, acts),
+                        r.key, r.conversationId, s, st, r.goal, steps.update(s, acts),
+                        confirmationApp = (s as? TaskState.WaitingConfirmation)?.request?.app?.let(::appLabel),
                         runId = r.runId.value, onScreen = display >= 0,
                     )
                 }.combine(r.steers) { c, steers -> c.copy(steers = steers) }
@@ -332,11 +328,6 @@ class CapsuleController(
                 }
             }
         }
-    }
-
-    internal fun exchange(r: TaskRun, s: TaskState, acts: List<RunEvent.Activity>): Exchange {
-        val before = exchanges[r.key] ?: Exchange(r.goal, emptyList(), ExchangeStatus.Working, live = true)
-        return ChatReduce.reduce(before.copy(activities = acts), s, ::appLabel, toolLabels::label).also { exchanges[r.key] = it }
     }
 
     /** 按着标题栏上下拖卡片(左右居中不动);松手记下上边的比例,下次展开、换卡片和转屏后按它摆。 */

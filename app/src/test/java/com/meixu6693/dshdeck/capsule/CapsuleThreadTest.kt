@@ -8,8 +8,6 @@ import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.task.SteerState
-import com.meixu6693.dshdeck.chat.ui.Exchange
-import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,8 +19,7 @@ class CapsuleThreadTest {
         Turn(user, outcome, status, runId = runId, steers = steers)
 
     private fun live(key: String, state: TaskState, kind: CapsuleKind, runId: String? = null, draft: String? = null, line: String = "") = CardRun(
-        CapsuleRun(key, "c1", state, goal = "问题$key", runId = runId,
-            exchange = Exchange("问题$key", emptyList(), ExchangeStatus.Working, live = true, draft = draft)),
+        CapsuleRun(key, "c1", if (state is TaskState.Running) state.copy(preview = draft) else state, goal = "问题$key", runId = runId),
         kind, line,
     )
 
@@ -82,9 +79,9 @@ class CapsuleThreadTest {
             texts(CapsuleThreads.build(emptyList(), 10, listOf(r), summarizing = setOf("r3"))))
     }
 
-    @Test fun oldEvidenceSectionIsDropped() {
+    @Test fun answerIncludingEvidenceIsShownInFull() {
         val t = CapsuleThreads.build(listOf(PastTurn(turn("几点开门", "九点开门\n依据：官网"))), 10, emptyList())
-        assertEquals(listOf("你:几点开门", "答:九点开门"), texts(t))
+        assertEquals(listOf("你:几点开门", "答:九点开门\n依据：官网"), texts(t))
     }
 
     @Test fun placesAreAppsAndSitesInOrder() {

@@ -6,8 +6,6 @@ import com.meixu6693.dshdeck.i18n.trPlural
 import com.meixu6693.dshdeck.task.ConfirmationCopy
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.chat.ui.Exchange
-import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
 
 /**
@@ -137,7 +135,6 @@ object CapsuleCards {
     }
 
     fun content(r: CardRun): CardContent {
-        val ex = r.run.exchange
         return when (val s = r.run.state) {
             is TaskState.WaitingTakeover -> CardContent.Takeover(
                 need = r.line,
@@ -149,24 +146,20 @@ object CapsuleCards {
                 },
                 canTakeOver = r.ahead == 0 && r.kind == CapsuleKind.NeedTakeover,
             )
-            is TaskState.WaitingConfirmation -> (ex?.status as? ExchangeStatus.NeedsConfirmation)
-                ?.let { CardContent.Confirm(it.title, it.body, it.key) }
-                // 还没推出这一问一答时(刚开始跟)用包名代替 App 名
-                ?: CardContent.Confirm(
-                    ConfirmationCopy.title(s.request), ConfirmationCopy.detail(s.request, s.request.app),
-                    ConfirmationNotifier.requestKey(s),
-                )
+            is TaskState.WaitingConfirmation -> CardContent.Confirm(
+                ConfirmationCopy.title(s.request), ConfirmationCopy.detail(s.request, r.run.confirmationApp ?: s.request.app),
+                ConfirmationNotifier.requestKey(s),
+            )
             is TaskState.Held -> CardContent.Held(s.reason.why.trim().ifEmpty { tr(R.string.capsule_hold) }, s.reason.resumable)
             is TaskState.Succeeded -> CardContent.Result(CapsuleKind.Done)
             is TaskState.Failed -> CardContent.Result(CapsuleKind.Failed)
             TaskState.Cancelled -> CardContent.Result(CapsuleKind.Cancelled)
-            else -> CardContent.Working(steps(ex, r.line))
+            else -> CardContent.Working(steps(r.run.progress.steps, r.line))
         }
     }
 
-    /** 最近 [STEPS] 步(旧的在前):实际做过的事(和对话页的步骤同一套说法),此刻在做的那句和最后一步不同时接在后面。 */
-    fun steps(ex: Exchange?, line: String): List<String> {
-        val done = ex?.steps.orEmpty().map { it.text }
+    /** 最多显示最近 [STEPS] 步，当前行与最后一步相同时只显示一次。 */
+    fun steps(done: List<String>, line: String): List<String> {
         val all = if (line.isNotBlank() && done.lastOrNull() != line) done + line else done
         return all.takeLast(STEPS)
     }

@@ -8,9 +8,6 @@ import com.meixu6693.dshdeck.capsule.CardRun
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.i18n.ChineseTexts
-import com.meixu6693.dshdeck.chat.ui.ChatReduce
-import com.meixu6693.dshdeck.chat.ui.Exchange
-import com.meixu6693.dshdeck.chat.ui.ExchangeStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -28,16 +25,13 @@ class QueuedStateTest {
         assertFalse(queued.reason.needsYou)
     }
 
-    @Test fun chatCardShowsQueuedNotPaused() {
-        val ex = ChatReduce.reduce(Exchange("订会议室", emptyList(), ExchangeStatus.Working, live = true), queued)
-        assertEquals(ExchangeStatus.Queued(why), ex.status)
-    }
-
-    // 不能点继续的等待(比如等你在屏幕上选一下)在对话里也不给继续
-    @Test fun chatCardOffersContinueOnlyWhenResumable() {
-        val ex = Exchange("x", emptyList(), ExchangeStatus.Working, live = true)
-        assertEquals(ExchangeStatus.Paused("挪走了", true), ChatReduce.reduce(ex, TaskState.Held(TaskGate.paused("挪走了"))).status)
-        assertEquals(ExchangeStatus.Paused("选一下", false), ChatReduce.reduce(ex, TaskState.Held(TaskGate.userStep("选一下"))).status)
+    @Test fun capsuleOffersContinueOnlyWhenResumable() {
+        fun held(reason: GateReason) = CapsuleCards.content(
+            CardRun(CapsuleRun("a", "c-a", TaskState.Held(reason)), CapsuleKind.Held, ""),
+        )
+        assertEquals(CardContent.Held("挪走了", true), held(TaskGate.paused("挪走了")))
+        assertEquals(CardContent.Held("选一下", false), held(TaskGate.userStep("选一下")))
+        assertEquals(CardContent.Held("先打开无障碍", true), held(GateReason("x", "先打开无障碍", resumable = true, needsYou = true)))
     }
 
     @Test fun notificationSaysQueued() {

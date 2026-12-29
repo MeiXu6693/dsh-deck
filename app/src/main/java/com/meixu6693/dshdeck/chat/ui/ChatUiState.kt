@@ -3,25 +3,11 @@ package com.meixu6693.dshdeck.chat.ui
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.uiLocale
-import com.meixu6693.dshdeck.chat.SharedFile
-import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.task.SteerState
 import com.meixu6693.dshdeck.task.unconsumed
 
-enum class StepState { Ok, Run, Wait, Dim }
-
-/**
- * 一步里的一个动作:做了什么([label],工具的界面说法,不是工具名)、对什么、结果如何(运行记录里的 effect)。
- * 点开这一步时逐条列出来——一行标题写的是汇总,想看它到底点了什么、打了什么字,看这里。
- */
-data class StepAction(val label: String, val target: String?, val effect: String?, val failed: Boolean)
-
-/**
- * 执行过程里的一行,来自实际做过的事(运行事件里的活动):[title] 是做了什么(读取类合并成「看了微信的聊天列表」),
- * [reason] 是模型给那一步写的用意(没写时为空),[subtitle] 是没成功时的说明,平时为空。
- */
-data class StepRow(val step: Int, val title: String, val subtitle: String, val state: StepState, val reason: String = "") {
+internal data class StepRow(val title: String, val reason: String = "") {
     /** 这一步在界面上的说法:模型自己的话,没有时用工具的说法。 */
     val text: String get() = if (shouldHideRawReason(reason)) title else reason.ifEmpty { title }
 
@@ -39,82 +25,6 @@ data class StepRow(val step: Int, val title: String, val subtitle: String, val s
         }
     }
 }
-
-sealed interface ExchangeStatus {
-    data object Working : ExchangeStatus
-    data object WaitingUnlock : ExchangeStatus
-    /** 付款接管时 [item]/[amount]/[address] 单独列在卡片上。 */
-    data class NeedsTakeover(
-        val reason: String, val message: String,
-        val item: String? = null, val amount: String? = null, val address: String? = null,
-    ) : ExchangeStatus
-    /**
-     * 等用户同意一次要花钱的操作(只能同意这一次);[title]「要你同意:<动作>」,[body] 一行一个字段(App、对象、完整内容、金额)。
-     * [key] 是这次申报的编号,按钮带着它,点在旧卡片上不算数。
-     */
-    data class NeedsConfirmation(
-        val title: String, val body: String, val key: Int,
-        val phoneApproval: com.meixu6693.dshdeck.core.safety.gate.PhoneApproval? = null,
-    ) : ExchangeStatus
-    /** 停下来等;[resumable] 时点「继续」接着做,否则条件满足后自动继续(卡片上不给「继续」)。 */
-    data class Paused(val why: String, val resumable: Boolean = true) : ExchangeStatus
-    /** 还没开始,排在开始队列里;轮到时自动开始,只能取消。 */
-    data class Queued(val why: String) : ExchangeStatus
-    /**
-     * [verified] 为 false 表示办完了但没能核实,[note] 是原因;这时不打绿勾。[unconfirmed] 是回答里核对后仍没找到出处的几处,
-     * 卡片上逐条列出。[reviewed] 为 false 是什么也没核对(聊天、回答里没有可核对的值):不打任何标。[evidence] 只有旧记录里模型自己写的「依据:」段才有;新的回答来源从运行记录里取(见 [evidenceSource])。
-     */
-    data class Done(
-        val answer: String, val evidence: String?, val verified: Boolean = true, val note: String? = null,
-        val unconfirmed: List<String> = emptyList(), val reviewed: Boolean = true,
-    ) : ExchangeStatus {
-        val unverifiedLine: String? get() = when {
-            unconfirmed.isNotEmpty() -> tr(R.string.chat_unconfirmed, unconfirmed.joinToString(tr(R.string.list_sep)))
-            verified || !reviewed -> null
-            else -> note?.let { tr(R.string.chat_unverified_because, it) } ?: tr(R.string.chat_unverified)
-        }
-    }
-    data class Failed(val reason: String) : ExchangeStatus
-    /**
-     * 用户停止了。[summary] 是停止后补上的交代(做过什么、哪些没做完),当作这一轮的回答;还没写好、没什么可交代时为 null。
-     * [summarizing] 时交代还在写(「正在整理已做的事…」)。
-     */
-    data class Cancelled(val summary: String? = null, val summarizing: Boolean = false) : ExchangeStatus
-}
-
-/**
- * 一问一答:用户的一句话、执行过程、此刻的状态或结果。[live] 表示是这次打开 App 后跑的任务(带步骤)。
- * [runId] 是任务结束后可以查看的运行记录;在跑或没有记录时为 null。
- */
-data class Exchange(
-    val goal: String,
-    val steps: List<StepRow>,
-    val status: ExchangeStatus,
-    val live: Boolean,
-    val runId: String? = null,
-    /** 模型请求在途时只显示状态，不把等待伪装成一次执行步骤。 */
-    val waitingForModel: Boolean = false,
-    /** 模型这次请求已经给出的可见文字；完成前可能成为进度说明或答复。 */
-    val draft: String? = null,
-    /** 这一轮导出到「下载/Deck」的文件,显示成文件卡片。 */
-    val files: List<SharedFile> = emptyList(),
-    /** 这次打开 App 后开始跟的时刻(毫秒);不知道时为 0。 */
-    val startedAt: Long = 0L,
-    /** 结束时算出的用时;没结束或不知道开始时刻时为 null。 */
-    val elapsedMs: Long? = null,
-    /** 到此刻实际做过的事(运行事件);[steps] 由它推出。 */
-    val activities: List<RunEvent.Activity> = emptyList(),
-    /** 模型给各步写的话(进度说明或调用用意),按步号。 */
-    val notes: Map<Int, String> = emptyMap(),
-    /** 此刻在做什么:模型这一步的话,或不经模型连做几步时的进度;没有时为空。 */
-    val line: String = "",
-    /** 任务进行中用户在这里插的话和它们的去向。 */
-    val steers: List<SteerNote> = emptyList(),
-    /** 每一步实际做的动作(按步号):标题是汇总,点开一步时看这里的明细。 */
-    val stepActions: Map<Int, List<StepAction>> = emptyMap(),
-    /** 存下这一轮的时刻;还没存的(正在进行的)为 null。 */
-    val atMs: Long? = null,
-)
 
 /** 插话下面那行小字;还没有去向时不写。[paused] 时任务正等着用户处理,说明这句要等继续后才生效。 */
 fun steerLabel(state: SteerState, paused: Boolean = false): String? = when (state) {

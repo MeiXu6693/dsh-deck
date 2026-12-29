@@ -8,7 +8,6 @@ import com.meixu6693.dshdeck.settings.ui.StatusCopy
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.SteerNote
-import com.meixu6693.dshdeck.chat.ui.Exchange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -59,7 +58,6 @@ val CardWidth = 322.dp
 
 /**
  * 一个任务此刻的样子:编号([TaskRun.key])、所在对话、状态、接管走到哪一步;
- * 卡片还要它的目标 [goal] 和这一问一答此刻的样子 [exchange](步骤、要你做的事、结果,和对话页同一套推法)。
  * [queueAhead]/[queueBehind] 是它在接管队里前后各有几件(主屏一次只交一个 App);不在队里或不知道时 [queueAhead] 为 -1,
  * 这时按它开始等接管的先后算。[runId] 是它的运行记录(对话里记下的那一轮带着同一个编号;还没开起记录时为 null)。
  * [onScreen] 表示任务有自己的虚拟屏，卡片据此决定是否显示操作画面。
@@ -71,12 +69,13 @@ data class CapsuleRun(
     val state: TaskState,
     val stage: Takeover.Stage = Takeover.Stage.None,
     val goal: String = "",
-    val exchange: Exchange? = null,
+    val progress: CapsuleProgress = CapsuleProgress(),
     val queueAhead: Int = -1,
     val queueBehind: Int = 0,
     val runId: String? = null,
     val onScreen: Boolean = false,
     val steers: List<SteerNote> = emptyList(),
+    val confirmationApp: String? = null,
 )
 
 /**

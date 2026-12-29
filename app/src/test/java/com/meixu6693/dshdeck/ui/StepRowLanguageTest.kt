@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.meixu6693.dshdeck.chat.ui.StepRow
-import com.meixu6693.dshdeck.chat.ui.StepState
 
 class StepRowLanguageTest {
 
@@ -61,20 +60,14 @@ class StepRowLanguageTest {
     fun testStepRowTextFallback() {
         // 界面语言为英文(上面装的 ui_locale=en)时,模型输出的中文用意回退到本地化标题。
         val rowFallback = StepRow(
-            step = 1,
             title = "Tap · WeChat",
-            subtitle = "",
-            state = StepState.Ok,
             reason = "点击“微信”应用图标",
         )
         assertEquals("Tap · WeChat", rowFallback.text)
 
         // 模型输出英文用意时,始终直接展示。
         val rowEnglish = StepRow(
-            step = 1,
             title = "Tap · WeChat",
-            subtitle = "",
-            state = StepState.Ok,
             reason = "Tap \"WeChat\" icon to open app",
         )
         assertEquals("Tap \"WeChat\" icon to open app", rowEnglish.text)
@@ -90,10 +83,7 @@ class StepRowLanguageTest {
             override fun plural(id: Int, count: Int, args: Array<out Any?>): String = ""
         }
         val row = StepRow(
-            step = 1,
             title = "タップ · WeChat",
-            subtitle = "",
-            state = StepState.Ok,
             reason = "「微信」アプリを開く",
         )
         assertEquals("「微信」アプリを開く", row.text)

@@ -66,7 +66,6 @@
     <string name="plans_delete_title">هل تريد حذف هذه المهمة المجدولة؟</string>
     <string name="plans_done">مكتملة</string>
     <string name="plans_checked">تم التحقق</string>
-    <string name="plans_check_failed">تعذر التحقق</string>
     <string name="plans_result_pending">يجب التحقق من النتيجة</string>
     <string name="plans_every_day">كل يوم</string>
     <plurals name="plans_every_minutes">

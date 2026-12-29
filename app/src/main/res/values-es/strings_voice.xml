@@ -43,23 +43,4 @@
     <string name="voice_permission_open">Abrir ajustes</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">Hablar</string>
-    <string name="capsule_voice_send">Enviar</string>
-    <string name="capsule_voice_answer_title">Respondiendo a Deck</string>
-    <string name="capsule_voice_continue_title">Continuando “%1$s”</string>
-    <string name="capsule_voice_cancel">Cancelar</string>
-    <string name="capsule_voice_edit">Editar</string>
-    <string name="capsule_voice_foot_send_up">Suelta para enviar · arrastra hacia arriba para cancelar o editar</string>
-    <string name="capsule_voice_foot_send_down">Suelta para enviar · arrastra hacia abajo para cancelar o editar</string>
-    <string name="capsule_voice_foot_convert_up">Suelta para convertir y enviar · arrastra hacia arriba para cancelar o editar</string>
-    <string name="capsule_voice_foot_convert_down">Suelta para convertir y enviar · arrastra hacia abajo para cancelar o editar</string>
-    <string name="capsule_voice_foot_edit">Suelta · la tarjeta se abre con las palabras en el cuadro</string>
-    <string name="capsule_voice_foot_cancel">Suelta · descartar esto</string>
-    <string name="capsule_voice_foot_a11y">Cuando termines, elige “Enviar” en las acciones de la cápsula</string>
-    <string name="capsule_voice_steered">Se lo dijiste a la tarea: %1$s</string>
-    <string name="capsule_voice_answered">Respondido: %1$s</string>
-    <string name="capsule_voice_sent">Enviado: %1$s</string>
-    <string name="capsule_voice_need_mic">Toca para permitir el micrófono en Deck</string>
-    <string name="capsule_voice_not_ready">La entrada de voz no está lista · toca</string>
-    <string name="capsule_voice_service_need_mic">El reconocimiento de voz aún no puede grabar · toca</string>
-    <string name="capsule_voice_open">Abrir Deck</string>
 </resources>

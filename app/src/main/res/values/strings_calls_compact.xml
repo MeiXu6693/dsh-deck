@@ -12,7 +12,4 @@
     <string name="calls_scope_strangers_short">Unknown numbers</string>
     <string name="calls_allowlist_empty_short">List empty</string>
     <string name="calls_list_count_short">%1$d on list</string>
-    <string name="calls_not_confirmed">Not confirmed</string>
-    <string name="calls_task_more">Questions, background, limits</string>
-    <string name="calls_this_call">This call</string>
 </resources>

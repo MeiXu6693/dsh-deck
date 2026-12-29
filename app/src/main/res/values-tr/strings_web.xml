@@ -22,9 +22,6 @@
     <string name="web_logged_out_all">Tümünden çıkıldı ve web verileri temizlendi.</string>
     <string name="web_logout_all">Tümünden çık</string>
     <string name="date_pattern_md_compact">d MMM</string>
-    <string name="web_takeover_login">Deck\'nın tarayıcısında oturum açın, sonra \“Tamam\”a dokunun</string>
-    <string name="web_takeover_waiting">Deck sizi bekliyor: %1$s</string>
-    <string name="web_reason_security">Güvenlik kontrolü</string>
     <!-- 任务结束后留在后台运行的那一页 -->
     <string name="kept_notif_title">Web sayfası arka planda çalışıyor</string>
     <string name="kept_row_detail">%1$s · %2$s içinde kapanır</string>

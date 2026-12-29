@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Pemeriksaan kompatibilitas</string>
-    <string name="selfcheck_row_sub">Lihat apa yang berfungsi di ponsel ini dan laporkan</string>
     <string name="selfcheck_intro">Sekitar 1 menit. Tidak menyentuh aplikasi lain Anda, tidak mengubah pengaturan, dan tidak memakai jaringan. Harap tetap di halaman ini selama berjalan.</string>
     <string name="selfcheck_start">Mulai</string>
     <string name="selfcheck_again">Jalankan lagi</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">Laporan</string>
     <string name="selfcheck_copy">Salin laporan</string>
     <string name="selfcheck_github">Laporkan di GitHub</string>
-    <string name="selfcheck_copied">Laporan disalin</string>
-    <string name="selfcheck_github_copied">Laporan disalin. Tempelkan ke “Self-check report” di halaman yang terbuka.</string>
     <string name="selfcheck_report_note">Laporan hanya berisi model ponsel, versi sistem, dan hasil setiap pemeriksaan, tanpa akun, daftar aplikasi, atau konten Anda. Anda bisa membacanya sebelum memposting.</string>
 
     <string name="selfcheck_check_device">Perangkat</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">Baris %1$d</string>
 
     <string name="selfcheck_screen_off_start">Uji saat layar mati</string>
-    <string name="selfcheck_screen_off_wait">Tekan tombol daya untuk mematikan layar dan mengunci ponsel dalam 45 detik. Kembali ke sini setelah pengujian untuk melihat hasilnya.</string>
     <string name="selfcheck_screen_off_interrupted">Layar menyala, ponsel terbuka, atau tugas lain dimulai selama pengujian.</string>
     <string name="selfcheck_screen_off_lock">Layar mati dan ponsel terkunci</string>
     <string name="selfcheck_screen_off_capture">Tangkapan layar virtual</string>

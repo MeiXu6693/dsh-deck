@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voicecall_see_task_page">به اقدام شما نیاز است — صفحهٔ کار را باز کنید</string>
-    <string name="voicecall_task_paused">کار موقتاً متوقف شده</string>
     <string name="voicecall_task_running">در حال انجام</string>
     <string name="voicecall_task_done">انجام شد</string>
     <string name="voicecall_task_open">دیدن روند کار</string>
@@ -13,7 +12,6 @@
     <string name="voicecall_notification_ongoing">تماس صوتی در حال برگزاری</string>
     <string name="voicecall_hangup">قطع تماس</string>
     <string name="voicecall_menu">گفت‌وگوی صوتی</string>
-    <string name="voicecall_greeting">سلام، گوش می‌دهم — بفرمایید.</string>
     <string name="voicecall_collapse">جمع کردن</string>
     <string name="voicecall_status_connecting">در حال اتصال…</string>
     <string name="voicecall_status_mic_check">در حال بررسی میکروفون…</string>
@@ -58,17 +56,5 @@
     <string name="voicecall_ended_after">%1$s · %2$s</string>
     <string name="voicecall_back_to_chat">بازگشت به گفتگو</string>
     <string name="voicecall_desk_report">درباره‌ی %1$s: %2$s</string>
-    <string name="voicecall_log_start">تماس صوتی · %1$s</string>
-    <string name="voicecall_log_end">تماس پایان یافت · %1$s</string>
-    <string name="voicecall_log_end_idle">تماس پایان یافت · %1$s · سکوت طولانی</string>
-    <string name="voicecall_log_silent">تماس صوتی · %1$s · چیزی گفته نشد</string>
-    <string name="voicecall_log_live">در تماس</string>
-    <string name="voicecall_more">بیشتر</string>
-    <string name="voicecall_records">سابقه تماس‌ها</string>
-    <string name="voicecall_records_hint">روی یکی بزنید تا آن را در گفتگو ببینید</string>
-    <string name="voicecall_records_empty">هنوز تماسی در این گفتگو نیست</string>
-    <string name="voicecall_records_silent">چیزی گفته نشد</string>
-    <string name="voicecall_settings">تنظیمات تماس</string>
-    <string name="voicecall_bar">در تماس · بازگشت به تماس</string>
     <string name="voicecall_last_call">آخرین تماس · %1$s</string>
 </resources>

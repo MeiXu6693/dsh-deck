@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Tự kiểm tra tương thích</string>
-    <string name="selfcheck_row_sub">Xem những gì hoạt động trên điện thoại này và báo cáo</string>
     <string name="selfcheck_intro">Mất khoảng 1 phút. Nó không đụng tới các ứng dụng khác của bạn, không thay đổi cài đặt và không dùng mạng. Vui lòng ở lại trang này trong khi nó chạy.</string>
     <string name="selfcheck_start">Bắt đầu</string>
     <string name="selfcheck_again">Chạy lại</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">Báo cáo</string>
     <string name="selfcheck_copy">Sao chép báo cáo</string>
     <string name="selfcheck_github">Báo cáo trên GitHub</string>
-    <string name="selfcheck_copied">Đã sao chép báo cáo</string>
-    <string name="selfcheck_github_copied">Đã sao chép báo cáo. Dán nó vào mục “Self-check report” trên trang sắp mở.</string>
     <string name="selfcheck_report_note">Báo cáo chỉ gồm kiểu điện thoại, phiên bản hệ thống và kết quả của từng mục kiểm tra, không có tài khoản, danh sách ứng dụng hay nội dung của bạn. Bạn có thể đọc trước khi đăng.</string>
 
     <string name="selfcheck_check_device">Thiết bị</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">Hàng %1$d</string>
 
     <string name="selfcheck_screen_off_start">Tự kiểm tra khi tắt màn hình</string>
-    <string name="selfcheck_screen_off_wait">Nhấn nút nguồn để tắt màn hình và khóa điện thoại trong vòng 45 giây. Quay lại đây sau khi kiểm tra để xem kết quả.</string>
     <string name="selfcheck_screen_off_interrupted">Màn hình đã bật, điện thoại đã được mở khóa, hoặc một tác vụ khác đã bắt đầu trong lúc kiểm tra.</string>
     <string name="selfcheck_screen_off_lock">Màn hình tắt và điện thoại đã khóa</string>
     <string name="selfcheck_screen_off_capture">Ảnh chụp màn hình ảo</string>

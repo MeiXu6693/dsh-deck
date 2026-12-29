@@ -12,7 +12,4 @@
     <string name="calls_scope_strangers_short">شماره‌های ناشناس</string>
     <string name="calls_allowlist_empty_short">فهرست خالی است</string>
     <string name="calls_list_count_short">%1$d در فهرست</string>
-    <string name="calls_not_confirmed">تأیید نشده</string>
-    <string name="calls_task_more">پرسش‌ها، زمینه، محدودیت‌ها</string>
-    <string name="calls_this_call">این تماس</string>
 </resources>

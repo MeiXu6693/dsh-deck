@@ -18,6 +18,4 @@
     <string name="device_dirs_missing">Folder tidak ditemukan</string>
     <string name="device_dirs_denied">Akses ditolak</string>
     <string name="device_dirs_unknown">Status tidak tersedia</string>
-    <string name="device_dirs_entry">Petunjuk folder</string>
-    <string name="device_dirs_entry_sub">Bantu Deck menemukan file yang diunduh</string>
 </resources>

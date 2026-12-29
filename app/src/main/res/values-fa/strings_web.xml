@@ -22,9 +22,6 @@
     <string name="web_logged_out_all">از همهٔ سایت‌ها خارج شدید و داده‌های وب پاک شدند.</string>
     <string name="web_logout_all">خروج از همه</string>
     <string name="date_pattern_md_compact">MMM d</string>
-    <string name="web_takeover_login">در مرورگر میکا وارد شوید، سپس روی «تمام شد» بزنید</string>
-    <string name="web_takeover_waiting">میکا منتظر شماست: %1$s</string>
-    <string name="web_reason_security">بررسی امنیتی</string>
     <!-- 任务结束后留在后台运行的那一页 -->
     <string name="kept_notif_title">صفحهٔ وب در پس‌زمینه در حال اجراست</string>
     <string name="kept_row_detail">%1$s · تا %2$s دیگر بسته می‌شود</string>

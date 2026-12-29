@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">相容性自我檢查</string>
-    <string name="selfcheck_row_sub">看看這支手機上哪些能用,方便回報</string>
     <string name="selfcheck_intro">大約 1 分鐘。不會操作你的其他 App,不改設定,不連網。檢查時請停留在這一頁。</string>
     <string name="selfcheck_start">開始檢查</string>
     <string name="selfcheck_again">再查一次</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">報告</string>
     <string name="selfcheck_copy">複製報告</string>
     <string name="selfcheck_github">去 GitHub 回報</string>
-    <string name="selfcheck_copied">報告已複製</string>
-    <string name="selfcheck_github_copied">報告已複製,在開啟的頁面裡貼到「Self-check report」一欄。</string>
     <string name="selfcheck_report_note">報告裡只有機型、系統版本和每一項的結果,不含帳號、App 列表和你的內容。送出前可以先看一遍。</string>
 
     <string name="selfcheck_check_device">裝置</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">第 %1$d 行</string>
 
     <string name="selfcheck_screen_off_start">熄屏自檢</string>
-    <string name="selfcheck_screen_off_wait">請在 45 秒內按電源鍵關閉螢幕並鎖定手機。測試完成後回到這裡查看結果。</string>
     <string name="selfcheck_screen_off_interrupted">測試期間主螢幕亮起、手機被解鎖，或有其他任務開始。</string>
     <string name="selfcheck_screen_off_lock">已關閉螢幕並鎖定</string>
     <string name="selfcheck_screen_off_capture">虛擬螢幕截圖</string>

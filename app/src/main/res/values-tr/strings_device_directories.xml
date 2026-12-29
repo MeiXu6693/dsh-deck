@@ -18,6 +18,4 @@
     <string name="device_dirs_missing">Klasör bulunamadı</string>
     <string name="device_dirs_denied">Erişim reddedildi</string>
     <string name="device_dirs_unknown">Durum kullanılamıyor</string>
-    <string name="device_dirs_entry">Klasör ipuçları</string>
-    <string name="device_dirs_entry_sub">Deck\'nın indirilen dosyaları bulmasına yardımcı olun</string>
 </resources>

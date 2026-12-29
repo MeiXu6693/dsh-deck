@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="calls_dtmf_status_label">통화 상태</string>
-    <string name="calls_dtmf_open">키패드</string>
     <string name="calls_dtmf_title">통화 키패드</string>
     <string name="calls_dtmf_close">닫기</string>
     <string name="calls_dtmf_batch">연속 입력</string>
@@ -14,14 +13,6 @@
     <string name="calls_dtmf_sent">키를 제출했습니다. 상대방의 응답을 기다리세요</string>
     <string name="calls_dtmf_failed">전송을 완료하지 못했습니다. 상대방의 응답을 기다리세요.</string>
     <string name="calls_dtmf_invalid">0–9, *, #만 최대 32개 입력하세요.</string>
-    <string name="calls_voice_briefing_start">음성으로 작업 설명</string>
-    <string name="calls_voice_briefing_note">표준 중국어로 설명하세요. 발신을 승인하려면 마지막에 “%1$s”만 말하세요.</string>
-    <string name="calls_voice_briefing_stopped">설명이 중단되었습니다. 전화를 걸지 않았습니다</string>
-    <string name="calls_voice_briefing_authorized">작업 승인됨. 발신 요청 중</string>
-    <string name="calls_voice_briefing_permission_granted">마이크가 허용되었습니다. 음성 버튼을 다시 누르세요.</string>
-    <string name="calls_voice_briefing_permission_denied">마이크 권한이 없습니다. 텍스트로 입력할 수 있습니다.</string>
-    <string name="calls_voice_briefing_incomplete">기존 설명을 완성하거나 지운 후 시작하세요.</string>
-    <string name="calls_voice_briefing_configure">먼저 설정에서 실시간 음성을 구성하세요.</string>
     <string name="calls_owner_ask_title">통화 상대가 답변을 기다리고 있어요</string>
     <string name="calls_owner_ask_reply">답장</string>
     <string name="calls_owner_ask_hint">답장 내용</string>

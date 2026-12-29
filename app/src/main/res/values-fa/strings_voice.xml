@@ -43,23 +43,4 @@
     <string name="voice_permission_open">باز کردن تنظیمات</string>
     <!-- Floating capsule: long press to talk -->
     <string name="capsule_voice_talk">صحبت</string>
-    <string name="capsule_voice_send">ارسال</string>
-    <string name="capsule_voice_answer_title">پاسخ به میکا</string>
-    <string name="capsule_voice_continue_title">ادامهٔ «%1$s»</string>
-    <string name="capsule_voice_cancel">انصراف</string>
-    <string name="capsule_voice_edit">ویرایش</string>
-    <string name="capsule_voice_foot_send_up">برای ارسال رها کنید · برای لغو یا ویرایش به بالا بکشید</string>
-    <string name="capsule_voice_foot_send_down">برای ارسال رها کنید · برای لغو یا ویرایش به پایین بکشید</string>
-    <string name="capsule_voice_foot_convert_up">برای تبدیل و ارسال رها کنید · برای لغو یا ویرایش به بالا بکشید</string>
-    <string name="capsule_voice_foot_convert_down">برای تبدیل و ارسال رها کنید · برای لغو یا ویرایش به پایین بکشید</string>
-    <string name="capsule_voice_foot_edit">رها کنید · کارت با متن درون کادر باز می‌شود</string>
-    <string name="capsule_voice_foot_cancel">رها کنید · کنار گذاشته می‌شود</string>
-    <string name="capsule_voice_foot_a11y">پس از پایان، در گزینه‌های کپسول «ارسال» را انتخاب کنید</string>
-    <string name="capsule_voice_steered">به کار گفته شد: %1$s</string>
-    <string name="capsule_voice_answered">پاسخ داده شد: %1$s</string>
-    <string name="capsule_voice_sent">ارسال شد: %1$s</string>
-    <string name="capsule_voice_need_mic">برای اجازه به میکروفون در میکا بزنید</string>
-    <string name="capsule_voice_not_ready">ورودی صوتی آماده نیست · بزنید</string>
-    <string name="capsule_voice_service_need_mic">تشخیص گفتار هنوز نمی‌تواند ضبط کند · بزنید</string>
-    <string name="capsule_voice_open">باز کردن میکا</string>
 </resources>

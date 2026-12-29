@@ -12,7 +12,4 @@
     <string name="calls_scope_strangers_short">모르는 번호</string>
     <string name="calls_allowlist_empty_short">목록 비어 있음</string>
     <string name="calls_list_count_short">목록에 %1$d개</string>
-    <string name="calls_not_confirmed">확인 안 됨</string>
-    <string name="calls_task_more">질문, 배경, 제한</string>
-    <string name="calls_this_call">이번 통화</string>
 </resources>

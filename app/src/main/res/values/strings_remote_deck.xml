@@ -99,9 +99,7 @@
     <string name="remote_pair_busy">Pairing…</string>
     <string name="remote_pair_cancel">Cancel pairing</string>
     <string name="remote_pair_approved">Computer confirmed. Finishing pairing…</string>
-    <string name="remote_pair_error">Could not finish pairing</string>
     <string name="remote_pair_required">Sign in to Remote on the computer with the same account first.</string>
-    <string name="remote_pair_retry">Try pairing again</string>
     <string name="remote_deck_settings">Deck settings</string>
     <string name="remote_switch_place">Run on · %1$s</string>
     <string name="remote_handoff">Respond to phone handoff</string>

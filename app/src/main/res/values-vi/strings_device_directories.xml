@@ -18,6 +18,4 @@
     <string name="device_dirs_missing">Không tìm thấy thư mục</string>
     <string name="device_dirs_denied">Truy cập bị từ chối</string>
     <string name="device_dirs_unknown">Không có trạng thái</string>
-    <string name="device_dirs_entry">Gợi ý thư mục</string>
-    <string name="device_dirs_entry_sub">Giúp Deck tìm tệp đã tải xuống</string>
 </resources>

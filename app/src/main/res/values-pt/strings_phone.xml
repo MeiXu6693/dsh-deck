@@ -187,27 +187,6 @@
     <string name="phone_success_note_shizuku">Iniciado via Shizuku. Funciona em dados móveis sem Wi-Fi; após reiniciar o telefone, inicie o Shizuku novamente e o Deck se reconecta automaticamente.</string>
     <string name="phone_usage_note_shizuku">Usa o Shizuku para iniciar o auxiliar integrado do Deck. Uma vez iniciado, o controle do telefone funciona em Wi-Fi ou dados móveis sem depuração sem fio. O Deck nunca inicia o Shizuku sozinho; após reiniciar o telefone, abra o Shizuku para iniciá-lo novamente (use a depuração sem fio apenas se esse for o método de início que o Shizuku usa neste dispositivo), e o Deck se reconecta automaticamente.</string>
     <string name="phone_shizuku_group">Shizuku</string>
-    <string name="phone_shizuku_not_installed">Não instalado</string>
-    <string name="phone_shizuku_not_running">Instalado · Não em execução</string>
-    <string name="phone_shizuku_perm_needed">Em execução · Permissão necessária</string>
-    <string name="phone_shizuku_ready">Em execução · Permissão concedida</string>
-    <string name="phone_shizuku_detail">Instalado: %1$s · Em execução: %2$s · Permissão: %3$s</string>
-    <string name="phone_shizuku_yes">Sim</string>
-    <string name="phone_shizuku_no">Não</string>
-    <string name="phone_shizuku_perm_granted">Concedido</string>
-    <string name="phone_shizuku_perm_missing">Não concedido</string>
-    <string name="phone_shizuku_grant">Conceder permissão do Shizuku</string>
-    <string name="phone_shizuku_open_app">Abrir Shizuku</string>
     <string name="phone_shizuku_action_install_sub">O Shizuku ainda não está instalado; abra as instruções de configuração</string>
     <string name="phone_shizuku_action_start_sub">Abra o Shizuku para iniciar seu serviço</string>
-    <string name="phone_shizuku_action_grant_sub">Solicite permissão no Shizuku para que o Deck possa usá-lo</string>
-    <string name="phone_shizuku_action_ready_sub">Permissão concedida; abra as configurações do Shizuku</string>
-    <string name="phone_shizuku_guide">Como iniciar o Shizuku</string>
-    <string name="phone_shizuku_guide_sub">Abra o guia de configuração do Shizuku no seu navegador</string>
-    <string name="phone_shizuku_footer">O Deck nunca inicia o Shizuku sozinho. Se seu dispositivo oferecer apenas depuração sem fio para iniciar o Shizuku, ative a depuração sem fio somente enquanto inicia o Shizuku.</string>
-    <string name="phone_transport_title">Transporte de shell</string>
-    <string name="phone_transport_sub">Automático tenta o Shizuku primeiro quando pronto e depois recorre à depuração sem fio. Escolher Shizuku nunca usa depuração sem fio.</string>
-    <string name="phone_transport_auto">Automático</string>
-    <string name="phone_transport_wireless">Depuração sem fio</string>
-    <string name="phone_transport_shizuku">Shizuku</string>
 </resources>

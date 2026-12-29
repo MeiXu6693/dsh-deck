@@ -187,27 +187,6 @@
     <string name="phone_success_note_shizuku">Dimulai melalui Shizuku. Berfungsi pada data seluler tanpa Wi-Fi; setelah ponsel dinyalakan ulang, mulai Shizuku lagi dan Deck tersambung kembali secara otomatis.</string>
     <string name="phone_usage_note_shizuku">Menggunakan Shizuku untuk memulai pembantu bawaan Deck. Setelah dimulai, kontrol ponsel berfungsi di Wi-Fi atau data seluler tanpa wireless debugging. Deck tidak pernah memulai Shizuku sendiri; setelah ponsel dinyalakan ulang, buka Shizuku untuk memulainya lagi (gunakan wireless debugging hanya jika itu metode awal yang dipakai Shizuku di perangkat ini), dan Deck tersambung kembali secara otomatis.</string>
     <string name="phone_shizuku_group">Shizuku</string>
-    <string name="phone_shizuku_not_installed">Belum terpasang</string>
-    <string name="phone_shizuku_not_running">Terpasang · Tidak berjalan</string>
-    <string name="phone_shizuku_perm_needed">Berjalan · Perlu izin</string>
-    <string name="phone_shizuku_ready">Berjalan · Izin diberikan</string>
-    <string name="phone_shizuku_detail">Terpasang: %1$s · Berjalan: %2$s · Izin: %3$s</string>
-    <string name="phone_shizuku_yes">Ya</string>
-    <string name="phone_shizuku_no">Tidak</string>
-    <string name="phone_shizuku_perm_granted">Diberikan</string>
-    <string name="phone_shizuku_perm_missing">Tidak diberikan</string>
-    <string name="phone_shizuku_grant">Berikan izin Shizuku</string>
-    <string name="phone_shizuku_open_app">Buka Shizuku</string>
     <string name="phone_shizuku_action_install_sub">Shizuku belum terpasang; buka petunjuk penyiapan</string>
     <string name="phone_shizuku_action_start_sub">Buka Shizuku untuk memulai layanannya</string>
-    <string name="phone_shizuku_action_grant_sub">Minta izin di Shizuku agar Deck dapat menggunakannya</string>
-    <string name="phone_shizuku_action_ready_sub">Izin diberikan; buka pengaturan Shizuku</string>
-    <string name="phone_shizuku_guide">Cara memulai Shizuku</string>
-    <string name="phone_shizuku_guide_sub">Buka panduan penyiapan Shizuku di browser Anda</string>
-    <string name="phone_shizuku_footer">Deck tidak pernah memulai Shizuku sendiri. Jika perangkat Anda hanya menawarkan wireless debugging untuk memulai Shizuku, aktifkan wireless debugging hanya saat memulai Shizuku.</string>
-    <string name="phone_transport_title">Transport Shell</string>
-    <string name="phone_transport_sub">Otomatis mencoba Shizuku terlebih dahulu saat siap, lalu beralih ke wireless debugging. Memilih Shizuku tidak pernah menggunakan wireless debugging.</string>
-    <string name="phone_transport_auto">Otomatis</string>
-    <string name="phone_transport_wireless">Wireless debugging</string>
-    <string name="phone_transport_shizuku">Shizuku</string>
 </resources>

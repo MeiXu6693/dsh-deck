@@ -18,8 +18,6 @@
     <string name="device_dirs_missing">目录不存在</string>
     <string name="device_dirs_denied">无权访问</string>
     <string name="device_dirs_unknown">状态暂不可用</string>
-    <string name="device_dirs_entry">手机目录</string>
-    <string name="device_dirs_entry_sub">帮助 Deck 查找下载的文件</string>
     <string name="device_dirs_native_explanation">Janux 仅在本地 Web 会话的 /workspace/storage 显示已授权目录。修改授权会重启本地服务并中断当前任务。写入和删除直接影响原件。请只运行可信代码。</string>
     <string name="device_dirs_native_version">此功能需要 Android 11 或更高版本。</string>
     <string name="device_dirs_access">管理所有文件权限</string>

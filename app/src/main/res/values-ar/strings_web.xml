@@ -22,9 +22,6 @@
     <string name="web_logged_out_all">تم تسجيل الخروج من الكل ومسح بيانات الويب.</string>
     <string name="web_logout_all">تسجيل الخروج من الكل</string>
     <string name="date_pattern_md_compact">MMM d</string>
-    <string name="web_takeover_login">سجّل الدخول في متصفح Deck، ثم انقر على «تم»</string>
-    <string name="web_takeover_waiting">Deck بانتظارك: %1$s</string>
-    <string name="web_reason_security">فحص أمني</string>
     <!-- 任务结束后留在后台运行的那一页 -->
     <string name="kept_notif_title">صفحة ويب تعمل في الخلفية</string>
     <string name="kept_row_detail">%1$s · تُغلق خلال %2$s</string>

@@ -18,6 +18,4 @@
     <string name="device_dirs_missing">Pasta não encontrada</string>
     <string name="device_dirs_denied">Acesso negado</string>
     <string name="device_dirs_unknown">Status indisponível</string>
-    <string name="device_dirs_entry">Dicas de pasta</string>
-    <string name="device_dirs_entry_sub">Ajude o Deck a encontrar arquivos baixados</string>
 </resources>

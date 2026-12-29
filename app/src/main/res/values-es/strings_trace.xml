@@ -1,9 +1,4 @@
 <resources>
-    <string name="trace_switch">Registrar traza detallada</string>
-    <string name="trace_switch_detail">Para las ejecuciones nuevas. El texto de las solicitudes puede contener información privada. Si lo desactivas, la captura se detiene al instante.</string>
-    <string name="trace_storage_limit">Límite de almacenamiento de trazas</string>
-    <string name="trace_storage_hint">Las trazas terminadas más antiguas se eliminan cuando hace falta espacio.</string>
-    <string name="trace_storage_value">%1$d MiB</string>
     <string name="trace_title">Traza detallada</string>
     <string name="trace_partial">Registro parcial</string>
     <string name="trace_recorded">Registrado en este dispositivo</string>

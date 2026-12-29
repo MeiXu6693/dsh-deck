@@ -1,7 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="selfcheck_title">فحص التوافق الذاتي</string>
-    <string name="selfcheck_row_sub">تعرّف على ما يعمل على هذا الهاتف وأرسل تقريرًا</string>
     <string name="selfcheck_intro">يستغرق نحو دقيقة واحدة. لا يؤثر في تطبيقاتك الأخرى، ولا يغيّر الإعدادات، ولا يستخدم الشبكة. يُرجى البقاء في هذه الصفحة أثناء تشغيله.</string>
     <string name="selfcheck_start">ابدأ</string>
     <string name="selfcheck_again">إعادة التشغيل</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">التقرير</string>
     <string name="selfcheck_copy">نسخ التقرير</string>
     <string name="selfcheck_github">الإبلاغ على GitHub</string>
-    <string name="selfcheck_copied">نُسخ التقرير</string>
-    <string name="selfcheck_github_copied">نُسخ التقرير. الصقه في «تقرير الفحص الذاتي» في الصفحة التي ستُفتح.</string>
     <string name="selfcheck_report_note">لا يتضمن التقرير سوى طراز الهاتف وإصدار النظام ونتيجة كل فحص، ولا يتضمن الحسابات أو قوائم التطبيقات أو محتواك. يمكنك قراءته قبل نشره.</string>
 
     <string name="selfcheck_check_device">الجهاز</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">الصف %1$d</string>
 
     <string name="selfcheck_screen_off_start">فحص الشاشة المطفأة</string>
-    <string name="selfcheck_screen_off_wait">اضغط زر التشغيل لإطفاء الشاشة وقفل الهاتف خلال 45 ثانية. عد إلى هنا بعد الاختبار لرؤية النتيجة.</string>
     <string name="selfcheck_screen_off_interrupted">أُضيئت الشاشة أو فُتح قفل الهاتف أو بدأت مهمة أخرى أثناء الاختبار.</string>
     <string name="selfcheck_screen_off_lock">الشاشة مطفأة والهاتف مقفل</string>
     <string name="selfcheck_screen_off_capture">لقطة الشاشة الافتراضية</string>

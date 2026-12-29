@@ -18,6 +18,4 @@
     <string name="device_dirs_missing">المجلد غير موجود</string>
     <string name="device_dirs_denied">تم رفض الوصول</string>
     <string name="device_dirs_unknown">الحالة غير متاحة</string>
-    <string name="device_dirs_entry">تلميحات المجلدات</string>
-    <string name="device_dirs_entry_sub">ساعد Deck في العثور على الملفات التي تم تنزيلها</string>
 </resources>

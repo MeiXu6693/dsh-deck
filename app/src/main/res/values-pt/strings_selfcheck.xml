@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Autoverificação de compatibilidade</string>
-    <string name="selfcheck_row_sub">Veja o que funciona neste celular e relate</string>
     <string name="selfcheck_intro">Leva cerca de 1 minuto. Não mexe nos seus outros apps, não altera configurações e não usa a rede. Fique nesta página enquanto ela roda.</string>
     <string name="selfcheck_start">Iniciar</string>
     <string name="selfcheck_again">Executar de novo</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">Relatório</string>
     <string name="selfcheck_copy">Copiar relatório</string>
     <string name="selfcheck_github">Relatar no GitHub</string>
-    <string name="selfcheck_copied">Relatório copiado</string>
-    <string name="selfcheck_github_copied">Relatório copiado. Cole-o em “Self-check report” na página que vai abrir.</string>
     <string name="selfcheck_report_note">O relatório contém apenas o modelo do celular, a versão do sistema e o resultado de cada verificação, sem contas, listas de apps nem o seu conteúdo. Você pode lê-lo antes de publicar.</string>
 
     <string name="selfcheck_check_device">Dispositivo</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">Linha %1$d</string>
 
     <string name="selfcheck_screen_off_start">Teste com a tela desligada</string>
-    <string name="selfcheck_screen_off_wait">Pressione o botão liga/desliga para apagar a tela e bloquear o telefone em 45 segundos. Volte aqui após o teste para ver o resultado.</string>
     <string name="selfcheck_screen_off_interrupted">A tela acendeu, o telefone foi desbloqueado ou outra tarefa começou durante o teste.</string>
     <string name="selfcheck_screen_off_lock">Tela desligada e telefone bloqueado</string>
     <string name="selfcheck_screen_off_capture">Captura da tela virtual</string>

@@ -187,27 +187,6 @@
     <string name="phone_success_note_shizuku">از طریق Shizuku شروع شد. بدون Wi-Fi روی داده موبایل کار می‌کند؛ پس از راه‌اندازی مجدد گوشی، Shizuku را دوباره شروع کنید تا Deck به‌صورت خودکار دوباره وصل شود.</string>
     <string name="phone_usage_note_shizuku">استفاده از Shizuku برای شروع دستیار داخلی Deck. پس از شروع، کنترل گوشی بدون اشکال‌زدایی بی‌سیم روی Wi-Fi یا داده موبایل کار می‌کند. Deck هرگز خودش Shizuku را شروع نمی‌کند؛ پس از راه‌اندازی مجدد گوشی، Shizuku را باز کنید تا دوباره اجرا شود (فقط اگر روش شروع Shizuku در این دستگاه اشکال‌زدایی بی‌سیم است از آن استفاده کنید)، و Deck به‌صورت خودکار دوباره وصل می‌شود.</string>
     <string name="phone_shizuku_group">Shizuku</string>
-    <string name="phone_shizuku_not_installed">نصب نشده</string>
-    <string name="phone_shizuku_not_running">نصب شده · اجرا نیست</string>
-    <string name="phone_shizuku_perm_needed">اجراست · مجوز لازم است</string>
-    <string name="phone_shizuku_ready">اجراست · مجوز داده شد</string>
-    <string name="phone_shizuku_detail">نصب: %1$s · اجرا: %2$s · مجوز: %3$s</string>
-    <string name="phone_shizuku_yes">بله</string>
-    <string name="phone_shizuku_no">خیر</string>
-    <string name="phone_shizuku_perm_granted">اعطا شده</string>
-    <string name="phone_shizuku_perm_missing">اعطا نشده</string>
-    <string name="phone_shizuku_grant">اعطای مجوز Shizuku</string>
-    <string name="phone_shizuku_open_app">باز کردن Shizuku</string>
     <string name="phone_shizuku_action_install_sub">Shizuku هنوز نصب نشده؛ دستورالعمل راه‌اندازی را باز کنید</string>
     <string name="phone_shizuku_action_start_sub">برای شروع سرویس آن، Shizuku را باز کنید</string>
-    <string name="phone_shizuku_action_grant_sub">در Shizuku مجوز بخواهید تا Deck بتواند از آن استفاده کند</string>
-    <string name="phone_shizuku_action_ready_sub">مجوز داده شد؛ تنظیمات Shizuku را باز کنید</string>
-    <string name="phone_shizuku_guide">نحوه شروع Shizuku</string>
-    <string name="phone_shizuku_guide_sub">راهنمای راه‌اندازی Shizuku را در مرورگر باز کنید</string>
-    <string name="phone_shizuku_footer">Deck هرگز خودش Shizuku را شروع نمی‌کند. اگر دستگاه شما برای شروع Shizuku فقط اشکال‌زدایی بی‌سیم ارائه می‌دهد، اشکال‌زدایی بی‌سیم را فقط هنگام شروع Shizuku فعال کنید.</string>
-    <string name="phone_transport_title">انتقال Shell</string>
-    <string name="phone_transport_sub">حالت خودکار ابتدا Shizuku را وقتی آماده است امتحان می‌کند، سپس به اشکال‌زدایی بی‌سیم برمی‌گردد. انتخاب Shizuku هرگز از اشکال‌زدایی بی‌سیم استفاده نمی‌کند.</string>
-    <string name="phone_transport_auto">خودکار</string>
-    <string name="phone_transport_wireless">اشکال‌زدایی بی‌سیم</string>
-    <string name="phone_transport_shizuku">Shizuku</string>
 </resources>

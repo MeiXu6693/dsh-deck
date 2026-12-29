@@ -22,9 +22,6 @@
     <string name="web_logged_out_all">Saiu de todos e os dados da web foram limpos.</string>
     <string name="web_logout_all">Sair de todos</string>
     <string name="date_pattern_md_compact">d MMM</string>
-    <string name="web_takeover_login">Entre no navegador do Deck e toque em “Concluir”</string>
-    <string name="web_takeover_waiting">O Deck está esperando por você: %1$s</string>
-    <string name="web_reason_security">Verificação de segurança</string>
     <string name="kept_notif_title">Página da web rodando em segundo plano</string>
     <string name="kept_row_detail">%1$s · fecha em %2$s</string>
     <string name="kept_close">Fechar página</string>

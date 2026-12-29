@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Проверка совместимости</string>
-    <string name="selfcheck_row_sub">Узнайте, что работает на этом телефоне, и сообщите об этом</string>
     <string name="selfcheck_intro">Занимает около минуты. Другие приложения не затрагиваются, настройки не меняются, сеть не используется. Пока идёт проверка, оставайтесь на этой странице.</string>
     <string name="selfcheck_start">Начать</string>
     <string name="selfcheck_again">Запустить снова</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">Отчёт</string>
     <string name="selfcheck_copy">Копировать отчёт</string>
     <string name="selfcheck_github">Сообщить на GitHub</string>
-    <string name="selfcheck_copied">Отчёт скопирован</string>
-    <string name="selfcheck_github_copied">Отчёт скопирован. Вставьте его в поле «Self-check report» на открывшейся странице.</string>
     <string name="selfcheck_report_note">В отчёте только модель телефона, версия системы и результат каждой проверки, без аккаунтов, списков приложений и ваших данных. Перед публикацией его можно прочитать.</string>
 
     <string name="selfcheck_check_device">Устройство</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">Строка %1$d</string>
 
     <string name="selfcheck_screen_off_start">Проверка с выключенным экраном</string>
-    <string name="selfcheck_screen_off_wait">Нажмите кнопку питания, чтобы выключить экран и заблокировать телефон в течение 45 секунд. Вернитесь сюда после проверки, чтобы увидеть результат.</string>
     <string name="selfcheck_screen_off_interrupted">Во время проверки экран включился, телефон был разблокирован или началась другая задача.</string>
     <string name="selfcheck_screen_off_lock">Экран выключен, телефон заблокирован</string>
     <string name="selfcheck_screen_off_capture">Снимок виртуального дисплея</string>

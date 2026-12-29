@@ -187,27 +187,6 @@
     <string name="phone_success_note_shizuku">Shizuku üzerinden başlatıldı. Wi-Fi olmadan mobil veriyle çalışır; telefon yeniden başlatıldıktan sonra Shizuku\'yu yeniden başlatın, Deck otomatik olarak yeniden bağlanır.</string>
     <string name="phone_usage_note_shizuku">Deck\'nın yerleşik yardımcısını başlatmak için Shizuku kullanılır. Başlatıldıktan sonra telefon kontrolü, kablosuz hata ayıklama olmadan Wi-Fi veya mobil veriyle çalışır. Deck, Shizuku\'yu asla kendisi başlatmaz; telefon yeniden başlatıldıktan sonra yeniden başlatmak için Shizuku\'yu açın (yalnızca Shizuku\'nun bu cihazda kullandığı başlatma yöntemi buysa kablosuz hata ayıklamayı kullanın) ve Deck otomatik olarak yeniden bağlanır.</string>
     <string name="phone_shizuku_group">Shizuku</string>
-    <string name="phone_shizuku_not_installed">Yüklü değil</string>
-    <string name="phone_shizuku_not_running">Yüklü · Çalışmıyor</string>
-    <string name="phone_shizuku_perm_needed">Çalışıyor · İzin gerekli</string>
-    <string name="phone_shizuku_ready">Çalışıyor · İzin verildi</string>
-    <string name="phone_shizuku_detail">Yüklü: %1$s · Çalışıyor: %2$s · İzin: %3$s</string>
-    <string name="phone_shizuku_yes">Evet</string>
-    <string name="phone_shizuku_no">Hayır</string>
-    <string name="phone_shizuku_perm_granted">Verildi</string>
-    <string name="phone_shizuku_perm_missing">Verilmedi</string>
-    <string name="phone_shizuku_grant">Shizuku iznini ver</string>
-    <string name="phone_shizuku_open_app">Shizuku\'yu aç</string>
     <string name="phone_shizuku_action_install_sub">Shizuku henüz yüklü değil; kurulum talimatlarını açın</string>
     <string name="phone_shizuku_action_start_sub">Hizmetini başlatmak için Shizuku\'yu açın</string>
-    <string name="phone_shizuku_action_grant_sub">Deck\'nın kullanabilmesi için Shizuku\'da izin isteyin</string>
-    <string name="phone_shizuku_action_ready_sub">İzin verildi; Shizuku ayarlarını açın</string>
-    <string name="phone_shizuku_guide">Shizuku nasıl başlatılır</string>
-    <string name="phone_shizuku_guide_sub">Shizuku kurulum kılavuzunu tarayıcınızda açın</string>
-    <string name="phone_shizuku_footer">Deck, Shizuku\'yu asla kendisi başlatmaz. Cihazınız Shizuku\'yu başlatmak için yalnızca kablosuz hata ayıklama sunuyorsa, kablosuz hata ayıklamayı yalnızca Shizuku\'yu başlatırken etkinleştirin.</string>
-    <string name="phone_transport_title">Shell taşıma</string>
-    <string name="phone_transport_sub">Otomatik, hazır olduğunda önce Shizuku\'yu dener, sonra kablosuz hata ayıklamaya döner. Shizuku seçildiğinde kablosuz hata ayıklama asla kullanılmaz.</string>
-    <string name="phone_transport_auto">Otomatik</string>
-    <string name="phone_transport_wireless">Kablosuz hata ayıklama</string>
-    <string name="phone_transport_shizuku">Shizuku</string>
 </resources>

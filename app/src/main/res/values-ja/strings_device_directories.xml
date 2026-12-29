@@ -18,6 +18,4 @@
     <string name="device_dirs_missing">フォルダが見つかりません</string>
     <string name="device_dirs_denied">アクセスが拒否されました</string>
     <string name="device_dirs_unknown">状態を確認できません</string>
-    <string name="device_dirs_entry">フォルダの手がかり</string>
-    <string name="device_dirs_entry_sub">Deck がダウンロードしたファイルを見つけるのを助けます</string>
 </resources>

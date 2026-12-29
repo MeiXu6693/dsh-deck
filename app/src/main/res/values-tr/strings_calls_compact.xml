@@ -12,7 +12,4 @@
     <string name="calls_scope_strangers_short">Bilinmeyen numaralar</string>
     <string name="calls_allowlist_empty_short">Liste boş</string>
     <string name="calls_list_count_short">Listede %1$d</string>
-    <string name="calls_not_confirmed">Onaylanmadı</string>
-    <string name="calls_task_more">Sorular, arka plan, sınırlar</string>
-    <string name="calls_this_call">Bu arama</string>
 </resources>

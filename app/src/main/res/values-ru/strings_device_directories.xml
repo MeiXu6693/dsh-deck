@@ -18,6 +18,4 @@
     <string name="device_dirs_missing">Папка не найдена</string>
     <string name="device_dirs_denied">Доступ запрещён</string>
     <string name="device_dirs_unknown">Статус недоступен</string>
-    <string name="device_dirs_entry">Подсказки о папках</string>
-    <string name="device_dirs_entry_sub">Помогают Deck находить скачанные файлы</string>
 </resources>

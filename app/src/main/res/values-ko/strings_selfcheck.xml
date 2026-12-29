@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">호환성 자가 점검</string>
-    <string name="selfcheck_row_sub">이 휴대전화에서 되는 기능을 확인하고 알려 주세요</string>
     <string name="selfcheck_intro">1분 정도 걸려요. 다른 앱을 건드리지 않고, 설정을 바꾸지 않으며, 네트워크도 쓰지 않아요. 점검하는 동안 이 페이지에 머물러 주세요.</string>
     <string name="selfcheck_start">시작</string>
     <string name="selfcheck_again">다시 실행</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">보고서</string>
     <string name="selfcheck_copy">보고서 복사</string>
     <string name="selfcheck_github">GitHub에 보고</string>
-    <string name="selfcheck_copied">보고서를 복사했어요</string>
-    <string name="selfcheck_github_copied">보고서를 복사했어요. 열리는 페이지의 “Self-check report”에 붙여넣으세요.</string>
     <string name="selfcheck_report_note">보고서에는 휴대전화 모델, 시스템 버전, 항목별 점검 결과만 들어 있고 계정, 앱 목록, 사용자 내용은 없어요. 올리기 전에 읽어 볼 수 있어요.</string>
 
     <string name="selfcheck_check_device">기기</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">행 %1$d</string>
 
     <string name="selfcheck_screen_off_start">화면 꺼짐 자가 진단</string>
-    <string name="selfcheck_screen_off_wait">45초 안에 전원 버튼을 눌러 화면을 끄고 휴대전화를 잠그세요. 테스트 후 여기로 돌아오면 결과를 볼 수 있습니다.</string>
     <string name="selfcheck_screen_off_interrupted">테스트 중 화면이 켜지거나, 잠금이 해제되거나, 다른 작업이 시작되었습니다.</string>
     <string name="selfcheck_screen_off_lock">화면 꺼짐 및 잠금 상태</string>
     <string name="selfcheck_screen_off_capture">가상 디스플레이 스크린샷</string>

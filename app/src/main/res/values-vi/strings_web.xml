@@ -22,9 +22,6 @@
     <string name="web_logged_out_all">Đã đăng xuất tất cả và xóa dữ liệu web.</string>
     <string name="web_logout_all">Đăng xuất tất cả</string>
     <string name="date_pattern_md_compact">MMM d</string>
-    <string name="web_takeover_login">Đăng nhập trong trình duyệt của Deck, rồi nhấn “Xong”</string>
-    <string name="web_takeover_waiting">Deck đang đợi bạn: %1$s</string>
-    <string name="web_reason_security">Kiểm tra bảo mật</string>
     <!-- 任务结束后留在后台运行的那一页 -->
     <string name="kept_notif_title">Trang web đang chạy nền</string>
     <string name="kept_row_detail">%1$s · đóng sau %2$s</string>

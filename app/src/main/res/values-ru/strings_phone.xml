@@ -187,27 +187,6 @@
     <string name="phone_success_note_shizuku">Запущено через Shizuku. Работает по мобильным данным без Wi-Fi; после перезагрузки телефона снова запустите Shizuku, и Deck переподключится автоматически.</string>
     <string name="phone_usage_note_shizuku">Shizuku используется для запуска встроенного помощника Deck. После запуска управление телефоном работает по Wi-Fi или мобильным данным без беспроводной отладки. Deck никогда не запускает Shizuku сам; после перезагрузки телефона откройте Shizuku и запустите его снова (беспроводную отладку используйте, только если Shizuku на этом устройстве запускается именно так), и Deck переподключится автоматически.</string>
     <string name="phone_shizuku_group">Shizuku</string>
-    <string name="phone_shizuku_not_installed">Не установлен</string>
-    <string name="phone_shizuku_not_running">Установлен · Не запущен</string>
-    <string name="phone_shizuku_perm_needed">Запущен · Требуется разрешение</string>
-    <string name="phone_shizuku_ready">Запущен · Разрешение предоставлено</string>
-    <string name="phone_shizuku_detail">Установлен: %1$s · Запущен: %2$s · Разрешение: %3$s</string>
-    <string name="phone_shizuku_yes">Да</string>
-    <string name="phone_shizuku_no">Нет</string>
-    <string name="phone_shizuku_perm_granted">Предоставлено</string>
-    <string name="phone_shizuku_perm_missing">Не предоставлено</string>
-    <string name="phone_shizuku_grant">Предоставить разрешение Shizuku</string>
-    <string name="phone_shizuku_open_app">Открыть Shizuku</string>
     <string name="phone_shizuku_action_install_sub">Shizuku ещё не установлен; откройте инструкцию по настройке</string>
     <string name="phone_shizuku_action_start_sub">Откройте Shizuku, чтобы запустить его службу</string>
-    <string name="phone_shizuku_action_grant_sub">Запросите разрешение в Shizuku, чтобы Deck мог его использовать</string>
-    <string name="phone_shizuku_action_ready_sub">Разрешение предоставлено; откройте настройки Shizuku</string>
-    <string name="phone_shizuku_guide">Как запустить Shizuku</string>
-    <string name="phone_shizuku_guide_sub">Откройте руководство по настройке Shizuku в браузере</string>
-    <string name="phone_shizuku_footer">Deck никогда не запускает Shizuku сам. Если ваше устройство предлагает для запуска Shizuku только беспроводную отладку, включайте её только на время запуска Shizuku.</string>
-    <string name="phone_transport_title">Транспорт Shell</string>
-    <string name="phone_transport_sub">«Авто» сначала пробует Shizuku, когда он готов, а затем переходит на беспроводную отладку. При выборе Shizuku беспроводная отладка не используется никогда.</string>
-    <string name="phone_transport_auto">Авто</string>
-    <string name="phone_transport_wireless">Беспроводная отладка</string>
-    <string name="phone_transport_shizuku">Shizuku</string>
 </resources>

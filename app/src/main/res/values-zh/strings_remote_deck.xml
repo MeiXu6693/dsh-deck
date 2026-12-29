@@ -99,9 +99,7 @@
     <string name="remote_pair_busy">正在配对…</string>
     <string name="remote_pair_cancel">取消配对</string>
     <string name="remote_pair_approved">电脑已确认，正在完成配对…</string>
-    <string name="remote_pair_error">配对未完成</string>
     <string name="remote_pair_required">请先在电脑的 Remote 插件登录与手机相同的账号。</string>
-    <string name="remote_pair_retry">重试配对</string>
     <string name="remote_deck_settings">Deck 设置</string>
     <string name="remote_switch_place">运行位置 · %1$s</string>
     <string name="remote_handoff">处理手机接管请求</string>

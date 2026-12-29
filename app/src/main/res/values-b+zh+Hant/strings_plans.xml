@@ -66,7 +66,6 @@
     <string name="plans_delete_title">刪除這條定時任務？</string>
     <string name="plans_done">已完成</string>
     <string name="plans_checked">已檢查</string>
-    <string name="plans_check_failed">檢查失敗</string>
     <string name="plans_result_pending">結果待確認</string>
     <string name="plans_every_day">每天</string>
     <plurals name="plans_every_minutes">

@@ -12,7 +12,4 @@
     <string name="calls_scope_strangers_short">أرقام غير معروفة</string>
     <string name="calls_allowlist_empty_short">القائمة فارغة</string>
     <string name="calls_list_count_short">%1$d في القائمة</string>
-    <string name="calls_not_confirmed">غير مؤكَّد</string>
-    <string name="calls_task_more">الأسئلة والخلفية والحدود</string>
-    <string name="calls_this_call">هذه المكالمة</string>
 </resources>

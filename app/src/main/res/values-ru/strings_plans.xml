@@ -66,7 +66,6 @@
     <string name="plans_delete_title">Удалить эту задачу по расписанию?</string>
     <string name="plans_done">Выполнено</string>
     <string name="plans_checked">Проверено</string>
-    <string name="plans_check_failed">Проверка не удалась</string>
     <string name="plans_result_pending">Нужно проверить результат</string>
     <string name="plans_every_day">Каждый день</string>
     <plurals name="plans_every_minutes">

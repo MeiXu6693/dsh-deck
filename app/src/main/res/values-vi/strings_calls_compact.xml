@@ -12,7 +12,4 @@
     <string name="calls_scope_strangers_short">Số lạ</string>
     <string name="calls_allowlist_empty_short">Danh sách trống</string>
     <string name="calls_list_count_short">%1$d trong danh sách</string>
-    <string name="calls_not_confirmed">Chưa xác nhận</string>
-    <string name="calls_task_more">Câu hỏi, bối cảnh, giới hạn</string>
-    <string name="calls_this_call">Cuộc gọi này</string>
 </resources>

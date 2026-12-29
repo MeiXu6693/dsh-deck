@@ -22,9 +22,6 @@
     <string name="web_logged_out_all">Sudah keluar dari semua dan data web dihapus.</string>
     <string name="web_logout_all">Keluar dari semua</string>
     <string name="date_pattern_md_compact">d MMM</string>
-    <string name="web_takeover_login">Masuk di browser Deck, lalu ketuk “Selesai”</string>
-    <string name="web_takeover_waiting">Deck menunggu Anda: %1$s</string>
-    <string name="web_reason_security">Pemeriksaan keamanan</string>
     <string name="kept_notif_title">Halaman web berjalan di latar belakang</string>
     <string name="kept_row_detail">%1$s · ditutup dalam %2$s</string>
     <string name="kept_close">Tutup halaman</string>

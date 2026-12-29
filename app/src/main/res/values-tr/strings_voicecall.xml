@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voicecall_see_task_page">Sizin müdahaleniz gerekiyor — görev sayfasını açın</string>
-    <string name="voicecall_task_paused">Görev duraklatıldı</string>
     <string name="voicecall_task_running">İşleniyor</string>
     <string name="voicecall_task_done">Tamamlandı</string>
     <string name="voicecall_task_open">İlerleyişi gör</string>
@@ -13,7 +12,6 @@
     <string name="voicecall_notification_ongoing">Sesli arama devam ediyor</string>
     <string name="voicecall_hangup">Aramayı kapat</string>
     <string name="voicecall_menu">Sesli sohbet</string>
-    <string name="voicecall_greeting">Merhaba, dinliyorum — buyurun.</string>
     <string name="voicecall_collapse">Daralt</string>
     <string name="voicecall_status_connecting">Bağlanıyor…</string>
     <string name="voicecall_status_mic_check">Mikrofon denetleniyor…</string>
@@ -58,17 +56,5 @@
     <string name="voicecall_ended_after">%1$s · %2$s</string>
     <string name="voicecall_back_to_chat">Sohbete dön</string>
     <string name="voicecall_desk_report">%1$s hakkında: %2$s</string>
-    <string name="voicecall_log_start">Sesli arama · %1$s</string>
-    <string name="voicecall_log_end">Arama bitti · %1$s</string>
-    <string name="voicecall_log_end_idle">Arama bitti · %1$s · uzun süre sessiz</string>
-    <string name="voicecall_log_silent">Sesli arama · %1$s · konuşulmadı</string>
-    <string name="voicecall_log_live">Görüşmede</string>
-    <string name="voicecall_more">Diğer</string>
-    <string name="voicecall_records">Arama geçmişi</string>
-    <string name="voicecall_records_hint">Sohbette görmek için birine dokunun</string>
-    <string name="voicecall_records_empty">Bu sohbette henüz arama yok</string>
-    <string name="voicecall_records_silent">Konuşulmadı</string>
-    <string name="voicecall_settings">Arama ayarları</string>
-    <string name="voicecall_bar">Görüşmede · aramaya dön</string>
     <string name="voicecall_last_call">Son arama · %1$s</string>
 </resources>

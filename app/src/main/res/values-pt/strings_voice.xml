@@ -41,23 +41,4 @@
     <string name="voice_permission_body">Para ouvir você enquanto segura para falar, o Deck precisa gravar áudio. A permissão foi negada antes, então o celular não vai perguntar de novo. Ative o microfone na página de permissões do Deck nas configurações do sistema.</string>
     <string name="voice_permission_open">Abrir configurações</string>
     <string name="capsule_voice_talk">Falar</string>
-    <string name="capsule_voice_send">Enviar</string>
-    <string name="capsule_voice_answer_title">Respondendo ao Deck</string>
-    <string name="capsule_voice_continue_title">Continuando “%1$s”</string>
-    <string name="capsule_voice_cancel">Cancelar</string>
-    <string name="capsule_voice_edit">Editar</string>
-    <string name="capsule_voice_foot_send_up">Solte para enviar · arraste para cima para cancelar ou editar</string>
-    <string name="capsule_voice_foot_send_down">Solte para enviar · arraste para baixo para cancelar ou editar</string>
-    <string name="capsule_voice_foot_convert_up">Solte para converter e enviar · arraste para cima para cancelar ou editar</string>
-    <string name="capsule_voice_foot_convert_down">Solte para converter e enviar · arraste para baixo para cancelar ou editar</string>
-    <string name="capsule_voice_foot_edit">Solte · o cartão abre com as palavras na caixa</string>
-    <string name="capsule_voice_foot_cancel">Solte · descartar isto</string>
-    <string name="capsule_voice_foot_a11y">Quando terminar, escolha “Enviar” nas ações da cápsula</string>
-    <string name="capsule_voice_steered">Disse à tarefa: %1$s</string>
-    <string name="capsule_voice_answered">Respondido: %1$s</string>
-    <string name="capsule_voice_sent">Enviado: %1$s</string>
-    <string name="capsule_voice_need_mic">Toque para permitir o microfone no Deck</string>
-    <string name="capsule_voice_not_ready">A entrada por voz não está pronta · toque</string>
-    <string name="capsule_voice_service_need_mic">O reconhecimento de fala ainda não pode gravar · toque</string>
-    <string name="capsule_voice_open">Abrir o Deck</string>
 </resources>

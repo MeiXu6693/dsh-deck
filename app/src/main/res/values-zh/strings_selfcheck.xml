@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">兼容性自检</string>
-    <string name="selfcheck_row_sub">看看这台手机上哪些能用,方便反馈</string>
     <string name="selfcheck_intro">大约 1 分钟。不会操作你的其他 App,不改设置,不联网。检查时请停留在这一页。</string>
     <string name="selfcheck_start">开始自检</string>
     <string name="selfcheck_again">再查一次</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">报告</string>
     <string name="selfcheck_copy">复制报告</string>
     <string name="selfcheck_github">去 GitHub 反馈</string>
-    <string name="selfcheck_copied">报告已复制</string>
-    <string name="selfcheck_github_copied">报告已复制,在打开的页面里粘贴到「自检报告」一栏。</string>
     <string name="selfcheck_report_note">报告里只有机型、系统版本和每一项的结果,不含账号、App 列表和你的内容。发出前可以先看一遍。</string>
 
     <string name="selfcheck_check_device">设备</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">第 %1$d 行</string>
 
     <string name="selfcheck_screen_off_start">熄屏自检</string>
-    <string name="selfcheck_screen_off_wait">请在 45 秒内按电源键熄屏并锁定手机。测试完成后回到这里查看结果。</string>
     <string name="selfcheck_screen_off_interrupted">测试期间主屏亮起、手机被解锁，或有其他任务开始。</string>
     <string name="selfcheck_screen_off_lock">已熄屏并锁定</string>
     <string name="selfcheck_screen_off_capture">虚拟屏截图</string>

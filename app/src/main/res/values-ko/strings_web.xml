@@ -22,9 +22,6 @@
     <string name="web_logged_out_all">모두 로그아웃하고 웹 데이터를 지웠어요.</string>
     <string name="web_logout_all">모두 로그아웃</string>
     <string name="date_pattern_md_compact">M월 d일</string>
-    <string name="web_takeover_login">Deck 브라우저에서 로그인한 다음 “완료”를 누르세요</string>
-    <string name="web_takeover_waiting">Deck가 기다리고 있어요: %1$s</string>
-    <string name="web_reason_security">보안 확인</string>
     <string name="kept_notif_title">웹페이지가 백그라운드에서 실행 중</string>
     <string name="kept_row_detail">%1$s · %2$s 후 닫힘</string>
     <string name="kept_close">페이지 닫기</string>

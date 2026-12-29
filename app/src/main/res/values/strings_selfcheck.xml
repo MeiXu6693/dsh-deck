@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Compatibility self-check</string>
-    <string name="selfcheck_row_sub">See what works on this phone and report it</string>
     <string name="selfcheck_intro">Takes about 1 minute. It doesn’t touch your other apps, doesn’t change settings and doesn’t use the network. Please stay on this page while it runs.</string>
     <string name="selfcheck_start">Start</string>
     <string name="selfcheck_again">Run again</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">Report</string>
     <string name="selfcheck_copy">Copy report</string>
     <string name="selfcheck_github">Report on GitHub</string>
-    <string name="selfcheck_copied">Report copied</string>
-    <string name="selfcheck_github_copied">Report copied. Paste it into “Self-check report” on the page that opens.</string>
     <string name="selfcheck_report_note">The report only has the phone model, system version and the result of each check, with no accounts, app lists or your content. You can read it before posting.</string>
 
     <string name="selfcheck_check_device">Device</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">Row %1$d</string>
 
     <string name="selfcheck_screen_off_start">Screen-off self-check</string>
-    <string name="selfcheck_screen_off_wait">Press the power button to turn the screen off and lock the phone within 45 seconds. Come back here after the test to see the result.</string>
     <string name="selfcheck_screen_off_interrupted">The screen turned on, the phone was unlocked, or another task started during the test.</string>
     <string name="selfcheck_screen_off_lock">Screen off and phone locked</string>
     <string name="selfcheck_screen_off_capture">Virtual display screenshot</string>

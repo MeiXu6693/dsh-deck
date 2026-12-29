@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selfcheck_title">Uyumluluk öz denetimi</string>
-    <string name="selfcheck_row_sub">Bu telefonda neyin çalıştığını görün ve bildirin</string>
     <string name="selfcheck_intro">Yaklaşık 1 dakika sürer. Diğer uygulamalarınıza dokunmaz, ayar değiştirmez ve ağı kullanmaz. Çalışırken lütfen bu sayfada kalın.</string>
     <string name="selfcheck_start">Başlat</string>
     <string name="selfcheck_again">Tekrar çalıştır</string>
@@ -11,8 +10,6 @@
     <string name="selfcheck_report">Rapor</string>
     <string name="selfcheck_copy">Raporu kopyala</string>
     <string name="selfcheck_github">GitHub\'da bildir</string>
-    <string name="selfcheck_copied">Rapor kopyalandı</string>
-    <string name="selfcheck_github_copied">Rapor kopyalandı. Açılan sayfada \“Öz denetim raporu\”na yapıştırın.</string>
     <string name="selfcheck_report_note">Rapor yalnızca telefon modelini, sistem sürümünü ve her denetimin sonucunu içerir; hesap, uygulama listesi veya içeriğiniz yoktur. Göndermeden önce okuyabilirsiniz.</string>
 
     <string name="selfcheck_check_device">Cihaz</string>
@@ -78,7 +75,6 @@
     <string name="selfcheck_target_row">Satır %1$d</string>
 
     <string name="selfcheck_screen_off_start">Ekran kapalıyken sınama</string>
-    <string name="selfcheck_screen_off_wait">45 saniye içinde güç düğmesine basarak ekranı kapatın ve telefonu kilitleyin. Sınama bitince sonucu görmek için buraya dönün.</string>
     <string name="selfcheck_screen_off_interrupted">Sınama sırasında ekran açıldı, telefonun kilidi çözüldü veya başka bir görev başladı.</string>
     <string name="selfcheck_screen_off_lock">Ekran kapalı ve telefon kilitli</string>
     <string name="selfcheck_screen_off_capture">Sanal ekran görüntüsü</string>

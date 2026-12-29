@@ -3,8 +3,6 @@ package com.meixu6693.dshdeck.settings.ui
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.trPlural
-import com.meixu6693.dshdeck.core.agent.GoalChecklist
-import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.settings.AccessibilityState
 import com.meixu6693.dshdeck.settings.ChannelLevel
 import com.meixu6693.dshdeck.settings.ChannelRow
@@ -44,19 +42,7 @@ data class Explanation(
 
 object StatusCopy {
 
-    /** 不经模型连做几步时卡片和通知上的说法。 */
-    fun progress(p: RunProgress): String = when (p) {
-        is RunProgress.Replay -> tr(R.string.progress_replay, p.step, p.total)
-        is RunProgress.Batch -> trPlural(R.plurals.progress_batch, p.steps)
-        is RunProgress.Task -> p.goals?.let(::goals) ?: p.display
-        // 只是在等另一个任务,不要用户做什么
-        is RunProgress.WaitingForApp -> tr(R.string.progress_waiting_app, p.app)
-    }
-
-    fun goals(goals: GoalChecklist) = tr(
-        if (goals.stale) R.string.chat_last_confirmed_goals else R.string.chat_confirmed_goals,
-        goals.confirmed.size, goals.items.size,
-    )
+    fun waitingForApp(app: String) = tr(R.string.progress_waiting_app, app)
 
     /** 付款接管的商品、金额、地址,一行一项;都没有时为 null。卡片和通知共用。 */
     fun paymentLines(item: String?, amount: String?, address: String?): String? =

@@ -7,7 +7,6 @@ import com.meixu6693.dshdeck.task.ConfirmationCopy
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.core.agent.AttachmentLines
 import com.meixu6693.dshdeck.core.agent.Conversation
-import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.task.TaskGate
 import com.meixu6693.dshdeck.core.agent.Turn
@@ -65,13 +64,12 @@ internal object ChatReduce {
     internal fun state(ex: Exchange, s: TaskState, appLabel: (String) -> String): Exchange = when (s) {
         TaskState.Idle -> ex
         is TaskState.Running -> {
-            val goals = (s.progress as? RunProgress.Task)?.goals
-            val progress = s.progress?.takeIf { goals == null }?.let(StatusCopy::progress)
+            val progress = s.waitingForApp?.let(StatusCopy::waitingForApp)
             // 「在做什么」先用模型随调用写的话,没有再用调用里的用意
             val said = (s.narration ?: s.reason)?.takeIf(String::isNotBlank)
             val waiting = progress == null && s.tool == null && said == null
             ex.copy(
-                status = ExchangeStatus.Working, waitingForModel = waiting, draft = s.preview, goals = goals ?: ex.goals,
+                status = ExchangeStatus.Working, waitingForModel = waiting, draft = s.preview,
                 line = if (waiting) "" else progress ?: said.orEmpty(),
                 notes = if (s.step > 0 && said != null) ex.notes + (s.step to said) else ex.notes,
             )

@@ -42,11 +42,6 @@
     <string name="capsule_you_handle">نوبت شماست</string>
     <string name="capsule_thinking">در حال فکر کردن به مرحلهٔ بعد</string>
     <string name="capsule_continuing">در حال ادامه</string>
-    <string name="capsule_replay">در حال دنبال کردن مسیر %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="one">%1$d مرحله به‌صورت هم‌زمان</item>
-        <item quantity="other">%1$d مرحله به‌صورت هم‌زمان</item>
-    </plurals>
     <string name="and_more">" و موارد دیگر"</string>
     <string name="capsule_hide">خاموش کردن کپسول</string>
     <string name="capsule_hidden_hint">کپسول شناور خاموش شد. می‌توانید آن را در %1$s › %2$s دوباره روشن کنید.</string>

@@ -4,7 +4,6 @@ import org.junit.Rule
 import com.meixu6693.dshdeck.i18n.ChineseTexts
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.GateReason
-import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
@@ -41,8 +40,8 @@ class CapsuleModelTest {
     ) = CapsuleInputs(runs.toList(), mode, foreground, interactive, service, cardOpen)
 
     private fun run(key: String, state: TaskState, stage: Takeover.Stage = Takeover.Stage.None) = CapsuleRun(key, "c-$key", state, stage)
-    private fun running(said: String? = null, step: Int = 3, reason: String? = null, progress: RunProgress? = null) =
-        TaskState.Running(step, "note", "tap", progress, reason, narration = said)
+    private fun running(said: String? = null, step: Int = 3, reason: String? = null, waitingForApp: String? = null) =
+        TaskState.Running(step, "note", "tap", waitingForApp, reason, narration = said)
     private val takeover = TaskState.WaitingTakeover("payment", "请输入支付密码")
     private val confirm = TaskState.WaitingConfirmation(ConfirmationRequest(IrrevAction.send, "张三", "明天见", null, "com.chat"))
 
@@ -89,9 +88,7 @@ class CapsuleModelTest {
         assertEquals("找搜索框", CapsuleModel.runningText(running(" ", reason = "找搜索框")))
         assertEquals(CapsuleModel.THINKING, CapsuleModel.runningText(running()))
         assertEquals(CapsuleModel.PREPARING, CapsuleModel.runningText(running(step = 0)))
-        assertEquals("照着路线做 3/7", CapsuleModel.runningText(running("在搜牙膏", progress = RunProgress.Replay(3, 7))))
-        assertEquals("一次做 4 步", CapsuleModel.runningText(running(progress = RunProgress.Batch(4))))
-        assertEquals("已保存 · 36/36 · 第 36 条", CapsuleModel.runningText(running(progress = RunProgress.Task("已保存", 36, 36, "第 36 条"))))
+        assertEquals("等另一个任务用完地图", CapsuleModel.runningText(running("在搜索", waitingForApp = "地图")))
     }
 
     @Test fun eachStateHasItsLine() {

@@ -1,13 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="progress_replay">Повторяем известный маршрут (шаг %1$d/%2$d)</string>
     <string name="progress_waiting_app">Ждём, пока другая задача закончит работу с приложением «%1$s»</string>
-    <plurals name="progress_batch">
-        <item quantity="one">Выполняется %1$d шаг сразу</item>
-        <item quantity="few">Выполняются %1$d шага сразу</item>
-        <item quantity="many">Выполняются %1$d шагов сразу</item>
-        <item quantity="other">Выполняется %1$d шага сразу</item>
-    </plurals>
     <string name="payment_item">Товар: %1$s</string>
     <string name="payment_amount">Сумма: %1$s</string>
     <string name="payment_address">Адрес: %1$s</string>

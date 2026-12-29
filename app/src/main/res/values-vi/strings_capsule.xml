@@ -41,10 +41,6 @@
     <string name="capsule_you_handle">Đến lượt bạn</string>
     <string name="capsule_thinking">Đang nghĩ bước tiếp theo</string>
     <string name="capsule_continuing">Đang tiếp tục</string>
-    <string name="capsule_replay">Đang đi theo lộ trình %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="other">%1$d bước cùng lúc</item>
-    </plurals>
     <string name="and_more">" và hơn nữa"</string>
     <string name="capsule_hide">Tắt viên nang</string>
     <string name="capsule_hidden_hint">Đã tắt viên nang nổi. Bạn có thể bật lại trong %1$s › %2$s.</string>

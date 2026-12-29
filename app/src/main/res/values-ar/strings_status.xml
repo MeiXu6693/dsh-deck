@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="progress_replay">إعادة تشغيل مسار معروف (الخطوة %1$d/%2$d)</string>
     <string name="progress_waiting_app">بانتظار انتهاء مهمة أخرى باستخدام %1$s</string>
-    <plurals name="progress_batch">
-        <item quantity="zero">تنفيذ %1$d خطوة في الوقت نفسه</item>
-        <item quantity="one">تنفيذ %1$d خطوة في الوقت نفسه</item>
-        <item quantity="two">تنفيذ %1$d خطوتين في الوقت نفسه</item>
-        <item quantity="few">تنفيذ %1$d خطوات في الوقت نفسه</item>
-        <item quantity="many">تنفيذ %1$d خطوة في الوقت نفسه</item>
-        <item quantity="other">تنفيذ %1$d خطوة في الوقت نفسه</item>
-    </plurals>
     <string name="payment_item">العنصر: %1$s</string>
     <string name="payment_amount">المبلغ: %1$s</string>
     <string name="payment_address">العنوان: %1$s</string>

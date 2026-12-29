@@ -41,10 +41,6 @@
     <string name="capsule_you_handle">你來處理</string>
     <string name="capsule_thinking">在想下一步</string>
     <string name="capsule_continuing">接著往下做</string>
-    <string name="capsule_replay">照著路線做 %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="other">一次做 %1$d 步</item>
-    </plurals>
     <string name="and_more">" 等"</string>
     <string name="capsule_hide">關閉浮動膠囊</string>
     <string name="capsule_hidden_hint">浮動膠囊已關閉，可在「%1$s › %2$s」裡重新開啟</string>

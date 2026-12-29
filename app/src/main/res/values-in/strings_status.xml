@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="progress_replay">Memutar ulang rute yang dikenal (langkah %1$d/%2$d)</string>
     <string name="progress_waiting_app">Menunggu tugas lain selesai memakai %1$s</string>
-    <plurals name="progress_batch">
-        <item quantity="other">Menjalankan %1$d langkah sekaligus</item>
-    </plurals>
     <string name="payment_item">Barang: %1$s</string>
     <string name="payment_amount">Jumlah: %1$s</string>
     <string name="payment_address">Alamat: %1$s</string>

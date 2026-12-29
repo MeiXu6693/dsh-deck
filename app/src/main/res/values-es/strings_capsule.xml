@@ -43,12 +43,6 @@
     <string name="capsule_you_handle">Te toca a ti</string>
     <string name="capsule_thinking">Pensando el siguiente paso</string>
     <string name="capsule_continuing">Siguiendo adelante</string>
-    <string name="capsule_replay">Siguiendo una ruta %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="one">%1$d paso de una vez</item>
-        <item quantity="many">%1$d pasos de una vez</item>
-        <item quantity="other">%1$d pasos de una vez</item>
-    </plurals>
     <string name="and_more">" y más"</string>
     <string name="capsule_hide">Desactivar cápsula</string>
     <string name="capsule_hidden_hint">Cápsula flotante desactivada. Puedes volver a activarla en %1$s › %2$s.</string>

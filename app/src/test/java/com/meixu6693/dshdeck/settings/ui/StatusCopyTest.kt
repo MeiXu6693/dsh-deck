@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.settings.ui
 
 import org.junit.Rule
 import com.meixu6693.dshdeck.i18n.ChineseTexts
-import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.core.agent.TaskState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,20 +60,11 @@ class StatusCopyTest {
         assertNull(StatusCopy.paymentLines(null, null, null))
     }
 
-    // 照着记住的路线做、一次做几步时,卡片上写明在干什么
-    @Test
-    fun replayAndBatchCopy() {
-        assertEquals("按以往的做法快速执行中(第 2/5 步)", StatusCopy.progress(RunProgress.Replay(2, 5)))
-        assertEquals("一次执行 3 步", StatusCopy.progress(RunProgress.Batch(3)))
-        assertEquals("已收集 · 12/36 · 2026-10-31", StatusCopy.progress(RunProgress.Task("已收集", 12, 36, "2026-10-31")))
-
+    @Test fun waitingForAnotherTaskIsVisibleWithoutAddingAStep() {
         val ex = Exchange("查电量", emptyList(), ExchangeStatus.Working, live = true)
-        val replaying = ChatReduce.reduce(ex, TaskState.Running(0, "按以往的做法操作", progress = RunProgress.Replay(2, 5)))
-        assertEquals("按以往的做法快速执行中(第 2/5 步)", liveLine(replaying))
-        val batching = ChatReduce.reduce(replaying, TaskState.Running(1, "一起做", "do_steps", RunProgress.Batch(3)))
-        assertEquals("一次执行 3 步", liveLine(batching))
-        // 步骤列表只列实际做过的事
-        assertEquals(emptyList<StepRow>(), batching.steps)
+        val waiting = ChatReduce.reduce(ex, TaskState.Running(1, "", waitingForApp = "设置"))
+        assertEquals("等另一个任务用完设置", liveLine(waiting))
+        assertEquals(emptyList<StepRow>(), waiting.steps)
     }
 
     @Test

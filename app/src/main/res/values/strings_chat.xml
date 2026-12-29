@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chat_confirmed_goals">Confirmed goals: %1$d/%2$d</string>
-    <string name="chat_last_confirmed_goals">Last confirmed: %1$d/%2$d</string>
     <string name="chat_empty_prompt">What should Deck do?</string>
     <string name="chat_working_on">Working in %1$s</string>
     <string name="chat_working">Working</string>

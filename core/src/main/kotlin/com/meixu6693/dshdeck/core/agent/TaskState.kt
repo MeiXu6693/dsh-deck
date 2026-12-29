@@ -3,30 +3,6 @@ package com.meixu6693.dshdeck.core.agent
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.verify.AnswerSource
 
-/** 按首轮清单的顺序编号（从 1 开始）；仅包含模型已用证据确认的目标。 */
-data class GoalChecklist(val items: List<String>, val confirmed: Set<Int>, val stale: Boolean)
-
-/** 不经模型、一下做好几步时的进度,任务卡片和通知据此写明在干什么。 */
-sealed interface RunProgress {
-    /** 照着记住的路线做,正在做第 [step]/[total] 步。 */
-    data class Replay(val step: Int, val total: Int) : RunProgress
-    /** 一次执行模型给的 [steps] 步(do_steps)。 */
-    data class Batch(val steps: Int) : RunProgress
-    /** 主模型随工作回报的任务数量/边界进度;[name] 与 [boundary] 已按用户语言书写。 */
-    data class Task(val name: String, val done: Int?, val total: Int?, val boundary: String?, val goals: GoalChecklist? = null) : RunProgress {
-        val display: String get() = listOfNotNull(
-            name.ifBlank { null },
-            done?.let { d -> total?.let { "$d/$it" } ?: d.toString() },
-            boundary?.ifBlank { null },
-        ).joinToString(" · ")
-    }
-    /**
-     * 另一个任务正用着 [app](界面上的名字),这一步停下来等它放开(打开 App 时模型要了等)。
-     * 只是在等别的任务,不要用户做什么:界面上照样算在干活,不算「要你处理」。
-     */
-    data class WaitingForApp(val app: String) : RunProgress
-}
-
 sealed interface TaskState {
     /** 收尾了的几种:回答了、失败了、取消了。 */
     sealed interface Terminal : TaskState
@@ -35,13 +11,13 @@ sealed interface TaskState {
     /**
      * [note] 是模型最近一句话,没有话时是最近调用的工具名。
      * [tool] 是这一步要调用的工具;为空表示这一步还在等模型回复(此时 [note] 仍是上一步的)。
-     * [progress] 非空时这一步不经模型连做几步(批量执行)。
+     * [waitingForApp] 是正在等待其他任务释放的应用名。
      * [reason] 是模型给这次调用写的用意(调用参数里的 reason);没写时为 null。
      * [narration] 是模型随这次调用写的话(进度说明,不是回答);界面上「在做什么」先用它,没有再用 [reason]。
      * [preview] 是当前模型请求已流出的可见文字，尚未确认是最终答复还是工具进度。
      */
     data class Running(
-        val step: Int, val note: String, val tool: String? = null, val progress: RunProgress? = null, val reason: String? = null,
+        val step: Int, val note: String, val tool: String? = null, val waitingForApp: String? = null, val reason: String? = null,
         val narration: String? = null,
         val preview: String? = null,
     ) : TaskState

@@ -34,7 +34,7 @@ internal fun taskChip(origin: RunOrigin, state: TaskState): String? {
 internal fun chipDetail(state: TaskState.Running): String {
     val tool = state.tool
     return when {
-        state.progress != null || state.step == 0 -> TaskService.describe(state).second
+        state.waitingForApp != null || state.step == 0 -> TaskService.describe(state).second
         tool == null -> tr(R.string.chip_thinking)
         else -> tr(R.string.task_step_note, state.step, state.narration?.takeIf { it.isNotBlank() }
             ?: state.reason?.takeIf { it.isNotBlank() } ?: tools[tool]?.let { labels.label(tool) } ?: tr(R.string.task_running))

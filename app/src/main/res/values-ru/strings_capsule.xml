@@ -44,13 +44,6 @@
     <string name="capsule_you_handle">Ваш ход</string>
     <string name="capsule_thinking">Обдумывает следующий шаг</string>
     <string name="capsule_continuing">Продолжает</string>
-    <string name="capsule_replay">Идёт по маршруту %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="one">%1$d шаг сразу</item>
-        <item quantity="few">%1$d шага сразу</item>
-        <item quantity="many">%1$d шагов сразу</item>
-        <item quantity="other">%1$d шага сразу</item>
-    </plurals>
     <string name="and_more">" и ещё"</string>
     <string name="capsule_hide">Выключить капсулу</string>
     <string name="capsule_hidden_hint">Плавающая капсула выключена. Включить её снова можно в разделе «%1$s › %2$s».</string>

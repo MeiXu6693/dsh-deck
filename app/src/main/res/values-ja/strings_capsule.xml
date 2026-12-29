@@ -41,10 +41,6 @@
     <string name="capsule_you_handle">あなたの番です</string>
     <string name="capsule_thinking">次の一手を考え中</string>
     <string name="capsule_continuing">続行中</string>
-    <string name="capsule_replay">手順をたどっています %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="other">%1$d ステップを一度に</item>
-    </plurals>
     <string name="and_more">" など"</string>
     <string name="capsule_hide">カプセルをオフ</string>
     <string name="capsule_hidden_hint">フローティングカプセルをオフにしました。「%1$s › %2$s」でもう一度オンにできます</string>

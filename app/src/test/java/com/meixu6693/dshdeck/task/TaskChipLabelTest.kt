@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.core.agent.GateReason
-import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
@@ -25,9 +24,9 @@ class TaskChipLabelTest {
 
     @Test fun compactLabelKeepsProgressAndToolDetailsPrivate() {
         for (tool in listOf(null, "phone_observe", "phone_tap", "phone_system_command")) {
-            assertEquals("正在执行", label(running.copy(tool = tool, progress = RunProgress.Batch(20))))
+            assertEquals("正在执行", label(running.copy(tool = tool, waitingForApp = "private")))
         }
-        assertEquals("正在执行", label(running.copy(progress = RunProgress.Task("private", 5, 8, null))))
+        assertEquals("正在执行", label(running.copy(reason = "private")))
         assertEquals("正在准备", taskChip(RunOrigin.Ui, running.copy(step = 0)))
         assertEquals("正在执行", label(running.copy(step = 1, tool = "phone_tap")))
         assertEquals("正在执行", taskChip(RunOrigin.Ui, running))

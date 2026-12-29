@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.trPlural
 import com.meixu6693.dshdeck.task.ConfirmationCopy
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
-import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.SteerNote
@@ -383,16 +382,9 @@ class CapsuleModel(private val reasonLabel: (String) -> String? = { null }) {
 
         /** 此刻在做什么:回放、批量执行写进度;否则先用模型随调用写的话,再用调用里的用意,都没有用固定说法。 */
         fun runningText(s: TaskState.Running): String {
-            s.progress?.let { return progressText(it) }
+            s.waitingForApp?.let { return StatusCopy.waitingForApp(it) }
             val said = listOfNotNull(s.narration, s.reason).map(::oneLine).firstOrNull { it.isNotEmpty() }
             return said ?: if (s.step == 0) PREPARING else THINKING
-        }
-
-        fun progressText(p: RunProgress): String = when (p) {
-            is RunProgress.Replay -> tr(R.string.capsule_replay, p.step, p.total)
-            is RunProgress.Batch -> trPlural(R.plurals.capsule_batch, p.steps)
-            is RunProgress.Task -> StatusCopy.progress(p)
-            is RunProgress.WaitingForApp -> tr(R.string.progress_waiting_app, p.app)
         }
 
         /** 模型写的字压成一行。 */

@@ -42,11 +42,6 @@
     <string name="capsule_you_handle">Your turn</string>
     <string name="capsule_thinking">Thinking of the next step</string>
     <string name="capsule_continuing">Carrying on</string>
-    <string name="capsule_replay">Following a route %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="one">%1$d step at once</item>
-        <item quantity="other">%1$d steps at once</item>
-    </plurals>
     <string name="and_more">" and more"</string>
     <string name="capsule_hide">Turn off capsule</string>
     <string name="capsule_hidden_hint">Floating capsule turned off. You can turn it back on in %1$s › %2$s.</string>

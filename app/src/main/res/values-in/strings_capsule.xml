@@ -41,10 +41,6 @@
     <string name="capsule_you_handle">Giliran Anda</string>
     <string name="capsule_thinking">Memikirkan langkah berikutnya</string>
     <string name="capsule_continuing">Melanjutkan</string>
-    <string name="capsule_replay">Mengikuti rute %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="other">%1$d langkah sekaligus</item>
-    </plurals>
     <string name="and_more">" dan lainnya"</string>
     <string name="capsule_hide">Matikan kapsul</string>
     <string name="capsule_hidden_hint">Kapsul mengambang dimatikan. Aktifkan lagi di %1$s › %2$s.</string>

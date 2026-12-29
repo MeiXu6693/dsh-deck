@@ -17,7 +17,6 @@ import com.meixu6693.dshdeck.core.run.ManualControl
 import com.meixu6693.dshdeck.cap.phone.shell.AppAudioKey
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
-import com.meixu6693.dshdeck.core.agent.RunProgress
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.workspace.SandboxPaths
 import com.meixu6693.dshdeck.media.AudioShareExporter
@@ -304,7 +303,7 @@ internal class PhoneRuntime(
      */
     suspend fun <T> waitingForApp(app: String, wait: suspend () -> T): T {
         val before = state._state.value as? TaskState.Running ?: return wait()
-        val waiting = before.copy(progress = RunProgress.WaitingForApp(app))
+        val waiting = before.copy(waitingForApp = app)
         publish(waiting)
         try {
             return wait()

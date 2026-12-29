@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.run
 
-/** 谁启动这次运行；与单个动作的 Invoker 完全分开。 */
+/** 谁启动这次运行；与单个动作的 Origin 完全分开。 */
 enum class RunOrigin { Ui, Channel, Mcp, Child, HarnessSchedule }
 
 /** 用户能否在本次运行中及时处理提问或确认。 */

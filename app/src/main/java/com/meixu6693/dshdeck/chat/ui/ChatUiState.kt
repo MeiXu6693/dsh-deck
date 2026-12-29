@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.uiLocale
 import com.meixu6693.dshdeck.chat.SharedFile
-import com.meixu6693.dshdeck.core.agent.GoalChecklist
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.task.SteerState
@@ -114,7 +113,6 @@ data class Exchange(
     val steers: List<SteerNote> = emptyList(),
     /** 每一步实际做的动作(按步号):标题是汇总,点开一步时看这里的明细。 */
     val stepActions: Map<Int, List<StepAction>> = emptyMap(),
-    val goals: GoalChecklist? = null,
     /** 存下这一轮的时刻;还没存的(正在进行的)为 null。 */
     val atMs: Long? = null,
 )

@@ -41,10 +41,6 @@
     <string name="capsule_you_handle">내 차례</string>
     <string name="capsule_thinking">다음 단계를 생각하는 중</string>
     <string name="capsule_continuing">이어서 진행 중</string>
-    <string name="capsule_replay">경로를 따라 진행 중 %1$d/%2$d</string>
-    <plurals name="capsule_batch">
-        <item quantity="other">%1$d단계 한 번에</item>
-    </plurals>
     <string name="and_more">" 외"</string>
     <string name="capsule_hide">캡슐 끄기</string>
     <string name="capsule_hidden_hint">플로팅 캡슐을 껐어요. %1$s › %2$s에서 다시 켤 수 있어요</string>

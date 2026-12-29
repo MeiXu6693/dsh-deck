@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="progress_replay">익숙한 경로를 재생하는 중 (%1$d/%2$d단계)</string>
     <string name="progress_waiting_app">다른 작업이 %1$s 사용을 마치기를 기다리는 중</string>
-    <plurals name="progress_batch">
-        <item quantity="other">%1$d단계를 한 번에 실행 중</item>
-    </plurals>
     <string name="payment_item">상품: %1$s</string>
     <string name="payment_amount">금액: %1$s</string>
     <string name="payment_address">주소: %1$s</string>

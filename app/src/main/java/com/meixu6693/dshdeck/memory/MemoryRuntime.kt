@@ -7,7 +7,6 @@ import com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore
 import com.meixu6693.dshdeck.settings.KeystoreKeyCipher
 import com.meixu6693.dshdeck.settings.MemorySettings
 import com.meixu6693.dshdeck.skills.PersonalSkillFiles
-import com.meixu6693.dshdeck.knowledge.FileScreenMapStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,7 +25,6 @@ class MemoryRuntime(context: Context) {
     private var skills: PersonalSkillFiles? = null
     private var settings: MemorySettings? = null
     private var profile: ProfileStore? = null
-    private var screenMaps: FileScreenMapStore? = null
     private var taskMemoryFile: TaskMemoryFile? = null
     private var taskMemory: TaskMemoryStore? = null
 
@@ -47,9 +45,6 @@ class MemoryRuntime(context: Context) {
 
     @Synchronized fun profile(): ProfileStore =
         profile ?: ProfileStore(FileProfileBackend(File(app.filesDir, "memory/profile.bin"), KeystoreKeyCipher(KEY_ALIAS)), ids = { UUID.randomUUID().toString() }).also { profile = it }
-
-    @Synchronized fun screenMaps(): FileScreenMapStore =
-        screenMaps ?: FileScreenMapStore(app.filesDir).also { screenMaps = it }
 
     @Synchronized fun settings(): MemorySettings =
         settings ?: MemorySettings(File(app.filesDir, "memory_settings.json")).also { settings = it }

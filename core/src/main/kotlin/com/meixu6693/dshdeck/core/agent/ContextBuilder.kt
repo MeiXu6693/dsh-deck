@@ -32,7 +32,6 @@ enum class ContextKind(val wire: String, val trust: Trust, val pinned: Boolean) 
     Observed("observed", Trust.Observed, pinned = true),
     /** 前台派活时写的背景和整理(前台补充):是 Deck 写给模型的说明,不是用户原话;压缩时保留。 */
     DeskNote("desk_note", Trust.Deck, pinned = true),
-    ScreenMap("screen_map", Trust.Reference, pinned = true),
     SkillsIndex("skills_index", Trust.Reference, pinned = true),
     /** 用户发来的此刻的屏幕(见 [com.meixu6693.dshdeck.core.screen.user.UserScreenPrompt]):紧跟在那句话后面,压缩时保留。 */
     UserScreen("user_screen", Trust.Screen, pinned = true),
@@ -58,8 +57,6 @@ class ContextBuilder(
     private val budget: ContextBudget = ContextBudget(),
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    private val screenMapped = mutableSetOf<String>()
-
     /**
      * 开局依次加入对话记录、个人记忆、通知、前台说明、用户原话和技能索引。
      * 原话带着用户此刻的屏幕时,截图([taskImages],主模型看得到图时才有)接在原话里,屏幕的详情([screens]:来源 → 正文)紧跟在原话后面。
@@ -94,13 +91,6 @@ class ContextBuilder(
         messages.addAll(at + 1, screens.map { (source, body) -> userScreen(source, body) })
         return messages
     }
-
-    /** 该 App 是不是第一次试注屏图;第一次记下并返回 true,之后返回 false(去重在前,别每步都读屏读盘)。 */
-    fun firstScreenMapAttempt(app: String): Boolean = screenMapped.add(app)
-
-    /** 某 App 的屏图(页面结构):来自本机的页面结构记录。 */
-    fun screenMap(app: String, map: String): Message =
-        Piece(ContextKind.ScreenMap, app, body = map).message()
 
     /** 用户发来的一屏的详情(屏上的字、编号);不进预算,和那句话一样留着。 */
     fun userScreen(source: String, body: String): Message = Piece(ContextKind.UserScreen, source, body = body).message()

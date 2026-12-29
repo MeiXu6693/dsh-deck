@@ -13,8 +13,6 @@ import com.meixu6693.dshdeck.core.proactive.ObservedContext
 import com.meixu6693.dshdeck.core.run.record.Redactor
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.RunInbox
-import com.meixu6693.dshdeck.core.learn.replay.RouteAnchors
-import com.meixu6693.dshdeck.core.screen.map.ScreenMapRender
 import com.meixu6693.dshdeck.core.screen.uistate.interfaces
 import kotlinx.coroutines.CancellationException
 import com.meixu6693.dshdeck.core.general.HISTORY_READ
@@ -23,7 +21,7 @@ import com.meixu6693.dshdeck.core.agent.AgentLoop.LoopHistory
 import com.meixu6693.dshdeck.core.agent.AgentLoop.LoopOpening
 import com.meixu6693.dshdeck.core.agent.AgentLoop.Companion.STEER_MARKER
 
-// Agent 循环:开场与历史准备、本机页面结构、运行状态与插话拼接
+// Agent 循环:开场与历史准备、运行状态与插话拼接
 internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>): LoopOpening {
     // 用户发来的屏幕:这一句给全(那句话、截图、详情),之前几轮里的收成一行;下面都用换好的这句
     val shots = UserScreenTurns(userScreens, zone, tools.seesImages, canAskVision = !tools.seesImages && tools.vision != null && tools.definitions().any { it.name == VIEW_USER_SCREEN },
@@ -84,17 +82,6 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
     // 带了「从通知里得来的」那一段:记一笔(只记长度)。给了就算,不看最后放没放得下
     observed?.let { emit(RunEvent.State(now(), ObservedContext.RUN_STATE, it.length.toString())) }
     return LoopHistory(history, labels)
-}
-
-internal suspend fun AgentLoop.injectScreenMap(history: MutableList<Message>, pkg: String) {
-    // 屏图只试一次:去重在前,没接线、试过或没图都不再读屏读盘
-    if (screenMaps == null || !ctx.firstScreenMapAttempt(pkg)) return
-    val graph = screenMaps.load(pkg)
-    if (graph == null || graph.nodes.isEmpty()) return
-    val skeleton = tools.interfaces.peek()?.let { s -> RouteAnchors.texts(s).toSet() }
-    ScreenMapRender.renderMapFor(graph, skeleton)?.let { map ->
-        history += ctx.screenMap(pkg, map)
-    }
 }
 
 /**

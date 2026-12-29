@@ -243,16 +243,16 @@ class ContextCompressorTest {
     }
 
     @Test fun pinnedMessagesKept() {
-        val screenMap = Message(Role.User, listOf(Part.Text(ContextBuilder.envelope(ContextKind.ScreenMap, "天气 App", "…"))), Author.Deck)
+        val skillsIndex = Message(Role.User, listOf(Part.Text(ContextBuilder.envelope(ContextKind.SkillsIndex, "技能", "…"))), Author.Deck)
         val inputRound = round("ask_user", """{"prompt":"哪个城市?"}""", """{"ok":true}""") +
             Message(Role.User, listOf(Part.Text("北京")), Author.Deck)
         // 追问的回答也可能直接作为工具结果
         val inputAsResult = round("ask_user", """{"prompt":"哪天?"}""", """{"ok":true,"answer":"明天"}""")
         val confirmRound = round("request_confirmation", """{"action":"send"}""", """{"ok":true,"approved":true}""")
         val takeoverRound = round("hand_to_user", """{"reason":"login","message":"请登录"}""", """{"outcome":"complete","ok":true}""")
-        val h = head + taps(2) + screenMap + inputRound + taps(2) + takeoverRound + inputAsResult + confirmRound + taps(20)
+        val h = head + taps(2) + skillsIndex + inputRound + taps(2) + takeoverRound + inputAsResult + confirmRound + taps(20)
         val c = ContextCompressor(TOOLS).compress(h, contextTokens = 1000)
-        for (m in head + screenMap + inputRound + takeoverRound + inputAsResult + confirmRound) assertTrue("$m", m in c.messages)
+        for (m in head + skillsIndex + inputRound + takeoverRound + inputAsResult + confirmRound) assertTrue("$m", m in c.messages)
         assertTrue(c.foldedSteps > 0)
         val summaries = c.messages.mapNotNull { m -> m.plainText().takeIf { it.startsWith(ContextCompressor.HEADER) } }
         assertTrue(summaries.flatMap { it.lines() }.none { "request_" in it || "hand_to_user" in it })

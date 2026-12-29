@@ -1,8 +1,6 @@
 package com.meixu6693.dshdeck.core.agent
 
 import com.meixu6693.dshdeck.core.safety.guard.DIAGNOSTIC_VERBS
-import com.meixu6693.dshdeck.core.screen.observation.Place
-import com.meixu6693.dshdeck.core.screen.observation.PlaceKind
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.Verb
 
@@ -16,9 +14,4 @@ internal object NoticePolicy {
         // 动作成功后自动附的画面;只有它是最新的,更早的画面会被换成可回看的占位
         else -> Feedback["action_frame_note"]
     }
-
-    fun screenMapPackage(verb: Verb?, place: Place?): String? =
-        place?.takeIf {
-            it.kind == PlaceKind.App && (verb == Verb.Observe || verb == Verb.ListElements || verb == Verb.LaunchApp)
-        }?.name
 }

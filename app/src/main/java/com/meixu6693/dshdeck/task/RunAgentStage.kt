@@ -92,7 +92,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
             // 等关卡期间发生过锁屏周期:按旧屏幕准备好的动作作废,执行入口换成说明结果喂回模型
             if (taskGate.pass({ ph.acquired && dispatcher?.surface != WEB }, w))
                 throw com.meixu6693.dshdeck.core.safety.gate.ScreenRecoveryRequired()
-        }, screenMaps = memoryRuntime.screenMaps(), sink = sink, trace = trace, installedApps = { apps },
+        }, sink = sink, trace = trace, installedApps = { apps },
         maxSteps = env.evalHooks.maxSteps ?: runSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
         reviewFinalAnswer = false,
         inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,

@@ -141,17 +141,6 @@ class LoopPoliciesTest {
         assertEquals(Feedback["action_frame_note"], NoticePolicy.imageNote(Verb.Tap, false))
     }
 
-    @Test fun screenMapsOnlyFollowVisitsToPhoneApps() {
-        val app = Place.app("com.x")
-        for (verb in listOf(Verb.Observe, Verb.ListElements, Verb.LaunchApp)) {
-            assertEquals("com.x", NoticePolicy.screenMapPackage(verb, app))
-            assertNull(NoticePolicy.screenMapPackage(verb, Place.site("www.example.com")))
-        }
-        assertNull(NoticePolicy.screenMapPackage(Verb.Tap, app))
-        assertNull(NoticePolicy.screenMapPackage(Verb.Navigate, app))
-        assertNull(NoticePolicy.screenMapPackage(Verb.Observe, null))
-    }
-
     @Test fun placeFromUrlWhenResultHasNoPlace() {
         val nav = buildJsonObject { put("ok", true); put("url", "https://shop.example.com/a") }
         assertEquals(Place.site("shop.example.com"), placeAfter(Verb.Navigate, nav))

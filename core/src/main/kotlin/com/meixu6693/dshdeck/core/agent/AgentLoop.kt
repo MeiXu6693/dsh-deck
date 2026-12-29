@@ -53,7 +53,6 @@ import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.learn.replay.RouteMatcher
-import com.meixu6693.dshdeck.core.screen.map.ScreenMapStore
 import com.meixu6693.dshdeck.core.safety.verify.Verifier
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
@@ -118,8 +117,6 @@ class AgentLoop(
     internal val basePrompt: String,
     internal val maxSteps: Int = DEFAULT_MAX_STEPS,
     internal val gate: suspend (setWaiting: (TaskState?) -> Unit) -> Unit = {},
-    /** 各 App 的屏图(页面结构);为 null 时不注入。进入有图的 App 时附上页面结构。 */
-    internal val screenMaps: ScreenMapStore? = null,
     sink: RunSink = RunSink.NONE,
     /** 已安装 App(包名, 显示名),只用于按任务文字挑参考资料;取不到时按空列表处理。 */
     internal val installedApps: suspend () -> List<Pair<String, String>> = { emptyList() },
@@ -821,7 +818,6 @@ class AgentLoop(
                 history += Message(Role.User, listOf(Part.Text(NoticePolicy.imageNote(verb, offScreen))) +
                     exec.images.mapIndexed { i, img -> tools.modelImage(img, if (offScreen) null else exec.imageIds.getOrNull(i)) }, Author.Deck)
             }
-            NoticePolicy.screenMapPackage(verb, exec.place)?.let { injectScreenMap(history, it) }
             if (progress.plan.complete) return finalTurn(task, history, offer.current, step + 1, labels, place, recorder, facts(), inbox, progress, Closeout.Completed)
             if (noNewData) return finalTurn(task, history, offer.current, step + 1, labels, place, recorder, facts(), inbox, progress, Closeout.NoNewData)
             return null

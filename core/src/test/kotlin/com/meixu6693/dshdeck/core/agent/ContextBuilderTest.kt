@@ -216,12 +216,12 @@ class RuntimeStateHistoryTest {
             Message(Role.Tool, listOf(Part.ToolResult("c$i", """{"ok":true,"changed":true,"pad":"${"x".repeat(400)}"}""", false),
                 b.runtimeState(Place.app("com.x"), null, null, i + 1, 60, 0)), Author.Deck),
         )
-        val screenMap = b.screenMap("p.a", "页面结构")
-        val withState = screenMap.copy(parts = screenMap.parts + b.runtimeState(Place.app("p.a"), null, null, 4, 60, 0))
+        val userScreen = b.userScreen("p.a", "页面结构")
+        val withState = userScreen.copy(parts = userScreen.parts + b.runtimeState(Place.app("p.a"), null, null, 4, 60, 0))
         val h = listOf(Message(Role.User, listOf(Part.Text("task")), Author.Deck)) + (1..3).flatMap(::round) + withState + (4..30).flatMap(::round)
         val c = ContextCompressor(TOOLS).compress(h, contextTokens = 1000)
         assertTrue(c.foldedSteps > 0)
-        assertTrue(screenMap in c.messages)
+        assertTrue(userScreen in c.messages)
         // 留下的状态都是没折叠的那些步自己的
         assertEquals(30 - c.foldedSteps, c.messages.runtimeStates().size)
     }

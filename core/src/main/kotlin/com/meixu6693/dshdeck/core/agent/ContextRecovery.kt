@@ -6,7 +6,7 @@ import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
 
 /**
- * 压缩后的确定性兜底:用户原话(含插话)与固定的屏图和技能索引一条也不能消失。
+ * 压缩后的确定性兜底:用户原话(含插话)与固定的技能索引一条也不能消失。
  * 比对时不看运行时状态(折叠会把它去掉,同一条消息仍算在);真的不见了的放回它在完整历史里的位置,不接到末尾。
  */
 internal object ContextRecovery {

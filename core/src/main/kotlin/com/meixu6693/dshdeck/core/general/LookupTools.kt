@@ -5,9 +5,8 @@ import com.meixu6693.dshdeck.core.learn.knowledge.KNOWLEDGE_KINDS
 import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeIndex
 import com.meixu6693.dshdeck.core.learn.knowledge.PERSONAL_KIND
 import com.meixu6693.dshdeck.core.learn.knowledge.SKILL_KINDS
-import com.meixu6693.dshdeck.core.learn.knowledge.toolsNote
+import com.meixu6693.dshdeck.core.learn.knowledge.UNAVAILABLE_TOOLS_NOTE
 import com.meixu6693.dshdeck.core.prompt.Prompts
-import com.meixu6693.dshdeck.core.learn.skills.PLUGIN_KIND
 import com.meixu6693.dshdeck.core.learn.skills.PersonalSkills
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ArgError
@@ -115,19 +114,13 @@ private fun matches(ctx: ToolContext, query: String, kind: String?, among: Set<S
     }
 }
 
-private suspend fun read(a: Args, ctx: ToolContext, among: Set<String>): ToolExecution {
+private fun read(a: Args, ctx: ToolContext, among: Set<String>): ToolExecution {
     val name = a.str("name", max = 200)!!
     val file = a.str("file_path", max = 500)
     val catalog = ctx.config.skills!!
-    val runner = ctx.scripts
-    val ready = runner?.ready() == true
-    return when (val v = catalog.view(name, file, toolsNote(runner?.offered() == true), among)) {
+    return when (val v = catalog.view(name, file, UNAVAILABLE_TOOLS_NOTE, among)) {
         is GuideView.Failed -> fail(v.error, v.message)
         is GuideView.Found -> {
-            // 能跑脚本时列出这一条带的脚本和此刻能不能跑;scriptSource 是跑脚本时 source 要填的值
-            // 个人技能只有文字;插件技能走插件自己的工具,不走 run_bundled_script
-            val dir = if (v.info.kind == PERSONAL_KIND || v.info.kind == PLUGIN_KIND) "" else catalog.scriptSource(v.info)
-            val scripts = if (ready && dir.isNotEmpty()) runner!!.scripts(dir) else emptyList()
             ok {
                 put("name", v.info.name); put("kind", v.info.kind); put("file", v.file)
                 put("content", v.content); put("truncated", v.truncated)
@@ -135,12 +128,6 @@ private suspend fun read(a: Args, ctx: ToolContext, among: Set<String>): ToolExe
                 // 个人技能的版本号:改写它(skill_save)时带上,中途被别处改过就对不上
                 if (v.info.kind == PERSONAL_KIND && v.file == v.info.files.firstOrNull())
                     ctx.config.personalSkills?.get(v.info.name)?.let { put("version", PersonalSkills.version(it.markdown)) }
-                if (scripts.isNotEmpty()) {
-                    put("scriptSource", dir)
-                    put("scripts", JsonArray(scripts.map { e ->
-                        buildJsonObject { put("file", e.file); put("runnable", e.runnable); e.reason?.let { put("reason", it) } }
-                    }))
-                }
             }
         }
     }

@@ -249,9 +249,6 @@ object StatusCopy {
      */
     fun sandboxCommand(command: String, network: Boolean): String = sandboxLine(tr(R.string.sandbox_command_prefix), command, 40, network)
 
-    /** 跑技能脚本时:「正在运行脚本」。 */
-    fun sandboxScript(network: Boolean): String = tr(R.string.sandbox_script) + if (network) " · $SANDBOX_ONLINE" else ""
-
     /** 命令里 `deck progress` 报的进度。 */
     fun sandboxProgress(text: String, network: Boolean): String = sandboxLine("", text, 60, network)
 

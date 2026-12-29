@@ -93,7 +93,6 @@ class LegacyNamesTest {
         assertEquals(listOf("ask_user"), hint("request_input"))
         assertEquals(listOf("handle_obstacle"), hint("report_barrier"))
         assertEquals(listOf("view_past_screens"), hint("recall_screenshot"))
-        assertEquals(listOf("run_bundled_script"), hint("run_script"))
         assertEquals(listOf("phone_list_elements"), hint("phone_dump_elements"))
         assertEquals(listOf("web_diagnose"), hint("web_check_screen"))
         // 最早那代几块屏共用的名字直接对到现在的

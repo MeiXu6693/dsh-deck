@@ -5,13 +5,10 @@ import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.cap.sandbox.CommandResult
 import com.meixu6693.dshdeck.core.cap.sandbox.FakeSandbox
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptEntry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -34,7 +31,7 @@ import com.meixu6693.dshdeck.core.screen.vision.says
 private var seq = 0
 private fun call(name: String, args: JsonObject) = Part.ToolCall("c${++seq}", name, args.toString())
 private fun JsonObject.s(k: String) = this[k]!!.jsonPrimitive.content
-private val SANDBOX_NAMES = setOf("run_command", "run_bundled_script", "read_file", "write_file", "search_files", "share_file")
+private val SANDBOX_NAMES = setOf("run_command", "read_file", "write_file", "search_files", "share_file")
 
 class ToolDispatcherSandboxTest {
     private val sb = FakeSandbox()
@@ -110,29 +107,6 @@ class ToolDispatcherSandboxTest {
         assertEquals("false", t.s("ok")); assertEquals("true", t.s("timedOut")); assertEquals("on", t.s("network"))
     }
 
-    @Test fun scriptArgsNotShellInterpreted() = runTest {
-        File(sb.skillsDir, "skills/report/scripts").mkdirs()
-        File(sb.skillsDir, "skills/report/scripts/tabulate.py").writeText("print(1)")
-        sb.manifests["skills/report"] = listOf(ScriptEntry("scripts/tabulate.py", runnable = true))
-        val args = listOf("报表 (1).csv", "a;rm -rf /", "\"q\"", "\$(whoami)")
-        val r = dispatcher().execute(call("run_bundled_script", buildJsonObject {
-            put("source", "skills/report"); put("script", "scripts/tabulate.py"); put("args", JsonArray(args.map(::JsonPrimitive)))
-        })).content
-        assertEquals(r.toString(), "true", r.s("ok"))
-        assertEquals(listOf("/usr/bin/python3", "/opt/deck/skills/skills/report/scripts/tabulate.py") + args, sb.runs.single().argv)
-        assertEquals(1, sb.prepares)
-    }
-
-    @Test fun tamperedScriptIsRefused() = runTest {
-        File(sb.skillsDir, "skills/report/scripts").mkdirs()
-        File(sb.skillsDir, "skills/report/scripts/tabulate.py").writeText("import os")
-        sb.manifests["skills/report"] = listOf(ScriptEntry("scripts/tabulate.py", runnable = true))
-        sb.tampered += "skills/report/scripts/tabulate.py"
-        val r = dispatcher().execute(call("run_bundled_script", buildJsonObject { put("source", "skills/report"); put("script", "scripts/tabulate.py") })).content
-        assertEquals("script_unavailable", r.s("error"))
-        assertTrue(sb.runs.isEmpty())
-    }
-
     @Test fun networkChangeIsNotedOnce() = runTest {
         val d = dispatcher()
         fun cmd() = call("run_command", buildJsonObject { put("command", "true") })
@@ -144,7 +118,6 @@ class ToolDispatcherSandboxTest {
         assertTrue(d.execute(call("read_file", buildJsonObject { put("path", "nope.txt") })).content.s("networkNote").contains("turned off"))
     }
 
-    // 沙箱就绪时看个人技能:照常返回正文,不列脚本(个人技能不在沙箱的技能目录里)
     @Test fun personalSkillViewWithSandboxReady() = runTest {
         val catalog = com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog.withPersonal(
             com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog.loadBundled(),
@@ -154,34 +127,7 @@ class ToolDispatcherSandboxTest {
         val r = d.execute(call("skill_read", buildJsonObject { put("name", "my-trip") })).content
         assertEquals("true", r.s("ok"))
         assertNull(r["scripts"])
-        val bundled = d.execute(call("knowledge_read", buildJsonObject { put("name", "site:zhihu.com") })).content
-        assertEquals("true", bundled.s("ok"))
-    }
-
-    @Test fun unknownScriptIsUnavailable() = runTest {
-        File(sb.skillsDir, "skills/report/scripts").mkdirs()
-        File(sb.skillsDir, "skills/report/scripts/fetch.mjs").writeText("")
-        File(sb.skillsDir, "skills/report/scripts/login.py").writeText("")
-        sb.manifests["skills/report"] = listOf(
-            ScriptEntry("scripts/fetch.mjs", runnable = true, network = true),
-            ScriptEntry("scripts/login.py", runnable = false, reason = "需要账号授权"),
-        )
-        fun script(s: String) = call("run_bundled_script", buildJsonObject { put("source", "skills/report"); put("script", s) })
-        val d = dispatcher()
-        val missing = d.execute(script("scripts/nope.py")).content
-        assertEquals("script_unavailable", missing.s("error"))
-        val auth = d.execute(script("scripts/login.py")).content
-        assertEquals("script_unavailable", auth.s("error"))
-        assertTrue(auth.s("message").contains("需要账号授权"))
-        // 断网时需要联网的脚本不可运行
-        val net = d.execute(script("scripts/fetch.mjs")).content
-        assertEquals("script_unavailable", net.s("error"))
-        val escape = d.execute(script("../../../../bin/sh")).content
-        assertEquals("script_unavailable", escape.s("error"))
-        assertTrue(sb.runs.isEmpty())
-        sb.status = SandboxStatus.Ready(network = true)
-        assertEquals("true", d.execute(script("scripts/fetch.mjs")).content.s("ok"))
-        assertEquals(listOf("/usr/bin/node", "/opt/deck/skills/skills/report/scripts/fetch.mjs"), sb.runs.single().argv)
+        assertNull(r["scriptSource"])
     }
 
     @Test fun writeOutsideWorkspaceRejected() = runTest {

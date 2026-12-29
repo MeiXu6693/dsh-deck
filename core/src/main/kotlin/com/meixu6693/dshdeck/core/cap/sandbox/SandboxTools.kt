@@ -9,7 +9,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,7 +33,6 @@ import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.tool.OutputClip
 import com.meixu6693.dshdeck.core.workspace.GatedFile
 import com.meixu6693.dshdeck.core.workspace.SandboxError
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptManifest
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import com.meixu6693.dshdeck.core.workspace.SandboxPaths
 
@@ -50,7 +48,6 @@ private const val WORKSPACE_MAX = 4 * GB
 private const val DEFAULT_READ = 65_536
 private const val MAX_WRITE = MB
 private const val MAX_IMAGE = 5 * MB
-private const val MAX_SCRIPT_ARGS = 50
 private const val MAX_MATCHES = 100
 private const val MATCH_TEXT = 300
 /** 搜索时跳过比这大的文件。 */
@@ -65,7 +62,7 @@ private val KNOWN_TYPES = IMAGE_TYPES + mapOf(
 
 private const val NOTE_NETWORK_ON = "Network access for the sandbox was turned on since your last sandbox call."
 private const val NOTE_NETWORK_OFF = "Network access for the sandbox was turned off since your last sandbox call; commands can no longer reach the internet."
-private const val OUTSIDE = "Paths must stay inside /workspace (or /opt/deck/skills for reading); links that lead outside are refused."
+private const val OUTSIDE = "Paths must stay inside /workspace; links that lead outside are refused."
 private const val HINT_TRUNCATED = "The output was clipped to its head and tail. The full output is in fullOutputPath; read it with read_file (offset/limit)."
 private const val HINT_DROPPED = "Only the first 1 MB of output was kept. Write large output to a file instead of printing it."
 private const val HINT_TIMED_OUT = "The command hit its time limit and was stopped. Use a larger timeoutSec (up to 600) or do less per command."
@@ -98,8 +95,6 @@ internal class SandboxTools(
     private val onProgress: (String) -> Unit = {},
     /** 运行环境还没准备好、工具在等它时(任务卡片显示「正在准备」)。 */
     private val onPreparing: () -> Unit = {},
-    /** 开始跑技能脚本时(参数:技能目录/脚本 与参数);不给就按命令报。 */
-    private val onScript: ((String) -> Unit)? = null,
     private val prepareWaitMs: Long = PREPARE_WAIT_MS,
     private val folderAccess: Boolean = false,
     private val folderFileImporter: FolderFileImporter? = null,
@@ -211,35 +206,6 @@ internal class SandboxTools(
             phoneHandler(callId, sub, tools)), ws)
     }
 
-    internal suspend fun runScript(a: Args, ws: String, network: Boolean, callId: String = "script", sub: SubActions? = null, tools: ToolIndex? = null): ToolExecution {
-        val source = a.str("source", max = 300)!!
-        val script = a.str("script", max = 500)!!
-        val args = scriptArgs(a.o["args"])
-        val timeout = a.int("timeoutSec", 1, 600) ?: DEFAULT_TIMEOUT_SEC
-        val skillDir = SandboxPaths.normalize(source, SandboxPaths.SKILLS)?.takeIf { it.startsWith("${SandboxPaths.SKILLS}/") }
-            ?: return unavailable("source must be a directory under ${SandboxPaths.SKILLS}, e.g. skills/documents.")
-        val path = SandboxPaths.normalize(script, skillDir)?.takeIf { it.startsWith("$skillDir/") }
-            ?: return unavailable("script must be a path inside the source directory, e.g. scripts/tool.py.")
-        val skillRel = skillDir.removePrefix("${SandboxPaths.SKILLS}/")
-        val rel = path.removePrefix("$skillDir/")
-        val interpreter = ScriptManifest.interpreterFor(rel)
-            ?: return unavailable("only .py, .mjs, .js and .sh scripts can be run.")
-        // 清单的 file 写技能目录下的路径;只写了文件名(相对 scripts/)的也认
-        // 先把技能目录核对成打包的那份:App 更新带来的新脚本立刻可用,被改过的换回原样
-        sandbox.prepare()
-        val entry = sandbox.scriptManifest(skillRel).firstOrNull { it.file == rel || "scripts/${it.file}" == rel }
-            ?: return unavailable("$rel is not listed as a runnable script of $skillRel (knowledge_read or skill_read lists its scripts).")
-        val (runnable, why) = ScriptManifest.effectiveRunnable(entry, network)
-        if (!runnable) return unavailable("$rel is not runnable now: $why.")
-        if (sandbox.hostPath(ws, path, forWrite = false)?.isFile != true) return unavailable("$rel is missing from the source directory.")
-        storageLow()?.let { return it }
-        // /opt/deck/skills 在沙箱里写得动(PRoot 的绑定可写),所以跑之前逐字节核对打包的那份
-        if (!sandbox.verifyScript(skillRel, rel)) return unavailable("$rel differs from the copy that comes with Deck and could not be restored, so it was not run.")
-        (onScript ?: onCommand)((listOf("$skillRel/$rel") + args).joinToString(" "))
-        return commandResult(sandbox.runWithPhone(ws, listOf(interpreter, path) + args, null, timeout * 1000L, onProgress,
-            phoneHandler(callId, sub, tools)), ws)
-    }
-
     /** 能调哪些由工具自己声明([com.meixu6693.dshdeck.core.tool.ToolInfo.sandboxCallable]);没给工具表时一个都不开放。 */
     private fun phoneHandler(callId: String, sub: SubActions?, tools: ToolIndex?): PhoneCommandHandler? = sub?.let { runner ->
         val sequence = AtomicInteger()
@@ -254,17 +220,6 @@ internal class SandboxTools(
             }
             if (tools?.get(tool)?.sandboxCallable != true) buildJsonObject { put("ok", false); put("error", "unknown_phone_command") }
             else runner.run(Part.ToolCall("$callId.phone${sequence.incrementAndGet()}", tool, args.toString())).content
-        }
-    }
-
-    private fun scriptArgs(v: kotlinx.serialization.json.JsonElement?): List<String> {
-        if (v == null || v is JsonNull) return emptyList()
-        if (v !is JsonArray) throw ArgError("args", "must be an array of strings")
-        if (v.size > MAX_SCRIPT_ARGS) throw ArgError("args", "must have at most $MAX_SCRIPT_ARGS items")
-        return v.map { e ->
-            val p = e as? JsonPrimitive
-            if (p == null || !p.isString || p.content.length > 10_000) throw ArgError("args", "items must be strings up to 10000 characters")
-            p.content
         }
     }
 
@@ -492,7 +447,6 @@ internal class SandboxTools(
         put("recoverable", true); put("size", size); put("type", type)
     })
 
-    private fun unavailable(why: String) = fail("script_unavailable", why, recoverable = false)
     private fun outside() = fail("path_outside_workspace", OUTSIDE)
 
     private fun okObj(b: JsonObjectBuilder.() -> Unit) = buildJsonObject { put("ok", true); b() }

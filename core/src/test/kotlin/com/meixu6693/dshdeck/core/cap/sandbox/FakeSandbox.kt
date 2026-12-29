@@ -4,7 +4,6 @@ import java.io.File
 import java.nio.file.Files
 import com.meixu6693.dshdeck.core.workspace.NioFdSys
 import com.meixu6693.dshdeck.core.workspace.SandboxPaths
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptEntry
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 
@@ -14,14 +13,12 @@ class FakeSandbox(var status: SandboxStatus = SandboxStatus.Ready(network = fals
 
     override val tree = SandboxTree()
     val root: File = Files.createTempDirectory("fake-sandbox").toFile()
-    val skillsDir = File(root, "skills").apply { mkdirs() }
     val runs = mutableListOf<Run>()
     var phoneHandler: PhoneCommandHandler? = null
     val shared = mutableListOf<Pair<File, String>>()
     var next: (Run) -> CommandResult = { CommandResult(0, false, false, 10, "", 0, false) }
     var free: Long = 10L shl 30
     var used: Long = 0
-    val manifests = mutableMapOf<String, List<ScriptEntry>>()
     private var outputs = 0
 
     fun workspaceDir(ws: String) = File(root, "work/$ws").apply { mkdirs() }
@@ -52,19 +49,14 @@ class FakeSandbox(var status: SandboxStatus = SandboxStatus.Ready(network = fals
 
     override fun hostPath(workspace: String, sandboxPath: String, forWrite: Boolean): File? {
         val p = SandboxPaths.normalize(sandboxPath) ?: return null
-        return when {
-            SandboxPaths.isWritable(p) -> SandboxPaths.resolveHost(workspaceDir(workspace), p.removePrefix(SandboxPaths.WORKSPACE).trimStart('/'))
-            forWrite -> null
-            else -> SandboxPaths.resolveHost(skillsDir, p.removePrefix(SandboxPaths.SKILLS).trimStart('/'))
-        }
+        return SandboxPaths.resolveHost(workspaceDir(workspace), p.removePrefix(SandboxPaths.WORKSPACE).trimStart('/'))
     }
 
     override val files = WorkspaceFileGate(NioFdSys)
 
     override fun hostRoot(workspace: String, normalized: String, forWrite: Boolean): Pair<File, String>? = when {
         SandboxPaths.isWritable(normalized) -> workspaceDir(workspace) to normalized.removePrefix(SandboxPaths.WORKSPACE).trimStart('/')
-        forWrite -> null
-        else -> skillsDir to normalized.removePrefix(SandboxPaths.SKILLS).trimStart('/')
+        else -> null
     }
 
     override suspend fun share(file: File, name: String): String { shared += file to name; return "Download/Deck/$name" }
@@ -78,12 +70,4 @@ class FakeSandbox(var status: SandboxStatus = SandboxStatus.Ready(network = fals
         f.writeText(text)
         return "${SandboxPaths.WORKSPACE}/.deck/out-$outputs.txt"
     }
-
-    override fun scriptManifest(skillPath: String): List<ScriptEntry> = manifests[skillPath].orEmpty()
-
-    var prepares = 0
-    /** 与打包的那份不一致(且恢复不了)的脚本:"<技能>/<文件>"。 */
-    val tampered = mutableSetOf<String>()
-    override suspend fun prepare() { prepares++ }
-    override suspend fun verifyScript(skillPath: String, file: String) = "$skillPath/$file" !in tampered
 }

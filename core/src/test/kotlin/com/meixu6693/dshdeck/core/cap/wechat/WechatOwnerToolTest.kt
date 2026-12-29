@@ -34,7 +34,7 @@ class WechatOwnerToolTest {
     private fun ctx(capability: WechatOwnerCapability): ToolContext {
         val ctx = ToolContext(
             ToolConfig(false, null, false, null, false, false, null, null, null, null, null),
-            EvidenceLog(), ToolIndex(capability.tools()), null, Shots(),
+            EvidenceLog(), ToolIndex(capability.tools()), Shots(),
         )
         capability.onTaskStart(ctx)
         return ctx

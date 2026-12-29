@@ -83,7 +83,7 @@ class ToolDispatcher internal constructor(
     private val evidenceLog = EvidenceLog()
     private val shots = Shots()
     internal val ctx = ToolContext(
-        config, evidenceLog, ToolIndex(tools), capabilities.firstNotNullOfOrNull { it.scripts }, shots,
+        config, evidenceLog, ToolIndex(tools), shots,
     )
     /** 有界面的能力(手机、网页)共用的那一层;界面上的事都经它。 */
     private val surfaces = surfaceLayer(ctx)
@@ -162,9 +162,6 @@ class ToolDispatcher internal constructor(
 
     /** 运行状态里写的此刻那个地方的版本(网页的手机版、电脑版);没有或读不到为 null。 */
     suspend fun placeMode(): String? = surfaces.mode()
-
-    /** 本任务提供跑技能脚本的工具(参考资料的附注按它写)。 */
-    fun scriptsOffered(): Boolean = ctx.scripts?.offered() == true
 
     /**
      * 系统提示词里各能力与核心的段落,按发给模型的同一份工具列表 [specs] 判断有没有;收着的能力组只在展开后才有自己的段落。

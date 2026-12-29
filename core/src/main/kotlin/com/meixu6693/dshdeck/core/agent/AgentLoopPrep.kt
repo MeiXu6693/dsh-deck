@@ -8,7 +8,7 @@ import com.meixu6693.dshdeck.core.learn.knowledge.ChannelAdvisor
 import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeEntry
 import com.meixu6693.dshdeck.core.learn.memory.MemoryContext
 import com.meixu6693.dshdeck.core.learn.memory.ProfileContext
-import com.meixu6693.dshdeck.core.learn.knowledge.toolsNote
+import com.meixu6693.dshdeck.core.learn.knowledge.UNAVAILABLE_TOOLS_NOTE
 import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
@@ -82,7 +82,7 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
         observed = observed,
         deskNote = deskNote,
         channel = if (knowledge != null) channelLine(matched) else null,
-        knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
+        knowledge = matched, knowledgeNote = UNAVAILABLE_TOOLS_NOTE, withLinks = flags.deepLinks,
         skillsIndex = index,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
     )
@@ -97,7 +97,7 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
 
 /** 前台 App/站点的参考资料补进历史(确定性,不靠关键词猜);技能开局已全部列出,这里不再补。有屏图的 App 再随 APP.md 接一段页面结构。 */
 internal suspend fun AgentLoop.injectKnowledge(history: MutableList<Message>, e: KnowledgeEntry?, pkg: String?) {
-    ctx.knowledge(e, toolsNote(tools.scriptsOffered()), flags.deepLinks)?.let { m ->
+    ctx.knowledge(e, UNAVAILABLE_TOOLS_NOTE, flags.deepLinks)?.let { m ->
         if (flags.deepLinks && e!!.links.isNotEmpty()) tools.allowLinks(e.links)
         history += m
         if (e?.trial == true) emit(RunEvent.State(now(), "knowledge_trial_used", e.name))

@@ -25,10 +25,10 @@ class SandboxPathsTest {
         assertNull(SandboxPaths.resolveHost(Files.createTempDirectory("r").toFile(), "../x"))
     }
 
-    @Test fun skillsReadableNotWritable() {
-        val p = SandboxPaths.normalize("/opt/deck/skills/app/x/scripts/a.py")
-        assertEquals("/opt/deck/skills/app/x/scripts/a.py", p)
-        assertFalse(SandboxPaths.isWritable(p!!))
+    @Test fun skillsOutsideWorkspace() {
+        val path = "/opt/deck/skills/app/x/scripts/a.py"
+        assertNull(SandboxPaths.normalize(path))
+        assertFalse(SandboxPaths.isWritable(path))
         assertTrue(SandboxPaths.isWritable(SandboxPaths.normalize("out/a.png")!!))
     }
 

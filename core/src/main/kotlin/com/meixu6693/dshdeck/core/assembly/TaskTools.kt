@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.assembly
 
-import com.meixu6693.dshdeck.core.agent.CoreSections
 import com.meixu6693.dshdeck.core.agent.DO_STEPS_TOOL
 import com.meixu6693.dshdeck.core.cap.phone.AppPacing
 import com.meixu6693.dshdeck.core.cap.phone.AppTempo
@@ -115,8 +114,6 @@ fun toolDispatcher(
     onSandboxProgress: (String) -> Unit = {},
     /** 沙箱工具在等运行环境准备好(任务卡片显示「正在准备」)。 */
     onSandboxPreparing: () -> Unit = {},
-    /** 开始跑技能脚本时;不给就按 [onSandboxCommand] 报。 */
-    onSandboxScript: ((String) -> Unit)? = null,
     /** 这个任务里沙箱命令累计最多跑多久(设置 › 干活时的档位);默认 [SANDBOX_BUDGET_MS]。 */
     sandboxBudgetMs: Long = SANDBOX_BUDGET_MS,
     /** 发给主模型的图统一编码用;为空时原样发。 */
@@ -206,7 +203,7 @@ fun toolDispatcher(
         object : CapabilityProvider {
             override val id = SANDBOX
             override fun open(spec: RunSpec) = SandboxCapability(sandbox, workspace, visionEnabled,
-                onSandboxCommand, onSandboxProgress, onSandboxPreparing, onSandboxScript,
+                onSandboxCommand, onSandboxProgress, onSandboxPreparing,
                 folderAccess = attendedUi && !spec.readOnly,
                 folderFileImporter = folderFileImporter,
                 // When both sources are available, the helper group already registers the shared tools.
@@ -279,7 +276,6 @@ private val RENAMED = mapOf("web_wait_for" to "browser_wait") +
 private val MOVED: Map<String, List<String>> = mapOf(
     "find_skills" to listOf("knowledge_search", "skill_search"),
     "skill_view" to listOf("knowledge_read", "skill_read"),
-    "run_script" to listOf("run_bundled_script"),
     "report_barrier" to listOf("handle_obstacle"),
     "report_failure" to listOf("end_not_done"),
     "request_input" to listOf("ask_user"),

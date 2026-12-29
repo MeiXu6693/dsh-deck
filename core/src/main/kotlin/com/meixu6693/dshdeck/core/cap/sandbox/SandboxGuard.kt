@@ -15,7 +15,6 @@ import com.meixu6693.dshdeck.core.safety.guard.OffScreenGuard
 
 /** 一个任务里沙箱命令累计最多跑这么久。 */
 const val SANDBOX_BUDGET_MS = 30 * 60_000L
-private val SANDBOX_COMMANDS = setOf(RunCommand.name, RunBundledScript.name)
 private const val SANDBOX_LOOP_WARN = 3
 private const val SANDBOX_LOOP_STOP = 5
 private const val SANDBOX_LOOP_HINT = "This exact command has failed several times in a row. Do not repeat it unchanged: read the error, then try a different approach."
@@ -31,7 +30,7 @@ class SandboxGuard(private val budgetMs: Long = SANDBOX_BUDGET_MS) : OffScreenGu
 
     /** 时长用完时代替执行的结果;没用完为 null。分钟数跟着实际预算走(默认 30,设置里可调档位)。 */
     override fun exhausted(tool: String): JsonObject? {
-        if (tool !in SANDBOX_COMMANDS || usedMs < budgetMs) return null
+        if (tool != RunCommand.name || usedMs < budgetMs) return null
         return buildJsonObject {
             put("ok", false); put("error", "sandbox_budget_exhausted")
             put("message", "Sandbox commands in this task have used their ${budgetMs / 60_000} minutes. Finish with what you have, or end_not_done.")
@@ -41,7 +40,7 @@ class SandboxGuard(private val budgetMs: Long = SANDBOX_BUDGET_MS) : OffScreenGu
 
     /** 命令的时限不超过剩下的时长,一条命令不会把累计时长冲过上限。参数不对的原样交给工具层去拒。 */
     override fun capTimeout(call: Part.ToolCall, args: JsonObject): Part.ToolCall {
-        if (call.name !in SANDBOX_COMMANDS || args.isEmpty()) return call
+        if (call.name != RunCommand.name || args.isEmpty()) return call
         val leftSec = ((budgetMs - usedMs) / 1000).coerceAtLeast(1)
         val given = args["timeoutSec"]
         val requested = if (given == null) DEFAULT_TIMEOUT_SEC.toLong()
@@ -51,7 +50,7 @@ class SandboxGuard(private val budgetMs: Long = SANDBOX_BUDGET_MS) : OffScreenGu
     }
 
     override fun result(tool: String, args: JsonObject, content: JsonObject): List<GuardVerdict> {
-        if (tool !in SANDBOX_COMMANDS) return emptyList()
+        if (tool != RunCommand.name) return emptyList()
         (content["durationMs"] as? JsonPrimitive)?.longOrNull?.let { usedMs += it }
         if ((content["ok"] as? JsonPrimitive)?.booleanOrNull != false) {
             lastSignature = null; repeats = 0

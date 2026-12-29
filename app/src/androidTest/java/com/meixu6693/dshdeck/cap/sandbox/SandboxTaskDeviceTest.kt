@@ -18,10 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -84,27 +82,6 @@ class SandboxTaskDeviceTest {
         assertTrue("$end", end is TaskState.Succeeded && "55" in end.answer)
         // 任务卡片上显示过沙箱这一步
         assertTrue(states.toString(), states.any { it is TaskState.Running && it.note.startsWith("正在处理文件:python3 sum.py") })
-    }
-
-    @Test fun scriptArgsWithSpacesReachScript() {
-        // 测试技能经「打包的那份」加进去:清单和脚本核对都以打包的为准,直接写进沙箱目录的会被换回去
-        SkillsSync.extraForTests = mapOf(
-            "skills/deck-device-test/scripts/manifest.json" to """[{"file":"scripts/echo.py","runnable":true}]""".toByteArray(),
-            "skills/deck-device-test/scripts/echo.py" to "import sys\nfor a in sys.argv[1:]:\n    print(a)\n".toByteArray(),
-        )
-        try {
-            TaskService.start(context, "回显参数", "sandbox-args-${UUID.randomUUID()}")
-            model.awaitCall()
-            model.feed("run_bundled_script", """{"source":"skills/deck-device-test","script":"scripts/echo.py","args":["报表 (1).csv","a;rm -rf /","\"q\""]}""")
-            val result = lastToolResult(model.awaitCall())
-            assertTrue(result, result.contains("\"exitCode\":0"))
-            assertTrue(result, result.contains("报表 (1).csv\\na;rm -rf /\\n\\\"q\\\"\\n"))
-            model.answer("好了")
-            assertNotNull(awaitEnd())
-        } finally {
-            SkillsSync.extraForTests = emptyMap()
-            runBlocking { SkillsSync.sync(SandboxDirs(context)) }
-        }
     }
 
     /** 真模型(已在 App 里配好的那个):算 1 到 100 的平方和,记下有没有用沙箱。只在 -e liveSandbox 1 时跑。 */

@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.core.cap.mcp.McpStdioProcess
 import com.meixu6693.dshdeck.core.cap.sandbox.CommandResult
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxPort
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptEntry
 import com.meixu6693.dshdeck.core.workspace.NioFdSys
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
@@ -69,7 +68,6 @@ class McpConnectorStateTest {
         override fun freeBytes(): Long = 1L shl 30
         override fun workspaceBytes(workspace: String): Long = 0
         override fun saveOutput(workspace: String, text: String): String = ""
-        override fun scriptManifest(skillPath: String): List<ScriptEntry> = emptyList()
     }
 
     private fun stdioProcess(): McpStdioProcess {

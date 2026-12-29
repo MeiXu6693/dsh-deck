@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.core.capability
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenFamily
 import com.meixu6693.dshdeck.core.screen.uistate.Surface
 import com.meixu6693.dshdeck.core.safety.guard.OffScreenGuard
-import com.meixu6693.dshdeck.core.learn.knowledge.BundledScripts
 import com.meixu6693.dshdeck.core.screen.observation.Look
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolContext
@@ -82,9 +81,6 @@ internal interface Capability : PromptSections {
 
     /** 接上了端口的屏幕;没有为 null。本能力那一套屏幕工具只作用在它上面。 */
     val surface: Surface? get() = null
-
-    /** 能跑技能脚本时给出。 */
-    val scripts: BundledScripts? get() = null
 
     /** 本任务开始:把工具要用的端口与状态放进工具上下文。 */
     fun onTaskStart(ctx: ToolContext) {}

@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.core.agent
 
-import com.meixu6693.dshdeck.core.model.ModelReply
-import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.cap.sandbox.FakeSandbox
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.core.tool.FakeScreen
@@ -169,7 +166,7 @@ class SystemPromptTest {
         val s = SandboxCapability.section(SandboxStatus.Ready(network = false), false)
         assertFalse(SandboxCapability.PREPARING in s)
         assertTrue("do not mention a sandbox to the user", "Do not mention a sandbox" in s)
-        for (t in listOf("run_command", "run_bundled_script", "read_file", "write_file", "search_files", "share_file", "/workspace", "/workspace/inbox/", "knowledge_read", "skill_read")) {
+        for (t in listOf("run_command", "read_file", "write_file", "search_files", "share_file", "/workspace", "/workspace/inbox/", "knowledge_read", "skill_read")) {
             assertTrue(t, t in s)
         }
         assertFalse("{{" in s)

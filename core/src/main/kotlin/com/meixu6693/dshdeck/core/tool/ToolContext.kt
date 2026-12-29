@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import com.meixu6693.dshdeck.core.screen.visual.Shots
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
-import com.meixu6693.dshdeck.core.learn.knowledge.BundledScripts
 import com.meixu6693.dshdeck.core.trigger.Scheduled
 import com.meixu6693.dshdeck.core.trigger.TriggerDefinition
 import com.meixu6693.dshdeck.core.trigger.ScheduleAdmin
@@ -70,8 +69,6 @@ internal class ToolContext(
     val evidence: EvidenceLog,
     /** 本任务可能提供的全部工具的声明(页面脚本按动作找工具)。 */
     val tools: ToolIndex,
-    /** 能跑技能脚本的能力;没有为 null。 */
-    val scripts: BundledScripts?,
     val shots: Shots,
 ) {
     private val parts = HashMap<CapabilityKey<*>, Any>()

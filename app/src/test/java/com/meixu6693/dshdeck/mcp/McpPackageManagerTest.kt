@@ -9,16 +9,13 @@ import com.meixu6693.dshdeck.core.cap.mcp.McpStdioProcess
 import com.meixu6693.dshdeck.core.cap.sandbox.CommandResult
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxPort
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptEntry
 import com.meixu6693.dshdeck.core.workspace.NioFdSys
 import com.meixu6693.dshdeck.core.workspace.SandboxError
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import com.meixu6693.dshdeck.settings.KeyCipher
 import com.meixu6693.dshdeck.settings.McpServerStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -85,7 +82,6 @@ class McpPackageManagerTest {
         override fun freeBytes(): Long = 1L shl 30
         override fun workspaceBytes(workspace: String): Long = 0
         override fun saveOutput(workspace: String, text: String): String = ""
-        override fun scriptManifest(skillPath: String): List<ScriptEntry> = emptyList()
     }
 
     private val npm = McpPackageSpec("npm", "@scope/server-filesystem", "1.2.3", "https://registry.npmjs.org/package/server-filesystem")

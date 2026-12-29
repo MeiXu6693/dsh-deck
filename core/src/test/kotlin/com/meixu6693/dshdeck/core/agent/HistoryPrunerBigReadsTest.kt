@@ -52,7 +52,7 @@ class HistoryPrunerBigReadsTest {
             round("b", "run_command", buildJsonObject { put("output", big); put("exitCode", 0) }.toString()) +
             round("c", "read_file", buildJsonObject { put("content", big); put("path", "/workspace/a.txt"); put("nextOffset", 10) }.toString()) +
             round("d", "web_evaluate_js", buildJsonObject { put("result", JsonObject(mapOf("rows" to JsonPrimitive(big)))) }.toString()) +
-            round("e", "run_bundled_script", "plain text output " + big) +
+            round("e", "run_command", "plain text output " + big) +
             round("f", "search_files", buildJsonObject { put("matches", big) }.toString()) +
             round("g", "phone_tap", "{\"ok\":true}")
         val rs = results(HistoryPruner.prune(history, TOOLS, HistoryPruner.Cut(2))).associateBy { it.callId }

@@ -5,9 +5,6 @@ import com.meixu6693.dshdeck.core.capability.CapabilityKey
 import com.meixu6693.dshdeck.core.capability.CapabilityStatus
 import com.meixu6693.dshdeck.core.capability.PromptEnv
 import com.meixu6693.dshdeck.core.safety.guard.OffScreenGuard
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptManifest
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptState
-import com.meixu6693.dshdeck.core.learn.knowledge.BundledScripts
 import com.meixu6693.dshdeck.core.prompt.Prompts
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolContext
@@ -25,7 +22,6 @@ internal class SandboxCapability(
     onCommand: (String) -> Unit,
     onProgress: (String) -> Unit,
     onPreparing: () -> Unit,
-    onScript: ((String) -> Unit)?,
     folderAccess: Boolean = false,
     /** 这个任务里沙箱命令累计最多跑多久(设置 › 干活时的档位);默认 30 分钟。 */
     private val budgetMs: Long = SANDBOX_BUDGET_MS,
@@ -34,7 +30,7 @@ internal class SandboxCapability(
 ) : Capability {
     override val id = SANDBOX
 
-    val runner = port?.let { SandboxTools(it, workspace, visionEnabled, onCommand = onCommand, onProgress = onProgress, onPreparing = onPreparing, onScript = onScript, folderAccess = folderAccess, folderFileImporter = folderFileImporter) }
+    val runner = port?.let { SandboxTools(it, workspace, visionEnabled, onCommand = onCommand, onProgress = onProgress, onPreparing = onPreparing, folderAccess = folderAccess, folderFileImporter = folderFileImporter) }
 
     /** 设备支持沙箱(工具已提供,可能还在准备)。 */
     fun available(): Boolean = runner?.available() == true
@@ -61,25 +57,6 @@ internal class SandboxCapability(
         val p = port?.takeIf { available() }
         val shared = workspace().startsWith(PROJECT_WORKSPACE_PREFIX)
         return listOf(env.gate(section(p?.status() ?: SandboxStatus.NotInstalled, p?.networkAllowed() == true, sharedWorkspace = shared)))
-    }
-
-    override val scripts = object : BundledScripts {
-        override fun offered() = available()
-
-        override suspend fun ready(): Boolean {
-            val p = port ?: return false
-            if (p.status() !is SandboxStatus.Ready) return false
-            p.prepare()
-            return true
-        }
-
-        override fun scripts(skillDir: String): List<ScriptState> {
-            val network = (port?.status() as? SandboxStatus.Ready)?.network == true
-            return port?.scriptManifest(skillDir).orEmpty().map { e ->
-                val (run, reason) = ScriptManifest.effectiveRunnable(e, network)
-                ScriptState(e.file, run, reason)
-            }
-        }
     }
 
     override fun onTaskStart(ctx: ToolContext) {

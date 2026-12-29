@@ -20,7 +20,6 @@ import com.meixu6693.dshdeck.core.tool.bool
 import com.meixu6693.dshdeck.core.tool.fail
 import com.meixu6693.dshdeck.core.tool.int
 import com.meixu6693.dshdeck.core.tool.str
-import com.meixu6693.dshdeck.core.tool.strArray
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,28 +72,6 @@ internal object RunCommand : SandboxTool {
         listOfNotNull(res(r, "output")?.let { output("退出码 ${res(r, "exitCode")}:\n$it", Place.command("run_command「${o.argStr("command")?.take(200)}」"), o.argStr("command")) })
 }
 
-internal object RunBundledScript : SandboxTool {
-    override val verb = Verb.RunBundledScript
-    override val label = "运行自带脚本"
-    override val risk = Risk.Write
-    override val composite = true
-    override val logged = true
-    override val wideTarget = true
-    override val def = ToolDef("run_bundled_script",
-        Prompts.tool("run_bundled_script"),
-        mapOf(
-            "source" to str("Directory the script ships in, under /opt/deck/skills: the scriptSource from knowledge_read or skill_read, e.g. skills/documents."),
-            "script" to str("Path of the script inside that directory, e.g. scripts/extract_pdf.py."),
-            "args" to strArray("Arguments, at most 50, each passed unchanged.", 50),
-            "timeoutSec" to int(TIMEOUT, 1, 600),
-        ), listOf("source", "script"))
-
-    override suspend fun execute(a: Args, ctx: ToolContext) = ctx.sandboxRunner!!.run { ws, ready -> runScript(a, ws, ready.network, ctx.callId, ctx.sub, ctx.tools) }
-    override fun logTarget(o: JsonObject, r: ToolExecution, ctx: ToolContext) = listOfNotNull(o.argStr("source"), o.argStr("script")).joinToString("/")
-    override fun observations(o: JsonObject, r: ToolExecution, log: EvidenceLog) =
-        listOfNotNull(res(r, "output")?.let { output("退出码 ${res(r, "exitCode")}:\n$it", Place.command("run_bundled_script ${o.argStr("source")}/${o.argStr("script")}"), o["args"]?.toString()) })
-}
-
 internal object ReadFile : SandboxTool {
     override val verb = Verb.ReadFile
     override val label = "读文件"
@@ -103,7 +80,7 @@ internal object ReadFile : SandboxTool {
     override val def = ToolDef("read_file",
         Prompts.tool("read_file"),
         mapOf(
-            "path" to str("Workspace/skill path, or a /folders file returned by list_folder_files."),
+            "path" to str("Workspace path, or a /folders file returned by list_folder_files."),
             "offset" to int("Byte offset to start at (default 0).", 0),
             "limit" to int("Bytes to read, 1-262144 (default 65536).", 1, MAX_READ_BYTES),
         ), listOf("path"))
@@ -238,5 +215,5 @@ internal object ListFolderFiles : SandboxTool {
 }
 
 internal object SandboxGroup {
-    val tools: List<AgentTool> = listOf(RunCommand, RunBundledScript, ReadFile, WriteFile, SearchFiles, ShareFile, ViewImage, ListFolderFiles)
+    val tools: List<AgentTool> = listOf(RunCommand, ReadFile, WriteFile, SearchFiles, ShareFile, ViewImage, ListFolderFiles)
 }

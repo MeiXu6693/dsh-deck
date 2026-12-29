@@ -11,7 +11,7 @@ import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Host-side runtime store, workspace and skill directories with a shared file gate. */
+/** Host-side runtime store, workspace directories with a shared file gate. */
 class SandboxDirs internal constructor(
     val root: File, val nativeDir: File,
     /** 宿主侧读写这些目录(沙箱碰得到)都过它;手机上是 [AndroidFdSys.gate],JVM 测试传按路径的那份。 */
@@ -26,7 +26,6 @@ class SandboxDirs internal constructor(
 
     val rootfs: File get() = File(root, BundledRuntime.STORE_NAME)
     val work: File get() = File(root, "work")
-    val skills: File get() = File(root, "skills")
     /** 一个工作区对应一个目录:项目为 `p-<ID>`,对话为 `c-<ID>` 或 `h-<哈希>`(与 `p-` 永不撞名)。 */
     fun workspace(key: WorkspaceKey): File = File(work, dirName(key))
 

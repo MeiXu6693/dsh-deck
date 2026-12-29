@@ -19,8 +19,6 @@ import com.meixu6693.dshdeck.core.cap.sandbox.SandboxShell
 import com.meixu6693.dshdeck.core.cap.sandbox.PhoneCommandHandler
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.core.cap.sandbox.ShareRules
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptEntry
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptManifest
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +74,6 @@ class AndroidSandbox internal constructor(
     private val version: String = "",
     private val exporter: (suspend (GatedFile, String) -> SharedFile)? = null,
     private val onShared: (SharedFile) -> Unit = {},
-    private val sync: suspend () -> Unit = {},
-    private val skillFiles: () -> Map<String, ByteArray> = { emptyMap() },
     private val startPreparing: () -> Job? = { null },
     private val allowNetwork: (() -> Boolean)? = null,
     private val clientScript: () -> ByteArray? = { null },
@@ -93,8 +89,7 @@ class AndroidSandbox internal constructor(
 
     constructor(context: Context, state: SandboxState, onShared: (SharedFile) -> Unit = {}) : this(
         SandboxDirs(context), { state.status.value }, { SandboxDns.servers(context) }, bridges = true, version = versionOf(context),
-        exporter = ShareExporter(context)::export, onShared = onShared, sync = { SkillsSync.sync(SandboxDirs(context)) { state.status.value is SandboxStatus.Ready } },
-        skillFiles = { SkillsSync.bundled },
+        exporter = ShareExporter(context)::export, onShared = onShared,
         startPreparing = { RuntimePreparer.current },
         allowNetwork = { state.networkAllowed },
         clientScript = { context.assets.open("sandbox/deck").use { it.readBytes() } },
@@ -190,7 +185,6 @@ class AndroidSandbox internal constructor(
         }.orEmpty()
         requireReady()
         val network = (status() as? SandboxStatus.Ready)?.network == true
-        prepare()
         return tree.shared {
             work.lock.withLock { withContext(Dispatchers.IO) {
                 val ws = dir(workspace).also {
@@ -267,7 +261,6 @@ class AndroidSandbox internal constructor(
         require(!sharedHarnessWorkspaces || (dshHome && rel.isEmpty()))
         requireReady()
         val network = (status() as? SandboxStatus.Ready)?.network == true
-        prepare()
         val home = if (dshHome) "/opt/deck-dsh-home" else "/workspace"
         val extra = mapOf("DECK_WORK_ROOT" to "/workspace") + environment
         val env = GuestEnvironment.base(home = home, network = network, extra = extra).withDsh()
@@ -297,7 +290,6 @@ class AndroidSandbox internal constructor(
         if (freeBytes() < MIN_FREE_BYTES) {
             throw SandboxError("storage_low", "The phone has less than 500 MB free, so the terminal cannot open.", false)
         }
-        prepare()
         val cwd = workspaceGuestPath(workspace)
         val env = GuestEnvironment.base(
             home = cwd, network = network, extra = mapOf("DECK_CONVERSATION" to workspace), terminal = true,
@@ -375,19 +367,14 @@ class AndroidSandbox internal constructor(
 
     override fun hostPath(workspace: String, sandboxPath: String, forWrite: Boolean): File? {
         val p = SandboxPaths.normalize(sandboxPath) ?: return null
-        return when {
-            SandboxPaths.isWritable(p) -> SandboxPaths.resolveHost(dir(workspace), p.removePrefix(SandboxPaths.WORKSPACE).trimStart('/'))
-            forWrite -> null
-            else -> SandboxPaths.resolveHost(dirs.skills, p.removePrefix(SandboxPaths.SKILLS).trimStart('/'))
-        }
+        return SandboxPaths.resolveHost(dir(workspace), p.removePrefix(SandboxPaths.WORKSPACE).trimStart('/'))
     }
 
     override val files: WorkspaceFileGate get() = dirs.gate
 
     override fun hostRoot(workspace: String, normalized: String, forWrite: Boolean): Pair<File, String>? = when {
         SandboxPaths.isWritable(normalized) -> dir(workspace).also { if (forWrite) it.mkdirs() } to normalized.removePrefix(SandboxPaths.WORKSPACE).trimStart('/')
-        forWrite -> null
-        else -> dirs.skills to normalized.removePrefix(SandboxPaths.SKILLS).trimStart('/')
+        else -> null
     }
 
     fun uploadCheck(key: WorkspaceKey, sandboxPath: String): WorkspacePathCheck = uploadCheck(key.wire, sandboxPath)
@@ -470,23 +457,6 @@ class AndroidSandbox internal constructor(
             }
         }
         throw IOException("cannot save output: too many files")
-    }
-
-    override fun scriptManifest(skillPath: String): List<ScriptEntry> {
-        val bytes = skillFiles()["$skillPath/scripts/manifest.json"] ?: return emptyList()
-        return ScriptManifest.parse(bytes.toString(Charsets.UTF_8))
-    }
-
-    override suspend fun prepare() {
-        try { sync() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "skill sync failed", e) }
-    }
-
-    override suspend fun verifyScript(skillPath: String, file: String): Boolean {
-        val rel = "$skillPath/$file"
-        val expected = skillFiles()[rel] ?: return false
-        if (withContext(Dispatchers.IO) { SkillsSync.matches(dirs, rel, expected) }) return true
-        prepare()
-        return withContext(Dispatchers.IO) { SkillsSync.matches(dirs, rel, expected) }
     }
 
     private fun bridgeFor(workspace: String, network: Boolean, onProgress: (String) -> Unit, phone: PhoneCommandHandler?): SandboxBridge {

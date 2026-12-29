@@ -4,7 +4,6 @@ import java.io.Closeable
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import com.meixu6693.dshdeck.core.learn.knowledge.ScriptEntry
 import com.meixu6693.dshdeck.core.workspace.SandboxError
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
@@ -60,13 +59,13 @@ interface SandboxPort {
         onProgress: (String) -> Unit, phone: PhoneCommandHandler?): CommandResult =
         run(workspace, argv, cwd, timeoutMs, onProgress)
 
-    /** 沙箱路径对应的宿主文件;越界(含符号链接指到外面)或 [forWrite] 时不在工作区下,返回 null。只用来判断,读写走 [files]。 */
+    /** 沙箱路径对应的宿主文件;越界(含符号链接指到外面),返回 null。只用来判断,读写走 [files]。 */
     fun hostPath(workspace: String, sandboxPath: String, forWrite: Boolean): File?
 
     /** 宿主侧读写沙箱目录里的文件都过这一道:打开一次、在句柄上核实、再在这个句柄上读写。 */
     val files: WorkspaceFileGate
 
-    /** 规范化后的沙箱路径 → (宿主根目录, 根下相对路径),交给 [files];技能目录只读,越界为 null。工作区目录不存在时建上。 */
+    /** 规范化后的沙箱路径 → (宿主根目录, 根下相对路径),交给 [files];越界为 null。工作区目录不存在时建上。 */
     fun hostRoot(workspace: String, normalized: String, forWrite: Boolean): Pair<File, String>?
 
     /** 存到手机的「下载/Deck」,返回 "Download/Deck/<名字>"。 */
@@ -80,20 +79,11 @@ interface SandboxPort {
      */
     fun saveOutput(workspace: String, text: String): String
 
-    /** [skillPath]:`/opt/deck/skills` 下的技能目录(相对路径);读随 App 打包的那份清单,没有为空。 */
-    fun scriptManifest(skillPath: String): List<ScriptEntry>
-
     /**
      * 运行环境还没准备好(首次启动解包中、或还没开始)时:开始准备并等它,最多 [timeoutMs];返回等完后的状态。
      * 不支持的设备、准备失败时尽快返回。默认实现不等。
      */
     suspend fun awaitReady(timeoutMs: Long): SandboxStatus = status()
-
-    /** 把 `/opt/deck/skills` 核对成随 App 打包的那份:多出、缺少、改过的都重新同步。失败只记下,不抛。 */
-    suspend fun prepare() {}
-
-    /** [skillPath] 下的 [file] 与打包的那份逐字节相同;不同就重新同步一次再核,仍不同为 false。 */
-    suspend fun verifyScript(skillPath: String, file: String): Boolean = true
 }
 
 /** [SandboxPort.openProcess] 返回的长驻进程;关闭时整棵进程树结束。 */

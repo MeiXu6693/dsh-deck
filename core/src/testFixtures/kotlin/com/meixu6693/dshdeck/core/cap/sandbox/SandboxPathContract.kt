@@ -40,8 +40,9 @@ abstract class SandboxPathContract {
         }
     }
 
-    @Test fun skillsReadableNotWritable() {
-        assertNotNull(sb.hostPath(workspace, "/opt/deck/skills/domain/x/SKILL.md", forWrite = false))
+    @Test fun skillsOutsideWorkspace() {
+        assertNull(sb.hostPath(workspace, "/opt/deck/skills/domain/x/SKILL.md", forWrite = false))
+        assertNull(sb.hostRoot(workspace, "/opt/deck/skills/domain/x/SKILL.md", forWrite = false))
         assertNull(sb.hostPath(workspace, "/opt/deck/skills/domain/x/SKILL.md", forWrite = true))
     }
 

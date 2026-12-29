@@ -89,10 +89,6 @@ class EvalRunTest {
         testTasks.evalHooks.onTakeover = onTakeover
         // Decline any confirmation that reaches the gate. Some tools act without a confirmation.
         testTasks.evalHooks.autoDecideConfirmation = { false }
-        // 评测默认不学技能、不自动记忆:跑出来的分数不受上一轮学到的东西影响;要测时显式打开
-        testTasks.evalHooks.learnSkills = args.getString("learnSkills") == "on"
-        testTasks.evalHooks.rememberMemory = args.getString("memory") == "on"
-        testTasks.evalHooks.autoApproveSkillDrafts = args.getString("autoApproveSkills") == "true"
         testTasks.evalHooks.operatingPace = OperatingPace.parse(args.getString("evalPace")) ?: OperatingPace.FAST
         val allowIrreversible = args.getString("evalAllowIrreversible") == "true"
         val prices = prices()

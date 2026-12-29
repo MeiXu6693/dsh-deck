@@ -291,7 +291,6 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
         val deliveryId = "result:${run.key}"
         run.clearTakeoverStage()
         synchronized(notifyLock) { getSystemService(NotificationManager::class.java).cancel(id(ID_ATTENTION, run)) }
-        // 先发结果通知,再在后台学(提取记忆、记技能结果、起草技能);用进程级作用域,服务退出也做完
         var delivered = false
         val app = applicationContext
         runCatching {
@@ -299,16 +298,14 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
             // A storage failure skips sending but must still release this task's slot below.
             val delivery = prepareResult(run, end, deliveryId)
             center.markResult(run, describe(end).second, deliveryId, successful = end is TaskState.Succeeded)
-            RunLearning.launchAfter(MemoryRuntime.of(service).scope + meter, {
-                delivered = notifyResult(run, delivery) == DeliveryState.Delivered
-                // 失败结局不需要额外判定,送达后立即结束定时窗口。
-                if (delivered && end !is TaskState.Succeeded) run.triggerWindowKey?.let { key ->
-                    runCatching {
-                        TriggerRuntime.actionFailed(app, key, describe(end).second)
-                    }.onFailure { Log.w(TAG, "could not record trigger result", it) }
-                }
-            }) {
-                // 交出之后:回答按用户的要求判结局(记进运行记录和这一轮对话),只从办成的学
+            delivered = notifyResult(run, delivery) == DeliveryState.Delivered
+            // 失败结局不需要额外判定,送达后立即结束定时窗口。
+            if (delivered && end !is TaskState.Succeeded) run.triggerWindowKey?.let { key ->
+                runCatching {
+                    TriggerRuntime.actionFailed(app, key, describe(end).second)
+                }.onFailure { Log.w(TAG, "could not record trigger result", it) }
+            }
+            MemoryRuntime.of(service).scope.launch(meter) {
                 val judged = if (run.workflowAttemptId != null) workflowJudged else runCatching { run.settleOutcome(end, store) }.onFailure { Log.w(TAG, "outcome judging failed", it) }.getOrNull()
                 // 回答如实说没办成、只办了一部分的,和放弃一样记成没办成;没判成的照交出算
                 val notDone = judged?.outcome == RunOutcome.Partial || judged?.outcome == RunOutcome.NotPossible
@@ -319,8 +316,6 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
                     runCatching { TriggerRuntime.delivered(app, key) }
                         .onFailure { Log.w(TAG, "could not record trigger result", it) }
                 }
-                if (run.provenance.origin == RunOrigin.Ui && run.workflowAttemptId == null) runCatching { run.learnAfter(end, judged?.outcome, store) }
-                    .onFailure { Log.w(TAG, "learning after run failed", it) }
             }
         }.onFailure { Log.w(TAG, "result notification failed", it) }
         if (delivered) center.markDelivered(run)

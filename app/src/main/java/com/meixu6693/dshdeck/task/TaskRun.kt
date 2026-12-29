@@ -286,9 +286,9 @@ class TaskRun(
     /** 收尾后的交代与学习。 */
     private val runTeardown = RunTeardown(
         service, conversationId, goal, runState,
-        kit = { kit }, env = env, memoryRuntime = memoryRuntime,
+        resultContext = { resultContext },
         routeStore = routeStore,
-        workflowAttemptId = { workflowAttemptId }, noticeTainted = { noticeTainted }, provenance = { provenance },
+        workflowAttemptId = { workflowAttemptId },
     )
     /** 手机侧运行时(浮层声音、静音、目标监视、浏览器页触摸暂停)。 */
     internal val phoneRuntime = PhoneRuntime(
@@ -785,8 +785,7 @@ class TaskRun(
     @Volatile internal var handoverRef: Takeover? = null
     @Volatile private var sideScope: CoroutineScope? = null
 
-    /** 任务收尾后判结局、学东西要用的;[execute] 里填上。 */
-    @Volatile internal var kit: LearnKit? = null
+    @Volatile internal var resultContext: RunResultContext? = null
 
     /** 停下时正在写的那段字(模型请求已流出的可见文字);收尾前取,收尾后状态就换成终态了。 */
     fun draftText(): String? = runState.draftText()
@@ -799,7 +798,6 @@ class TaskRun(
 
     /**
      * 用户停止之后:按这次已经做了的事写几行交代(见 [StopSummary]),只读运行记录,不再操作任何东西。
-     * 轻量模型优先,没配用主模型;没模型、出错、超时就按记录直接拼。没什么可交代的为 null。
      */
     suspend fun stopSummary(draft: String?): String? = runTeardown.stopSummary(draft)
 
@@ -810,14 +808,8 @@ class TaskRun(
      */
     suspend fun settleOutcome(end: TaskState, conversations: ConversationStore): JudgedOutcome? = runTeardown.settleOutcome(end, conversations)
 
-    /**
-     * 结果通知发出之后调用:记下用到的个人技能的结果、提取记忆、起草技能,提示挂到这一轮的结果卡片上并存进对话。
-     * 在进程级的作用域里跑,服务退出也不中断。
-     */
     /** 开工时这段对话里有没有通知提醒(见 [NoticeTurn]);[execute] 一开始按存着的全部轮次定。 */
     @Volatile internal var noticeTainted = false
-
-    suspend fun learnAfter(end: TaskState, outcome: RunOutcome?, conversations: ConversationStore) = runTeardown.learnAfter(end, outcome, conversations)
 
     internal fun publish(state: TaskState) {
         // 被挪走后到 gate 拦下之前,循环可能还在推理:对外先显示暂停

@@ -51,10 +51,8 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     val lightFallbacks = m.lightFallbacks
     val apps = mem.apps
     val speed = mem.speed
-    val switches = mem.switches
     val memory = mem.memory
     val profileSnapshot = mem.profileSnapshot
-    val utterances = mem.utterances
     val catalog = mem.catalog
     val sink = rec.sink
     val trace = rec.trace
@@ -132,7 +130,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     loop = agent
     liveFeed = agent.events.subscribe(liveEvents)
     mcpExternalId?.let { mcpEvents = (service.application as DeckApp).remoteTasks.attach(it, agent.events) }
-    if (native) kit = LearnKit(switches, memory, utterances, tools, agent, catalog, model, light, runStore, agent.flags.replay, priorTurns)
+    if (native) resultContext = RunResultContext(tools, agent, model, light, runStore, agent.flags.replay, priorTurns)
     return agent
 }
 

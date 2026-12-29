@@ -24,23 +24,11 @@ class EvalHooks {
      */
     @Volatile var autoDecideConfirmation: ((ConfirmationRequest) -> Boolean)? = null
 
-    /** 起草出的技能草稿直接收下(评测的训练轮)。 */
-    @Volatile var autoApproveSkillDrafts: Boolean = false
-
-    /** 覆盖「从办成的任务里学技能」开关;null 用设置里的。评测默认关(EvalRunTest 设 false),只有训练轮打开。 */
-    @Volatile var learnSkills: Boolean? = null
-
-    /** 覆盖「自动记住我说过的事」开关;null 用设置里的。评测默认关,只有记忆题集打开。 */
-    @Volatile var rememberMemory: Boolean? = null
-
     /** 覆盖设置里的操作节奏;null 用设置里的。评测和真机验收默认用「快」,按参数才换成别的。 */
     @Volatile var operatingPace: OperatingPace? = null
 
     fun reset() {
         operatingPace = null
-        autoApproveSkillDrafts = false
-        learnSkills = null
-        rememberMemory = null
         autoAnswer = null
         onTakeover = "cancel"
         maxSteps = null

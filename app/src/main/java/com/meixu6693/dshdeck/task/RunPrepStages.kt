@@ -101,10 +101,7 @@ internal suspend fun TaskRun.assembleMemory(ph: RunPhone, external: Boolean): Ru
     // 装了哪些 App:每个任务读一次,读不到就当没有;参考资料用
     val apps = try { phoneScreen.listApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     val speed = FeatureFlags.get(service).speedFlags()
-    // 记忆与个人技能:进程内同一份;总开关关着就不给记忆(不检索、不注入、不提取、没有记忆工具)
-    val switches = memoryRuntime.settings().switches.value.let { sw ->
-        sw.copy(learnSkills = env.evalHooks.learnSkills ?: sw.learnSkills, autoRemember = env.evalHooks.rememberMemory ?: sw.autoRemember)
-    }
+    val switches = memoryRuntime.settings().switches.value
     val memory = if (!external && switches.useMemory) withContext(Dispatchers.IO) { memoryRuntime.store() } else null
     val taskMemory = if (!external && switches.taskMemoryEnabled) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
     val profileSnapshot = if (!external && switches.useMemory) withContext(Dispatchers.IO) {

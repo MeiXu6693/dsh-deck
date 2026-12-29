@@ -16,6 +16,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.about.ui.Licenses
 import java.io.File
 import java.io.IOException
@@ -46,7 +47,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
     private var script: ScriptHandler? = null
     private var choosing: CompletableDeferred<List<Uri>>? = null
 
-    private data class Draft(val message: String, val session: String, val ids: List<String>, val key: UUID)
+    private data class Draft(val message: String, val session: String, val ids: List<String>, val appLogs: Boolean, val key: UUID)
     private data class Attachment(val uri: Uri, val name: String, val size: Long?)
     private class Request(
         val id: Int,
@@ -154,6 +155,9 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
+                if (action in listOf("permission", "add", "edit", "directories", "submit", "pick")) {
+                    DeckLog.event("panel $action failed ${failure.javaClass.simpleName}")
+                }
                 val error = when {
                     failure is FeedbackError -> failure.message
                     action == "about" -> "无法读取应用信息。"
@@ -239,8 +243,9 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
                 }
             }
             "add" -> {
+                if (!directories.hasAccess) throw FeedbackError("请先开启管理所有文件权限。")
                 val uri = choose { pickTree.launch(null) }.singleOrNull()
-                if (uri != null && current === request && request.active()) {
+                if (uri != null && current === request && request.active() && directories.hasAccess) {
                     withContext(Dispatchers.IO) { directories.add(uri) }
                 }
             }
@@ -283,13 +288,17 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
             val entry = attachments[id] ?: throw FeedbackError("附件已失效，请重新选择。")
             FeedbackFile(entry.name) { resolver.openInputStream(entry.uri) ?: throw IOException() }
         }
-        val input = draft?.takeIf { it.message == message && it.session == session && it.ids == ids }
-            ?: Draft(message, session, ids, UUID.randomUUID()).also { draft = it }
+        // Old plugins have no disclosure or switch. Only a checked control includes diagnostics.
+        val appLogs = data.opt("appLogs") == true
+        val input = draft?.takeIf {
+            it.message == message && it.session == session && it.ids == ids && it.appLogs == appLogs
+        } ?: Draft(message, session, ids, appLogs, UUID.randomUUID()).also { draft = it }
         val output = File.createTempFile("deck-report-", ".zip", activity.cacheDir)
         try {
             val stream = if (session.isNotEmpty()) ExportStream(request) else null
             runInterruptible(Dispatchers.IO) {
-                FeedbackArchive.write(output, message, BuildConfig.VERSION_NAME, remote, stream, files, session)
+                val diagnostics = if (appLogs) DeckLog.feedback(activity.applicationContext) else null
+                FeedbackArchive.write(output, message, BuildConfig.VERSION_NAME, remote, stream, files, session, diagnostics)
             }
             if (request !== current || !request.active()) throw CancellationException()
             request.reply(JSONObject().put("packed", true))

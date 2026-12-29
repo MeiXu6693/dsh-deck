@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.shell.HelperHub
@@ -84,6 +87,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
         else syncedRevision != null && syncedRevision == currentRevision
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
+    val canEdit = !saving && (!native || access)
     fun persist(onSaved: () -> Unit = {}, write: () -> Unit) {
         if (saving) return
         saving = true
@@ -111,7 +115,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     }
     var editing by remember { mutableStateOf<DeviceDirectory?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || (native && !NativeDirectoryMounts.hasAccess())) return@rememberLauncherForActivityResult
         try {
             // Only the primary external-storage provider has a path in the helper's shared root.
             require(uri.scheme == "content" && uri.authority == "com.android.externalstorage.documents")
@@ -172,7 +176,8 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
         for (directory in directories) key(directory.path) {
             GroupCard {
                 ListRow(null, directory.name, directory.path, first = true,
-                    onClick = { if (!saving) editing = directory }) { RowChevron() }
+                    onClick = if (canEdit) ({ editing = directory }) else null,
+                    modifier = if (canEdit) Modifier else Modifier.alpha(0.4f).semantics { disabled() }) { RowChevron() }
                 val status = when {
                     !directory.allowed -> null
                     native && !access -> R.string.device_dirs_access_off
@@ -200,9 +205,9 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
             pickerError = false
             try { picker.launch(null) }
             catch (_: ActivityNotFoundException) { pickerError = true }
-        }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+        }, modifier = Modifier.fillMaxWidth(), enabled = canEdit)
     }
-    editing?.let { original ->
+    editing?.takeIf { !native || access }?.let { original ->
         var name by remember(original) { mutableStateOf(original.name) }
         var description by remember(original) { mutableStateOf(original.description) }
         fun close() { editing = null }

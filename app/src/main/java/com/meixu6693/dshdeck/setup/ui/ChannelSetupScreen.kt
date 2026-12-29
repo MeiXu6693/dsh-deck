@@ -30,7 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +40,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.harness.DeckLog
+import com.meixu6693.dshdeck.webshell.DeviceDirectories
 import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
 import com.meixu6693.dshdeck.cap.sandbox.GuestImage
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
@@ -92,10 +95,14 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
         )
     }
     val current by state.collectAsState()
-    val localState = rememberSaveableStateHolder()
     var local by rememberSaveable { mutableStateOf(current.stage == SetupStage.Ready) }
     var folders by rememberSaveable { mutableStateOf(current.stage == SetupStage.Ready) }
     val firstLocal = remember { !setup.localSetupDone }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var writable by rememberSaveable { mutableStateOf(false) }
+    var folderError by rememberSaveable { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val onboarding = rememberSaveable {
         !returnToRemote && !setup.deviceSetupDone && current.stage != SetupStage.Ready &&
             DeckPermission.PhoneHelper.supported(context)
@@ -122,8 +129,18 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
         }
         IntroPage.Connection -> Unit
     }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var entered by remember { mutableStateOf(false) }
+    val directories = remember(context) { DeviceDirectories(context) }
+    var access by remember { mutableStateOf(directories.hasAccess) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        access = directories.hasAccess
+        if (!access && selected != null && !saving) {
+            selected = null
+            writable = false
+            folderError = null
+        }
+    }
+    val ready = current.stage == SetupStage.Ready
+    val showFolders = firstLocal && (folders || ready)
     val busy = current.stage.busy
     val setupView = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(setupView, busy) {
@@ -133,14 +150,31 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
     }
     val installer = remember(context) { HarnessNpmInstaller(context) }
     fun enter() {
-        if (entered) return
-        entered = true
-        onEnter()
+        if (saving || !ready) return
+        val path = selected.takeIf { showFolders }
+        val write = writable
+        saving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    setup.markCompleted(path?.let { directories.useForWorkspace(it, write) })
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                DeckLog.event("workspace save failed")
+                folderError = if (path == null) R.string.device_dirs_write_failed else R.string.setup_workspace_unavailable
+                saving = false
+                return@launch
+            }
+            onEnter()
+        }
     }
 
     fun start(picked: HarnessChannel) {
         local = true
         if (state.value.stage.busy || state.value.stage == SetupStage.Ready) return
+        DeckLog.event("install start")
         setup.choose(picked)
         job?.cancel()
         state.value = SetupState(picked, SetupStage.Checking)
@@ -167,10 +201,12 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                                 HarnessNpmInstaller.Phase.Done -> snapshot
                             }
                         }
+                        DeckLog.event("install ready")
                         state.value = SetupState(picked, SetupStage.Ready, version = version)
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (failure: Exception) {
+                        DeckLog.event("install failed " + failure.javaClass.simpleName)
                         android.util.Log.w("DeckNpmRuntime", "DSH installation failed: " + failure.javaClass.simpleName)
                         val broken = (SandboxState.get(context).status.value as? SandboxStatus.Broken)?.reason
                         state.value = SetupState(
@@ -191,23 +227,10 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
         if (current.stage == SetupStage.Installing || current.stage == SetupStage.Ready) folders = true
         if (local && current.stage == SetupStage.Choosing) start(current.channel)
     }
-    if (local) {
-        localState.SaveableStateProvider("local-install") {
-            FirstRunWorkspace(
-                setup = setup,
-                showFolders = firstLocal && (folders || current.stage == SetupStage.Ready),
-                ready = current.stage == SetupStage.Ready,
-                onRetry = if (current.retryable) ({ start(current.channel) }) else null,
-                onBack = { local = false },
-                onEnter = ::enter,
-            ) { ProgressCard(current, Modifier.padding(top = 12.dp)) }
-        }
-        return
-    }
-    BackHandler(enabled = returnToRemote, onBack = onRemote)
-    val canGoBack = onboarding && !busy
+    BackHandler(enabled = returnToRemote && !saving, onBack = onRemote)
+    val canGoBack = onboarding
     fun previousPage() {
-        page = if (offerAssistant) IntroPage.Assistant else IntroPage.Phone
+        if (!saving) page = if (offerAssistant) IntroPage.Assistant else IntroPage.Phone
     }
     BackHandler(enabled = canGoBack, onBack = ::previousPage)
 
@@ -239,7 +262,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         subtitle = tr(R.string.channel_setup_latest_help),
                         badge = tr(R.string.channel_setup_recommended),
                         selected = current.channel == HarnessChannel.Latest,
-                        enabled = (!busy && current.stage != SetupStage.Ready) || current.channel == HarnessChannel.Latest,
+                        enabled = !busy && !ready,
                         first = true,
                         tag = "channel-setup-latest",
                         onClick = { start(HarnessChannel.Latest) },
@@ -249,26 +272,44 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         subtitle = tr(R.string.channel_setup_alpha_help),
                         badge = null,
                         selected = current.channel == HarnessChannel.Alpha,
-                        enabled = (!busy && current.stage != SetupStage.Ready) || current.channel == HarnessChannel.Alpha,
+                        enabled = !busy && !ready,
                         first = false,
                         tag = "channel-setup-alpha",
                         onClick = { start(HarnessChannel.Alpha) },
                     )
                 }
-                if (busy || current.stage == SetupStage.Ready) {
-                    DeckButton(tr(R.string.setup_resume_install), { local = true },
-                        Modifier.padding(top = 12.dp).fillMaxWidth())
-                } else {
+                if (current.stage == SetupStage.Choosing) {
                     FooterNote(tr(R.string.channel_setup_pick_hint), Modifier.padding(top = 12.dp))
+                } else {
+                    ProgressCard(current, Modifier.padding(top = 16.dp))
                 }
-                if (!busy) {
+                if (showFolders) {
+                    FirstRunWorkspace(directories, selected, writable, access, saving,
+                        onSelection = { path, write ->
+                            selected = path
+                            writable = write
+                            folderError = null
+                        },
+                        onError = { folderError = it })
+                }
+                if (!busy && !saving) {
                     DeckButton(
                         tr(R.string.remote_title),
                         onRemote,
-                        Modifier.padding(top = 16.dp).fillMaxWidth().testTag("mode-remote"),
+                        Modifier.padding(top = 16.dp, bottom = 12.dp).fillMaxWidth().testTag("mode-remote"),
                         kind = ButtonKind.Secondary,
                     )
-                    com.meixu6693.dshdeck.ui.RuntimeSwitch(setup = true) { !state.value.stage.busy && !entered }
+                    com.meixu6693.dshdeck.ui.RuntimeSwitch(setup = true) { !state.value.stage.busy && !saving }
+                }
+            }
+            if (ready || current.retryable || folderError != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    folderError?.let { FooterNote(tr(it), Modifier.padding(bottom = 8.dp), color = DeckTheme.colors.warn) }
+                    if (!ready && current.retryable) DeckButton(tr(R.string.channel_setup_retry), { start(current.channel) },
+                        Modifier.fillMaxWidth().testTag("channel-setup-retry"))
+                    if (ready) DeckButton(tr(R.string.setup_experience_dsh), ::enter,
+                        Modifier.fillMaxWidth().testTag("setup-experience-dsh"),
+                        enabled = !saving && (!showFolders || selected == null || access))
                 }
             }
         }

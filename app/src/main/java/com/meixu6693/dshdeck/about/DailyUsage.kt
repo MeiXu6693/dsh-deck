@@ -5,6 +5,7 @@ import android.content.Context
 import android.provider.Settings
 import android.util.Log
 import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.core.net.NetProxy
 import java.io.File
 import java.io.IOException
@@ -64,6 +65,7 @@ internal object DailyUsage {
         } catch (_: Exception) {
             "local"
         }
+        DeckLog.event("usage status=$status")
         Log.i("DeckUsage", "version=$version status=$status")
         return status in setOf("dns", "timeout", "io", "http_408") || status.startsWith("http_5")
     }

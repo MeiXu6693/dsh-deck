@@ -63,6 +63,7 @@
   }
 
   window.DeckDevicePanel = Object.freeze({
+    supportsAppLogs: true,
     request(action, data = {}) {
       if (action !== 'discard') {
         if (now() - clicked > 1500) return Promise.reject(new Error('请重新点击操作'))

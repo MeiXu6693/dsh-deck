@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.webshell
 
 import android.content.Context
+import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.harness.HarnessHost
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -86,6 +87,7 @@ internal object WebShellHostKeeper {
             job = null
         }
         running?.let { hosted ->
+            DeckLog.event("host stop ${reason.name}")
             Log.i(TAG, "stopping dsh host: " + reason)
             runCatching { hosted.close(reason) }
             withTimeoutOrNull(10_000L) { hosted.awaitExit() }
@@ -142,6 +144,7 @@ internal object WebShellHostKeeper {
             job = null
         }
         running?.let { hosted ->
+            DeckLog.event("host stop ${reason.name}")
             Log.i(TAG, "stopping dsh host: " + reason)
             runCatching { hosted.close(reason) }
         }
@@ -170,6 +173,7 @@ internal object WebShellHostKeeper {
         var rescue = useDefaults
         val owner = requireNotNull(currentCoroutineContext()[Job])
         while (currentCoroutineContext().isActive) {
+            val startMs = android.os.SystemClock.elapsedRealtime()
             val started = try {
                 synchronized(lock) {
                     if (job !== owner) return
@@ -177,6 +181,7 @@ internal object WebShellHostKeeper {
                 }
                 // 前台服务等宿主就绪后再起：首启要解压 runtime，主线程还在搭 WebShell，
                 // 先 startForegroundService 会让 onCreate 排在 10s 超时之后（Android 12 直接杀进程）。
+                DeckLog.event("host start rescue=$rescue")
                 WebShellHost.start(app, rescue, onSlow = {
                     synchronized(lock) {
                         val current = _state.value as? HostState.Starting
@@ -193,6 +198,8 @@ internal object WebShellHostKeeper {
                 throw failure
             } catch (failure: Throwable) {
                 currentCoroutineContext().ensureActive()
+                val stage = (failure as? WebShellHost.StartFailure)?.stage
+                DeckLog.event("host failed stage=$stage type=${(failure.cause ?: failure).javaClass.simpleName}")
                 if (!rescue && failure is WebShellHost.StartFailure &&
                     (failure.stage == WebShellHost.Stage.Endpoint || failure.cause is HarnessHost.ProfileUnavailable)
                 ) {
@@ -216,6 +223,7 @@ internal object WebShellHostKeeper {
                 host = started
                 _state.value = HostState.Ready(started.endpoint, started.startedAtMs, rescue)
             }
+            DeckLog.event("host ready elapsed=${android.os.SystemClock.elapsedRealtime() - startMs}ms")
             Log.i(TAG, "dsh host ready at " + started.startedAtMs)
             // 宿主就绪、主线程已空出来，再起常驻通知；此时不会再撞 Android 12 的 FGS 超时。
             WebShellKeepAliveService.start(app)
@@ -254,6 +262,7 @@ internal object WebShellHostKeeper {
             }
             val uptime = exit?.uptimeMs ?: (System.currentTimeMillis() - started.startedAtMs)
             val code = exit?.code ?: -1
+            DeckLog.event("host exit code=$code uptime=${uptime}ms")
             // A plugin can crash just after DSH printed its URL and passed the first probe.
             if (!rescue && exit != null && !exit.expected && uptime < HEALTHY_UPTIME_MS) {
                 rescue = true

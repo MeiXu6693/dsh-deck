@@ -210,8 +210,6 @@
     <string name="channel_setup_pick_hint">Select a channel to start installation. Remote connections skip the local download.</string>
     <string name="channel_setup_checking">Checking the %1$s channel…</string>
     <string name="channel_setup_installing">Downloading and installing DSH and its npm dependencies…</string>
-    <string name="setup_local_dsh">Run DSH on this phone</string>
-    <string name="setup_resume_install">Continue local setup</string>
     <string name="setup_workspace_title">Choose your default workspace</string>
     <string name="setup_workspace_private">Deck private folder</string>
     <string name="setup_workspace_help">Use the private folder or select a folder on your phone. You can change the workspace later in DSH.</string>

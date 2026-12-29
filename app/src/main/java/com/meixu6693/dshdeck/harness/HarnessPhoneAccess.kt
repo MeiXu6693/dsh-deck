@@ -186,10 +186,16 @@ internal class HarnessPhoneAccess(
             }
         } else callLocked(name, arguments)
         val code = (result.content["error"] as? JsonPrimitive)?.content ?: "ok"
-        DeckLog.phone(
-            "call " + name + " web=" + web +
-                " elapsed=" + (System.currentTimeMillis() - started) + "ms result=" + code,
-        )
+        val elapsed = System.currentTimeMillis() - started
+        DeckLog.phone("call $name web=$web elapsed=${elapsed}ms result=$code")
+        // Never forward an arbitrary tool name or the provider's free-form failure text.
+        val tool = if (PhoneToolCatalog.groupOf(name) != null) name else "other"
+        val status = when (code) {
+            "ok", "phone_plugin_disabled", "phone_permission_denied", "phone_permission_changed",
+            "phone_recovery_needs_user", "phone_helper_unavailable", "phone_timeout" -> code
+            else -> "failed"
+        }
+        DeckLog.event("phone $tool elapsed=${elapsed}ms result=$status")
         return result
     }
 

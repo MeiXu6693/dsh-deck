@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.SslErrorHandler
 import android.content.MutableContextWrapper
+import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.webshell.DeckDevicePanel
 import kotlinx.coroutines.launch
 import android.net.Uri
@@ -244,6 +245,13 @@ internal class RemoteDshWeb(
 
     private fun fail(reason: String) {
         if (closed || broken) return
+        val category = when {
+            reason.startsWith("http ") -> "http " + reason.substringAfter("http ").substringBefore(' ').toIntOrNull()
+            reason.startsWith("network ") -> "network " + reason.substringAfter("network ").toIntOrNull()
+            reason in listOf("navigation", "login", "login expired", "certificate", "renderer") -> reason
+            else -> "connection"
+        }
+        DeckLog.event("remote failed $category")
         Log.w("DeckWeb", reason)
         broken = true
         if (!ready.complete(false)) android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) failed(this) }
@@ -369,6 +377,7 @@ internal class RemoteDshWeb(
 
             private fun commit() {
                 if (ready.complete(true) || official != null) {
+                    DeckLog.event("remote ready")
                     view.clearHistory()
                     view.requestFocus()
                 }

@@ -52,6 +52,16 @@ class FeedbackArchiveTest {
         }
     }
 
+    @Test fun diagnosticsAreIndependentOfSessionAndSelectedFiles() {
+        val target = temp.newFile()
+        val logs = "host ready\nremote failed network"
+        FeedbackArchive.write(target, "text", "test", true, null, emptyList(), diagnostics = logs)
+        ZipFile(target).use { zip ->
+            assertEquals(listOf("feedback.json", "app/diagnostics.log"), zip.entries().asSequence().map { it.name }.toList())
+            assertArrayEquals(logs.encodeToByteArray(), zip.getInputStream(zip.getEntry("app/diagnostics.log")).readBytes())
+        }
+    }
+
     @Test fun brokenOrUnrelatedExportsFailAsAWhole() {
         val bytes = session("session.jsonl")
         for (invalid in listOf(bytes.copyOf(60), session("another/session.jsonl"), session("photo.jpg"))) {

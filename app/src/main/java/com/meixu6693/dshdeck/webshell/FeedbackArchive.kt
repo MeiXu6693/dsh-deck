@@ -38,6 +38,7 @@ internal object FeedbackArchive {
         session: InputStream?,
         files: List<FeedbackFile>,
         sessionId: String = "",
+        diagnostics: String? = null,
     ) {
         require((session == null) == sessionId.isEmpty())
         val report = buildJsonObject {
@@ -46,12 +47,18 @@ internal object FeedbackArchive {
             put("mode", if (remote) "remote" else "local")
             put("session", session != null)
             put("files", files.size)
+            put("appLogs", diagnostics != null)
         }
         target.outputStream().buffered().use { output ->
             ZipOutputStream(Limited(output)).use { zip ->
                 zip.putNextEntry(ZipEntry("feedback.json"))
                 zip.write(report.toString().encodeToByteArray())
                 zip.closeEntry()
+                if (diagnostics != null) {
+                    zip.putNextEntry(ZipEntry("app/diagnostics.log"))
+                    zip.write(diagnostics.encodeToByteArray())
+                    zip.closeEntry()
+                }
                 if (session != null) {
                     try {
                         ZipInputStream(session).use { incoming ->

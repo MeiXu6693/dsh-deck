@@ -20,7 +20,12 @@ internal class DeviceDirectories(private val context: Context) {
     private val native get() = NativeDirectoryMounts.enabled
     private val user get() = android.os.Process.myUid() / 100000
 
-    fun add(uri: Uri) = store.save(pickedDirectory(uri))
+    val hasAccess: Boolean get() = !native || NativeDirectoryMounts.hasAccess()
+
+    fun add(uri: Uri) {
+        require(hasAccess)
+        store.save(pickedDirectory(uri))
+    }
 
     fun pickedDirectory(uri: Uri): DeviceDirectory {
         require(uri.scheme == "content" && uri.authority == "com.android.externalstorage.documents")
@@ -85,7 +90,7 @@ internal class DeviceDirectories(private val context: Context) {
     fun state(retry: Boolean = false): JSONObject {
         val snapshot = store.authorizationSnapshot()
         val mounted = if (native) WebShellHostKeeper.current()?.phoneMounts else null
-        val access = !native || NativeDirectoryMounts.hasAccess()
+        val access = hasAccess
         val statuses = when {
             native -> {
                 mounted?.checkAccess()

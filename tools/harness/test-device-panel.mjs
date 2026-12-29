@@ -30,6 +30,7 @@ function setup(fetch, main = true) {
 test('device actions require the main document and a fresh click', async () => {
   assert.equal(setup(null, false).panel, undefined)
   const page = setup(() => assert.fail('No session was selected'))
+  assert.equal(page.panel.supportsAppLogs, true)
   page.click(false)
   await assert.rejects(page.panel.request('edit', {}))
   page.click(true)

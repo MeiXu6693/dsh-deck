@@ -99,5 +99,5 @@ StartupError: dsh: startup failed: 2 required plugins did not activate
 - 退出分类：自己关的不提示；正常跑过 30s 的意外退出自动恢复一次（新端口，同一 WebView 重新加载，DSH 会话在 `~/.dsh` 不丢）；第二次退出或刚起来就退，才如实提示 code 与存活时长。
 - `AndroidSandbox.hostKeeper` 单实例字段改为每台宿主各自的局部值：并发启两台时，`close()` 不再借 keeper 线程打断另一台（`deckrun.c` 的 `PR_SET_PDEATHSIG` 会把线程死亡变成宿主 SIGTERM）。
 - 新增 PRoot 内嵌 spawn 守卫（`android-session-publish.cjs`，`DECK_NESTED_SPAWN=observe|block|allow`，默认 observe 只记录到 `nested-spawn.log`），用来定位并最终消除「一 spawn 就打死宿主」的路径。
-- 细节（状态机、参数、验收项）见 [docs/dev/webshell-host-lifecycle.md](dev/webshell-host-lifecycle.md)。
+- 细节（状态机、参数、验收项）见 [docs/dev/webshell-host-lifecycle.md](../../dev/webshell-host-lifecycle.md)。
 

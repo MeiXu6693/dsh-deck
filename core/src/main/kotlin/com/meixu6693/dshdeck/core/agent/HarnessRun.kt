@@ -119,6 +119,7 @@ class HarnessRun(
             return result
         } catch (e: CancellationException) {
             end = TaskState.Cancelled
+            currentCoroutineContext().ensureActive()
             if (!inbox.wasCancelled) throw e
             return TaskState.Cancelled
         } finally {
@@ -224,7 +225,11 @@ class HarnessRun(
                     if (stop != null) terminal = StopRules.guard(stop)
                     when (result) {
                         is ActionOutcome.Refused -> ToolExecution(result.content)
-                        is ActionOutcome.Cancelled -> throw CancellationException("Phone action cancelled")
+                        is ActionOutcome.Cancelled -> {
+                        // A declined handback can arrive on a separate SDK callback coroutine.
+                        inbox.cancel()
+                        throw CancellationException("Phone action cancelled")
+                    }
                         is ActionOutcome.Ran -> {
                             result.picture?.let { picture ->
                                 result.shotId?.let { id ->

@@ -30,6 +30,7 @@ internal class PhoneScenario(
     selfPackage: String = "test.app",
     maxSteps: Int = 60,
     timeout: Long = 5000,
+    inlineScreen: Boolean = false,
     end: TaskState = TaskState.Succeeded("done"),
 ) {
     private val spec = RunSpec(RunId("phone"), goal, "test", provenance = provenance)
@@ -43,7 +44,7 @@ internal class PhoneScenario(
             for (call in calls) results += turn.call(call.name, call.arguments).content
             end
         },
-        harnessPhoneDispatcher(spec, screen), gate = {}, interaction = LocalInteraction,
+        harnessPhoneDispatcher(spec, screen, inlineScreen = inlineScreen), gate = {}, interaction = LocalInteraction,
         selfPackage = selfPackage, outwardPacing = OutwardPacing.Off, maxSteps = maxSteps,
         inputTimeoutMs = timeout, confirmTimeoutMs = timeout, userScreens = null, sink = sink, trace = null,
     )

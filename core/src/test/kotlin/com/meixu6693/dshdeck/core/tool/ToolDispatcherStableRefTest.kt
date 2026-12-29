@@ -1,12 +1,10 @@
 package com.meixu6693.dshdeck.core.tool
 
-import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.agent.FakeModel
+import com.meixu6693.dshdeck.core.testing.PhoneCall
+import com.meixu6693.dshdeck.core.testing.PhoneScenario
 import com.meixu6693.dshdeck.core.safety.gate.IrreversibleDetector
 import com.meixu6693.dshdeck.core.safety.gate.classify
-import com.meixu6693.dshdeck.core.model.ModelReply
 import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
@@ -132,47 +130,42 @@ class ToolDispatcherStableRefTest {
         assertNull(r.record["portSnapshotId"])
     }
 
-    @Test fun runRecordKeepsBothRefs() {
+    @Test fun runRecordKeepsBothRefs() = runTest {
         val events = mutableListOf<RunEvent>()
         val sink = object : RunSink {
             override fun event(e: RunEvent) { events += e }
             override fun media(mediaId: Int, png: ByteArray) {}
         }
-        fun reply(c: Part.ToolCall) = ModelReply(listOf(c), StopReason.ToolUse, null)
-        val m = FakeModel(
-            reply(Part.ToolCall("a", "phone_observe", "{}")),
-            reply(Part.ToolCall("b", "phone_observe", "{}")),
-            reply(Part.ToolCall("c", "phone_tap", """{"ref":"@e2","snapshotId":"p2"}""")),
-            com.meixu6693.dshdeck.core.testing.answerReply("好了"),
-        )
         val s = ScriptedScreen(listOf("搜索", "返回"), listOf("新的", "搜索", "返回"))
-        kotlinx.coroutines.runBlocking {
-            AgentLoop(m, toolDispatcher(s, stableRefs = true), "BASE", sink = sink).run("看看")
-        }
+        val scenario = PhoneScenario(
+            s, PhoneCall("phone_observe"), PhoneCall("phone_observe"),
+            PhoneCall("phone_tap", """{"ref":"@e2","snapshotId":"p2"}"""), sink = sink, inlineScreen = true,
+        )
+        scenario.run()
         val tap = events.filterIsInstance<RunEvent.ToolResult>().single { it.tool == "phone_tap" }
         val rec = Json.parseToJsonElement(tap.resultJson).jsonObject
         assertEquals("@e3", rec.s("portRef")); assertEquals("p2", rec.s("portSnapshotId"))
-        assertFalse(m.requests.any { msgs -> msgs.any { msg -> msg.parts.any { it is Part.ToolResult && "portRef" in it.content } } })
+        for (i in 1..3) {
+            val content = scenario.result(i).toString()
+            assertFalse("portRef" in content)
+            assertFalse("portSnapshotId" in content)
+        }
     }
 
-    @Test fun gateBlockedResultRecordsPortRef() {
+    @Test fun gateBlockedResultRecordsPortRef() = runTest {
         val events = mutableListOf<RunEvent>()
         val sink = object : RunSink {
             override fun event(e: RunEvent) { events += e }
             override fun media(mediaId: Int, png: ByteArray) {}
         }
-        fun reply(c: Part.ToolCall) = ModelReply(listOf(c), StopReason.ToolUse, null)
-        val m = FakeModel(
-            reply(Part.ToolCall("a", "phone_observe", "{}")),
-            reply(Part.ToolCall("b", "phone_observe", "{}")),
-            reply(Part.ToolCall("c", "phone_tap", """{"ref":"@e1","snapshotId":"p2"}""")),
-            com.meixu6693.dshdeck.core.testing.answerReply("没发"),
+        val s = ScriptedScreen(listOf("立即支付", "返回"), listOf("新的", "立即支付", "返回"))
+        val scenario = PhoneScenario(
+            s, PhoneCall("phone_observe"), PhoneCall("phone_observe"),
+            PhoneCall("phone_tap", """{"ref":"@e1","snapshotId":"p2"}"""), sink = sink, inlineScreen = true,
         )
-        val s = ScriptedScreen(listOf("提交订单", "返回"), listOf("新的", "提交订单", "返回"))
-        kotlinx.coroutines.runBlocking {
-            AgentLoop(m, toolDispatcher(s, stableRefs = true), "BASE", sink = sink,
-                confirmations = com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate()).run("看看")
-        }
+        scenario.run()
+        assertEquals("confirmation_required", scenario.result(3).s("error"))
+        assertFalse("portRef" in scenario.result(3).toString())
         assertTrue(s.calls.isEmpty())
         val tap = events.filterIsInstance<RunEvent.ToolResult>().single { it.tool == "phone_tap" }
         val rec = Json.parseToJsonElement(tap.resultJson).jsonObject

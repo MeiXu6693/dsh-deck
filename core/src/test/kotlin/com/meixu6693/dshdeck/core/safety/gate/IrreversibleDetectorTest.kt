@@ -133,7 +133,7 @@ class IrreversibleDetectorTest {
 
     @Test fun readOnlyToolsNeverMatch() {
         val s = snap(el("@e1", "发送", listOf(0, 0, 999, 999)))
-        for (t in listOf("phone_observe", "phone_list_elements", "phone_screenshot", "phone_list_apps", "phone_diagnose", "wait", "knowledge_search", "knowledge_read", "skill_search", "skill_read",
+        for (t in listOf("phone_observe", "phone_list_elements", "phone_screenshot", "phone_list_apps", "phone_diagnose", "wait", "skill_search", "skill_read",
             "phone_back", "phone_clear_text", "phone_launch_app", "ask_user", "request_confirmation", "finish", "end_not_done")) {
             assertNull(t, d.classify(t, args("""{"ref":"@e1","snapshotId":"s1","x":500,"y":500,"target":"发送"}"""), s))
         }

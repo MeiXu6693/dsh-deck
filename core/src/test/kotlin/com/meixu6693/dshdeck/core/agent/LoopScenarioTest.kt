@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.agent
 
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
@@ -50,16 +49,15 @@ import com.meixu6693.dshdeck.core.assembly.toolDispatcher
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoopScenarioTest {
-    private val bundled by lazy { KnowledgeStore(KnowledgeStore.loadBundled()) }
-    private val catalog by lazy { GuideCatalog.loadBundled() }
+    private val catalog = GuideCatalog()
 
     private fun loop(
         model: FakeChatModel, tools: ToolDispatcher, maxSteps: Int = 20,
         checker: FakeChatModel? = null,
-        knowledge: KnowledgeStore? = null, skills: GuideCatalog? = null,
+        skills: GuideCatalog? = null,
         installed: List<Pair<String, String>> = emptyList(), flags: SpeedFlags = SpeedFlags.OFF,
     ) = AgentLoop(
-        model, tools, SystemPrompt.identity(), maxSteps, knowledge = knowledge, installedApps = { installed },
+        model, tools, SystemPrompt.identity(), maxSteps, installedApps = { installed },
         verifier = checker?.let { Verifier(it, null) },
         flags = flags, clock = { CLOCK }, skills = skills, zone = ZoneOffset.UTC,
     )
@@ -76,7 +74,7 @@ class LoopScenarioTest {
     private fun FakeChatModel.lastResult(i: Int): String =
         requests[i].messages.last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().first().content
 
-    // (a) 手机:看屏(带进度说明)→ 点 → 看屏 → 文字回答;回答里的引文读到过,不请核查模型;参考资料按前台 App 注入
+    // (a) 手机:看屏(带进度说明)→ 点 → 看屏 → 文字回答;回答里的引文读到过,不请核查模型
     @Test fun simplePhoneTask() = runTest {
         val screen = ScriptedScreen(listOf(
             Screen(SETTINGS, listOf(label("@e1", "设置", 80), button("@e2", "蓝牙", 300), button("@e3", "WLAN", 400))),
@@ -90,7 +88,7 @@ class LoopScenarioTest {
         }
         val checker = fakeModel("checker") { }
         val end = loop(main, toolDispatcher(screen, skills = catalog), checker = checker,
-            knowledge = bundled, skills = catalog, installed = listOf(SETTINGS to "设置")).run("看看蓝牙开没开")
+            skills = catalog, installed = listOf(SETTINGS to "设置")).run("看看蓝牙开没开")
         end as TaskState.Succeeded
         assertEquals("蓝牙已开启:蓝牙页显示「已开启」。", end.answer)
         assertTrue(end.verified)
@@ -101,8 +99,8 @@ class LoopScenarioTest {
         snapshot("a_simple_phone", end, "main" to main)
     }
 
-    // (b) 网页:打开站点后按域名注入站点知识;沙箱在
-    @Test fun webTaskWithSiteKnowledge() = runTest {
+    // (b) 网页:打开站点后只看页面，沙箱可用
+    @Test fun webTaskReadsPageWithoutSiteNotes() = runTest {
         val web = FakeWebPort().apply {
             title = "知乎"
             page = pageText("https://www.zhihu.com/hot", "知乎", "热榜\n1. 今日话题")
@@ -113,11 +111,10 @@ class LoopScenarioTest {
             answer("知乎热榜第一是「今日话题」")
         }
         val tools = toolDispatcher(FakeScreen(), skills = catalog, web = web, sandbox = FakeSandbox())
-        val end = loop(main, tools, knowledge = bundled, skills = catalog).run("用网页看一下知乎热榜")
+        val end = loop(main, tools, skills = catalog).run("用网页看一下知乎热榜")
         assertTrue("$end", end is TaskState.Succeeded)
-        val refs = main.requests[1].messages.contextBodies(ContextKind.SiteKnowledge)
-        assertEquals(1, refs.size)
-        snapshot("b_web_site_knowledge", end, "main" to main)
+        assertTrue(main.requests.flatMap { it.messages }.none { it.plainText().contains("kind=\"site_knowledge\"") })
+        snapshot("b_web_read_page", end, "main" to main)
     }
 
     // (c) 空回复:只提醒一次;最终回答分块到达,按顺序拼起来

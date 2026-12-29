@@ -64,15 +64,15 @@ class PromptLayoutTest {
         assertEquals(setOf("identity.md", "principles.md"), files("system"))
         assertEquals((listOf("phone", "app-access", "batch", "web", "sandbox", "audio", "transcribe", "image", "general", "inline-screen", "channels", "groups", "handover", "root", "device_files", "mcp-lookup")).map { "$it.md" }.toSet(), files("capabilities"))
         assertEquals(Feedback.FILES.map { "$it.md" }.toSet(), files("feedback"))
-        val roles = setOf("app_classifier", "describe", "intent_gate", "task_stages", "intent_decision", "locate", "memory_extract", "route_match", "route_decision", "skill_draft", "app_knowledge", "app_knowledge_input", "verifier", "outcome_judge", "user_screen", "view_image", "stop_summary", "conversation_title", "teach_skill", "notice_triage", "notice_learn", "notice_notes", "notice_day", "notice_week", "notice_month", "front_desk", "front_desk_phone")
+        val roles = setOf("app_classifier", "describe", "intent_gate", "task_stages", "intent_decision", "locate", "memory_extract", "route_match", "route_decision", "skill_draft", "verifier", "outcome_judge", "user_screen", "view_image", "stop_summary", "conversation_title", "teach_skill", "notice_triage", "notice_learn", "notice_notes", "notice_day", "notice_week", "notice_month", "front_desk", "front_desk_phone")
         assertEquals(roles.map { "$it.md" }.toSet(), files("roles"))
         roles.forEach { assertTrue(Prompts.role(it).isNotBlank()) }
         assertEquals(emptySet<String>(), root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet())
     }
 
-    /** 写出来给用户看的东西(技能、App 知识、记忆)要跟着用户的语言:这几份角色说明是中文,得明说,否则模型照着写中文。 */
+    /** 写出来给用户看的东西(技能、记忆)要跟着用户的语言:这几份角色说明是中文,得明说,否则模型照着写中文。 */
     @Test fun learnedTextFollowsTheUsersLanguage() {
-        listOf("skill_draft", "teach_skill", "app_knowledge", "memory_extract").forEach {
+        listOf("skill_draft", "teach_skill", "memory_extract").forEach {
             assertTrue("$it 没有写明用用户的语言", Prompts.role(it).contains("所用的语言写"))
         }
     }

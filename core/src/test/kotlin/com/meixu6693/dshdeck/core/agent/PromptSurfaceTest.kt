@@ -9,7 +9,6 @@ import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.model.ModelReply
 import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.cap.sandbox.FakeSandbox
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.core.testing.PromptSurface
@@ -22,7 +21,6 @@ import com.meixu6693.dshdeck.core.cap.web.FakeWebPort
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 
 /**
  * 模型能看到的全部提示词表面:每种能力组合的完整系统提示词、每个工具的定义(名字、说明、参数 schema)、
@@ -37,7 +35,6 @@ class PromptSurfaceTest {
 
     private class Combo(val tools: () -> ToolDispatcher, val flags: SpeedFlags = SpeedFlags.OFF, val memory: MemoryStore? = null)
 
-    private val bundled = KnowledgeStore(KnowledgeStore.loadBundled())
     private val LAYERS = linkedMapOf("chat" to emptyList(), "phone" to listOf("phone"), "web" to listOf("web"), "all" to listOf("phone", "web", "sandbox"))
     private val combos: Map<String, Combo> = linkedMapOf(
         "phone" to Combo({ toolDispatcher(FakeScreen()) }),
@@ -55,7 +52,7 @@ class PromptSurfaceTest {
         "everything" to MemoryStore(Mem(), clock = { 1L }, ids = { "m" }).let { mem ->
             Combo({
                 toolDispatcher(
-                    FakeScreen(), visionEnabled = true, skills = GuideCatalog.loadBundled(), vision = VisionService(says(), JvmTestImageOps),
+                    FakeScreen(), visionEnabled = true, skills = GuideCatalog(), vision = VisionService(says(), JvmTestImageOps),
                     web = FakeWebPort(), inlineScreen = true, deepLinks = true,
                     memory = mem, utterances = UserUtterances(), sandbox = FakeSandbox(SandboxStatus.Ready(network = false)), workspace = { "w" },
                     personalSkills = com.meixu6693.dshdeck.core.learn.skills.InMemoryPersonalSkills(),

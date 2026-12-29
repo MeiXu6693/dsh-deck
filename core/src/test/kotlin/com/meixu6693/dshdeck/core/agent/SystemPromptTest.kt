@@ -166,10 +166,11 @@ class SystemPromptTest {
         val s = SandboxCapability.section(SandboxStatus.Ready(network = false), false)
         assertFalse(SandboxCapability.PREPARING in s)
         assertTrue("do not mention a sandbox to the user", "Do not mention a sandbox" in s)
-        for (t in listOf("run_command", "read_file", "write_file", "search_files", "share_file", "/workspace", "/workspace/inbox/", "knowledge_read", "skill_read")) {
+        for (t in listOf("run_command", "read_file", "write_file", "search_files", "share_file", "/workspace", "/workspace/inbox/")) {
             assertTrue(t, t in s)
         }
         assertFalse("{{" in s)
+        assertFalse("/opt/deck/skills" in s || "run_bundled_script" in s)
         assertFalse("sandbox section must not be part of the base rules", "Linux sandbox" in rules())
     }
 

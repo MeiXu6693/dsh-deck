@@ -11,7 +11,7 @@ import java.io.File
 /**
  * 文档和代码不脱节:文档里反引号包着的文件路径、Kotlin 类名、工具名,必须在仓库里真的有。
  * 范围见 docs()。历史记录在 docs/archive 下，不作为现有功能的使用说明。
- * 另外,同样这些文档里不写死会变的个数(内置知识、工具、服务商、评测题有多少),见 [docsDoNotHardCodeCounts]。
+ * 另外,同样这些文档里不写死会变的个数(工具、服务商、评测题有多少),见 [docsDoNotHardCodeCounts]。
  *
  * 只检查「整段反引号内容就是一个标识符」的写法;下面这些一律不查(规则,不是白名单):
  *  - 围栏代码块(```)整块不看;行内反引号里含空白的是命令或代码片段;
@@ -206,7 +206,7 @@ class DocsConsistencyTest {
     @Test fun inputsAreFound() {
         assertTrue("找不到仓库根目录(工作目录应为 core/)", File(root, "settings.gradle.kts").isFile)
         assertTrue("没找到文档", docs().size >= 5)
-        assertTrue(toolNames.contains("knowledge_read"))
+        assertTrue(toolNames.containsAll(listOf("skill_search", "skill_read")))
         assertTrue(classExists("ToolDef"))
         // 前台的工具(聊天、通话都注册)文档里提到时算存在
         assertTrue(sessionToolNames.containsAll(listOf("dispatch_task", "add_to_task", "answer_task", "cancel_task", "ask_owner")))

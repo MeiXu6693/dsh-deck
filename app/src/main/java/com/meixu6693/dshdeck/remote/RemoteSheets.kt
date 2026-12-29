@@ -18,13 +18,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -40,13 +38,12 @@ import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal class RemotePrompt(
     val title: String, val detail: String,
-    val automatic: Boolean, val connect: Boolean,
+    val connect: Boolean,
 ) {
     val answer = CompletableDeferred<Boolean>()
     fun dismiss() { answer.complete(false) }
@@ -62,22 +59,8 @@ internal fun PromptSheet(prompt: RemotePrompt) {
             TextButton(prompt::dismiss) { Text(stringResource(android.R.string.cancel)) }
         },
         confirmButton = {
-            var seconds by remember(prompt) { mutableIntStateOf(5) }
-            val view = LocalView.current
-            if (prompt.automatic) LaunchedEffect(prompt) {
-                while (seconds > 0) {
-                    delay(1000)
-                    if (!view.hasWindowFocus()) {
-                        prompt.dismiss()
-                        return@LaunchedEffect
-                    }
-                    seconds--
-                }
-                prompt.answer.complete(true)
-            }
             TextButton({ prompt.answer.complete(true) }) {
                 Text(when {
-                    prompt.automatic -> stringResource(R.string.remote_reconnect, seconds)
                     prompt.connect -> stringResource(R.string.remote_connect_now)
                     else -> stringResource(android.R.string.ok)
                 })

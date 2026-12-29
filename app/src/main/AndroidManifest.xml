@@ -150,6 +150,20 @@
             </intent-filter>
         </activity>
 
+        <service
+            android:name=".assistant.DeckAssistant"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/deck_assistant" />
+        </service>
+        <service
+            android:name=".assistant.DeckAssistantSessions"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
         <!-- Only waits for the old local host process to finish. No WebView or guest in this process. -->
         <activity
             android:name=".ui.RuntimeRestartActivity"

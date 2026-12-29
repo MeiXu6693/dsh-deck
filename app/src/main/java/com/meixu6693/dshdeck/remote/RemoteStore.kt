@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.remote
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -31,6 +33,23 @@ internal class RemoteStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data, 0, 12))
         return String(cipher.doFinal(data, 12, data.size - 12), Charsets.UTF_8)
+    }
+
+    fun matches(binding: String): Boolean {
+        val state = JSONObject(load() ?: return false)
+        val last = state.optJSONObject("last") ?: return false
+        val fields = JSONArray(binding)
+        if (fields.length() != 3) return false
+        val id = last.optString("deviceId")
+        val member = last.optString("membershipId")
+        if (id.isBlank() || member.isBlank()) return false
+        if (fields.getString(0) == "web") {
+            return fields.getString(1) == id && fields.getString(2) == member &&
+                member.startsWith("https://")
+        }
+        val pin = state.optJSONObject("pins")?.optString(id)
+        return !pin.isNullOrBlank() && fields.getString(0) == id &&
+            fields.getString(1) == member && fields.getString(2) == pin
     }
 
     @Synchronized fun save(value: String) {

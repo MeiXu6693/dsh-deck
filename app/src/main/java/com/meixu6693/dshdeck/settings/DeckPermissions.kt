@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.settings
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
@@ -42,6 +43,7 @@ internal enum class DeckPermission(
         R.string.setup_permission_battery, R.string.setup_permission_battery_help),
     Overlay("overlay", DeckPermissionGroup.Phone,
         R.string.channel_setup_permission_overlay, R.string.channel_setup_permission_overlay_help),
+    Assistant("assistant", DeckPermissionGroup.Phone, R.string.deck_assistant, R.string.deck_assistant),
     Accessibility("accessibility", DeckPermissionGroup.Phone,
         R.string.channel_setup_permission_accessibility, R.string.channel_setup_permission_accessibility_help),
     PhoneHelper("phoneHelper", DeckPermissionGroup.Phone,
@@ -57,6 +59,7 @@ internal enum class DeckPermission(
     ;
 
     fun supported(context: Context): Boolean = when (this) {
+        Assistant -> context.getSystemService(RoleManager::class.java)?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true
         Accessibility, PhoneHelper -> Build.VERSION.SDK_INT >= Prerequisites.MIN_SDK
         InstalledApps -> try {
             context.packageManager.getPermissionInfo(GET_INSTALLED_APPS, 0).packageName == "com.lbe.security.miui"
@@ -121,6 +124,10 @@ internal object DeckPermissions {
                     context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
                 )
                 DeckPermission.Overlay -> DeckPermissionRow(permission, Settings.canDrawOverlays(context))
+                DeckPermission.Assistant -> {
+                    val held = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+                    DeckPermissionRow(permission, held, if (held) R.string.deck_assistant_set else R.string.deck_assistant_unset)
+                }
                 DeckPermission.Accessibility -> {
                     val state = accessibilityState(context)
                     val detail = if (state == AccessibilityState.EnabledNotRunning) R.string.setup_permission_accessibility_restart
@@ -171,6 +178,7 @@ internal class DeckPermissionRequests(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri),
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), appDetails,
             ))
+            DeckPermission.Assistant -> openAssistant()
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
             // 手机助手没有单一系统页：Web 设置页把它拆成无障碍/Shizuku 两行，就地处理。
             DeckPermission.PhoneHelper -> Unit
@@ -194,12 +202,23 @@ internal class DeckPermissionRequests(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri),
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), appDetails,
             ))
+            DeckPermission.Assistant -> openAssistant()
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
             DeckPermission.InstalledApps, DeckPermission.Microphone, DeckPermission.Camera -> request(permission)
             DeckPermission.NotificationAccess -> openNotificationAccess()
             DeckPermission.PhoneHelper -> return false
         }
         return true
+    }
+
+    private fun openAssistant() {
+        val roles = context.getSystemService(RoleManager::class.java)
+        openSettings(listOfNotNull(
+            if (roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)) null
+            else roles.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),
+            Intent("android.settings.VOICE_INPUT_SETTINGS"),
+            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+        ))
     }
 
     fun openAppDetails() = openSettings(listOf(appDetails))

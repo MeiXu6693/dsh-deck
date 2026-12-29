@@ -31,7 +31,6 @@ import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
 import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.model.ToolSpec
-import com.meixu6693.dshdeck.core.proactive.ObservedContext
 import com.meixu6693.dshdeck.core.run.record.Redactor
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
@@ -97,7 +96,7 @@ internal fun cleanReplyParts(parts: List<Part>, text: String): List<Part> {
 private val MEMORY_WRITE_VERBS = setOf(Verb.MemorySave, Verb.MemoryEdit)
 private val MEMORY_VERBS = setOf(Verb.MemorySearch, Verb.MemorySave, Verb.MemoryEdit)
 /** 讨论历史时仍可查本地记忆、之前几轮的记录；这些调用不会打开 App 或网站。 */
-private val DISCUSSION_LOOKUP_VERBS = setOf(Verb.MemorySearch, Verb.HistoryRead, Verb.NoticesRead)
+private val DISCUSSION_LOOKUP_VERBS = setOf(Verb.MemorySearch, Verb.HistoryRead)
 
 /**
  * 驱动“模型 ↔ 工具”的循环,只做调度:问模型([ModelCaller])→ 交执行入口([ActionExecutor])→
@@ -154,10 +153,6 @@ class AgentLoop(
     internal val interaction: Interaction = LocalInteraction,
     internal val profileSnapshot: List<ProfileEntry> = emptyList(),
     internal val autonomous: Boolean = false,
-    /** 主动能力从通知里攒下、够格带进这次任务的那一段(见 [com.meixu6693.dshdeck.core.proactive.ObservedContext]);没有为 null。 */
-    internal val observed: String? = null,
-    /** 前台派活时附的补充说明(背景和整理);以 Deck 的说明进上下文,不进用户原话([utterances])。没有为 null。 */
-    internal val deskNote: String? = null,
     /** 交互界面开启可见文字流；评测和后台调用保持原请求格式。 */
     internal val streamReplies: Boolean = false,
     /** 这个对话里用户发来的屏幕(见 [UserScreenTurns]);没有时带屏幕的那一行原样给模型。 */
@@ -218,9 +213,6 @@ class AgentLoop(
     @Volatile internal var usedMemory: List<String> = emptyList()
     /** 本次任务记忆块里列出的条目编号;任务结束后读取。 */
     val usedMemoryIds: List<String> get() = usedMemory
-
-    /** 这次任务开工时带没带「从通知里得来的」那一段;任务结束后读取(带了就不自动提取记忆,不靠读运行记录也知道)。 */
-    val carriedObserved: Boolean get() = observed != null
 
     /** 本次任务真的用过的能力组(记进这一轮,下一轮开局预先展开);任务结束后读取。 */
     val usedGroups: Set<String> get() = tools.used

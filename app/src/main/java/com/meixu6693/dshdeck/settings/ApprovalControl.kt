@@ -30,9 +30,8 @@ class ApprovalControl(private val store: ApprovalStore) {
     private val runs = mutableSetOf<RunApproval>()
 
     /**
-     * [alwaysAsk] 为 true 的任务不管开关,一律按询问开工、也不跟着开关变。两种:
-     * - 电脑经 MCP 交来的任务:付款这一步在这类任务里永远不做(审批判定对非手机发起的一律拒绝),远端没有办法让它放行。
-     * - 对话里有通知提醒的任务(见 [com.meixu6693.dshdeck.core.agent.NoticeTurn]):对话里带着别人写的字,付款照样先问用户。
+     * [alwaysAsk] 开启后，任务始终采用询问模式，不跟随全局开关变化。
+     * MCP 任务强制开启此选项。支付操作还会由审批规则按来源直接拒绝。
      */
     @Synchronized fun start(alwaysAsk: Boolean = false): RunApproval =
         if (alwaysAsk) RunApproval(false) else RunApproval(store.autonomous.value).also { runs += it }

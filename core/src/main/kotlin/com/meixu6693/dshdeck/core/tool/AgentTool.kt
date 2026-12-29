@@ -36,7 +36,7 @@ enum class Verb {
     RootCommand,
     CallState, CallDial, CallAnswer, CallHangup, CallTakeover,
     Wait, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
-    MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, NoticesRead, WebSearch, WechatSendOwner,
+    MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, WebSearch, WechatSendOwner,
     TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStep,
     SpawnAgent, SettingsList, SettingsSet,
     SelfStatus, SelfOpenScreen, SelfOpenFile, SelfNotify, SelfCopy,

@@ -45,7 +45,7 @@ data class RequestComposition(
                         when (kind) {
                             ContextKind.Memory -> references += size
                             ContextKind.UserScreen -> toolsAndMedia += size
-                            ContextKind.Notice, ContextKind.RuntimeState, ContextKind.Observed, ContextKind.DeskNote -> runtime += size
+                            ContextKind.Notice, ContextKind.RuntimeState -> runtime += size
                             ContextKind.PriorTurns -> dialogue += size
                             null -> when (message.role) {
                                 Role.System -> instructions += size

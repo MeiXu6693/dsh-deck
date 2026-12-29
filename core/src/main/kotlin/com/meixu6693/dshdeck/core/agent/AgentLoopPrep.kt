@@ -9,11 +9,9 @@ import com.meixu6693.dshdeck.core.learn.memory.ProfileContext
 import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
-import com.meixu6693.dshdeck.core.proactive.ObservedContext
 import com.meixu6693.dshdeck.core.run.record.Redactor
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.RunInbox
-import com.meixu6693.dshdeck.core.screen.uistate.interfaces
 import kotlinx.coroutines.CancellationException
 import com.meixu6693.dshdeck.core.general.HISTORY_READ
 import com.meixu6693.dshdeck.core.general.VIEW_USER_SCREEN
@@ -32,17 +30,12 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     taskText = task
     latestWords = ownWords(raw, opening)
     val priorTurns = shots.collapse(rawPrior)
-    // 通知提醒那一轮没有用户的话,不算进「之前几轮用户说的话」
-    earlierGoals = priorTurns.filterNot(NoticeTurn::isNotice).map { it.userText }
+    earlierGoals = priorTurns.map { it.userText }
     val context = Conversation.context(priorTurns)
     // 仅「上一轮用户明确确认 + 再上一轮助手建议/提问」可供 memory_save 跨轮引用;更早轮次与助手原文不收。
     val confirmation = rawPrior.lastOrNull()
     val proposal = rawPrior.dropLast(1).lastOrNull()
-    // 对话里有通知提醒(第三方文字)时不开这个例外:提醒那一轮就是以问句收尾的,用户回一句「好的」不能成为引用通知内容的依据。
-    // 看的是存着的全部轮次:提醒隔了几轮之后,助手的回答里照样可能转述着通知。
-    // 这次任务带着「从通知里得来的」那一段时也不开:上一轮的建议可能就是照着那一段说的,用户回一句「好的」
-    // 不能让里面的事变成「用户说的」记忆。用户明说的(本轮原话里有的)照常能记。
-    if (confirmation != null && proposal != null && !NoticeTurn.tainted(rawPrior) && observed == null) {
+    if (confirmation != null && proposal != null) {
         utterances?.addPreviousConfirmation(UserWords.said(confirmation.userText, tools), proposal.outcome, proposal.status)
     }
     utterances?.add(UserWords.said(opening?.words ?: raw, tools))
@@ -72,13 +65,9 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
             if (tools.definitions().any { it.name == HISTORY_READ }) Feedback.format("history_hint", "turns" to prior) else prior
         },
         memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
-        observed = observed,
-        deskNote = deskNote,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
     )
     val history = start.toMutableList()
-    // 带了「从通知里得来的」那一段:记一笔(只记长度)。给了就算,不看最后放没放得下
-    observed?.let { emit(RunEvent.State(now(), ObservedContext.RUN_STATE, it.length.toString())) }
     return LoopHistory(history, labels)
 }
 

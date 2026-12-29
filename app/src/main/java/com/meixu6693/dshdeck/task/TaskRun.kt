@@ -29,7 +29,6 @@ import com.meixu6693.dshdeck.chat.SharedFile
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.agent.NoticeTurn
 import com.meixu6693.dshdeck.core.agent.TaskStages
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.Turn
@@ -469,7 +468,6 @@ class TaskRun(
     }
 
     suspend fun execute(priorTurns: List<Turn>): TaskState {
-        noticeTainted = NoticeTurn.tainted(priorTurns)
         phone = null
         basicScreen = null
         val a = RunAssembly(
@@ -591,9 +589,6 @@ class TaskRun(
 
     /** 停止后有没有可交代的:做过至少一件事,或停下时已经写出了字。 */
     fun hasStopMaterial(draft: String?): Boolean = runState.hasStopMaterial(draft)
-
-    /** 开工时这段对话里有没有通知提醒(见 [NoticeTurn]);[execute] 一开始按存着的全部轮次定。 */
-    @Volatile internal var noticeTainted = false
 
     internal fun publish(state: TaskState) {
         // 被挪走后到 gate 拦下之前,循环可能还在推理:对外先显示暂停

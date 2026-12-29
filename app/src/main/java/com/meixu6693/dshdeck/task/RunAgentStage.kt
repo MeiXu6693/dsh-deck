@@ -39,7 +39,7 @@ internal suspend fun TaskRun.assembleAgent(
 ): AgentLoop {
     val record = assembleRecord(a)
     val speed = FeatureFlags.get(service).speedFlags()
-    val approval = a.approvalControl.start(alwaysAsk = provenance.origin == RunOrigin.Mcp || noticeTainted)
+    val approval = a.approvalControl.start(alwaysAsk = provenance.origin == RunOrigin.Mcp)
     a.approval = approval
     val dispatcher = assembleTools(a, ph, spec, speed)
     val app = service.application as DeckApp

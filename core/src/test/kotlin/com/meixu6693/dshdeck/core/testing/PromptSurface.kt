@@ -56,7 +56,7 @@ object PromptSurface {
         }
     }
 
-    private val ROLES = listOf("describe", "intent_gate", "task_stages", "locate", "route_match", "verifier", "stop_summary", "notice_triage", "notice_learn")
+    private val ROLES = listOf("describe", "intent_gate", "task_stages", "locate", "route_match", "verifier", "stop_summary")
 
     private fun role(name: String): String =
         checkNotNull(PromptSurface::class.java.getResourceAsStream("/prompts/roles/$name.md")) { "missing role prompt $name" }

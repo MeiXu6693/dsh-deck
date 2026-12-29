@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.task
 import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.chat.ConversationSummary
 import com.meixu6693.dshdeck.core.agent.Conversation
-import com.meixu6693.dshdeck.core.agent.NoticeTurn
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.Redactor
 import com.meixu6693.dshdeck.core.run.record.RunEvent
@@ -74,12 +73,9 @@ class PhoneHistory(
         turn.runId?.let { put("run_id", it) }
         turn.remoteTaskId?.let { put("source_task_id", it) }
         started?.let { put("started_at_ms", it) }
-        // A notice turn lists other apps' notifications (third-party text Deck showed the user). It is not an answer to a task,
-        // and the remote client would read it as Deck's own words, so the text stays on the phone.
-        val answer = if (NoticeTurn.isNotice(turn)) "" else turn.outcome
+        val answer = turn.outcome
         put("goal", turn.userText.take(TEXT_LIMIT)); put("answer", answer.take(TEXT_LIMIT))
         put("text_truncated", turn.userText.length > TEXT_LIMIT || answer.length > TEXT_LIMIT)
-        // 前台回的话、前台的汇报都算办完了的回话;前台那句没回出来时,原因记在 note 里
         put("status", when {
             Conversation.replied(turn) -> "done"
             turn.status == "cancelled" -> "cancelled"

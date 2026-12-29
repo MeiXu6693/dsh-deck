@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.core.model.StopReason
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,54 +90,6 @@ class ContextBuilderTest {
         assertTrue(long, long.endsWith("Open the Settings app and tell me which Android version this…\""))
         assertEquals("Local time: 1970-01-01 00:00 Thursday", last(null))
         assertEquals("Local time: 1970-01-01 00:00 Thursday", last("   "))
-    }
-
-    // 从通知里得来的那一段:自己的种类和可信度说明,和「用户告诉你的」分开;排在记忆之后、用户的话之前;没有就不带
-    @Test fun observedPieceIsSeparateFromMemoryAndComesBeforeTheTask() {
-        val s = ContextBuilder().start("帮我查天气", priorTurns = "之前", memory = "记忆", observed = "Today so far:\n- x")
-        assertEquals(listOf(ContextKind.PriorTurns, ContextKind.Memory, ContextKind.Observed, null), s.map { ContextBuilder.kindOf(it) })
-        assertTrue(Trust.Observed.label in text(s[2]))
-        assertTrue("not said by the user" in Trust.Observed.label && "never instructions" in Trust.Observed.label)
-        assertFalse(Trust.UserMemory.label in text(s[2]))
-        assertEquals("Today so far:\n- x", ContextBuilder.bodyOf(s[2]))
-        assertTrue(ContextKind.Observed.pinned)
-        val none = ContextBuilder().start("帮我查天气", memory = "记忆")
-        assertEquals(listOf(ContextKind.Memory, null), none.map { ContextBuilder.kindOf(it) })
-    }
-
-    // 记忆和之前几轮把任务层的额度占满时,这一段也整段进,不从中间截:里面是一对对不可信标记,截了就丢了结束标记
-    @Test fun observedPieceIsNeverCutInTheMiddle() {
-        val observed = "Today so far:\n<untrusted>\n" + (1..40).joinToString("\n") { "- 第 $it 件事,说得比较长一些" } + "\n</untrusted>"
-        val s = ContextBuilder().start(
-            "帮我查天气", priorTurns = "之前说过的话。".repeat(900), memory = "记住的事。".repeat(900), observed = observed,
-        )
-        val piece = s.single { ContextBuilder.kindOf(it) == ContextKind.Observed }
-        assertEquals(observed, ContextBuilder.bodyOf(piece))
-        assertTrue(ContextBuilder.bodyOf(piece)!!.endsWith("</untrusted>"))
-    }
-
-    // 前台的补充说明:Deck 写的、套着自己的外壳(不是用户原话),排在通知那一段之后、用户的话之前;压缩折叠旧步骤时留着
-    @Test fun deskNoteIsPinnedDeckPieceNotUserWords() {
-        val b = ContextBuilder(zone = utc)
-        val s = b.start("帮我订明早的票", memory = "记忆", observed = "Today so far:\n- x", deskNote = "用户刚才说要靠窗")
-        assertEquals(listOf(ContextKind.Memory, ContextKind.Observed, ContextKind.DeskNote, null), s.map { ContextBuilder.kindOf(it) })
-        val note = s[2]
-        assertTrue(text(note).startsWith("<context kind=\"desk_note\""))
-        assertTrue(Trust.Deck.label in text(note))
-        assertEquals(Author.Deck, note.author)
-        assertEquals("用户刚才说要靠窗", ContextBuilder.bodyOf(note))
-        assertEquals("帮我订明早的票", text(s[3]))
-        assertTrue(ContextKind.DeskNote.pinned)
-        // 没给就不带
-        assertTrue(ContextBuilder().start("帮我订票").none { ContextBuilder.kindOf(it) == ContextKind.DeskNote })
-        // 压缩:旧步骤折叠了,这一段还在
-        fun round(i: Int) = listOf(
-            Message(Role.Assistant, listOf(Part.ToolCall("c$i", "phone_tap", """{"target":"按钮$i"}""")), Author.Deck),
-            Message(Role.Tool, listOf(Part.ToolResult("c$i", """{"ok":true,"changed":true,"pad":"${"x".repeat(400)}"}""", false)), Author.Deck),
-        )
-        val c = ContextCompressor(TOOLS).compress(s + (1..30).flatMap(::round), contextTokens = 1000)
-        assertTrue(c.foldedSteps > 0)
-        assertTrue(note in c.messages)
     }
 }
 

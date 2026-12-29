@@ -22,11 +22,23 @@ internal class RemoteKeepAliveHost(context: Context) : Closeable {
     val usable: Boolean get() = !host.closed && host.mode != HostMode.Detached
 
     /** 把 [view] 挂到同一块私有显示上；失败时调用方保留原来的 Activity 挂载路径。主线程调用。 */
-    fun attach(view: WebView): Boolean {
+    fun attach(view: WebView, preserveViewport: Boolean = false): Boolean {
         if (!usable) return false
-        val added = runCatching { host.attachAuxiliary(view) }.isSuccess
+        val pageWidth = view.width
+        val pageHeight = view.height
+        val added = runCatching {
+            host.attachAuxiliary(view)
+            // The display clips the page to one pixel. Keep the actual layout
+            // stable so the conversation does not remount on every app switch.
+            if (preserveViewport && pageWidth > 1 && pageHeight > 1) {
+                view.layoutParams = view.layoutParams.apply {
+                    width = pageWidth
+                    height = pageHeight
+                }
+            }
+        }.isSuccess
         if (!added || !usable) {
-            if (added) runCatching { host.detach(view) }
+            runCatching { host.detach(view) }
             return false
         }
         attached += view

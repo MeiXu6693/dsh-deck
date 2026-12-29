@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.ui.MainActivity
 import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
@@ -123,13 +125,17 @@ class RemoteActivity : ComponentActivity() {
                                     if (current.ready.isCompleted) action("disconnect") else current.cancelLogin()
                                 } else current.back { if (current === page) settingsOpen = true }
                             }
+                            val handoff = WebPhoneTurns.awaitingHandoff.collectAsState().value
                             if (settingsOpen) ActionSheet(getString(R.string.remote_deck_settings), buildList {
                                 add(SheetAction(getString(R.string.remote_switch_place, current.name), DeckIcons.Screens) {
                                     action("location")
                                 })
-                                if (handoff) add(SheetAction(getString(R.string.remote_handoff), DeckIcons.Link) {
-                                    action("handoff")
-                                })
+                                if (handoff != null && ownsHandoff(current, handoff.session, handoff.callId)) {
+                                    add(SheetAction(getString(R.string.remote_handoff), DeckIcons.Link) {
+                                        if (WebPhoneTurns.awaitingHandoff.value == handoff)
+                                            current.showHandoff(handoff.session.substringAfter('.'), handoff.callId)
+                                    })
+                                }
                                 add(SheetAction(getString(R.string.remote_disconnect), DeckIcons.Power, destructive = true) {
                                     action("disconnect")
                                 })
@@ -164,11 +170,11 @@ class RemoteActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        client?.page?.official?.setBackground(false)
+        client?.windowVisible(this, true)
     }
 
     override fun onStop() {
-        client?.takeIf { it.ui === this }?.page?.official?.setBackground(true)
+        client?.windowVisible(this, false)
         super.onStop()
     }
 

@@ -106,20 +106,30 @@ internal class OfficialDsh(
                 try {
                   const token = path.startsWith('?token=');
                   const qr = path === '?login=qr';
+                  const api = path.startsWith('api/');
                   const init = { method: token ? 'GET' : 'POST', mode: 'same-origin',
                     credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
-                    redirect: token ? 'follow' : 'error', signal: abort.signal };
+                    redirect: token ? 'follow' : api ? 'manual' : 'error', signal: abort.signal };
                   if (!token) {
                     init.headers = { 'Content-Type': qr ? 'text/plain' : 'application/json' };
                     init.body = qr ? body : JSON.stringify(body);
                   }
                   const response = await request(base + path, init);
-                  const result = { id, status: response.status };
+                  // A forward-auth redirect is opaque to fetch. Never forward the
+                  // API body to the login service or retry the original action.
+                  const redirected = api && response.type === 'opaqueredirect';
+                  const result = { id, status: redirected ? 401 : response.status };
                   if (!token && !qr && response.status === 200 &&
                       response.headers.get('content-type')?.split(';')[0].trim() === 'application/json') {
                     const text = await response.text();
                     if (text.length > $MAX_REPLY) throw Error();
                     result.reply = JSON.parse(text);
+                    if (path === 'api/session/list' && result.reply?.result?.ok === true) {
+                      const items = result.reply.result.value?.items;
+                      if (!Array.isArray(items) || !items.every(item => typeof item?.running === 'boolean')) throw Error();
+                      // Only the aggregate crosses into the shell, never titles, paths or history.
+                      result.reply.result.value = { running: items.some(item => item.running) };
+                    }
                   }
                   const data = JSON.stringify(result);
                   send(data.length <= $MAX_REPLY ? data : JSON.stringify({ id, status: 413 }));
@@ -321,8 +331,8 @@ internal class OfficialDsh(
         // in foreground so entering background cannot strand it on the hidden page.
         // Other foreground requests stay on the real page and only move to the
         // bridge when the Activity is no longer visible.
-        val phone = path == PHONE_PATH
-        if (!background && !phone) return null
+        val independent = path == PHONE_PATH || path == "api/session/list"
+        if (!background && !independent) return null
         if (bridgeView == null) startBridge()
         return awaitBridge(if (background) BRIDGE_READY_WAIT_MS else BRIDGE_WAIT_MS)
     }
@@ -360,10 +370,7 @@ internal class OfficialDsh(
             val current = if (fromBridge) bridgePort else document
             if (result.optInt("status") == 0 || port !== current) throw IOException()
             if (fromBridge) resetBridgeFailures()
-            if (fromBridge && result.optInt("status") == 401) {
-                authenticated = false
-                siteView?.post { if (!closed) siteView?.loadUrl(root.toString()) }
-            }
+            if (path.startsWith("api/") && result.optInt("status") == 401) loginExpired()
             return result
         } finally {
             requests.remove(id)
@@ -398,6 +405,19 @@ internal class OfficialDsh(
             403 -> "denied"
             in 500..599 -> "network"
             else -> "address"
+        }
+    }
+
+    fun loginExpired() {
+        if (closed || !authenticated) return
+        authenticated = false
+        val view = siteView ?: return
+        val previous = document ?: return
+        // Only the initial clean GET may follow the site's sign-in flow.
+        // Coalesce concurrent failures and leave a newer navigation alone.
+        main.post {
+            if (!closed && !authenticated && siteView === view && document === previous)
+                view.loadUrl(root.toString())
         }
     }
 
@@ -459,6 +479,16 @@ internal class OfficialDsh(
         val reply = response.remove("reply") as? JSONObject ?: return response
         require(reply.getString("type") == "server-response" && reply.getString("rpcId") == id)
         return response.put("value", reply.getJSONObject("result"))
+    }
+
+    /** Fixed read-only status check. Not part of the controller's generic dispatch API. */
+    suspend fun hasRunningSessions(): Boolean? {
+        if (closed || !authenticated) return null
+        val result = rpc("session/list", JSONObject(), timeout = 8)
+        if (closed || !authenticated || result.optInt("status") != 200) return null
+        val reply = result.optJSONObject("value") ?: return null
+        if (reply.opt("ok") != true) return null
+        return reply.optJSONObject("value")?.opt("running") as? Boolean
     }
 
     suspend fun dispatch(msg: JSONObject): JSONObject {

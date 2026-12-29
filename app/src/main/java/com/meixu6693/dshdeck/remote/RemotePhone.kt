@@ -20,14 +20,24 @@ import org.json.JSONObject
 
 /** One native lease per stream. Only the existing Android Use service can dispatch input. */
 internal class RemotePhone(private val connection: RemoteConnection) {
-    private class Lease(val handle: String, val session: String) {
+    private class Turn(val session: String, val token: String, val claimId: String) {
+        val apps = mutableSetOf<String>()
+    }
+
+    private class Pending(val session: String, val localId: String, val handoff: Boolean) {
+        var cancelled = false
+    }
+
+    private class Lease(val handle: String, val legacySession: String?) {
         var bridge: WebPhoneBridge? = null
         var terminals: RemoteTerminals? = null
-        var token: String? = null
-        val apps = mutableSetOf<String>()
-        val requests = mutableSetOf<String>()
-        val cancelled = mutableSetOf<String>()
+        var turn: Turn? = null
+        val requests = mutableMapOf<String, Pending>()
+        val probe = UUID.randomUUID().toString()
     }
+
+    private val sessionId = Regex("[a-zA-Z0-9_-]{1,128}")
+    private val requestId = Regex("[A-Za-z0-9_.:-]{1,256}")
 
     private val http = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
@@ -41,18 +51,18 @@ internal class RemotePhone(private val connection: RemoteConnection) {
         val old = lease ?: return
         if (handle != null && handle != old.handle) return
         lease = null
-        old.token = null
+        old.turn = null
         http.dispatcher.cancelAll()
         old.terminals?.close()
         old.bridge?.close()
     }
 
-    private fun canBind(session: String) = connection.phoneSession(session) &&
+    private fun canBind(session: String?) = connection.phoneBinding(session) &&
         (phoneServiceReady(connection) || PhoneControlSettings.get(connection).terminal.value in setOf("helper", "root"))
 
     suspend fun open(msg: JSONObject): Boolean {
-        val session = msg.getString("session")
-        require(session.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && lease == null)
+        val session = if (msg.opt("session") === JSONObject.NULL) null else msg.get("session") as String
+        require((session == null || session.matches(sessionId)) && lease == null)
         if (!canBind(session)) return false
         val grant = Lease(msg.getString("handle"), session)
         lease = grant
@@ -79,25 +89,28 @@ internal class RemotePhone(private val connection: RemoteConnection) {
     fun ownsHandoff(wire: String, callId: String): Boolean {
         val grant = lease ?: return false
         val bridge = grant.bridge ?: return false
-        return connection.phoneSession(grant.session) && wire == "${bridge.hostId}.${grant.session}" &&
-            callId in grant.requests && callId !in grant.cancelled
-    }
-
-    fun handoff(msg: JSONObject): Boolean {
-        val grant = requireNotNull(lease)
-        val id = msg.getString("requestId")
-        require(grant.handle == msg.getString("handle") && id in grant.requests && id !in grant.cancelled)
-        if ("hand_to_user" !in PhoneControlSettings.get(connection).webTools() ||
-            !connection.phoneSession(grant.session)) return false
-        return connection.page?.showHandoff(id) == true
+        return connection.phoneBinding(grant.legacySession) &&
+            "hand_to_user" in PhoneControlSettings.get(connection).webTools() &&
+            grant.requests.values.any { it.handoff && !it.cancelled && it.localId == callId &&
+                grant.turn?.session == it.session && wire == "${bridge.hostId}.${it.session}" }
     }
 
     suspend fun cancel(msg: JSONObject) {
         val grant = lease ?: return
         val id = msg.getString("requestId")
-        if (grant.handle != msg.getString("handle") || id !in grant.requests) return
-        grant.cancelled.add(id)
-        send(grant, null, "notifications/cancelled", JSONObject().put("requestId", id), "automatic")
+        if (grant.handle != msg.getString("handle")) return
+        val session = msg.opt("session") as? String ?: return
+        val call = grant.requests[id]
+        if (call == null) {
+            val turn = grant.turn?.takeIf { it.session == session && it.claimId == id } ?: return
+            val released = send(grant, session, UUID.randomUUID().toString(), "deck/releaseTurn",
+                JSONObject().put("token", turn.token), "automatic")
+            if (!released.optBoolean("isError") && grant.turn === turn) grant.turn = null
+            return
+        }
+        if (call.cancelled || call.session != session) return
+        call.cancelled = true
+        send(grant, call.session, null, "notifications/cancelled", JSONObject().put("requestId", call.localId), "automatic")
     }
 
     suspend fun rpc(msg: JSONObject): JSONObject {
@@ -105,68 +118,87 @@ internal class RemotePhone(private val connection: RemoteConnection) {
         require(grant.handle == msg.getString("handle") && grant.bridge != null)
         val frame = msg.getJSONObject("frame")
         val id = frame.getString("id")
-        require(id.matches(Regex("[A-Za-z0-9_.:-]{1,256}")) && grant.requests.size < 8 && grant.requests.add(id))
+        val method = frame.getString("method")
+        val params = frame.getJSONObject("params")
+        val scope = frame.getString("scope")
+        val handoff = method == "tools/call" && params.optString("name") == "hand_to_user"
+        val session = grant.legacySession ?: when (val value = frame.get("session")) {
+            JSONObject.NULL -> {
+                // The v2 readiness probe cannot claim a turn or dispatch any tool.
+                require(!connection.controlling && method == "phone/capabilities" && scope == "automatic")
+                grant.probe
+            }
+            else -> (value as String).also { require(it.matches(sessionId) && connection.controlling) }
+        }
+        val localId = if (grant.legacySession == null && handoff) frame.getString("callId") else id
+        require(id.matches(requestId) && localId.matches(requestId) && grant.requests.size < 8 &&
+            id !in grant.requests && grant.requests.values.none { it.session == session && it.localId == localId })
+        val call = Pending(session, localId, handoff)
+        grant.requests[id] = call
         try {
-            val method = frame.getString("method")
-            val params = frame.getJSONObject("params")
-            val scope = frame.getString("scope")
             require(scope == "automatic" || scope == "user")
+            require(connection.phoneBinding(grant.legacySession))
+            val turn = grant.turn?.takeIf { it.session == session }
             when (method) {
                 "terminal/open", "terminal/read", "terminal/write", "terminal/close" -> {
-                    require(scope == "automatic" && connection.phoneSession(grant.session) &&
-                        params.getString("session") == grant.session && connection.controlling)
+                    require(scope == "automatic" && params.getString("session") == session && connection.controlling)
                     val terminals = grant.terminals ?: RemoteTerminals(connection.applicationContext).also { grant.terminals = it }
                     val result = terminals.handle(method, params)
-                    require(lease === grant && connection.phoneSession(grant.session) && id !in grant.cancelled)
+                    require(lease === grant && connection.phoneBinding(grant.legacySession) && !call.cancelled)
                     return result
                 }
                 "phone/capabilities", "tools/list" -> Unit
                 "deck/claimTurn" -> require(params.getString("token").length in 1..64)
                 "deck/releaseTurn" -> {
-                    require(grant.token == params.getString("token"))
-                    grant.token = null
+                    require(turn != null && turn.token == params.getString("token"))
                 }
                 "tools/call" -> {
                     val meta = params.getJSONObject("_meta")
                     val name = params.getString("name")
                     val token = meta.getString("turnToken")
-                    require(grant.token == token && name in PhoneControlSettings.get(connection).webTools() &&
+                    require(turn != null && turn.token == token && name in PhoneControlSettings.get(connection).webTools() &&
                         (name == "hand_to_user") == (scope == "user"))
                     if (name in PhoneCapabilities.appTools) {
-                        // DSH handles app approval. Accept only identities listed on this stream.
-                        require(meta.getString("cuaApplicationId") in grant.apps)
+                        // Never reuse a different Session's enumeration or a previous turn's grant.
+                        require(meta.getString("cuaApplicationId") in turn.apps)
                     }
                 }
                 else -> error("Unsupported method")
             }
-            require(grant === lease && id !in grant.cancelled)
             // Terminal recovery may bind the stream while the helper is down.
             // Only its read-only capability probe can run without a ready phone service.
-            require(connection.phoneSession(grant.session))
             if (method == "deck/claimTurn" || method == "tools/call") require(phoneServiceReady(connection))
-            val result = send(grant, id, method, params, scope)
-            require(grant === lease && id !in grant.cancelled)
+            val result = send(grant, session, localId, method, params, scope)
+            require(grant === lease && connection.phoneBinding(grant.legacySession))
             if (!result.optBoolean("isError")) {
-                if (method == "deck/claimTurn") grant.token = params.getString("token")
+                if (method == "deck/claimTurn") {
+                    if (call.cancelled) {
+                        send(grant, session, UUID.randomUUID().toString(), "deck/releaseTurn", params, "automatic")
+                        error("Claim cancelled")
+                    }
+                    grant.turn = Turn(session, params.getString("token"), id)
+                }
+                if (method == "deck/releaseTurn" && grant.turn === turn) grant.turn = null
+                require(!call.cancelled)
                 if (method == "tools/call" && params.getString("name") == "phone_list_apps") {
+                    require(turn != null && grant.turn === turn)
                     // HarnessPhoneAccess independently verifies the package, user and signer.
                     val content = result.getJSONArray("content").getJSONObject(0).getString("text")
                     val apps = JSONObject(content).optJSONArray("apps") ?: return result
                     for (i in 0 until apps.length()) {
                         val app = apps.getJSONObject(i)
                         val key = app.optJSONObject("cuaIdentity")?.optString("id") ?: continue
-                        if (key.isNotBlank()) grant.apps.add(key)
+                        if (key.isNotBlank()) turn.apps.add(key)
                     }
                 }
             }
             return result
         } finally {
             grant.requests.remove(id)
-            grant.cancelled.remove(id)
         }
     }
 
-    private suspend fun send(grant: Lease, id: String?, method: String, params: JSONObject, scope: String): JSONObject {
+    private suspend fun send(grant: Lease, session: String, id: String?, method: String, params: JSONObject, scope: String): JSONObject {
         val endpoint = requireNotNull(grant.bridge)
         return withContext(Dispatchers.IO) {
             val bytes = JSONObject().put("jsonrpc", "2.0").put("method", method)
@@ -175,7 +207,7 @@ internal class RemotePhone(private val connection: RemoteConnection) {
             val request = Request.Builder().url(endpoint.phoneUrl)
                 .header("Authorization", secret)
                 .header(PhoneRequestSignature.HEADER, PhoneRequestSignature.sign(secret, bytes))
-                .header("X-Deck-Session", endpoint.hostId + "." + grant.session)
+                .header("X-Deck-Session", endpoint.hostId + "." + session)
                 .header("X-Deck-Tool-Scope", scope)
                 .post(bytes.toRequestBody("application/json".toMediaType())).build()
             http.newCall(request).execute().use { response ->

@@ -42,8 +42,10 @@ internal class RemoteTerminals(private val context: Context) : AutoCloseable {
     }
 
     suspend fun handle(method: String, params: JSONObject) = withContext(Dispatchers.IO) {
-        val id = params.getString("terminal")
-        require(id.matches(Regex("[0-9a-f-]{36}")))
+        val terminal = params.getString("terminal")
+        require(terminal.matches(Regex("[0-9a-f-]{36}")))
+        // Shared channel, per-Session sockets. A terminal ID alone gives no access.
+        val id = params.getString("session") + "." + terminal
         val result = JSONObject()
         if (method == "terminal/close") {
             sockets.remove(id)?.close()

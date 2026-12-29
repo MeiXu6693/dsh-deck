@@ -47,6 +47,7 @@ internal class RemoteConnection private constructor(context: Context, private va
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var ui: RemoteActivity? = null
         private set
+    private var windowStopped = false
     val foreground get() = ui?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
     private val prefs = getSharedPreferences("deck-entry", MODE_PRIVATE)
     private val store = RemoteStore(applicationContext)
@@ -65,7 +66,6 @@ internal class RemoteConnection private constructor(context: Context, private va
     var settingsOpen by mutableStateOf(false)
     internal var controlling by mutableStateOf(false)
         private set
-    var handoff by mutableStateOf(false)
     internal var selectedBinding: String? = null
         private set
     private var selectedName = ""
@@ -134,7 +134,14 @@ internal class RemoteConnection private constructor(context: Context, private va
         if (ui === activity) return
         ui?.let { detach(it, replacing = true) }
         ui = activity
+        windowStopped = false
         page?.present(activity)
+    }
+
+    fun windowVisible(activity: RemoteActivity, visible: Boolean) {
+        if (ui !== activity || leaving) return
+        windowStopped = !visible
+        if (visible) page?.resumeWindow() else page?.park(keepHost, keepWindow = true)
     }
 
     fun detach(activity: RemoteActivity, replacing: Boolean = false) {
@@ -198,7 +205,18 @@ internal class RemoteConnection private constructor(context: Context, private va
         setup = null
     }
 
-    internal fun phoneSession(session: String) = !leaving && selectedBinding != null && connected && page?.session == session
+    internal fun phoneBinding(legacySession: String?): Boolean {
+        val owner = page ?: return false
+        if (leaving || selectedBinding == null || !connected || !owner.controls) return false
+        return if (owner.hostPhone) legacySession == null else legacySession != null && owner.session == legacySession
+    }
+
+    internal fun bindHostPhone(owner: RemoteDshWeb) {
+        if (page !== owner || !owner.controls || !owner.hostPhone || leaving) return
+        // A plugin reload can upgrade an already bound legacy channel.
+        revokePhone()
+        action("phoneHost")
+    }
 
     internal fun ownsHandoff(candidate: RemoteDshWeb, wire: String, callId: String) =
         activeWeb(candidate) && candidate.controls && phone.ownsHandoff(wire, callId)
@@ -227,7 +245,6 @@ internal class RemoteConnection private constructor(context: Context, private va
     internal fun revokePhone() {
         phone.close()
         controlling = false
-        handoff = false
         action("revoke")
         page?.deviceSettings?.refresh()
     }
@@ -260,7 +277,11 @@ internal class RemoteConnection private constructor(context: Context, private va
                     action("failed")
                 }
             }, changed = { session ->
-                if (page != null) {
+                val current = page
+                if (current?.hostPhone == true) {
+                    // Navigating in the DSH UI only updates the next resume target.
+                    if (session != null) action("resumeSession", session)
+                } else if (current != null) {
                     revokePhone()
                     if (session == null) {
                         action("sessionClosed")
@@ -277,7 +298,10 @@ internal class RemoteConnection private constructor(context: Context, private va
         try {
             page = next
             next.open(msg.optString("browserGrant"), msg.optLong("expiresAt"), msg.optString("ticket"), msg.optString("token"))
-            ui?.let { next.present(it) } ?: next.park(keepHost)
+            ui?.let {
+                next.present(it)
+                if (windowStopped) next.park(keepHost, keepWindow = true)
+            } ?: next.park(keepHost)
             // Background rendering is throttled. Count active waiting time,
             // while still bounding an abandoned navigation in wall-clock time.
             success = withTimeoutOrNull(if (direct == null) 180000L else 900000L) {
@@ -534,13 +558,12 @@ internal class RemoteConnection private constructor(context: Context, private va
         "plugin.checked" -> page?.checked(msg)
         "phone.open" -> {
             val current = requireNotNull(page)
-            require(activeWeb(current) && current.controls && current.session == msg.getString("session"))
+            require(activeWeb(current) && current.controls)
             phone.open(msg)
         }
         "phone.state" -> {
             if (phone.superseded(msg.optString("handle"))) false else {
                 controlling = page != null && phone.owns(msg.optString("handle")) && msg.optBoolean("active")
-                handoff = controlling && msg.optBoolean("handoff")
                 page?.deviceSettings?.refresh()
                 val step = msg.optString("setup")
                 if (page != null && step in setOf("grant", "upgrade")) guide = step
@@ -548,7 +571,6 @@ internal class RemoteConnection private constructor(context: Context, private va
             }
         }
         "phone.rpc" -> { require(connected); phone.rpc(msg) }
-        "phone.handoff" -> { require(connected); phone.handoff(msg) }
         "phone.cancel" -> phone.cancel(msg)
         "phone.close" -> phone.close(msg.getString("handle"))
         "local" -> local()

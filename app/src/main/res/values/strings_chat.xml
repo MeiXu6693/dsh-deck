@@ -2,19 +2,7 @@
 <resources>
     <string name="chat_confirmed_goals">Confirmed goals: %1$d/%2$d</string>
     <string name="chat_last_confirmed_goals">Last confirmed: %1$d/%2$d</string>
-    <string name="chat_greeting_morning">Good morning</string>
-    <string name="chat_greeting_noon">Good afternoon</string>
-    <string name="chat_greeting_afternoon">Good afternoon</string>
-    <string name="chat_greeting_evening">Good evening</string>
-    <string name="chat_greeting_night">Up late</string>
     <string name="chat_empty_prompt">What should Deck do?</string>
-    <string name="chat_example_github_star">Open https://github.com/meixu6693/dshdeck and star the project.</string>
-    <string name="chat_example_follow">Open X, search for Wang Zan (@MeiXu6693), and follow the account.</string>
-    <string name="chat_example_group_summary">Open WhatsApp and summarize today\'s unread messages, highlighting anything that needs my reply.</string>
-    <string name="chat_example_alarms">Set alarms for 9:40, 9:50 and 10:00 tomorrow morning.</string>
-    <string name="chat_example_replace_title">Replace current draft?</string>
-    <string name="chat_example_replace_body">This task will replace what you’ve already typed.</string>
-    <string name="chat_example_replace_action">Replace draft</string>
     <string name="recommendations_title">Saved tasks</string>
     <string name="recommendations_drag">Drag to reorder</string>
     <string name="recommendations_drag_hint">Drag the handle to change the order.</string>
@@ -291,15 +279,6 @@
         <item quantity="one">%1$d not archived</item>
         <item quantity="other">%1$d not archived</item>
     </plurals>
-    <string name="chat_example_github_star_title">Star a GitHub project</string>
-    <string name="chat_example_follow_title">Follow a creator</string>
-    <string name="chat_example_group_summary_title">Summarize a group chat</string>
-    <string name="chat_example_alarms_title">Set some alarms</string>
-    <string name="chat_example_pdf_title">Summarize a PDF</string>
-    <string name="chat_example_schedule_title">Set a daily reminder</string>
-    <string name="chat_example_pdf">Summarize the PDF you send into a short digest.</string>
-    <string name="chat_example_schedule">Every morning at 8, remind me to check the weather.</string>
-    <string name="chat_empty_value">Say it once, and I\'ll handle it on your phone</string>
     <string name="saved_task_save">Save as task</string>
     <string name="task_field_add">Add a fill-in field</string>
     <string name="task_field_name">Field name</string>
@@ -328,21 +307,4 @@
     <string name="plus_reuse_hint">Phrases · lists · flows</string>
     <string name="plus_reuse_phrases">Saved phrases</string>
     <string name="drawer_calls">AI calls</string>
-    <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
-    <string name="chat_idea_maps">Navigate to the nearest coffee shop</string>
-    <string name="chat_idea_camera">Open the camera and take a photo</string>
-    <string name="chat_idea_sms">Text Mom: I\'m home</string>
-    <string name="chat_idea_news">Search today\'s tech news</string>
-    <string name="chat_idea_dark">Turn on dark mode</string>
-    <string name="chat_idea_music">Play some relaxing music</string>
-    <string name="chat_idea_email">What do my latest emails say?</string>
-    <string name="chat_idea_screenshot">Find my most recent screenshot</string>
-    <string name="chat_idea_meeting">Add a meeting tomorrow at 3 pm</string>
-    <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">Support the open-source Deck project</string>
-    <string name="chat_example_follow_blurb">Follow the author and join the chat</string>
-    <string name="chat_example_group_summary_blurb">Catch up on today\'s unread in one line</string>
-    <string name="chat_example_share_title">Share Deck with a friend</string>
-    <string name="chat_example_share_blurb">Tell a friend who could use it</string>
-    <string name="chat_example_share">Share the Deck project link https://github.com/meixu6693/dshdeck with a friend, and tell them it can operate the phone for them.</string>
 </resources>

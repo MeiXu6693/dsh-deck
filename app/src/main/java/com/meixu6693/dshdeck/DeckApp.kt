@@ -408,11 +408,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         )) { phone.shellManager.commandRunner }
     }
 
-    /** 首页推荐任务。文件还不存在时,由界面用当前语言的内置示例初始化一次。 */
-    val recommendedTasks: com.meixu6693.dshdeck.settings.RecommendedTaskStore by lazy {
-        com.meixu6693.dshdeck.settings.RecommendedTaskStore(java.io.File(filesDir, com.meixu6693.dshdeck.settings.RecommendedTaskStore.FILE))
-    }
-
     val savedChecklists by lazy {
         com.meixu6693.dshdeck.chat.SavedChecklistStore(
             java.io.File(filesDir, com.meixu6693.dshdeck.chat.SavedChecklistStore.FILE),

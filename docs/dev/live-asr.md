@@ -4,8 +4,8 @@
 
 这份文档分两部分：
 
-- **想自己部署识别服务**（设置页「部署说明」打开的就是这里）：看下面「自建服务怎么部署」。
-- **想了解或修改 App 这一块的实现**：从「入口与配置」往后看。
+- **想自己部署识别服务**：看下面「自建服务怎么部署」。
+- **想了解或修改 App 这一块的实现**：从「原生配置」往后看。
 
 ## 自建服务怎么部署
 
@@ -87,20 +87,20 @@ vllm serve Qwen/Qwen3-ASR-1.7B --host 127.0.0.1 --port 10098 \
 | 预览比音频晚 | 0.3 秒上下 | 0.1 秒上下 |
 | 预览改写前文 | 每段最多十几次 | 每段最多一次 |
 
-## 入口与配置
+## 原生配置
 
-设置 › 模型 › 语音转文字里「边说边转的语音服务」一组，豆包下面一行「千问实时语音识别」。它的设置页（`app/voice/ui/LiveSpeechSetup.kt`）顶上三个分页并排：「自建」「百炼·北京」「百炼·新加坡」，各管各的设置，打开时停在正在用（或上次用）的那个（`FunAsrTab.of`）。没设置过时点这一行进设置页；设置过以后点圆圈就沿用上次那种（`SpeechSettings.lastLive`：自建的地址，或百炼某个地域的模型和业务空间；那种用不了了就进设置页），右边「设置」进去改。行上第二行写正在用的是哪种，如「自建 · 192.168.1.10:10095」「百炼·北京 · fun-asr-realtime」。
+旧版语音设置页已移除。原生模块用 `SpeechSettings.lastLive` 记录上次选用的自建服务或百炼地域。以下说明适用于已有配置和底层协议。
 
-- **自建**：页上写明支持 Fun-ASR-Nano 和 Qwen3-ASR，「部署说明」一行打开本文档（`FunAsrProtocol.DEPLOY_GUIDE`）。填服务地址。只写「主机」或「主机:端口」时按 `ws://` 补全，没写端口补 10095（Fun-ASR 仓库里 serve_realtime_ws.py 的默认端口）；`http(s)://` 换成 `ws(s)://`，带账号密码的地址不收（`FunAsrProtocol.normalize`）。地址不是密钥，存在选择 JSON 里（`SpeechChoice.FunAsr`），另记一份（`SpeechSettings.funAsrUrl`），换去别的再回来时预填。
+- **自建**：支持 Fun-ASR-Nano 和 Qwen3-ASR。只写「主机」或「主机:端口」时按 `ws://` 补全，没写端口补 10095（Fun-ASR 仓库里 serve_realtime_ws.py 的默认端口）；`http(s)://` 换成 `ws(s)://`，带账号密码的地址不收（`FunAsrProtocol.normalize`）。地址不是密钥，存在选择 JSON 里（`SpeechChoice.FunAsr`），另记一份（`SpeechSettings.funAsrUrl`），供后续复用。
 - **百炼·北京 / 百炼·新加坡**：北京和新加坡的 API Key 不通用，每个地域各存一份 Key、上次的模型和业务空间 ID。Key 用 `KeyCipher` 加密单独存（和豆包凭据同一个 Keystore alias、不同的键），不回填；已存时留空沿用，只换模型或业务空间。模型列出 `fun-asr-realtime`（默认）、`paraformer-realtime-v2`、`qwen-audio-3.1-asr-flash-message`，也能手填同一套 run-task 协议的别的模型（只收字母、数字和 `.-_`）。业务空间 ID 可选：填了连它的专属接入点 `wss://<业务空间>.<地域>.maas.aliyuncs.com/api-ws/v1/inference`（地域段是 `cn-beijing` 或 `ap-southeast-1`，文档推荐），不填连通用接入点 `dashscope.aliyuncs.com` / `dashscope-intl.aliyuncs.com`（仍可用）；ID 去掉空白转小写，没带 `llm-` 前缀时补上（控制台里的 ID 以它开头），只收字母、数字和连字符（拼进主机名，`BailianProtocol.workspace`），页上写出这次会连的地址。选择 JSON 只有模型、地域和业务空间 ID（`SpeechChoice.Bailian`）。删除某个地域的 Key 时，正在用这个地域就关掉语音输入。
 
-三个分页都有「识别语言」一组（`AsrLanguage`）：自动（默认，不指定，由服务自己判断）、中文、英语、日语、粤语、韩语，各分页各记一份，存进选择 JSON 的 `language`（不认识的代码当自动，不让整条选择失效）。自建服务能识别哪些语言取决于它跑的模型（Fun-ASR-Nano 只有中、英、日及中文方言，多语种版本和 Qwen3-ASR 更多）。
+三种配置都支持识别语言（`AsrLanguage`）：自动（默认，不指定，由服务自己判断）、中文、英语、日语、粤语、韩语，各自保存，存进选择 JSON 的 `language`（不认识的代码当自动，不让整条选择失效）。自建服务能识别哪些语言取决于它跑的模型（Fun-ASR-Nano 只有中、英、日及中文方言，多语种版本和 Qwen3-ASR 更多）。
 
-三个分页的「连接并使用」都先试连一次（`probeLiveAsr`）：连上、发开场消息，服务端回了「开始」（地址、鉴权、模型都认）就算通，随后发收尾消息断开，才存下并选用。试连不送音频，不产生识别时长；不等服务端对空识别的收尾回应。没通时页上写原因（`SpeechOptions.probeFailure`：Key 被拒、服务拒绝了请求（只带错误码）、连不上），不显示服务端原话。
+`probeLiveAsr` 用开场消息核对地址、鉴权和模型，收到开始事件后发送收尾消息。试连不送音频，失败时由 `SpeechOptions.probeFailure` 区分连接、鉴权和服务错误。
 
 ## 实时路径
 
-`SpeechChoice.FunAsr` / `SpeechChoice.Bailian` → `SpeechResolver` → `VoiceInput`（百炼按地域取 Key、按业务空间定接入点）→ `LiveSpeech`（`app/voice/LiveAsr.kt`）。对话页输入框和悬浮胶囊共用同一条入口，松开后的去向和别的引擎一样：输入框里填进输入框由用户发出，胶囊里直接发给它对着的那件事。所以交出的 `Final` 必须是服务端说完的全文，不能是没收完的中间结果。
+`SpeechChoice.FunAsr` / `SpeechChoice.Bailian` → `SpeechResolver` → `VoiceInput`（百炼按地域取 Key、按业务空间定接入点）→ `LiveSpeech`（`app/voice/LiveAsr.kt`）。交出的 `Final` 必须是服务端说完的全文，不能是没收完的中间结果。
 
 - 两家都是「文字控制消息 + 二进制 PCM 音频」：`LiveAsrProtocol` 只管开场发什么、收尾发什么、怎么读服务端的消息（读成 `Started` / `Text(stable, tail)` / `Ended` / `None`，服务端报错抛 `LiveAsrError`，只带错误码）；连接、上传、等终结果都在 `LiveSpeech`。
 - `LiveAsrTransport` 是独立的 OkHttp WebSocket 客户端：不跟随重定向、读不设超时，二进制回应按 UTF-8 文字读；握手 401/403 报 `ModelError.Auth`、429 报限流、其余算网络不通，不带出服务端原话。请求头只有给它的那些（百炼是 `Authorization: Bearer <Key>`，自建服务没有）。
@@ -136,7 +136,7 @@ Fun-ASR 的服务端在一段话说得长、中间没有停顿（VAD 还没切�
 ./gradlew :app:testDebugUnitTest --tests 'com.meixu6693.dshdeck.voice.*'
 ```
 
-真机上验证过：自建（局域网里的 Fun-ASR-Nano 实时服务）按住说话边说边出字、松开后文字进输入框；百炼北京填 Key 和业务空间 ID 后试连通过，按住说话同样出字。百炼的收费、延迟和准确率以账号实际为准。
+旧版原生界面的真机记录：自建（局域网里的 Fun-ASR-Nano 实时服务）按住说话边说边出字、松开后文字进输入框；百炼北京填 Key 和业务空间 ID 后试连通过，按住说话同样出字。百炼的收费、延迟和准确率以账号实际为准。
 
 ## 资料
 

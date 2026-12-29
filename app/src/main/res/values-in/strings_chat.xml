@@ -2,19 +2,7 @@
 <resources>
     <string name="chat_confirmed_goals">Tujuan terkonfirmasi: %1$d/%2$d</string>
     <string name="chat_last_confirmed_goals">Terakhir dikonfirmasi: %1$d/%2$d</string>
-    <string name="chat_greeting_morning">Selamat pagi</string>
-    <string name="chat_greeting_noon">Selamat siang</string>
-    <string name="chat_greeting_afternoon">Selamat sore</string>
-    <string name="chat_greeting_evening">Selamat malam</string>
-    <string name="chat_greeting_night">Belum tidur?</string>
     <string name="chat_empty_prompt">Apa yang harus dikerjakan Deck?</string>
-    <string name="chat_example_github_star">Buka https://github.com/meixu6693/dshdeck dan beri bintang pada proyek ini.</string>
-    <string name="chat_example_follow">Buka X, cari Wang Zan (@MeiXu6693), lalu ikuti akun tersebut.</string>
-    <string name="chat_example_group_summary">Buka WhatsApp dan rangkum pesan yang belum dibaca hari ini, dengan menandai semua yang perlu saya balas.</string>
-    <string name="chat_example_alarms">Pasang alarm pukul 9.40, 9.50, dan 10.00 besok pagi.</string>
-    <string name="chat_example_replace_title">Ganti draf saat ini?</string>
-    <string name="chat_example_replace_body">Tugas yang direkomendasikan akan mengganti teks yang sudah Anda ketik.</string>
-    <string name="chat_example_replace_action">Ganti draf</string>
     <string name="recommendations_title">Tugas tersimpan</string>
     <string name="recommendations_drag">Seret untuk mengubah urutan</string>
     <string name="recommendations_drag_hint">Seret pegangan untuk mengubah urutan tampilan.</string>
@@ -277,15 +265,6 @@
     <plurals name="drawer_archive_many_skipped">
         <item quantity="other">%1$d tidak diarsipkan</item>
     </plurals>
-    <string name="chat_example_github_star_title">Beri bintang pada proyek GitHub</string>
-    <string name="chat_example_follow_title">Ikuti seorang kreator</string>
-    <string name="chat_example_group_summary_title">Ringkas obrolan grup</string>
-    <string name="chat_example_alarms_title">Atur beberapa alarm</string>
-    <string name="chat_example_pdf_title">Ringkas PDF</string>
-    <string name="chat_example_schedule_title">Atur pengingat harian</string>
-    <string name="chat_example_pdf">Ringkas PDF yang saya kirim menjadi intisari singkat.</string>
-    <string name="chat_example_schedule">Setiap pagi jam 8, ingatkan saya untuk memeriksa cuaca.</string>
-    <string name="chat_empty_value">Cukup satu kalimat, saya urus di ponselmu</string>
     <string name="saved_task_save">Simpan sebagai tugas</string>
     <string name="task_field_add">Tambah isian</string>
     <string name="task_field_name">Nama isian</string>
@@ -314,21 +293,4 @@
     <string name="plus_reuse_hint">Frasa · daftar · alur</string>
     <string name="plus_reuse_phrases">Frasa tersimpan</string>
     <string name="drawer_calls">Panggilan AI</string>
-    <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
-    <string name="chat_idea_maps">Arahkan ke kedai kopi terdekat</string>
-    <string name="chat_idea_camera">Buka kamera dan ambil foto</string>
-    <string name="chat_idea_sms">SMS ke Ibu: aku sudah di rumah</string>
-    <string name="chat_idea_news">Cari berita teknologi hari ini</string>
-    <string name="chat_idea_dark">Nyalakan mode gelap</string>
-    <string name="chat_idea_music">Putar musik yang santai</string>
-    <string name="chat_idea_email">Apa isi email terbaru saya?</string>
-    <string name="chat_idea_screenshot">Temukan tangkapan layar terbaru saya</string>
-    <string name="chat_idea_meeting">Tambahkan rapat besok pukul 15.00</string>
-    <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">Dukung proyek sumber terbuka Deck</string>
-    <string name="chat_example_follow_blurb">Ikuti pembuatnya dan gabung obrolan</string>
-    <string name="chat_example_group_summary_blurb">Ringkas pesan belum dibaca hari ini</string>
-    <string name="chat_example_share_title">Bagikan Deck ke teman</string>
-    <string name="chat_example_share_blurb">Rekomendasikan ke yang butuh</string>
-    <string name="chat_example_share">Bagikan tautan proyek Deck https://github.com/meixu6693/dshdeck ke seorang teman, dan bilang Deck bisa mengoperasikan ponsel untuknya.</string>
 </resources>

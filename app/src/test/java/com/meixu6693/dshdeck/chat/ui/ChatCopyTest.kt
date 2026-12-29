@@ -18,21 +18,6 @@ import com.meixu6693.dshdeck.settings.ui.models.Page
 class ChatCopyTest {
     @get:Rule val texts = ChineseTexts()
 
-    /** 推荐任务只用闹钟、日程初始化;推广那几条写死在顶部卡片里,不进推荐任务。 */
-    @Test fun recommendationSeedsAreAlarmsAndSchedule() {
-        assertEquals(listOf(ChatCopy.ExampleKind.Alarm, ChatCopy.ExampleKind.Schedule), ChatCopy.examples.map { it.kind })
-        assertEquals(ChatCopy.examples.map { it.title to it.prompt }, ChatCopy.recommendationSeeds())
-    }
-
-    /** 顶部推广卡:三张,第一张是 GitHub star,每张都有标题、说明和提示词。 */
-    @Test fun promosStartWithGithubStar() {
-        val promos = ChatCopy.promos
-        assertEquals(3, promos.size)
-        assertEquals(ChatCopy.ExampleKind.Web, promos.first().kind)
-        assertTrue(promos.first().prompt.contains("https://github.com/meixu6693/dshdeck"))
-        promos.forEach { assertTrue(it.title.isNotBlank() && it.prompt.isNotBlank() && !it.blurb.isNullOrBlank()) }
-    }
-
     @Test fun taskCostShowsTwoDecimalPlaces() {
         assertEquals("约 ¥1.20", ChatTokensCopy.cost(DeepSeekCost("1.2", "1.2")))
         assertEquals("约 ¥0.00", ChatTokensCopy.cost(DeepSeekCost("0.001", "0.004")))
@@ -225,15 +210,6 @@ class ChatCopyTest {
         assertEquals("本周", archivePeriodLabel(ArchivePeriod.ThisWeek))
         assertEquals("本月", archivePeriodLabel(ArchivePeriod.ThisMonth))
         assertEquals("更早", archivePeriodLabel(ArchivePeriod.Earlier))
-    }
-
-    @Test fun greetingFollowsTheTimeOfDay() {
-        assertEquals("早上好", ChatCopy.greeting(7))
-        assertEquals("中午好", ChatCopy.greeting(12))
-        assertEquals("下午好", ChatCopy.greeting(15))
-        assertEquals("晚上好", ChatCopy.greeting(20))
-        assertEquals("夜深了", ChatCopy.greeting(2))
-        assertEquals("夜深了", ChatCopy.greeting(23))
     }
 
     @Test fun clockLabel() {

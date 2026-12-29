@@ -2,19 +2,7 @@
 <resources>
     <string name="chat_confirmed_goals">Подтверждено целей: %1$d/%2$d</string>
     <string name="chat_last_confirmed_goals">Последнее подтверждение: %1$d/%2$d</string>
-    <string name="chat_greeting_morning">Доброе утро</string>
-    <string name="chat_greeting_noon">Добрый день</string>
-    <string name="chat_greeting_afternoon">Добрый день</string>
-    <string name="chat_greeting_evening">Добрый вечер</string>
-    <string name="chat_greeting_night">Не спится?</string>
     <string name="chat_empty_prompt">Что поручить Deck?</string>
-    <string name="chat_example_github_star">Открой https://github.com/meixu6693/dshdeck и поставь звезду этому проекту.</string>
-    <string name="chat_example_follow">Открой X, найди Wang Zan (@MeiXu6693) и подпишись на этот аккаунт.</string>
-    <string name="chat_example_group_summary">Открой WhatsApp и кратко перескажи сегодняшние непрочитанные сообщения, отметив те, на которые нужно ответить.</string>
-    <string name="chat_example_alarms">Поставь будильники на завтра на 9:40, 9:50 и 10:00 утра.</string>
-    <string name="chat_example_replace_title">Заменить текущий черновик?</string>
-    <string name="chat_example_replace_body">Рекомендуемая задача заменит уже введённый текст.</string>
-    <string name="chat_example_replace_action">Заменить черновик</string>
     <string name="recommendations_title">Сохранённые задачи</string>
     <string name="recommendations_drag">Перетащите для изменения порядка</string>
     <string name="recommendations_drag_hint">Перетащите значок, чтобы изменить порядок отображения.</string>
@@ -319,15 +307,6 @@
         <item quantity="many">%1$d не архивировано</item>
         <item quantity="other">%1$d не архивированы</item>
     </plurals>
-    <string name="chat_example_github_star_title">Поставьте звезду проекту GitHub</string>
-    <string name="chat_example_follow_title">Подпишитесь на автора</string>
-    <string name="chat_example_group_summary_title">Суммируйте групповой чат</string>
-    <string name="chat_example_alarms_title">Установите будильники</string>
-    <string name="chat_example_pdf_title">Суммируйте PDF</string>
-    <string name="chat_example_schedule_title">Установите ежедневное напоминание</string>
-    <string name="chat_example_pdf">Суммируй PDF, который я пришлю, в короткую выжимку.</string>
-    <string name="chat_example_schedule">Каждое утро в 8 напоминай мне проверить погоду.</string>
-    <string name="chat_empty_value">Скажи одну фразу — я всё сделаю на телефоне</string>
     <string name="saved_task_save">Сохранить как задачу</string>
     <string name="task_field_add">Добавить поле</string>
     <string name="task_field_name">Название поля</string>
@@ -356,21 +335,4 @@
     <string name="plus_reuse_hint">Фразы · списки · сценарии</string>
     <string name="plus_reuse_phrases">Сохранённые фразы</string>
     <string name="drawer_calls">ИИ-звонки</string>
-    <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
-    <string name="chat_idea_maps">Проложи маршрут до ближайшей кофейни</string>
-    <string name="chat_idea_camera">Открой камеру и сделай фото</string>
-    <string name="chat_idea_sms">Напиши маме: я дома</string>
-    <string name="chat_idea_news">Найди новости технологий за сегодня</string>
-    <string name="chat_idea_dark">Включи тёмную тему</string>
-    <string name="chat_idea_music">Включи спокойную музыку</string>
-    <string name="chat_idea_email">Что в моих последних письмах?</string>
-    <string name="chat_idea_screenshot">Найди мой последний скриншот</string>
-    <string name="chat_idea_meeting">Добавь встречу завтра в 15:00</string>
-    <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">Поддержи открытый проект Deck</string>
-    <string name="chat_example_follow_blurb">Подпишись на автора и заходи в чат</string>
-    <string name="chat_example_group_summary_blurb">Непрочитанное за сегодня в одной строке</string>
-    <string name="chat_example_share_title">Поделиться Deck с другом</string>
-    <string name="chat_example_share_blurb">Посоветуйте тому, кому пригодится</string>
-    <string name="chat_example_share">Поделись ссылкой на проект Deck https://github.com/meixu6693/dshdeck с другом и расскажи, что он умеет управлять телефоном.</string>
 </resources>

@@ -20,15 +20,9 @@ import com.meixu6693.dshdeck.webshell.WebShellActivity
 import com.meixu6693.dshdeck.webshell.DeckRecovery
 
 /**
- * 启动入口。原生界面已经不在启动链路上:
- * - 首启:按所选通道准备运行环境，再显示可跳过的权限设置;
- * - 之后:直接进 DSH(WebShell 里整屏 WebView 承载本机 DSH Web)。
- *
+ * 首次启动由通道选择页准备运行环境，此后按上次选择进入本机 WebShell 或远程连接。
  * 分享和「用其他应用打开」不经过这里,走 share/ShareEntryActivity(半透明中转):
  * 用户只会看到 WebShell 那一次滑入,不会先看到 MainActivity 的窗口再叠一次动画。
- *
- * 旧的原生页面(对话、任务、通话、胶囊、设置、文件查看、终端等)已删除;
- * 除首启引导外,所有界面都由 WebShell 里的 DSH 页面提供。
  */
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -82,7 +76,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** singleTask routes repeated launcher taps to the existing composer. */
     private fun enterWebShell() {
         RemoteActivity.rememberMode(this, remote = false)
         DeckRecovery.local(this)
@@ -100,8 +93,5 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TEACH_GOAL = "teach_goal"
         const val EXTRA_OPEN_VOICE_CALL = "open_voice_call"
         private const val TAG = "DeckMain"
-
-        /** 原生主界面是否在前台;DSH 版没有原生主界面,恒为 false。 */
-        @Volatile var foreground: Boolean = false
     }
 }

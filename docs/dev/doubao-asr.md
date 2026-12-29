@@ -1,8 +1,10 @@
 # 豆包流式语音识别 2.0
 
-## 入口与配置
+本文记录原生语音模块的协议和凭据格式。旧版语音模型选择页已移除，DSH Web 的录音识别由当前启用的语音插件提供。
 
-设置 › 模型 › 语音转文字里「边说边转的语音服务」一组只有一行「豆包流式语音识别模型 2.0」：没存凭据时标「未设置」，点进单独的设置页（`app/voice/ui/SpeechModelScreen.kt`）；存了以后点圆圈就选用，右边「设置」进去改凭据、换计费方式或删除。设置页顶上分段切换新版控制台（语音服务 API Key）和旧版控制台（App ID + Access Token），计费方式选小时版 `volc.seedasr.sauc.duration` 或并发版 `volc.seedasr.sauc.concurrent`，需要账号先开通对应服务。只换计费方式、不重填凭据时沿用已存的凭据。方舟聊天服务商、聊天模型列表及其凭据不参与此流程。
+## 原生配置
+
+旧配置支持语音服务 API Key 或 App ID 和 Access Token。计费资源可以是小时版 `volc.seedasr.sauc.duration` 或并发版 `volc.seedasr.sauc.concurrent`。方舟聊天服务商、聊天模型列表及其凭据不参与此流程。
 
 保存只在本机加密存储，不调用在线服务，也不把配置标为验证通过。按住麦克风才建立连接并发送音频，可能产生服务费用。凭据可单独删除；删除当前使用的豆包凭据时关闭语音输入。系统识别、已有的整段音频转写保持各自路径，不自动切换到收费服务。
 
@@ -10,7 +12,7 @@
 
 ## 实时路径
 
-`SpeechChoice.Doubao` → `SpeechResolver` → `VoiceInput` → `DoubaoSpeech`。聊天输入和悬浮胶囊共用同一条入口。
+`SpeechChoice.Doubao` → `SpeechResolver` → `VoiceInput` → `DoubaoSpeech`。
 
 - `PcmRecorder(streaming = true)` 实时提供 16 kHz、单声道、PCM16 采样，原有非流式模式仍可返回整段录音。
 - `DoubaoTransport` 使用独立 OkHttp WebSocket 客户端连接 `wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async`。凭据只发往固定官方端点；生产客户端不跟随重定向。
@@ -33,7 +35,7 @@
 ./gradlew :app:assembleDebug
 ```
 
-真实火山账号的权限、收费、延迟和准确率需要有账号的人验证；没有账号时只能确认设置页、保存与删除凭据和失败提示。
+真实火山账号的权限、收费、延迟和准确率需要有账号的人验证。
 
 ## 资料与实现来源
 

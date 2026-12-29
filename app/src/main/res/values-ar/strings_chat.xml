@@ -2,19 +2,7 @@
 <resources>
     <string name="chat_confirmed_goals">الأهداف المؤكدة: %1$d/%2$d</string>
     <string name="chat_last_confirmed_goals">آخر تأكيد: %1$d/%2$d</string>
-    <string name="chat_greeting_morning">صباح الخير</string>
-    <string name="chat_greeting_noon">نهارك سعيد</string>
-    <string name="chat_greeting_afternoon">مساء الخير</string>
-    <string name="chat_greeting_evening">مساء الخير</string>
-    <string name="chat_greeting_night">ما زلت مستيقظًا؟</string>
     <string name="chat_empty_prompt">ما الذي تريد من Deck أن تفعله؟</string>
-    <string name="chat_example_github_star">افتح https://github.com/meixu6693/dshdeck وأضف نجمة إلى المشروع.</string>
-    <string name="chat_example_follow">افتح X وابحث عن Wang Zan (@MeiXu6693)، ثم تابع الحساب.</string>
-    <string name="chat_example_group_summary">افتح WhatsApp ولخّص رسائل اليوم غير المقروءة، مع إبراز كل ما يحتاج إلى ردي.</string>
-    <string name="chat_example_alarms">اضبط المنبهات للساعة 9:40 و9:50 و10:00 صباح الغد.</string>
-    <string name="chat_example_replace_title">استبدال المسودة الحالية؟</string>
-    <string name="chat_example_replace_body">ستستبدل المهمة المقترحة ما كتبته بالفعل.</string>
-    <string name="chat_example_replace_action">استبدال المسودة</string>
     <string name="recommendations_title">المهام المحفوظة</string>
     <string name="recommendations_drag">اسحب لتغيير الترتيب</string>
     <string name="recommendations_drag_hint">اسحب المقبض لتغيير ترتيب العرض.</string>
@@ -347,15 +335,6 @@
         <item quantity="many">%1$d غير مؤرشفة</item>
         <item quantity="other">%1$d غير مؤرشفة</item>
     </plurals>
-    <string name="chat_example_github_star_title">أضِف نجمة لمشروع على GitHub</string>
-    <string name="chat_example_follow_title">تابِع أحد صنّاع المحتوى</string>
-    <string name="chat_example_group_summary_title">لخّص دردشة مجموعة</string>
-    <string name="chat_example_alarms_title">اضبط بعض المنبّهات</string>
-    <string name="chat_example_pdf_title">لخّص ملف PDF</string>
-    <string name="chat_example_schedule_title">اضبط تذكيرًا يوميًا</string>
-    <string name="chat_example_pdf">لخّص ملف PDF الذي سأرسله في ملخص قصير</string>
-    <string name="chat_example_schedule">كل صباح في الثامنة، ذكّرني بمراجعة الطقس</string>
-    <string name="chat_empty_value">قل جملة واحدة وسأتولى الأمر على هاتفك</string>
     <string name="saved_task_save">حفظ كمهمة</string>
     <string name="task_field_add">إضافة حقل</string>
     <string name="task_field_name">اسم الحقل</string>
@@ -384,21 +363,4 @@
     <string name="plus_reuse_hint">عبارات · قوائم · مسارات</string>
     <string name="plus_reuse_phrases">العبارات المحفوظة</string>
     <string name="drawer_calls">مكالمات الذكاء الاصطناعي</string>
-    <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
-    <string name="chat_idea_maps">وجّهني إلى أقرب مقهى</string>
-    <string name="chat_idea_camera">افتح الكاميرا والتقط صورة</string>
-    <string name="chat_idea_sms">أرسل لأمي: وصلت إلى البيت</string>
-    <string name="chat_idea_news">ابحث عن أخبار التقنية اليوم</string>
-    <string name="chat_idea_dark">فعّل الوضع الداكن</string>
-    <string name="chat_idea_music">شغّل موسيقى هادئة</string>
-    <string name="chat_idea_email">ماذا تقول أحدث رسائل بريدي؟</string>
-    <string name="chat_idea_screenshot">اعثر على آخر لقطة شاشة</string>
-    <string name="chat_idea_meeting">أضف اجتماعًا غدًا الساعة 3 مساءً</string>
-    <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">ادعم مشروع Deck مفتوح المصدر</string>
-    <string name="chat_example_follow_blurb">تابع المطوّر وانضم إلى المحادثة</string>
-    <string name="chat_example_group_summary_blurb">ملخّص رسائل اليوم غير المقروءة في سطر</string>
-    <string name="chat_example_share_title">شارك Deck مع صديق</string>
-    <string name="chat_example_share_blurb">انصح به من سيستفيد منه</string>
-    <string name="chat_example_share">شارك رابط مشروع Deck https://github.com/meixu6693/dshdeck مع صديق، وأخبره أنه يستطيع تشغيل الهاتف نيابةً عنه.</string>
 </resources>

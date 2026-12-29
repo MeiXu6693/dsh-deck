@@ -2,19 +2,7 @@
 <resources>
     <string name="chat_confirmed_goals">已確認目標 %1$d/%2$d</string>
     <string name="chat_last_confirmed_goals">上次確認 %1$d/%2$d</string>
-    <string name="chat_greeting_morning">早上好</string>
-    <string name="chat_greeting_noon">中午好</string>
-    <string name="chat_greeting_afternoon">下午好</string>
-    <string name="chat_greeting_evening">晚上好</string>
-    <string name="chat_greeting_night">夜深了</string>
     <string name="chat_empty_prompt">想讓 Deck 做什麼？</string>
-    <string name="chat_example_github_star">開啟網頁 https://github.com/meixu6693/dshdeck，給這個專案點 star</string>
-    <string name="chat_example_follow">開啟小紅書，搜尋博主「王赞不赞」，點擊關注，然後加入群聊</string>
-    <string name="chat_example_group_summary">幫我總結微信群聊，Deck內測體驗群今天都聊了些啥</string>
-    <string name="chat_example_alarms">幫我訂明天早上9:40、9:50、10:00 的鬧鐘</string>
-    <string name="chat_example_replace_title">取代目前草稿？</string>
-    <string name="chat_example_replace_body">常用任務會取代你已輸入的內容。</string>
-    <string name="chat_example_replace_action">取代草稿</string>
     <string name="recommendations_title">常用任務</string>
     <string name="recommendations_drag">拖曳調整順序</string>
     <string name="recommendations_drag_hint">拖曳右側把手調整顯示順序。</string>
@@ -277,15 +265,6 @@
     <plurals name="drawer_archive_many_skipped">
         <item quantity="other">%1$d 個未歸檔</item>
     </plurals>
-    <string name="chat_example_github_star_title">給 GitHub 專案點 star</string>
-    <string name="chat_example_follow_title">追蹤小紅書博主</string>
-    <string name="chat_example_group_summary_title">總結群組聊天</string>
-    <string name="chat_example_alarms_title">設幾個鬧鐘</string>
-    <string name="chat_example_pdf_title">整理 PDF 摘要</string>
-    <string name="chat_example_schedule_title">設定每日提醒</string>
-    <string name="chat_example_pdf">把傳來的 PDF 整理成一段摘要</string>
-    <string name="chat_example_schedule">每天早上 8 點提醒我查今天的天氣</string>
-    <string name="chat_empty_value">說一句話，我幫你操作手機</string>
     <string name="saved_task_save">存為常用任務</string>
     <string name="task_field_add">新增填寫項目</string>
     <string name="task_field_name">填寫項目名稱</string>
@@ -314,21 +293,4 @@
     <string name="plus_reuse_hint">說法 · 清單 · 流程</string>
     <string name="plus_reuse_phrases">常用說法</string>
     <string name="drawer_calls">AI 電話</string>
-    <!-- 空对话滚动条里的灵感示例;点了填进输入框 -->
-    <string name="chat_idea_maps">導航去最近的咖啡店</string>
-    <string name="chat_idea_camera">打開相機拍張照片</string>
-    <string name="chat_idea_sms">傳簡訊給媽媽：我到家了</string>
-    <string name="chat_idea_news">搜一下今天的科技新聞</string>
-    <string name="chat_idea_dark">把手機調成深色模式</string>
-    <string name="chat_idea_music">放一首輕鬆的音樂</string>
-    <string name="chat_idea_email">看看最新的郵件說了什麼</string>
-    <string name="chat_idea_screenshot">找出相簿裡最近的截圖</string>
-    <string name="chat_idea_meeting">明天下午三點加個會議行程</string>
-    <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_github_star_blurb">支持一下 Deck 開源專案</string>
-    <string name="chat_example_follow_blurb">去小紅書關注，再進群交流</string>
-    <string name="chat_example_group_summary_blurb">一句話看完內測群今天聊了啥</string>
-    <string name="chat_example_share_title">把 Deck 分享給朋友</string>
-    <string name="chat_example_share_blurb">推薦給用得上的朋友</string>
-    <string name="chat_example_share">把 Deck 的專案連結 https://github.com/meixu6693/dshdeck 分享給一位朋友，告訴他 Deck 能幫人操作手機</string>
 </resources>

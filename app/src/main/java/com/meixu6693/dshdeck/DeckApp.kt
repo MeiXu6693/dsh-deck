@@ -37,7 +37,6 @@ import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.i18n.ResourceTexts
 import com.meixu6693.dshdeck.i18n.UiText
 import com.meixu6693.dshdeck.i18n.tr
-import com.meixu6693.dshdeck.memory.MemoryRuntime
 import com.meixu6693.dshdeck.record.DetailedTraces
 import com.meixu6693.dshdeck.settings.ApprovalControl
 import com.meixu6693.dshdeck.settings.ApprovalStore
@@ -71,7 +70,7 @@ import kotlinx.coroutines.launch
  * 其余代码经构造参数拿到。助手进程(HelperMain、ShellService)没有这个对象,不用这里的任何服务。
  */
 class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, PhoneServices.Owner,
-    MemoryRuntime.Owner, ProviderStore.Owner, TaskRecovery.Owner,
+    ProviderStore.Owner, TaskRecovery.Owner,
     com.meixu6693.dshdeck.settings.VoiceSettings.Owner {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -134,8 +133,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             com.meixu6693.dshdeck.settings.RelaySettings(settingsDir, com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-remote-relay")),
             history, callPort, remoteCompanion)
     }
-    /** 人格:命名的自定义提示词层,存在 settings 目录;不加密,不含密钥。 */
-    val personas by lazy { com.meixu6693.dshdeck.settings.PersonaStore(java.io.File(filesDir, "settings")) }
     override val tabBudget get() = resources.tabBudget
 
     /** 任务结束后留在后台接着运行的那一页;关掉时在来源对话那一轮记下原因(对话页那一轮下面显示「后台网页已关闭」)。 */
@@ -151,9 +148,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             }
         }
     }
-
-    /** 记忆、个人技能、开关与结果卡片提示。 */
-    override val memory: MemoryRuntime by lazy { MemoryRuntime(this) }
 
     /** 本机的 token 用量账本:经模型配置建出的每个模型的每次调用都记在这里。 */
     val usage: UsageLedger by lazy { UsageLedger(java.io.File(filesDir, "usage-v1.json")) }

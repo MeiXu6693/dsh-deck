@@ -2,13 +2,20 @@
 
 [简体中文](models.md) | English
 
-Configure your provider in **DSH Web** and select a model in the conversation. After switching runtime locations, check which host you are using. Available models and sign-in methods depend on the DSH version, enabled plugins and provider account on that host. Check the provider’s terms for billing and data handling.
+Connect a provider in **DSH Web** and choose a model in the conversation. Check whether you are connected to the phone or to a remote host. Available options depend on the DSH version, enabled plugins and account permissions.
 
-1. Choose a provider in DSH’s first-run flow or model settings. Use a sign-in method offered there. If the provider requires an API key, create one in its dashboard and enter it in the credential field.
-2. For a custom endpoint, check the API format, base address and model identifier. On a phone, `localhost` refers to the phone’s environment. A server on a computer needs an authenticated address the phone can reach.
-3. Open a conversation, choose a model and ask a question without personal information. For screenshots, check that the selected model accepts images. To operate apps, also set up the connection and permissions in the [phone control guide](setup-guide.en.md).
-4. Adjust the reasoning options available in the conversation as needed. For voice input, check the relevant plugin, service and microphone permission.
+## Connect a provider
 
-For authentication errors, check the endpoint, key, account access and balance. For timeouts, check connectivity from the phone and the status of the service. Share only redacted errors when asking for help. Keep keys, sign-in links and exported configuration private.
+1. Open **Settings → Models**. Choose **Edit** for a listed provider or **Add model provider** for a new one. If a DeepSeek account prompt appears on first launch, you can use that flow too.
+2. For **Third-party model provider**, choose a provider from the catalog and enter the API key when prompted. For **Custom model API**, check the base URL, protocol and model ID.
+3. Select **Apply**. In a service address, `localhost` refers to the machine running DSH. For a local instance this is the phone. For a remote instance it is the remote host. Use an address that machine can reach.
+
+## Switch models in a conversation
+
+Tap the current model name or **Select model** next to the message box, or type `/model`. Choose **Model** and adjust **Effort** if available. The change takes effect on the next request. Steps already in progress keep their original settings.
+
+To read screenshots, choose a model that accepts images. For a custom model, expand **Model options → Input types** in the provider’s model list. Select **Image** only if the API supports it. This setting declares an existing capability. To control apps, also follow the [phone control guide](setup-guide.en.md).
+
+If no models are available, check the provider credentials, model list and account permissions. Try a short question without personal information. Check the provider’s terms for billing and data handling. Share only redacted errors when asking for help. Keep keys, sign-in links and exported configuration private.
 
 [Phone control](setup-guide.en.md) · [Data and privacy](disclaimer.en.md) · [User guide](README.en.md)

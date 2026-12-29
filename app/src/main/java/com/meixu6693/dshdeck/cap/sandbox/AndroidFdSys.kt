@@ -46,6 +46,12 @@ object AndroidFdSys : FdSys {
     private fun fd(dir: OpenFd) = dir as Fd
     private fun at(dir: OpenFd, name: String) = "${fd(dir).proc}/$name"
 
+    /** Metadata only, relative to a pinned directory. No path traversal or symlink following. */
+    internal fun diskStat(dir: OpenFd, name: String): StructStat {
+        require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name)
+        return Os.lstat(at(dir, name))
+    }
+
     private const val DIR_FLAGS = 0 // O_RDONLY
     private val NOFOLLOW_CLOEXEC get() = OsConstants.O_NOFOLLOW or OsConstants.O_CLOEXEC
 

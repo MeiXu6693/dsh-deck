@@ -1,21 +1,16 @@
 package com.meixu6693.dshdeck.core.action
 
-import com.meixu6693.dshdeck.core.device.access.*
-import com.meixu6693.dshdeck.core.agent.AgentLoop
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
-import com.meixu6693.dshdeck.core.model.Capabilities
-import com.meixu6693.dshdeck.core.model.ChatModel
-import com.meixu6693.dshdeck.core.model.Message
-import com.meixu6693.dshdeck.core.model.ModelReply
+import com.meixu6693.dshdeck.core.device.access.*
 import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.StopReason
-import com.meixu6693.dshdeck.core.model.ToolSpec
-import com.meixu6693.dshdeck.core.testing.answerReply
-import com.meixu6693.dshdeck.core.tool.FakeScreen
+import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.screen.uistate.*
+import com.meixu6693.dshdeck.core.testing.PhoneCall
+import com.meixu6693.dshdeck.core.testing.PhoneScenario
+import com.meixu6693.dshdeck.core.tool.FakeScreen
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -89,25 +84,15 @@ class AppAccessEnforcementTest {
             override suspend fun checkAppAccess() { throw AppAccessDenied("app_blocked", "bank") }
             override suspend fun snapshot(): ScreenSnapshot { reads++; error("must not read") }
         }
-        var calls = 0
-        var toolResult: String? = null
-        val model = object : ChatModel {
-            override val capabilities = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000, reasoning = false)
-            override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
-                calls++
-                if (calls == 1) {
-                    return ModelReply(listOf(Part.ToolCall("c1", "phone_observe", "{}")), StopReason.ToolUse, null)
-                }
-                toolResult = messages.asReversed().flatMap { it.parts }.filterIsInstance<Part.ToolResult>()
-                    .firstOrNull { it.callId == "c1" }?.content
-                return answerReply("这个应用已被你禁用，无法自动读取。")
-            }
-        }
-        val end = AgentLoop(model, toolDispatcher(screen), "BASE", 10).run("看看银行 App")
-        assertTrue("$end", end is TaskState.Succeeded)
+        val task = PhoneScenario(
+            screen, PhoneCall("phone_observe"), goal = "看看银行 App",
+            end = TaskState.Succeeded("这个应用已被你禁用，无法自动读取。"),
+        )
+        val end = task.run()
+        assertEquals(TaskState.Succeeded("这个应用已被你禁用，无法自动读取。"), end)
         assertEquals(0, reads)
-        assertEquals(2, calls)
-        assertEquals(true, toolResult?.contains("\"error\":\"app_blocked\""))
-        assertEquals(true, toolResult?.contains("disabled by the user"))
+        val result = task.result(1)
+        assertEquals("app_blocked", result["error"]!!.jsonPrimitive.content)
+        assertTrue(result.toString().contains("disabled by the user"))
     }
 }

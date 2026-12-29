@@ -299,7 +299,7 @@ internal class HarnessPhoneAccess(
         val deferredSelection = app == null &&
             (name == "phone_list_elements" || name == "phone_observe") && expected == null
         val offered = if (web) settings.webTools() else emptySet()
-        val basic = web && offered == PhoneCapabilities.basicControl
+        val basic = web && PhoneCapabilities.isBasicControl(offered)
         if (web && offered.none { it in PhoneCapabilities.inputs }) {
             return primaryAction(name, app, checkNotNull(admission), arrival, valid, ::selectionMatches)
         }
@@ -530,6 +530,8 @@ internal class HarnessPhoneAccess(
                 throw error
             }
             val code = dispatch.refusal ?: result.content.string("error")
+            if (basic && !dispatch.sent && name == "phone_tap" && code == "system_input_required")
+                return failure("unsupported") { put("reason", "system_input_required") }
             if (basic && !dispatch.sent && (code == "unsupported" || code == "not_scrollable")) {
                 when (name) {
                     "phone_tap" -> return failure("unsupported") { put("reason", "no_clickable_control") }

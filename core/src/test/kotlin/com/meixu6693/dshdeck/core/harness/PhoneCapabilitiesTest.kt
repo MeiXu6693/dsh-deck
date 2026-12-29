@@ -16,6 +16,12 @@ class PhoneCapabilitiesTest {
             assertEquals(readOnlyWindow, primaryTools(true, true, true, false))
             assertEquals(basicControl, primaryTools(true, true, false, true))
             assertEquals(basicControl, primaryTools(true, true, true, true))
+            val captured = primaryTools(true, true, false, true, canCaptureWindow = true)
+            assertEquals(basicControl + "phone_screenshot", captured)
+            assertEquals(true, isBasicControl(captured))
+            assertFalse(isBasicControl(webTools))
+            assertEquals(readOnlyWindow, primaryTools(true, true, true, false, canCaptureWindow = true))
+            assertEquals(discoverApps, primaryTools(false, true, true, true, canCaptureWindow = true))
             assertEquals(setOf("phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back"),
                 basicControl.intersect(inputs))
             assertEquals(setOf("phone_list_elements"), basicControl.intersect(observations))

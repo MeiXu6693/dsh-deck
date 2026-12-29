@@ -214,13 +214,7 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
                 }
             }
             dispatch.check()
-            val bitmap = (screen.a11y.takeAppScreenshot(id) as? ScreenAccessibility.MainShot.Ok)?.bitmap
-                ?: return@withContext null
-            try {
-                val bytes = java.io.ByteArrayOutputStream()
-                if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)) return@withContext null
-                return@withContext bytes.toByteArray()
-            } finally { bitmap.recycle() }
+            return@withContext screen.a11y.takeAppScreenshotPng(id)
         }
         // 黑图没有可用画面信息,也不能凭它区分安全窗口和合成失败;不要交给模型或 OCR。
         if (!frameServable() || screen.frameBlack() == true) return@withContext null

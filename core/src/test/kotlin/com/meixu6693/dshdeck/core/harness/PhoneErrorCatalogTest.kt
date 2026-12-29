@@ -77,6 +77,7 @@ class PhoneErrorCatalogTest {
         for ((code, reason, hint) in listOf(
             Triple("phone_setup_required", "accessibility_required", "无障碍"),
             Triple("unsupported", "no_clickable_control", "接管"),
+            Triple("unsupported", "system_input_required", "useSystemInput:true"),
             Triple("unsupported", "no_scroll_action", "边界"),
         )) {
             val result = PhoneErrorCatalog.enrich(buildJsonObject {

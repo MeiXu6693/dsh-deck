@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.assistant.AssistantWindow
+import com.meixu6693.dshdeck.core.cap.phone.GesturePacing
 import com.meixu6693.dshdeck.core.harness.AndroidUseMetadata
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
@@ -25,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The interactive Web turn uses the usual ScreenPort, app approvals, tool runner and journal.
- * No shell, virtual display, clipboard, screenshots or unscoped gesture fallback.
+ * No shell, virtual display, clipboard, display screenshots or unscoped gesture fallback.
  */
 internal class BasicScreen(
     private val service: ScreenAccessibility,
@@ -107,7 +108,18 @@ internal class BasicScreen(
 
     override suspend fun snapshot() = read(true)
     override suspend fun peek() = read(false)
-    override suspend fun screenshotPng(): ByteArray? = null
+    // ScreenSession.captureWindow already checked the password-free tree through peek().
+    // Keep the registered tree and reject any change of focus across the asynchronous capture.
+    override suspend fun screenshotPng(): ByteArray? = withContext(Dispatchers.IO) {
+        val dispatch = PhoneDispatch.current() ?: return@withContext null
+        if (dispatch.readTarget?.admission?.captureOnly != true ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return@withContext null
+        val window = checked(dispatch)
+        val bytes = service.takeAppScreenshotPng(window.info.id) ?: return@withContext null
+        checked(dispatch)
+        read(register = false)
+        bytes
+    }
     override suspend fun listApps() = launchableApps(service.packageManager, service.packageName)
     override suspend fun waitStable(timeoutMs: Long) = true
 
@@ -150,7 +162,7 @@ internal class BasicScreen(
         val node = if (action == AccessibilityNodeInfo.ACTION_CLICK) {
             // Only a parent that was already clickable in the authorized tree may receive the tap.
             val candidate = AndroidScreen.ancestorOrSelf(entry.node) { AndroidScreen.isClickableTarget(it) }
-                ?: return@withContext ActionResult.Failed("unsupported")
+                ?: return@withContext tapLabel(dispatch, target, entry)
             val control = ids.current()?.entries?.firstOrNull { it.element.clickable && it.node == candidate }
                 ?: return@withContext ActionResult.Failed("unsupported")
             if (control !== entry && (!control.unchanged(target.meta.displayWidth, target.meta.displayHeight) ||
@@ -167,6 +179,45 @@ internal class BasicScreen(
         dispatch.mark()
         if (!node.performAction(action, args)) return@withContext ActionResult.Failed("action_failed")
         ActionResult.Ok(verification = if (args != null) Verification.UNKNOWN else null)
+    }
+
+    // A custom view may expose a label without ACTION_CLICK. DSH owns the explicit
+    // system-input decision. Never retry a dispatched action, or send a caller's raw point.
+    private suspend fun tapLabel(dispatch: PhoneDispatch, target: Window, entry: NodeEntry): ActionResult {
+        val route = dispatch.readTarget?.admission?.refSystemInput
+            ?: return ActionResult.Failed("unsupported")
+        val e = entry.element
+        if (e.name.isBlank() || e.editable || e.secret || e.clickable || entry.node.isCheckable)
+            return ActionResult.Failed("unsupported")
+        val x = e.centerX
+        val y = e.centerY
+        val bounds = Rect().also(entry.node::getBoundsInScreen)
+        val candidate = ClickFallback.Candidate(entry, bounds.left, bounds.top, bounds.right, bounds.bottom,
+            e.name, entry.locator.resourceId, e.scrollable, entry.node.className?.toString() == "android.webkit.WebView")
+        val meta = target.meta
+        if (ClickFallback.pickTarget(x, y, meta.displayWidth, meta.displayHeight, listOf(candidate)) == null)
+            return ActionResult.Failed("unsupported")
+        dispatch.checkPoint(x, y)
+        if (!route) return ActionResult.Failed("system_input_required")
+        val accepted = service.taps(Display.DEFAULT_DISPLAY, x.toFloat(), y.toFloat(), 1, GesturePacing.TAP_MS, 0) {
+            val current = checked(dispatch)
+            if (current.info.id != target.info.id || !entry.unchanged(meta.displayWidth, meta.displayHeight) ||
+                !entry.node.isEnabled || entry.node.isPassword || entry.node.isCheckable ||
+                entry.node.packageName?.toString() != meta.packageName || entry.node.windowId != current.info.id ||
+                Rect().also(entry.node::getBoundsInScreen) != bounds
+            ) dispatch.check("phone_screen_changed")
+            // The service has already made its own overlays touch-through. Reject a keyboard,
+            // dialog or other app intersecting the tap, even when the main window retains focus.
+            val covered = service.windowsOn(Display.DEFAULT_DISPLAY).any { window ->
+                window.id != current.info.id && window.layer >= current.info.layer &&
+                    Rect().also(window::getBoundsInScreen).contains(x, y) &&
+                    !(window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
+                        window.root?.packageName?.toString() == app.packageName)
+            }
+            if (covered) dispatch.check("phone_screen_changed")
+            dispatch.mark()
+        }
+        return if (accepted) ActionResult.Ok() else ActionResult.Failed("action_failed")
     }
 
     override suspend fun tapRef(ref: String, snapshotId: String) =

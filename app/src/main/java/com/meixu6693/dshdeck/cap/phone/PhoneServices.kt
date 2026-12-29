@@ -68,8 +68,11 @@ class PhoneServices(context: Context) {
         val accessible = displayAccessible() && AssistantWindow.primaryUnlocked(app)
         val control = mainScreen && accessible && BasicScreen.singleProfile(app)
         val assistant = !control && AssistantWindow.active(app)
+        val canCaptureWindow = control && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            (ScreenAccessibility.instance.value?.serviceInfo?.capabilities ?: 0) and
+                android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT != 0
         return PhoneCapabilities.primaryTools(mainScreen, accessible || assistant,
-            assistant && AssistantWindow.contextAllowed, control)
+            assistant && AssistantWindow.contextAllowed, control, canCaptureWindow)
     }
 
     /** Opt-in incoming SMS login and process-wide single-attempt admission. */

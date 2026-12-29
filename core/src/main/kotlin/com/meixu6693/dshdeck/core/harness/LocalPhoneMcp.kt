@@ -171,7 +171,7 @@ class LocalPhoneMcp(
                 tools.map { it.name },
                 terminal = if (web && sessionId != null) runCatching { terminalStatus?.invoke() }.getOrNull() else null,
                 // A node's SET_TEXT replaces its entire value. It cannot promise cursor insertion.
-                focusedTextInsertion = web && available != PhoneCapabilities.basicControl,
+                focusedTextInsertion = web && !PhoneCapabilities.isBasicControl(available),
                 needsAccessibility = web && sessionId != null && epoch != null && needsAccessibility(),
             ))
             "tools/call" -> {
@@ -214,6 +214,10 @@ class LocalPhoneMcp(
                 val windowOnly = meta?.get("windowOnly")
                 if (windowOnly != null && (!web || selection == null || name != "phone_list_elements" ||
                         windowOnly != JsonPrimitive(true))) return phoneError(id, "invalid_arguments")
+                val refSystemInput = meta?.get("refSystemInput")
+                if (refSystemInput != null && (name != "phone_tap" || selection == null || expected == null ||
+                        (refSystemInput != JsonPrimitive(true) && refSystemInput != JsonPrimitive(false))))
+                    return phoneError(id, "invalid_arguments")
                 val admission = PhoneCallAdmission(owner?.token, {
                     ownsActive() && (phoneGeneration == null || phoneGeneration.invoke() == epoch) &&
                         (!web || name in available && name in availableWebTools()) &&
@@ -221,6 +225,7 @@ class LocalPhoneMcp(
                 }, expected, androidUse, captureWindow,
                     cuaApplicationId = (selection as? JsonPrimitive)?.content,
                     windowOnly = windowOnly != null,
+                    refSystemInput = refSystemInput?.let { it == JsonPrimitive(true) },
                     captureOnly = captureWindow && expected != null && (name == "phone_screenshot" || meta?.get("captureOnly") == JsonPrimitive(true)),
                 )
                 if (androidUse && !admission.valid()) return phoneError(id, "phone_permission_changed")
@@ -230,6 +235,9 @@ class LocalPhoneMcp(
                 if (name == null || tools.none { it.name == name } ||
                     (params.containsKey("arguments") && params["arguments"] !is JsonObject))
                     return rpc(id, "error", buildJsonObject { put("code", -32602); put("message", "Invalid tool call") })
+                if (refSystemInput != null && (args["ref"] !is JsonPrimitive || args["snapshotId"] !is JsonPrimitive ||
+                        args["clicks"] != JsonPrimitive(1) || "x" in args || "y" in args))
+                    return phoneError(id, "invalid_arguments")
                 suspend fun activeBinding(): Binding? = binding ?: sessionId?.let {
                     try {
                         awaitBinding(it)

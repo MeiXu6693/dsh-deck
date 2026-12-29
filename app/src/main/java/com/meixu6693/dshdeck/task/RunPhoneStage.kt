@@ -105,7 +105,7 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
         val dm = service.getSystemService(DisplayManager::class.java)
         val main = useMainScreen()
         if (!valid()) throw PhoneDispatch.Refused("phone_permission_changed")
-        if (main && phoneServices.interactiveTools(true) == PhoneCapabilities.basicControl) {
+        if (main && PhoneCapabilities.isBasicControl(phoneServices.interactiveTools(true))) {
             if (phone != null || basicScreen?.connected() == false) discardHarnessPhone(a)
             val screen = basicScreen ?: run {
                 val service = ScreenAccessibility.instance.value ?: throw PhoneDispatch.Refused("phone_permission_changed")

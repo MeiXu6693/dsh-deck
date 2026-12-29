@@ -203,6 +203,7 @@
       "handoff": "none",
       "message": "This operation is not supported by the phone backend. The action was not run. Do not retry the same call; choose a supported alternative or report to the user.",
       "reasons": {
+        "system_input_required": "该控件未提供点击动作，尚未派发。若目标明确且操作可逆，重新读取当前窗口并确认编号后，可用 win.click(id, {useSystemInput:true}) 请求一次系统输入。审批被拒绝、超时或目标不明确时请用户接管。不要猜坐标。",
         "no_clickable_control": "所选位置没有可点击的控件，未执行点击。请使用当前窗口标为 clickable 的控件或 clickable-ancestor 指向的编号。没有匹配项时请用户接管，不要猜坐标或重试。",
         "no_scroll_action": "该区域不支持继续向这个方向滚动，可能已到边界。未执行滚动。请查看当前窗口的其他控件，不要重复同方向滚动。"
       }

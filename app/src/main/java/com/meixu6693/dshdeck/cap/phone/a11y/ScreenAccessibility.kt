@@ -175,12 +175,19 @@ open class ScreenAccessibility : AccessibilityService() {
         dispatch(displayId, paths.map { GestureDescription.StrokeDescription(it, 0, durationMs.coerceAtLeast(1)) })
 
     /** 在同一点上连点 [count] 下(一次手势里先后几笔):每下按住 [holdMs],两下之间隔 [gapMs]。 */
-    suspend fun taps(displayId: Int, x: Float, y: Float, count: Int, holdMs: Long, gapMs: Long): Boolean {
+    suspend fun taps(
+        displayId: Int, x: Float, y: Float, count: Int, holdMs: Long, gapMs: Long,
+        beforeSend: (() -> Unit)? = null,
+    ): Boolean {
         val at = Path().apply { moveTo(x, y) }
-        return dispatch(displayId, (0 until count).map { i -> GestureDescription.StrokeDescription(at, i * (holdMs + gapMs), holdMs.coerceAtLeast(1)) })
+        return dispatch(displayId, (0 until count).map { i ->
+            GestureDescription.StrokeDescription(at, i * (holdMs + gapMs), holdMs.coerceAtLeast(1))
+        }, beforeSend)
     }
 
-    private suspend fun dispatch(displayId: Int, strokes: List<GestureDescription.StrokeDescription>): Boolean {
+    private suspend fun dispatch(
+        displayId: Int, strokes: List<GestureDescription.StrokeDescription>, beforeSend: (() -> Unit)? = null,
+    ): Boolean {
         val service = instance.value ?: return false
         // 手势指定屏要 Android 11;更早只能在主屏上做
         val builder = GestureDescription.Builder()
@@ -199,6 +206,8 @@ open class ScreenAccessibility : AccessibilityService() {
                     if (cont.isActive) cont.resume(false)
                 }
             }
+            // Overlay isolation can suspend. Revalidate the foreground at the actual send point.
+            beforeSend?.invoke()
             if (!service.dispatchGesture(gesture, callback, null) && cont.isActive) cont.resume(false)
         }
         // 注入是在用户屏幕上操作别的 App,不是操作 Deck 自己的浮层;所有单点、双击和拖动统一隔离
@@ -228,7 +237,14 @@ open class ScreenAccessibility : AccessibilityService() {
     }
 
     /** Never substitute a display screenshot for a window screenshot. */
-    internal suspend fun takeAppScreenshot(windowId: Int): MainShot = screenshotOnce(windowId)
+    internal suspend fun takeAppScreenshotPng(windowId: Int): ByteArray? {
+        val bitmap = (screenshotOnce(windowId) as? MainShot.Ok)?.bitmap ?: return null
+        try {
+            val bytes = java.io.ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)) return null
+            return bytes.toByteArray()
+        } finally { bitmap.recycle() }
+    }
 
     private suspend fun screenshotOnce(windowId: Int? = null): MainShot = suspendCancellableCoroutine { cont ->
         val service = instance.value

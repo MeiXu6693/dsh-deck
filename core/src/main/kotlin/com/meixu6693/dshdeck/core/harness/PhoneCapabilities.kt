@@ -24,10 +24,17 @@ object PhoneCapabilities {
         "phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back", "hand_to_user",
     )
 
-    fun primaryTools(mainScreen: Boolean, canLaunch: Boolean, canRead: Boolean, canControl: Boolean): Set<String> = when {
+    private val basicWithCapture = basicControl + "phone_screenshot"
+
+    fun isBasicControl(tools: Set<String>) = tools == basicControl || tools == basicWithCapture
+
+    fun primaryTools(
+        mainScreen: Boolean, canLaunch: Boolean, canRead: Boolean, canControl: Boolean,
+        canCaptureWindow: Boolean = false,
+    ): Set<String> = when {
         !canLaunch -> emptySet()
         !mainScreen -> discoverApps
-        canControl -> basicControl
+        canControl -> if (canCaptureWindow) basicWithCapture else basicControl
         canRead -> readOnlyWindow
         else -> primaryApps
     }

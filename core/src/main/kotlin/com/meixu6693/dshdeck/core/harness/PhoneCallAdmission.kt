@@ -17,6 +17,8 @@ class PhoneCallAdmission(
     val cuaApplicationId: String? = null,
     /** Signed CUA window listing. Never registers a tree or admits input. */
     val windowOnly: Boolean = false,
+    /** DSH resolved this numbered tap's input policy. Older providers omit it and never get a gesture. */
+    val refSystemInput: Boolean? = null,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PhoneCallAdmission>
 }

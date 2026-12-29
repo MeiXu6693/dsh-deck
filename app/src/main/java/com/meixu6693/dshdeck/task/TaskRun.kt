@@ -742,7 +742,7 @@ class TaskRun(
                         foregroundWindow = {
                             if (ph.guest != null) ph.guest.peek().packageName
                             else withContext(Dispatchers.IO) {
-                                if (mainScreenSelected && phoneServices.interactiveTools(true) == PhoneCapabilities.basicControl) {
+                                if (mainScreenSelected && PhoneCapabilities.isBasicControl(phoneServices.interactiveTools(true))) {
                                     ScreenAccessibility.instance.value?.let { BasicScreen(it, phoneDisplayGeneration.get()).metadata()?.packageName }
                                 } else phone?.screen?.takeIf { it.mainScreen == mainScreenSelected }?.foregroundWindowPackage()
                             }

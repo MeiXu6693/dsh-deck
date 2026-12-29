@@ -7,6 +7,7 @@ import android.webkit.SslErrorHandler
 import android.content.MutableContextWrapper
 import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.webshell.DeckDevicePanel
+import com.meixu6693.dshdeck.capsule.WebApprovals
 import kotlinx.coroutines.launch
 import android.net.Uri
 import android.view.ViewGroup
@@ -254,6 +255,7 @@ internal class RemoteDshWeb(
         DeckLog.event("remote failed $category")
         Log.w("DeckWeb", reason)
         broken = true
+        WebApprovals.clear(indicatorOwner)
         if (!ready.complete(false)) android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) failed(this) }
     }
 
@@ -324,6 +326,7 @@ internal class RemoteDshWeb(
                 connection.ui?.devicePanel?.revoke(view)
                 connection.ui?.files?.cancel(this@RemoteDshWeb)
                 resetUpdater()
+                WebApprovals.clear(indicatorOwner)
                 PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
                 visibleComposer = null
                 if (ready.isCompleted) awaitingResume = resume.isNotEmpty() || !connection.foreground
@@ -528,13 +531,19 @@ internal class RemoteDshWeb(
             document.remove()
             document = WebViewCompat.addDocumentStartJavaScript(view, script(id), setOf(origin))
         }
-        // The existing Deck plugin can only report the visible composer or ask to
-        // display the native location chooser. Neither event confers phone access.
-        WebViewCompat.addWebMessageListener(view, "DeckPreviewSessions", setOf(origin)) { source, message, from, main, _ ->
+        // Replies only return to this page's own DSH requests. No phone lease is granted.
+        WebViewCompat.addWebMessageListener(view, "DeckPreviewSessions", setOf(origin)) { source, message, from, main, reply ->
             if (!accept(source, from, main)) return@addWebMessageListener
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             if (raw.length > 64 * 1024) return@addWebMessageListener
             val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+            if (data.opt("waiting") is Boolean) {
+                val current = navigation
+                WebApprovals.update(indicatorOwner, root.host, data) { answer ->
+                    if (navigation == current && accept(source, from, main)) reply.postMessage(answer)
+                }
+                return@addWebMessageListener
+            }
             data.optJSONArray("active")?.let {
                 PhonePreviewPopup.showRemoteActivity(indicatorOwner, it.length() > 0)
                 return@addWebMessageListener
@@ -607,6 +616,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        WebApprovals.clear(indicatorOwner)
         PhonePreviewPopup.showRemoteActivity(indicatorOwner, false)
         updateDocument = null
         parked?.detach(view)

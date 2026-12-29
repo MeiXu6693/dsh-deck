@@ -277,21 +277,19 @@ private fun breathe(still: Float): Float = if (DeckTheme.reduceMotion) still els
     0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "breathe",
 ).value
 
-/** 等待接管时保持黄圈常亮，其他需要处理的请求仍使用呼吸提示。 */
+/** 等待用户回应时保持黄圈常亮。 */
 @Composable
 private fun Ring(kind: CapsuleKind, need: Boolean, modifier: Modifier) {
     val c = DeckTheme.colors
     val color = when {
-        kind == CapsuleKind.NeedTakeover -> TakeoverYellow
-        need -> c.warnSolid
+        need -> TakeoverYellow
         kind == CapsuleKind.Running -> c.accent
         kind == CapsuleKind.Held -> c.ink3
         else -> return
     }
-    val strength = if (need && kind != CapsuleKind.NeedTakeover) 0.45f + 0.55f * breathe(still = 1f) else 1f
     Canvas(modifier.testTag("capsule-ring")) {
         val stroke = 2.dp.toPx()
-        drawCircle(color.copy(alpha = strength), radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
+        drawCircle(color, radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
     }
 }
 
@@ -434,10 +432,10 @@ private fun TakeoverBar(view: CapsuleView.Shown, onStop: () -> Unit, onHandBack:
 /** 胶囊上的 Deck 图标(圆形)。 */
 @Composable
 private fun CapsuleLogo(view: CapsuleView.Shown? = null) {
-    val takeover = view?.kind == CapsuleKind.NeedTakeover
+    val waiting = view?.kind?.needsYou == true || (view?.needCount ?: 0) > 0
     DeckFloatingMark(
-        LogoSize, running = view?.kind == CapsuleKind.Running || takeover,
-        waiting = takeover && view?.pill == true,
+        LogoSize, running = view?.kind == CapsuleKind.Running || waiting,
+        waiting = waiting && view?.pill == true,
     )
 }
 

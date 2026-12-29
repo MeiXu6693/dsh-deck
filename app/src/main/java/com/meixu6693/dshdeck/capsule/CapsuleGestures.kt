@@ -24,6 +24,10 @@ internal fun CapsuleController.tapCapsule() {
         resetTaps()
         return
     }
+    if (WebApprovals.open()) {
+        resetTaps()
+        return
+    }
     tap(touch)
 }
 

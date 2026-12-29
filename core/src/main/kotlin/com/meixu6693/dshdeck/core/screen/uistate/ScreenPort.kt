@@ -75,9 +75,12 @@ data class UiElement(
     val states: Set<String> = emptySet(),
     /** Android port identity evidence; transient and never serialized to the model. */
     @Transient val identity: ElementIdentity? = null,
+    /** Optional native actions advertised by this node in this observation only. */
+    @Transient val longClickable: Boolean = false,
+    @Transient val contextClickable: Boolean = false,
 ) {
     /** 无名字且不可交互的节点对模型没有信息量。 */
-    val meaningful: Boolean get() = name.isNotBlank() || clickable || editable || scrollable
+    val meaningful: Boolean get() = name.isNotBlank() || clickable || editable || scrollable || longClickable || contextClickable
 }
 
 /** 控件状态的名字,手机与网页共用。 */

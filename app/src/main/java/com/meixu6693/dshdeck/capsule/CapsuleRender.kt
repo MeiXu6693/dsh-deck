@@ -24,7 +24,7 @@ internal fun CapsuleController.render(s: Snapshot) {
     val inputs = CapsuleInputs(
         s.runs, s.mode, s.deckInForeground, screenInteractive = !s.locked,
         serviceAvailable = service != null && service !== failedOn, cardOpen = expanded, kept = s.kept, fullscreen = s.fullscreen,
-        notices = s.notices,
+        notices = s.notices, webWaiting = s.webWaiting,
     )
     val shown = model.update(inputs, System.currentTimeMillis()) as? CapsuleView.Shown
     schedule(model.nextChangeAt)
@@ -109,6 +109,7 @@ internal fun CapsuleController.forget(id: String) {
 }
 
 internal fun CapsuleController.hide() {
+    WebApprovals.dismiss()
     resetTaps()
     snap?.cancel()
     fadeJob?.cancel()

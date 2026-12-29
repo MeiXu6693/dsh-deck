@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.Gravity
+import com.meixu6693.dshdeck.capsule.WebApprovals
 import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.webkit.JavascriptInterface
@@ -338,6 +339,7 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
+    private val interactionOwner = Any()
     private val voicePage = VoicePageActivity()
 
     internal fun setVoiceActive(active: Boolean) {
@@ -349,6 +351,7 @@ class WebShellActivity : ComponentActivity() {
 
     private fun revokePageAccess() {
         if (::webView.isInitialized) devicePanel.revoke(webView)
+        WebApprovals.clear(interactionOwner)
         pageAccess.revoke()
         composer.value = null
         PreviewVoice.reset(this)
@@ -808,8 +811,14 @@ class WebShellActivity : ComponentActivity() {
                 }
             }
             listen("DeckPhoneHandoffBridge") { raw, _, _ -> openPhoneHandoff(raw) }
-            listen("DeckPreviewSessions") { raw, _, _ ->
+            listen("DeckPreviewSessions") { raw, reply, ticket ->
                 val update = runCatching { org.json.JSONObject(raw) }.getOrNull()
+                if (update?.opt("waiting") is Boolean && raw.length <= 65536) {
+                    WebApprovals.update(interactionOwner, null, update) { answer ->
+                        if (pageAccess.accepts(ticket) && !isDestroyed && !isFinishing) reply.postMessage(answer)
+                    }
+                    return@listen
+                }
                 update?.optJSONArray("recent")?.let {
                     com.meixu6693.dshdeck.share.ShareEntryActivity.rememberTargets(this, it)
                 }

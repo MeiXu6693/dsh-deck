@@ -59,6 +59,9 @@ class PhoneCapabilitiesTest {
         assertEquals(1, payload["schemaVersion"]!!.jsonPrimitive.content.toInt())
         assertEquals(1, payload["errorCatalogVersion"]!!.jsonPrimitive.content.toInt())
         assertFalse(payload.containsKey("androidUseVersion"))
+        assertFalse(payload.containsKey("nativeClick"))
+        assertEquals("true", PhoneCapabilities.payload(PhoneCapabilities.basicControl.toList())["nativeClick"]?.toString())
+        assertFalse(PhoneCapabilities.payload(PhoneCapabilities.readOnlyWindow.toList()).containsKey("nativeClick"))
         assertEquals(
             listOf("phone_observe", "phone_tap"),
             payload["tools"]!!.jsonArray.map { it.jsonPrimitive.content },

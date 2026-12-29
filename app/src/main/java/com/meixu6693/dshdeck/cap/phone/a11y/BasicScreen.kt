@@ -160,6 +160,9 @@ internal class BasicScreen(
             node.packageName?.toString() == target.meta.packageName && !node.isPassword && node.isEnabled
         if (!allowed(entry.node)) return@withContext ActionResult.Failed("unsupported")
         val node = if (action == AccessibilityNodeInfo.ACTION_CLICK) {
+            if (dispatch.readTarget?.admission?.nativeAction != null &&
+                (!entry.element.clickable || !AndroidScreen.isClickableTarget(entry.node))
+            ) return@withContext ActionResult.Failed("ref_expired")
             // Only a parent that was already clickable in the authorized tree may receive the tap.
             val candidate = AndroidScreen.ancestorOrSelf(entry.node) { AndroidScreen.isClickableTarget(it) }
                 ?: return@withContext tapLabel(dispatch, target, entry)
@@ -220,8 +223,10 @@ internal class BasicScreen(
         return if (accepted) ActionResult.Ok() else ActionResult.Failed("action_failed")
     }
 
-    override suspend fun tapRef(ref: String, snapshotId: String) =
-        perform(byRef(ref, snapshotId), AccessibilityNodeInfo.ACTION_CLICK)
+    override suspend fun tapRef(ref: String, snapshotId: String): ActionResult {
+        val action = PhoneDispatch.current()?.readTarget?.admission?.nativeAction
+        return perform(byRef(ref, snapshotId), action?.let(ScreenReader::controlAction) ?: AccessibilityNodeInfo.ACTION_CLICK)
+    }
 
     override suspend fun tapXY(x: Int, y: Int): ActionResult {
         val control = at(x, y, false) ?: return ActionResult.Failed("unsupported")

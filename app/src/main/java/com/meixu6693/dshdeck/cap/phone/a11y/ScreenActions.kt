@@ -38,6 +38,18 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
         val (node, relocatedTo) = screen.resolve(ref, snapshotId)
             ?: return@withContext ActionResult.Failed("ref_expired")
+        val nativeAction = PhoneDispatch.current()?.readTarget?.admission?.nativeAction
+        if (nativeAction != null) {
+            val action = ScreenReader.controlAction(nativeAction)
+            if (relocatedTo != null || !node.isEnabled || node.isPassword ||
+                (if (action == AccessibilityNodeInfo.ACTION_CLICK) !AndroidScreen.isClickableTarget(node)
+                 else node.actionList.none { it.id == action })
+            ) return@withContext ActionResult.Failed("ref_expired")
+            return@withContext screen.verified {
+                screen.harnessInput()
+                node.performAction(action)
+            }
+        }
         val target = AndroidScreen.ancestorOrSelf(node) { AndroidScreen.isClickableTarget(it) }
         val rect = Rect().also(node::getBoundsInScreen)
         if (rect.isEmpty) return@withContext ActionResult.Failed("ref_expired")

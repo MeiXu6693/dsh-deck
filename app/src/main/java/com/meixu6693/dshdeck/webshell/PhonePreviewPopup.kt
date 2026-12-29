@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
+import com.meixu6693.dshdeck.capsule.WebApprovals
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.height
@@ -686,7 +687,7 @@ object PhonePreviewPopup {
         var manual by mutableStateOf(false)
         val placement = OverlayPlacement(Gravity.TOP or Gravity.RIGHT, area.insetRight,
             area.insetTop + (48 * service.resources.displayMetrics.density).roundToInt())
-        val window = overlays.open(placement, touchable = false, onOutside = {
+        val window = overlays.open(placement, touchable = false, ignoreOverlayTouches = true, onOutside = {
             if (!overlays.sendingGesture && run.manualControl.state.value == ManualControl.State.Automatic &&
                 WebPhoneTurns.previewOwner.value == run.webPhoneWire && run.mainScreenSelected
             ) launch { run.beginScreenControl() }
@@ -703,7 +704,7 @@ object PhonePreviewPopup {
         val edge = overlays.open(OverlayPlacement(Gravity.TOP or Gravity.LEFT), touchable = false) {
             androidx.compose.ui.viewinterop.AndroidView(
                 modifier = Modifier.fillMaxSize(), factory = ::ControlRim,
-                update = { it.flowing = flowing; it.waiting = waiting },
+                update = { it.flowing = flowing; it.waiting = waiting || WebApprovals.waiting },
             )
         }
         try {
@@ -1009,16 +1010,16 @@ object PhonePreviewPopup {
                 .background(colors.glass, DeckShapes.Card)
                 .border(if (done) 0.5.dp else 2.dp, when {
                     done -> colors.glassEdge
-                    needsYou -> TakeoverYellow
+                    needsYou || WebApprovals.waiting -> TakeoverYellow
                     else -> colors.ok
                 }, DeckShapes.Card)
-                .clip(DeckShapes.Card).clickable { if (!moving) expand() }
+                .clip(DeckShapes.Card).clickable { if (!moving && !WebApprovals.open()) expand() }
                 .semantics {
                     if (done) onLongClick(label = hideLabel) { dismissPreview(); true }
                 }.padding(3.dp),
         ) {
             FrameCanvas(Modifier.fillMaxSize().clip(DeckShapes.Chip))
-            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp), running = !done, waiting = needsYou && !done)
+            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp), running = !done || WebApprovals.waiting, waiting = (needsYou && !done) || WebApprovals.waiting)
         }
     }
 

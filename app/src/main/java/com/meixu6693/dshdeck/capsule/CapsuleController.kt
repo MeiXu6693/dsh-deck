@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.meixu6693.dshdeck.webshell.PreviewVoice
+import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
+import com.meixu6693.dshdeck.task.WebPhoneTurns
 import android.graphics.Rect
 import com.meixu6693.dshdeck.record.RunStore
 import com.meixu6693.dshdeck.cap.web.KeptPage
@@ -210,6 +212,8 @@ class CapsuleController(
         val fullscreen = combine(flags.capsuleHideFullscreenChanges(), ScreenAccessibility.instance, mode) { enabled, service, m ->
             service.takeIf { enabled && m != CapsuleMode.Off }
         }.flatMapLatest { service -> service?.overlays()?.fullscreenChanges() ?: flowOf(false) }
+        val pending = snapshotFlow { WebApprovals.waiting || PhonePreviewPopup.awaitingTakeover }
+            .combine(WebPhoneTurns.awaitingHandoff) { card, handoff -> card || handoff }
         scope.launch {
             combine(
                 combine(
@@ -229,7 +233,10 @@ class CapsuleController(
                 keeper.page,
                 // 主动能力判为值得提醒、还没看的条数(只要个数)
                 com.meixu6693.dshdeck.proactive.NoticeHintList.unseenCount(context),
-            ) { s, _, kept, notices -> s.copy(kept = kept, notices = notices) }.collect(::render)
+                pending,
+            ) { s, _, kept, notices, waiting ->
+                s.copy(kept = kept, notices = notices, webWaiting = waiting)
+            }.collect(::render)
         }
         scope.launch {
             snapshotFlow { PreviewVoice.fromCapsule }.collect { if (view != null) wake() }
@@ -298,6 +305,7 @@ class CapsuleController(
         val cardScale: CapsuleCardScale = CapsuleCardScale.DEFAULT,
         val hideAtEdge: Boolean = false,
         val fullscreen: Boolean = false,
+        val webWaiting: Boolean = false,
     )
 
     /**

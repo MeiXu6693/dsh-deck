@@ -19,6 +19,8 @@ class PhoneCallAdmission(
     val windowOnly: Boolean = false,
     /** DSH resolved this numbered tap's input policy. Older providers omit it and never get a gesture. */
     val refSystemInput: Boolean? = null,
+    /** Exact CUA control action. Never fall back to a gesture or another node. */
+    val nativeAction: String? = null,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PhoneCallAdmission>
 }

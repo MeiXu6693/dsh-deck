@@ -97,6 +97,7 @@ data class CapsuleInputs(
     val fullscreen: Boolean = false,
     /** 主动能力判为值得提醒、用户还没在提醒列表里看过的条数(只要个数,不带通知里的任何字)。 */
     val notices: Int = 0,
+    val webWaiting: Boolean = false,
 )
 
 /** 胶囊的状态,按优先级从高到低排([ordinal] 小的先显示);[Idle] 是「一直显示」时没任务的图标。 */
@@ -217,7 +218,12 @@ class CapsuleModel(private val reasonLabel: (String) -> String? = { null }) {
             shownText = null
             return CapsuleView.Hidden
         }
-        val candidate = activeView(inputs.runs) ?: endedView(now) ?: keptView(inputs.kept) ?: noticeView(inputs) ?: idleView(inputs.mode) ?: run {
+        val active = activeView(inputs.runs)
+        // DSH owns the question. No fabricated TaskRun, takeover or consent.
+        if (inputs.webWaiting && active?.kind != CapsuleKind.HandedOver && active?.kind?.needsYou != true) {
+            return throttle(CapsuleView.Shown(CapsuleKind.NeedAnswer, tr(R.string.chat_wait_answer), needCount = 1), now)
+        }
+        val candidate = active ?: endedView(now) ?: keptView(inputs.kept) ?: noticeView(inputs) ?: idleView(inputs.mode) ?: run {
             shownIdentity = null
             shownText = null
             return CapsuleView.Hidden

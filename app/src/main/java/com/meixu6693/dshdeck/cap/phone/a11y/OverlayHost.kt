@@ -119,6 +119,7 @@ class HoldGesture(private val slopPx: Float) {
  */
 class OverlayHost internal constructor(private val service: ScreenAccessibility) {
     private val windows = mutableListOf<OverlayWindow>()
+    private var lastOverlayDown = Long.MIN_VALUE
     private val injectedGestures = InjectedGestures { isolate ->
         forEachGestureWindow(windows.toList()) { it.isolateInjectedGestures(isolate) }
     }
@@ -133,10 +134,11 @@ class OverlayHost internal constructor(private val service: ScreenAccessibility)
         onOutside: (() -> Unit)? = null,
         touchable: Boolean = true,
         secure: Boolean = false,
+        ignoreOverlayTouches: Boolean = false,
         content: @Composable () -> Unit,
     ): OverlayWindow? {
         val owners = OverlayOwners()
-        val frame = OverlayFrame(service).apply {
+        val frame = OverlayFrame(service) { lastOverlayDown = it }.apply {
             setViewTreeLifecycleOwner(owners)
             setViewTreeSavedStateRegistryOwner(owners)
             setViewTreeViewModelStoreOwner(owners)
@@ -144,7 +146,19 @@ class OverlayHost internal constructor(private val service: ScreenAccessibility)
                 ComposeView(AppLanguage.wrap(service)).apply { setContent(content) },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
-            this.onOutside = onOutside
+            if (secure) filterTouchesWhenObscured = true
+            this.onOutside = onOutside?.let { outside ->
+                { down ->
+                    if (!ignoreOverlayTouches) outside()
+                    else if (!sendingGesture) {
+                        // ACTION_OUTSIDE may arrive before the actual DOWN in our other window.
+                        // Match this press only. Never treat dragging the whale/card as a handoff.
+                        postOnAnimation {
+                            if (isAttachedToWindow && down != lastOverlayDown) outside()
+                        }
+                    }
+                }
+            }
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -409,8 +423,8 @@ class OverlayWindow internal constructor(
  * 移过触摸阈值就把这串触摸截下来,里面的按钮收到取消。拖动按屏幕坐标算。
  * 能长按时([hold])按下就开始计时,不动满时限就截下这串触摸交给 [hold](点按和拖动都不再成立)。
  */
-internal class OverlayFrame(context: Context) : FrameLayout(context) {
-    var onOutside: (() -> Unit)? = null
+internal class OverlayFrame(context: Context, private val inside: (Long) -> Unit = {}) : FrameLayout(context) {
+    var onOutside: ((Long) -> Unit)? = null
     var onResize: (() -> Unit)? = null
     var onBack: (() -> Unit)? = null
     var onTouch: ((MotionEvent) -> Unit)? = null
@@ -473,10 +487,13 @@ internal class OverlayFrame(context: Context) : FrameLayout(context) {
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
             val outside = onOutside ?: return false
-            outside()
+            outside(e.downTime)
             return true
         }
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) onTouch?.invoke(e)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            inside(e.downTime)
+            onTouch?.invoke(e)
+        }
         return super.dispatchTouchEvent(e)
     }
 

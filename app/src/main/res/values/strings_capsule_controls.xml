@@ -9,4 +9,12 @@
     <string name="pip_size_smaller">Smaller preview</string>
     <string name="pip_size_larger">Larger preview</string>
     <string name="pip_size_reset">Reset preview size</string>
+    <string name="deck_waiting">Waiting for you</string>
+    <string name="deck_collapse">Close</string>
+    <string name="deck_open_dsh">Open DSH to handle this request.</string>
+    <string name="deck_local_dsh">Local DSH</string>
+    <string name="deck_reject">Deny</string>
+    <string name="deck_remember_choice">Remember this decision</string>
+    <string name="deck_reply">Submit choice</string>
+    <string name="deck_reply_time">Submit choice · %1$d s</string>
 </resources>

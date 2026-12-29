@@ -92,7 +92,10 @@ internal object ScreenReader {
                 clippedBounds = listOf(normalize(rect.left, width), normalize(rect.top, height),
                     normalize(rect.right, width), normalize(rect.bottom, height))
                 val usable = rect.width() >= MIN_SIZE && rect.height() >= MIN_SIZE
-                val interactive = clickable || editable || n.isScrollable
+                val extraActions = if (n.isEnabled && !n.isPassword) n.actionList else emptyList()
+                val longClickable = extraActions.any { it.id == AccessibilityNodeInfo.ACTION_LONG_CLICK }
+                val contextClickable = extraActions.any { it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_CONTEXT_CLICK.id }
+                val interactive = clickable || editable || n.isScrollable || longClickable || contextClickable
                 if (usable && (own != null || interactive)) {
                     val label = labelOf(n, own)
                     val role = roleOf(n)
@@ -110,6 +113,7 @@ internal object ScreenReader {
                             // 输入框总带上资源 ID:回车前要靠它认出搜索框(名字常常只是推荐词)
                             resourceId = if (label.isEmpty() || editable) readableResourceId(rid) else null,
                             clickable = clickable, editable = editable, scrollable = n.isScrollable,
+                            longClickable = longClickable, contextClickable = contextClickable,
                             hint = own != null && showingHint(n),
                             focused = n.isFocused,
                             secret = n.isPassword,
@@ -260,6 +264,14 @@ internal object ScreenReader {
 
     /** 判动作效果用的控件状态(和 [hash] 看的同一批)。 */
     @Suppress("DEPRECATION")
+    /** Context clicks and long presses have distinct Android meanings, never substitute one for another. */
+    fun controlAction(name: String): Int = when (name) {
+        "ACTION_CLICK" -> AccessibilityNodeInfo.ACTION_CLICK
+        "ACTION_LONG_CLICK" -> AccessibilityNodeInfo.ACTION_LONG_CLICK
+        "ACTION_CONTEXT_CLICK" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_CONTEXT_CLICK.id
+        else -> error("Unknown Android control action")
+    }
+
     private fun uiStates(n: AccessibilityNodeInfo): Set<String> = buildSet {
         if (n.isChecked) add(UiStates.CHECKED)
         if (n.isSelected) add(UiStates.SELECTED)

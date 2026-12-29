@@ -56,6 +56,7 @@ object PhoneCapabilities {
         put("schemaVersion", SCHEMA_VERSION)
         put("errorCatalogVersion", PhoneErrorCatalog.version)
         putJsonArray("tools") { tools.sorted().forEach { add(JsonPrimitive(it)) } }
+        if ("phone_tap" in tools && "phone_list_elements" in tools) put("nativeClick", true)
         if (focusedTextInsertion && "phone_type_text" in tools) put("focusedTextInsertion", true)
         if (needsAccessibility && "phone_tap" !in tools) put("unavailableReason", ACCESSIBILITY_DISCONNECTED)
         if (terminal != null) put("androidTerminal", terminal)

@@ -21,6 +21,17 @@ class CapsuleModelTest {
 
     private val model = CapsuleModel(reasonLabel = { if (it == "payment") "付款" else null })
 
+    @Test fun webRequestShowsWithoutTaskAndRespectsVisibilitySettings() {
+        val waiting = inputs().copy(webWaiting = true)
+        val visible = model.update(waiting, 0L) as CapsuleView.Shown
+        assertEquals(CapsuleKind.NeedAnswer, visible.kind)
+        assertNull(visible.runKey)
+        assertEquals(CapsuleView.Hidden, model.update(waiting.copy(mode = CapsuleMode.Off), 1L))
+        assertEquals(CapsuleView.Hidden, model.update(waiting.copy(deckInForeground = true), 2L))
+        assertEquals(CapsuleView.Hidden, model.update(waiting.copy(screenInteractive = false), 3L))
+        assertEquals(CapsuleView.Hidden, model.update(inputs(), 4L))
+    }
+
     private fun inputs(
         vararg runs: CapsuleRun,
         mode: CapsuleMode = CapsuleMode.DuringTasks,

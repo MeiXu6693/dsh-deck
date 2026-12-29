@@ -215,6 +215,13 @@ class LocalPhoneMcp(
                 if (windowOnly != null && (!web || selection == null || name != "phone_list_elements" ||
                         windowOnly != JsonPrimitive(true))) return phoneError(id, "invalid_arguments")
                 val refSystemInput = meta?.get("refSystemInput")
+                // 旧版 Android Use 兼容，停止支持 CUA Dev.6 后可移除 invokeOnly。
+                val nativeAction = meta?.get("nativeAction")
+                    ?: if (meta?.get("invokeOnly") == JsonPrimitive(true)) JsonPrimitive("ACTION_CLICK") else null
+                if (nativeAction != null && (refSystemInput != JsonPrimitive(false) ||
+                        nativeAction !is JsonPrimitive || !nativeAction.isString ||
+                        nativeAction.content !in setOf("ACTION_CLICK", "ACTION_CONTEXT_CLICK", "ACTION_LONG_CLICK")))
+                    return phoneError(id, "invalid_arguments")
                 if (refSystemInput != null && (name != "phone_tap" || selection == null || expected == null ||
                         (refSystemInput != JsonPrimitive(true) && refSystemInput != JsonPrimitive(false))))
                     return phoneError(id, "invalid_arguments")
@@ -226,6 +233,7 @@ class LocalPhoneMcp(
                     cuaApplicationId = (selection as? JsonPrimitive)?.content,
                     windowOnly = windowOnly != null,
                     refSystemInput = refSystemInput?.let { it == JsonPrimitive(true) },
+                    nativeAction = (nativeAction as? JsonPrimitive)?.content,
                     captureOnly = captureWindow && expected != null && (name == "phone_screenshot" || meta?.get("captureOnly") == JsonPrimitive(true)),
                 )
                 if (androidUse && !admission.valid()) return phoneError(id, "phone_permission_changed")

@@ -53,6 +53,8 @@ object ScreenJson {
                 if (e.hint) put("hint", true)
                 if (explicitActions || e.clickable) put("clickable", e.clickable)
                 if (explicitActions || e.editable) put("editable", e.editable)
+                if (explicitActions && e.longClickable) put("longClickable", true)
+                if (explicitActions && e.contextClickable) put("contextClickable", true)
                 if (e.focused) put("focused", true)
                 if ("disabled" in e.states) put("enabled", false)
                 if ("checked" in e.states) put("checked", true)

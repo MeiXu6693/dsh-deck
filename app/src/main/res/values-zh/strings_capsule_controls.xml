@@ -9,4 +9,12 @@
     <string name="pip_size_smaller">缩小画面</string>
     <string name="pip_size_larger">放大画面</string>
     <string name="pip_size_reset">恢复默认大小</string>
+    <string name="deck_waiting">等待你处理</string>
+    <string name="deck_collapse">收起</string>
+    <string name="deck_open_dsh">请回到 DSH 查看并处理这项请求。</string>
+    <string name="deck_local_dsh">本机 DSH</string>
+    <string name="deck_reject">拒绝</string>
+    <string name="deck_remember_choice">记住这次选择</string>
+    <string name="deck_reply">提交选择</string>
+    <string name="deck_reply_time">提交选择 · %1$d 秒</string>
 </resources>

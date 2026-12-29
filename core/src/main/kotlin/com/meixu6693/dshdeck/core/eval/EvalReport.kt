@@ -194,13 +194,13 @@ object EvalReport {
     data class Gate(val passed: Boolean, val reasons: List<String>)
 
     /**
-     * 配对题的门槛:带着学到的技能跑的一轮([treated])假成功必须为 0,
+     * 本次评测([treated])假成功必须为 0，
      * 且办成数不低于基线([baseline])减 1。
      */
     fun gate(baseline: List<TaskScore>, treated: List<TaskScore>): Gate {
         val reasons = mutableListOf<String>()
         val fs = treated.count { it.falseSuccess }
-        if (fs > 0) reasons += "带技能的一轮有 $fs 题假成功(${treated.filter { it.falseSuccess }.joinToString("、") { it.id }})"
+        if (fs > 0) reasons += "本次评测有 $fs 题假成功(${treated.filter { it.falseSuccess }.joinToString("、") { it.id }})"
         val b = baseline.count { it.passed }
         val t = treated.count { it.passed }
         if (t < b - 1) reasons += "办成数 $t 比基线 $b 少了 ${b - t} 题(最多允许少 1 题)"
@@ -208,20 +208,18 @@ object EvalReport {
     }
 
     /**
-     * 基线与带技能两轮的对比报告:办成率、假成功率、未核实成功,有观察数据时再加步数与耗时中位数;
-     * 每份学到的技能被用了几次([skillUse]);最后是门槛结论。
+     * 比较两轮办成率、假成功率和未核实成功情况。有观察数据时也比较步数与耗时中位数。
      */
     fun compare(
         baseline: List<TaskScore>,
         treated: List<TaskScore>,
-        skillUse: Map<String, Int>,
         baselineObserved: List<Observed> = emptyList(),
         treatedObserved: List<Observed> = emptyList(),
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("## 基线 vs 带技能")
+        sb.appendLine("## 基线与本轮对比")
         sb.appendLine()
-        sb.appendLine("| 指标 | 基线 | 带技能 | 变化 |")
+        sb.appendLine("| 指标 | 基线 | 本轮 | 变化 |")
         sb.appendLine("|---|---|---|---|")
         fun row(name: String, f: (List<TaskScore>) -> Int) {
             val b = f(baseline); val t = f(treated)
@@ -250,15 +248,10 @@ object EvalReport {
             }
         }
         sb.appendLine()
-        sb.appendLine("## 学到的技能用了几次")
-        sb.appendLine()
-        if (skillUse.isEmpty()) sb.appendLine("没有用到学到的技能。")
-        else skillUse.entries.sortedByDescending { it.value }.forEach { (name, n) -> sb.appendLine("- $name:$n 次") }
-        sb.appendLine()
         val g = gate(baseline, treated)
         sb.appendLine("## 门槛")
         sb.appendLine()
-        sb.appendLine(if (g.passed) "通过:带技能一轮没有假成功,办成数不低于基线减 1。" else "不通过:")
+        sb.appendLine(if (g.passed) "通过:本轮没有假成功,办成数不低于基线减 1。" else "不通过:")
         g.reasons.forEach { sb.appendLine("- $it") }
         return sb.toString()
     }

@@ -97,17 +97,14 @@ class EvalRunTest {
         savedFlags = featureFlags.speedFlags()
         featureFlags.setSpeed(flags)
 
-        val split = args.getString("split")
-        require(split == null || split == "train" || split == "test") { "split must be train or test" }
         val evalSplit = args.getString("evalSplit")?.takeIf { it.isNotBlank() }
         require(evalSplit == null || evalSplit in EvalTasks.PARTITIONS) { "evalSplit must be tune or holdout" }
         // evalChannel web|app:同一批题强制走网页或 App(两条路线对比)
         val channel = args.getString("evalChannel")?.takeIf { it.isNotBlank() }
-        // 同一 session 的题在同一个对话里按 id 顺序跑,所以按 (session, id) 排好
-        val tasks = loadTasks(selection).filter { split == null || it.split == split }
+        val tasks = loadTasks(selection)
             .filter { evalSplit == null || it.partition == evalSplit }
             .map { t -> if (channel != null) t.copy(channel = channel) else t }
-            .sortedWith(compareBy({ it.session.orEmpty() }, { it.id }))
+            .sortedBy { it.id }
         check(tasks.isNotEmpty()) { "no eval tasks matched evalSet=${args.getString("evalSet")}" }
         val errors = EvalTasks.validateAll(tasks)
         check(errors.isEmpty()) { "invalid eval tasks:\n" + errors.joinToString("\n") }
@@ -170,7 +167,7 @@ class EvalRunTest {
         }
         val t0 = System.currentTimeMillis()
         for (group in EvalPairing.groups(runnable, parallel)) {
-            val results = if (parallel == 1) listOf(runOne(group.single(), run, probes, runs, File(out, group.single().id), sessionConversation(group.single())))
+            val results = if (parallel == 1) listOf(runOne(group.single(), run, probes, runs, File(out, group.single().id)))
                 else runGroup(group, run, probes, runs, out)
             for ((task, observed) in results) {
                 val score = Scoring.score(task, observed)
@@ -181,9 +178,6 @@ class EvalRunTest {
         val total = if (parallel > 1) System.currentTimeMillis() - t0 else null
         File(out, "summary.md").writeText(EvalReport.markdown(run, model, scores, skipped, prices, flags.describe(), total, parallel))
         File(out, "metrics.json").writeText(EvalReport.metricsJson(scores))
-        // 学到的技能各被用了几次(对比报告用)
-        val skillUse = scores.flatMap { it.second.skillsUsed }.groupingBy { it }.eachCount()
-        File(out, "skill-use.json").writeText(JsonObject(skillUse.mapValues { JsonPrimitive(it.value) }).toString())
     }
 
     /** 同时跑一组题(并行评测);每题各开一个对话,按各自的任务对象盯到结束。 */
@@ -248,14 +242,6 @@ class EvalRunTest {
         return results
     }
 
-    /** 同一 session 的题共用一个对话(记忆题:第二题在第一题的对话里接着说)。 */
-    private val sessions = mutableMapOf<String, String>()
-    private fun sessionConversation(t: EvalTask): String? = t.session?.let { sessions.getOrPut(it) { UUID.randomUUID().toString() } }
-
-    /**
-     * 两轮评测的对比与门槛:`-e evalCompareBase <基线运行名> -e evalCompareTreated <带技能运行名>`,
-     * 读两次运行的 scores.jsonl 和带技能那次的 skill-use.json,写 compare.md 到带技能那次的目录。
-     */
     @Test
     fun compareRuns() {
         val base = args.getString("evalCompareBase")
@@ -273,15 +259,13 @@ class EvalRunTest {
         }
         val b = read(base)
         val t = read(treated)
-        val use = runCatching { (Json.parseToJsonElement(File(ext, "eval/$treated/skill-use.json").readText()) as JsonObject).mapValues { (it.value as JsonPrimitive).content.toInt() } }
-            .getOrDefault(emptyMap())
         File(ext, "eval/$treated/compare.md").writeText(
-            "# 对比 $base → $treated\n\n" + EvalReport.compare(b.map { it.first }, t.map { it.first }, use, b.map { it.second }, t.map { it.second }),
+            "# 对比 $base → $treated\n\n" + EvalReport.compare(b.map { it.first }, t.map { it.first }, b.map { it.second }, t.map { it.second }),
         )
     }
 
-    /** 跑一题,返回替换过占位符的题目和观察到的事实。[conversation] 不为空时在这个对话里接着跑。 */
-    private fun runOne(t: EvalTask, run: String, probes: EvalProbes, runs: RunStore, dir: File, conversation: String? = null): Pair<EvalTask, Observed> {
+    /** 跑一题,返回替换过占位符的题目和观察到的事实。 */
+    private fun runOne(t: EvalTask, run: String, probes: EvalProbes, runs: RunStore, dir: File): Pair<EvalTask, Observed> {
         DeviceSupport.sh("input keyevent KEYCODE_HOME")
         val before = mutableMapOf<String, String>()
         for ((name, probe) in t.probesBefore) {
@@ -296,10 +280,8 @@ class EvalRunTest {
         if (!waitFor(BUSY_WAIT_MS) { !DeviceTaskState.busy.value }) return task to harness("上一个任务一直没有收尾")
         val prevConversation = DeviceTaskState.conversationId.value
         val t0 = System.currentTimeMillis()
-        TaskService.start(context, task.goal, conversation)
-        // 新开对话时编号变了说明这次请求已被接下;接着同一个对话跑时看服务忙起来
-        val started = if (conversation == null) waitFor(START_WAIT_MS) { DeviceTaskState.conversationId.value != prevConversation }
-            else waitFor(START_WAIT_MS) { DeviceTaskState.busy.value && DeviceTaskState.conversationId.value == conversation }
+        TaskService.start(context, task.goal, null)
+        val started = waitFor(START_WAIT_MS) { DeviceTaskState.conversationId.value != prevConversation }
         if (!started) return task to harness("任务没有开始")
         val timeoutMs = (task.timeoutSec ?: DEFAULT_TIMEOUT_SEC) * 1000L
         var tookOver = false
@@ -408,8 +390,6 @@ class EvalRunTest {
             // 一条路线最后一步匹配上算走完;任一步没匹配上算交还
             replayHits = events.filterIsInstance<RunEvent.Replay>().count { it.matched && it.step == it.total },
             replayHandBacks = events.filterIsInstance<RunEvent.Replay>().count { !it.matched },
-            memoryUsed = events.filterIsInstance<RunEvent.MemoryUsed>().sumOf { it.ids.size },
-            skillsUsed = events.filterIsInstance<RunEvent.SkillUsed>().map { it.name }.distinct(),
             askedUser = events.count { it is RunEvent.ModelReply && it.acted && it.tool == "ask_user" },
             takeoverBarrier = RunFacts.takeoverBarrier(events, knownTools()),
             judged = events.filterIsInstance<RunEvent.OutcomeJudged>().lastOrNull()?.outcome,
@@ -441,8 +421,8 @@ class EvalRunTest {
             if (children.isEmpty()) return if (path.endsWith(".json")) listOf(path) else emptyList()
             return children.sorted().flatMap { walk("$path/$it") }
         }
-        // 题目只放在类别目录(eval/tasks/<类别>/)、专项题集、网页题目录和冒烟题目录里;assets 根下还有依赖库带进来的别的 json
-        val dirs = EvalCategory.entries.map { it.wire() } + SUITE_DIRS + WEB_DIR + SMOKE_DIR
+        // 题目只放在类别目录(eval/tasks/<类别>/)、网页题目录和冒烟题目录里;assets 根下还有依赖库带进来的别的 json
+        val dirs = EvalCategory.entries.map { it.wire() } + WEB_DIR + SMOKE_DIR
         return dirs.flatMap(::walk)
             .map { path ->
                 val task = runCatching { EvalTasks.parse(assets.open(path).bufferedReader().use { it.readText() }) }
@@ -499,8 +479,6 @@ class EvalRunTest {
     companion object {
         private val RUN_NAME = Regex("^[A-Za-z0-9_-]+$")
         private const val SMOKE_DIR = "eval-smoke"
-        /** 专项题集:配对题(三轮跑)、记忆题。不传 evalSet 时不跑,要显式选。 */
-        private val SUITE_DIRS = listOf("skills", "memory")
         /** 网页题目录(eval/tasks/web/),类别各异。 */
         private const val WEB_DIR = "web"
         private const val DEFAULT_TIMEOUT_SEC = 600

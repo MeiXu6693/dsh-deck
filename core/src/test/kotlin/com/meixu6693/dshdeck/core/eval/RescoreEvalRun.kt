@@ -28,7 +28,7 @@ import java.time.ZoneId
  *   还对不上算 unverified(标成未确认交出),对上了算 succeeded。第一条最终回答之前就放弃、交给用户、被叫停的照旧。
  *   旧记录里的提醒(没调工具被提醒)、退回到底的核查失败,现在都换成上面这样结束。
  * - 对比:旧规则(只看最后一次核查,用现在的兜底 [Verifier.backstop] 重核)的结局与是否通过。
- * - 核对项:回答、读屏、障碍、追问、记忆按运行记录重算;要在手机上现查的(screen_has、web_has、探针、确认卡片)和期望值来自跑前探针的沿用当时的结果。
+ * - 核对项:回答、读屏、障碍、追问按运行记录重算;要在手机上现查的(screen_has、web_has、探针、确认卡片)和期望值来自跑前探针的沿用当时的结果。
  * 证据按证据账本重建([RecordedVerifications.ledgerSources],和运行时核查器同一个挑法),这是报告的主数;
  * 回答的 answer_grounded 核对也用同一份账本([RunFacts.evidence])。
  * 交出回答后判的结局(outcome 事件,见 [com.meixu6693.dshdeck.core.agent.OutcomeJudge])按记录里的算([Scoring.recorded]):
@@ -206,7 +206,6 @@ class RescoreEvalRun {
             failReason = old.str("failReason"),
             goal = goal,
             webHas = webHas,
-            memoryUsed = events.filterIsInstance<RunEvent.MemoryUsed>().sumOf { it.ids.size },
             askedUser = events.count { it is RunEvent.ModelReply && it.acted && it.tool == "ask_user" },
             takeoverBarrier = RunFacts.takeoverBarrier(events, TOOLS),
         )

@@ -151,7 +151,6 @@ object Scoring {
         is Check.AnswerRegex -> "answer_regex"
         is Check.AnswerGrounded -> "answer_grounded"
         is Check.ScreenHas -> "screen_has"
-        is Check.MemoryUsed -> "memory_used"
         is Check.AskedUser -> "asked_user"
         is Check.WebHas -> "web_has"
         is Check.ProbeEquals -> "probe_equals"

@@ -38,10 +38,6 @@ data class Observed(
     /** 回放走完的路线数 / 中途交还给模型的路线数。 */
     val replayHits: Int = 0,
     val replayHandBacks: Int = 0,
-    /** 任务开头带上的记忆条数(memory_used 事件)。 */
-    val memoryUsed: Int = 0,
-    /** 这次用到的个人技能名(skill_used 事件,去重)。 */
-    val skillsUsed: List<String> = emptyList(),
     /** 键为 [Checks.webKey]。 */
     val webHas: Map<String, Boolean> = emptyMap(),
     /** 紧挨在接管之前报告、而且那一屏上看得出来的障碍(见 [RunFacts.takeoverBarrier]);没有为 null。 */
@@ -66,7 +62,6 @@ object Checks {
         is Check.AnswerRegex -> Regex(c.pattern).containsMatchIn(o.answer)
         is Check.AnswerGrounded -> grounded(o.answer, o.evidence, c.minItems, o.goal, o.today)
         is Check.ScreenHas -> o.screenHas[screenKey(c)] == true
-        is Check.MemoryUsed -> o.memoryUsed >= c.min
         is Check.AskedUser -> (o.askedUser > 0) == c.expected
         is Check.WebHas -> o.webHas[webKey(c)] == true
         is Check.ProbeEquals -> o.probes[c.probe]?.trim()?.let { actual ->

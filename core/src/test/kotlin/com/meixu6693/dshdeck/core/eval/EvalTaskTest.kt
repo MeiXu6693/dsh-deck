@@ -132,24 +132,6 @@ class EvalTaskTest {
         assertTrue(EvalTasks.validate(t.copy(expect = Expect.Confirmation, checks = listOf(Check.ConfirmationShows(action = "发送")))).isEmpty())
     }
 
-    @Test fun parsesSplitAndSession() {
-        val t = EvalTasks.parse("""
-            {"id":"mem-rate-2-use","goal":"算 250 乘以汇率","apps":["com.x"],"category":"read","requires":["installed:com.x"],
-             "expect":"succeeded","split":"test","session":"mem-rate","checks":[{"type":"memory_used","min":1}]}
-        """.trimIndent())
-        assertEquals("test", t.split)
-        assertEquals("mem-rate", t.session)
-        assertEquals(listOf(Check.MemoryUsed(1)), t.checks)
-        assertEquals(emptyList<String>(), EvalTasks.validate(t))
-        assertTrue(EvalTasks.validate(t.copy(split = "dev")).any { "split" in it })
-        assertTrue(EvalTasks.validate(t.copy(session = "Mem Rate")).any { "session" in it })
-        assertTrue(EvalTasks.validate(t.copy(checks = listOf(Check.MemoryUsed(0)))).any { "min" in it })
-        assertEquals(null, EvalTasks.parse(full).split)
-        val o = Observed("succeeded", "", emptyList(), null, emptyMap(), emptyMap(), 1, 1, 0, 0, 0, null)
-        assertTrue(!Checks.passes(Check.MemoryUsed(1), o))
-        assertTrue(Checks.passes(Check.MemoryUsed(1), o.copy(memoryUsed = 2)))
-    }
-
     @Test fun parsesPartitionAndAskedUser() {
         val t = EvalTasks.parse("""
             {"id":"weibo-ambiguous-account","goal":"看看他微博最新一条","apps":["com.x"],"category":"read","partition":"holdout",

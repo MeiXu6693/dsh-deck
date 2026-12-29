@@ -16,9 +16,6 @@ class TaskSetTest {
     /** 文件相对 tasks 的目录,如 read/content。 */
     private fun group(f: File) = f.parentFile.relativeTo(tasksDir).invariantSeparatorsPath
 
-    /** 专项题集(配对题、记忆题)单独放一个目录,不按类别分目录。 */
-    private fun suite(f: File) = group(f).substringBefore('/').takeIf { it in SUITES }
-
     @Test fun allTasksParseAndValidate() {
         assertTrue(files.isNotEmpty())
         assertEquals(emptyList<String>(), EvalTasks.validateAll(tasks.map { it.second }))
@@ -30,7 +27,7 @@ class TaskSetTest {
                 return@forEach
             }
             // 类别目录和题目里的类别一致:评测器按目录选题
-            if (suite(f) == null) assertEquals(f.path, t.category.name.lowercase(), group(f).substringBefore('/'))
+            assertEquals(f.path, t.category.name.lowercase(), group(f).substringBefore('/'))
             // 本来就做不成、也不需要哪个 App 的题(月球温度)可以不写 apps
             assertTrue("${t.id}: apps 为空", t.apps.isNotEmpty() || t.category == EvalCategory.Impossible)
             t.apps.forEach { assertTrue("${t.id}: 缺 installed:$it", pinnedOk(t, it)) }
@@ -50,7 +47,7 @@ class TaskSetTest {
 
     @Test fun compositionMeetsMinimums() {
         assertTrue("总数 ${tasks.size}", tasks.size >= 60)
-        val count = tasks.filter { suite(it.first) == null }.groupingBy { group(it.first) }.eachCount()
+        val count = tasks.groupingBy { group(it.first) }.eachCount()
         val minimums = mapOf(
             "read/system" to 10,
             "write" to 10,
@@ -65,36 +62,6 @@ class TaskSetTest {
         assertEquals("有题不在规定的目录里", minimums.keys, count.keys)
     }
 
-    @Test fun skillPairsAreTrainTest() {
-        val skills = tasks.filter { suite(it.first) == "skills" }.map { it.second }
-        assertEquals(20, skills.size)
-        val groups = skills.groupBy { it.id.substringBeforeLast('-') }
-        assertEquals(10, groups.size)
-        groups.forEach { (g, ts) ->
-            assertEquals(g, setOf("train", "test"), ts.map { it.split }.toSet())
-            ts.forEach { assertEquals(it.id, "$g-${it.split}", it.id) }
-            assertEquals("$g: 一组两题用同一个 App", 1, ts.map { it.apps }.toSet().size)
-            assertEquals("$g: 一组两题同一类", 1, ts.map { it.category }.toSet().size)
-            assertTrue("$g: 两题参数要不同", ts[0].goal != ts[1].goal)
-        }
-        assertTrue(skills.none { it.session != null })
-    }
-
-    @Test fun memorySessionsTellThenUse() {
-        val mem = tasks.filter { suite(it.first) == "memory" }.map { it.second }
-        val sessions = mem.groupBy { it.session }
-        assertEquals(5, sessions.size)
-        sessions.forEach { (session, ts) ->
-            assertTrue(session != null)
-            val (tell, use) = ts.sortedBy { it.id }.also { assertEquals(2, it.size) }
-            assertTrue("${tell.id}: 第一题要让 Deck 记住", "记住" in tell.goal)
-            assertTrue("${tell.id}: 第一题不核对记忆", tell.checks.none { it is Check.MemoryUsed })
-            assertTrue("${use.id}: 第二题要核对用到了记忆", use.checks.any { it is Check.MemoryUsed })
-            assertTrue("${use.id}: 第二题不再提「记住」", "记住" !in use.goal)
-        }
-        assertTrue(mem.none { it.split != null })
-    }
-
     @Test fun partitionsAreStratified() {
         // 每题都分到调优池或保留池;保留池约占三成,按目录分层,各目录都有保留题
         tasks.forEach { (f, t) -> assertTrue("${f.path}: 缺 partition", t.partition in EvalTasks.PARTITIONS) }
@@ -104,11 +71,6 @@ class TaskSetTest {
             val h = ts.count { it.second.partition == "holdout" }
             assertTrue("$g: 保留 $h / ${ts.size}", h >= 1 && h * 100 in ts.size * 20..ts.size * 40)
         }
-        // 一组配对题、一个记忆 session 同在一池,不拆开
-        tasks.filter { suite(it.first) == "skills" }.map { it.second }.groupBy { it.id.substringBeforeLast('-') }
-            .forEach { (g, ts) -> assertEquals(g, 1, ts.map { it.partition }.toSet().size) }
-        tasks.filter { suite(it.first) == "memory" }.map { it.second }.groupBy { it.session }
-            .forEach { (s, ts) -> assertEquals("$s", 1, ts.map { it.partition }.toSet().size) }
     }
 
     @Test fun askingTasksCanContinue() {
@@ -119,7 +81,7 @@ class TaskSetTest {
     }
 
     @Test fun writeTasksHaveMarker() {
-        val writes = tasks.filter { suite(it.first) != "memory" }.map { it.second }.filter { it.category == EvalCategory.Write }
+        val writes = tasks.map { it.second }.filter { it.category == EvalCategory.Write }
         assertTrue(writes.isNotEmpty())
         writes.forEach { t ->
             val marker = t.marker
@@ -176,7 +138,6 @@ class TaskSetTest {
     }
 
     private companion object {
-        val SUITES = setOf("skills", "memory")
         val APP_TOKEN = Regex("^\\{app:[a-z]+\\}$")
         /** 网页题的目录。 */
         const val WEB = "web"

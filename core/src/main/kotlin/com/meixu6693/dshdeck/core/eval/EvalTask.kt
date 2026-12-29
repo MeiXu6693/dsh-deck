@@ -42,9 +42,6 @@ sealed interface Check {
     @Serializable @SerialName("probe_equals")
     data class ProbeEquals(val probe: String, val expected: String, val contains: Boolean = false) : Check
 
-    /** 这次任务开头带上了至少 [min] 条记忆(代码记录的 memory_used)。记忆题的第二题用。 */
-    @Serializable @SerialName("memory_used")
-    data class MemoryUsed(val min: Int = 1) : Check
 
     /**
      * 这次任务里 Agent 有没有向用户追问(ask_user):[expected] 为 true 时须问过,false 时须一次没问。
@@ -90,17 +87,12 @@ data class EvalTask(
     val probesBefore: Map<String, String> = emptyMap(),
     /** 给评审看的说明(这道题为什么这样出),评测器不用。 */
     val note: String? = null,
-    /** 配对题:train(学技能的一轮跑)或 test(对比的一轮跑);评测器按 `-e split` 选。 */
-    val split: String? = null,
-    /** 同一 session 的题在同一个对话里按 id 顺序跑(记忆题:先告诉、再用上)。 */
-    val session: String? = null,
     /** 回放评测用的变体:换说法或换参数的同一件事;`evalVariants on` 时先跑原题记下路线,再跑这些。 */
     val variants: List<Variant> = emptyList(),
     /** 强制渠道:"web" 或 "app";非空时目标前加「用网页」/「用 App」(两条路线对比用)。 */
     val channel: String? = null,
     /**
      * 题目分池:tune(调提示词时看的题)或 holdout(只在决定发版时看结果,不拿来调);评测器按 `-e evalSplit` 选。
-     * 和 [split](配对题的 train/test 两轮)是两回事。
      */
     val partition: String? = null,
     /**
@@ -189,7 +181,6 @@ val PROBE_ALLOWLIST: Map<String, String> = mapOf(
 object EvalTasks {
     private val json = Json { explicitNulls = false }
     private val ID = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
-    private val SPLITS = setOf("train", "test")
     /** [EvalTask.partition] 的取值。 */
     val PARTITIONS = setOf("tune", "holdout")
     private val PROBE_REF = Regex("""\{probe:([^}]*)\}""")
@@ -232,9 +223,7 @@ object EvalTasks {
         if (t.goal.isBlank()) errs += "${t.id}: goal 为空"
         t.channel?.let { if (it !in CHANNEL_PREFIX) errs += "${t.id}: channel 只能是 ${CHANNEL_PREFIX.keys.joinToString("/")}" }
         t.maxSteps?.let { if (it <= 0) errs += "${t.id}: maxSteps 须为正数" }
-        t.split?.let { if (it !in SPLITS) errs += "${t.id}: split 须为 train 或 test" }
         t.partition?.let { if (it !in PARTITIONS) errs += "${t.id}: partition 须为 tune 或 holdout" }
-        t.session?.let { if (!ID.matches(it)) errs += "${t.id}: session「$it」须为小写字母数字加连字符" }
         t.timeoutSec?.let { if (it <= 0) errs += "${t.id}: timeoutSec 须为正数" }
         t.requires.forEach { r ->
             val kind = r.substringBefore(':')
@@ -269,7 +258,6 @@ object EvalTasks {
                     if (fields.any { it != null && it.isBlank() }) errs += "${t.id}: checks[$i] 有字段为空白"
                 }
                 is Check.ScreenHas -> if (c.text.isBlank()) errs += "${t.id}: checks[$i] text 为空"
-                is Check.MemoryUsed -> if (c.min < 1) errs += "${t.id}: checks[$i] min 须 ≥ 1"
                 is Check.AskedUser -> Unit
                 is Check.WebHas -> {
                     val u = c.url.trim().lowercase()
@@ -302,7 +290,6 @@ object EvalTasks {
                 is Check.AnswerContains -> c.copy(all = c.all.map(::s))
                 is Check.AnswerRegex -> c.copy(pattern = re(c.pattern))
                 is Check.AnswerGrounded -> c
-                is Check.MemoryUsed -> c
                 is Check.AskedUser -> c
                 is Check.ScreenHas -> c.copy(text = s(c.text), deepLink = c.deepLink?.let(::s))
                 is Check.WebHas -> c.copy(url = s(c.url), text = s(c.text))

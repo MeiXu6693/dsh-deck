@@ -19,6 +19,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.task.TaskService
+import com.meixu6693.dshdeck.task.applyScheduledQuietHours
 import com.meixu6693.dshdeck.ui.MainActivity
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -267,7 +268,8 @@ class HarnessWakeService : Service() {
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(getString(title)).setContentText(body)
                 .setStyle(Notification.BigTextStyle().bigText(body))
-                .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build())
+                .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
+                .applyScheduledQuietHours(this).build())
         }.isSuccess
     }
 
@@ -287,7 +289,8 @@ class HarnessWakeService : Service() {
             else R.string.harness_schedule_background,
         ))
         .setOnlyAlertOnce(true).setOngoing(true)
-        .setContentIntent(openActivity("harness-schedule-running", null)).build()
+        .setContentIntent(openActivity("harness-schedule-running", null))
+        .applyScheduledQuietHours(this).build()
 
     override fun onDestroy() {
         scope.cancel()

@@ -74,7 +74,7 @@
     <string name="hsettings_usage_help">按实际运行记录统计的 Token 与耗时。</string>
     <string name="hsettings_accent">强调色</string>
     <string name="hsettings_schedule_dnd">定时任务免打扰</string>
-    <string name="hsettings_schedule_dnd_help">定时任务执行期间不打扰。</string>
+    <string name="hsettings_schedule_dnd_help">静默显示定时任务的运行和结果通知。默认时段为本地时间 23:00 至次日 08:00。</string>
     <string name="hsettings_session_log">会话日志上传</string>
     <string name="hsettings_session_log_help">运行时提供的会话日志设置当前状态。</string>
     <string name="hsettings_steps_auto_collapse">完成后自动收起步骤</string>

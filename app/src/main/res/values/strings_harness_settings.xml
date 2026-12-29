@@ -74,7 +74,7 @@
     <string name="hsettings_usage_help">Token and time usage based on recorded runs.</string>
     <string name="hsettings_accent">Accent color</string>
     <string name="hsettings_schedule_dnd">Scheduled task quiet hours</string>
-    <string name="hsettings_schedule_dnd_help">Do not disturb while scheduled tasks run.</string>
+    <string name="hsettings_schedule_dnd_help">Silence progress and result notifications for scheduled tasks. The default hours are 11 PM to 8 AM local time.</string>
     <string name="hsettings_session_log">Session log upload</string>
     <string name="hsettings_session_log_help">Current session-log setting provided by the runtime.</string>
     <string name="hsettings_steps_auto_collapse">Collapse finished work steps</string>

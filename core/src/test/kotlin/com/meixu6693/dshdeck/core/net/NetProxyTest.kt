@@ -2,10 +2,7 @@ package com.meixu6693.dshdeck.core.net
 
 import com.meixu6693.dshdeck.core.agent.RetryPolicy
 import com.meixu6693.dshdeck.core.model.HttpSupport
-import com.meixu6693.dshdeck.core.model.ListFailure
-import com.meixu6693.dshdeck.core.model.ModelCatalog
 import com.meixu6693.dshdeck.core.model.ModelError
-import com.meixu6693.dshdeck.core.model.ModelListResult
 import kotlinx.coroutines.test.runTest
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
@@ -161,14 +158,6 @@ class NetProxyTest {
         } catch (e: ModelError) {
             assertTrue(e is ModelError.Network)
         }
-    }
-
-    @Test fun modelListSaysWhenTheProxyIsTheProblem() = runTest {
-        val net = NetProxy { "http://127.0.0.1:${closedPort()}" }
-        val r = ModelCatalog(net.client()).openAiCompat("https://api.example.test/v1", "k", emptyMap())
-        assertEquals(ListFailure.ProxyUnreachable, (r as ModelListResult.Failed).reason)
-        assertEquals(ListFailure.ProxyAuth, ListFailure.of(ModelError.Proxy(ProxyFailure.AuthFailed)))
-        assertEquals(ListFailure.Network, ListFailure.of(ModelError.Network()))
     }
 
     @Test fun failuresAreClassified() {

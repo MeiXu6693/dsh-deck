@@ -1,96 +1,47 @@
 package com.meixu6693.dshdeck.core.run.trace
 
-import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.model.*
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.core.run.record.RunSink
-import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.Verb
-import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import io.opentelemetry.proto.trace.v1.Span
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.concurrent.TimeUnit
-import java.util.zip.ZipInputStream
 
 class RunTraceTest {
     @get:Rule val temp = TemporaryFolder()
 
-    @Test fun realLoopPreservesWireRequestsAndRecordsRetriesToolsAndPortableUsage() = runBlocking {
-        MockWebServer().use { server ->
-            server.start()
-            val model = ResponsesModel(server.url("/v1").toString(), BearerToken.fixed("dummy-auth-for-test"),
-                "trace-test", Capabilities(true, false, 4096, false), OkHttpClient())
-            val store = TraceStore(temp.newFolder())
-            val goal = "列出应用 PRIVATE_GOAL"
-            suspend fun replay(trace: RunTrace?): Pair<List<String>, List<String>> {
-                fun json(s: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(s)
-                server.enqueue(json("""{"status":"completed","output":[{"type":"function_call","call_id":"call_apps","name":"phone_list_apps","arguments":"{}"}],"usage":{"input_tokens":3800,"output_tokens":4}}"""))
-                server.enqueue(json("""{"error":{"param":"include","message":"unsupported"}}""").setResponseCode(400))
-                server.enqueue(json("""{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"好了"}]}],"usage":{"input_tokens":1100,"input_tokens_details":{"cached_tokens":0},"output_tokens":2}}"""))
-                val tools = mutableListOf<String>()
-                val screen = object : ScreenPort by FakeScreen() {
-                    override suspend fun listApps() = listOf("com.example" to ("very long application label ".repeat(5000)))
-                }
-                val monitor = object : RunSink {
-                    override fun event(e: RunEvent) { if (e is RunEvent.ToolResult) tools += e.tool }
-                }
-                val end = AgentLoop(model, toolDispatcher(screen), "BASE", maxSteps = 2, sink = monitor, trace = trace,
-                    clock = { 1_780_000_000_000L }).run(goal)
-                assertTrue(end is TaskState.Succeeded)
-                return (1..3).map { server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8() } to tools
-            }
-            val off = replay(null)
-            val trace = store.start("test")!!
-            val on = replay(trace)
-            store.finish(trace)
-            assertEquals(off, on)
-            assertEquals(listOf("phone_list_apps"), on.second)
-            val archive = store.archive("test")!!
-            val rows = archive.rows()
-            val attempts = rows.filter { it.attempt != null }.sortedWith(compareBy({ it.step }, { it.attempt }))
-            assertEquals(listOf(1L, 2L, 2L), attempts.map { it.step })
-            assertEquals(listOf("ok", "error", "ok"), attempts.map { it.status })
-            assertEquals(listOf(null, null, 0L), attempts.map { it.cached })
-            assertEquals(1100L, attempts.last().uncached)
-            assertTrue(attempts[1].contextChange.orEmpty().contains("history_rewritten"))
-            assertNull(attempts.last().contextChange)
-            assertTrue(rows.any { it.name == "execute_tool phone_list_apps" })
-            assertTrue(archive.bodyPage(attempts.first().id, limit = 65536)!!.text.contains("PRIVATE_GOAL"))
-            assertTrue(archive.bodyPage(attempts.last().id, limit = 65536)!!.text.contains("call_apps"))
-            assertFalse(archive.bodyPage(attempts.first().id, limit = 65536)!!.text.contains("dummy-auth-for-test"))
-            assertEquals("removed include", attempts.last().difference)
-            assertEquals("call_apps", rows.single { it.name == "execute_tool phone_list_apps" }.toolCallId)
-            val binary = ByteArrayOutputStream().also { archive.save(it, false) }.toByteArray()
-            val packet = ExportTraceServiceRequest.parseFrom(binary)
-            val spans = packet.getResourceSpans(0).getScopeSpans(0).spansList
-            assertEquals(5, spans.size)
-            assertEquals(16, spans.first().traceId.size())
-            assertTrue(spans.drop(1).all { it.traceId == spans.first().traceId && it.parentSpanId == spans.first().spanId })
-            assertFalse(packet.toString().contains("PRIVATE_GOAL"))
-            assertTrue(packet.toString().contains("gen_ai.usage.cache_read.input_tokens"))
+    private val model = object : ChatModel {
+        override val name = "trace-fixture"
+        override val capabilities = Capabilities(true, false, 1000, false)
+        override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
+            error("Trace fixtures must not call a model")
+    }
 
-            val zip = ByteArrayOutputStream().also { archive.save(it, true) }.toByteArray()
-            ZipInputStream(zip.inputStream()).use { stream ->
-                assertEquals("trace.pb", stream.nextEntry.name)
-                assertArrayEquals(binary, stream.readBytes())
-                assertTrue(stream.nextEntry.name.startsWith("requests/"))
-                assertTrue(stream.readBytes().decodeToString().contains("PRIVATE_GOAL"))
-            }
-        }
+    @Test fun toolEventsPreserveCallIdsAndDoNotExportRawArgumentsOrResults() {
+        val store = TraceStore(temp.newFolder())
+        val trace = store.start("phone")!!
+        trace.event(RunEvent.ToolResult(
+            100, 1, "phone_observe", """{"ok":true,"content":"PRIVATE_SCREEN"}""",
+            null, null, durationMs = 25, callId = "external_1",
+        ))
+        trace.event(RunEvent.TaskEnded(101, "succeeded", "PRIVATE_ANSWER"))
+        store.finish(trace)
+        val archive = store.archive("phone")!!
+        val spans = archive.exported()
+        assertEquals(2, spans.size)
+        val (root, tool) = spans
+        assertEquals(16, root.traceId.size())
+        assertEquals(root.traceId, tool.traceId)
+        assertEquals(root.spanId, tool.parentSpanId)
+        assertEquals("execute_tool phone_observe", tool.name)
+        assertEquals("external_1", archive.rows().last().toolCallId)
+        assertFalse(spans.toString().contains("PRIVATE_"))
     }
 
     @Test fun privatePayloadMasksSecretsAndOpaqueStateAndFingerprintsTheActualImage() {
@@ -110,7 +61,6 @@ class RunTraceTest {
 
     @Test fun appendRewriteAndStopWhileARequestIsInFlight() {
         val store = TraceStore(temp.newFolder())
-        val model = ResponsesModel("http://localhost", BearerToken.fixed(null), "model", Capabilities(true,false,1000,false), OkHttpClient())
         val trace = store.start("running")!!
         val completed = mutableListOf<String>()
         fun request(step: Int, input: String) = TraceCall(trace, step, model, { null }, null)
@@ -143,7 +93,6 @@ class RunTraceTest {
         val root = temp.newFolder()
         val store = TraceStore(root, byteLimit = 100)
         val trace = store.start("limited")!!
-        val model = ResponsesModel("http://localhost", BearerToken.fixed(null), "model", Capabilities(true,false,1000,false), OkHttpClient())
         val call = TraceCall(trace, 1, model, { null }, null)
         val attempt = call.begin(buildJsonObject { put("instructions", "long".repeat(100)) }, emptyList())
         trace.end(attempt, "ok", 80, 20, 2)
@@ -180,7 +129,6 @@ class RunTraceTest {
         val dir = temp.newFolder()
         val store = TraceStore(dir)
         val trace = store.start("case")!!
-        val model = ResponsesModel("http://localhost", BearerToken.fixed(null), "m", Capabilities(true,false,1000,false), OkHttpClient())
         val longText = "private-body ".repeat(3_000)
         var deep: JsonElement = JsonPrimitive("leaf")
         repeat(40) { deep = JsonArray(listOf(deep)) }
@@ -249,7 +197,6 @@ class RunTraceTest {
         val dir = temp.newFolder()
         val store = TraceStore(dir, storageLimitBytes = 2_000)
         val trace = store.start("full")!!
-        val model = ResponsesModel("http://localhost", BearerToken.fixed(null), "m", Capabilities(true,false,1000,false), OkHttpClient())
         val body = buildJsonObject { put("input", buildJsonArray { add("a".repeat(3_000)) }) }
         assertNull(TraceCall(trace, 4, model, { null }, null).begin(body, emptyList()))
         store.finish(trace)

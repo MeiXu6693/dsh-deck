@@ -4,21 +4,11 @@ import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.core.agent.DeskTurn
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.Turn
-import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.model.BearerToken
-import com.meixu6693.dshdeck.core.model.Capabilities
-import com.meixu6693.dshdeck.core.model.ResponsesModel
-import com.meixu6693.dshdeck.cap.phone.a11y.LazyPhoneScreen
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.remote.RemoteTask
 import com.meixu6693.dshdeck.core.run.trace.TraceStore
 import com.meixu6693.dshdeck.record.RunStore
 import kotlinx.serialization.json.*
-import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -112,38 +102,29 @@ class PhoneHistoryTest {
         assertEquals("new first message", page(0).first().jsonObject.getValue("title").jsonPrimitive.content)
     }
 
-    @Test fun recordedModelAttemptAndPagedBodyReachHistoryWithoutInventingUsage() = runBlocking {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Recorded answer"}]}],"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":0},"output_tokens":2}}"""))
-            server.start()
-            val model = ResponsesModel(server.url("/v1").toString(), BearerToken.fixed("private-test-header"),
-                "test-model", Capabilities(true, false, 128000, false), OkHttpClient())
-            val record = runs().open("Read the saved source")
-            val store = traces()
-            val trace = store.start(record.runId)!!
-            try {
-                val screen = LazyPhoneScreen(100, 100, { emptyList() }) { error("This read-only fixture must not open a phone app") }
-                val result = AgentLoop(model, toolDispatcher(screen), "Base", maxSteps = 3,
-                    reviewFinalAnswer = false, trace = trace, sink = record).run("Read the saved source")
-                assertTrue(result is TaskState.Succeeded)
-            } finally { store.finish(trace); record.close() }
-            conversations().append("phone", Turn("Read the saved source", "Recorded answer", "unverified", runId = record.runId))
-            val reader = PhoneHistory(conversations(), runs(), store, { true })
-            val row = reader.run("phone", record.runId, 0, 20)!!.getValue("rows").jsonArray.first().jsonObject
-            assertEquals(1000, row.getValue("input").jsonPrimitive.int)
-            assertEquals(0, row.getValue("cached").jsonPrimitive.int)
-            val span = row.getValue("id").jsonPrimitive.content
-            val text = StringBuilder()
-            var offset = 0
-            do {
-                val page = reader.body("phone", record.runId, span, offset, 3000)!!
-                text.append(page.getValue("text").jsonPrimitive.content)
-                offset = page.getValue("next_offset").jsonPrimitive.intOrNull ?: -1
-            } while (offset >= 0)
-            assertTrue(text.contains("Read the saved source"))
-            assertTrue(text.contains("Recorded answer"))
-            assertFalse(text.contains("private-test-header"))
-        }
+    @Test fun recordedPhoneActionReachesHistoryWithoutInventingModelUsage() {
+        val record = runs().open("Read the saved source")
+        val store = traces()
+        val trace = store.start(record.runId)!!
+        try {
+            val result = RunEvent.ToolResult(
+                100, 1, "phone_observe", """{"ok":true}""", null, null,
+                durationMs = 42, callId = "external_1",
+            )
+            record.event(result)
+            trace.event(result)
+            trace.event(RunEvent.TaskEnded(101, "succeeded", "Recorded answer"))
+        } finally { store.finish(trace); record.close() }
+        conversations().append("phone", Turn("Read the saved source", "Recorded answer", "unverified", runId = record.runId))
+        val reader = PhoneHistory(conversations(), runs(), store, { true })
+        val row = reader.run("phone", record.runId, 0, 20)!!.getValue("rows").jsonArray.single().jsonObject
+        assertEquals("execute_tool phone_observe", row.getValue("name").jsonPrimitive.content)
+        assertEquals("external_1", row.getValue("tool_call_id").jsonPrimitive.content)
+        assertEquals(42, row.getValue("duration_ms").jsonPrimitive.int)
+        assertEquals(JsonNull, row.getValue("input"))
+        assertEquals(JsonNull, row.getValue("cached"))
+        assertEquals(JsonNull, row.getValue("output"))
+        assertFalse(row.getValue("captured").jsonPrimitive.boolean)
     }
 
     @Test fun nestedAndMalformedEventContentUsesExportRedaction() {

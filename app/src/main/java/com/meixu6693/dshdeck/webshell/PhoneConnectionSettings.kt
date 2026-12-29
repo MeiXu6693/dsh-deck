@@ -1,6 +1,10 @@
 package com.meixu6693.dshdeck.webshell
 
 import android.app.Activity
+import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.harness.PhoneControlSettings
+import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.cap.phone.setup.PairingNotifier
 import com.meixu6693.dshdeck.core.device.shell.PairingChannelHealth
@@ -17,6 +21,32 @@ internal class PhoneConnectionSettings(
     private val bridgeOnShell: (() -> Unit) -> Unit,
 ) {
     private val deckPermissionRequests get() = permissions()
+    private val flags get() = FeatureFlags.get(activity)
+    private val settings get() = PhoneControlSettings.get(activity)
+
+    fun setFloatingPreference(key: String, on: Boolean): Boolean = when (key) {
+        "floatingWindows" -> flags.setFloatingWindows(on)
+        "floatingVisible" -> flags.setFloatingVisible(on)
+        "previewVisible" -> flags.setPreviewVisible(on)
+        "previewOutside" -> flags.setPreviewOutside(on)
+        "previewAutoHide" -> {
+            flags.setPreviewAutoHide(on)
+            flags.previewAutoHide() == on
+        }
+        else -> false
+    }
+
+    fun setTerminal(mode: String): Boolean {
+        if (mode == "root" && !PhoneServices.of(activity).shellManager.root.state.value.enabled) return false
+        return settings.setTerminal(mode)
+    }
+
+    fun setVolumeKeyDarkScreen(enabled: Boolean): Boolean {
+        flags.setVolumeKeyDarkScreen(enabled)
+        if (enabled) bridgeOnShell { PhoneServices.of(activity).shellManager.engine.need() }
+        return flags.volumeKeyDarkScreen() == enabled
+    }
+
     private fun phoneActionResult(ok: Boolean, action: String): String =
         JSONObject().put("ok", ok).put("action", action).toString()
 
@@ -44,10 +74,10 @@ internal class PhoneConnectionSettings(
             else -> return phoneActionResult(false, "unknown")
         }
         val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-        val settings = com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity)
         if (on && source == HelperSource.Shizuku && !phone.shellManager.shizuku.state.value.installed)
             return phoneActionResult(false, "not_installed")
-        if (!on && source == HelperSource.Root && settings.terminal.value == "root") settings.setTerminal("helper")
+        if (!on && source == HelperSource.Root && settings.terminal.value == "root" && !settings.setTerminal("off"))
+            return phoneActionResult(false, "save_failed")
         phone.shellManager.setSourceEnabled(source, on)
         return when {
             !on -> phoneActionResult(true, "off")
@@ -66,9 +96,11 @@ internal class PhoneConnectionSettings(
         return phoneActionResult(true, if (state.running) "shizuku_permission" else "shizuku_open")
     }
 
-    fun populate(data: JSONObject): JSONObject {
+    fun snapshot(compatible: Boolean = true): JSONObject {
         val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(activity)
-        val phoneService = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
+        val phoneService = PhoneServices.of(activity)
+        val tools = if (compatible) settings.webTools() else emptySet()
+        val ready = tools.isNotEmpty()
         val shizukuText = runCatching {
             val state = phoneService.shellManager.shizuku.state.value
             when {
@@ -88,10 +120,23 @@ internal class PhoneConnectionSettings(
                 else -> R.string.phone_wireless_off
             })
         }.getOrDefault("不可用")
-        return data
-            .put("operationScreen", com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).operationScreen)
+        return JSONObject()
+            .put("version", BuildConfig.VERSION_NAME)
+            .put("dailyUsage", true)
+            .put("permissionGroups", DeckPermissions.groups(activity))
+            .put("floatingWindows", flags.floatingWindows())
+            .put("floatingVisible", flags.floatingVisible())
+            .put("previewVisible", flags.previewVisible())
+            .put("previewOutside", flags.previewOutside())
+            .put("previewAutoHide", flags.previewAutoHide())
+            .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
+            .put("phone", resources.getString(if (ready) R.string.phone_control_available else R.string.phone_control_setup_required))
+            .put("phoneControl", JSONObject().put("ready", ready).put("compatible", compatible)
+                .put("tools", org.json.JSONArray(tools)))
+            .put("androidTerminal", settings.terminal.value)
+            .put("operationScreen", settings.operationScreen)
             .put("phoneSources", org.json.JSONObject()
-                .put("wireless", phoneService.shellControl.paired)
+                .put("wireless", phoneService.shellManager.sourceEnabled(HelperSource.WirelessDebugging) && phoneService.shellControl.paired)
                 .put("shizuku", phoneService.shellManager.sourceEnabled(HelperSource.Shizuku) && phoneService.shellManager.shizuku.state.value.permissionGranted)
                 .put("root", phoneService.shellManager.root.state.value.enabled)
                 .put("rootPending", phoneService.shellManager.root.state.value.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Pending))

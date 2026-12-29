@@ -90,8 +90,13 @@ internal class PhoneControlSettings private constructor(context: Context) {
 
     @Synchronized fun setTerminal(mode: String): Boolean {
         if (mode !in listOf("off", "helper", "root")) return false
+        if (mode == _terminal.value) return true
+        if (!prefs.edit().putString("terminalMode", mode).commit()) {
+            prefs.edit().putString("terminalMode", _terminal.value).apply()
+            return false
+        }
         _terminal.value = mode
-        return prefs.edit().putString("terminalMode", mode).commit()
+        return true
     }
 
     @Synchronized fun generation(): Long? = version.takeIf { _enabled.value }

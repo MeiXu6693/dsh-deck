@@ -8,10 +8,11 @@
   // APK updates preserve installed plugins. Reuse the actual button and its
   // original click handler, only when the old layout is present.
   function settingsSnapshot(raw) {
-    if (!raw?.includes('"assistant"') || !window.requestAnimationFrame) return raw;
+    if (!raw?.includes('"assistant"') || !window.requestAnimationFrame ||
+        document.querySelector('[data-deck-settings="app"][data-deck-layout="device"]')) return raw;
     window.requestAnimationFrame(() => {
       const page = document.querySelector('[data-deck-settings="app"]');
-      if (!page) return;
+      if (!page || page.hasAttribute('data-deck-layout')) return;
       const cards = Array.from(page.querySelectorAll(':scope > [data-deck-group]'));
       const card = title => cards.find(group => group.querySelector('h3')?.textContent === title);
       const phone = card('手机操控');

@@ -43,6 +43,11 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putString(SCHEDULED_QUIET_HOURS, "${hours.enabled},${hours.start},${hours.end}").apply()
     }
 
+    /** One switch for automatic windows. Keep the user's individual choices while hidden. */
+    fun floatingWindows(): Boolean = prefs.getBoolean(FLOATING_WINDOWS, true)
+    fun setFloatingWindows(on: Boolean): Boolean = prefs.edit().putBoolean(FLOATING_WINDOWS, on).commit()
+    fun floatingWindowsChanges() = booleanChanges(FLOATING_WINDOWS, ::floatingWindows)
+
     fun previewVisible(): Boolean = prefs.getBoolean(PREVIEW_VISIBLE, true)
     fun setPreviewVisible(on: Boolean): Boolean = prefs.edit().putBoolean(PREVIEW_VISIBLE, on).commit()
     fun previewVisibleChanges() = booleanChanges(PREVIEW_VISIBLE, ::previewVisible)
@@ -367,27 +372,32 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     fun setPersona(on: Boolean) {
         prefs.edit().putBoolean(PERSONA, on).commit()
     }
-    /** 悬浮胶囊:关闭、有任务时显示(默认)、一直显示。 */
-    fun capsuleMode(): CapsuleMode = CapsuleMode.parse(prefs.getString(CAPSULE_MODE, null))
+    /** The tile and recovery policy must see the same effective mode as the renderer. */
+    private fun savedCapsuleMode() = CapsuleMode.parse(prefs.getString(CAPSULE_MODE, null))
+    fun capsuleMode(): CapsuleMode = if (floatingWindows()) savedCapsuleMode() else CapsuleMode.Off
 
     fun setCapsuleMode(mode: CapsuleMode) {
-        val previous = capsuleMode()
+        val previous = savedCapsuleMode()
         val edit = prefs.edit().putString(CAPSULE_MODE, mode.name)
         val resume = if (mode != CapsuleMode.Off) mode else previous
         if (resume != CapsuleMode.Off) edit.putString(CAPSULE_RESUME_MODE, resume.name)
         edit.commit()
     }
 
-    fun floatingVisible(): Boolean = capsuleMode() != CapsuleMode.Off
+    fun floatingVisible(): Boolean = savedCapsuleMode() != CapsuleMode.Off
     fun setFloatingVisible(on: Boolean): Boolean {
-        if (floatingVisible() != on) toggleCapsule()
+        if (floatingVisible() != on) setCapsuleMode(if (on) resumeMode() else CapsuleMode.Off)
         return floatingVisible() == on
     }
 
+    private fun resumeMode() = CapsuleMode.parse(prefs.getString(CAPSULE_RESUME_MODE, null))
+        .takeIf { it != CapsuleMode.Off } ?: CapsuleMode.Always
+
     /** Quick Settings restores the user's previous non-off mode. */
     fun toggleCapsule() {
-        val saved = CapsuleMode.parse(prefs.getString(CAPSULE_RESUME_MODE, null))
-        setCapsuleMode(if (capsuleMode() == CapsuleMode.Off) saved.takeIf { it != CapsuleMode.Off } ?: CapsuleMode.Always else CapsuleMode.Off)
+        val on = capsuleMode() == CapsuleMode.Off
+        setFloatingVisible(on)
+        if (on && !floatingWindows()) setFloatingWindows(true)
     }
 
     fun capsuleHideAtEdge(): Boolean = prefs.getBoolean(CAPSULE_HIDE_AT_EDGE, false)
@@ -411,7 +421,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     fun capsuleModeChanges(): Flow<CapsuleMode> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             // 清空全部设置时 key 为 null
-            if (key == null || key == CAPSULE_MODE) trySend(capsuleMode())
+            if (key == null || key == CAPSULE_MODE || key == FLOATING_WINDOWS) trySend(capsuleMode())
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         send(capsuleMode())
@@ -568,6 +578,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val WORKSPACE_LIMIT = "workspace_limit_gb"
         private const val TASK_TOKEN_BUDGET = "task_token_budget"
         private const val PROACTIVE_DAILY_TOKEN_BUDGET = "proactive_daily_token_budget"
+        private const val FLOATING_WINDOWS = "floating_windows"
         private const val PREVIEW_VISIBLE = "phone_preview_visible"
         private const val PREVIEW_OUTSIDE = "phone_preview_outside"
         private const val PREVIEW_AUTO_HIDE = "preview_auto_hide"

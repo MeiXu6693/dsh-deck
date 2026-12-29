@@ -16,8 +16,11 @@ object PhonePreview {
 
     fun observe(app: DeckApp) {
         val flags = FeatureFlags.get(app)
-        val visibility = combine(flags.previewVisibleChanges(), flags.previewOutsideChanges(), app.foreground.visible) {
-            enabled, outside, inside -> enabled && (inside || outside)
+        val visibility = combine(
+            flags.floatingWindowsChanges(), flags.previewVisibleChanges(), flags.previewOutsideChanges(),
+            app.foreground.visible, flags.quitChanges(),
+        ) { windows, enabled, outside, inside, quit ->
+            windows && enabled && !quit && (inside || outside)
         }.distinctUntilChanged()
         scope.launch {
             combine(visibility, flags.previewAutoHideChanges(), app.taskState.phonePreview, WebPhoneTurns.previewOwner) {

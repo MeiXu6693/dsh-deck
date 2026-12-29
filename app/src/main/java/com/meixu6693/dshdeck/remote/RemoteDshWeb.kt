@@ -499,6 +499,11 @@ internal class RemoteDshWeb(
                         return groups.some(group => group.rows.some(row => row.key === key)) && deviceAction(key);
                     },
                     openSystemSettings: () => deviceAction('details'),
+                    setFloatingPreference: (key, on) => {
+                        if (!['floatingWindows','floatingVisible','previewVisible','previewOutside','previewAutoHide'].includes(key) ||
+                            typeof on !== 'boolean') return false;
+                        return changeSwitch(key + (on ? ':on' : ':off'));
+                    },
                     setPreviewAutoHide: on => deviceAction(on ? 'preview:on' : 'preview:off'),
                     setVolumeKeyDarkScreen: on => deviceAction(on ? 'volume:on' : 'volume:off')
                 });

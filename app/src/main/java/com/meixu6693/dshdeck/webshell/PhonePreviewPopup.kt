@@ -124,7 +124,13 @@ object PhonePreviewPopup {
     internal fun setPreviewVisible(visible: Boolean) {
         if (previewVisible == visible) return
         previewVisible = visible
-        if (!visible && expanded && mainInput == null && previewRun?.webPhoneWire == null) panelClosed()
+        if (!visible && !moving && !changingControl && mainInput == null && manualRun == null) {
+            closeWindows()
+            frame = null
+            latestFrame = null
+            pipInput = null
+            previewRun = null
+        }
         syncVisibility()
     }
 
@@ -273,7 +279,7 @@ object PhonePreviewPopup {
         if (suppressed) return
         val app = context.applicationContext
         fun showFrame() {
-            if (!previewVisible && run?.webPhoneWire != null && manualRun !== run) return
+            if (!previewVisible && (run == null || manualRun !== run)) return
             render(app, bitmap, needsYou, done, run)
         }
         if (Looper.myLooper() == main.looper) showFrame() else main.post { showFrame() }
@@ -691,12 +697,15 @@ object PhonePreviewPopup {
         try {
             edge?.setFullScreen(true)
             val motion = !animationsOff(service)
-            combine(run.manualControl.state, run.takeoverStage) { state, stage -> state to stage }
-                .collect { (state, stage) ->
-                    manual = state == ManualControl.State.Manual
-                    window.allowTouch(manual)
-                    flowing = motion && state == ManualControl.State.Automatic && stage == Takeover.Stage.None
-                }
+            // The touch observer must still pause input and let the user return control.
+            combine(run.manualControl.state, run.takeoverStage, FeatureFlags.get(service).floatingWindowsChanges()) {
+                state, stage, windows -> Triple(state, stage, windows)
+            }.collect { (state, stage, windows) ->
+                manual = state == ManualControl.State.Manual
+                window.allowTouch(manual)
+                flowing = windows && motion && state == ManualControl.State.Automatic && stage == Takeover.Stage.None
+                edge?.setVisible(windows)
+            }
         } finally {
             edge?.close()
             window.close()

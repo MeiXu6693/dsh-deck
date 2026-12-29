@@ -3,13 +3,10 @@ package com.meixu6693.dshdeck.remote
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
 import androidx.lifecycle.Lifecycle
 import androidx.webkit.JavaScriptReplyProxy
-import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
-import com.meixu6693.dshdeck.settings.DeckPermissions
-import com.meixu6693.dshdeck.settings.FeatureFlags
 import org.json.JSONObject
 
 internal fun phoneServiceReady(activity: android.content.Context) =
@@ -21,7 +18,6 @@ internal class RemoteDeviceSettings(
     private val page: RemoteDshWeb,
     private val current: () -> Boolean,
 ) {
-    private val flags = FeatureFlags.get(connection)
     private fun permissions(activity: RemoteActivity) =
         DeckPermissionRequests(activity, activity::requestDevicePermission)
 
@@ -37,18 +33,9 @@ internal class RemoteDeviceSettings(
         val channel = port ?: return
         val activity = connection.ui ?: return
         if (!current()) return
-        val data = JSONObject().put("permissionGroups", DeckPermissions.groups(activity))
-            .put("previewAutoHide", flags.previewAutoHide())
-            .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
+        val data = connections(activity).snapshot()
             .put("location", page.name)
-            .put("phone", activity.getString(if (phoneServiceReady(activity)) R.string.phone_control_available
-                else R.string.phone_control_setup_required))
-            .also { connections(activity).populate(it) }
-            .put("phoneControl", JSONObject().put("ready", phoneServiceReady(activity)))
-            .put("androidTerminal", PhoneControlSettings.get(activity).terminal.value)
             .put("deckUpdates", page.updates.snapshot())
-            .put("version", BuildConfig.VERSION_NAME)
-            .put("dailyUsage", true)
             .put("runtimeAvailable", false)
         runCatching { channel.postMessage(data.toString()) }
     }
@@ -59,10 +46,8 @@ internal class RemoteDeviceSettings(
         when (command) {
             "update:plugin", "update:apk", "update:all" -> return page.updates.start(command.substringAfter(':'))
             "terminal:off", "terminal:helper", "terminal:root" -> {
-                val mode = command.substringAfter(':')
-                if (mode != "root" || PhoneServices.of(activity).shellManager.root.state.value.enabled) {
-                    PhoneControlSettings.get(activity).setTerminal(mode)
-                }
+                if (!connections(activity).setTerminal(command.substringAfter(':')))
+                    activity.toast(activity.getString(R.string.remote_source_failed))
             }
             "wireless:on", "wireless:off", "shizuku:on", "shizuku:off", "root:on", "root:off" -> {
                 val result = JSONObject(connections(activity).setPhoneSource(command.substringBefore(':'), command.endsWith(":on")))
@@ -74,11 +59,14 @@ internal class RemoteDeviceSettings(
                 connection.refreshPhone()
             }
             "details" -> permissions(activity).openAppDetails()
-            "preview:on", "preview:off" -> flags.setPreviewAutoHide(command.endsWith(":on"))
-            "volume:on", "volume:off" -> {
-                flags.setVolumeKeyDarkScreen(command == "volume:on")
-                if (command == "volume:on") PhoneServices.of(activity)?.shellManager?.engine?.need()
+            "floatingWindows:on", "floatingWindows:off", "floatingVisible:on", "floatingVisible:off",
+            "previewVisible:on", "previewVisible:off", "previewOutside:on", "previewOutside:off",
+            "previewAutoHide:on", "previewAutoHide:off", "preview:on", "preview:off" -> {
+                val key = command.substringBefore(':').let { if (it == "preview") "previewAutoHide" else it }
+                if (!connections(activity).setFloatingPreference(key, command.endsWith(":on")))
+                    activity.toast(activity.getString(R.string.remote_source_failed))
             }
+            "volume:on", "volume:off" -> connections(activity).setVolumeKeyDarkScreen(command == "volume:on")
             else -> permissions(activity).openTarget(DeckPermission.fromKey(command) ?: return)
         }
         refresh()

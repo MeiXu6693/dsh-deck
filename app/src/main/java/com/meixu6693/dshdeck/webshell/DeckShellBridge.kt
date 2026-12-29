@@ -5,13 +5,10 @@ import android.webkit.JavascriptInterface
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
-import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.harness.DeckUpdateCoordinator
 import com.meixu6693.dshdeck.harness.HarnessSettings
-import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.share.ShareIntake
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import kotlinx.coroutines.launch
@@ -41,36 +38,17 @@ internal class DeckShellBridge(
         authorized(proof) && activity.phoneWire(session)?.let { WebPhoneTurns.grantTakeover(it, requestId) } == true
 
     @JavascriptInterface
-    fun setFloatingPreference(proof: String?, key: String, enabled: Boolean): Boolean {
-        if (!authorized(proof)) return false
-        val flags = FeatureFlags.get(activity)
-        return when (key) {
-            "floatingVisible" -> flags.setFloatingVisible(enabled)
-            "previewVisible" -> flags.setPreviewVisible(enabled)
-            "previewOutside" -> flags.setPreviewOutside(enabled)
-            else -> false
-        }
-    }
+    fun setFloatingPreference(proof: String?, key: String, enabled: Boolean): Boolean =
+        authorized(proof) && connections.setFloatingPreference(key, enabled)
 
     @JavascriptInterface
     fun setPreviewAutoHide(proof: String?, enabled: Boolean) {
-        if (!authorized(proof)) return
-        com.meixu6693.dshdeck.settings.FeatureFlags.get(activity).setPreviewAutoHide(enabled)
-    }
-
-    private fun requestDisplayHelper() = bridgeOnShell {
-        com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-            ?.shellManager?.engine?.need()
+        setFloatingPreference(proof, "previewAutoHide", enabled)
     }
 
     @JavascriptInterface
-    fun setVolumeKeyDarkScreen(proof: String?, enabled: Boolean): Boolean {
-        if (!authorized(proof)) return false
-        val flags = FeatureFlags.get(activity)
-        flags.setVolumeKeyDarkScreen(enabled)
-        if (enabled) requestDisplayHelper()
-        return flags.volumeKeyDarkScreen() == enabled
-    }
+    fun setVolumeKeyDarkScreen(proof: String?, enabled: Boolean): Boolean =
+        authorized(proof) && connections.setVolumeKeyDarkScreen(enabled)
 
     @JavascriptInterface
     fun testPhonePreview(proof: String?, needsYou: Boolean) {
@@ -217,12 +195,8 @@ internal class DeckShellBridge(
     }
 
     @JavascriptInterface
-    fun setAndroidTerminal(proof: String?, mode: String): Boolean {
-        if (!authorized(proof)) return false
-        val phone = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
-        if (mode == "root" && !phone.shellManager.root.state.value.enabled) return false
-        return com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).setTerminal(mode)
-    }
+    fun setAndroidTerminal(proof: String?, mode: String): Boolean =
+        authorized(proof) && connections.setTerminal(mode)
 
     /** Shizuku 授权：已运行未授权时请求授权，未运行时打开 Shizuku；不打开 Deck 页面。 */
     @JavascriptInterface
@@ -251,30 +225,9 @@ internal class DeckShellBridge(
             com.meixu6693.dshdeck.harness.HarnessRuntime(activity).activeIdentity
         }.getOrNull()
         val runtimeChannel = activeRuntime?.channel?.tag.orEmpty()
-        val flags = FeatureFlags.get(activity)
-        val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(activity)
-        val permissionGroups = DeckPermissions.groups(activity)
-        val compatible = WebShellHostKeeper.current()?.cuaCompatible == true
-        val phoneReady = compatible &&
-            com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).webTools().isNotEmpty()
-        val phoneText = resources.getString(when {
-            phoneReady -> R.string.phone_control_available
-            else -> R.string.phone_control_setup_required
-        })
-        return org.json.JSONObject()
-            .put("host", org.json.JSONObject().put("alive", WebShellHostKeeper.current()?.isAlive() == true))
-            .put("permissionGroups", permissionGroups)
-            .put("floatingVisible", flags.floatingVisible())
-            .put("previewVisible", flags.previewVisible())
-            .put("previewOutside", flags.previewOutside())
-            .put("previewAutoHide", flags.previewAutoHide())
-            .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
-            .put("phone", phoneText)
-            .put("androidTerminal", com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).terminal.value)
-            .also { connections.populate(it) }
-            .put("phoneControl", org.json.JSONObject().put("ready", phoneReady).put("compatible", compatible))
-            .put("version", BuildConfig.VERSION_NAME)
-            .put("dailyUsage", true)
+        val host = WebShellHostKeeper.current()
+        return connections.snapshot(compatible = host?.cuaCompatible == true)
+            .put("host", org.json.JSONObject().put("alive", host?.isAlive() == true))
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
             .put("dailyUpdates", HarnessSettings(activity).dailyUpdates)

@@ -8,6 +8,39 @@ import com.meixu6693.dshdeck.settings.KeyCipher
 import org.junit.Test
 
 class TaskRecoveryTest {
+    @Test fun lastRunRestoresTheOriginalModeRegardlessOfCompletionOrder() {
+        for (reverse in listOf(false, true)) {
+            val port = FakeAudio(mutableMapOf("video.app" to "allow"))
+            val stores = listOf(MemoryMarker(), MemoryMarker())
+            val guard = Any()
+            val runs = stores.indices.map { i ->
+                val other = stores[1 - i]
+                AudioMute(port, stores[i], guard,
+                    original = { key -> other.saved?.get(key) },
+                    heldByPeer = { key -> other.saved?.containsKey(key) == true })
+            }
+            runs.forEach { assertTrue(it.mute("video.app")) }
+            stores.forEach { assertEquals("allow", it.saved?.get("video.app")) }
+            val first = if (reverse) 1 else 0
+            assertTrue(runs[first].restoreAll())
+            assertEquals("ignore", port.modes["video.app"])
+            assertTrue(runs[1 - first].restoreAll())
+            assertEquals("allow", port.modes["video.app"])
+        }
+    }
+
+    @Test fun staleRunCleanupDefersToLiveRunButExplicitHandoffRestores() {
+        val port = FakeAudio(mutableMapOf("video.app" to "ignore"))
+        val live = MemoryMarker().apply { save(mapOf("video.app" to "allow")) }
+        val stale = MemoryMarker().apply { save(mapOf("video.app" to "allow")) }
+        assertTrue(TaskRecovery.restoreRuns(mapOf("live" to live, "stale" to stale), port, setOf("live")))
+        assertNull(stale.saved)
+        assertEquals("ignore", port.modes["video.app"])
+        assertTrue(AudioMute(port, live, heldByPeer = { true }).restore("video.app", forUser = true))
+        assertEquals("allow", port.modes["video.app"])
+        assertNull(live.saved)
+    }
+
     private class FakeAudio(val modes: MutableMap<String, String>) : AudioPort {
         override fun mode(packageName: String) = modes[packageName] ?: "default"
         override fun mute(packageName: String): Boolean { modes[packageName] = "ignore"; return true }

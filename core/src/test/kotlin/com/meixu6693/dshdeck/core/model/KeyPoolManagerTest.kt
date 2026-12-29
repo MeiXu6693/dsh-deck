@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.core.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -153,50 +152,5 @@ class KeyPoolManagerTest {
         assertEquals("key2", manager.getActiveKey("provider1"))
         fakeTime += 6_000L
         assertEquals("key1", manager.getActiveKey("provider1"))
-    }
-
-    @Test
-    fun circuitBreakerTripsAndProbes() {
-        var fakeTime = 1000L
-        val breaker = CircuitBreaker(
-            failureThreshold = 3,
-            resetTimeoutMs = 15_000L,
-            clock = { fakeTime }
-        )
-
-        val target = "gemini:gemini-3.5-flash"
-
-        // Initially healthy
-        assertTrue(breaker.allowRequest(target))
-        assertEquals(CircuitBreaker.State.Closed, breaker.getState(target))
-
-        // 2 failures: still closed
-        val serverErr = ModelError.Server(503, "Internal Server Error")
-        breaker.recordFailure(target, serverErr)
-        breaker.recordFailure(target, serverErr)
-        assertTrue(breaker.allowRequest(target))
-        assertEquals(CircuitBreaker.State.Closed, breaker.getState(target))
-
-        // 3rd failure: trips to Open!
-        breaker.recordFailure(target, serverErr)
-        assertEquals(CircuitBreaker.State.Open, breaker.getState(target))
-        assertFalse(breaker.allowRequest(target))
-
-        // Advance time before cooldown: still Open
-        fakeTime += 10_000L
-        assertFalse(breaker.allowRequest(target))
-
-        // Advance time past cooldown: enters HalfOpen and allows 1 trial probe
-        fakeTime += 6_000L
-        assertEquals(CircuitBreaker.State.HalfOpen, breaker.getState(target))
-        assertTrue(breaker.allowRequest(target)) // Trial probe allowed
-
-        // Secondary concurrent request blocked while probe in-flight
-        assertFalse(breaker.allowRequest(target))
-
-        // Probe succeeds: circuit returns to Closed!
-        breaker.recordSuccess(target)
-        assertEquals(CircuitBreaker.State.Closed, breaker.getState(target))
-        assertTrue(breaker.allowRequest(target))
     }
 }

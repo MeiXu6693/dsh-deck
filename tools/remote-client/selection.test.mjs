@@ -216,7 +216,7 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   const invitation = randomBytes(32).toString('base64url')
   const url = 'https://work.invalid:10456/dsh/'
   let storage, input, current, command, resume, prompt = true, disconnected = false, supportsPhone = true
-  const openings = [], sheets = [], inventory = [], locations = []
+  const openings = [], sheets = [], inventory = [], locations = [], steps = []
   const replies = []
   const errors = []
   async function run(id, extra = {}) {
@@ -233,8 +233,9 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
         case 'load': return { state: storage, ...extra }
         case 'setup':
           current = data
+          steps.push(data.kind)
           input = Promise.withResolvers()
-          if (data.kind === 'phone') return { action: 'continue' }
+          if (data.kind === 'phone') return extra.fromSetup ? input.promise : { action: 'continue' }
           if (['login','hosts','scanner'].includes(data.kind)) return input.promise
           return
         case 'connect':
@@ -277,7 +278,12 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.equal(JSON.parse(storage).sites, undefined)
   storage = undefined
   openings.length = sheets.length = 0
-  await run('new')
+  steps.length = 0
+  await run('new', { fromSetup: true })
+  assert.deepEqual(steps, ['phone'])
+  assert.equal(openings.length, 0)
+  assert.equal(storage, undefined)
+  await respond({ action: 'continue' })
   assert.equal(current.kind, 'login')
   await respond({ action: 'scan', code: url + '?login=qr#' + invitation })
   assert.equal(current.kind, 'web')
@@ -285,6 +291,8 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.equal(openings[0].ticket, invitation)
   assert.deepEqual(inventory, ['listBundles', 'phone'])
   const saved = JSON.parse(storage)
+  assert.equal(saved.phoneSetupDone, true)
+  assert.equal(steps.filter(step => step === 'phone').length, 1)
   assert.equal(saved.credentials, undefined)
   assert.equal(saved.sites.length, 1)
   assert.equal(saved.last.deviceId, saved.sites[0].deviceId)
@@ -296,6 +304,7 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.equal(locations.at(-1).current, id)
   await run('cold')
   assert.equal(current.kind, 'web')
+  assert.equal(steps.filter(step => step === 'phone').length, 1)
   assert.equal(sheets.at(-1).automatic, true)
   assert.equal(openings.at(-1).ticket, undefined)
   assert.equal(openings.at(-1).name, 'Work')

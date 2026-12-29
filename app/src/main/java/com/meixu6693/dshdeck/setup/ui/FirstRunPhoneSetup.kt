@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.repeatOnLifecycle
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
@@ -33,6 +34,9 @@ import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
 import com.meixu6693.dshdeck.core.device.shell.ShizukuPlatformState
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.settings.Prerequisites
+import com.meixu6693.dshdeck.settings.AccessibilityState
+import com.meixu6693.dshdeck.settings.DeckPermission
+import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.settings.SystemStatus
 import com.meixu6693.dshdeck.settings.ui.Fix
 import com.meixu6693.dshdeck.settings.ui.PhoneSetupScreen
@@ -58,7 +62,10 @@ internal fun shizukuAction(state: ShizukuPlatformState) = when {
 }
 
 @Composable
-internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (Fix) -> Unit, onEnter: () -> Unit, remote: Boolean = false) {
+internal fun FirstRunPhoneSetup(
+    status: SystemStatus, version: String?, onFix: (Fix) -> Unit, onEnter: () -> Unit,
+    remote: Boolean, request: (DeckPermission) -> Unit,
+) {
     if (status.sdkInt < Prerequisites.MIN_SDK) {
         LaunchedEffect(Unit) { onEnter() }
         return
@@ -69,9 +76,13 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val enter by rememberUpdatedState(onEnter)
     var wireless by rememberSaveable { mutableStateOf(false) }
+    var connecting by rememberSaveable { mutableStateOf(false) }
+    var assistant by rememberSaveable { mutableStateOf(DeckPermissions.assistantHeld(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { assistant = DeckPermissions.assistantHeld(context) }
 
     // 配对码和 Shizuku 授权都可能在后台完成。回到前台，确认助手真的可用再进入。
-    LaunchedEffect(helper, lifecycle, status.builtinShell, wireless, status.wirelessPaired) {
+    LaunchedEffect(helper, lifecycle, status.builtinShell, wireless, status.wirelessPaired, connecting) {
+        if (remote && !connecting) return@LaunchedEffect
         val shell = helper ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if ((!wireless || phone.shellControl.paired) && phone.shellManager.isResponsive(shell)) enter()
@@ -82,14 +93,18 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
         return
     }
     val root by phone.shellManager.root.state.collectAsState()
-    FirstRunPhoneChoices(status, version, onEnter, remote = remote, rootHint = root.startHint, onRoot = {
+    FirstRunPhoneChoices(status, version, onEnter, remote = remote, rootHint = root.startHint,
+        assistant = assistant, request = request, onRoot = {
+        connecting = true
         if (root.startGrant == com.meixu6693.dshdeck.core.device.shell.RootGrant.Granted) onFix(Fix.RetryPhoneHelper)
         else phone.shellManager.root.requestStart()
     }, onAdb = {
+        connecting = true
         phone.shellManager.setSourceEnabled(com.meixu6693.dshdeck.core.device.shell.HelperSource.WirelessDebugging, true)
         wireless = true
         if (phone.shellControl.paired) onFix(Fix.RetryPhoneHelper)
     }, onShizuku = {
+        connecting = true
         phone.shellManager.setSourceEnabled(com.meixu6693.dshdeck.core.device.shell.HelperSource.Shizuku, true)
         val service = phone.shellManager.shizuku
         if (service.state.value.ready) onFix(Fix.RetryPhoneHelper)
@@ -103,7 +118,11 @@ internal fun FirstRunPhoneSetup(status: SystemStatus, version: String?, onFix: (
 internal fun FirstRunPhoneChoices(
     status: SystemStatus, version: String?, onEnter: () -> Unit, onAdb: () -> Unit, onShizuku: () -> Unit,
     rootHint: Int? = null, onRoot: () -> Unit = {}, remote: Boolean = false,
+    assistant: Boolean = false, request: (DeckPermission) -> Unit = {},
 ) {
+    var basic by rememberSaveable { mutableStateOf(false) }
+    val accessible = status.accessibility == AccessibilityState.On
+    val ready = assistant || accessible || status.builtinShell == BuiltinShellStatus.Running
     val shizukuHint = when (shizukuAction(status.shizuku)) {
         ShizukuAction.Install -> R.string.phone_shizuku_action_install_sub
         ShizukuAction.Start -> R.string.phone_shizuku_action_start_sub
@@ -118,7 +137,7 @@ internal fun FirstRunPhoneChoices(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 DeckLogo(60.dp, Modifier.padding(top = 32.dp))
-                Text(if (remote) tr(R.string.remote_signed_in) else tr(R.string.channel_setup_ready) + version?.let { " · " + tr(R.string.channel_setup_ready_help, it) }.orEmpty(),
+                Text(if (remote) tr(R.string.remote_title) else tr(R.string.channel_setup_ready) + version?.let { " · " + tr(R.string.channel_setup_ready_help, it) }.orEmpty(),
                     Modifier.padding(top = 12.dp), style = DeckType.Caption, color = colors.ok, textAlign = TextAlign.Center)
                 Text(tr(R.string.first_run_phone_title), Modifier.padding(top = 12.dp),
                     style = DeckType.LargeTitle, color = colors.ink, textAlign = TextAlign.Center)
@@ -134,13 +153,26 @@ internal fun FirstRunPhoneChoices(
                         ListRow(DeckIcons.Shield, tr(R.string.phone_root_group), subtitle = tr(rootHint),
                             onClick = onRoot, modifier = Modifier.testTag("first-run-root")) { RowChevron() }
                     }
+                    ListRow(DeckIcons.Phone, tr(R.string.phone_basic_control), subtitle = tr(R.string.phone_basic_intro),
+                        onClick = { basic = !basic }, modifier = Modifier.testTag("first-run-basic")) { RowChevron() }
+                    if (basic) {
+                        ListRow(null, tr(R.string.channel_setup_permission_accessibility),
+                            subtitle = tr(R.string.channel_setup_permission_accessibility_help),
+                            detail = tr(if (accessible) R.string.channel_setup_permission_granted else R.string.channel_setup_permission_grant),
+                            onClick = { request(DeckPermission.Accessibility) }) { RowChevron() }
+                        if (DeckPermission.Assistant.supported(LocalContext.current)) {
+                            ListRow(null, tr(R.string.deck_assistant), subtitle = tr(R.string.phone_basic_assistant),
+                                detail = tr(if (assistant) R.string.deck_assistant_set else R.string.deck_assistant_unset),
+                                onClick = { request(DeckPermission.Assistant) }) { RowChevron() }
+                        }
+                    }
                 }
                 if (status.builtinShell == BuiltinShellStatus.Connecting) {
                     FooterNote(tr(R.string.setup_permission_phone_connecting), Modifier.padding(top = 12.dp))
                 }
                 FooterNote(tr(R.string.setup_permission_phone_recovery), Modifier.padding(vertical = 12.dp))
             }
-            DeckButton(tr(R.string.first_run_phone_later), onEnter,
+            DeckButton(tr(if (ready) R.string.phone_setup_continue else R.string.first_run_phone_later), onEnter,
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("channel-setup-enter"))
         }
     }

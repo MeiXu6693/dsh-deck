@@ -146,6 +146,23 @@ async function scan(text, resume, manual = false, fromLocal = false) {
   await afterLogin({ target: result.target })
 }
 
+// A fresh install has no login object until enrollment. Keep only the user's
+// decision in memory until the existing encrypted host record can carry it.
+let phoneSetupAccepted = false
+async function phoneSetup(n) {
+  if (login?.phoneSetupDone) return current(n)
+  if (!phoneSetupAccepted) {
+    const result = await show('phone')
+    if (!current(n) || result?.action !== 'continue') return false
+    phoneSetupAccepted = true
+  }
+  if (login) {
+    login.phoneSetupDone = true
+    await save(login)
+  }
+  return current(n)
+}
+
 async function afterLogin(entry) {
   const manage = entry?.fromLocal && entry.manage
   if (manage && ['forgetHost', 'removeHost', 'rename'].includes(manage.action)) {
@@ -159,14 +176,7 @@ async function afterLogin(entry) {
   }
   await native('signedIn')
   // Also cover devices enrolled by a previous build that skipped the helper page.
-  if (!login.phoneSetupDone) {
-    const n = ++epoch
-    const result = await show('phone')
-    if (!current(n) || result?.action !== 'continue') return
-    login.phoneSetupDone = true
-    await save(login)
-    if (!current(n)) return
-  }
+  if (!login.phoneSetupDone && !await phoneSetup(++epoch)) return
   await directory(entry)
 }
 
@@ -574,12 +584,7 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
     await save(login)
     if (!current(n)) return
     await native('signedIn')
-    if (!login.phoneSetupDone) {
-      const step = await show('phone')
-      if (!current(n) || step?.action !== 'continue') return
-      login.phoneSetupDone = true
-      await save(login)
-    }
+    if (!await phoneSetup(n)) return
     if (!current(n) || link !== l) return
     await activate(l)
   } catch (error) {
@@ -995,9 +1000,11 @@ async function start() {
     return presence(n, entry.probe)
   }
   managingLocal = Boolean(entry.fromLocal && entry.manage?.action === 'manage')
-  if (!entry.state) return loginPage()
-  const { pendingPair, ...saved } = JSON.parse(entry.state)
+  const { pendingPair, ...saved } = entry.state ? JSON.parse(entry.state) : {}
   login = saved.credentials || saved.sites?.length || saved.pairs?.length ? saved : undefined
+  // Only the first-run chooser sets fromSetup. Do not interrupt an existing host,
+  // a background recovery, or the ordinary location picker.
+  if (entry.fromSetup && !login && !await phoneSetup(n)) return
   if (entry.disconnected) delete saved.last
   if (pendingPair && !entry.background) return scan(undefined, pendingPair)
   if (!login) return loginPage()

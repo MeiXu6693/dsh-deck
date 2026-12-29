@@ -35,8 +35,11 @@
     <string name="remote_public">DSH 正在运行</string>
     <string name="remote_here">本地</string>
     <string name="remote_running">DSH在%1$s运行中，点击切换</string>
-    <string name="remote_signed_in">已登录 DSH</string>
-    <string name="remote_phone_intro">需要让远程会话操作手机时，请任选一种连接方式。只聊天可以稍后设置。</string>
+    <string name="remote_phone_intro">先设置手机权限，再选择远程连接方式。只聊天可以稍后设置。</string>
+    <string name="phone_basic_control">基础控制</string>
+    <string name="phone_basic_intro">按需开启无障碍或默认数字助理。操作前需在「自动电脑操作」中选择主屏。</string>
+    <string name="phone_basic_assistant">可请求打开应用和读取系统允许的前台文字。</string>
+    <string name="phone_setup_continue">继续</string>
     <string name="remote_login_method">授权登录</string>
     <string name="remote_login_account">账号登录</string>
     <string name="remote_email">账号邮箱</string>

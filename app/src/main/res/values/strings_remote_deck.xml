@@ -35,8 +35,11 @@
     <string name="remote_public">DSH is running</string>
     <string name="remote_here">this phone</string>
     <string name="remote_running">DSH is running on %1$s. Tap to switch.</string>
-    <string name="remote_signed_in">Signed in to DSH</string>
-    <string name="remote_phone_intro">Choose one method if you want to use this phone from a remote session. For chat alone, you can skip this step.</string>
+    <string name="remote_phone_intro">Set up phone permissions before choosing how to connect. For chat alone, you can skip this step.</string>
+    <string name="phone_basic_control">Basic control</string>
+    <string name="phone_basic_intro">Enable accessibility or the default assistant as needed. Select the main screen in Computer Use before interacting.</string>
+    <string name="phone_basic_assistant">Request app launches and read foreground text when Android allows it.</string>
+    <string name="phone_setup_continue">Continue</string>
     <string name="remote_login_method">Sign in with a provider</string>
     <string name="remote_login_account">Sign in with your account</string>
     <string name="remote_email">Email address</string>

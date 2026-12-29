@@ -102,7 +102,7 @@ internal fun SetupAccessScreen(
     }
 
     if (onEnter != null) {
-        FirstRunPhoneSetup(status, runtimeVersion, onFix, onEnter, remote)
+        FirstRunPhoneSetup(status, runtimeVersion, onFix, onEnter, remote, requests::request)
         return
     }
     PhoneSetupScreen(status, repair = false, onFix = onFix, wirelessOnly = true) {

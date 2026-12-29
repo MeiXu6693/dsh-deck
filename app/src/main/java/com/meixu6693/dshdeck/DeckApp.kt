@@ -55,7 +55,6 @@ import com.meixu6693.dshdeck.settings.modelFor
 import com.meixu6693.dshdeck.settings.proactiveTarget
 import com.meixu6693.dshdeck.settings.proactiveTargeted
 import com.meixu6693.dshdeck.settings.ttsModel
-import com.meixu6693.dshdeck.task.FileChildRunStore
 import com.meixu6693.dshdeck.task.FileOutboxStore
 import com.meixu6693.dshdeck.task.FileRunStateStore
 import com.meixu6693.dshdeck.task.LocalChannel
@@ -151,27 +150,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             com.meixu6693.dshdeck.settings.RelaySettings(settingsDir, com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-remote-relay")),
             history, callPort, remoteCompanion)
     }
-    val childRuns by lazy { FileChildRunStore(java.io.File(sessionFiles, "children-v3.json")) }
-
-    /** 外部 MCP server 的设置(与「连接电脑」的 inbound 设置分开)。 */
-    val mcpServers by lazy {
-        com.meixu6693.dshdeck.settings.McpServerStore(
-            java.io.File(filesDir, "settings"),
-            com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-mcp-servers"),
-            stdio = com.meixu6693.dshdeck.core.cap.mcp.McpStdioLauncher { workspace, argv, environment ->
-                val process = AndroidSandbox(this, SandboxState.get(this)).openProcess(workspace, argv, null, environment)
-                object : com.meixu6693.dshdeck.core.cap.mcp.McpStdioProcess {
-                    override val stdin get() = process.stdin
-                    override val stdout get() = process.stdout
-                    override val stderr get() = process.stderr
-                    override fun close() = process.close()
-                }
-            },
-            catalog = com.meixu6693.dshdeck.settings.McpCatalogAssets.load(this),
-            packageProvisioner = com.meixu6693.dshdeck.mcp.McpPackageManager(AndroidSandbox(this, SandboxState.get(this))),
-        )
-    }
-
     /** 人格:命名的自定义提示词层,存在 settings 目录;不加密,不含密钥。 */
     val personas by lazy { com.meixu6693.dshdeck.settings.PersonaStore(java.io.File(filesDir, "settings")) }
     override val tabBudget get() = resources.tabBudget
@@ -393,9 +371,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     private var readyForWork = false
     private var startedForUser = false
     private var idleShutdown: kotlinx.coroutines.Job? = null
-
-    /** 自身操作的进程内 UI 请求(开 Deck 的页/文件);任务服务发,MainActivity 处理。 */
-    val selfUi = com.meixu6693.dshdeck.self.SelfUi()
 
     /** 更新镜像:用户可增删改排序;检查更新和下载都按它走,官方 GitHub 始终兜底。 */
     val updateMirrors: com.meixu6693.dshdeck.about.UpdateMirrorStore by lazy {

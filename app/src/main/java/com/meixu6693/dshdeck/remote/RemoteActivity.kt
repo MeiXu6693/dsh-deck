@@ -29,8 +29,11 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import com.meixu6693.dshdeck.ui.theme.appearanceDark
 import com.meixu6693.dshdeck.ui.theme.systemBarsFor
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.task.WebPhoneTurns
@@ -53,7 +56,6 @@ class RemoteActivity : ComponentActivity() {
     internal fun activeWeb(page: RemoteDshWeb) = client?.let { it.ui === this && it.activeWeb(page) } == true
     internal fun toast(text: String) { client?.toast(text) }
     internal fun label(name: String) = client?.label(name).orEmpty()
-    private var pickOnResume = false
     private val devicePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         client?.page?.deviceSettings?.refresh()
     }
@@ -87,7 +89,17 @@ class RemoteActivity : ComponentActivity() {
         val connection = RemoteConnection.obtain(this, if (savedInstanceState == null) intent else Intent())
         client = connection
         connection.attach(this)
-        if (intent.action == WebShellKeepAliveService.PICK_LOCATION) pickOnResume = true
+        if (intent.action == WebShellKeepAliveService.PICK_LOCATION) {
+            intent.action = null
+            connection.requestLocation(this)
+        }
+        // AndroidX receives ON_RESUME after Activity.onPostResume on API 29+.
+        // Consume notification requests only when the sheet can actually open.
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) {
+                connection.resume(this@RemoteActivity)
+            }
+        })
         setContent {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
@@ -159,13 +171,7 @@ class RemoteActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == WebShellKeepAliveService.PICK_LOCATION) pickOnResume = true
-    }
-
-    override fun onPostResume() {
-        super.onPostResume()
-        client?.resume(this, pickOnResume)
-        pickOnResume = false
+        if (intent.action == WebShellKeepAliveService.PICK_LOCATION) client?.requestLocation(this)
     }
 
     override fun onStart() {
@@ -224,7 +230,7 @@ class RemoteActivity : ComponentActivity() {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching { RemoteStore(activity).load()?.let { JSONObject(it) } }.getOrNull()
                 }
-                if (!active()) return@launch
+                if (!active() || !activity.lifecycle.withResumed { active() }) return@launch
                 val hosts = savedHostRows(saved)
                 val probe = RemoteHosts()
                 val target = chooseLocation(activity, hosts, "local", probe, active, saved,

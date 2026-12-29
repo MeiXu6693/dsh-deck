@@ -415,6 +415,15 @@ async function presence(n, requestId) {
 }
 
 let picking = false
+// setup(web) can finish before the last await of activate(). An Android
+// notification during this interval belongs to this connection attempt only.
+function finishSwitch(l) {
+  if (switching !== l) return
+  switching = false
+  if (l.openLocation && link === l && l.live) {
+    void pickLocation().catch(() => notice('主机列表暂时无法刷新，保留当前选择。'))
+  }
+}
 async function pickLocation() {
   if (switching || picking || !login) return
   const previous = link, n = epoch
@@ -592,7 +601,7 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
     }
     return back(({ cancel: '', network: 'directNetwork', denied: 'siteDenied' })[problem] ?? problem)
   } finally {
-    if (switching === l) switching = false
+    finishSwitch(l)
   }
 }
 
@@ -701,7 +710,7 @@ async function connect(host, options = {}) {
     if ((selected || automatic) && login.last) return void recover(null, problem, terminal)
     await directory(undefined, problem)
   } finally {
-    if (switching === l) switching = false
+    finishSwitch(l)
   }
 }
 
@@ -953,6 +962,10 @@ async function action({ command, session }) {
     return save(login)
   }
   if (command === 'failed' && link?.live) return recover(link, 'web')
+  if (command === 'location' && switching && switching === link) {
+    switching.openLocation = true
+    return
+  }
   if (switching) return
   if (command === 'location') return pickLocation()
   if (!link) return

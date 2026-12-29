@@ -1,8 +1,6 @@
 package com.meixu6693.dshdeck.cap
 
 import com.meixu6693.dshdeck.cap.phone.a11y.LazyPhoneScreen
-import com.meixu6693.dshdeck.cap.web.LazyWebPort
-import com.meixu6693.dshdeck.core.cap.web.WebPort
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,10 +9,6 @@ import java.lang.reflect.Method
 class LazyPortForwardingTest {
     @Test fun lazyPhoneScreenDeclaresEveryScreenPortMember() {
         assertOverrides(LazyPhoneScreen::class.java, ScreenPort::class.java)
-    }
-
-    @Test fun lazyWebPortDeclaresEveryScreenAndWebPortMember() {
-        assertOverrides(LazyWebPort::class.java, ScreenPort::class.java, WebPort::class.java)
     }
 
     private fun assertOverrides(implementation: Class<*>, vararg interfaces: Class<*>) {

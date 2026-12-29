@@ -51,7 +51,7 @@ class RemoteKeepAliveHostTest {
     }
 
     private suspend fun load() {
-        val html = instr.context.assets.open("web-fixtures/host.html").bufferedReader().use { it.readText() }
+        val html = instr.context.assets.open("remote-host.html").bufferedReader().use { it.readText() }
         val ready = CompletableDeferred<Unit>()
         withContext(Dispatchers.Main) {
             view.webViewClient = object : WebViewClient() {

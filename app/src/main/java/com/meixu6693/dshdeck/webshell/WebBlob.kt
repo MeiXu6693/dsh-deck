@@ -20,7 +20,7 @@ import kotlin.coroutines.resume
 
 /** Pull fixed-size chunks from the initiating document. The page has no native file handle. */
 internal class WebBlob(private val view: WebView, origins: Set<String>) {
-    private val script = view.context.assets.open("web/download.js").bufferedReader().use { it.readText() }
+    private val script = view.context.assets.open("webshell/download.js").bufferedReader().use { it.readText() }
 
     val registration = if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)

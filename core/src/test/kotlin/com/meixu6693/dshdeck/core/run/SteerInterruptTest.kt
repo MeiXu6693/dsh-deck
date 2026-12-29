@@ -26,20 +26,19 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
 /** 插话可结束纯等待，保留剩余的最小操作间隔。 */
 class SteerInterruptTest {
-    @Test fun closeUnlessSteeredLeavesTheInboxOpenWhileWordsWait() = runTest {
+    @Test fun claimingMessagesLeavesTheInboxOpenUntilTheLastBatchIsRead() = runTest {
         val inbox = RunInbox()
         inbox.send(RunInput.Steer("m1", "一"))
-        assertFalse(inbox.closeUnlessSteered())
+        assertTrue(inbox.hasSteers())
         assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Steer("m2", "二")))
-        assertEquals(listOf("一", "二"), inbox.takeSteers().map { it.text })
-        assertTrue(inbox.closeUnlessSteered())
+        assertEquals(listOf("一", "二"), inbox.takeSteersOrClose().map { it.text })
+        assertTrue(inbox.takeSteersOrClose().isEmpty())
         assertEquals(InputReceipt.NextTask, inbox.send(RunInput.Steer("m3", "三")))
     }
 

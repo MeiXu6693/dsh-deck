@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.run
 
-/** 提问从 AgentLoop 发出，由当前渠道负责送达；答案仍只从 RunInbox 回来。 */
+/** 交互请求从当前任务发出，由当前渠道负责送达；答案仍只从 RunInbox 回来。 */
 interface Interaction {
     suspend fun publish(ask: Delivery.Ask): DeliveryState
     fun resolved(askId: String)

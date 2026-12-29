@@ -12,13 +12,12 @@ class RemoteSteerInboxTest {
         assertEquals(InputReceipt.Accepted, inbox.steerCurrent("remote", "只看今天\n不要发送"))
         assertEquals(InputReceipt.Accepted, inbox.send(RunInput.Steer("ui", "also read yesterday")))
         assertTrue(inbox.signal.pending.value)
-        assertTrue(inbox.redirects.tryReceive().isSuccess)
-        val messages = inbox.takeSteers()
+        val messages = inbox.takeSteersOrClose()
         assertEquals(listOf("remote", "ui"), messages.map { it.messageId })
         assertEquals(listOf(true, false), messages.map { it.currentTaskOnly })
         assertEquals("只看今天\n不要发送", messages.first().text)
         assertFalse(inbox.signal.pending.value)
-        assertTrue(inbox.closeUnlessSteered())
+        assertTrue(inbox.takeSteersOrClose().isEmpty())
         assertEquals(InputReceipt.Closed, inbox.steerCurrent("late", "more"))
         assertTrue(inbox.handoffUnconsumed().isEmpty())
         // 手机原有的续聊行为不变。
@@ -49,16 +48,16 @@ class RemoteSteerInboxTest {
             val inbox = RunInbox()
             val barrier = CyclicBarrier(2)
             var receipt: InputReceipt? = null
-            var closed = false
+            var batch = emptyList<RunInbox.UserSteer>()
             val writer = thread { barrier.await(); receipt = inbox.steerCurrent("m", "more") }
-            val finisher = thread { barrier.await(); closed = inbox.closeUnlessSteered() }
+            val finisher = thread { barrier.await(); batch = inbox.takeSteersOrClose() }
             writer.join(); finisher.join()
-            if (closed) {
+            if (batch.isEmpty()) {
                 assertEquals(InputReceipt.Closed, receipt)
                 assertTrue(inbox.handoffUnconsumed().isEmpty())
             } else {
                 assertEquals(InputReceipt.Accepted, receipt)
-                assertEquals(listOf("m"), inbox.takeSteers().map { it.messageId })
+                assertEquals(listOf("m"), batch.map { it.messageId })
             }
         }
     }

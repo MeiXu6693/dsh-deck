@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.core.run
 
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.tool.HandBack
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 运行中的输入唯一入口;用户原话无限排队且逐字保留,停止信号直接送达。 */
@@ -22,8 +21,6 @@ class RunInbox {
     @Volatile private var closed = false
     @Volatile private var stopRequested = false
     private var remaining: List<UserSteer> = emptyList()
-    /** 每句插话都唤醒正在等待的模型请求(撤掉它,带着这句话重问);正在执行的工具不受影响。 */
-    internal val redirects = Channel<Unit>(Channel.CONFLATED)
     private val pending = MutableStateFlow(false)
     /** 有插话还没交给模型:撤掉也不丢东西的等待据此提前结束(见 [waitOrSteer])。 */
     val signal = SteerSignal(pending)
@@ -69,7 +66,6 @@ class RunInbox {
     private fun enqueue(steer: UserSteer): InputReceipt {
         steers += steer
         pending.value = true
-        redirects.trySend(Unit)
         return InputReceipt.Accepted
     }
 
@@ -79,19 +75,17 @@ class RunInbox {
         if (closed || i < 0 || steers[i].currentTaskOnly) return@synchronized false
         steers.removeAt(i)
         pending.value = steers.isNotEmpty()
-        if (steers.isEmpty()) while (redirects.tryReceive().isSuccess) Unit
         true
     }
 
-    /** 有没有还没交给模型的插话;只看不取(批量执行在子步之间据此停下)。 */
+    /** 有没有还没交给模型的插话;只看不取(有新消息时暂停接收手机操作)。 */
     fun hasSteers(): Boolean = synchronized(lock) { steers.isNotEmpty() }
 
-    /** 只在模型调用之前或一批工具完成之后取;清除已不再需要的 redirect 唤醒。 */
+    /** 领取本批消息并重置等待信号。 */
     internal fun takeSteers(): List<UserSteer> = synchronized(lock) {
         val out = steers.toList()
         steers.clear()
         pending.value = false
-        while (redirects.tryReceive().isSuccess) Unit
         out
     }
 
@@ -108,20 +102,9 @@ class RunInbox {
         if (closed) return@synchronized remaining
         closed = true
         handler = null
-        redirects.close()
         pending.value = false
         remaining = steers.toList().also { steers.clear() }
         remaining
-    }
-
-    /**
-     * 要交出回答、就此收尾时调用:还有没交给模型的插话就不关(返回 false,调用方带着它接着做);
-     * 没有就关上(返回 true),此后的插话才成为下一任务。看和关在同一把锁里,中间插不进话。
-     */
-    internal fun closeUnlessSteered(): Boolean = synchronized(lock) {
-        if (steers.isNotEmpty()) return@synchronized false
-        close()
-        true
     }
 
     fun nextTaskMessages(): List<UserSteer> = synchronized(lock) { remaining.toList() }

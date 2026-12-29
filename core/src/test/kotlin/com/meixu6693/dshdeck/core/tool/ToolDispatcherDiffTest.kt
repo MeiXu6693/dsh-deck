@@ -1,12 +1,7 @@
 package com.meixu6693.dshdeck.core.tool
 
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
-import com.meixu6693.dshdeck.core.model.Author
-import com.meixu6693.dshdeck.core.agent.HistoryPruner
-import com.meixu6693.dshdeck.core.agent.visibleReads
-import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.Role
 import com.meixu6693.dshdeck.core.screen.vision.JvmTestImageOps
 import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import com.meixu6693.dshdeck.core.screen.vision.says
@@ -25,7 +20,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.meixu6693.dshdeck.core.testing.TOOLS
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 
 /** 每次读屏换下一份元素清单(读完最后一份就一直是它);同名元素位置不变。 */
@@ -161,26 +155,14 @@ class ToolDispatcherDiffTest {
     }
 
     @Test fun sendsFullUnlessWholeChainVisible() = runTest {
-        // 真实裁剪:裁剪线前的差异 d1、d2 被裁,线前最近的全量 c1 保留,差异链断了;下一次必须发全量
-        val s = ListScreen(ten)
-        val d = toolDispatcher(s, inlineScreen = true)
-        val h = mutableListOf(Message(Role.User, listOf(Part.Text("task")), Author.Deck))
-        suspend fun step(id: String, name: String, args: String = "{}"): JsonObject {
-            val c = Part.ToolCall(id, name, args)
-            val r = d.execute(c).content
-            h += Message(Role.Assistant, listOf(c), Author.Deck); h += Message(Role.Tool, listOf(Part.ToolResult(id, r.toString(), false)), Author.Deck)
-            return r
-        }
-        step("c1", "phone_observe")
-        (1..2).forEach { step("d$it", "phone_back") }
-        // 不带屏幕的往返把裁剪线推过 d2
-        (1..4).forEach { step("w$it", "wait", """{"seconds":0.$it}""") }
-        val visible = visibleReads(HistoryPruner.prune(h, TOOLS, HistoryPruner.Cut(2)))
-        assertTrue("$visible", "p1" in visible && "p2" !in visible && "p3" !in visible)
-        d.setVisibleObservations(visible)
-        assertTrue(step("d3", "phone_back")["screen"]!!.jsonObject["full"]!!.jsonPrimitive.boolean)
-        d.setVisibleObservations(visibleReads(HistoryPruner.prune(h, TOOLS, HistoryPruner.Cut(2))))
-        assertFalse(step("d4", "phone_back")["screen"]!!.jsonObject["full"]!!.jsonPrimitive.boolean)
+        val d = toolDispatcher(ListScreen(ten), inlineScreen = true)
+        d.execute(call("phone_observe"))
+        repeat(2) { d.execute(call("phone_back")) }
+        // Only the base screen remains visible. Without both diffs the client needs a full read.
+        d.setVisibleObservations(setOf("p1"))
+        assertTrue(d.execute(call("phone_back")).content["screen"]!!.jsonObject["full"]!!.jsonPrimitive.boolean)
+        d.setVisibleObservations(setOf("p4"))
+        assertFalse(d.execute(call("phone_back")).content["screen"]!!.jsonObject["full"]!!.jsonPrimitive.boolean)
     }
 
     @Test fun dumpElementsIsDiffBase() = runTest {

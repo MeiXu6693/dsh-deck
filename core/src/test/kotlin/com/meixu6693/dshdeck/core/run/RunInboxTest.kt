@@ -21,7 +21,7 @@ class RunInboxTest {
         inbox.steer("a", "撤回")
         assertTrue(inbox.withdrawSteer("a"))
         assertFalse(inbox.hasSteers())
-        assertTrue(inbox.redirects.tryReceive().isFailure)
+        assertFalse(inbox.signal.pending.value)
         assertTrue(inbox.close().isEmpty())
     }
 

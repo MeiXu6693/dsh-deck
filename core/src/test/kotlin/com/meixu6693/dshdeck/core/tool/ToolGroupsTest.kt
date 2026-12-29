@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.core.tool
 
-import com.meixu6693.dshdeck.core.agent.AgentLoop
-import com.meixu6693.dshdeck.core.agent.SystemPrompt
-import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.cap.sandbox.FakeSandbox
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
@@ -15,7 +12,6 @@ import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunOrigin
 import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.run.RunSpec
-import com.meixu6693.dshdeck.core.testing.fakeModel
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -155,20 +151,6 @@ class ToolGroupsTest {
         // 本任务没有的组不展开;什么都没有就都收着
         assertEquals(emptyList<String>(), toolDispatcher(FakeScreen()).preload("看看", listOf("web")))
         assertEquals(emptyList<String>(), all().preload("1+1 等于几", emptyList()))
-    }
-
-    @Test fun loopPreloadsFromPreviousTurnAndRecordsUsedGroups() = runTest {
-        val m = fakeModel("main") { call("phone_launch_app", "package" to "com.x"); answer("好了") }
-        val loop = AgentLoop(m, all(), SystemPrompt.identity())
-        loop.run("打开看看")
-        assertEquals(setOf("phone"), loop.usedGroups)
-        // 下一轮带着「上一轮用过手机」:开局第一次请求就有整组手机工具和手机一段
-        val m2 = fakeModel("main") { answer("好") }
-        AgentLoop(m2, all(), SystemPrompt.identity()).run("再看一下", listOf(Turn("打开看看", "好了", "succeeded", groups = loop.usedGroups.toList())))
-        val first = m2.requests.first()
-        assertTrue("phone_tap" in first.tools.map { it.name })
-        assertFalse("web_tap" in first.tools.map { it.name })
-        assertTrue(SystemPrompt.read("phone").lineSequence().first() in first.system)
     }
 
     @Test fun childAndScheduledRunsUseTheSameLayers() = runTest {

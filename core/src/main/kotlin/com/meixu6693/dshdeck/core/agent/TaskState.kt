@@ -47,14 +47,14 @@ sealed interface TaskState {
     ) : TaskState
     /** 一个能力的前置条件此刻不满足,停在这里等(见 [GateReason]);条件满足或用户点了继续后恢复 Running。 */
     data class Held(val reason: GateReason) : TaskState
-    /** 付款时 [item]/[amount]/[address] 在接管卡片上单独列出;用 [AgentLoop.resumeAfterTakeover] 交回结局。 */
+    /** 付款时 [item]/[amount]/[address] 在接管卡片上单独列出;用 [com.meixu6693.dshdeck.core.run.RunInput.HandBack] 交回结局。 */
     data class WaitingTakeover(
         val reason: String, val message: String,
         val item: String? = null, val amount: String? = null, val address: String? = null,
     ) : TaskState
     data class WaitingInput(val prompt: String, val options: List<String>? = null) : TaskState
     /**
-     * 等用户同意一次要花钱的操作(只能同意这一次);用 [AgentLoop.answerConfirmation] 回答,等到回答、取消或超时(超时按不同意)。
+     * 等用户同意一次要花钱的操作(只能同意这一次);用 [HarnessRun.answerConfirmation] 回答,等到回答、取消或超时(超时按不同意)。
      */
     data class WaitingConfirmation(val request: ConfirmationRequest) : TaskState
     /**

@@ -132,13 +132,18 @@ internal class HarnessHostControl(
     suspend fun bashLimits(): JsonObject? = request("bash/limits") as? JsonObject
 
     // ------------------------------------------------------------------
-    // Provider catalog
+    // DSH profile
+
+    suspend fun modelSelection(starting: (() -> Boolean)? = null): SdkModelSelection =
+        SdkModelSelection.parse(request("model/selection", starting).jsonObject)
+
+    suspend fun hasConfiguredProvider(): Boolean = request("provider/configured") == JsonPrimitive(true)
 
     suspend fun providerCatalog(): JsonObject = request("provider/catalog").jsonObject
 
     // The plugin may still be starting. Once connected, even a lost reply can mean
     // a schedule ran or a model was called. Never replay a request after writing.
-    private suspend fun connect(): LocalSocket {
+    private suspend fun connect(starting: (() -> Boolean)?): LocalSocket {
         val address = LocalSocketAddress(socketName, LocalSocketAddress.Namespace.ABSTRACT)
         var failures = 0
         while (true) {
@@ -148,14 +153,21 @@ internal class HarnessHostControl(
                 return socket
             } catch (error: IOException) {
                 socket.close()
-                if (++failures == 5) throw error
-                delay(400L * failures)
+                failures++
+                if (starting == null) {
+                    if (failures == 5) throw error
+                    delay(400L * failures)
+                } else {
+                    if (!starting()) throw error
+                    delay(minOf(100L * failures, 1_000L))
+                }
             }
         }
     }
 
     private suspend fun request(
         operation: String,
+        starting: (() -> Boolean)? = null,
         fields: JsonObjectBuilder.() -> Unit = {},
     ): JsonElement = withContext(Dispatchers.IO) {
         val body = buildJsonObject {
@@ -164,7 +176,7 @@ internal class HarnessHostControl(
             fields()
         }.toString().plus("\n").encodeToByteArray()
         require(body.size <= 64 * 1024) { "Harness control request exceeds limit" }
-        connect().use { socket ->
+        connect(starting).use { socket ->
             ensureActive()
             check(socket.peerCredentials.uid == android.os.Process.myUid()) { "Unexpected control peer" }
             socket.soTimeout = 60_000

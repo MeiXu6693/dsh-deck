@@ -24,14 +24,14 @@ import com.meixu6693.dshdeck.core.eval.Prices
 import com.meixu6693.dshdeck.core.eval.RunFacts
 import com.meixu6693.dshdeck.core.eval.Scoring
 import com.meixu6693.dshdeck.core.eval.TaskScore
-import com.meixu6693.dshdeck.core.model.ModelRole
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunMetrics
 import com.meixu6693.dshdeck.core.run.record.RunMetricsStore
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
+import com.meixu6693.dshdeck.harness.HarnessAccess
+import com.meixu6693.dshdeck.harness.HarnessSdkSessionHost
 import com.meixu6693.dshdeck.record.RunStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
-import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.settings.configFor
 import com.meixu6693.dshdeck.task.TaskRun
 import com.meixu6693.dshdeck.task.TaskService
@@ -114,7 +114,12 @@ class EvalRunTest {
         check(out.mkdirs()) { "Use a new evalRun name in a writable directory" }
         DeviceSupport.shell()
         DeviceSupport.service()
-        val model = ProviderStore.get(context).configFor(ModelRole.Main)?.model ?: error("no main model configured")
+        val model = runBlocking {
+            val access = HarnessAccess.open(context)
+            HarnessSdkSessionHost.get(context).withControl(access.sandbox, access.configuration) {
+                it.modelSelection().model
+            }
+        }
         val probes = EvalProbes(DeviceSupport::sh, File(ext, "eval/logged-in.txt"))
         val runs = RunStore(context)
 

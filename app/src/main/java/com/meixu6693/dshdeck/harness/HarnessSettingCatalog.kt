@@ -9,7 +9,6 @@ import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.settings.FeatureFlags
-import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.settings.ThemeAccent
 import com.meixu6693.dshdeck.settings.ThemeMode
 import com.meixu6693.dshdeck.settings.WorkStepsLevel
@@ -56,7 +55,6 @@ internal enum class SettingAction(val wire: String) {
 internal enum class SettingEffect(val wire: String, @StringRes val title: Int) {
     Immediate("immediate", R.string.hsettings_immediate),
     NextSession("next_session", R.string.hsettings_next_session),
-    AfterExecution("after_execution", R.string.hsettings_after_execution),
 }
 
 internal data class SettingState(
@@ -74,6 +72,8 @@ internal sealed interface SettingBinding {
         val read: (Context) -> SettingState = { SettingState() },
         val sensitive: Boolean = false,
     ) : SettingBinding
+
+    data object DefaultModel : SettingBinding
 
     data class Status(val read: (Context) -> SettingState) : SettingBinding
 
@@ -140,13 +140,11 @@ internal object HarnessSettingCatalog {
 
     val entries = listOf(
         HarnessSetting("model.current", R.string.hsettings_default_model, R.string.hsettings_model_current_help,
-            "default LLM 默认 主模型 model", SettingGroup.Model, SettingBinding.Status { settingModelState(it) },
+            "default LLM 默认模型 model", SettingGroup.Model, SettingBinding.DefaultModel,
             section = 0, editor = SettingEditor.ModelDefault),
         HarnessSetting("model.accounts", R.string.hsettings_accounts, R.string.hsettings_accounts_help,
             "provider account API key 服务商 账号 密钥 凭据", SettingGroup.Model,
-            SettingBinding.Native(NativeSetting.Providers, { context ->
-                SettingState(configured = HarnessSettings(context).provider.configured(ProviderStore.get(context)) != null)
-            }, sensitive = true), section = 0),
+            SettingBinding.Native(NativeSetting.Providers, sensitive = true), section = 0),
         HarnessSetting("model.test", R.string.hsettings_test_model, R.string.hsettings_test_model_help,
             "ping test 连通 可用 测试连接", SettingGroup.Model, SettingBinding.Native(NativeSetting.TestModel),
             section = 0, action = SettingAction.TestConnection),
@@ -319,13 +317,6 @@ internal object HarnessSettingCatalog {
         listOf(SettingGroup.Updates),
     )
 
-    private fun settingModelState(context: Context): SettingState {
-        val store = ProviderStore.get(context)
-        val provider = HarnessSettings(context).provider.configured(store)
-        val model = provider?.selectedModel(store)
-        return SettingState(model?.let(::JsonPrimitive), configured = model != null)
-    }
-
     private fun accessibilityState(context: Context): SettingState {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             .orEmpty()
@@ -371,7 +362,7 @@ internal object HarnessSettingCatalog {
                 JsonPrimitive(binding.read(context)), revision = preferenceRevisions.getOrDefault(binding, 0),
             )
             is SettingBinding.Harness -> SettingState(JsonPrimitive(binding.fallback(context)), effective = null)
-            is SettingBinding.Sandbox -> SettingState()
+            SettingBinding.DefaultModel, is SettingBinding.Sandbox -> SettingState()
         }
     }
 

@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 
@@ -44,11 +45,7 @@ import kotlinx.serialization.json.*
 internal class HarnessSdkSessionHost private constructor(private val context: Context) {
     data class Configuration(
         val runtime: File,
-        val provider: HarnessProvider,
-        val credentials: Map<String, String>,
         val permissionMode: String?,
-        val model: String? = null,
-        val providerPreference: HarnessProvider = provider,
     )
 
     /** Live host/plugin state used by settings instead of “runtime is installed” guesses. */
@@ -74,32 +71,16 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
     private val idleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var connection: Connection? = null
     private var idleStop: Job? = null
-    private val providerInUse = kotlinx.coroutines.flow.MutableStateFlow<HarnessProvider?>(null)
-    val activeProviderPreference: kotlinx.coroutines.flow.StateFlow<HarnessProvider?> = providerInUse
-
     /** Snapshot for settings/diagnostics; does not start a host as a side effect. */
     fun liveStatus(): LiveStatus {
         val current = connection ?: return LiveStatus(false, false, false, null)
         return LiveStatus(true, current.rpc.connected, current.settingsReady, current.bashReady(), current.bashLimits)
     }
 
-    fun settings(control: suspend () -> HarnessHostControl) = HarnessSettingsMcp(context, control,
-        effectivePreference = { setting ->
-            if (setting.id == "model.provider") providerInUse.value?.name?.let(::JsonPrimitive) else null
-        },
-        preferenceChanged = { setting ->
-            if (setting.binding.effect == SettingEffect.AfterExecution) lifecycle.withLock {
-                connection?.takeIf { it.users == 0 }?.let { host ->
-                    idleStop?.cancel()
-                    evictWhenIdle(host)
-                }
-            }
-        })
-
     private fun finishUse(host: Connection) {
         host.users--
         if (host.users != 0) return
-        if (!HarnessSettings(context).keepResident || host.configuration.providerPreference != HarnessSettings(context).provider) {
+        if (!HarnessSettings(context).keepResident) {
             evictWhenIdle(host)
         }
     }
@@ -111,7 +92,9 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         cwd: String,
         sessionId: String,
         turn: ExternalTurn,
-    ): TaskState = withConnection(sandbox, configuration, workspace) { it.run(cwd, sessionId, turn) }
+    ): TaskState = withConnection(sandbox, configuration, workspace, startingTurn = true) {
+        it.run(cwd, sessionId, turn)
+    }
 
     suspend fun <T> withControl(
         sandbox: AndroidSandbox,
@@ -142,24 +125,27 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         sandbox: AndroidSandbox,
         configuration: Configuration,
         workspace: String,
+        startingTurn: Boolean = false,
         block: suspend (Connection) -> T,
     ): T {
         val host = lifecycle.withLock {
-            idleStop?.cancel()
-            idleStop = null
             val runtime = HarnessRuntime(context).active()
             val selectedConfiguration = if (runtime == null || runtime == configuration.runtime) configuration
                 else configuration.copy(runtime = runtime)
             val current = connection
-            if (current != null && (current.configuration != selectedConfiguration || !current.rpc.connected)) {
-                check(current.users == 0) { "Harness is finishing another task or changing configuration." }
+            // Only a new turn needs a fresh model route. Control queries must still reach a busy host.
+            if (current != null && (current.configuration != selectedConfiguration || !current.rpc.connected ||
+                    (startingTurn && current.control.modelSelection() != current.selection))) {
+                check(current.users == 0 && !current.hasScheduledExecution()) {
+                    "Harness is finishing another task or changing configuration."
+                }
                 connection = null
-                current.stop()
-                providerInUse.value = null
+                withContext(NonCancellable) { current.stop() }
             }
+            idleStop?.cancel()
+            idleStop = null
             val selected = connection ?: launch(sandbox, selectedConfiguration, workspace).also {
                 connection = it
-                providerInUse.value = it.configuration.providerPreference
             }
             selected.users++
             selected
@@ -181,15 +167,13 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                 delay(2_000)
                 val waitForDueTask = lifecycle.withLock {
                     if (connection !== host || host.users != 0) return@launch
-                    val requested = HarnessSettings(context)
-                    if (requested.keepResident && requested.provider == host.configuration.providerPreference) return@launch
+                    if (HarnessSettings(context).keepResident) return@launch
                     if (host.hasScheduledExecution() || HarnessAlarm.dueSoon(context, 2_000)) return@withLock true
                     connection = null
                     idleStop = null
-                    providerInUse.value = null
                     try {
                         host.stop()
-                        if (requested.keepResident) HarnessWakeService.start(context)
+                        if (HarnessSettings(context).keepResident) HarnessWakeService.start(context)
                     } catch (failure: CancellationException) {
                         throw failure
                     } catch (_: Exception) {
@@ -207,7 +191,6 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         idleStop?.cancel()
         idleStop = null
         connection = null
-        providerInUse.value = null
         current.stop()
         true
     }
@@ -223,7 +206,6 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                     idleStop?.cancel()
                     idleStop = null
                     connection = null
-                    providerInUse.value = null
                     current?.stop()
                     activate()
                 }
@@ -256,7 +238,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
                 withTimeoutOrNull(20_000) { published.await().awaitScheduledBinding(sessionId) }
             },
             serviceName = "deck_settings",
-            directCall = settings { published.await().control }::call,
+            directCall = HarnessSettingsMcp(context) { published.await().control }::call,
             resolve = { sessionId -> sessionId?.let(runs::get)?.binding },
         )
         val protectedChannels = buildMap<String, Any?> {
@@ -265,7 +247,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         }
         val process = try {
             HarnessHost(context, sandbox).open(
-                workspace, "/workspace", configuration.credentials + buildMap {
+                workspace, "/workspace", buildMap {
                     configuration.permissionMode?.let { put("DSH_PERMISSION_MODE", it) }
                 }, HarnessHost.Profile.Sdk, sharedWorkspaces = true,
                 protectedChannels = protectedChannels,
@@ -298,16 +280,10 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         val host = Connection(context, configuration, scope, endpoint, settingsEndpoint, process, rpc, runs)
         published.complete(host)
         try {
-            val info = rpc.request("initialize", buildJsonObject {
-                put("cwd", "/workspace")
-                // Auto keeps the DSH profile's own provider/model; an explicit
-                // preference sends its route and the app-selected model.
-                if (configuration.providerPreference != HarnessProvider.Auto) {
-                    put("provider", configuration.providerPreference.route)
-                    configuration.model?.takeIf { it.isNotBlank() }?.let { put("model", it) }
-                }
-                put("approvalRequests", true)
-            }, timeoutMs = 150_000)["serverInfo"] as? JsonObject
+            val info = withTimeout(150_000L) {
+                host.selection = host.control.modelSelection { process.isAlive() && rpc.connected }
+                rpc.request("initialize", host.selection.initializeParams(), timeoutMs = 150_000)["serverInfo"] as? JsonObject
+            }
             check(info?.text("name") == "deepseek-harness-sdk-runtime")
             host.bashLimits = runCatching { host.control.bashLimits() }.getOrNull()?.let { BashLimits.parse(it) }
             return host
@@ -398,6 +374,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         private val opened = ConcurrentHashMap.newKeySet<String>()
         private val phoneScreen = Mutex()
         val control = checkNotNull(process.control)
+        lateinit var selection: SdkModelSelection
         val settingsReady: Boolean get() = rpc.connected
         fun bashReady(): Boolean = process.bashReady()
         private val queuedReceipts = ConcurrentHashMap.newKeySet<String>()

@@ -485,6 +485,25 @@ async function execute(ctx, request, signal) {
       return defaultSandboxMode(ctx, request)
     case 'session/sandbox-mode':
       return sessionSandboxMode(ctx, request)
+    case 'model/selection': {
+      // Return the process default only. No provider enumeration or key lookup during SDK startup.
+      const { provider, model, reasoningEffort } = service(ctx, 'agentDefaultModel').currentSelection()
+      return { provider, model, reasoningEffort }
+    }
+    case 'provider/configured': {
+      // Report configured routes, never credential values or the provider directory.
+      const llm = service(ctx, 'llm')
+      const active = new Set(llm.listProviders().map(route => route.id))
+      const forms = settingsForms(ctx)
+      for (const entry of llm.listConfigurableProviders()) {
+        if (!active.has(entry.provider)) continue
+        if (routeProfile(entry, forms) !== undefined) return true
+        for (const ref of entry.nativeAuth?.env ?? [deriveKeyRef(entry.provider)]) {
+          if ((await credentialState(ctx, ref)).configured) return true
+        }
+      }
+      return false
+    }
     case 'provider/catalog':
       return providerCatalog(ctx)
     case 'bash/limits':

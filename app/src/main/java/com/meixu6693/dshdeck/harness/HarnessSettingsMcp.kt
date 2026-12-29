@@ -18,11 +18,15 @@ import kotlinx.serialization.json.*
 internal class HarnessSettingsMcp(
     private val context: Context,
     private val control: suspend () -> HarnessHostControl,
-    private val effectivePreference: (HarnessSetting) -> JsonPrimitive? = { null },
-    private val preferenceChanged: suspend (HarnessSetting) -> Unit = {},
 ) {
     suspend fun read(setting: HarnessSetting): SettingState = withContext(Dispatchers.IO) {
         val binding = setting.binding
+        if (binding == SettingBinding.DefaultModel) {
+            return@withContext SettingState(JsonPrimitive(control().modelSelection().model), configured = true)
+        }
+        if (binding is SettingBinding.Native && binding.destination == NativeSetting.Providers) {
+            return@withContext SettingState(configured = control().hasConfiguredProvider())
+        }
         if (binding is SettingBinding.Sandbox) {
             val sandbox = HarnessProviderCatalog.defaultSandboxMode(control())
             val mode = JsonPrimitive(sandbox.mode)
@@ -35,9 +39,7 @@ internal class HarnessSettingsMcp(
                 ?: JsonPrimitive(binding.fallback(context))
             return@withContext SettingState(current, revision = (result["revision"] as? JsonPrimitive)?.intOrNull)
         }
-        val local = HarnessSettingCatalog.readLocal(context, binding)
-        if (binding.effect == SettingEffect.AfterExecution) local.copy(effective = effectivePreference(setting) ?: local.value)
-        else local
+        HarnessSettingCatalog.readLocal(context, binding)
     }
 
     suspend fun write(setting: HarnessSetting, old: SettingState, value: JsonPrimitive): Boolean {
@@ -45,11 +47,9 @@ internal class HarnessSettingsMcp(
         if (binding !is SettingBinding.Sandbox) require(value.isString && value.content in setting.choices)
         return when (binding) {
             is SettingBinding.Preference -> {
-                val written = withContext(Dispatchers.Main.immediate) {
+                withContext(Dispatchers.Main.immediate) {
                     HarnessSettingCatalog.writeLocal(context, binding, old.copy(effective = old.value), value)
                 }
-                if (written) preferenceChanged(setting)
-                written
             }
             is SettingBinding.Harness -> control().writeSetting(binding.namespace, binding.field, value,
                 checkNotNull(old.revision))

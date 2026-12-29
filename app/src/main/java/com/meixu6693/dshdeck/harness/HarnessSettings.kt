@@ -2,56 +2,9 @@ package com.meixu6693.dshdeck.harness
 
 import com.meixu6693.dshdeck.cap.sandbox.sessionPreferences
 import android.content.Context
-import com.meixu6693.dshdeck.settings.ProviderStore
-import com.meixu6693.dshdeck.settings.activeApiKey
-import com.meixu6693.dshdeck.settings.hasKey
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-
-internal enum class HarnessProvider(val route: String, val envKey: String) {
-    Auto("", ""),
-    OpenCodeGo("opencode-go", "OPENCODE_API_KEY"),
-    DeepSeek("deepseek-official", "DEEPSEEK_API_KEY");
-
-    fun providerId(store: ProviderStore): String? = store.providers.value.firstOrNull { provider ->
-        val url = provider.baseUrl.toHttpUrlOrNull() ?: return@firstOrNull false
-        url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() && store.hasKey(provider.id) && when (this) {
-            Auto -> false
-            OpenCodeGo -> url.host == "opencode.ai" &&
-                (url.encodedPath.startsWith("/zen/go/") || url.encodedPath.startsWith("/inference/go/"))
-            DeepSeek -> url.host == "api.deepseek.com"
-        }
-    }?.id
-
-    fun configured(store: ProviderStore): HarnessProvider? =
-        if (this == Auto) HarnessProvider.entries.firstOrNull { it != Auto && it.providerId(store) != null }
-        else takeIf { it.providerId(store) != null }
-
-    fun credentials(store: ProviderStore): Map<String, String>? =
-        providerId(store)?.let(store::activeApiKey)
-            ?.takeIf { key -> key.isNotEmpty() && key.all { it in '!'..'~' } }
-            ?.let { key ->
-                buildMap {
-                    put(envKey, key)
-                    // Older user profile overrides can still refer to the Deck-specific alias.
-                    if (this@HarnessProvider == OpenCodeGo) put("OPENCODE_GO_API_KEY", key)
-                }
-            }
-
-    /** The app-selected model for this route; null lets the DSH profile choose its own. */
-    fun selectedModel(store: ProviderStore): String? {
-        val providerId = providerId(store) ?: return null
-        val selected = store.roles.value.main ?: return null
-        return store.configs.value.firstOrNull { it.id == selected && it.providerId == providerId }
-            ?.model?.takeUnless(String::isBlank)
-    }
-}
 
 internal class HarnessSettings(context: Context) {
     private val prefs = context.sessionPreferences("harness-sessions")
-
-    var provider: HarnessProvider
-        get() = HarnessProvider.entries.firstOrNull { it.name == prefs.getString("provider", null) } ?: HarnessProvider.Auto
-        set(value) { prefs.edit().putString("provider", value.name).apply() }
 
     var updateChannel: HarnessChannel
         get() = HarnessChannel.entries.firstOrNull { it.name == prefs.getString("update-channel", null) }

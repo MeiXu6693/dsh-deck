@@ -48,10 +48,6 @@ class HarnessLiveModelDeviceTest {
     private suspend fun runLive(prompt: String): String {
         assumeTrue(context.packageName.endsWith(".harness"))
         val access = HarnessAccess.open(context)
-        assumeTrue(
-            "OpenCode Go must be the configured provider for this live check",
-            access.configuration.provider == HarnessProvider.OpenCodeGo,
-        )
         val dirs = SandboxDirs(context)
         val key = WorkspaceKey.Conversation("live-model-${UUID.randomUUID()}")
         val project = dirs.workspace(key)
@@ -69,14 +65,22 @@ class HarnessLiveModelDeviceTest {
         }
         val state = try {
             withTimeout(240_000) {
-                HarnessSdkSessionHost.get(context).run(
-                    access.sandbox,
-                    access.configuration,
-                    key.wire,
-                    "/workspace/${project.name}",
-                    harnessSessionId("live-model-probe", key),
-                    turn,
-                )
+                val host = HarnessSdkSessionHost.get(context)
+                host.withControl(access.sandbox, access.configuration) { control ->
+                    val selected = control.modelSelection()
+                    assumeTrue(
+                        "Select OpenCode Go deepseek-v4.1-flash in DSH for this live check",
+                        selected.provider == "opencode-go" && selected.model == "deepseek-v4.1-flash",
+                    )
+                    host.run(
+                        access.sandbox,
+                        access.configuration,
+                        key.wire,
+                        "/workspace/${project.name}",
+                        harnessSessionId("live-model-probe", key),
+                        turn,
+                    )
+                }
             }
         } finally {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {

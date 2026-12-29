@@ -25,7 +25,7 @@ class FeatureFlagsThemeTest {
         runCurrent()
         flags.setThemeMode(ThemeMode.Dark)
         runCurrent()
-        SelfConfigImpl(flags).set("appearance", "light")
+        flags.setThemeMode(ThemeMode.Light)
         job.join()
         assertEquals(listOf(ThemeMode.System, ThemeMode.Dark, ThemeMode.Light), seen)
     }
@@ -44,7 +44,7 @@ class FeatureFlagsThemeTest {
         runCurrent()
         flags.setThemeAccent(ThemeAccent.Teal)
         runCurrent()
-        SelfConfigImpl(flags).set("accent_color", "graphite")
+        flags.setThemeAccent(ThemeAccent.Graphite)
         job.join()
         assertEquals(listOf(ThemeAccent.Blue, ThemeAccent.Teal, ThemeAccent.Graphite), seen)
     }

@@ -279,26 +279,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     }
 
     /**
-     * 允许 Deck 改自己的设置(见 core 的 SelfConfig):模型与 Key、删数据不在允许之列。
-     * 默认关;开着的时候任务里才有 settings_list、settings_set 这两件工具。
-     */
-    fun selfConfig(): Boolean = prefs.getBoolean(SELF_CONFIG, false)
-
-    fun setSelfConfig(on: Boolean) {
-        prefs.edit().putBoolean(SELF_CONFIG, on).commit()
-    }
-
-    /**
-     * 允许 Deck 操作自己的界面(见 core 的 SelfPort):打开 Deck 的页、把工作区文件用 App 内查看器打开、
-     * 发通知、写剪贴板。默认关;模型改不了这个开关。
-     */
-    fun selfOperate(): Boolean = prefs.getBoolean(SELF_OPERATE, false)
-
-    fun setSelfOperate(on: Boolean) {
-        prefs.edit().putBoolean(SELF_OPERATE, on).commit()
-    }
-
-    /**
      * 允许用户在对话里的虚拟屏小窗直接操作(点 / 滑 / 返回),不用把 App 整个挪到主屏。
      * 默认关:开着时小窗展开后点画面会真实注入到虚拟屏,手滑一下可能点歪 AI 正在跑的任务。
      */
@@ -562,8 +542,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val OPERATING_PACE = "operating_pace"
         private const val APP_PACE_OVERRIDES = "app_pace_overrides"
         private const val AUTO_ARCHIVE_DAYS = "auto_archive_days"
-        private const val SELF_CONFIG = "self_config"
-        private const val SELF_OPERATE = "self_operate"
         private const val DEVICE_FILES = "device_files"
         private const val PIP_OPERATE = "pip_operate"
         private const val PROACTIVE = "proactive"

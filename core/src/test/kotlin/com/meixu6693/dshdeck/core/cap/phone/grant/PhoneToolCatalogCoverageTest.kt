@@ -9,7 +9,7 @@ import org.junit.Test
  * 漏一个就等于那个工具不需要用户授权就能用——这是安全红线，用测试钉住。
  */
 class PhoneToolCatalogCoverageTest {
-    private val userOnly = setOf("ask_user", "hand_to_user", "request_confirmation")
+    private val userOnly = setOf("hand_to_user", "request_confirmation")
 
     @Test
     fun groupsMatchTheIntendedCapability() {

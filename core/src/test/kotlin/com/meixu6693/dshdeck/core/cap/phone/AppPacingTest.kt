@@ -101,7 +101,7 @@ class AppPacingTest {
         // 普通 App 没有上限
         repeat(10) { p.noteAction("com.a", 0, newScreen = true) }
         assertFalse(p.capReached("com.a", capped = true))
-        p.userAnswered()
+        p.onHandBack()
         assertEquals(0, p.screensIn("com.slow"))
         assertFalse(p.capReached("com.slow", capped = true))
     }
@@ -113,8 +113,8 @@ class AppPacingTest {
         p.outwardDone("com.slow")
         assertFalse(p.capReached("com.slow", capped = true))
         assertTrue(p.capReached("com.other", capped = true))
-        // 用户答话也不恢复
-        p.userAnswered()
+        // 交回手机也不恢复
+        p.onHandBack()
         repeat(3) { p.noteAction("com.slow", 0, newScreen = true, tempo = AppTempo.CAREFUL, capped = true) }
         assertFalse(p.capReached("com.slow", capped = true))
     }

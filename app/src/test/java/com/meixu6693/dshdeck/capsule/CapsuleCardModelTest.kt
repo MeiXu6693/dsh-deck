@@ -43,7 +43,7 @@ class CapsuleCardModelTest {
 
     @Test fun severalRunsShowOnlyTheFirstInImportanceOrder() {
         // 按 cardRuns 的先后(要你处理、进行中、刚结束)只取第一件,没有列表
-        val need = card("n", TaskState.WaitingInput("几点？"), CapsuleKind.NeedAnswer)
+        val need = card("n", TaskState.Held(GateReason("pick", "选择应用", needsYou = true)), CapsuleKind.NeedStep)
         val done = card("d", TaskState.Succeeded("好了"), CapsuleKind.Done)
         assertEquals("n", keyOf(CapsuleCards.of(listOf(need, card("a", running), done))))
         assertEquals("a", keyOf(CapsuleCards.of(listOf(card("a", running), done))))
@@ -59,7 +59,6 @@ class CapsuleCardModelTest {
             running to CapsuleKind.Running,
             TaskState.Held(GateReason("q")) to CapsuleKind.Held,
             TaskState.WaitingTakeover("login", "登录") to CapsuleKind.NeedTakeover,
-            TaskState.WaitingInput("几点？") to CapsuleKind.NeedAnswer,
             TaskState.WaitingConfirmation(ConfirmationRequest(IrrevAction.send, "张三", "明天见", null, "com.chat")) to CapsuleKind.NeedConfirm,
         )
         for ((s, k) in waits) {
@@ -89,7 +88,7 @@ class CapsuleCardModelTest {
     @Test fun stopKeyWhileStillGoing() {
         assertEquals("a", CapsuleCards.stopKey(CapsuleCards.of(listOf(card("a", running)), null)!!))
         assertEquals("a", CapsuleCards.stopKey(CapsuleCards.of(listOf(card("a", running, onScreen = false)), null)!!))
-        assertEquals("a", CapsuleCards.stopKey(CapsuleCards.of(listOf(card("a", TaskState.WaitingInput("几点？"), CapsuleKind.NeedAnswer, onScreen = false)), null)!!))
+        assertEquals("a", CapsuleCards.stopKey(CapsuleCards.of(listOf(card("a", TaskState.Held(GateReason("pick", "选择应用", needsYou = true)), CapsuleKind.NeedStep, onScreen = false)), null)!!))
         assertNull(CapsuleCards.stopKey(CapsuleCards.of(listOf(card("a", TaskState.Succeeded("好了"), CapsuleKind.Done)), null)!!))
         assertNull(CapsuleCards.stopKey(CapsuleCards.of(listOf(card("a", TaskState.WaitingTakeover("login", "登录"), CapsuleKind.NeedTakeover)), null)!!))
         assertNull(CapsuleCards.stopKey(CardView.Chat("c1")))
@@ -129,9 +128,7 @@ class CapsuleCardModelTest {
         assertTrue(raw.body.contains("金额:¥19.9"))
     }
 
-    @Test fun questionHeldAndResults() {
-        assertEquals(CardContent.Question("要哪个？", listOf("大", "小")), CapsuleCards.content(card("a", TaskState.WaitingInput(" 要哪个？ ", listOf("大", "", "小")))))
-        assertEquals(CardContent.Question("几点？", emptyList()), CapsuleCards.content(card("a", TaskState.WaitingInput("几点？"))))
+    @Test fun heldAndResults() {
         assertEquals(CardContent.Held("排队中", true), CapsuleCards.content(card("a", TaskState.Held(GateReason("q", "排队中", resumable = true)))))
         assertEquals(CardContent.Held("先等等", false), CapsuleCards.content(card("a", TaskState.Held(GateReason("q")))))
         assertEquals(CardContent.Result(CapsuleKind.Done), CapsuleCards.content(card("a", TaskState.Succeeded("下单了"))))
@@ -151,7 +148,6 @@ class CapsuleCardModelTest {
         assertTrue(CapsuleCards.showsScreen(CardContent.Working(emptyList())))
         assertTrue(CapsuleCards.showsScreen(CardContent.Takeover("", "", null, true)))
         assertTrue(CapsuleCards.showsScreen(CardContent.Held("", false)))
-        assertTrue(!CapsuleCards.showsScreen(CardContent.Question("", emptyList())))
         assertTrue(!CapsuleCards.showsScreen(CardContent.Result(CapsuleKind.Done)))
     }
 
@@ -161,7 +157,6 @@ class CapsuleCardModelTest {
         fun inputOf(state: TaskState, kind: CapsuleKind) = CapsuleCards.input(CapsuleCards.of(listOf(card("a", state, kind)), null)!!)?.kind
         assertEquals(CardInputKind.Steer, inputOf(running, CapsuleKind.Running))
         assertEquals(CardInputKind.Steer, inputOf(TaskState.Held(GateReason("q")), CapsuleKind.Held))
-        assertEquals(CardInputKind.Answer, inputOf(TaskState.WaitingInput("几点？", listOf("8 点")), CapsuleKind.NeedAnswer))
         assertEquals(CardInputKind.Continue, inputOf(TaskState.Succeeded("好了"), CapsuleKind.Done))
         assertEquals(CardInputKind.Continue, inputOf(TaskState.Failed("x", FailKind.Model), CapsuleKind.Failed))
         // 要你接管、要你同意时先处理那件事,不给输入框

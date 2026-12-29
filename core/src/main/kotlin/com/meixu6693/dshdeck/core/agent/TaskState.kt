@@ -28,7 +28,6 @@ sealed interface TaskState {
         val reason: String, val message: String,
         val item: String? = null, val amount: String? = null, val address: String? = null,
     ) : TaskState
-    data class WaitingInput(val prompt: String, val options: List<String>? = null) : TaskState
     /**
      * 等用户同意一次要花钱的操作(只能同意这一次);用 [HarnessRun.answerConfirmation] 回答,等到回答、取消或超时(超时按不同意)。
      */

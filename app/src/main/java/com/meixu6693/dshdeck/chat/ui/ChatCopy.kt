@@ -50,7 +50,7 @@ object ChatCopy {
         ExchangeStatus.Working -> (if (place.isNullOrBlank()) tr(R.string.chat_working) else tr(R.string.chat_working_on, place)) to Tone.Accent
         ExchangeStatus.WaitingUnlock -> tr(R.string.chat_wait_unlock) to Tone.Warn
         is ExchangeStatus.Queued -> tr(R.string.chat_queued) to Tone.Accent
-        is ExchangeStatus.NeedsTakeover, is ExchangeStatus.NeedsInput,
+        is ExchangeStatus.NeedsTakeover,
         is ExchangeStatus.NeedsConfirmation, is ExchangeStatus.Paused -> tr(R.string.chat_waiting_for_you) to Tone.Warn
         else -> null
     }
@@ -61,7 +61,7 @@ object ChatCopy {
 
     /** 任务停下来等你(要你处理、回答、同意、解锁、点继续)。 */
     fun paused(status: ExchangeStatus): Boolean =
-        status is ExchangeStatus.NeedsTakeover || status is ExchangeStatus.NeedsInput ||
+        status is ExchangeStatus.NeedsTakeover ||
             status is ExchangeStatus.NeedsConfirmation || status is ExchangeStatus.Paused || status == ExchangeStatus.WaitingUnlock
 
     /** 进度行右边的用时:「0:24」「12:05」「1:02:03」。 */

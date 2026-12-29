@@ -4,15 +4,11 @@ import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.trPlural
 import android.app.Notification
 import android.app.PendingIntent
-import android.app.RemoteInput
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.widget.Toast
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.core.agent.TaskState
@@ -24,7 +20,6 @@ import com.meixu6693.dshdeck.chat.ui.ScreenCopy
 import com.meixu6693.dshdeck.settings.ui.StatusCopy
 import kotlinx.coroutines.cancel
 import com.meixu6693.dshdeck.task.TaskService.Companion.openApp
-import com.meixu6693.dshdeck.task.TaskService.Companion.INPUT_TIMEOUT_MINUTES
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_CANCEL
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_RESUME
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_TAKE_OVER
@@ -32,12 +27,9 @@ import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_HAND_BACK
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_FINISHED_MYSELF
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_SKIP
 import com.meixu6693.dshdeck.task.TaskService.Companion.EXTRA_WAIT_KEY
-import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_ANSWER
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_APPROVE
 import com.meixu6693.dshdeck.task.TaskService.Companion.ACTION_DECLINE
-import com.meixu6693.dshdeck.task.TaskService.Companion.EXTRA_ANSWER
 import com.meixu6693.dshdeck.task.TaskService.Companion.EXTRA_RUN
-import com.meixu6693.dshdeck.task.TaskService.Companion.KEY_REPLY
 import com.meixu6693.dshdeck.task.TaskService.Companion.CHANNEL_ATTENTION
 import com.meixu6693.dshdeck.task.TaskService.Companion.CHANNEL_PROGRESS
 import com.meixu6693.dshdeck.task.TaskService.Companion.ID_PROGRESS
@@ -94,10 +86,6 @@ internal fun TaskService.progressNotification(run: TaskRun, state: TaskState): N
         is TaskState.WaitingTakeover ->
             if (awaitingUser(run, state) && takeoverFirst(run)) takeoverActions(run).forEach(b::addAction)
             else b.addAction(action(run, tr(R.string.chat_stop), ACTION_CANCEL, 2))
-        is TaskState.WaitingInput -> {
-            b.addAction(replyAction(run, state.options))
-            b.addAction(action(run, tr(R.string.chat_stop), ACTION_CANCEL, 2))
-        }
         else -> {
             if (state is TaskState.Held && state.reason.resumable) b.addAction(action(run, tr(R.string.chat_continue), ACTION_RESUME, 1))
             b.addAction(action(run, tr(R.string.chat_stop), ACTION_CANCEL, 2))
@@ -115,10 +103,6 @@ internal fun TaskService.preparingNotification(): Notification = Notification.Bu
     .setOnlyAlertOnce(true)
     .setContentIntent(openApp())
     .build()
-
-internal fun TaskService.answerTooLate() = Handler(Looper.getMainLooper()).post {
-    Toast.makeText(this, getString(R.string.input_too_late, INPUT_TIMEOUT_MINUTES), Toast.LENGTH_LONG).show()
-}
 
 /**
  * 等待接管或回答时另发的醒目通知;其余状态没有。
@@ -154,8 +138,6 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
             val waiting = if (behind > 0) trPlural(R.plurals.task_behind, behind) else null
             takeoverTitle(state.reason) to listOfNotNull(state.message, payment, extra, waiting).joinToString("\n")
         }
-        is TaskState.WaitingInput -> getString(R.string.input_title) to
-            "${state.prompt}\n${getString(R.string.no_answer_note, INPUT_TIMEOUT_MINUTES)}"
         else -> return null
     }
     val b = Notification.Builder(this, CHANNEL_ATTENTION)
@@ -169,12 +151,6 @@ internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): 
     if (quiet) b.alertQuietly()
     when (state) {
         is TaskState.WaitingTakeover -> takeoverActions(run).forEach(b::addAction)
-        is TaskState.WaitingInput -> {
-            b.addAction(replyAction(run, state.options))
-            // 安卓通知最多显示 3 个按钮,所以是「回复」+ 前两个选项;
-            // 全部选项都放进回复的快捷选项(RemoteInput choices),多出的选项在那里能选到
-            state.options.orEmpty().take(2).forEachIndexed { i, o -> b.addAction(answerAction(run, o, i)) }
-        }
         else -> Unit
     }
     return b.build()
@@ -239,27 +215,6 @@ internal fun TaskService.takeoverAction(run: TaskRun, title: String, action: Str
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     return Notification.Action.Builder(null, title, pi).build()
-}
-
-internal fun TaskService.replyAction(run: TaskRun, options: List<String>?): Notification.Action {
-    val input = RemoteInput.Builder(KEY_REPLY).setLabel(getString(R.string.reply_hint))
-        .apply { if (!options.isNullOrEmpty()) setChoices(options.toTypedArray()) }
-        .build()
-    // 回复内容要由系统填进 Intent,只能用可变的 PendingIntent(Intent 是显式的)
-    val pi = PendingIntent.getService(
-        this, 6 + SLOT_STRIDE * run.slot, Intent(this, TaskService::class.java).setAction(ACTION_ANSWER).putExtra(EXTRA_RUN, run.key),
-        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    return Notification.Action.Builder(null, getString(R.string.action_reply), pi).addRemoteInput(input).build()
-}
-
-internal fun TaskService.answerAction(run: TaskRun, option: String, index: Int): Notification.Action {
-    val pi = PendingIntent.getService(
-        this, 10 + index + SLOT_STRIDE * run.slot,
-        Intent(this, TaskService::class.java).setAction(ACTION_ANSWER).putExtra(EXTRA_ANSWER, option).putExtra(EXTRA_RUN, run.key),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    return Notification.Action.Builder(null, option, pi).build()
 }
 
 internal suspend fun TaskService.prepareResult(run: TaskRun, end: TaskState, deliveryId: String): Delivery.Result {

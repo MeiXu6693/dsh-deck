@@ -17,6 +17,6 @@ class TaskPublishTest {
         assertFalse(TaskService.loopMayPublish(TaskState.Cancelled))
         assertFalse(TaskService.loopMayPublish(TaskState.Idle))
         assertTrue(TaskService.loopMayPublish(TaskState.Running(1, "看屏幕", "phone_observe")))
-        assertTrue(TaskService.loopMayPublish(TaskState.WaitingInput("哪个?", null)))
+        assertTrue(TaskService.loopMayPublish(TaskState.WaitingTakeover("manual", "请接管")))
     }
 }

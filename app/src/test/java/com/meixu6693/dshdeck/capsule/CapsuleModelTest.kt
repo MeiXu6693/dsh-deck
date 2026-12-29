@@ -97,7 +97,6 @@ class CapsuleModelTest {
         assertEquals(CapsuleKind.NeedTakeover to "需要你：付款", line(takeover, Takeover.Stage.Waiting).let { it.kind to it.text })
         assertEquals("需要你：请登录", line(TaskState.WaitingTakeover("login", "请登录"), Takeover.Stage.Waiting).text)
         assertEquals(CapsuleKind.NeedConfirm to "要你同意：发送", line(confirm).let { it.kind to it.text })
-        assertEquals(CapsuleKind.NeedAnswer to "Deck 问你：要哪个颜色？", line(TaskState.WaitingInput("要哪个颜色？")).let { it.kind to it.text })
         assertEquals(CapsuleKind.Held to "先等等：你打开了这个 App", line(TaskState.Held(GateReason("paused", "你打开了这个 App"))).let { it.kind to it.text })
         // 要你在手机上动一下手(在系统的选择框里选一个):算要你处理
         val pick = line(TaskState.Held(GateReason("waiting_user", "「聊天」在问用哪个，请在屏幕上选一下", needsYou = true)))
@@ -115,8 +114,8 @@ class CapsuleModelTest {
     // ---------- 优先级与件数 ----------
 
     @Test fun highestPriorityWinsAndCountsTasks() {
-        val v = shown(model.update(inputs(run("a", running("在搜牙膏")), run("b", TaskState.WaitingInput("要哪个？"))), 0))
-        assertEquals(CapsuleKind.NeedAnswer, v.kind)
+        val v = shown(model.update(inputs(run("a", running("在搜牙膏")), run("b", confirm)), 0))
+        assertEquals(CapsuleKind.NeedConfirm, v.kind)
         assertEquals("b", v.runKey)
         assertEquals("c-b", v.conversationId)
         assertEquals(2, v.count)
@@ -135,10 +134,10 @@ class CapsuleModelTest {
     @Test fun priorityOrder() {
         val held = TaskState.Held(GateReason("paused", "等一下"))
         val all = listOf(
-            run("run", running("x")), run("held", held), run("ask", TaskState.WaitingInput("?")), run("ok", confirm),
+            run("run", running("x")), run("held", held), run("ok", confirm),
             run("need", takeover, Takeover.Stage.Waiting), run("hand", TaskState.WaitingTakeover("login", "登录"), Takeover.Stage.HandedOver),
         )
-        val expected = listOf("hand", "need", "ok", "ask", "held", "run")
+        val expected = listOf("hand", "need", "ok", "held", "run")
         for (i in expected.indices) {
             val left = all.filter { it.key in expected.drop(i) }
             assertEquals(expected[i], shown(CapsuleModel().update(inputs(*left.toTypedArray()), 0)).runKey)
@@ -168,8 +167,8 @@ class CapsuleModelTest {
 
     @Test fun stateChangeSwitchesAtOnce() {
         model.update(inputs(run("a", running("一"))), 0)
-        val v = shown(model.update(inputs(run("a", TaskState.WaitingInput("要哪个？"))), 100))
-        assertEquals("Deck 问你：要哪个？", v.text)
+        val v = shown(model.update(inputs(run("a", confirm)), 100))
+        assertEquals("要你同意：发送", v.text)
     }
 
     // ---------- 只变宽不变窄 ----------
@@ -178,7 +177,7 @@ class CapsuleModelTest {
         val first = shown(model.update(inputs(run("a", running("一"))), 0)).widthEpoch
         assertEquals(first, shown(model.update(inputs(run("a", running("长一点的一句话"))), 2_000)).widthEpoch)
         assertEquals(first, shown(model.update(inputs(run("a", running("短"))), 4_000)).widthEpoch)
-        val need = shown(model.update(inputs(run("a", TaskState.WaitingInput("?"))), 5_000)).widthEpoch
+        val need = shown(model.update(inputs(run("a", confirm)), 5_000)).widthEpoch
         assertNotEquals(first, need)
         val back = shown(model.update(inputs(run("a", running("一"))), 6_000)).widthEpoch
         assertNotEquals(need, back)
@@ -222,12 +221,12 @@ class CapsuleModelTest {
         model.update(inputs(run("a", confirm), cardOpen = true), 10)
         assertTrue(!shown(model.update(inputs(run("a", confirm)), 20)).pill)
         // 同一件事换成了另一个等待:展开
-        val ask = TaskState.WaitingInput("要哪个颜色？")
-        assertTrue(shown(model.update(inputs(run("a", ask)), 30)).pill)
-        model.update(inputs(run("a", ask), cardOpen = true), 40)
-        assertTrue(!shown(model.update(inputs(run("a", ask)), 50)).pill)
+        val pick = TaskState.Held(GateReason("pick", "选择应用", needsYou = true))
+        assertTrue(shown(model.update(inputs(run("a", pick)), 30)).pill)
+        model.update(inputs(run("a", pick), cardOpen = true), 40)
+        assertTrue(!shown(model.update(inputs(run("a", pick)), 50)).pill)
         // 另一件也要你:展开,写「2 件要你处理」
-        val two = shown(model.update(inputs(run("a", ask), run("b", takeover, Takeover.Stage.Waiting)), 60))
+        val two = shown(model.update(inputs(run("a", pick), run("b", takeover, Takeover.Stage.Waiting)), 60))
         assertEquals("2 件要你处理 · 共 2 件" to true, two.text to two.pill)
     }
 
@@ -371,10 +370,10 @@ class CapsuleModelTest {
 
     @Test fun cardRunsActiveByPriorityThenEndedNewestFirst() {
         model.update(inputs(run("old", TaskState.Succeeded("a")), run("r", running("在搜"))), 0)
-        model.update(inputs(run("new", TaskState.Failed("x", FailKind.Model)), run("r", running("在搜")), run("q", TaskState.WaitingInput("要哪个？"))), 10)
+        model.update(inputs(run("new", TaskState.Failed("x", FailKind.Model)), run("r", running("在搜")), run("q", confirm)), 10)
         val rows = model.cardRuns()
         assertEquals(listOf("q", "r", "new", "old"), rows.map { it.run.key })
-        assertEquals(CapsuleKind.NeedAnswer to "Deck 问你：要哪个？", rows[0].kind to rows[0].line)
+        assertEquals(CapsuleKind.NeedConfirm to "要你同意：发送", rows[0].kind to rows[0].line)
         assertEquals(0L, rows[1].startedAt)
         assertNull(rows[0].startedAt)
         assertEquals(CapsuleKind.Failed, rows[2].kind)
@@ -459,7 +458,6 @@ class CapsuleModelTest {
             run("a", takeover, Takeover.Stage.Waiting) to CapsuleKind.NeedTakeover,
             run("a", takeover, Takeover.Stage.HandedOver) to CapsuleKind.HandedOver,
             run("a", confirm) to CapsuleKind.NeedConfirm,
-            run("a", TaskState.WaitingInput("哪个?", null)) to CapsuleKind.NeedAnswer,
             run("a", TaskState.Held(GateReason("queue", "排队中"))) to CapsuleKind.Held,
             run("a", TaskState.Held(GateReason("pick", "选一个", needsYou = true))) to CapsuleKind.NeedStep,
         )

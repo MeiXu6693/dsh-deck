@@ -85,7 +85,6 @@ interface CardActions {
     fun stop(runKey: String)
     fun takeOver(runKey: String)
     fun resume(runKey: String)
-    fun answer(runKey: String, text: String)
     fun approve(runKey: String, requestKey: Int)
     fun decline(runKey: String, requestKey: Int)
     fun openDeck(conversationId: String)

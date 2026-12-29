@@ -177,24 +177,10 @@ class ToolDispatcherTest {
         assertTrue(e.takeovers.single(), "hand_to_user(payment) 接管被跳过" in e.takeovers.single())
     }
 
-    @Test fun argsTrimmed() = runTest {
-        val r = toolDispatcher(FakeScreen()).execute(call("ask_user", """{"prompt":"  选哪个?\n","options":[" 同事张伟 ","同学张伟\t"]}"""))
-        assertEquals(Outcome.Input("选哪个?", listOf("同事张伟", "同学张伟")), r.outcome)
-        val d = toolDispatcher(FakeScreen())
-        // 去空白后为空、选项重复到不足两个:参数不对
-        assertEquals("invalid_arguments", d.execute(call("ask_user", """{"prompt":"  \n "}""")).content.s("error"))
-        assertEquals("invalid_arguments", d.execute(call("ask_user", """{"prompt":"选","options":["A"," "]}""")).content.s("error"))
-        assertEquals("invalid_arguments", d.execute(call("ask_user", """{"prompt":"选","options":["A"," A "]}""")).content.s("error"))
-        assertEquals(listOf("A", "B"), (d.execute(call("ask_user", """{"prompt":"选","options":["A","B"," A"]}""")).outcome as Outcome.Input).options)
-    }
-
     @Test fun terminalOutcomes() = runTest {
         val d = toolDispatcher(FakeScreen())
         // 办完不经工具:没有 finish 这个工具了
         assertTrue(d.definitions().none { it.name == "finish" })
-        assertEquals(Outcome.Input("哪个?"), d.execute(call("ask_user", """{"prompt":"哪个?"}""")).outcome)
-        assertEquals(Outcome.Input("选", listOf("a", "b")), d.execute(call("ask_user", """{"prompt":"选","options":["a","b"]}""")).outcome)
-        assertEquals("invalid_arguments", d.execute(call("ask_user", """{"prompt":"选","options":["a"]}""")).content.s("error"))
         assertEquals(Outcome.Failure("卡住"), d.execute(call("end_not_done", """{"message":"卡住"}""")).outcome)
         val rf = d.execute(call("end_not_done", """{"message":"m","subtype":"blocked","recoverable":true}"""))
         assertEquals(Outcome.Failure("m", "blocked", true), rf.outcome)

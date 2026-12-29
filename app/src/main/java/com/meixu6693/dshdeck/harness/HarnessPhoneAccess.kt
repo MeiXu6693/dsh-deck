@@ -178,7 +178,7 @@ internal class HarnessPhoneAccess(
 
     override suspend fun call(name: String, arguments: JsonObject): ToolExecution {
         val started = System.currentTimeMillis()
-        val result = if (web && name !in setOf("ask_user", "hand_to_user", "request_confirmation")) {
+        val result = if (web && name !in setOf("hand_to_user", "request_confirmation")) {
             try {
                 manualControl.webRequest(webObserver) { callLocked(name, arguments) }
             } catch (_: ManualControl.Interrupted) {
@@ -242,7 +242,7 @@ internal class HarnessPhoneAccess(
                     val apps = AndroidUseConsent.apps(marked.content, context.packageManager, currentUser)
                     if (!valid()) failure("phone_permission_changed") else marked.with(content = apps)
                 }
-                "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
+                "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
                 else -> runPhone(name, arguments, admission, epoch, grants, arrival, valid)
             }
         }

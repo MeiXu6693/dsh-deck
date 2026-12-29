@@ -51,8 +51,8 @@ internal interface Capability {
     /** 本任务开始:把工具要用的端口与状态放进工具上下文。 */
     fun onTaskStart(ctx: ToolContext) {}
 
-    /** 任务里用户答过话(回答了追问、交回了接管)。 */
-    fun onUserAnswered(ctx: ToolContext) {}
+    /** 用户完成接管并交回手机。 */
+    fun onHandBack(ctx: ToolContext) {}
 
     /**
      * 在本能力的屏上要做一次对外动作(发送、提交,见 [com.meixu6693.dshdeck.core.action.OutwardPacing])了;[site] 是它所在的网站或 App。

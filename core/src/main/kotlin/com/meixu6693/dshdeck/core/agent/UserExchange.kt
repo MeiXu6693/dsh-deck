@@ -27,16 +27,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-/**
- * 等用户:回答追问、交回接管、回答确认。等待期间对外显示等待的状态,等完换回 [running](由调用方给);
- * 用户的决定(或超时、跳过)做成这次调用的工具结果。界面经 [answerInput] 一类方法把用户的回答交进来。
- */
+/** 等用户确认或交回接管。按请求编号处理结果，结束后恢复运行状态。 */
 internal class UserExchange(
     private val tools: ToolDispatcher,
     private val confirmations: ConfirmationGate?,
     /** 等用户回答确认的时限,到时按不同意;为 null 时一直等。 */
     private val confirmTimeoutMs: Long?,
-    private val inputTimeoutMs: Long,
     private val setState: (TaskState) -> Unit,
     private val emit: (RunEvent) -> Unit,
     private val now: () -> Long,
@@ -47,10 +43,7 @@ internal class UserExchange(
     @Volatile var activeAsk: Delivery.Ask? = null
         private set
     @Volatile private var takeoverReply: CompletableDeferred<HandBack>? = null
-    @Volatile private var inputReply: CompletableDeferred<String>? = null
     @Volatile private var confirmationReply: CompletableDeferred<ConfirmChoice>? = null
-    /** 回答换成给模型的样子(带着用户屏幕时换成说明,见 [UserScreenTurns.asText]);默认原样。 */
-    var answerText: suspend (String) -> String = { it }
 
     fun begin(thread: String, run: RunProvenance, channel: Interaction = LocalInteraction) {
         threadId = thread
@@ -77,56 +70,14 @@ internal class UserExchange(
     fun resumeAfterTakeover(result: HandBack, askId: String? = null): Boolean =
         if (matches(askId)) takeoverReply?.complete(result) ?: false else false
 
-    /** 没有在等的问题(已超时、已答过)时返回 false。 */
-    fun answerInput(text: String, askId: String? = null): Boolean =
-        if (matches(askId)) inputReply?.complete(text) ?: false else false
-
-    /** 渠道的新指令取代旧提问：结束这次等待，不让旧任务无限占着会话。 */
-    fun cancelInput(askId: String): Boolean {
-        val ask = activeAsk
-        if (ask?.askId != askId || ask.kind != Delivery.Ask.Kind.Input) return false
-        val pending = inputReply ?: return false
-        pending.cancel()
-        return true
-    }
-
     fun answerConfirmation(choice: ConfirmChoice, askId: String? = null): Boolean =
         if (matches(askId)) confirmationReply?.complete(choice) ?: false else false
 
     /** 任务结束:不再等任何回答。 */
     fun clear() {
         takeoverReply = null
-        inputReply = null
         confirmationReply = null
         activeAsk = null
-    }
-
-    /** 等用户回答追问,最多 [inputTimeoutMs];超时返回 null。用户的回答可能是验证码一类,不记。 */
-    suspend fun awaitAnswer(prompt: String, options: List<String>?): String? {
-        if (provenance.attendance == Attendance.Unattended) return null
-        val pending = CompletableDeferred<String>().also { inputReply = it }
-        val ask = ask(Delivery.Ask.Kind.Input, prompt)
-        activeAsk = ask
-        setState(TaskState.WaitingInput(prompt, options))
-        emit(RunEvent.State(now(), "waiting_input", detail(prompt)))
-        return try {
-            if (announce(ask) == DeliveryState.Failed) null
-            else withTimeoutOrNull(inputTimeoutMs) { pending.await() }
-        } finally {
-            inputReply = null
-            resolve(ask)
-        }.also { if (it == null) emit(RunEvent.State(now(), "no_answer", detail(prompt))) }?.let { answerText(it) }
-    }
-
-    suspend fun input(o: Outcome.Input, running: TaskState): ToolExecution {
-        val answer = awaitAnswer(o.prompt, o.options)
-        // 用户在任务里给的事实也是核查的依据
-        answer?.let { tools.noteUserAnswer(o.prompt, it) }
-        setState(running)
-        return ToolExecution(buildJsonObject {
-            if (answer != null) { put("ok", true); put("answer", answer) }
-            else { put("ok", false); put("error", "no_answer"); put("message", INPUT_TIMEOUT_MESSAGE); put("recoverable", true); put("counts_as_failure", false) }
-        })
     }
 
     /** 等用户交回;取消任务(aborted)时返回 null。等待不超时,避免仍需用户处理时丢掉任务现场。 */
@@ -239,7 +190,6 @@ internal class UserExchange(
     private fun detail(s: String) = RunEvent.clip(Redactor.text(s))
 
     companion object {
-        val INPUT_TIMEOUT_MESSAGE: String get() = Feedback["no_answer_message"]
         val HANDBACK_NOTE: String get() = Feedback["handback_note"]
         val NO_HANDBACK_NOTE: String get() = Feedback["no_handback_note"]
         val USER_FINISHED_PROMPT: String get() = Feedback["user_finished_prompt"]

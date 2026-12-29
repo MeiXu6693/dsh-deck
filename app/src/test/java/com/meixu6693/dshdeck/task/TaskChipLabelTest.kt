@@ -36,7 +36,6 @@ class TaskChipLabelTest {
     @Test fun personalDetailsNeverBecomeWaitingLabels() {
         val request = ConfirmationRequest(IrrevAction.order, "private recipient", "private content", null, "app")
         assertEquals("等你同意", label(TaskState.WaitingConfirmation(request)))
-        assertEquals("等你回答", label(TaskState.WaitingInput("private question")))
         assertEquals("等你接手", label(TaskState.WaitingTakeover("payment", "private", amount = "999")))
         assertEquals("等待解锁", label(TaskState.Held(TaskGate.LOCKED)))
     }

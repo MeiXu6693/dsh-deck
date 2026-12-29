@@ -60,7 +60,6 @@ class HarnessRun(
     private val selfPackage: String,
     private val outwardPacing: OutwardPacing,
     private val maxSteps: Int,
-    inputTimeoutMs: Long,
     confirmTimeoutMs: Long,
     private val userScreens: UserScreenSource?,
     sink: RunSink,
@@ -83,19 +82,16 @@ class HarnessRun(
     val activeAsk: Delivery.Ask? get() = user.activeAsk
     private val confirmations = ConfirmationGate()
     private val user = UserExchange(
-        tools, confirmations, confirmTimeoutMs, inputTimeoutMs,
+        tools, confirmations, confirmTimeoutMs,
         { _state.value = it }, ::emit, clock,
     )
     private var gateState: TaskState = TaskState.Idle
     @Volatile private var activeTurn: ExternalTurn? = null
 
-    fun cancelInput(askId: String) = user.cancelInput(askId)
-    fun answerInput(text: String) = user.answerInput(text)
     fun answerConfirmation(approved: Boolean) =
         user.answerConfirmation(if (approved) ConfirmChoice.Once else ConfirmChoice.Deny)
 
     suspend fun run(spec: RunSpec, inbox: RunInbox): TaskState {
-        user.answerText = if (spec.provenance.origin == RunOrigin.Ui) ::inputText else { text -> text }
         user.begin(spec.threadId, spec.provenance, interaction)
         emit(RunEvent.TaskStarted(clock(), Redactor.text(spec.goal), "DeepSeek Harness",
             origin = spec.provenance.origin.takeIf { it != RunOrigin.Ui }?.name?.lowercase(),
@@ -108,7 +104,6 @@ class HarnessRun(
                     runExternal(spec.goal, spec.provenance, inbox)
                 }
                 inbox.bind(object : RunInbox.Handler {
-                    override suspend fun answer(text: String, askId: String?) = user.answerInput(text, askId)
                     override suspend fun confirm(choice: ConfirmChoice, askId: String?) = user.answerConfirmation(choice, askId)
                     override suspend fun handBack(result: HandBack, askId: String?) = user.resumeAfterTakeover(result, askId)
                     override fun cancel() = task.cancel()
@@ -213,7 +208,6 @@ class HarnessRun(
                     val result = executor.run(call, Origin.Model(currentStep), object : FollowUp {
                         override suspend fun resolve(exec: ToolExecution): ToolExecution? = when (val outcome = exec.outcome) {
                             is Outcome.Confirm -> user.confirm(outcome, currentStep, state)
-                            is Outcome.Input -> user.input(outcome, state)
                             is Outcome.Takeover -> {
                                 confirmations.reset()
                                 user.takeover(outcome, state)
@@ -245,7 +239,7 @@ class HarnessRun(
                 }
             }
         }
-        var prompt = user.answerText(raw)
+        var prompt = inputText(raw, provenance.origin)
         while (true) {
             _state.value = running()
             owner.ensureActive()
@@ -266,14 +260,15 @@ class HarnessRun(
             if (updates.isEmpty()) return if (inbox.wasCancelled) TaskState.Cancelled else end
             val messages = updates.map { update ->
                 emit(RunEvent.State(now(), "steer_received", detail(update.messageId)))
-                user.answerText(update.text)
+                inputText(update.text, provenance.origin)
             }
             prompt = messages.joinToString("\n")
         }
     }
 
     /** Share only this message's files. The SDK resolves the workspace path and owns image handling. */
-    private suspend fun inputText(raw: String): String {
+    private suspend fun inputText(raw: String, origin: RunOrigin): String {
+        if (origin != RunOrigin.Ui) return raw
         val source = userScreens ?: return raw
         val input = UserScreenMessage.parse(raw)
         if (!input.hasScreen) return raw
@@ -329,6 +324,5 @@ class HarnessRun(
 
     companion object {
         const val UNLIMITED_STEPS = Int.MAX_VALUE
-        const val DEFAULT_INPUT_TIMEOUT_MS = 15 * 60_000L
     }
 }

@@ -48,7 +48,6 @@ sealed interface ExchangeStatus {
         val reason: String, val message: String,
         val item: String? = null, val amount: String? = null, val address: String? = null,
     ) : ExchangeStatus
-    data class NeedsInput(val prompt: String, val options: List<String>?) : ExchangeStatus
     /**
      * 等用户同意一次要花钱的操作(只能同意这一次);[title]「要你同意:<动作>」,[body] 一行一个字段(App、对象、完整内容、金额)。
      * [key] 是这次申报的编号,按钮带着它,点在旧卡片上不算数。
@@ -121,7 +120,6 @@ data class Exchange(
 fun liveLine(ex: Exchange): String? {
     when (ex.status) {
         is ExchangeStatus.NeedsTakeover -> return tr(R.string.takeover_title)
-        is ExchangeStatus.NeedsInput -> return tr(R.string.chat_wait_answer)
         is ExchangeStatus.NeedsConfirmation -> return tr(R.string.chat_wait_approval)
         is ExchangeStatus.Queued -> return tr(R.string.chat_queued)
         else -> Unit

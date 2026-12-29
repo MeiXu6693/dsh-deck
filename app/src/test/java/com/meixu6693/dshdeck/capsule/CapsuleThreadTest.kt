@@ -105,9 +105,7 @@ class CapsuleThreadTest {
         assertEquals(listOf("你:问题a", "注:在想下一步"), texts(CapsuleThreads.build(emptyList(), 10, listOf(thinking))))
     }
 
-    @Test fun liveWaitsShowTheQuestionAndAppLine() {
-        val ask = live("a", TaskState.WaitingInput("要大的还是小的？"), CapsuleKind.NeedAnswer)
-        assertEquals(listOf("你:问题a", "答:要大的还是小的？"), texts(CapsuleThreads.build(emptyList(), 10, listOf(ask))))
+    @Test fun liveAndCompletedTurnsShowAppLine() {
         val inApp = live("b", TaskState.Running(2, "n"), CapsuleKind.Running, draft = "在看")
         assertEquals(listOf("你:问题b", "注:购物 · 在干活", "答:在看"),
             texts(CapsuleThreads.build(emptyList(), 10, listOf(inApp)) { listOf("购物") }))

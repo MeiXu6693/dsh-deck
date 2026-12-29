@@ -48,7 +48,6 @@ internal suspend fun TaskRun.assembleAgent(
         sink = record.sink,
         trace = record.trace,
         maxSteps = env.evalHooks.maxSteps ?: spec.stepBudget ?: HarnessRun.UNLIMITED_STEPS,
-        inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,
         confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
         selfPackage = service.packageName,
         interaction = service.interaction(conversationId, channelPeer),

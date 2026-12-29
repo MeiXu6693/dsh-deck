@@ -36,7 +36,6 @@ data class RunSpec(
 sealed interface RunInput {
     /** 当前轮结束后依次交给 DSH。已开始的操作做完，等待间隔可被唤醒。 */
     data class Steer(val messageId: String, val text: String) : RunInput
-    data class Answer(val text: String, val askId: String? = null) : RunInput
     data class Confirm(val choice: ConfirmChoice, val askId: String? = null) : RunInput
     data class HandBack(val result: com.meixu6693.dshdeck.core.tool.HandBack, val askId: String? = null) : RunInput
     data object Cancel : RunInput

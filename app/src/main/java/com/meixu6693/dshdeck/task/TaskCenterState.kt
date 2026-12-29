@@ -73,7 +73,7 @@ internal data class PhonePreviewFrame(
     val input: com.meixu6693.dshdeck.cap.phone.display.PipInput?,
     val takeoverStage: Takeover.Stage,
 ) {
-    val needsYou: Boolean get() = state is TaskState.WaitingInput || state is TaskState.WaitingConfirmation ||
+    val needsYou: Boolean get() = state is TaskState.WaitingConfirmation ||
         (state is TaskState.WaitingTakeover && takeoverStage != Takeover.Stage.None) ||
         (state is TaskState.Held && state.reason.needsYou)
     val done: Boolean get() = state is TaskState.Succeeded || state is TaskState.Failed || state is TaskState.Cancelled

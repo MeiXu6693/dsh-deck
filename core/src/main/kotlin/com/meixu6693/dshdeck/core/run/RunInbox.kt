@@ -9,7 +9,6 @@ class RunInbox {
     data class UserSteer(val messageId: String, val text: String, val currentTaskOnly: Boolean = false)
 
     internal interface Handler {
-        suspend fun answer(text: String, askId: String?): Boolean
         suspend fun confirm(choice: ConfirmChoice, askId: String?): Boolean
         suspend fun handBack(result: HandBack, askId: String?): Boolean
         fun cancel()
@@ -51,8 +50,6 @@ class RunInbox {
     suspend fun send(input: RunInput): InputReceipt = when (input) {
         is RunInput.Steer -> steer(input.messageId, input.text)
         RunInput.Cancel -> cancel()
-        is RunInput.Answer -> if (closed) InputReceipt.Closed else
-            if (handler?.answer(input.text, input.askId) == true) InputReceipt.Accepted else InputReceipt.NoPendingInteraction
         is RunInput.Confirm -> if (closed) InputReceipt.Closed else
             if (handler?.confirm(input.choice, input.askId) == true) InputReceipt.Accepted else InputReceipt.NoPendingInteraction
         is RunInput.HandBack -> if (closed) InputReceipt.Closed else

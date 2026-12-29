@@ -116,7 +116,6 @@ internal object TracePayload {
                 return if (args is JsonPrimitive && args.isString) encoded(raw, safe) else safe
             }
             fun result(op: Verb?, item: JsonElement): JsonElement {
-                if (op == Verb.AskUser) return JsonPrimitive(MASK)
                 fun plain(element: JsonElement): JsonElement {
                     val raw = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
                     val value = raw?.let(::parsed) ?: element

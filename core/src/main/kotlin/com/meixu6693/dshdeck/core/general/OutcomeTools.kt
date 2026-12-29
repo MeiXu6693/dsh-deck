@@ -15,7 +15,6 @@ import com.meixu6693.dshdeck.core.tool.ToolExecution
 import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.tool.bool
 import com.meixu6693.dshdeck.core.tool.capField
-import com.meixu6693.dshdeck.core.tool.fail
 import com.meixu6693.dshdeck.core.tool.okObj
 import com.meixu6693.dshdeck.core.tool.str
 import kotlinx.serialization.json.buildJsonObject
@@ -41,27 +40,6 @@ internal object EndNotDone : AgentTool {
         return ToolExecution(buildJsonObject {
             put("ok", false); put("reported", true); put("subtype", st); put("recoverable", rec); put("counts_as_failure", false)
         }, outcome = Outcome.Failure(m, st, rec))
-    }
-}
-
-internal object AskUser : AgentTool {
-    override val verb = Verb.AskUser
-    override val label = "问你一个问题"
-    override val risk = Risk.Read
-    override val def = ToolDef("ask_user",
-        Prompts.tool("ask_user"),
-        mapOf("prompt" to str("The question to show the user."),
-            "options" to buildJsonObject {
-                put("type", "array"); put("description", "Optional 2-8 answer choices."); put("minItems", 2); put("maxItems", 8)
-                put("items", buildJsonObject { put("type", "string") })
-            }),
-        listOf("prompt"))
-
-    override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val q = a.str("prompt", max = 1000)!!.trim()
-        val opts = a.strList("options", 2, 8)?.map(String::trim)?.distinct()
-        if (opts != null && opts.size < 2) throw ArgError("options", "must have at least 2 different choices")
-        return ToolExecution(okObj { put("asked", true) }, outcome = Outcome.Input(q, opts))
     }
 }
 

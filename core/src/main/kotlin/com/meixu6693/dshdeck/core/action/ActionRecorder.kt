@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import com.meixu6693.dshdeck.core.tool.Verb
 
 /**
@@ -63,9 +62,7 @@ class ActionRecorder(
         step: Int, tool: String, verb: Verb?, content: JsonObject, extra: JsonObject, changed: Boolean?, shotId: Int?, durationMs: Long,
         source: String, callId: String, waitMs: Long = 0,
     ) {
-        // 用户的回答可能是验证码一类,不进运行记录
-        val shown = if (verb == Verb.AskUser && content.containsKey("answer")) JsonObject(content + ("answer" to JsonPrimitive(HIDDEN_ANSWER))) else content
-        val recorded = Redactor.result(verb, shown).let { if (extra.isEmpty()) it else JsonObject(it + extra) }
+        val recorded = Redactor.result(verb, content).let { if (extra.isEmpty()) it else JsonObject(it + extra) }
         event(RunEvent.ToolResult(clock(), step, tool, RunEvent.clipResult(Redactor.text(recorded.toString())), changed, shotId, durationMs,
             waitMs = waitMs, source = source, callId = callId))
     }
@@ -82,9 +79,5 @@ class ActionRecorder(
             // 同上
         }
         return id
-    }
-
-    private companion object {
-        const val HIDDEN_ANSWER = "(用户的回答,不记录)"
     }
 }

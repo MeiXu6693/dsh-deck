@@ -17,7 +17,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
  * - 这个 App 的实际节奏是 [AppTempo.CAREFUL](全局或按应用设为像人)时按 [careful] 的范围停(更久);
  *   [AppTempo.FAST] 的 App 里做完的动作不记停留,还把之前记下的清掉:里面不等,出去也不补旧的停留。
  * - 限制浏览快慢的 App([capped] 为真)换到新的一屏的次数照样记;给了 [screenCap] 时一个任务里换屏至多这么多次,到了之后 [capReached] 为真,
- *   调用方不再换屏;用户答过话([userAnswered])后重新计数;本任务在这个 App 里做成过对外动作([outwardDone],发送、提交一类)
+ *   调用方不再换屏;用户交回手机([onHandBack])后重新计数;本任务在这个 App 里做成过对外动作([outwardDone],发送、提交一类)
  *   之后不再设上限。默认不设上限([screenCap] 为 null):硬停下来问人会让读、汇总一类的任务和没人在旁边的任务做不完,
  *   被拦的风险靠更久的停留去压。
  *
@@ -122,9 +122,9 @@ class AppPacing(
         if (random != null) outward += app
     }
 
-    /** 用户答过话(回答了追问、交回了接管):各 App 的屏数重新算。 */
+    /** 用户交回手机:各 App 的屏数重新算。 */
     @Synchronized
-    fun userAnswered() = screens.clear()
+    fun onHandBack() = screens.clear()
 
     private fun limitsFor(tempo: AppTempo) = if (tempo == AppTempo.CAREFUL) careful else limits
 

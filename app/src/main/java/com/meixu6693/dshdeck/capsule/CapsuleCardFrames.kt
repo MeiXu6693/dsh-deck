@@ -139,7 +139,6 @@ internal fun Detail(
                                 Text(content.body, style = Body, color = c.ink2)
                                 Text(ConfirmationCopy.NOTE, style = Sub, color = c.ink3)
                             }
-                            is CardContent.Question -> Text(content.prompt, style = Body, color = c.ink)
                             is CardContent.Held -> Text(content.why, style = Body, color = c.ink2)
                             // 结束了的是对话卡片,不在这里
                             is CardContent.Result -> Unit
@@ -169,10 +168,6 @@ internal fun Pinned(content: CardContent?, key: String, actions: CardActions) {
                 Spacer(Modifier.height(0.dp))
                 Action(CardCopy.APPROVE_ONCE_ONLY, ButtonKind.Primary) { actions.approve(key, content.key) }
                 Action(CardCopy.DECLINE, ButtonKind.Tonal) { actions.decline(key, content.key) }
-            }
-            is CardContent.Question -> if (content.options.isNotEmpty()) {
-                Spacer(Modifier.height(0.dp))
-                content.options.forEach { o -> Action(o, ButtonKind.Tonal) { actions.answer(key, o) } }
             }
             is CardContent.Held -> if (content.resumable) {
                 Spacer(Modifier.height(0.dp))

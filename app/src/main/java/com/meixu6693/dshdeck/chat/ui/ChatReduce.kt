@@ -29,7 +29,7 @@ internal object ChatReduce {
     }
 
     internal fun ExchangeStatus.needsUser() =
-        this is ExchangeStatus.NeedsTakeover || this is ExchangeStatus.NeedsInput || this is ExchangeStatus.Paused ||
+        this is ExchangeStatus.NeedsTakeover || this is ExchangeStatus.Paused ||
             this is ExchangeStatus.NeedsConfirmation
 
     internal fun reduce(ex: Exchange, s: TaskState, appLabel: (String) -> String = { it }, toolLabel: (String) -> String = { it }): Exchange =
@@ -85,7 +85,6 @@ internal object ChatReduce {
         )
         is TaskState.WaitingTakeover ->
             ex.copy(status = ExchangeStatus.NeedsTakeover(s.reason, s.message, s.item, s.amount, s.address), waitingForModel = false, draft = null)
-        is TaskState.WaitingInput -> ex.copy(status = ExchangeStatus.NeedsInput(s.prompt, s.options), waitingForModel = false, draft = null)
         is TaskState.WaitingConfirmation -> ex.copy(
             waitingForModel = false,
             draft = null,

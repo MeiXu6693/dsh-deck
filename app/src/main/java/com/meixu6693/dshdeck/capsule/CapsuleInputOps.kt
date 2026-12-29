@@ -90,7 +90,6 @@ internal fun CapsuleController.submit(c: CardView, kind: CardInputKind, text: St
                 TaskService.start(context, text, it.conversationId, messageId = UUID.randomUUID().toString())
             }
         }
-        CardInputKind.Answer -> run?.let { TaskService.answer(context, text, it.key) }
         CardInputKind.Continue -> run?.let { startIn(it.conversationId, text) }
         CardInputKind.Start -> startIn(conversationId ?: ConversationStore.shared(context).newConversation(), text)
     }

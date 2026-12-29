@@ -13,7 +13,7 @@ sealed interface Delivery {
         override val id: String, override val threadId: String, val askId: String,
         val kind: Kind, val text: String,
     ) : Delivery {
-        enum class Kind { Input, Confirm, Takeover }
+        enum class Kind { Confirm, Takeover }
     }
 
     data class Result(

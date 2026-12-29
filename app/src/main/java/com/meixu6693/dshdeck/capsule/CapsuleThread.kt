@@ -127,7 +127,6 @@ object CapsuleThreads {
             else -> {
                 val note = if (places.isNotEmpty()) ThreadItem.Note("$base-n", appLine(places, r.kind), r.kind) else null
                 val answer = when (val c = CapsuleCards.content(r)) {
-                    is CardContent.Question -> ThreadItem.Answer("$base-a", c.prompt)
                     is CardContent.Confirm -> ThreadItem.Answer("$base-a", c.title + "\n" + c.body)
                     is CardContent.Takeover -> ThreadItem.Answer("$base-a", listOf(c.need, c.body).filter(String::isNotBlank).joinToString("\n"))
                     is CardContent.Held -> ThreadItem.Note("$base-a", c.why, r.kind)

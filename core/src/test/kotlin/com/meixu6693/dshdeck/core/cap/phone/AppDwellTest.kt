@@ -8,6 +8,8 @@ import com.meixu6693.dshdeck.core.assembly.toolDispatcher
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.model.Part
+import com.meixu6693.dshdeck.core.tool.HandBack
+import com.meixu6693.dshdeck.core.tool.HandBackOutcome
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
@@ -96,7 +98,7 @@ class AppDwellTest {
         assertTrue("${typed.waitMs}", typed.waitMs > 0)
     }
 
-    @Test fun carefulAppsStopAtTheScreenBudgetUntilTheUserAnswers() = runTest {
+    @Test fun carefulAppsStopAtTheScreenBudgetUntilTheUserHandsBack() = runTest {
         val screen = Pages()
         val t = tools(screen, AppPacing(Random(1), screenCap = 3))
         val ex = executor(t)
@@ -104,7 +106,7 @@ class AppDwellTest {
         // 已换了三屏:换屏的动作不做,说明为什么停
         val stopped = ex.tap(t)
         assertEquals("page_limit", stopped.error())
-        assertTrue(stopped.content["message"].toString(), stopped.content["message"].toString().contains("ask_user"))
+        assertTrue(stopped.content["message"].toString(), stopped.content["message"].toString().contains("Do not try to open more screens"))
         assertTrue(stopped.content["message"].toString().contains("Deck reached its per-task app screen budget"))
         val budget = stopped.content["navigationBudget"] as JsonObject
         assertEquals(JsonPrimitive("app_screens"), budget["scope"])
@@ -115,8 +117,10 @@ class AppDwellTest {
         // 打字照常
         val sid = t.execute(Part.ToolCall("o", "phone_observe", "{}")).content["snapshotId"]!!.jsonPrimitive.content
         assertEquals(JsonPrimitive(true), ex.run(Part.ToolCall("y", "phone_type_text", """{"ref":"@e1","snapshotId":"$sid","text":"a"}"""), Origin.Model(1)).execution().content["ok"])
-        // 用户答过话:接着做
-        t.noteUserAnswer("还要接着看吗?", "继续")
+        // 跳过接管不能重置屏数，完成交回才可以继续。
+        t.noteTakeover("manual", HandBack(HandBackOutcome.skipped))
+        assertEquals(stopped.content["error"], ex.tap(t).content["error"])
+        t.noteTakeover("manual", HandBack(HandBackOutcome.complete))
         assertEquals(JsonPrimitive(true), ex.tap(t).content["ok"])
         assertEquals(4, screen.page)
     }

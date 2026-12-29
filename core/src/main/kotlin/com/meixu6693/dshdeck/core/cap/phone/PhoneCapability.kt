@@ -64,7 +64,7 @@ internal class PhoneCapability(
     }
 
     /** 用户答过话:限制浏览快慢的 App 的屏数重新算(用户答应了接着看)。 */
-    override fun onUserAnswered(ctx: ToolContext) = dwell.userAnswered()
+    override fun onHandBack(ctx: ToolContext) = dwell.onHandBack()
 
     /** App 里的对外动作做成之后,这个 App 不再设屏数上限(成批联系、投递做到 App 自己的上限为止)。 */
     override fun onOutwardEnd(ctx: ToolContext, site: String, done: Boolean) = dwell.outwardEnd(site, done)

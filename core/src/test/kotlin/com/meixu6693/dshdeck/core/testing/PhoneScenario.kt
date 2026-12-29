@@ -46,7 +46,7 @@ internal class PhoneScenario(
         },
         harnessPhoneDispatcher(spec, screen, inlineScreen = inlineScreen), gate = {}, interaction = LocalInteraction,
         selfPackage = selfPackage, outwardPacing = OutwardPacing.Off, maxSteps = maxSteps,
-        inputTimeoutMs = timeout, confirmTimeoutMs = timeout, userScreens = null, sink = sink, trace = null,
+        confirmTimeoutMs = timeout, userScreens = null, sink = sink, trace = null,
     )
 
     suspend fun run() = task.run(spec, inbox)

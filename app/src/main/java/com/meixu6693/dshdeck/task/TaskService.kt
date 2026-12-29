@@ -5,7 +5,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.RemoteInput
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -268,11 +267,6 @@ class TaskService : Service() {
             ACTION_FINISHED_MYSELF -> run?.finishedMyself(waitKeyOf(intent))
             ACTION_SKIP -> run?.skip(waitKeyOf(intent))
             ACTION_PUT_ASIDE -> run?.putAside(waitKeyOf(intent))
-            ACTION_ANSWER -> {
-                val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()
-                    ?: intent.getStringExtra(EXTRA_ANSWER)
-                if (!text.isNullOrBlank()) run?.answer(text.trim(), ::answerTooLate)
-            }
             ACTION_APPROVE, ACTION_DECLINE -> {
                 val key = if (intent.hasExtra(ConfirmationNotifier.EXTRA_REQUEST)) intent.getIntExtra(ConfirmationNotifier.EXTRA_REQUEST, 0) else null
                 val choice = when {
@@ -391,9 +385,6 @@ class TaskService : Service() {
             return SendOutcome.Delivered
         }
 
-        /** 追问等回答的时限:交给 HarnessRun,通知和卡片上写的分钟数也从这里来。 */
-        const val INPUT_TIMEOUT_MS = HarnessRun.DEFAULT_INPUT_TIMEOUT_MS
-        const val INPUT_TIMEOUT_MINUTES = INPUT_TIMEOUT_MS / 60_000
         const val ACTION_START = "com.meixu6693.dshdeck.task.START"
         const val ACTION_ENQUEUE_FOLLOWUP = "com.meixu6693.dshdeck.task.ENQUEUE_FOLLOWUP"
         const val ACTION_DRAIN_FOLLOWUPS = "com.meixu6693.dshdeck.task.DRAIN_FOLLOWUPS"
@@ -423,7 +414,6 @@ class TaskService : Service() {
         /** 接管通知按钮带的「第几次等待」,见 [Takeover.waitKey]。 */
         const val EXTRA_WAIT_KEY = "com.meixu6693.dshdeck.task.WAIT_KEY"
         internal const val EXTRA_HANDOFF_MAIN_DONE = "com.meixu6693.dshdeck.task.HANDOFF_MAIN_DONE"
-        const val ACTION_ANSWER = "com.meixu6693.dshdeck.task.ANSWER"
         const val ACTION_APPROVE = "com.meixu6693.dshdeck.task.APPROVE"
         const val ACTION_DECLINE = "com.meixu6693.dshdeck.task.DECLINE"
         internal const val EXTRA_GOAL = "goal"
@@ -435,12 +425,10 @@ class TaskService : Service() {
         internal const val EXTRA_CHANNEL_ID = "channel_id"
         internal const val EXTRA_PEER_ID = "peer_id"
         internal const val EXTRA_CHANNEL_MESSAGE_ID = "channel_message_id"
-        internal const val EXTRA_ANSWER = "answer"
         /** 通知按钮所属任务的编号([TaskRun.key])。 */
         const val EXTRA_RUN = "com.meixu6693.dshdeck.task.RUN"
         /** 等用户回答确认最多这么久,到时按不同意(不在手机旁时任务不会一直挂着,也绝不自动同意)。 */
         const val CONFIRM_TIMEOUT_MS = 15 * 60_000L
-        internal const val KEY_REPLY = "reply"
         const val CHANNEL_ATTENTION = "task_attention"
         const val CHANNEL_PROGRESS = "task_progress"
         const val CHANNEL_RESULT = "task_result_v2"
@@ -598,15 +586,6 @@ class TaskService : Service() {
 
         fun putAside(context: Context, waitKey: Int? = null, runKey: String? = null) = send(context, ACTION_PUT_ASIDE, waitKey, runKey)
 
-        /** 回答 Agent 的提问(ask_user)。 */
-        fun answer(context: Context, text: String, runKey: String? = null) {
-            if (!stateFor(context, runKey).isActive()) return
-            context.startService(
-                Intent(context, TaskService::class.java).setAction(ACTION_ANSWER).putExtra(EXTRA_ANSWER, text)
-                    .apply { if (runKey != null) putExtra(EXTRA_RUN, runKey) },
-            )
-        }
-
         /** 同意编号为 [key] 的那次申报([ConfirmationNotifier.requestKey]);已经换成别的申报时不算数。 */
         fun approve(context: Context, key: Int, runKey: String? = null) = confirm(context, ACTION_APPROVE, key, runKey)
 
@@ -681,7 +660,6 @@ class TaskService : Service() {
                 else -> tr(R.string.chat_waiting_for_you) to state.reason.why
             }
             is TaskState.WaitingTakeover -> tr(R.string.takeover_title) to state.message
-            is TaskState.WaitingInput -> tr(R.string.input_title) to state.prompt
             is TaskState.WaitingConfirmation -> ConfirmationCopy.title(state.request) to ConfirmationCopy.body(state.request, appLabel(state.request.app))
             is TaskState.Succeeded ->
                 if (!state.doubtful) tr(R.string.task_done) to state.answer

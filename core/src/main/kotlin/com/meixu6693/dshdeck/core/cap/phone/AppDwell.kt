@@ -60,8 +60,8 @@ internal class AppDwell(
         return Dwelt(wait, scrolls)
     }
 
-    /** 用户答过话:各 App 的屏数重新算。 */
-    fun userAnswered() = pacing.userAnswered()
+    /** 用户交回手机:各 App 的屏数重新算。 */
+    fun onHandBack() = pacing.onHandBack()
 
     /** 在 [app] 里的对外动作做完;[done](做成了)时这个 App 不再设屏数上限。 */
     fun outwardEnd(app: String, done: Boolean) {

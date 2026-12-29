@@ -314,9 +314,6 @@ class TaskRun(
     fun togglePipSound() = phoneRuntime.togglePipSound()
 
     /** 回答提问;已经不在等(超时后才答、已答过)时调 [tooLate] 告诉用户这条回答没用上。 */
-    fun answer(text: String, tooLate: () -> Unit) = runControl.answer(text, tooLate)
-
-    /** 同一对话在任务进行中的新原话，交给下一次模型步；准备阶段也会先排在 Inbox。 */
     fun steer(text: String, messageId: String = UUID.randomUUID().toString()) = steerCoordinator.steer(text, messageId)
 
     /** 远程追加只归当前任务;与状态发布互斥,收件箱再原子核对是否已经结束/取消。 */

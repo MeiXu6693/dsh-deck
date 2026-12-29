@@ -53,7 +53,7 @@ class HarnessRunTest {
     ) = HarnessRun(
         agent, harnessPhoneDispatcher(run, screen), gate = {}, interaction = LocalInteraction,
         selfPackage = "test.app", outwardPacing = OutwardPacing.Off, maxSteps = steps,
-        inputTimeoutMs = 5000, confirmTimeoutMs = 5000, userScreens = screens,
+        confirmTimeoutMs = 5000, userScreens = screens,
         sink = object : RunSink { override fun event(e: RunEvent) { events += e } }, trace = null,
     )
 

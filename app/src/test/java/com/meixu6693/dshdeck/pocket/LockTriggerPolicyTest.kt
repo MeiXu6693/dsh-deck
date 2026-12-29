@@ -11,7 +11,7 @@ class LockTriggerPolicyTest {
         val states = listOf(
             TaskState.Succeeded("done"), TaskState.Failed("failed", FailKind.Environment),
             TaskState.Cancelled, TaskState.Held(GateReason("blocked")),
-            TaskState.WaitingInput("question"), TaskState.WaitingTakeover("reason", "message")
+            TaskState.WaitingTakeover("reason", "message")
         )
         states.forEach { assertTrue(LockTriggerPolicy.shouldCheck(it)) }
     }
@@ -25,7 +25,7 @@ class LockTriggerPolicyTest {
 
     @Test fun `resuming during the half second cancels pending lock`() {
         val gate = CompletionLockGate()
-        val paused = TaskState.WaitingInput("question")
+        val paused = TaskState.WaitingTakeover("manual", "Please take over")
         assertTrue(gate.begin(true, LockTriggerPolicy.shouldCheck(paused), true, true, 0))
         assertFalse(gate.observe(true, LockTriggerPolicy.isWaiting(TaskState.Running(2, "working")), true, 250))
         assertFalse(gate.observe(true, true, true, 600))

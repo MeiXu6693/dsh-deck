@@ -47,7 +47,6 @@ class CapsuleCardContentTest {
         override fun stop(runKey: String) { calls += "stop $runKey" }
         override fun takeOver(runKey: String) { calls += "takeOver $runKey" }
         override fun resume(runKey: String) { calls += "resume $runKey" }
-        override fun answer(runKey: String, text: String) { calls += "answer $runKey $text" }
         override fun approve(runKey: String, requestKey: Int) { calls += "approve $runKey $requestKey" }
         override fun decline(runKey: String, requestKey: Int) { calls += "decline $runKey $requestKey" }
         override fun openDeck(conversationId: String) { calls += "open $conversationId" }
@@ -205,14 +204,8 @@ class CapsuleCardContentTest {
         assertEquals(listOf("approve a 9", "decline a 9"), calls)
     }
 
-    @Test fun questionOptionsAnswer() {
-        show(detail(run("a", TaskState.WaitingInput("要哪个？", listOf("大的", "小的")), CapsuleKind.NeedAnswer)))
-        compose.onNodeWithText("小的").performClick()
-        assertEquals(listOf("answer a 小的"), calls)
-    }
-
-    @Test fun questionInputOpensOnTap() {
-        show(detail(run("a", TaskState.WaitingInput("几点出发？"), CapsuleKind.NeedAnswer)))
+    @Test fun steerInputOpensOnTap() {
+        show(detail(run("a", TaskState.Running(1, "n"), CapsuleKind.Running, "在搜")))
         compose.onNodeWithTag("capsule-input").performClick()
         assertEquals(listOf("openInput"), calls)
     }
@@ -293,14 +286,6 @@ class CapsuleCardContentTest {
         compose.onNodeWithTag("capsule-input").performClick()
         compose.onNodeWithContentDescription(CardCopy.STOP).performClick()
         assertEquals(listOf("openInput", "stop a"), calls)
-    }
-
-    @Test fun chatQuestionKeepsItsOptionsPinned() {
-        val r = run("a", TaskState.WaitingInput("要哪个？", listOf("大的", "小的")), CapsuleKind.NeedAnswer)
-        show(chat(r), thread = CapsuleThreads.build(emptyList(), CapsuleThreads.PAGE, listOf(r)))
-        compose.onNodeWithText("要哪个？").assertIsDisplayed()
-        compose.onNodeWithText("小的").performClick()
-        assertEquals(listOf("answer a 小的"), calls)
     }
 
     @Test fun chatOpensAtTheLatestQuestionAndScrollsUpForEarlier() {

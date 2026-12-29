@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.agent.HarnessRun
 import com.meixu6693.dshdeck.core.agent.GateReason
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.run.InputReceipt
 import com.meixu6693.dshdeck.core.run.RunInbox
 import com.meixu6693.dshdeck.core.run.RunInput
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
@@ -64,15 +63,6 @@ internal class TaskRunControl(
     fun finishedMyself(waitKey: Int?) { takeover()?.let { t -> scope.launch { t.finishedMyself(waitKey) } } }
     fun skip(waitKey: Int?) { takeover()?.let { t -> scope.launch { t.skip(waitKey) } } }
     fun putAside(waitKey: Int?) { takeover()?.let { t -> scope.launch { t.putAside(waitKey) } } }
-
-    /** 回答提问;已经不在等(超时后才答、已答过)时调 [tooLate] 告诉用户这条回答没用上。 */
-    fun answer(text: String, tooLate: () -> Unit) {
-        if (loop() == null) return
-        if (state._state.value is TaskState.WaitingInput) scope.launch {
-            if (inbox.send(RunInput.Answer(text)) != InputReceipt.Accepted) tooLate()
-        }
-        else tooLate()
-    }
 
     /** 通知和卡片的按钮都带着它所属的申报 [key];点在已经换掉的旧通知、旧卡片上不算数。 */
     fun confirm(choice: ConfirmChoice, key: Int?) {

@@ -397,18 +397,12 @@ class ToolDispatcher internal constructor(
     fun approvalRisk(name: String, args: JsonObject = JsonObject(emptyMap())): com.meixu6693.dshdeck.core.action.Risk? =
         registry.declared(name)?.approvalRisk(args)
 
-    /** ask_user 拿到的用户回答;核查器按用户给的事实对照。 */
     /** 用户发来的一屏(屏上的字)也是依据:回答里说的屏上内容从这里来。 */
     fun noteUserScreen(screen: com.meixu6693.dshdeck.core.screen.user.UserScreen) {
         if (screen.blocked || screen.lines.isEmpty()) return
         evidenceLog.observe(Observation(ObsKind.Read, screen.lines.joinToString("\n") { it.text }, source = CORE_SOURCE,
             place = screen.packageName?.let(com.meixu6693.dshdeck.core.screen.observation.Place::app),
             trust = com.meixu6693.dshdeck.core.screen.observation.Trust.Untrusted))
-    }
-
-    fun noteUserAnswer(prompt: String, answer: String) {
-        evidenceLog.observe(Observation(ObsKind.UserSaid, "问用户「${prompt.take(200)}」,用户答:$answer", source = CORE_SOURCE))
-        capabilities.forEach { it.onUserAnswered(ctx) }
     }
 
     /**
@@ -467,7 +461,7 @@ class ToolDispatcher internal constructor(
             HandBackOutcome.aborted -> "任务被取消"
         }
         evidenceLog.noteTakeover("${stepLabel()} ${ctx.tools.nameOf(Verb.HandToUser)}($reason) $effect")
-        if (back.outcome == HandBackOutcome.complete) capabilities.forEach { it.onUserAnswered(ctx) }
+        if (back.outcome == HandBackOutcome.complete) capabilities.forEach { it.onHandBack(ctx) }
     }
 
     /** 动作清单里的「第 N 步」和循环的轮次一致(批里的几步同属一轮);回放没有轮次。 */

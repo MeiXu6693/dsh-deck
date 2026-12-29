@@ -81,7 +81,6 @@ object RemoteStatus {
             state.reason.queued -> QUEUED
             else -> PAUSED
         }
-        is TaskState.WaitingInput -> WAITING_ON_PHONE
         is TaskState.WaitingConfirmation, is TaskState.WaitingTakeover -> WAITING_ON_PHONE
         is TaskState.Succeeded -> DONE
         is TaskState.Failed -> FAILED
@@ -110,7 +109,6 @@ object RemoteStatus {
                 s.reason.why.takeIf { it.isNotBlank() }?.let { put("progress", it) }
                 if (s.reason.needsYou) put("note", ON_PHONE_NOTE)
             }
-            is TaskState.WaitingInput -> put("note", ON_PHONE_NOTE)
             is TaskState.WaitingConfirmation -> {
                 put("waiting_for", "confirmation")
                 put("app", s.request.app)

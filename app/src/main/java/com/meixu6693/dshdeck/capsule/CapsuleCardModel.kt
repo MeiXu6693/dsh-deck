@@ -48,7 +48,7 @@ sealed interface CardView {
 }
 
 /** 卡片底部输入框里的话交给谁:插话给在跑的任务、回答 Deck 的提问、同一个对话接着说、空闲时开始说。 */
-enum class CardInputKind { Steer, Answer, Continue, Start }
+enum class CardInputKind { Steer, Continue, Start }
 
 data class CardInput(val hint: String, val kind: CardInputKind)
 
@@ -65,9 +65,6 @@ sealed interface CardContent {
 
     /** 要你同意一次花钱的操作(只能同意这一次):和对话页的确认卡片同一套字和编号 [key]。 */
     data class Confirm(val title: String, val body: String, val key: Int) : CardContent
-
-    /** Deck 问你:给了 [options] 就列成按钮;没有选项的回答在 Deck 里打字(卡片里的输入下一步再做)。 */
-    data class Question(val prompt: String, val options: List<String>) : CardContent
 
     /** 等条件:为什么停;[resumable] 时给「继续」。 */
     data class Held(val why: String, val resumable: Boolean) : CardContent
@@ -105,7 +102,6 @@ object CapsuleCards {
     fun taskCard(r: CardRun): Boolean = r.kind.active && r.run.onScreen
 
     val HINT_STEER: String get() = tr(R.string.chat_placeholder_busy)
-    val HINT_ANSWER: String get() = tr(R.string.card_hint_answer)
     val HINT_CONTINUE: String get() = tr(R.string.card_hint_continue)
     val HINT_START: String get() = tr(R.string.chat_empty_prompt)
 
@@ -117,7 +113,6 @@ object CapsuleCards {
 
     private fun inputFor(content: CardContent): CardInput? = when (content) {
         is CardContent.Working, is CardContent.Held -> CardInput(HINT_STEER, CardInputKind.Steer)
-        is CardContent.Question -> CardInput(HINT_ANSWER, CardInputKind.Answer)
         is CardContent.Result -> CardInput(HINT_CONTINUE, CardInputKind.Continue)
         is CardContent.Takeover, is CardContent.Confirm -> null
     }
@@ -131,13 +126,13 @@ object CapsuleCards {
         is CardView.Chat -> card.run?.run?.conversationId ?: card.target
     }
 
-    /** 任务还在进行(干活中、Deck 问你、等条件)时输入框右边的停止键停哪件;别的时候为 null。 */
+    /** 任务还在进行(干活中、等条件)时输入框右边的停止键停哪件;别的时候为 null。 */
     fun stopKey(card: CardView): String? {
         val (run, content) = when (card) {
             is CardView.Detail -> card.run to card.content
             is CardView.Chat -> (card.run ?: return null) to (card.content ?: return null)
         }
-        val live = content is CardContent.Working || content is CardContent.Question || content is CardContent.Held
+        val live = content is CardContent.Working || content is CardContent.Held
         return run.run.key.takeIf { live }
     }
 
@@ -161,7 +156,6 @@ object CapsuleCards {
                     ConfirmationCopy.title(s.request), ConfirmationCopy.detail(s.request, s.request.app),
                     ConfirmationNotifier.requestKey(s),
                 )
-            is TaskState.WaitingInput -> CardContent.Question(s.prompt.trim(), s.options.orEmpty().filter(String::isNotBlank))
             is TaskState.Held -> CardContent.Held(s.reason.why.trim().ifEmpty { tr(R.string.capsule_hold) }, s.reason.resumable)
             is TaskState.Succeeded -> CardContent.Result(CapsuleKind.Done)
             is TaskState.Failed -> CardContent.Result(CapsuleKind.Failed)

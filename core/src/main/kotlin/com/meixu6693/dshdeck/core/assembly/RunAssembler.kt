@@ -33,7 +33,7 @@ internal class RunAssembler(private val providers: List<CapabilityProvider>) {
             .mapNotNull { it.open(spec) }
         val unattended = child || spec.provenance.attendance == Attendance.Unattended
         val general = generalTools.filterNot {
-            unattended && it.verb in setOf(Verb.AskUser, Verb.RequestConfirmation, Verb.HandToUser)
+            unattended && it.verb in setOf(Verb.RequestConfirmation, Verb.HandToUser)
         }.filter { !readOnly || it.risk == Risk.Read }
         val capabilityTools = capabilities.flatMap { it.tools() }.filter { !readOnly || it.risk == Risk.Read ||
             it.capability == "web" && it.verb == Verb.Navigate }

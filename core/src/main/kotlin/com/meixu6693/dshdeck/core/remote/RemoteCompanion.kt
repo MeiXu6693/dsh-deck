@@ -108,7 +108,6 @@ object RemoteRunningView {
                 progress = state.reason.why.ifBlank { state.reason.code }
                 needsYou = state.reason.needsYou
             }
-            is TaskState.WaitingInput -> needsYou = true
             is TaskState.WaitingConfirmation -> {
                 progress = state.request.app
                 needsYou = true

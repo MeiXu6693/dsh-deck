@@ -15,7 +15,6 @@ sealed interface Outcome {
         val reason: String, val message: String,
         val item: String? = null, val amount: String? = null, val address: String? = null,
     ) : Outcome
-    data class Input(val prompt: String, val options: List<String>? = null) : Outcome
     /** 模型申报不可逆操作;[foregroundApp] 是申报时读到的前台包名,读不到为 null。 */
     data class Confirm(val request: ConfirmationRequest, val foregroundApp: String?) : Outcome
 }
@@ -94,7 +93,7 @@ data class HandBack(
     val durationMs: Long? = null, val inputCount: Int? = null, val stoppedAt: String? = null,
     /** 网页接管交回时,用户最后停在那里的地址;App 接管为 null。 */
     val url: String? = null,
-    /** 用户交回时写的备注(用户原话,可作记忆的出处)。 */
+    /** 用户交回时写的备注。 */
     val note: String? = null,
     /** 用户已交回操作权,目标 App 恢复失败时给模型的原因。 */
     val appReturnFailure: String? = null,

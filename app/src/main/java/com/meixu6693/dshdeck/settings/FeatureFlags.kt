@@ -261,12 +261,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putInt(AUTO_ARCHIVE_DAYS, days.takeIf { it in AutoArchive.DAYS } ?: 0).commit()
     }
 
-    /** 人格:默认开。开关留着,出问题时能整体关掉(关掉后界面不显示入口,任务也不读对话上的绑定)。 */
-    fun persona(): Boolean = prefs.getBoolean(PERSONA, true)
-
-    fun setPersona(on: Boolean) {
-        prefs.edit().putBoolean(PERSONA, on).commit()
-    }
     /** The tile and recovery policy must see the same effective mode as the renderer. */
     private fun savedCapsuleMode() = CapsuleMode.parse(prefs.getString(CAPSULE_MODE, null))
     fun capsuleMode(): CapsuleMode = if (floatingWindows()) savedCapsuleMode() else CapsuleMode.Off
@@ -461,7 +455,6 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val AUTO_ARCHIVE_DAYS = "auto_archive_days"
         private const val DEVICE_FILES = "device_files"
         private const val PIP_OPERATE = "pip_operate"
-        private const val PERSONA = "persona"
         private const val THEME_MODE = "theme_mode"
         private const val THEME_ACCENT = "theme_accent"
         private const val SKIN_VERSION = "skin_version"

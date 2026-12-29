@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.chat
 import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import android.content.Context
 import com.meixu6693.dshdeck.core.agent.Turn
-import com.meixu6693.dshdeck.settings.PersonaStore
 import com.meixu6693.dshdeck.core.chat.GeneratedAudio
 import com.meixu6693.dshdeck.core.chat.GeneratedPhoto
 import kotlinx.coroutines.flow.map
@@ -21,7 +20,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.io.File
@@ -181,7 +179,7 @@ class ConversationStore(
         val main = file(conversationId).name
         val metadata = setOf(titleFile(conversationId).name, pinFile(conversationId).name,
             pageFile(conversationId).name, branchFile(conversationId).name, archiveFile(conversationId).name,
-            restoreFile(conversationId).name, personaFile(conversationId).name, personaFile(conversationId).name + ".tmp",
+            restoreFile(conversationId).name,
             projectFile(conversationId).name, projectFile(conversationId).name + ".tmp")
         val files = dir.listFiles { f -> f.name == main || f.name.startsWith("$main.") || f.name in metadata }
             ?: if (Files.notExists(dir.toPath())) emptyArray() else throw IOException("Cannot list conversation files")
@@ -346,68 +344,6 @@ class ConversationStore(
     }
 
     /**
-     * 这个对话用的人格;没有、读不到、id 不合法为 null。放在 `<id>.persona` 里(JSON:version、current、history)。
-     * 人格被删除后旁文件仍在:调用方拿 [PersonaBinding.personaId] 去 PersonaStore 找不到,就当缺失处理。
-     */
-    @Synchronized
-    fun persona(conversationId: String): PersonaBinding? = runCatching {
-        val f = personaFile(conversationId).takeIf { it.isFile } ?: return@runCatching null
-        val o = Json.parseToJsonElement(f.readText()) as? JsonObject ?: return@runCatching null
-        val current = str(o, "current")?.takeIf(PersonaStore::isValidId) ?: return@runCatching null
-        val history = objects(o, "history").mapNotNull { h ->
-            val to = str(h, "to")?.takeIf(PersonaStore::isValidId) ?: return@mapNotNull null
-            val at = (h["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
-            PersonaSwitch(at, str(h, "from")?.takeIf(PersonaStore::isValidId), to)
-        }
-        PersonaBinding(current, history.takeLast(MAX_PERSONA_HISTORY))
-    }.getOrNull()
-
-    /**
-     * 换掉这个对话用的人格;null 表示回到默认(删掉旁文件)。写进去了返回 true。
-     * 切换追加一条 history(最多 [MAX_PERSONA_HISTORY] 条),同一个人格重复写不追加;先写临时文件再改名。
-     */
-    @Synchronized
-    fun setPersona(conversationId: String, personaId: String?, at: Long = System.currentTimeMillis()): Boolean {
-        if (safe(conversationId) in deleted) return false
-        val f = personaFile(conversationId)
-        if (personaId == null) {
-            val ok = !f.exists() || f.delete()
-            if (ok) _changes.tryEmit(conversationId)
-            return ok
-        }
-        if (!PersonaStore.isValidId(personaId)) return false
-        val previous = persona(conversationId)
-        val history = buildList {
-            addAll(previous?.history.orEmpty())
-            previous?.personaId?.takeIf { it != personaId }?.let { add(PersonaSwitch(at, it, personaId)) }
-        }.takeLast(MAX_PERSONA_HISTORY)
-        val json = buildJsonObject {
-            put("version", 1)
-            put("current", personaId)
-            put("history", buildJsonArray {
-                history.forEach { h ->
-                    add(buildJsonObject {
-                        put("at", h.at)
-                        h.from?.let { put("from", it) }
-                        put("to", h.to)
-                    })
-                }
-            })
-        }
-        dir.mkdirs()
-        val tmp = File(dir, "${f.name}.tmp")
-        val ok = runCatching {
-            tmp.writeText(json.toString())
-            if (!tmp.renameTo(f)) {
-                f.writeText(json.toString())
-                tmp.delete()
-            }
-        }.isSuccess
-        if (ok) _changes.tryEmit(conversationId)
-        return ok
-    }
-
-    /**
      * 这个对话所属的项目;没有、读不到、id 不合法为 null。放在 `<id>.project` 里。
      * 项目被删后如果旁文件意外还在,调用方经 [WorkspaceResolver] 核对后再用。
      */
@@ -485,8 +421,6 @@ class ConversationStore(
         write(targetId, records.take(if (includeTurn) turn + 1 else turn))
         title?.let { writeTitle(targetId, it) }
         pageOrigin(sourceId)?.let { setPageOrigin(targetId, it) }
-        // 人格与项目归属跟着对话走;切换记录不复制,新对话从当前这一份开始
-        persona(sourceId)?.let { setPersona(targetId, it.personaId) }
         projectId(sourceId)?.let { setProject(targetId, it) }
         origin?.let { writeBranchOrigin(targetId, it) }
         return true
@@ -704,7 +638,6 @@ class ConversationStore(
     private fun branchFile(id: String) = File(dir, "${safe(id)}.branch")
     private fun archiveFile(id: String) = File(dir, "${safe(id)}.archive")
     private fun restoreFile(id: String) = File(dir, "${safe(id)}.restored")
-    private fun personaFile(id: String) = File(dir, "${safe(id)}.persona")
     private fun projectFile(id: String) = File(dir, "${safe(id)}.project")
 
     /** 用户此刻在哪个对话,见 [CurrentChat];不是 `.json`,不进 [list]。 */
@@ -727,12 +660,6 @@ data class ConversationSummary(
     /** 这个对话已有的轮数;只读控制台查询时填,普通列表为 0。 */
     val turnCount: Int = 0,
 )
-
-/** 对话用的人格和切换记录;人格本身在 PersonaStore 里,这里只存 id。 */
-data class PersonaBinding(val personaId: String, val history: List<PersonaSwitch> = emptyList())
-
-/** 一次人格切换:[from] 为 null 表示从默认换过来。 */
-data class PersonaSwitch(val at: Long, val from: String?, val to: String)
 
 /** 分支来源:从 [parentId] 的第 [parentTurn] 轮(0 起)分出来的;[afterTurn] 为 false 时是复制到这一轮之前(第 2 阶段从用户消息重新问)。 */
 data class BranchOrigin(val parentId: String, val parentTurn: Int, val afterTurn: Boolean, val at: Long)

@@ -30,8 +30,6 @@ import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.i18n.ResourceTexts
 import com.meixu6693.dshdeck.i18n.UiText
 import com.meixu6693.dshdeck.record.DetailedTraces
-import com.meixu6693.dshdeck.settings.ApprovalControl
-import com.meixu6693.dshdeck.settings.ApprovalStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.task.FileOutboxStore
 import com.meixu6693.dshdeck.task.FileRunStateStore
@@ -202,15 +200,9 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     /** 用户发来的屏幕(跟着各自的对话存在工作区里)。 */
     val userScreens: com.meixu6693.dshdeck.chat.UserScreenFiles by lazy { com.meixu6693.dshdeck.chat.UserScreenFiles(this) }
 
-    /** 全局的询问 / 自主:整个进程一份,设置页和各任务共用。 */
-    val approvals: ApprovalStore by lazy { ApprovalStore(java.io.File(sessionFiles, "approvals.json")) }
-
     val appAccess: com.meixu6693.dshdeck.settings.AppAccessStore by lazy {
         com.meixu6693.dshdeck.settings.AppAccessStore(java.io.File(filesDir, "app-access.json"))
     }
-
-    /** 全局的询问 / 自主和各任务自己的那一份;开发者选项里的「自主模式」经它改。 */
-    val approvalControl: ApprovalControl by lazy { ApprovalControl(approvals) }
 
     /** 各 Run 的队列与展示状态跟 App 进程走，Service 重建时继续使用同一份。 */
     val taskState = TaskCenterState()

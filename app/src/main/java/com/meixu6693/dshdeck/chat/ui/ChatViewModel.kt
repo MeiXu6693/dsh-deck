@@ -133,7 +133,7 @@ class ChatViewModel(
     /** 算用时的时钟(毫秒)。 */
     internal val clock: () -> Long = System::currentTimeMillis,
     /** 删掉一个对话会连带什么(见 `ConversationDeleter.impact`)。 */
-    internal val deletionImpact: (String) -> DeleteImpact = { DeleteImpact(runningTask = false, schedules = 0) },
+    internal val deletionImpact: (String) -> DeleteImpact = { DeleteImpact(runningTask = false) },
     /** 删掉一个对话和属于它的一切(见 `ConversationDeleter.delete`)。 */
     internal val removeConversation: suspend (String) -> Unit = {},
     /** 任务结束后留在后台运行的那一页(全局至多一页);对话页在它来自的那一轮下面显示一行,顶栏写「后台保持着 1 个网页」。 */
@@ -162,7 +162,7 @@ class ChatViewModel(
     private val voiceFailed: (String) -> Unit = {},
     /** 项目分组列表与删项目入口;为 null 时仅按普通对话显示。 */
     internal val projectStore: ProjectStore? = null,
-    internal val projectDeletionImpact: (String) -> ProjectDeleteImpact = { ProjectDeleteImpact(0, 0, 0) },
+    internal val projectDeletionImpact: (String) -> ProjectDeleteImpact = { ProjectDeleteImpact(0, 0) },
     internal val removeProject: suspend (String) -> Unit = {},
     internal val workspaceResolver: WorkspaceResolver? = null,
     /** 把会话的归档 / 置顶同步给 DSH；DSH 没就绪时先记下来，下次补发。没注入时（测试里）只改本地。 */

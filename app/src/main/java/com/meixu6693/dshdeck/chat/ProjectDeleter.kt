@@ -8,19 +8,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
 
-/** 删掉一个项目会连带什么:有多少条对话、多少个运行中或排队中的任务、以及绑在这些对话上的定时任务数(定时计划保留)。 */
-data class ProjectDeleteImpact(val conversations: Int, val runningTasks: Int, val schedules: Int)
+data class ProjectDeleteImpact(val conversations: Int, val runningTasks: Int)
 
 /**
  * 删掉一个项目:停掉项目内所有对话在跑或排队的任务并等它们收尾,删除项目内对话历史和项目定义,
- * 然后删除项目共享工作区(`p-<projectId>`)并清理对应导入记录。定时计划保留。
+ * 然后删除项目共享工作区(`p-<projectId>`)并清理对应导入记录。
  */
 class ProjectDeleter(
     private val projects: ProjectStore,
     private val conversations: ConversationStore,
     private val active: StateFlow<List<String>>,
     private val cancelTasks: (conversationId: String) -> Unit,
-    private val schedulesOf: (conversationId: String) -> List<String>,
     private val deleteProjectWorkspace: suspend (projectId: String) -> Unit,
     private val stopWaitMs: Long = 15_000,
     private val io: CoroutineContext = Dispatchers.IO,
@@ -31,8 +29,7 @@ class ProjectDeleter(
         val memberIds = memberConversationIds(projectId)
         val memberSet = memberIds.toSet()
         val runningCount = active.value.count { it in memberSet }
-        val scheduleCount = memberIds.sumOf { id -> runCatching { schedulesOf(id).size }.getOrDefault(0) }
-        return ProjectDeleteImpact(memberIds.size, runningCount, scheduleCount)
+        return ProjectDeleteImpact(memberIds.size, runningCount)
     }
 
     suspend fun delete(projectId: String) {

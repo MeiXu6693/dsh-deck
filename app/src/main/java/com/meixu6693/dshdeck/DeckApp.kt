@@ -333,7 +333,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         ProjectDeleter(
             projects, conversations, taskState.activeConversations,
             cancelTasks = { id -> taskState.runs.value.filter { it.conversationId == id }.forEach { TaskService.cancel(app, it.key) } },
-            schedulesOf = { id -> TriggerRuntime.list(app).filter { it.threadId == id }.map { it.id } },
             deleteProjectWorkspace = { pid -> SandboxDirs(app).deleteWorkspace(WorkspaceKey.Project(pid)) },
             forgetRemoteTasks = { id ->
                 if (com.meixu6693.dshdeck.core.remote.RemoteTaskService.isConversation(id)) remoteTasks.forget(id)
@@ -367,7 +366,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                 if (com.meixu6693.dshdeck.core.remote.RemoteTaskService.isConversation(id)) remoteTasks.forget(id)
             },
             cancelTasks = { id -> taskState.runs.value.filter { it.conversationId == id }.forEach { TaskService.cancel(app, it.key) } },
-            schedulesOf = { id -> TriggerRuntime.list(app).filter { it.threadId == id }.map { it.id } },
             deleteWorkspace = { id ->
                 // 工作区里有附件、用户发来的屏幕、任务写的文件;沙箱里的命令碰得到这里,和命令、导入、重置互斥着删
                 SandboxDirs(app).deleteWorkspace(WorkspaceKey.Conversation(id))

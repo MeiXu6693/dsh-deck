@@ -24,14 +24,11 @@ class ConversationDeleterTest {
 
     private val active = MutableStateFlow<List<String>>(emptyList())
     private val calls = mutableListOf<String>()
-    /** 定时任务编号 → 绑着的对话。 */
-    private val schedules = mutableMapOf("t1" to "a", "t2" to "a", "t3" to "b")
     private val workspaces = mutableSetOf("a", "b")
 
     private fun deleter(store: ConversationStore) = ConversationDeleter(
         store, active,
         cancelTasks = { calls += "cancel:$it" },
-        schedulesOf = { id -> schedules.filterValues { it == id }.keys.sorted() },
         deleteWorkspace = { calls += "workspace:$it"; workspaces.remove(it) },
         stopWaitMs = 5_000,
         io = EmptyCoroutineContext,
@@ -43,21 +40,19 @@ class ConversationDeleterTest {
         it.append("b", Turn("订票", "好了", "succeeded"))
     }
 
-    @Test fun impactCountsRunningTaskAndSchedules() {
+    @Test fun impactIdentifiesActiveTasks() {
         val d = deleter(store())
-        assertEquals(DeleteImpact(runningTask = false, schedules = 2), d.impact("a"))
+        assertEquals(DeleteImpact(runningTask = false), d.impact("a"))
         active.value = listOf("b")
-        assertEquals(DeleteImpact(runningTask = true, schedules = 1), d.impact("b"))
-        assertEquals(DeleteImpact(runningTask = false, schedules = 0), d.impact("c"))
+        assertEquals(DeleteImpact(runningTask = true), d.impact("b"))
+        assertEquals(DeleteImpact(runningTask = false), d.impact("c"))
     }
 
-    /** 没有任务在跑:删它的工作区和记录,保留定时任务;别的对话不动;不去停任务。 */
-    @Test fun deletesRecordsAndWorkspaceButKeepsSchedules() = runTest {
+    @Test fun deletesOnlyTheSelectedRecordsAndWorkspace() = runTest {
         val store = store()
         store.setPinned("a", true, at = 1L)
         deleter(store).delete("a")
         assertEquals(listOf("workspace:a"), calls)
-        assertEquals(mapOf("t1" to "a", "t2" to "a", "t3" to "b"), schedules)
         assertEquals(setOf("b"), workspaces)
         assertEquals(listOf("b"), store.list().map { it.id })
         assertEquals(null, store.title("a"))
@@ -94,13 +89,11 @@ class ConversationDeleterTest {
         assertFalse("a" in workspaces)
     }
 
-    /** 保留下来的计划以后触发时,在原编号下只留下新的结果,不复活已删除的历史。 */
-    @Test fun futureScheduledResultStartsAFreshConversation() = runTest {
+    @Test fun newTurnDoesNotResurrectDeletedHistory() = runTest {
         val store = store()
         deleter(store).delete("a")
         store.append("a", Turn("每天查天气", "今天晴", "succeeded"))
         assertEquals(listOf("每天查天气"), store.turns("a").map { it.userText })
-        assertEquals(mapOf("t1" to "a", "t2" to "a", "t3" to "b"), schedules)
     }
 
     /** 工作区删不掉(设备不支持运行环境等)也照样删记录。 */
@@ -128,7 +121,6 @@ class ConversationDeleterTest {
         ConversationDeleter(
             store, active,
             cancelTasks = { calls += "cancel:$it" },
-            schedulesOf = { emptyList() },
             deleteWorkspace = { calls += "workspace:$it"; workspaces.remove(it) },
             stopWaitMs = 5_000,
             io = EmptyCoroutineContext,

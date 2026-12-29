@@ -41,14 +41,13 @@ class ProjectDeleterTest {
         val deleter = ProjectDeleter(
             projects, conversations, active,
             cancelTasks = { cancelled += it },
-            schedulesOf = { id -> if (id == "c2") listOf("sched-1", "sched-2") else emptyList() },
             deleteProjectWorkspace = { deletedWorkspaces += it },
             stopWaitMs = 5_000,
             io = EmptyCoroutineContext,
             onDeleted = { pid, ids -> onDeletedArgs = pid to ids },
         )
 
-        assertEquals(ProjectDeleteImpact(conversations = 2, runningTasks = 1, schedules = 2), deleter.impact(p1.id))
+        assertEquals(ProjectDeleteImpact(conversations = 2, runningTasks = 1), deleter.impact(p1.id))
 
         val emittedDeletion = async { projects.deletions.take(1).let { flow ->
             var got: String? = null
@@ -94,7 +93,6 @@ class ProjectDeleterTest {
         val deleter = ProjectDeleter(
             projects, conversations, active,
             cancelTasks = { cancelled += it },
-            schedulesOf = { emptyList() },
             deleteProjectWorkspace = {},
             stopWaitMs = 5_000,
             io = EmptyCoroutineContext,
@@ -102,7 +100,7 @@ class ProjectDeleterTest {
         )
 
         assertEquals(listOf("fresh"), deleter.memberConversationIds(p.id))
-        assertEquals(ProjectDeleteImpact(conversations = 1, runningTasks = 1, schedules = 0), deleter.impact(p.id))
+        assertEquals(ProjectDeleteImpact(conversations = 1, runningTasks = 1), deleter.impact(p.id))
 
         val job = launch { deleter.delete(p.id) }
         runCurrent()

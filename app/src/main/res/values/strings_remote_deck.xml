@@ -35,13 +35,12 @@
     <string name="remote_public">DSH is running</string>
     <string name="remote_here">this phone</string>
     <string name="remote_running">DSH is running on %1$s. Tap to switch.</string>
-    <string name="remote_phone_intro">You can skip to remote connection options. Change permissions later in Plugins → Computer Use.</string>
     <string name="phone_basic_control">Basic control</string>
     <string name="setup_assistant_title">Set Deck as your default digital assistant?</string>
-    <string name="setup_assistant_help">Use the system assistant gesture to get back to your last Deck session faster. The assistant keeps only a lightweight service on standby to limit extra battery use.\n\nChoosing Deck replaces your current assistant. You can skip this and set it up later in Plugins → Computer Use.</string>
+    <string name="setup_assistant_help">Use the system assistant gesture to return to your last Deck session faster. The assistant keeps only a lightweight service on standby to limit extra battery use.</string>
+    <string name="setup_assistant_optional">Selecting Deck replaces your current assistant. You can skip this and set it up later in Plugins → Computer Use.</string>
     <string name="setup_assistant_settings">Open settings</string>
-    <string name="phone_basic_intro">Accessibility can operate controls. The default assistant can read permitted text. Basic control alone uses the main screen automatically.</string>
-    <string name="phone_basic_assistant">Request app launches and read foreground text when Android allows it.</string>
+    <string name="phone_basic_intro">Use Accessibility to tap, scroll and type. Basic control alone uses the main screen.</string>
     <string name="phone_setup_continue">Continue</string>
     <string name="remote_login_method">Sign in with a provider</string>
     <string name="remote_login_account">Sign in with your account</string>

@@ -146,23 +146,6 @@ async function scan(text, resume, manual = false, fromLocal = false) {
   await afterLogin({ target: result.target })
 }
 
-// A fresh install has no login object until enrollment. Keep only the user's
-// decision in memory until the existing encrypted host record can carry it.
-let phoneSetupAccepted = false
-async function phoneSetup(n) {
-  if (login?.phoneSetupDone) return current(n)
-  if (!phoneSetupAccepted) {
-    const result = await show('phone')
-    if (!current(n) || result?.action !== 'continue') return false
-    phoneSetupAccepted = true
-  }
-  if (login) {
-    login.phoneSetupDone = true
-    await save(login)
-  }
-  return current(n)
-}
-
 async function afterLogin(entry) {
   const manage = entry?.fromLocal && entry.manage
   if (manage && ['forgetHost', 'removeHost', 'rename'].includes(manage.action)) {
@@ -175,8 +158,13 @@ async function afterLogin(entry) {
     return loginPage()
   }
   await native('signedIn')
-  // Also cover devices enrolled by a previous build that skipped the helper page.
-  if (!login.phoneSetupDone && !await phoneSetup(++epoch)) return
+  // Native onboarding precedes the DSH chooser. Preserve the resume flag for older clients.
+  if (!login.phoneSetupDone) {
+    const n = epoch
+    login.phoneSetupDone = true
+    await save(login)
+    if (!current(n)) return
+  }
   await directory(entry)
 }
 
@@ -581,10 +569,10 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
     if (opened !== true) throw Error(opened || 'network')
     if (fresh) login.sites = [...(login.sites || []), host]
     login.last = last
+    login.phoneSetupDone = true
     await save(login)
     if (!current(n)) return
     await native('signedIn')
-    if (!await phoneSetup(n)) return
     if (!current(n) || link !== l) return
     await activate(l)
   } catch (error) {
@@ -1002,9 +990,6 @@ async function start() {
   managingLocal = Boolean(entry.fromLocal && entry.manage?.action === 'manage')
   const { pendingPair, ...saved } = entry.state ? JSON.parse(entry.state) : {}
   login = saved.credentials || saved.sites?.length || saved.pairs?.length ? saved : undefined
-  // Only the first-run chooser sets fromSetup. Do not interrupt an existing host,
-  // a background recovery, or the ordinary location picker.
-  if (entry.fromSetup && !login && !await phoneSetup(n)) return
   if (entry.disconnected) delete saved.last
   if (pendingPair && !entry.background) return scan(undefined, pendingPair)
   if (!login) return loginPage()

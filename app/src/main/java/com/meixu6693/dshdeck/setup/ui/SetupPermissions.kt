@@ -62,8 +62,7 @@ class SetupPermissionsActivity : ComponentActivity() {
 internal fun SetupAccessScreen(
     onEnter: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
-    runtimeVersion: String? = null,
-    remote: Boolean = false,
+    assistant: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext
@@ -77,6 +76,10 @@ internal fun SetupAccessScreen(
         DeckPermissionRequests(context, { runtimeRequest.launch(it) })
     }
 
+    if (assistant && onBack != null && onEnter != null) {
+        FirstRunAssistant(onBack, onEnter) { requests.request(DeckPermission.Assistant) }
+        return
+    }
     DisposableEffect(monitor) {
         monitor.start()
         onDispose { monitor.stop() }
@@ -102,7 +105,7 @@ internal fun SetupAccessScreen(
     }
 
     if (onEnter != null) {
-        FirstRunPhoneSetup(status, runtimeVersion, onFix, onEnter, remote, requests::request)
+        FirstRunPhoneSetup(status, onFix, onEnter, requests::request)
         return
     }
     PhoneSetupScreen(status, repair = false, onFix = onFix, wirelessOnly = true) {

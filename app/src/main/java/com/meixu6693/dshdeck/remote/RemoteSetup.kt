@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
-import com.meixu6693.dshdeck.setup.ui.SetupAccessScreen
 import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckLogo
@@ -151,11 +150,6 @@ internal fun RemoteSetupScreen(
         "offline" -> R.string.remote_offline
         "lost" -> R.string.remote_lost
         else -> null
-    }
-    if (page.kind == "phone") {
-        BackHandler(onBack = leave)
-        SetupAccessScreen(onEnter = { page.choose("continue") }, remote = true)
-        return
     }
     val pairing = page.kind in setOf("origin", "verifyHost", "pairCode", "pairWait")
     val context = LocalContext.current

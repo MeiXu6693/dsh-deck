@@ -235,7 +235,7 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
           current = data
           steps.push(data.kind)
           input = Promise.withResolvers()
-          if (data.kind === 'phone') return extra.fromSetup ? input.promise : { action: 'continue' }
+          assert.notEqual(data.kind, 'phone', 'the native setup already handled phone and assistant choices')
           if (['login','hosts','scanner'].includes(data.kind)) return input.promise
           return
         case 'connect':
@@ -280,10 +280,9 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   openings.length = sheets.length = 0
   steps.length = 0
   await run('new', { fromSetup: true })
-  assert.deepEqual(steps, ['phone'])
+  assert.deepEqual(steps, ['login'])
   assert.equal(openings.length, 0)
   assert.equal(storage, undefined)
-  await respond({ action: 'continue' })
   assert.equal(current.kind, 'login')
   await respond({ action: 'scan', code: url + '?login=qr#' + invitation })
   assert.equal(current.kind, 'web')
@@ -292,7 +291,7 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.deepEqual(inventory, ['listBundles', 'phone'])
   const saved = JSON.parse(storage)
   assert.equal(saved.phoneSetupDone, true)
-  assert.equal(steps.filter(step => step === 'phone').length, 1)
+  assert.equal(steps.filter(step => step === 'phone').length, 0)
   assert.equal(saved.credentials, undefined)
   assert.equal(saved.sites.length, 1)
   assert.equal(saved.last.deviceId, saved.sites[0].deviceId)
@@ -304,7 +303,7 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.equal(locations.at(-1).current, id)
   await run('cold')
   assert.equal(current.kind, 'web')
-  assert.equal(steps.filter(step => step === 'phone').length, 1)
+  assert.equal(steps.filter(step => step === 'phone').length, 0)
   assert.equal(sheets.at(-1).automatic, true)
   assert.equal(openings.at(-1).ticket, undefined)
   assert.equal(openings.at(-1).name, 'Work')

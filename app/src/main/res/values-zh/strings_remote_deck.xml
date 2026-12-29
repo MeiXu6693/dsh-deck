@@ -32,16 +32,15 @@
     <string name="deck_assistant_set">已设置</string>
     <string name="deck_assistant_unset">未设置</string>
     <string name="setup_assistant_title">将 Deck 设为默认数字助理？</string>
-    <string name="setup_assistant_help">用系统助理手势，可以更快回到上次的 Deck 会话。待命时，助理只运行轻量服务，尽量减少额外耗电。\n\n选择 Deck 会替换当前助理。你可以跳过，以后在「插件 → 自动电脑操作」中设置。</string>
+    <string name="setup_assistant_help">用系统助理手势，可以更快回到上次的 Deck 会话。助理待命时只运行轻量服务，尽量减少额外耗电。</string>
+    <string name="setup_assistant_optional">选择 Deck 会替换当前助理。你可以跳过，以后在「插件 → 自动电脑操作」中设置。</string>
     <string name="setup_assistant_settings">去设置</string>
 
     <string name="remote_public">DSH 正在运行</string>
     <string name="remote_here">本地</string>
     <string name="remote_running">DSH在%1$s运行中，点击切换</string>
-    <string name="remote_phone_intro">可以跳过，直接选择远程连接方式。以后可在「插件 → 自动电脑操作」中更改授权。</string>
     <string name="phone_basic_control">基础控制</string>
-    <string name="phone_basic_intro">无障碍可操作控件，默认数字助理可按需读取文字。仅授权基础控制时自动使用主屏。</string>
-    <string name="phone_basic_assistant">可请求打开应用和读取系统允许的前台文字。</string>
+    <string name="phone_basic_intro">通过无障碍服务点按、滚动和输入文字。仅开启基础控制时使用主屏。</string>
     <string name="phone_setup_continue">继续</string>
     <string name="remote_login_method">授权登录</string>
     <string name="remote_login_account">账号登录</string>

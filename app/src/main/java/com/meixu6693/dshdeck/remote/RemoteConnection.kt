@@ -392,10 +392,10 @@ internal class RemoteConnection private constructor(context: Context, private va
             setup = next
             if (next == null) page?.deviceSettings?.refresh()
             maybePickLocation()
-            if (kind in setOf("hosts", "login", "scanner", "phone") && selectedBinding == null) {
+            if (kind in setOf("hosts", "login", "scanner") && selectedBinding == null) {
                 WebShellKeepAliveService.disconnected(sessionOwner)
             }
-            if (kind in setOf("login", "oauth", "phone", "hosts", "scanner", "origin", "verifyHost", "pairCode", "pairWait")) next?.result?.await() else null
+            if (kind in setOf("login", "oauth", "hosts", "scanner", "origin", "verifyHost", "pairCode", "pairWait")) next?.result?.await() else null
         }
         "skip" -> local(skipped = true)
         "signedIn" -> if (!entry.getBooleanExtra(FROM_LOCAL, false)) rememberMode(this, true) else Unit

@@ -195,19 +195,19 @@
     <string name="hsettings_not_checked">未检测</string>
 
     <!-- DSH 首启:选更新通道 -->
-    <string name="channel_setup_title">选择 DSH 更新通道</string>
-    <string name="channel_setup_nix_lead">选择 DSH 通道。首次安装将下载 Alpine Linux、Nix、Node.js 26、常用工具、DSH 和插件组。</string>
+    <string name="channel_setup_title">DSH 连接方式</string>
+    <string name="channel_setup_nix_lead">在本机安装 Alpine Linux、Nix、常用工具和 DSH，或直接连接已有的远程主机。</string>
     <string name="channel_setup_alpine_install">正在安装 Alpine 软件包…</string>
     <string name="channel_setup_nix_fetch">正在校验并安装 Nix 软件包…</string>
     <string name="channel_setup_nix">正在下载并校验 Alpine Linux、Nix 和 Node.js 26…</string>
-    <string name="channel_setup_lead">选择 DSH 通道。首次安装将下载 Debian 13、Node.js 26、常用工具、DSH 和插件组。</string>
+    <string name="channel_setup_lead">在本机安装 Debian、常用工具和 DSH，或直接连接已有的远程主机。</string>
     <string name="channel_setup_debian">正在下载并校验 Debian 13、Node.js 26 和常用工具…</string>
     <string name="channel_setup_latest">稳定版 · latest</string>
     <string name="channel_setup_latest_help">经过验证的版本，优先保证可用，推荐。</string>
     <string name="channel_setup_alpha">开发版 · alpha</string>
     <string name="channel_setup_alpha_help">新版本先到这里，可能不稳定。</string>
     <string name="channel_setup_recommended">推荐</string>
-    <string name="channel_setup_pick_hint">点选通道即可开始安装。</string>
+    <string name="channel_setup_pick_hint">点选通道开始本机安装。远程连接无需下载本机运行时。</string>
     <string name="channel_setup_checking">正在检查 %1$s 通道…</string>
     <string name="channel_setup_installing">正在从 npm 下载并安装 DSH 及依赖…</string>
     <string name="channel_setup_ready">运行环境已就绪</string>

@@ -21,6 +21,13 @@ internal class ChannelSetup(context: Context) {
     /** 用户完成首次引导后，下次直接进入 DSH。 */
     val completed: Boolean get() = prefs.getBoolean(KEY_COMPLETED, false) && HarnessRuntime(app).reusableIdentity != null
 
+    /** 本机和远程共用首次授权步骤。已有本机配置的用户无需重新授权。 */
+    val deviceSetupDone: Boolean get() = prefs.getBoolean(KEY_DEVICE_SETUP, false) || prefs.getBoolean(KEY_COMPLETED, false)
+
+    fun finishDeviceSetup() {
+        prefs.edit().putBoolean(KEY_DEVICE_SETUP, true).apply()
+    }
+
     /** 当前选中的通道;还没选过时沿用设置里的通道(默认 latest)。 */
     private val channelKey = if (GuestBackend.selected == GuestBackend.Appine) KEY_CHANNEL else "janux-channel"
 
@@ -84,5 +91,6 @@ internal class ChannelSetup(context: Context) {
         const val PREFS = "channel_setup"
         const val KEY_CHANNEL = "channel"
         const val KEY_COMPLETED = "completed"
+        const val KEY_DEVICE_SETUP = "deviceSetupDone"
     }
 }

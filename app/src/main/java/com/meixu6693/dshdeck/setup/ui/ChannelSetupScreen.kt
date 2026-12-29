@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.setup.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,8 @@ import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
 import com.meixu6693.dshdeck.harness.NpmInstallProgress
 import com.meixu6693.dshdeck.harness.HarnessRuntime
 import com.meixu6693.dshdeck.i18n.tr
+import com.meixu6693.dshdeck.settings.DeckPermission
+import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckLogo
@@ -58,6 +62,8 @@ import com.meixu6693.dshdeck.ui.components.FooterNote
 import com.meixu6693.dshdeck.ui.components.GroupCard
 import com.meixu6693.dshdeck.ui.components.Hairline
 import com.meixu6693.dshdeck.ui.components.PageBackground
+import com.meixu6693.dshdeck.ui.components.TopBar
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckRadius
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
@@ -68,7 +74,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 首启先准备运行环境，再按需连接手机助手。已装好的运行环境可在进程重启后接着用。 */
+private enum class IntroPage { Phone, Assistant, Connection }
+
+/** 本机和远程共用前两步。只有用户选了本机通道才下载安装。 */
 @Composable
 fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote: Boolean) {
     val context = LocalContext.current.applicationContext
@@ -83,6 +91,32 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
         )
     }
     val current by state.collectAsState()
+    val onboarding = rememberSaveable {
+        !returnToRemote && !setup.deviceSetupDone && current.stage != SetupStage.Ready &&
+            DeckPermission.PhoneHelper.supported(context)
+    }
+    // 固定本轮的页面顺序。从系统设置返回或已授权后按返回键，都能回到原来那一页。
+    val offerAssistant = rememberSaveable {
+        onboarding && DeckPermission.Assistant.supported(context) && !DeckPermissions.assistantHeld(context)
+    }
+    var page by rememberSaveable { mutableStateOf(if (onboarding) IntroPage.Phone else IntroPage.Connection) }
+    fun showConnections() {
+        setup.finishDeviceSetup()
+        page = IntroPage.Connection
+    }
+    when (page) {
+        IntroPage.Phone -> {
+            SetupAccessScreen(onEnter = {
+                if (offerAssistant) page = IntroPage.Assistant else showConnections()
+            })
+            return
+        }
+        IntroPage.Assistant -> {
+            SetupAccessScreen(onEnter = ::showConnections, onBack = { page = IntroPage.Phone }, assistant = true)
+            return
+        }
+        IntroPage.Connection -> Unit
+    }
     var job by remember { mutableStateOf<Job?>(null) }
     var entered by remember { mutableStateOf(false) }
     val busy = current.stage.busy
@@ -145,21 +179,27 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
         }
     }
 
-    androidx.activity.compose.BackHandler(
+    BackHandler(
         enabled = returnToRemote && current.stage == SetupStage.Choosing,
         onBack = onRemote,
     )
+    val canGoBack = onboarding && !busy && current.stage != SetupStage.Ready
+    fun previousPage() {
+        page = if (offerAssistant) IntroPage.Assistant else IntroPage.Phone
+    }
+    BackHandler(enabled = canGoBack, onBack = ::previousPage)
 
     if (current.stage == SetupStage.Ready) {
-        SetupAccessScreen(onEnter = ::enter, runtimeVersion = current.version)
+        androidx.compose.runtime.LaunchedEffect(Unit) { enter() }
         return
     }
 
     PageBackground {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
+            if (canGoBack) TopBar("", left = DeckIcons.Back, onLeft = ::previousPage, leftLabel = tr(R.string.back))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 32.dp, start = 8.dp, end = 8.dp, bottom = 8.dp),
+                    Modifier.fillMaxWidth().padding(top = if (canGoBack) 12.dp else 32.dp, start = 8.dp, end = 8.dp, bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     DeckLogo(

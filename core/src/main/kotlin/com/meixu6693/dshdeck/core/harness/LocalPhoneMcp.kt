@@ -164,6 +164,7 @@ class LocalPhoneMcp(
             "phone/capabilities" -> return rpc(id, "result", PhoneCapabilities.payload(
                 tools.map { it.name },
                 terminal = if (web && sessionId != null) runCatching { terminalStatus?.invoke() }.getOrNull() else null,
+                focusedTextInsertion = web,
             ))
             "tools/call" -> {
                 if (phoneGeneration != null && epoch == null) return phoneError(id, "phone_plugin_disabled")

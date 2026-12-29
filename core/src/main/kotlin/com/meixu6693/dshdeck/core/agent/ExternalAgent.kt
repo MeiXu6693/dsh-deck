@@ -44,7 +44,7 @@ interface ExternalTurn {
 
 private val phoneVerbs = setOf(
     Verb.Observe, Verb.ListElements, Verb.Screenshot, Verb.ListApps, Verb.LaunchApp,
-    Verb.Tap, Verb.TypeText, Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back, Verb.PhoneCommand,
+    Verb.Tap, Verb.TypeText, Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back, Verb.PressKey, Verb.PhoneCommand,
     Verb.RequestConfirmation, Verb.HandToUser, Verb.AskUser,
 )
 

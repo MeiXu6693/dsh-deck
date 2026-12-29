@@ -15,6 +15,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.typeAndVerify
 import com.meixu6693.dshdeck.core.screen.uistate.UnseenField
 import com.meixu6693.dshdeck.core.screen.uistate.normalize
 import com.meixu6693.dshdeck.cap.phone.shell.AsciiTextKeys
+import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -29,6 +30,25 @@ internal class TextInput(private val screen: AndroidScreen) {
 
     internal suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        val target = PhoneDispatch.current()?.readTarget?.metadata
+        if (target != null && ref == null && snapshotId == null) {
+            // DSH typeText inserts at the current selection. setValue supplies
+            // an explicit element and continues through the replacement path.
+            val node = screen.focusedEditable() ?: return@withContext ActionResult.Failed(AndroidScreen.NO_FOCUS)
+            val scope = AndroidUseWindows.readScope(screen.windows(), target, screen.displayId,
+                screen.screenWidth, screen.screenHeight)
+            if (scope !is AndroidUseWindows.ReadScope.Ok || node.windowId != scope.target.id ||
+                node.packageName?.toString() != target.packageName || node.isPassword ||
+                node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_PASTE }) {
+                return@withContext ActionResult.Failed(AndroidScreen.INPUT_NOT_SENT,
+                    "No authorized focused editor supports insertion. Observe the field before choosing an action.")
+            }
+            return@withContext when (screen.inputText(node, text, replaceAll = false)) {
+                AsciiTextKeys.DISPATCHED -> screen.ok(verification = Verification.UNKNOWN)
+                AsciiTextKeys.UNCONFIRMED -> ActionResult.Failed("phone_execution_unconfirmed")
+                else -> ActionResult.Failed(AndroidScreen.INPUT_NOT_SENT)
+            }
+        }
         val found = when (val f = screen.findField(ref, snapshotId)) {
             is AndroidScreen.Field.Found -> f
             is AndroidScreen.Field.Missing -> return@withContext when {

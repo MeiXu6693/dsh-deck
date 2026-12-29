@@ -24,6 +24,7 @@ class PhoneToolCatalogCoverageTest {
             "phone_scroll" to PhoneCapabilityGroup.INPUT,
             "phone_swipe" to PhoneCapabilityGroup.INPUT,
             "phone_back" to PhoneCapabilityGroup.INPUT,
+            "phone_press_key" to PhoneCapabilityGroup.INPUT,
             "phone_launch_app" to PhoneCapabilityGroup.LAUNCH_APP,
             "phone_system_command" to PhoneCapabilityGroup.SYSTEM_COMMAND,
         )

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.putJsonArray
 object PhoneCapabilities {
     const val SCHEMA_VERSION = 1
     val observations = setOf("phone_observe", "phone_screenshot", "phone_list_elements")
-    val inputs = setOf("phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back")
+    val inputs = setOf("phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back", "phone_press_key")
     val actions = inputs + setOf("phone_launch_app", "hand_to_user")
     val appTools = observations + inputs + "phone_launch_app"
     val webTools = appTools + setOf("phone_list_apps", "hand_to_user")
@@ -54,10 +54,12 @@ object PhoneCapabilities {
             (shizukuEnabled && shizuku.ready || wirelessEnabled && paired || rootEnabled))
     }
 
-    fun payload(tools: List<String>, appVersion: String = "", terminal: JsonObject? = null): JsonObject = buildJsonObject {
+    fun payload(tools: List<String>, appVersion: String = "", terminal: JsonObject? = null,
+                focusedTextInsertion: Boolean = false): JsonObject = buildJsonObject {
         put("schemaVersion", SCHEMA_VERSION)
         put("errorCatalogVersion", PhoneErrorCatalog.version)
         putJsonArray("tools") { tools.sorted().forEach { add(JsonPrimitive(it)) } }
+        if (focusedTextInsertion && "phone_type_text" in tools) put("focusedTextInsertion", true)
         if (terminal != null) put("androidTerminal", terminal)
         if (appVersion.isNotBlank()) put("appVersion", appVersion)
     }

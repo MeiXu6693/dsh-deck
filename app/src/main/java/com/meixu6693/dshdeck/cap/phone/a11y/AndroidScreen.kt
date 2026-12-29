@@ -972,9 +972,14 @@ class AndroidScreen(
      * 选中原内容后粘贴(或按删除键清空)。返回 null 表示剪贴板不能安全使用,没有改动任何文字;
      * 其余结果用 [AsciiTextKeys] 三态表示。选择失败时不发删除或粘贴,避免只删一个字符或在光标处插入。
      */
-    internal fun inputText(node: AccessibilityNodeInfo, text: String): Int? {
+    internal fun inputText(node: AccessibilityNodeInfo, text: String, replaceAll: Boolean = true): Int? {
         if (!node.refresh() || !visibleInputTarget(node)) return AsciiTextKeys.NOT_SENT
         val before = node.text?.toString().orEmpty()
+        val start = node.textSelectionStart
+        val end = node.textSelectionEnd
+        fun stillFocused() = node.isFocused && !node.isPassword && node == focusedEditable() &&
+            node.text?.toString().orEmpty() == before && node.textSelectionStart == start && node.textSelectionEnd == end
+        if (!replaceAll && (text.isEmpty() || !stillFocused())) return AsciiTextKeys.NOT_SENT
         fun selectAll(): Boolean {
             if (!node.refresh() || !visibleInputTarget(node) || node.text?.toString().orEmpty() != before) return false
             if (before.isEmpty()) return true
@@ -993,8 +998,9 @@ class AndroidScreen(
             return if (deleted) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
         }
         return withClipboardText(text) {
-            if (!selectAll()) return@withClipboardText AsciiTextKeys.NOT_SENT
+            if (replaceAll && !selectAll()) return@withClipboardText AsciiTextKeys.NOT_SENT
             if (!node.refresh() || !visibleInputTarget(node)) return@withClipboardText AsciiTextKeys.NOT_SENT
+            if (!replaceAll && !stillFocused()) return@withClipboardText AsciiTextKeys.NOT_SENT
             // 标准动作返回 false 时也可能已经产生效果;按不确定处理,不补发快捷键。
             harnessInput()
             val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)

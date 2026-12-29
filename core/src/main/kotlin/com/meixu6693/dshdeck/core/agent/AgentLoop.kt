@@ -22,7 +22,6 @@ import com.meixu6693.dshdeck.core.device.access.AppAccessDenied
 import com.meixu6693.dshdeck.core.model.Author
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.ProfileEntry
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
@@ -119,8 +118,7 @@ class AgentLoop(
     internal val basePrompt: String,
     internal val maxSteps: Int = DEFAULT_MAX_STEPS,
     internal val gate: suspend (setWaiting: (TaskState?) -> Unit) -> Unit = {},
-    internal val knowledge: KnowledgeStore? = null,
-    /** 各 App 的屏图(页面结构);为 null 时不注入。进入有图的 App 时随 APP.md 一起给。 */
+    /** 各 App 的屏图(页面结构);为 null 时不注入。进入有图的 App 时附上页面结构。 */
     internal val screenMaps: ScreenMapStore? = null,
     sink: RunSink = RunSink.NONE,
     /** 已安装 App(包名, 显示名),只用于按任务文字挑参考资料;取不到时按空列表处理。 */
@@ -471,8 +469,6 @@ class AgentLoop(
         // 工具调用漏成文字的回复刚退回过一次(见 [LeakedToolCall]);正常调了工具就重新算
         private var leakNudged = false
         private fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
-        // 网页上每个站点只在第一次进入时按域名找一次知识
-        private val visitedSites = mutableSetOf<String>()
 
         // 任务此刻在哪(App、站点……);由能力一侧按每次调用的结果给出
         private var place: Place? = null
@@ -825,11 +821,7 @@ class AgentLoop(
                 history += Message(Role.User, listOf(Part.Text(NoticePolicy.imageNote(verb, offScreen))) +
                     exec.images.mapIndexed { i, img -> tools.modelImage(img, if (offScreen) null else exec.imageIds.getOrNull(i)) }, Author.Deck)
             }
-            for (lookup in NoticePolicy.knowledgeAfter(verb, exec.place, !isError)) when (lookup) {
-                is KnowledgeLookup.App -> injectKnowledge(history, knowledge?.byPackage(lookup.pkg), lookup.pkg)
-                // 同一份知识不会重复注入
-                is KnowledgeLookup.Site -> if (visitedSites.add(lookup.host)) injectKnowledge(history, knowledge?.byDomain(lookup.host), null)
-            }
+            NoticePolicy.screenMapPackage(verb, exec.place)?.let { injectScreenMap(history, it) }
             if (progress.plan.complete) return finalTurn(task, history, offer.current, step + 1, labels, place, recorder, facts(), inbox, progress, Closeout.Completed)
             if (noNewData) return finalTurn(task, history, offer.current, step + 1, labels, place, recorder, facts(), inbox, progress, Closeout.NoNewData)
             return null

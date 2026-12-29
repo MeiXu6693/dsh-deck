@@ -114,7 +114,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
         intentJudge = if (native && provenance.origin == RunOrigin.Ui) light ?: model else null,
         intentDecision = if (native && provenance.origin == RunOrigin.Ui) decision else null,
         // 选路线是辅助判断:用轻量模型,没配用主模型
-        routes = if (native && speed.replay) RouteMatcher(light ?: model, routeStore, knowledge, decision) { detail ->
+        routes = if (native && speed.replay) RouteMatcher(light ?: model, routeStore, decision) { detail ->
             sink.event(RunEvent.State(System.currentTimeMillis(), "jev_route", detail))
         } else null,
         skills = catalog,
@@ -132,7 +132,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     loop = agent
     liveFeed = agent.events.subscribe(liveEvents)
     mcpExternalId?.let { mcpEvents = (service.application as DeckApp).remoteTasks.attach(it, agent.events) }
-    if (native) kit = LearnKit(switches, memory, utterances, tools, agent, catalog, knowledge, model, light, runStore, agent.flags.replay, priorTurns)
+    if (native) kit = LearnKit(switches, memory, utterances, tools, agent, catalog, model, light, runStore, agent.flags.replay, priorTurns)
     return agent
 }
 

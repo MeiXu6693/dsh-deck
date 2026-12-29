@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.agent
 
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeEntry
 import com.meixu6693.dshdeck.core.model.Author
 import com.meixu6693.dshdeck.core.model.ChatModel
 import com.meixu6693.dshdeck.core.model.Message
@@ -34,9 +33,9 @@ class TaskStages(private val changed: () -> Unit = {}) {
     private var explicit = false
     private var attempted = false
 
-    internal fun prepare(words: String, installed: List<Pair<String, String>>, knowledge: List<KnowledgeEntry>) {
+    internal fun prepare(words: String, installed: List<Pair<String, String>>) {
         attempted = false
-        appNames = stageAppNames(installed, knowledge)
+        appNames = stageAppNames(installed)
         plan = orderedApps(words, appNames)
         explicit = plan.isNotEmpty()
         if (explicit) publish(1) else if (current != null) {
@@ -130,16 +129,12 @@ private val listSeparator = Regex("\\s*(?:→|->|、|，|,|再|然后|接着)\\s
 private val clauseBoundary = Regex("""[,，;；。!！:：→]\s*$""")
 private val choiceQuestion = Regex("""^\s*(?:里|中|里面)?\s*(?:哪个|哪一个|选一个|二选一|三选一)""")
 
-private fun stageAppNames(installed: List<Pair<String, String>>, known: List<KnowledgeEntry>): Map<String, App> {
+private fun stageAppNames(installed: List<Pair<String, String>>): Map<String, App> {
     val installedNames = installed.toMap()
-    val apps = commonApps + installed.map { (pkg, name) -> App(pkg, name, name) } +
-        known.flatMap { entry -> entry.packages.map { App(it, entry.display, entry.display) } }
+    val apps = commonApps + installed.map { (pkg, name) -> App(pkg, name, name) }
     val names = mutableMapOf<String, App>()
     for (app in apps.distinctBy { it.pkg }) {
-        val aliases = known.filter { app.pkg in it.packages }.flatMap { entry ->
-            (entry.aliases + entry.display).filter { (entry.packageAliases[it] ?: entry.packages.first()) == app.pkg }
-        }
-        for (name in app.aliases + app.name + installedNames[app.pkg].orEmpty() + aliases) {
+        for (name in app.aliases + app.name + installedNames[app.pkg].orEmpty()) {
             if (name.length >= 2) names.putIfAbsent(name.lowercase(), app)
         }
     }

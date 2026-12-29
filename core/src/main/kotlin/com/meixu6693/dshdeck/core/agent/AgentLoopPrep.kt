@@ -4,10 +4,8 @@ import com.meixu6693.dshdeck.core.screen.observation.Place
 import com.meixu6693.dshdeck.core.screen.observation.PlaceKind
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.model.Author
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeEntry
 import com.meixu6693.dshdeck.core.learn.memory.MemoryContext
 import com.meixu6693.dshdeck.core.learn.memory.ProfileContext
-import com.meixu6693.dshdeck.core.learn.knowledge.UNAVAILABLE_TOOLS_NOTE
 import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.Role
@@ -69,8 +67,7 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
 internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory {
     val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     val labels = installed.toMap()
-    val matched = knowledge?.matchTask(opening.task, Int.MAX_VALUE, installed).orEmpty()
-    stages?.prepare(latestWords, installed, matched)
+    stages?.prepare(latestWords, installed)
     val index = if (skills != null && recommendSkills) GuideRecommender.index(skills) else null
     val start = ctx.start(
         opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
@@ -80,28 +77,18 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
         memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
         observed = observed,
         deskNote = deskNote,
-        knowledge = matched, knowledgeNote = UNAVAILABLE_TOOLS_NOTE, withLinks = flags.deepLinks,
         skillsIndex = index,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
     )
-    val history = start.messages.toMutableList()
+    val history = start.toMutableList()
     // 带了「从通知里得来的」那一段:记一笔(只记长度)。给了就算,不看最后放没放得下
     observed?.let { emit(RunEvent.State(now(), ObservedContext.RUN_STATE, it.length.toString())) }
-    start.knowledge.filter { it.trial }.forEach { emit(RunEvent.State(now(), "knowledge_trial_used", it.name)) }
-    // 链接只在 open_link 可用时给,且只放行真的给了模型的那几份
-    if (flags.deepLinks) start.knowledge.forEach { if (it.links.isNotEmpty()) tools.allowLinks(it.links) }
     return LoopHistory(history, labels)
 }
 
-/** 前台 App/站点的参考资料补进历史(确定性,不靠关键词猜);技能开局已全部列出,这里不再补。有屏图的 App 再随 APP.md 接一段页面结构。 */
-internal suspend fun AgentLoop.injectKnowledge(history: MutableList<Message>, e: KnowledgeEntry?, pkg: String?) {
-    ctx.knowledge(e, UNAVAILABLE_TOOLS_NOTE, flags.deepLinks)?.let { m ->
-        if (flags.deepLinks && e!!.links.isNotEmpty()) tools.allowLinks(e.links)
-        history += m
-        if (e?.trial == true) emit(RunEvent.State(now(), "knowledge_trial_used", e.name))
-    }
+internal suspend fun AgentLoop.injectScreenMap(history: MutableList<Message>, pkg: String) {
     // 屏图只试一次:去重在前,没接线、试过或没图都不再读屏读盘
-    if (pkg == null || screenMaps == null || !ctx.firstScreenMapAttempt(pkg)) return
+    if (screenMaps == null || !ctx.firstScreenMapAttempt(pkg)) return
     val graph = screenMaps.load(pkg)
     if (graph == null || graph.nodes.isEmpty()) return
     val skeleton = tools.interfaces.peek()?.let { s -> RouteAnchors.texts(s).toSet() }

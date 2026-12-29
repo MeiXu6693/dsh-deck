@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.learn.replay
 
 import com.meixu6693.dshdeck.core.model.Author
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.model.ChatModel
 import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.Part
@@ -25,23 +24,21 @@ import kotlinx.serialization.json.put
 data class RouteChoice(val route: Route, val slots: List<String>)
 
 /**
- * 任务开始时找一条以往成功的路线:先按 App 与字面相似度取候选,再用一次模型调用(没有候选就不调)选定并抽出槽值。
+ * 任务开始时找一条以往成功的路线:先按字面相似度取候选,再用一次模型调用(没有候选就不调)选定并抽出槽值。
  * 代码再核一遍:槽值个数要对,且每个都是本次原话里逐字出现的一段。[store] 也供循环更新路线计数。
  */
 class RouteMatcher(
     private val model: ChatModel,
     val store: RouteStore,
-    private val knowledge: KnowledgeStore?,
     private val decision: DecisionModel? = null,
     private val onDecision: (String) -> Unit = {},
 ) {
 
     fun candidates(goal: String, limit: Int = 5): List<Route> {
-        val apps = knowledge?.matchTask(goal, Int.MAX_VALUE)?.flatMap { it.packages }?.toSet().orEmpty()
         val g = bigrams(goal)
         return store.all().filter { !it.disabled }
             .map { it to jaccard(g, bigrams(SLOT.replace(it.template, "\u0000"))) }
-            .filter { (r, sim) -> sim >= MIN_SIMILARITY || r.packages.any(apps::contains) }
+            .filter { (_, sim) -> sim >= MIN_SIMILARITY }
             .sortedByDescending { it.second }
             .take(limit)
             .map { it.first }

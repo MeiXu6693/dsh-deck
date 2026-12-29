@@ -34,7 +34,7 @@ sealed interface GuideView {
 }
 
 private const val SKILL_FILE = "SKILL.md"
-const val UNAVAILABLE_TOOLS_NOTE = "(Note: scripts mentioned in the text and tools this phone does not have are not available; use only the tools in your tool list.)"
+private const val UNAVAILABLE_TOOLS_NOTE = "(Note: scripts mentioned in the text and tools this phone does not have are not available; use only the tools in your tool list.)"
 const val VIEW_LIMIT = 12_000
 const val FIND_LIMIT = 10
 const val PERSONAL_KIND = "personal"

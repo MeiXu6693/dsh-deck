@@ -10,7 +10,6 @@ import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.Outcome
 import com.meixu6693.dshdeck.core.tool.Verb
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -142,17 +141,15 @@ class LoopPoliciesTest {
         assertEquals(Feedback["action_frame_note"], NoticePolicy.imageNote(Verb.Tap, false))
     }
 
-    @Test fun knowledgeLookups() {
-        assertEquals(listOf(KnowledgeLookup.App("com.x")), NoticePolicy.knowledgeAfter(Verb.Observe, Place.app("com.x"), true))
-        // 打开一个 App 后也要补它的资料(没在开局 top 3 里的,靠这里补进来)
-        assertEquals(listOf(KnowledgeLookup.App("com.x")), NoticePolicy.knowledgeAfter(Verb.LaunchApp, Place.app("com.x"), true))
-        assertEquals(listOf(KnowledgeLookup.Site("example.com")), NoticePolicy.knowledgeAfter(Verb.Observe, Place.site("WWW.Example.com"), true))
-        assertEquals(listOf(KnowledgeLookup.Site("shop.example.com")), NoticePolicy.knowledgeAfter(Verb.Navigate, Place.site("shop.example.com"), true))
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Navigate, Place.site("shop.example.com"), false))
-        // 动作把任务带到了别处,只有看过那里才找资料;打开网页不算看了 App
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Tap, Place.app("com.x"), true))
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Navigate, Place.app("com.x"), true))
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Observe, null, true))
+    @Test fun screenMapsOnlyFollowVisitsToPhoneApps() {
+        val app = Place.app("com.x")
+        for (verb in listOf(Verb.Observe, Verb.ListElements, Verb.LaunchApp)) {
+            assertEquals("com.x", NoticePolicy.screenMapPackage(verb, app))
+            assertNull(NoticePolicy.screenMapPackage(verb, Place.site("www.example.com")))
+        }
+        assertNull(NoticePolicy.screenMapPackage(Verb.Tap, app))
+        assertNull(NoticePolicy.screenMapPackage(Verb.Navigate, app))
+        assertNull(NoticePolicy.screenMapPackage(Verb.Observe, null))
     }
 
     @Test fun placeFromUrlWhenResultHasNoPlace() {

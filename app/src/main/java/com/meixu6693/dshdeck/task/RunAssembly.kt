@@ -10,8 +10,6 @@ import com.meixu6693.dshdeck.core.cap.phone.AppPacePlan
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.core.run.ResourceScope
 import com.meixu6693.dshdeck.core.run.trace.RunTrace
-import com.meixu6693.dshdeck.core.model.usage.RunUsageTally
-import com.meixu6693.dshdeck.core.model.usage.DeepSeekRunCost
 import com.meixu6693.dshdeck.record.DetailedTraces
 import com.meixu6693.dshdeck.record.RunHandle
 import com.meixu6693.dshdeck.record.RunStore
@@ -28,9 +26,6 @@ internal class RunAssembly(
     val traces: DetailedTraces,
     val phoneTarget: PhoneTarget,
     val transport: com.meixu6693.dshdeck.core.device.shell.ShellTransport,
-    // 整个运行共用一份已报告 Token 预算；子任务沿用协程上下文里的这份，不另开额度。
-    val tokenBudget: Long?,
-    showCost: Boolean,
     // 询问 / 自主:开工时取一份,开发者选项里换开关时跟着变;收尾时交还
     val approvalControl: com.meixu6693.dshdeck.settings.ApprovalControl,
     // 任务期间的旁路协程(助手连接状态、静音与挪走监视、状态发布),任务结束一并取消
@@ -39,8 +34,6 @@ internal class RunAssembly(
     // 虚拟屏、网页显示等:建好当场归它,收尾时一起放掉
     val resources = ResourceScope()
     val traceTicket = traces.ticket()
-    // 这次运行里经计量的模型请求(含旁路调用),收尾时记进运行记录
-    val tally = RunUsageTally(tokenBudget, if (showCost) DeepSeekRunCost() else null)
     // 手机一侧(内置助手、无障碍、虚拟屏)第一次 launch_app 时才接上:只用网页、沙箱的任务不需要它们
     var reconnectPhone: (suspend (com.meixu6693.dshdeck.harness.PhoneApp?, Boolean, Boolean, () -> Boolean) -> com.meixu6693.dshdeck.harness.PhoneDisplay)? = null
     var phoneSideJob: kotlinx.coroutines.Job? = null

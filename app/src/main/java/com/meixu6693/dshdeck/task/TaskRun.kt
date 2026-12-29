@@ -39,10 +39,8 @@ import com.meixu6693.dshdeck.core.run.ChannelPeer
 import com.meixu6693.dshdeck.core.run.Delivery
 import com.meixu6693.dshdeck.core.run.RunInbox
 import com.meixu6693.dshdeck.core.run.RunProvenance
-import com.meixu6693.dshdeck.core.model.usage.DeepSeekPriceCache
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.settings.FeatureFlags
-import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.takeover.Takeover
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -72,8 +70,6 @@ internal fun restorePipSound(takeover: Takeover?, restorePhone: () -> Unit) {
 internal fun mutePipSound(takeover: Takeover?, mutePhone: () -> Unit) {
     if (takeover?.muteBack() != true) mutePhone()
 }
-
-private val deepSeekPrices by lazy { DeepSeekPriceCache(ProviderStore.modelHttp) }
 
 /**
  * 一个任务的全部状态:虚拟屏、循环、关卡、接管、静音、监视。[TaskService] 只管服务生命周期、意图分发与通知。
@@ -452,15 +448,6 @@ class TaskRun(
                 }
                 c.record?.let { r ->
                     apps?.let { r.event(RunEvent.State(System.currentTimeMillis(), "apps_after_task", it.detail)) }
-                    val cost = c.tally.deepSeekCost?.let { usage ->
-                        val table = if (usage.hasUsage()) {
-                            withTimeoutOrNull(2_000L) { deepSeekPrices.prices() }.also {
-                                if (it == null) Log.d(TAG, "DeepSeek 价目表暂不可用")
-                            }
-                        } else null
-                        usage.estimate(table)
-                    }
-                    r.event(c.tally.event(System.currentTimeMillis(), cost))
                     r.close()
                     if (BuildConfig.DEBUG) c.runStore?.mirrorToExternal(r.runId)
                 }
@@ -491,9 +478,6 @@ class TaskRun(
             traces = (service.application as DeckApp).detailedTraces,
             phoneTarget = com.meixu6693.dshdeck.settings.PhoneTarget.current,
             transport = phoneServices.shellControl.transport,
-            // 整个运行共用一份已报告 Token 预算；子任务沿用协程上下文里的这份，不另开额度。
-            tokenBudget = FeatureFlags.get(service).taskTokenBudget(),
-            showCost = FeatureFlags.get(service).showTaskCost(),
             approvalControl = (service.application as DeckApp).approvalControl,
             // 任务期间的旁路协程(助手连接状态、静音与挪走监视、状态发布),任务结束一并取消
             side = CoroutineScope(
@@ -591,10 +575,10 @@ class TaskRun(
             }
             val spec = RunSpec(
                 RunId(key), goal, conversationId, priorTurns, provenance,
-                stepBudget = FeatureFlags.get(service).taskStepLimit(), tokenBudget = a.tokenBudget,
+                stepBudget = FeatureFlags.get(service).taskStepLimit(),
             )
             val agent = assembleAgent(a, ph, assembleGate(ph), spec, external)
-            val end = withContext(a.tally) { agent.run(spec, inbox) }
+            val end = agent.run(spec, inbox)
             resultReadyAtMs = SystemClock.elapsedRealtime()
             return end.also { manualControl.awaitAutomatic(); usedGroups = agent.usedGroups.toList() }.let(::localizeTaskFailure)
         } finally {

@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.harness.DeckLog
 
 import android.app.Application
 import android.util.Log
-import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SandboxNetworkObserver
@@ -26,7 +25,6 @@ import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.core.run.Outbox
 import com.meixu6693.dshdeck.core.run.RunStore
-import com.meixu6693.dshdeck.core.model.usage.UsageLedger
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.i18n.ResourceTexts
@@ -35,7 +33,6 @@ import com.meixu6693.dshdeck.record.DetailedTraces
 import com.meixu6693.dshdeck.settings.ApprovalControl
 import com.meixu6693.dshdeck.settings.ApprovalStore
 import com.meixu6693.dshdeck.settings.FeatureFlags
-import com.meixu6693.dshdeck.settings.ProviderStore
 import com.meixu6693.dshdeck.task.FileOutboxStore
 import com.meixu6693.dshdeck.task.FileRunStateStore
 import com.meixu6693.dshdeck.task.LocalChannel
@@ -60,7 +57,7 @@ import kotlinx.coroutines.launch
  * 其余代码经构造参数拿到。助手进程(HelperMain、ShellService)没有这个对象,不用这里的任何服务。
  */
 class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneServices.Owner,
-    ProviderStore.Owner, TaskRecovery.Owner {
+    TaskRecovery.Owner {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** 比页面长寿的作用域:用于页面销毁后仍要完成的任务收尾。 */
@@ -96,7 +93,7 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     val deviceAccess by lazy { com.meixu6693.dshdeck.device.AndroidDeviceAccess(this) { phone.hub.shell.value } }
 
     /**
-     * 电脑连接(MCP):开关、访问令牌(和服务商的 Key 一样加密存)、监听。局域网那种默认关着;
+     * 电脑连接(MCP):开关、访问令牌(加密存储)、监听。局域网那种默认关着;
      * USB 那种由电脑经 adb 打开,只到这次关机为止(开机编号和 shell 里 `settings get global boot_count` 读到的一样)。
      */
     val mcp by lazy {
@@ -112,23 +109,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
             remoteTasks, deviceAccess,
             com.meixu6693.dshdeck.settings.RelaySettings(settingsDir, com.meixu6693.dshdeck.settings.KeystoreKeyCipher("deck-remote-relay")),
             history, remoteCompanion)
-    }
-
-    /** 本机的 token 用量账本:经模型配置建出的每个模型的每次调用都记在这里。 */
-    val usage: UsageLedger by lazy { UsageLedger(java.io.File(filesDir, "usage-v1.json")) }
-
-    /** 模型配置与 Key;建出的模型都套上计量,记到 [usage]。 */
-    override val providers: ProviderStore by lazy {
-        ProviderStore.create(this, usage, "Deck/${BuildConfig.VERSION_NAME}", usage::providerTokensToday,
-            proactiveUsage = usage::proactiveTokensToday, proactiveLimit = { FeatureFlags.get(this).proactiveDailyTokenBudget() },
-            proactiveCalls = usage::proactiveCallsToday)
-    }
-
-    /** 用 ChatGPT 登录:跑在 App 的作用域里,期间开前台服务撑住进程(见 [com.meixu6693.dshdeck.settings.ChatGptSignIns])。 */
-    val chatGptSignIn by lazy {
-        com.meixu6693.dshdeck.settings.ChatGptSignIns(scope,
-            keepAlive = { com.meixu6693.dshdeck.settings.ChatGptSignInService.start(this) },
-            log = { msg, e -> Log.w("DeckChatGpt", msg, e) })
     }
 
     /** 异常退出后留下的系统改动的恢复;在跑的任务登记在这里。 */

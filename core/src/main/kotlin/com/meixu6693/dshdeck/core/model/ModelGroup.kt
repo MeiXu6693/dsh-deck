@@ -22,10 +22,6 @@ enum class GroupStrategy(val wire: String) {
     }
 }
 
-/**
- * 组里的一个成员。[configId] 指向 [com.meixu6693.dshdeck.settings.ProviderConfig] 的 id;
- * 组成员会让这条配置不被 `ProviderStore.prune` 删掉。
- */
 data class GroupMember(
     val configId: String,
     /** 越小越先;同优先级按成员列表顺序。 */

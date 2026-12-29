@@ -28,9 +28,6 @@ import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.record.RunStore
 import com.meixu6693.dshdeck.settings.AccessibilityState
 import com.meixu6693.dshdeck.settings.SystemStatus
-import com.meixu6693.dshdeck.settings.chatGptProvider
-import com.meixu6693.dshdeck.settings.configFor
-import com.meixu6693.dshdeck.settings.hasKey
 import com.meixu6693.dshdeck.task.TaskService
 
 /** 引导页的输入:由系统状态加上引导页自己记的几项(用户确认过的、跳过的、回头重做的)组成。引导页和诊断信息共用这一份。 */

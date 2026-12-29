@@ -10,7 +10,6 @@ import android.os.Process
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.mcp.McpService
 import com.meixu6693.dshdeck.sandbox.SandboxService
-import com.meixu6693.dshdeck.settings.ChatGptSignInService
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.wechat.WechatService
@@ -42,12 +41,10 @@ object DeckQuit {
         runCatching { RuntimePreparer.stop(app) }
         runCatching { app.wechat.stop() }
         runCatching { app.mcp.stopServer() }
-        runCatching { app.chatGptSignIn.cancel() }
         runCatching { app.stopService(Intent(app, TaskService::class.java)) }
         runCatching { app.stopService(Intent(app, McpService::class.java)) }
         runCatching { app.stopService(Intent(app, WechatService::class.java)) }
         runCatching { app.stopService(Intent(app, SandboxService::class.java)) }
-        runCatching { app.stopService(Intent(app, ChatGptSignInService::class.java)) }
         // DSH Web 宿主和它的常驻通知一起收掉，别留下孤儿 node
         runCatching { com.meixu6693.dshdeck.webshell.WebShellHostKeeper.stop(app, com.meixu6693.dshdeck.webshell.CloseReason.Quit) }
         (context as? Activity)?.finishAndRemoveTask()

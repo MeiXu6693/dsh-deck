@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.cap.phone
 import android.content.Context
 import android.os.Build
 import com.meixu6693.dshdeck.assistant.AssistantWindow
+import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
 import com.meixu6693.dshdeck.cap.phone.setup.BuiltinShellManager
@@ -52,9 +53,11 @@ class PhoneServices(context: Context) {
             return if (mainScreen && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
                 PhoneCapabilities.withoutCapture else PhoneCapabilities.webTools
         }
-        if (!AssistantWindow.active(app)) return emptySet()
-        if (!mainScreen) return PhoneCapabilities.discoverApps
-        return if (AssistantWindow.contextAllowed) PhoneCapabilities.readOnlyWindow else PhoneCapabilities.primaryApps
+        val accessible = displayAccessible() && AssistantWindow.primaryUnlocked(app)
+        val control = mainScreen && accessible && BasicScreen.singleProfile(app)
+        val assistant = !control && AssistantWindow.active(app)
+        return PhoneCapabilities.primaryTools(mainScreen, accessible || assistant,
+            assistant && AssistantWindow.contextAllowed, control)
     }
 
     /** Opt-in incoming SMS login and process-wide single-attempt admission. */

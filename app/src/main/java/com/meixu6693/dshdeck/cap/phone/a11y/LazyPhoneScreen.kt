@@ -61,6 +61,10 @@ class LazyPhoneScreen(
         return built() as? AndroidScreen
     }
 
+    internal suspend fun bindBasic(screen: BasicScreen) {
+        lock.withLock { port = screen }
+    }
+
     @Volatile private var lastProblem: String? = null
 
     private fun unavailable() = ActionResult.Failed(PHONE_UNAVAILABLE, lastProblem)

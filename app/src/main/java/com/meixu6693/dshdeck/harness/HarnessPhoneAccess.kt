@@ -62,7 +62,7 @@ internal class HarnessPhoneAccess(
     private val automatic: () -> Boolean,
     private val displayGeneration: () -> Long,
     private val checkConnection: suspend () -> Boolean,
-    /** 只要 shell 通道（Shizuku / 无线 ADB）：启动应用与系统命令离不开它。 */
+    /** Used only for the full display and legacy SDK paths. */
     private val shellReady: suspend () -> Boolean = { true },
     private val foreground: suspend () -> String?,
     /** 当前授权屏上有可用应用窗口的最上层包名；仅供 CUA 的 `phone_list_apps.isRunning` 使用。 */
@@ -292,20 +292,24 @@ internal class HarnessPhoneAccess(
         // authorized app from the device foreground instead of requiring a launch.
         val deferredSelection = app == null &&
             (name == "phone_list_elements" || name == "phone_observe") && expected == null
-        if (web && settings.webTools().none { it in PhoneCapabilities.inputs }) {
+        val offered = if (web) settings.webTools() else emptySet()
+        val basic = web && offered == PhoneCapabilities.basicControl
+        if (web && offered.none { it in PhoneCapabilities.inputs }) {
             return primaryAction(name, app, checkNotNull(admission), arrival, valid, ::selectionMatches)
         }
+        if (basic && (name !in offered || app?.user?.let { it != currentUser } == true))
+            return failure("phone_permission_changed")
         if (!deferredSelection && !matchesSelection()) return failure("phone_permission_changed")
         if (command && deniedCommand) return failure("phone_permission_denied")
         // The full display backend and legacy SDK path require a live helper.
-        if (launch || command) {
+        if (!basic && (launch || command)) {
             when (probeReady(shellReady)) {
                 false -> return capabilitySetupRequired("launch_or_command_without_shell")
                 null -> return notReady()
                 true -> Unit
             }
         }
-        when (probeReady(checkConnection)) {
+        if (!basic) when (probeReady(checkConnection)) {
             null -> return notReady()
             false -> {
                 if (!valid()) return failure("phone_permission_changed")
@@ -489,7 +493,7 @@ internal class HarnessPhoneAccess(
             val fixed = if (!launch && !command && admission != null && current != null) {
                 PhoneReadTarget(admission, current)
             } else null
-            val dispatch = PhoneDispatch(app, command, valid, stillConnected, fixed) {
+            val dispatch = PhoneDispatch(app, command, { valid() && (!basic || matchesSelection()) }, stillConnected, fixed) {
                 // Cancellation can also arrive while waiting for the launched window.
                 journal.edit().putString(session, name).commit().also { recorded ->
                     if (recorded) {
@@ -504,7 +508,10 @@ internal class HarnessPhoneAccess(
                 dispatch + PhoneLaunchRecovery(admission, selectedApp.packageName, selectedApp.user, name, manualControl.version)
             } else dispatch
             val result = try {
-                withContext(permit) { turn.call(name, arguments) }
+                // The default profile can itself have a nonzero id. The launch tool treats
+                // an explicit user as a request for an additional profile.
+                val args = if (basic && launch) JsonObject(arguments - "user") else arguments
+                withContext(permit) { turn.call(name, args) }
             } catch (e: CancellationException) {
                 if (dispatch.sent) recordUncertain()
                 throw e
@@ -664,7 +671,7 @@ internal class HarnessPhoneAccess(
             if (!allowed(requested)) return failure("phone_permission_changed")
         }
         val dispatch = PhoneDispatch(requested, false, { allowed(requested) },
-            { AssistantWindow.active(context) }) { journal.edit().putString(session, name).commit() }
+            { name in settings.webTools() }) { journal.edit().putString(session, name).commit() }
         try {
             if (!launchMainApp(context, requested.packageName, dispatch::mark)) return failure("app_not_found")
         } catch (refusal: PhoneDispatch.Refused) {

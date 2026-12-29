@@ -107,15 +107,17 @@ internal class RemoteConnection private constructor(context: Context, private va
         scope.launch {
             val services = PhoneServices.of(applicationContext)
             val settings = PhoneControlSettings.get(applicationContext)
-            var previous: Pair<ScreenAccessibility, com.meixu6693.dshdeck.shell.IDeckShell>? = null
+            var previous: Pair<ScreenAccessibility, com.meixu6693.dshdeck.shell.IDeckShell?>? = null
             combine(ScreenAccessibility.instance, services.hub.shell, settings.terminal) { access, shell, mode ->
-                val ready = if (access != null && shell != null && shell.asBinder().isBinderAlive) access to shell else null
+                val ready = access?.let { it to shell?.takeIf { helper -> helper.asBinder().isBinderAlive } }
                 ready to (mode == "helper" || mode == "root")
             }.distinctUntilChanged().collect { (ready, terminal) ->
                 // A previously usable phone lease must never survive a helper or
                 // service replacement. An arriving helper may belong to an in-flight
                 // terminal/open, so keep that stream while it verifies the UID.
-                val replaced = previous != null && previous != ready
+                val replaced = previous?.let { old ->
+                    old.first !== ready?.first || (old.second != null && old.second !== ready?.second)
+                } == true
                 previous = ready
                 if (page != null) {
                     val available = settings.webTools().isNotEmpty() || terminal

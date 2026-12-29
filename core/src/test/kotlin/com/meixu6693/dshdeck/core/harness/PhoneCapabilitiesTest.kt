@@ -7,6 +7,22 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class PhoneCapabilitiesTest {
+    @Test fun primaryControlNeverChangesTheSelectedDisplayOrAddsShellCapabilities() {
+        with(PhoneCapabilities) {
+            assertEquals(emptySet<String>(), primaryTools(true, false, false, false))
+            assertEquals(discoverApps, primaryTools(false, true, true, true))
+            assertEquals(discoverApps, primaryTools(false, true, false, true))
+            assertEquals(primaryApps, primaryTools(true, true, false, false))
+            assertEquals(readOnlyWindow, primaryTools(true, true, true, false))
+            assertEquals(basicControl, primaryTools(true, true, false, true))
+            assertEquals(basicControl, primaryTools(true, true, true, true))
+            assertEquals(setOf("phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back"),
+                basicControl.intersect(inputs))
+            assertEquals(setOf("phone_list_elements"), basicControl.intersect(observations))
+            assertEquals(setOf("phone_observe", "phone_screenshot", "phone_press_key"), webTools - basicControl)
+        }
+    }
+
     @Test fun windowCaptureAndInputAreIndependent() {
         assertEquals(setOf("phone_observe", "phone_screenshot"),
             PhoneCapabilities.webTools - PhoneCapabilities.withoutCapture)

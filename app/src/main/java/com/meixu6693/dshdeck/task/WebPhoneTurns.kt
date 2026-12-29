@@ -190,7 +190,7 @@ internal object WebPhoneTurns {
         val key = takeover.waitKey
         if (handoffCalls[wire] != callId) return R.string.phone_handoff_unavailable
         // A main-screen task is already visible. Only an explicit completion can resume it.
-        if (mainDone != (run.phone?.screen?.mainScreen == true)) return R.string.phone_handoff_unavailable
+        if (mainDone != run.controllingMainScreen) return R.string.phone_handoff_unavailable
         if (mainDone) return if (takeover.handBack(key)) null else R.string.phone_handoff_not_waiting
         return if (com.meixu6693.dshdeck.webshell.PhonePreviewPopup.openOrHandToMain(app, run, key)) null
         else R.string.screen_control_failed

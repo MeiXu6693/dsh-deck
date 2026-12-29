@@ -10,7 +10,11 @@ import java.util.UUID
 internal fun snapshotId(): String = PHONE_SNAPSHOT_PREFIX + UUID.randomUUID()
 
 /** 快照里的一个元素:交给模型的 [element]、认元素用的 [locator]、可直接操作的 [node]。 */
-internal class NodeEntry(val element: UiElement, val locator: ElementLocator, val node: AccessibilityNodeInfo)
+internal class NodeEntry(val element: UiElement, val locator: ElementLocator, val node: AccessibilityNodeInfo) {
+    // A recycled list item can keep the same node id while changing its label and position.
+    fun unchanged(width: Int, height: Int): Boolean =
+        node.refresh() && ScreenReader.locatorOf(node, width, height) == locator.copy(context = null)
+}
 
 internal class NodeSnapshot(val id: String, val entries: List<NodeEntry>) {
     val locators: List<ElementLocator> get() = entries.map { it.locator }

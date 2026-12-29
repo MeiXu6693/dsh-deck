@@ -18,6 +18,18 @@ object PhoneCapabilities {
     val discoverApps = setOf("phone_list_apps")
     val primaryApps = discoverApps + "phone_launch_app"
     val readOnlyWindow = primaryApps + "phone_list_elements"
+    // Only these actions have an implementation scoped to the active application window.
+    val basicControl = readOnlyWindow + setOf(
+        "phone_tap", "phone_scroll", "phone_type_text", "phone_clear_text", "phone_back", "hand_to_user",
+    )
+
+    fun primaryTools(mainScreen: Boolean, canLaunch: Boolean, canRead: Boolean, canControl: Boolean): Set<String> = when {
+        !canLaunch -> emptySet()
+        !mainScreen -> discoverApps
+        canControl -> basicControl
+        canRead -> readOnlyWindow
+        else -> primaryApps
+    }
 
     /** A passive hint. Only opening a terminal can establish the actual UID. */
     fun terminalStatus(mode: String, connected: Boolean, recoverable: Boolean, rootEnabled: Boolean): JsonObject =

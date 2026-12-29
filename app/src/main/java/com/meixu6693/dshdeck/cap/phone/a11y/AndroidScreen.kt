@@ -737,12 +737,7 @@ class AndroidScreen(
     }
 
     /** 节点还在,且类型、名字、资源 ID、位置都和快照时一样(列表复用后同一个节点可能换了内容)。 */
-    internal fun unchanged(entry: NodeEntry): Boolean {
-        val n = entry.node
-        if (!n.refresh()) return false
-        val now = ScreenReader.locatorOf(n, screenWidth, screenHeight) ?: return false
-        return now == entry.locator.copy(context = null)
-    }
+    internal fun unchanged(entry: NodeEntry): Boolean = entry.unchanged(screenWidth, screenHeight)
 
     internal sealed interface Field {
         /** [tapped]:给的元素本身不是输入框,点了它之后才出现(或聚焦了)真正的输入框。 */

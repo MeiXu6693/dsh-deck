@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.webshell
 import android.app.Activity
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
@@ -136,6 +137,7 @@ internal class PhoneConnectionSettings(
             .put("androidTerminal", settings.terminal.value)
             .put("operationScreen", settings.operationScreen)
             .put("phoneSources", org.json.JSONObject()
+                .put("basic", JSONObject().put("singleProfile", BasicScreen.singleProfile(activity)))
                 .put("wireless", phoneService.shellManager.sourceEnabled(HelperSource.WirelessDebugging) && phoneService.shellControl.paired)
                 .put("shizuku", phoneService.shellManager.sourceEnabled(HelperSource.Shizuku) && phoneService.shellManager.shizuku.state.value.permissionGranted)
                 .put("root", phoneService.shellManager.root.state.value.enabled)

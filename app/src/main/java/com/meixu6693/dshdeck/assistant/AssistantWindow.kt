@@ -32,11 +32,15 @@ internal object AssistantWindow {
     }
     private val pending = AtomicReference<Read?>()
 
+    fun primaryUnlocked(context: Context): Boolean = runCatching {
+        !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+            context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON
+    }.getOrDefault(false)
+
     fun active(context: Context): Boolean = runCatching {
         DeckPermissions.assistantHeld(context) &&
             VoiceInteractionService.isActiveService(context, ComponentName(context, DeckAssistant::class.java)) &&
-            !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
-            context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON
+            primaryUnlocked(context)
     }.getOrDefault(false)
 
     fun readable(context: Context): Boolean = contextAllowed && active(context)

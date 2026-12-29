@@ -2,6 +2,7 @@ package com.meixu6693.dshdeck.task
 
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
+import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
 import com.meixu6693.dshdeck.harness.AndroidUseWindow
 import com.meixu6693.dshdeck.harness.PhoneDisplay
 import com.meixu6693.dshdeck.harness.PhoneDispatch
@@ -22,6 +23,7 @@ import android.os.RemoteException
 import android.util.Log
 import com.meixu6693.dshdeck.cap.phone.a11y.AndroidScreen
 import com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader
+import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
 import com.meixu6693.dshdeck.cap.phone.a11y.CalendarBulkWriter
 import com.meixu6693.dshdeck.cap.phone.a11y.LazyPhoneScreen
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
@@ -102,6 +104,26 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
         val manager = phoneServices.shellManager
         val dm = service.getSystemService(DisplayManager::class.java)
         val main = useMainScreen()
+        if (!valid()) throw PhoneDispatch.Refused("phone_permission_changed")
+        if (main && phoneServices.interactiveTools(true) == PhoneCapabilities.basicControl) {
+            if (phone != null || basicScreen?.connected() == false) discardHarnessPhone(a)
+            val screen = basicScreen ?: run {
+                val service = ScreenAccessibility.instance.value ?: throw PhoneDispatch.Refused("phone_permission_changed")
+                val primary = BasicScreen(service, phoneDisplayGeneration.incrementAndGet())
+                phoneScreen.bindBasic(primary)
+                basicScreen = primary
+                a.phoneSideJob = a.side.launch(Dispatchers.Main.immediate) {
+                    com.meixu6693.dshdeck.webshell.PhonePreviewPopup.watchMainControl(this@assemblePhone)
+                }
+                primary
+            }
+            if (!valid() || !screen.connected()) throw PhoneDispatch.Refused("phone_permission_changed")
+            val meta = withContext(Dispatchers.IO) { screen.metadata() }
+            return@prepare PhoneDisplay(phoneDisplayGeneration.get(), true, meta?.takeIf {
+                target == null || (it.packageName == target.packageName && it.user == target.user)
+            })
+        }
+        if (basicScreen != null) discardHarnessPhone(a)
         if (phone?.screen?.mainScreen?.let { it != main } == true) discardHarnessPhone(a)
         val old = phone
         val oldDisplay = old?.display?.current
@@ -175,7 +197,7 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
     }
     val accessedPhone = com.meixu6693.dshdeck.core.screen.uistate.AppAccessScreenPort(
         phoneScreen, appAccess,
-        packages = { phone?.screen?.accessPackages().orEmpty() },
+        packages = { basicScreen?.let { listOf(it.metadata()?.packageName) } ?: phone?.screen?.accessPackages().orEmpty() },
         protectedUi = { appAccess.sensitiveUi }, ownPackage = service.packageName,
         windowToken = { ScreenAccessibility.windowGeneration() },
     ).also { accessGuard = it }
@@ -363,9 +385,12 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.meixu66
 }
 
 private suspend fun TaskRun.discardHarnessPhone(a: RunAssembly) {
-    val previous = phone ?: return
+    val previous = phone
+    if (previous == null && basicScreen == null) return
     a.phoneSideJob?.cancelAndJoin()
+    a.phoneSideJob = null
     phoneDisplayGeneration.incrementAndGet()
+    basicScreen = null
     phone = null
     activePhoneDisplay = null
     runState._displayId.value = -1
@@ -375,7 +400,7 @@ private suspend fun TaskRun.discardHarnessPhone(a: RunAssembly) {
     runState._phoneFrames.value = null
     runState.publishPreview(null)
     withContext(Dispatchers.IO) {
-        previous.display.current?.release()
+        previous?.display?.current?.release()
         a.mute?.restoreAll()
     }
     a.mute = null

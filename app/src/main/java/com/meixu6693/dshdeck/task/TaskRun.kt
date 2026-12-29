@@ -8,6 +8,9 @@ import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.browser.UserBrowser
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
+import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
+import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
+import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
 import com.meixu6693.dshdeck.cap.phone.display.AgentDisplay
 import com.meixu6693.dshdeck.cap.phone.display.PhoneViewport
 import com.meixu6693.dshdeck.cap.phone.display.PipInput
@@ -125,7 +128,7 @@ class TaskRun(
         if (stopPressed || job?.isActive != true || !manualControl.begin()) return false
         return try {
             // A physical screen needs no preview frame or coordinate mapping for manual input.
-            if (phone?.screen?.mainScreen == true && mainScreenSelected) return true
+            if (controllingMainScreen) return true
             val target = manualTargetNow?.invoke()
             if (target == null) { manualControl.end(); false }
             else { manualTarget = target; loop?.state?.value?.let(::publish); true }
@@ -357,6 +360,8 @@ class TaskRun(
         internal set
     /** 已接上的手机侧;浮层恢复声音据此找到当前目标 App,收尾时清空。 */
     @Volatile internal var phone: PhoneSide? = null
+    @Volatile internal var basicScreen: BasicScreen? = null
+    internal val controllingMainScreen get() = mainScreenSelected && (basicScreen != null || phone?.screen?.mainScreen == true)
     fun cancel() {
         runControl.cancel()
         if (manualControl.state.value != com.meixu6693.dshdeck.core.run.ManualControl.State.Automatic) {
@@ -647,6 +652,7 @@ class TaskRun(
             }
         }
         phone = null
+        basicScreen = null
         // 屏释放后、对外报结束前清掉:界面看到任务结束时已经没有屏了
         runState._displayId.value = -1
         runState._pipInput.value = null
@@ -660,6 +666,7 @@ class TaskRun(
     suspend fun execute(priorTurns: List<Turn>): TaskState {
         noticeTainted = NoticeTurn.tainted(priorTurns)
         phone = null
+        basicScreen = null
         val a = RunAssembly(
             traces = (service.application as DeckApp).detailedTraces,
             phoneTarget = com.meixu6693.dshdeck.settings.PhoneTarget.current,
@@ -730,11 +737,15 @@ class TaskRun(
                         },
                         foreground = {
                             if (ph.guest != null) ph.guest.peek().packageName
-                            else withContext(Dispatchers.IO) { phone?.screen?.foregroundTaskPackage() }
+                            else withContext(Dispatchers.IO) { basicScreen?.metadata()?.packageName ?: phone?.screen?.foregroundTaskPackage() }
                         },
                         foregroundWindow = {
                             if (ph.guest != null) ph.guest.peek().packageName
-                            else withContext(Dispatchers.IO) { phone?.screen?.takeIf { it.mainScreen == mainScreenSelected }?.foregroundWindowPackage() }
+                            else withContext(Dispatchers.IO) {
+                                if (mainScreenSelected && phoneServices.interactiveTools(true) == PhoneCapabilities.basicControl) {
+                                    ScreenAccessibility.instance.value?.let { BasicScreen(it, phoneDisplayGeneration.get()).metadata()?.packageName }
+                                } else phone?.screen?.takeIf { it.mainScreen == mainScreenSelected }?.foregroundWindowPackage()
+                            }
                         },
                         scopeDescription = { app ->
                             val appName = ConfirmationNotifier.appLabel(service, app.packageName)
@@ -746,10 +757,14 @@ class TaskRun(
                                 ?: com.meixu6693.dshdeck.harness.PhoneDisplay(0, ph.guest?.connected() == true)
                         },
                         stillConnected = {
-                            ph.guest?.peerAvailable() ?: (phone?.let { phoneServices.hub.shell.value === it.shell && it.shell.asBinder().isBinderAlive } == true)
+                            ph.guest?.peerAvailable() ?: basicScreen?.connected() ?:
+                                (phone?.let { phoneServices.hub.shell.value === it.shell && it.shell.asBinder().isBinderAlive } == true)
                         },
                         androidUseWindow = { app ->
                             if (ph.guest != null || app == null) null
+                            else if (basicScreen != null) withContext(Dispatchers.IO) {
+                                basicScreen?.metadata()?.takeIf { it.packageName == app.packageName && it.user == app.user }
+                            }
                             else com.meixu6693.dshdeck.harness.AndroidUseWindow.read(phone?.screen, app, phoneDisplayGeneration.get())
                         },
                     ))

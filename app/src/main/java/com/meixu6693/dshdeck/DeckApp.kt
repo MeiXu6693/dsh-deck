@@ -17,7 +17,6 @@ import com.meixu6693.dshdeck.capsule.AppForeground
 import com.meixu6693.dshdeck.capsule.CapsuleController
 import com.meixu6693.dshdeck.chat.ConversationDeleter
 import com.meixu6693.dshdeck.chat.ConversationStore
-import com.meixu6693.dshdeck.chat.ProjectDeleter
 import com.meixu6693.dshdeck.chat.ProjectStore
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
@@ -158,25 +157,7 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         WorkspaceResolver(conversations, projects, linkedWorkspace = links::workspace)
     }
 
-    /** 删项目:停掉旗下对话的当前任务、删除项目内对话与项目定义,并清掉共享工作区 `p-<id>`。 */
-    val projectDeleter: ProjectDeleter by lazy {
-        val app = this
-        ProjectDeleter(
-            projects, conversations, taskState.activeConversations,
-            cancelTasks = { id -> taskState.runs.value.filter { it.conversationId == id }.forEach { TaskService.cancel(app, it.key) } },
-            deleteProjectWorkspace = { pid -> SandboxDirs(app).deleteWorkspace(WorkspaceKey.Project(pid)) },
-            forgetRemoteTasks = { id ->
-                if (com.meixu6693.dshdeck.core.remote.RemoteTaskService.isConversation(id)) remoteTasks.forget(id)
-            },
-            onDeleted = { pid, ids ->
-                val imports = com.meixu6693.dshdeck.task.DeviceImportStore.get(app)
-                imports.removeWorkspace(WorkspaceKey.Project(pid).wire)
-                ids.forEach(imports::removeConversation)
-            },
-        )
-    }
-
-    /** 删对话(侧栏长按):停掉它的当前任务并删工作区(同项目对话保留共享工作区),保留定时任务。 */
+    /** 删除对话:停掉它的当前任务并删工作区(同项目对话保留共享工作区),保留定时任务。 */
     val conversationDeleter: ConversationDeleter by lazy {
         val app = this
         ConversationDeleter(
@@ -186,11 +167,10 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
             },
             cancelTasks = { id -> taskState.runs.value.filter { it.conversationId == id }.forEach { TaskService.cancel(app, it.key) } },
             deleteWorkspace = { id ->
-                // 工作区里有附件、用户发来的屏幕、任务写的文件;沙箱里的命令碰得到这里,和命令、导入、重置互斥着删
+                // 工作区里有附件、用户发来的屏幕、任务写的文件;沙箱里的命令碰得到这里,和命令、重置互斥着删
                 SandboxDirs(app).deleteWorkspace(WorkspaceKey.Conversation(id))
             },
             isSharedWorkspace = { id -> workspaceResolver.isShared(id) },
-            onDeleted = { id -> com.meixu6693.dshdeck.task.DeviceImportStore.get(app).removeConversation(id) },
         )
     }
 
@@ -287,8 +267,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         }
         scope.launch(Dispatchers.IO) {
             runCatching { updateMirrors.ensureLoaded() }
-            runCatching { com.meixu6693.dshdeck.task.AndroidDeviceFiles.cleanupStaging(SandboxDirs(this@DeckApp)) }
-                .onFailure { Log.w("DeckImport", "Could not clean device import staging", it) }
         }
         val flags = FeatureFlags.get(this)
         // 用户点了「完全退出」:进程可能被无障碍服务重新拉起。胶囊照样接线(开关按退出算关着,见 CapsuleController),

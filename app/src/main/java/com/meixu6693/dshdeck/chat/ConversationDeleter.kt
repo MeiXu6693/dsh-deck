@@ -35,7 +35,6 @@ class ConversationDeleter(
     private val io: CoroutineContext = Dispatchers.IO,
     private val forgetRemoteTasks: (String) -> Unit = {},
     private val isSharedWorkspace: (String) -> Boolean = { store.projectId(it) != null },
-    private val onDeleted: suspend (String) -> Unit = {},
 ) {
     fun impact(conversationId: String): DeleteImpact =
         DeleteImpact(conversationId in active.value)
@@ -55,6 +54,5 @@ class ConversationDeleter(
         if (!sharedWorkspace) {
             try { deleteWorkspace(conversationId) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
         }
-        try { onDeleted(conversationId) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     }
 }

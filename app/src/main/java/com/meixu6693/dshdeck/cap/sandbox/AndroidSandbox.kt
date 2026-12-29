@@ -77,7 +77,6 @@ class AndroidSandbox internal constructor(
     private val startPreparing: () -> Job? = { null },
     private val allowNetwork: (() -> Boolean)? = null,
     private val clientScript: () -> ByteArray? = { null },
-    override val folderFiles: com.meixu6693.dshdeck.core.cap.sandbox.FolderFiles? = null,
     guest: GuestRuntime? = null,
     private val selectedDsh: () -> String? = { null },
     work: SandboxWorkspace? = null,
@@ -93,7 +92,6 @@ class AndroidSandbox internal constructor(
         startPreparing = { RuntimePreparer.current },
         allowNetwork = { state.networkAllowed },
         clientScript = { context.assets.open("sandbox/deck").use { it.readBytes() } },
-        folderFiles = GrantedFolderFiles(context.applicationContext),
         selectedDsh = { com.meixu6693.dshdeck.harness.HarnessRuntime(context).selection?.root },
         work = state.workspace,
     )

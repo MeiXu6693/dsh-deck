@@ -10,7 +10,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.setup.BuiltinShellManager
-import com.meixu6693.dshdeck.cap.sandbox.WorkspaceKey
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -97,39 +96,6 @@ class BuiltinHelperDeviceTest {
             val fd = opened.getParcelable<android.os.ParcelFileDescriptor>("fd")!!
             android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use {
                 assertEquals("bridge", it.readBytes().toString(Charsets.UTF_8))
-            }
-            val workspaceId = "device-file-test-${android.os.Process.myPid()}"
-            val dirs = com.meixu6693.dshdeck.cap.sandbox.SandboxDirs(context)
-            val sandbox = com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox(context, com.meixu6693.dshdeck.cap.sandbox.SandboxState.get(context))
-            try {
-                val importPrefs = context.getSharedPreferences("device-import-test-${android.os.Process.myPid()}", Context.MODE_PRIVATE)
-                importPrefs.edit().clear().commit()
-                val store = com.meixu6693.dshdeck.task.DeviceImportStore(importPrefs)
-                val deviceFiles = com.meixu6693.dshdeck.task.AndroidDeviceFiles(testHub, dirs, sandbox, hintStore, store)
-                val hint = runBlocking { deviceFiles.listDirectoryHints().single { it.path == dir } }
-                assertEquals("ok", hint.status)
-                val updated = runBlocking { deviceFiles.updateDirectoryDescription(dir, "Reports") }
-                assertEquals("deck", updated.source)
-                assertEquals("Reports", hintStore.directories().single { it.path == dir }.description)
-                val copied = runBlocking { deviceFiles.importFile("$dir/sample.txt", workspaceId) }
-                assertEquals("/workspace/inbox/sample.txt", copied.path)
-                assertEquals(6L, copied.size)
-                val key = WorkspaceKey.Conversation(workspaceId)
-                dirs.gate.openRead(dirs.workspace(key), "inbox/sample.txt").use {
-                    assertEquals("bridge", it.input().readBytes().toString(Charsets.UTF_8))
-                }
-                val record = com.meixu6693.dshdeck.task.DeviceImportStore(importPrefs).list(workspaceId).single()
-                assertEquals("$dir/sample.txt", record.sourcePath)
-                assertEquals(copied.path, record.workspacePath)
-                assertEquals(copied, runBlocking { deviceFiles.importFile("$dir/sample.txt", workspaceId) })
-                assertEquals(record.id, store.list(workspaceId).single().id)
-                java.io.File(dirs.workspace(key), "inbox/sample.txt").delete()
-                val replacement = runBlocking { deviceFiles.importFile("$dir/sample.txt", workspaceId) }
-                assertEquals(copied.path, replacement.path)
-                assertEquals(2, store.list(workspaceId).size)
-                importPrefs.edit().clear().commit()
-            } finally {
-                runBlocking { dirs.deleteWorkspace(WorkspaceKey.Conversation(workspaceId)) }
             }
             assertEquals("not_file", shell.openFile(dir).getString("status"))
             assertEquals("denied", shell.openFile("/dev/null").getString("status"))

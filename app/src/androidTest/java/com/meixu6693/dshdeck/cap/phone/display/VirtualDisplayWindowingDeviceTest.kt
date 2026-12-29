@@ -7,7 +7,7 @@ import android.view.Display
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.meixu6693.dshdeck.cap.phone.a11y.DeviceSupport
-import com.meixu6693.dshdeck.selfcheck.SelfCheckTargetActivity
+import com.meixu6693.dshdeck.cap.phone.a11y.PlainTestActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,11 +29,11 @@ class VirtualDisplayWindowingDeviceTest {
         val display = AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, context.getSystemService(DisplayManager::class.java))
         val mainTask = shell.topTaskId(Display.DEFAULT_DISPLAY)
         try {
-            assertEquals(0, shell.startSystemAction(display.displayId, SelfCheckTargetActivity.intent(context), null))
+            DeviceSupport.startTestActivity(display.displayId, PlainTestActivity::class.java)
             var lastBounds: Rect? = null
             // 等启动动画结束,不能把从小窗展开过程中的第一帧当成最终窗口大小。
             val bounds = DeviceSupport.pollUntil(5_000) {
-                a11y.windowsOn(display.displayId).firstOrNull { it.root?.packageName == context.packageName }
+                a11y.windowsOn(display.displayId).firstOrNull { it.root?.packageName == DeviceSupport.TEST_PACKAGE }
                     ?.let { Rect().apply { it.getBoundsInScreen(this) } }
                     ?.also { lastBounds = it }
                     ?.takeIf {

@@ -251,8 +251,6 @@ class AndroidScreen(
     override val canShareAudio: Boolean get() = opening.canShareAudio
     override suspend fun shareImage(packageName: String, path: String, text: String?): ActionResult = opening.shareImage(packageName, path, text)
     override val canShareImage: Boolean get() = opening.canShareImage
-    suspend fun openOwnPage(intent: Intent): ActionResult = opening.openOwnPage(intent)
-
 
     /**
      * 打开链接或设置页。和 [openApp] 一样第一次用时才建屏;用户在主屏用着那个 App 时不打开。

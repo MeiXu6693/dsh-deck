@@ -105,7 +105,7 @@ class ShellService(
             -1
         } else {
             // shell 没有 ADD_TRUSTED_DISPLAY 时(有的系统不给):去掉只对可信屏可用的几项再建一次。
-            // 退回后这块屏没有自己的焦点,自检页读它的标志会报「own focus no」并给出主屏焦点可能受影响的提示(Advice.FocusShared)。
+            // 退回后这块屏没有自己的焦点,主屏焦点可能受影响。
             Log.w(TAG, "createDisplay without trusted display flags, retrying", t)
             try {
                 createVirtualDisplay(surface, width, height, dpi, trusted = false)
@@ -334,8 +334,6 @@ class ShellService(
      */
     override fun startSystemAction(displayId: Int, intent: Intent, asDeck: android.app.PendingIntent?): Int = synchronized(launchLock) {
         if (!ownDisplay(displayId)) return START_ERROR
-        // Deck 自己的兼容性自检页:以 shell 身份直接开到这块屏
-        if (intent.component?.className == SystemIntents.OWN_PAGE_CLASS) return startOwnPage(displayId, intent)
         if (!SystemIntents.allowed(intent.action, intent.dataString)) return START_INVALID_LINK
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val candidates = activitiesFor(intent, intent.type) ?: return START_ERROR

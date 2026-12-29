@@ -213,34 +213,6 @@ internal fun ShellService.users(): List<AppCopies.User>? {
 internal fun ShellService.flagNames(s: String): List<String> = s.trim('{', '}', ' ').split('|', ' ', ',').map(String::trim).filter(String::isNotEmpty)
 
 /**
- * 以 shell 身份把 Deck 的兼容性自检页([SystemIntents.OWN_PAGE_CLASS])开到这块屏,和 [startApp] 同一条路
- * (startActivityAsUser 带 setLaunchDisplayId,不行退回 `am start --display`)。那一页只对持有 INTERACT_ACROSS_USERS_FULL 的
- * 调用方开放(shell 有,普通 App 没有);shell 启动不受后台启动页面的限制。包名必须是 Deck 自己的,别的组件一律不开。
- */
-internal fun ShellService.startOwnPage(displayId: Int, intent: Intent): Int {
-    val component = intent.component ?: return START_INVALID_LINK
-    val mine = runCatching { context.packageManager.getPackagesForUid(allowedUid)?.toList() }.getOrNull().orEmpty()
-    // 只有 Deck 调得到这个服务;包名再核一次(查不到 Deck 的包名时只认类名)
-    if (component.className != SystemIntents.OWN_PAGE_CLASS || (mine.isNotEmpty() && component.packageName !in mine)) return START_INVALID_LINK
-    // 每次都从头开一页:旧的那一页连同它的任务清掉,新的一定在 Deck 屏的最上面
-    val page = Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
-    val ok = try {
-        val start = taskManager.javaClass.methods.first { it.name == "startActivityAsUser" && it.parameterTypes.size == 12 }
-        val result = start.invoke(
-            taskManager, null, ShellContext.SHELL_PACKAGE, null, page, null, null, null,
-            0, 0, null, options, USER_CURRENT,
-        ) as Int
-        if (result < 0) Log.w(TAG, "startActivityAsUser(own page) -> $result")
-        result >= 0
-    } catch (t: Throwable) {
-        Log.w(TAG, "startActivityAsUser unavailable, falling back to am start", t)
-        exec("am", "start", "--display", "$displayId", "--activity-clear-task", "-n", component.flattenToShortString()) == 0
-    }
-    return if (ok) START_OK else START_ERROR
-}
-
-/**
  * 能接 [intent] 的页面,(包名, 完整类名)。系统接口在这一侧查不了时改问系统服务(见 [ActivityQuery]);都不行时为 null。
  * [type] 是 intent 的数据类型(命令里要单独给)。
  */

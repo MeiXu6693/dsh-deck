@@ -3,23 +3,15 @@ package com.meixu6693.dshdeck.chat.ui
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.i18n.uiLocale
-import com.meixu6693.dshdeck.chat.SharedDraft
 import com.meixu6693.dshdeck.chat.SharedFile
-import com.meixu6693.dshdeck.cap.sandbox.AttachmentFailure
-import com.meixu6693.dshdeck.core.agent.QuoteMessage
 import com.meixu6693.dshdeck.core.agent.GoalChecklist
 import com.meixu6693.dshdeck.core.agent.DeskTurn
 import com.meixu6693.dshdeck.core.agent.NoticeTurn
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.record.RunEvent
-import com.meixu6693.dshdeck.settings.Problem
-import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.SteerNote
 import com.meixu6693.dshdeck.task.SteerState
 import com.meixu6693.dshdeck.task.unconsumed
-import com.meixu6693.dshdeck.task.QueuedFollowUp
-import com.meixu6693.dshdeck.core.agent.AttachedPage
-import com.meixu6693.dshdeck.core.screen.user.UserScreenMessage
 
 enum class StepState { Ok, Run, Wait, Dim }
 
@@ -151,19 +143,6 @@ data class Exchange(
  */
 val Exchange.recordedRun: String? get() = runId?.takeUnless { it.startsWith(NoticeTurn.RUN_PREFIX) || it.startsWith(DeskTurn.RUN_PREFIX) }
 
-/**
- * 这一轮新派出去的任务。前台汇报那一行(没有用户的话)的第一件是被汇报的那件([deskRef]),不算新派;
- * 汇报那一轮前台顺手又派的排在后面,算新派。「这个对话里的事」按它列。
- */
-val Exchange.deskCards: List<String> get() = if (goal.isEmpty()) deskTasks.drop(1) else deskTasks
-
-/** 前台汇报那一行汇报的是哪件;不是汇报为 null。 */
-val Exchange.deskRef: String? get() = if (goal.isEmpty()) deskTasks.firstOrNull() else null
-
-/** 前台这一行画不画字:还在想(三个点)、说了话、或没回成都画;办好了却一句没说(只派了单)不画空气泡。 */
-internal fun deskReplyShown(ex: Exchange): Boolean =
-    ex.deskReply != null && (ex.status == ExchangeStatus.Working || ex.deskReply.isNotBlank() || ex.status is ExchangeStatus.Failed)
-
 /** 在跑时的一行进展:等你时说等什么;模型请求在途时只给中性状态;否则是这一步的话,没有就是最近做的事。 */
 fun liveLine(ex: Exchange): String? {
     when (ex.status) {
@@ -185,12 +164,6 @@ fun steerLabel(state: SteerState, paused: Boolean = false): String? = when (stat
     SteerState.Next -> tr(R.string.steer_next)
     SteerState.Cancelled -> tr(R.string.steer_cancelled)
 }
-
-/**
- * 插话能不能取回编辑。悬浮胶囊插的带着屏幕、浏览器页上选了字插的带着页面说明,取回来时输入框开头是
- * `[[screen:…]]` 那一行或几行页面说明原文,删掉就丢了屏幕和页面,改坏就认不出页面,这两种不给编辑。
- */
-internal fun editableSteer(text: String): Boolean = !UserScreenMessage.has(text) && AttachedPage.parse(text).page == null
 
 /**
  * 选好、等着随下一句话发出去的附件:内容地址([uri])、名字和大小;发送时才复制进对话工作区。
@@ -229,98 +202,8 @@ enum class ComposerMode {
     Answer,
 }
 
-/** 悬浮胶囊里任务进行中发补充消息时,这句话交给谁:当前任务(下一步带上),还是这个对话的下一件任务(聊天页走前台,不再用它)。 */
+/** 胶囊中发送的补充消息可以插入当前任务，也可以排入本会话的下一项任务。 */
 enum class FollowUpMode { Steer, Queue }
-
-data class ChatUi(
-    val conversationId: String? = null,
-    val exchanges: List<Exchange> = emptyList(),
-    /** 所属项目分组 id;新对话还没发第一句话时只保存在草稿/界面状态,发送首条消息时写入旁文件。 */
-    val projectId: String? = null,
-    /** 上次发送被拦下时缺的条件;为空表示没被拦。 */
-    val blocked: List<Problem>? = null,
-    val pip: PipUi = PipUi(),
-    val composer: ComposerMode = ComposerMode.Idle,
-    /** 这个对话明确排队、还没开始的下一件(按先后);开始或取消后从这里拿掉。 */
-    val queued: List<QueuedFollowUp> = emptyList(),
-    /** 这条会话前台派过的任务和各自阶段(按派单先后);在办的显示在输入框上方的「在办」条里,每件对应对话里的一张卡片。 */
-    val deskTasks: List<com.meixu6693.dshdeck.core.frontdesk.DeskTaskView> = emptyList(),
-    val takeoverStage: Takeover.Stage = Takeover.Stage.None,
-    /** 沙箱就绪时输入框旁才有附件按钮。 */
-    val attachEnabled: Boolean = false,
-    /** 从系统分享进来的内容发出后,输入框只留文字和语音,不再给附件按钮;换会话或新建对话时恢复。 */
-    val attachHidden: Boolean = false,
-    val input: String = "",
-    val attachments: List<PendingAttachment> = emptyList(),
-    /** 正在把附件复制进工作区(发送时)。 */
-    val importing: Boolean = false,
-    /** 没收下的附件(太大或读不了);为空不提示。 */
-    val rejectedAttachments: List<AttachmentFailure> = emptyList(),
-    /** 超过一次能带的个数([AttachTray.LIMIT])没加上的个数;为 0 不提示。 */
-    val overLimit: Int = 0,
-    /** 系统分享刚预填到新对话的内容;只供输入框展示,不会触发任务。 */
-    val sharedDraft: SharedDraft? = null,
-    /** 当前会话已有草稿时,后台收到的系统分享先挂在这里,等用户确认替换或取消。 */
-    val pendingSharedDraft: SharedDraft? = null,
-    /** 输入框上方要随下一句话发出去的引用(长按消息选「引用」);没有为 null。随会话草稿保留。 */
-    val quote: QuoteMessage.Quote? = null,
-) {
-    /** 任务此刻正在后台的虚拟屏上操作(输入框上方那行提示):开过屏、在干活,不在等你或等解锁。 */
-    val operatingPhone: Boolean
-        get() = pip.visible && pip.mode == PipMode.Running && exchanges.lastOrNull()?.status == ExchangeStatus.Working
-}
-
-internal data class ComposerDraft(
-    val input: String = "",
-    val attachments: List<PendingAttachment> = emptyList(),
-    val quote: QuoteMessage.Quote? = null,
-    val sharedDraft: SharedDraft? = null,
-    val importing: Boolean = false,
-    val rejected: List<AttachmentFailure> = emptyList(),
-    val overLimit: Int = 0,
-    val projectId: String? = null,
-) {
-    val hasContent: Boolean get() = input.isNotEmpty() || attachments.isNotEmpty() || quote != null || importing || rejected.isNotEmpty()
-    fun applyTo(ui: ChatUi) = ui.copy(input = input, attachments = attachments, quote = quote,
-        sharedDraft = sharedDraft, importing = importing,
-        rejectedAttachments = rejected, overLimit = overLimit, projectId = projectId ?: ui.projectId)
-}
-
-internal fun ChatUi.draft() = ComposerDraft(input, attachments, quote, sharedDraft,
-    importing, rejectedAttachments, overLimit, projectId)
-
-/**
- * 换对话时统一重建界面:任务和输入内容属于各自对话,附件按钮能力属于设备,不随对话重建丢掉。
- * 每条切换路径都从这里走,再恢复目标对话自己的草稿。系统分享可以显式填入它自己的文字和附件。
- */
-internal fun ChatUi.rebuildForConversation(
-    conversationId: String?,
-    exchanges: List<Exchange> = emptyList(),
-    takeoverStage: Takeover.Stage = Takeover.Stage.None,
-    input: String = "",
-    sharedDraft: SharedDraft? = null,
-    attachments: List<PendingAttachment> = emptyList(),
-    projectId: String? = null,
-) = copy(
-    conversationId = conversationId,
-    exchanges = exchanges,
-    projectId = projectId,
-    blocked = null,
-    pip = PipUi(),
-    composer = ComposerMode.Idle,
-    input = input,
-    queued = emptyList(),
-    deskTasks = emptyList(),
-    takeoverStage = takeoverStage,
-    attachments = attachments,
-    importing = false,
-    rejectedAttachments = emptyList(),
-    overLimit = 0,
-    attachHidden = false,
-    sharedDraft = sharedDraft,
-    pendingSharedDraft = null,
-    quote = null,
-)
 
 /**
  * 插话分成两段:第一句还没交给模型的([SteerState.unconsumed])之前的,和它连同之后的。

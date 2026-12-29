@@ -6,7 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
-import com.meixu6693.dshdeck.chat.SharedDraftStore
+
+private const val MAX_SHARE_TEXT_CHARS = 100_000
 
 /** 系统分享进来的内容:一段文字,或带附言的一个或多个文件;对不上、过长、非法的一律拒收。 */
 internal sealed interface ParsedShare<out U> {
@@ -45,7 +46,7 @@ internal fun <U> parseShareInput(
     maxAttachments: Int = AttachTray.LIMIT,
 ): ParsedShare<U> {
     val normalizedType = type?.substringBefore(';')?.trim()?.lowercase()
-    if (text.length > SharedDraftStore.MAX_TEXT_CHARS) return ParsedShare.Rejected
+    if (text.length > MAX_SHARE_TEXT_CHARS) return ParsedShare.Rejected
     if (malformedStream) return ParsedShare.Rejected
     // 发送方常把多个文件塞进 ACTION_SEND(EXTRA_STREAM 是列表),或把单个文件塞进 SEND_MULTIPLE。
     // 按实际内容判定单/多文件,不因为 action 写法不同就整单拒收。

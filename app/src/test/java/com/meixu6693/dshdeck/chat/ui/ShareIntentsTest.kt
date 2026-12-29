@@ -1,11 +1,24 @@
 package com.meixu6693.dshdeck.chat.ui
 
-import com.meixu6693.dshdeck.chat.SharedDraftStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ShareIntentsTest {
+    @Test fun shareTextEnforcesTheBoundaryBeforeIntake() {
+        fun parse(text: String) = parseShareInput<String>(
+            multiple = false,
+            type = "text/plain",
+            text = text,
+            streamUris = emptyList(),
+            clipUris = emptyList(),
+            clipItemCount = 0,
+            malformedStream = false,
+        )
+        val atLimit = "文".repeat(100_000)
+        assertEquals(ParsedShare.Text(atLimit), parse(atLimit))
+        assertEquals(ParsedShare.Rejected, parse(atLimit + "文"))
+    }
 
     @Test fun singleShareAcceptsTextOrOneFileAndRejectsMultipleClipItems() {
         assertEquals(
@@ -133,7 +146,7 @@ class ShareIntentsTest {
             parseShareInput(
                 multiple = true,
                 type = "*/*",
-                text = "x".repeat(SharedDraftStore.MAX_TEXT_CHARS + 1),
+                text = "x".repeat(100_001),
                 streamUris = listOf("content://a/1"),
                 clipUris = listOf("content://a/1"),
                 clipItemCount = 1,

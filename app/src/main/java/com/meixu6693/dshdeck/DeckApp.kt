@@ -22,7 +22,6 @@ import com.meixu6693.dshdeck.chat.ConversationStore
 import com.meixu6693.dshdeck.chat.CurrentChat
 import com.meixu6693.dshdeck.chat.ProjectDeleter
 import com.meixu6693.dshdeck.chat.ProjectStore
-import com.meixu6693.dshdeck.chat.SharedDraftStore
 import com.meixu6693.dshdeck.chat.WorkspaceResolver
 import com.meixu6693.dshdeck.task.ConfirmationNotifier
 import com.meixu6693.dshdeck.core.run.Outbox
@@ -220,14 +219,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         WorkspaceResolver(conversations, projects, linkedWorkspace = links::workspace)
     }
 
-    /** 系统分享尚未发送的草稿、私有附件副本和持久读取授权。 */
-    val sharedDrafts: SharedDraftStore by lazy {
-        SharedDraftStore(
-            java.io.File(sessionFiles, "shared-drafts"),
-            com.meixu6693.dshdeck.chat.AndroidSharedUriReadAccess(contentResolver),
-        )
-    }
-
     /** 删项目:停掉旗下对话的当前任务、删除项目内对话与项目定义,并清掉共享工作区 `p-<id>`。 */
     val projectDeleter: ProjectDeleter by lazy {
         val app = this
@@ -379,8 +370,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
             }
             prefs.edit().putInt("versionCode", now).apply()
         }
-        // 上次进程在复制或绑定分享草稿途中退出时留下的临时文件;目录至多保留一份有效草稿。
-        runCatching { sharedDrafts.cleanup() }
         scope.launch(Dispatchers.IO) {
             runCatching { updateMirrors.ensureLoaded() }
             runCatching { com.meixu6693.dshdeck.task.AndroidDeviceFiles.cleanupStaging(SandboxDirs(this@DeckApp)) }

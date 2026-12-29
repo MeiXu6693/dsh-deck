@@ -21,4 +21,5 @@ description: 构建、签名和交付 DSH Deck 的 dev APK。用于 meixu 或 To
 
 - 只交付 APK 时，到签名核验为止。已有覆盖安装授权时，核对 `adb devices -l` 中的指定设备、包名 `com.meixu6693.dshdeck.dev`、版本、开发证书和文件摘要，直接用 `adb -s <设备> install -r <已签名APK>`。设备不可用或目标不明确时保留产物。
 - 核对安装回执和设备上的版本。签名冲突时保留原安装和数据，不卸载、不清数据。回退代码也要用当前开发签名重新构建。
+- 从 0.1.125-dev.21 起，标准 Dev 默认开启 WebView CDP。正式版关闭，已签名的 Dev APK 保持不可调试。网页联调优先通过已授权的 ADB 使用 [WebView 调试](../deck-webview-debug/SKILL.md)。确认开发包和进程再连接，不在 Agent 操作主屏或用户接管时切走前台。APK 仍用 ADB 安装。
 - 仅在已有对应授权时启动应用或继续 ADB 调试。覆盖 APK 不会替换已安装的插件或运行时，更新它们须在授权范围内。分开记录构建、签名、安装和[用户验收](../../../docs/dev/user-acceptance.md)结果。

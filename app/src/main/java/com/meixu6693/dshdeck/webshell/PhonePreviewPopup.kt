@@ -87,7 +87,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import com.meixu6693.dshdeck.task.WebPhoneTurns
-import com.meixu6693.dshdeck.task.mainScreenSelected
+import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.core.run.ManualControl
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -701,20 +701,15 @@ object PhonePreviewPopup {
     private suspend fun mainControlWindow(run: TaskRun, service: ScreenAccessibility) = coroutineScope {
         val overlays = service.overlays()
         val area = overlays.area()
-        var manual by mutableStateOf(false)
+        var doneWindow: OverlayWindow? = null
         val placement = OverlayPlacement(Gravity.TOP or Gravity.RIGHT, area.insetRight,
             area.insetTop + (48 * service.resources.displayMetrics.density).roundToInt())
-        val window = overlays.open(placement, touchable = false, ignoreOverlayTouches = true, onOutside = {
+        // Keep the touch observer empty. A resized surface can briefly show its last button frame.
+        val observer = overlays.open(placement, touchable = false, ignoreOverlayTouches = true, onOutside = {
             if (!overlays.sendingGesture && run.manualControl.state.value == ManualControl.State.Automatic &&
-                WebPhoneTurns.previewOwner.value == run.webPhoneWire && run.mainScreenSelected
+                WebPhoneTurns.previewOwner.value == run.webPhoneWire && run.controllingMainScreen
             ) launch { run.beginScreenControl() }
-        }) {
-            if (manual) {
-                DeckTheme(reduceMotion = animationsOff(service)) {
-                    DoneButton(false) { launch { run.continueAfterScreenControl() } }
-                }
-            } else Box(Modifier.size(1.dp))
-        } ?: return@coroutineScope
+        }) { Box(Modifier.size(1.dp)) } ?: return@coroutineScope
         // The indicator must stay touch-through even when the Done button becomes clickable.
         var flowing by mutableStateOf(false)
         var waiting by mutableStateOf(false)
@@ -731,15 +726,32 @@ object PhonePreviewPopup {
             combine(run.manualControl.state, run.takeoverStage, FeatureFlags.get(service).floatingWindowsChanges()) {
                 state, stage, windows -> Triple(state, stage, windows)
             }.collect { (state, stage, windows) ->
-                manual = state == ManualControl.State.Manual
-                window.allowTouch(manual)
+                if (state == ManualControl.State.Manual && doneWindow == null) {
+                    // A handback can already have completed while this update was queued.
+                    if (run.manualControl.state.value == state && run.controllingMainScreen) {
+                        doneWindow = overlays.open(placement) {
+                            DeckTheme(reduceMotion = !motion) {
+                                DoneButton(false) {
+                                    if (run.manualControl.state.value == ManualControl.State.Manual)
+                                        launch { run.continueAfterScreenControl() }
+                                }
+                            }
+                        }
+                        DeckLog.overlay(if (doneWindow != null) "main control button shown" else "main control button unavailable")
+                    }
+                } else if (state != ManualControl.State.Manual && doneWindow != null) {
+                    doneWindow?.close()
+                    doneWindow = null
+                    DeckLog.overlay("main control button closed")
+                }
                 waiting = stage == Takeover.Stage.Waiting
                 flowing = windows && motion && state == ManualControl.State.Automatic && stage == Takeover.Stage.None
                 edge?.setVisible(windows)
             }
         } finally {
             edge?.close()
-            window.close()
+            doneWindow?.close()
+            observer.close()
         }
     }
 
@@ -916,7 +928,7 @@ object PhonePreviewPopup {
             }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            val inset = density
+            val inset = 1.75f * density
             bounds.set(inset, inset, w - inset, h - inset)
             val corner = if (android.os.Build.VERSION.SDK_INT >= 31) {
                 rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius
@@ -944,10 +956,10 @@ object PhonePreviewPopup {
                 paint.alpha = opacity
                 canvas.drawRoundRect(bounds, radius, radius, paint)
             }
-            stroke(15f, 18)
-            stroke(9f, 32)
-            stroke(5f, 52)
-            stroke(2f, 235)
+            stroke(22f, 21)
+            stroke(14f, 38)
+            stroke(8f, 65)
+            stroke(3.5f, 245)
         }
     }
 

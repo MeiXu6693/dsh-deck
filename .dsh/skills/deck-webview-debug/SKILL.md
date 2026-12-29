@@ -26,26 +26,16 @@ test -n "$ANDROID_SERIAL" || { echo "no adb device"; exit 1; }
 
 “开发者模式”有两层：Android 开发者选项负责 USB/无线调试，让 adb 连上手机；WebView 开发者调试才暴露 CDP socket，由 App 控制。
 
-- **debug 构建**（`BuildConfig.DEBUG=true`）安装后自动开启 WebView 调试。
-- **非 debug 包**只有源码/APK 支持 `enable-webview-devtools` 隐藏开关时，才可按下面方式开启并重启 App；不要假定所有非 debug 包都有这个开关，先查源码/APK 或实际 socket：
-
-```bash
-PKG=<已授权包名>
-"$ADB" shell mkdir -p "/sdcard/Android/data/$PKG/files"
-"$ADB" shell touch "/sdcard/Android/data/$PKG/files/enable-webview-devtools"
-"$ADB" shell am force-stop "$PKG"
-sleep 1
-"$ADB" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-```
-
-- 关闭：删除开关文件并重启 App，调试完清理。
+- 从 0.1.125-dev.21 起，标准 Dev 使用现有开发通道判定，要求 perf 构建、独立 .dev 包名和开发版本号。默认开放本地、官方直连和 Remote 的 WebView CDP。debug 构建继续开放，稳定版关闭。签名开发包保留不可调试的 APK 属性。
+- 只调试已授权的设备和开发包。WebView 调试覆盖该进程内的网页，已授权 ADB 的电脑可以查看和修改内容。不要开放公网调试端口。完成后撤销本次端口转发。
+- 旧 Dev 包可能没有调试入口。核对实际版本和进程，不能靠创建标记文件打开。Agent 操作主屏或用户接管期间不要切到 Deck 前台。
 - 检查 socket（应出现 `webview_devtools_remote_<pid>`）：
 
 ```bash
 "$ADB" shell cat /proc/net/unix | grep -o 'webview_devtools_remote_[0-9]*'
 ```
 
-若没有 socket，先确认该构建是否可调试、源码是否有上述开关；需要时安装可调试构建（如并排 debug/logs 包）或在源码中加回开关后重新构建，不要改用 adb 前台点击或猜配置。
+若没有 socket，先确认安装的是支持 CDP 的开发包，且目标网页已加载。不能以打开正式版调试作为补救。
 
 ## 2. 连上页面并执行 JS
 

@@ -13,6 +13,8 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.about.AppUpdateChannel
+import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpDiscovery
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpSession
 import com.meixu6693.dshdeck.core.cap.web.cdp.CdpTransport
@@ -50,7 +52,7 @@ import java.util.concurrent.ConcurrentHashMap
 import com.meixu6693.dshdeck.cap.web.WebOwner
 
 /**
- * WebView 调试开关影响整个进程，包括 DSH 页面。仅调试构建为网页标签提供 DevTools。连不上(系统不支持、被拦、标签已关)时为 null,
+ * WebView 调试开关影响整个进程，包括 DSH 页面。调试构建和标准 Dev 包开放 ADB 调试，内置标签控制仍仅限调试构建。连不上(系统不支持、被拦、标签已关)时为 null,
  * 调用方退回注入脚本的做法。所有标签默认桌面版,这是新的基线,不依赖会话:没有会话时 WebView 设置里的
  * 桌面 UA、UA-CH(支持时)和宽视口照样生效,只是少了仿真那一层(视口宽度、navigator.platform)。
  *
@@ -305,7 +307,7 @@ class WebDevtools(private val relay: ((String) -> ParcelFileDescriptor?)?) {
     @Synchronized
     private fun init(context: Context, st: WebSettings) {
         if (appContext == null) {
-            WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+            configureWebViewDebugging()
             appContext = context.applicationContext
         }
         if (modes == null) modes = SiteModes(File(context.applicationContext.filesDir, "web"))
@@ -576,6 +578,12 @@ class WebDevtools(private val relay: ((String) -> ParcelFileDescriptor?)?) {
         runCatching { CdpDiscovery.version(t, socketName, timeoutMs = PROBE_TIMEOUT_MS) }.isSuccess
 
     companion object {
+        /** Shared by the local host, remote pages and browser tabs. Never make a signed APK debuggable. */
+        internal fun configureWebViewDebugging() {
+            val dev = AppUpdateChannelRule.of(BuildConfig.APPLICATION_ID, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME) == AppUpdateChannel.Dev
+            WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG || dev)
+        }
+
         private const val TAG = "DeckDevtools"
         private const val ATTACH_TIMEOUT_MS = 3_000L
         /** 第一次导航前等会话的上限:连不上也不能把打开网页拖太久。 */

@@ -23,10 +23,21 @@ class BridgeContract(unittest.TestCase):
         self.assertIn('authorized = pageAccess::authorized', activity)
 
     def test_debug_switches_do_not_enable_process_wide_access_in_release(self):
-        # A second WebView can affect the process that hosts the DSH page.
-        for path in SHELL.parent.rglob('*.kt'):
-            for argument in re.findall(r'\bsetWebContentsDebuggingEnabled\(([^)]*)\)', path.read_text()):
-                self.assertIn(argument, {'BuildConfig.DEBUG', 'false'}, path.name)
+        # One process-wide switch. Signed development APKs keep android:debuggable false.
+        owner = SHELL.parent / 'cap/web/cdp/WebDevtools.kt'
+        switches = [
+            (path, argument)
+            for path in SHELL.parent.rglob('*.kt')
+            for argument in re.findall(r'\bsetWebContentsDebuggingEnabled\(([^)]*)\)', path.read_text())
+        ]
+        self.assertEqual(switches, [(owner, 'BuildConfig.DEBUG || dev')])
+        body = owner.read_text().split('fun configureWebViewDebugging() {', 1)[1].split('}', 1)[0]
+        self.assertEqual(' '.join(body.split()),
+            'val dev = AppUpdateChannelRule.of(BuildConfig.APPLICATION_ID, BuildConfig.BUILD_TYPE, '
+            'BuildConfig.VERSION_NAME) == AppUpdateChannel.Dev '
+            'WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG || dev)')
+        for entry in (SHELL / 'WebShellActivity.kt', SHELL.parent / 'remote/RemoteConnection.kt'):
+            self.assertIn('WebDevtools.configureWebViewDebugging()', entry.read_text())
 
     def test_connect_never_grants_phone_control(self):
         source = (SHELL / 'DeckShellBridge.kt').read_text()

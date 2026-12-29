@@ -1,11 +1,9 @@
 package com.meixu6693.dshdeck.core.agent
 
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.ToolSpec
 import com.meixu6693.dshdeck.core.tool.FakeScreen
-import com.meixu6693.dshdeck.core.testing.FakeChatModel
 import com.meixu6693.dshdeck.core.testing.FakeRequest
 import com.meixu6693.dshdeck.core.testing.Screen
 import com.meixu6693.dshdeck.core.testing.ScriptedScreen
@@ -50,11 +48,10 @@ class TokenProfileTest {
             call("phone_observe")
             answer("手机连的是 home-5G,已连接,信号强。")
         }
-        val catalog by lazy { GuideCatalog.loadBundled() }
-        val bundled by lazy { KnowledgeStore(KnowledgeStore.loadBundled()) }
+        val catalog = GuideCatalog()
         val loop = AgentLoop(
             main, toolDispatcher(screen, skills = catalog), SystemPrompt.identity(), maxSteps = 20,
-            knowledge = bundled, skills = catalog,
+            skills = catalog,
         )
         val end = loop.run("看看手机连的哪个 WLAN")
         assertTrue("$end", end is TaskState.Succeeded)

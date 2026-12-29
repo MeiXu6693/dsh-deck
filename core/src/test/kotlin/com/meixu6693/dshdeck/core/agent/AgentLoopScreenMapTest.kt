@@ -1,8 +1,5 @@
 package com.meixu6693.dshdeck.core.agent
 
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeEntry
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
-import com.meixu6693.dshdeck.core.learn.knowledge.Surface
 import com.meixu6693.dshdeck.core.model.Message
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.screen.map.ScreenGraph
@@ -48,10 +45,8 @@ class AgentLoopScreenMapTest {
         c.toList(), com.meixu6693.dshdeck.core.model.StopReason.ToolUse, null)
 
     private fun run(screen: ScreenPort, store: ScreenMapStore?, vararg script: Any): List<Message> {
-        val knowledge = KnowledgeStore(listOf(KnowledgeEntry("alpha", "alpha", Surface.Android, listOf("p.a"),
-            emptyList(), listOf("alpha"), null, "", "APP.md正文")))
         val model = FakeModel(*script)
-        runBlocking { AgentLoop(model, toolDispatcher(screen), "B", knowledge = knowledge, screenMaps = store).run("随便") }
+        runBlocking { AgentLoop(model, toolDispatcher(screen), "B", screenMaps = store).run("随便") }
         return model.requests.last()
     }
 
@@ -60,10 +55,10 @@ class AgentLoopScreenMapTest {
 
     private val finish = com.meixu6693.dshdeck.core.testing.answerReply("ok")
 
-    @Test fun injectsScreenMapAfterAppKnowledgeOnForeground() {
+    @Test fun injectsOnlyLocalScreenMapOnForeground() {
         val msgs = run(MapScreen(listOf(el("@h", "首页"), el("@m", "我的"))), MemMapStore(mapOf("p.a" to graph)),
             reply(call("phone_observe")), reply(call("phone_list_elements")), finish)
-        assertTrue(msgs.refs().toString(), msgs.refs().any { it.contains("APP.md正文") })
+        assertTrue(msgs.none { it.plainText().contains("kind=\"app_knowledge\"") })
         val maps = msgs.screenMaps()
         assertEquals(1, maps.size)
         val map = maps.single()
@@ -78,7 +73,6 @@ class AgentLoopScreenMapTest {
     @Test fun noScreenMapWhenNoGraph() {
         val msgs = run(MapScreen(listOf(el("@h", "首页"))), MemMapStore(emptyMap()),
             reply(call("phone_observe")), reply(call("phone_list_elements")), finish)
-        assertTrue(msgs.refs().any { it.contains("APP.md正文") })
         assertEquals(0, msgs.screenMaps().size)
     }
 
@@ -106,15 +100,11 @@ class AgentLoopScreenMapTest {
             *(1..15).map { reply(call("wait", """{"seconds":${it / 10.0}}""")) }.toTypedArray(), finish, contextTokens = 100)
         runBlocking {
             AgentLoop(model, toolDispatcher(MapScreen(listOf(el("@h", "首页"), el("@m", "我的")))),
-                "B", knowledge = KnowledgeStore(listOf(KnowledgeEntry("alpha", "alpha", Surface.Android, listOf("p.a"),
-                    emptyList(), listOf("alpha"), null, "", "APP.md正文"))),
+                "B",
                 screenMaps = MemMapStore(mapOf("p.a" to graph))).run("随便")
         }
         val last = model.requests.last()
         assertEquals(1, last.screenMaps().size)
         assertTrue(last.any { m -> m.plainText().startsWith(ContextCompressor.HEADER) })
     }
-
-    private fun List<Message>.refs() = filter { ContextBuilder.kindOf(it) == ContextKind.AppKnowledge }
-        .map { "${ContextBuilder.sourceOf(it)}\n${ContextBuilder.bodyOf(it)}" }
 }

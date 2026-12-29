@@ -43,7 +43,7 @@ class AgentLoopReplayTest {
         val sink = Events()
         runBlocking {
             val agent = AgentLoop(main, toolDispatcher(screen), "BASE", sink = sink, flags = flags, verifier = verifier,
-                routes = RouteMatcher(matcher, store, null))
+                routes = RouteMatcher(matcher, store))
             agent.run(task)
             agent.noteOutcome(outcome)
         }
@@ -164,7 +164,7 @@ class AgentLoopReplayTest {
         val matcher = FakeModel(text(pick))
         runBlocking {
             AgentLoop(main, toolDispatcher(s), "BASE", sink = sink, flags = SpeedFlags(replay = true),
-                routes = RouteMatcher(matcher, MemRoutes(Notes.route()), null)).run(goal)
+                routes = RouteMatcher(matcher, MemRoutes(Notes.route()))).run(goal)
         }
         assertEquals(listOf("今天天气不错"), typedWhenFirstAsked)
         assertEquals(1, matcher.requests.size)

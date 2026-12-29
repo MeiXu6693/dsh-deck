@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.agent
 
 import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.model.ModelReply
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.StopReason
@@ -45,7 +44,7 @@ class TaskStagesTest {
         lateinit var tracker: TaskStages
         tracker = TaskStages { seen += tracker.current!!.compact }
         val end = AgentLoop(model, toolDispatcher(screen), "base", stages = tracker, reviewFinalAnswer = false,
-            installedApps = { installed }, knowledge = KnowledgeStore(KnowledgeStore.loadBundled())).run(coffee)
+            installedApps = { installed }).run(coffee)
         assertTrue(end.toString(), end is TaskState.Succeeded)
         assertEquals(listOf("1/3 高德", "2/3 点评", "3/3 小红书"), seen)
         assertEquals(4, model.requests.size)
@@ -123,7 +122,7 @@ class TaskStagesTest {
         assertNull(stages("打开携程之前先去小红书找攻略").current)
         assertNull(stages("看看携程和小红书的区别").current)
         val tracker = TaskStages()
-        tracker.prepare("用轻笔记写提纲，再打开月历选日期", listOf("example.notes" to "轻笔记", "example.cal" to "月历"), emptyList())
+        tracker.prepare("用轻笔记写提纲，再打开月历选日期", listOf("example.notes" to "轻笔记", "example.cal" to "月历"))
         assertEquals("1/2 轻笔记", tracker.current?.compact)
     }
 

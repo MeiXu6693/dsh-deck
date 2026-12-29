@@ -166,7 +166,7 @@ class AgentLoopTest {
         val judge = FakeModel(finish("DISCUSS"))
         val events = mutableListOf<RunEvent>()
         AgentLoop(main, toolDispatcher(FakeScreen()), "BASE", intentJudge = judge,
-            routes = com.meixu6693.dshdeck.core.learn.replay.RouteMatcher(picker, store, null),
+            routes = com.meixu6693.dshdeck.core.learn.replay.RouteMatcher(picker, store),
             flags = SpeedFlags(replay = true),
             sink = object : RunSink { override fun event(e: RunEvent) { events += e } }).run(goal)
         assertTrue(picker.requests.isEmpty())

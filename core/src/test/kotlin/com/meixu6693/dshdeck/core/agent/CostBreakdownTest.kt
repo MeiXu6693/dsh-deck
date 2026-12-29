@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.core.agent
 
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.model.ToolSpec
 import com.meixu6693.dshdeck.core.testing.FakeRequest
 import com.meixu6693.dshdeck.core.testing.Screen
@@ -44,11 +43,10 @@ class CostBreakdownTest {
             }
             answer("做完了,一共看了 ${cycles + 1} 页。")
         }
-        val catalog by lazy { GuideCatalog.loadBundled() }
-        val bundled by lazy { KnowledgeStore(KnowledgeStore.loadBundled()) }
+        val catalog = GuideCatalog()
         val loop = AgentLoop(
             main, toolDispatcher(ScriptedScreen(screens), skills = catalog), SystemPrompt.identity(),
-            maxSteps = 300, knowledge = bundled, skills = catalog,
+            maxSteps = 300, skills = catalog,
         )
         loop.run("完成这个多步手机任务")
         return main.requests

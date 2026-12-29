@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.cap.phone
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.execute
@@ -30,7 +30,7 @@ class LaunchWaitTest {
     }
 
     private suspend fun launch(screen: ScreenPort, args: String) =
-        toolDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", args))
+        phoneDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", args))
 
     private fun error(r: com.meixu6693.dshdeck.core.tool.ToolExecution) = r.content["error"]?.jsonPrimitive?.content
 

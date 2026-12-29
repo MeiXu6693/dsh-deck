@@ -4,7 +4,9 @@ import com.meixu6693.dshdeck.core.action.ActionExecutor
 import com.meixu6693.dshdeck.core.action.ActionRecorder
 import com.meixu6693.dshdeck.core.action.Origin
 import com.meixu6693.dshdeck.core.action.execution
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
+import com.meixu6693.dshdeck.core.run.RunId
+import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.model.Part
@@ -33,6 +35,7 @@ import kotlin.random.Random
  * App 里的节奏接在执行入口上:单步和一批里的每一步都在动作之前补足停留,停了多久记成这次调用的等待;
  * 「快」不停;限制浏览快慢的 App 换屏到了上限就不做、报 page_limit,打字照常,用户答话后接着做;停留里轻轻滚过只进运行记录。
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AppDwellTest {
     /** 一个 App:每点一下换一整屏(六条不同的内容);记下点、打字、轻轻滚了几下。 */
     private class Pages(private val pkg: String = "com.slow") : ScreenPort by FakeScreen() {
@@ -49,8 +52,14 @@ class AppDwellTest {
         override suspend fun idleScroll(fraction: Double): Boolean { calls += "idle"; return true }
     }
 
+    private val spec = RunSpec(RunId("pacing"), "check", "test")
+
     private fun tools(screen: ScreenPort, pacing: AppPacing, idle: IdleScroll? = null): ToolDispatcher =
-        toolDispatcher(screen, appPacing = { pacing }, appTempo = { if (it == "com.slow") AppTempo.CAREFUL else AppTempo.NORMAL }, appCapped = { it == "com.slow" }, appIdleScroll = { idle })
+        harnessPhoneDispatcher(
+            spec, screen, pacing = pacing,
+            tempo = { if (it == "com.slow") AppTempo.CAREFUL else AppTempo.NORMAL },
+            capped = { it == "com.slow" }, idle = idle,
+        )
 
     private fun executor(t: ToolDispatcher) = ActionExecutor(t, OperationGuards(), null, gate = {}, recorder = ActionRecorder(RunSink.NONE))
 
@@ -75,7 +84,7 @@ class AppDwellTest {
     @Test fun perAppFastTempoSkipsDwellEvenWhenOthersWait() = runTest {
         // 停留引擎开着(别的 App 在等),这个 App 覆盖成「快」:里面不停也不看上限
         val screen = Pages("com.quick")
-        val t = toolDispatcher(screen, appPacing = { AppPacing.human(Random(3)) }, appTempo = { AppTempo.FAST }, appIdleScroll = { null })
+        val t = harnessPhoneDispatcher(spec, screen, pacing = AppPacing.human(Random(3)), tempo = { AppTempo.FAST })
         val ex = executor(t)
         val start = currentTime
         repeat(5) { assertEquals(0L, ex.tap(t).waitMs) }

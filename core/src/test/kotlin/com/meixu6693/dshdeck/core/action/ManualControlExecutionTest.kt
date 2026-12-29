@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.action
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.harness.PhoneLaunchRecovery
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
@@ -28,7 +28,7 @@ class ManualControlExecutionTest {
                 }
             }
             val control = ManualControl()
-            val tools = toolDispatcher(screen).also { it.manualControl = control }
+            val tools = phoneDispatcher(screen).also { it.manualControl = control }
             val recorder = ActionRecorder(object : com.meixu6693.dshdeck.core.run.record.RunSink {
                 override fun event(e: com.meixu6693.dshdeck.core.run.record.RunEvent) = Unit
             })
@@ -55,7 +55,7 @@ class ManualControlExecutionTest {
             }
         }
         val control = ManualControl()
-        val tools = toolDispatcher(screen).also { it.manualControl = control }
+        val tools = phoneDispatcher(screen).also { it.manualControl = control }
         val executor = ActionExecutor(
             tools, OperationGuards(), null, gate = {},
             recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE),
@@ -81,7 +81,7 @@ class ManualControlExecutionTest {
     @Test fun explicitLaunchAfterManualReturnNeedsTrustedPermitAndStillNeedsObservation() = runTest {
         val screen = FakeScreen()
         val control = ManualControl()
-        val tools = toolDispatcher(screen).also { it.manualControl = control }
+        val tools = phoneDispatcher(screen).also { it.manualControl = control }
         val executor = ActionExecutor(
             tools, OperationGuards(), null, gate = {},
             recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE),
@@ -145,7 +145,7 @@ class ManualControlExecutionTest {
                 }
             }
             val control = ManualControl()
-            val tools = toolDispatcher(screen).also { it.manualControl = control }
+            val tools = phoneDispatcher(screen).also { it.manualControl = control }
             val executor = ActionExecutor(
                 tools, OperationGuards(), null, gate = {},
                 recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE),

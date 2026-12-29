@@ -5,7 +5,7 @@ import com.meixu6693.dshdeck.core.action.ActionOutcome
 import com.meixu6693.dshdeck.core.action.ActionRecorder
 import com.meixu6693.dshdeck.core.action.Origin
 import com.meixu6693.dshdeck.core.action.OutwardPacing
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.run.record.RunSink
@@ -27,6 +27,7 @@ import org.junit.Test
 import kotlin.random.Random
 
 /** 插话可结束纯等待，保留剩余的最小操作间隔。 */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SteerInterruptTest {
     @Test fun claimingMessagesLeavesTheInboxOpenUntilTheLastBatchIsRead() = runTest {
         val inbox = RunInbox()
@@ -50,7 +51,7 @@ class SteerInterruptTest {
     @Test fun steerDuringTheOutwardGapSkipsTheActionAndTheGapStillHoldsNextTime() = runTest {
         val inbox = RunInbox()
         val screen = GreetPage()
-        val tools = toolDispatcher(screen)
+        val tools = phoneDispatcher(screen)
         tools.execute(Part.ToolCall("o", "phone_observe", "{}"))
         val pacing = OutwardPacing.human(Random(9))
         val executor = ActionExecutor(tools, OperationGuards(), null, gate = {}, recorder = ActionRecorder(RunSink.NONE, { currentTime }), autonomous = true, pacing = pacing)

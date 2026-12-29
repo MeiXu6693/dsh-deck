@@ -1,7 +1,7 @@
 package com.meixu6693.dshdeck.core.action
 
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.device.access.*
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
@@ -24,7 +24,7 @@ class AppAccessEnforcementTest {
             override suspend fun snapshot(): ScreenSnapshot { reads++; error("must not read") }
             override suspend fun systemCommand(command: String): SystemCommandResult { commands++; return SystemCommandResult(0, "shell output") }
         }
-        val executor = ActionExecutor(toolDispatcher(screen), OperationGuards(), null, gate = {}, recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE), autonomous = true)
+        val executor = ActionExecutor(phoneDispatcher(screen), OperationGuards(), null, gate = {}, recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE), autonomous = true)
         val blocked = executor.run(Part.ToolCall("read", "phone_observe", "{}"), Origin.Model(1))
         assertTrue(blocked is ActionOutcome.Refused)
         assertEquals("app_blocked", (blocked as ActionOutcome.Refused).code)
@@ -51,7 +51,7 @@ class AppAccessEnforcementTest {
         }
         val screen = AppAccessScreenPort(native, AppAccessPolicy { AppAccessState(blocked = setOf("bank")) },
             packages = { listOf(pkg) })
-        val executor = ActionExecutor(toolDispatcher(screen), OperationGuards(), null, gate = {},
+        val executor = ActionExecutor(phoneDispatcher(screen), OperationGuards(), null, gate = {},
             recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE), autonomous = true)
         val outcome = executor.run(Part.ToolCall("launch", "phone_launch_app", """{"package":"com.allowed"}"""), Origin.Model(1))
         assertTrue("$outcome", outcome is ActionOutcome.Ran)
@@ -69,7 +69,7 @@ class AppAccessEnforcementTest {
         }
         val screen = AppAccessScreenPort(native, AppAccessPolicy { AppAccessState(blocked = setOf("bank")) },
             packages = { listOf(pkg) })
-        val executor = ActionExecutor(toolDispatcher(screen), OperationGuards(), null, gate = {},
+        val executor = ActionExecutor(phoneDispatcher(screen), OperationGuards(), null, gate = {},
             recorder = ActionRecorder(com.meixu6693.dshdeck.core.run.record.RunSink.NONE), autonomous = true)
         val outcome = executor.run(Part.ToolCall("tap", "phone_tap", """{"x":100,"y":100}"""), Origin.Model(1))
         assertTrue("$outcome", outcome is ActionOutcome.Refused)

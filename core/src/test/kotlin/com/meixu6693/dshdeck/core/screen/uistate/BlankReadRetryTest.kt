@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import kotlinx.coroutines.test.runTest
@@ -33,7 +33,7 @@ class BlankReadRetryTest {
 
     @Test fun blankReadIsRetriedOnceAndThenTrusted() = runTest {
         val s = FlickerScreen(blankFirst = true)
-        val r = toolDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        val r = phoneDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         assertEquals(2, s.snapshots)
         // 第二次读到的那一屏是按 ref 能办事的:不写 treeQuality,也不让模型改走 OCR
         assertNull(r.content.s("treeQuality"))
@@ -42,21 +42,21 @@ class BlankReadRetryTest {
 
     @Test fun stillBlankAfterRetryIsUnusable() = runTest {
         val s = FlickerScreen(blankFirst = true, blankAlways = true)
-        val r = toolDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        val r = phoneDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         assertEquals(2, s.snapshots)
         assertEquals("unusable", r.content.s("treeQuality"))
     }
 
     @Test fun readableFirstReadIsNotReadTwice() = runTest {
         val s = FlickerScreen(blankFirst = false)
-        toolDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        phoneDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         assertEquals(1, s.snapshots)
     }
 
     /** 窗口读不到是持续的(服务/权限层面),不是节点还没吐出来:不重试,一次就按原判据判不可用。 */
     @Test fun unreadableWindowIsNotRetried() = runTest {
         val s = FlickerScreen(blankFirst = true, unreadable = "com.example.slow")
-        val r = toolDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        val r = phoneDispatcher(s).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         assertEquals(1, s.snapshots)
         assertEquals("unusable", r.content.s("treeQuality"))
     }

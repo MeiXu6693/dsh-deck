@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import com.meixu6693.dshdeck.core.tool.execute
@@ -128,7 +128,7 @@ class AppCopiesTest {
     }
 
     @Test fun listAppsAddsOneEntryPerCopyWithItsUser() = runTest {
-        val r = toolDispatcher(CopyScreen()).executeRead(Part.ToolCall("a", "phone_list_apps", "{}"))
+        val r = phoneDispatcher(CopyScreen()).executeRead(Part.ToolCall("a", "phone_list_apps", "{}"))
         val apps = r.content["apps"]!!.jsonArray.map { it.jsonObject }
         assertEquals(listOf("Chat", "Chat (another copy: 分身应用)", "Notes"), apps.map { it["label"]!!.jsonPrimitive.content })
         assertEquals(listOf("com.example.chat", "com.example.chat", "com.example.notes"), apps.map { it["package"]!!.jsonPrimitive.content })
@@ -141,17 +141,17 @@ class AppCopiesTest {
 
     @Test fun singleCopyAppsListAndLaunchAsBefore() = runTest {
         val screen = CopyScreen(copies = emptyList())
-        val list = toolDispatcher(screen).executeRead(Part.ToolCall("a", "phone_list_apps", "{}"))
+        val list = phoneDispatcher(screen).executeRead(Part.ToolCall("a", "phone_list_apps", "{}"))
         assertEquals(2, list.content["apps"]!!.jsonArray.size)
         assertTrue(list.content["apps"]!!.jsonArray.none { "user" in it.jsonObject })
-        val r = toolDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat"}"""))
+        val r = phoneDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat"}"""))
         assertEquals("true", r.content["ok"]!!.jsonPrimitive.content)
         assertEquals(listOf("com.example.chat"), screen.opened)
     }
 
     @Test fun launchWithUserOpensThatCopy() = runTest {
         val screen = CopyScreen()
-        val r = toolDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat","user":128,"cold":true}"""))
+        val r = phoneDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat","user":128,"cold":true}"""))
         assertEquals("true", r.content["ok"]!!.jsonPrimitive.content)
         assertEquals(listOf("com.example.chat@128 cold"), screen.opened)
     }
@@ -160,13 +160,13 @@ class AppCopiesTest {
         val screen = CopyScreen()
         // 没列出的用户(如私密空间 10)、列出的用户里没有的 App:都不打开
         for (args in listOf("""{"package":"com.example.chat","user":10}""", """{"package":"com.example.notes","user":128}""")) {
-            val r = toolDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", args))
+            val r = phoneDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", args))
             assertEquals(args, "false", r.content["ok"]!!.jsonPrimitive.content)
             assertEquals(args, "copy_not_found", r.content["error"]?.jsonPrimitive?.content ?: r.content["reason"]?.jsonPrimitive?.content)
         }
         // 不是整数、超出用户编号范围:参数错
         for (args in listOf("""{"package":"com.example.chat","user":"abc"}""", """{"package":"com.example.chat","user":-1}""", """{"package":"com.example.chat","user":1.5}""")) {
-            val r = toolDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", args))
+            val r = phoneDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", args))
             assertEquals(args, "false", r.content["ok"]!!.jsonPrimitive.content)
         }
         assertEquals(emptyList<String>(), screen.opened)
@@ -179,7 +179,7 @@ class AppCopiesTest {
     }
 
     private suspend fun launchCopy(result: ActionResult) =
-        toolDispatcher(ShownScreen(result)).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat","user":128}"""))
+        phoneDispatcher(ShownScreen(result)).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat","user":128}"""))
 
     @Test fun theResultSaysWhichCopyIsShowing() = runTest {
         // 要的那份开出来了:照实带上是哪一份,不再提醒「这是另一份」

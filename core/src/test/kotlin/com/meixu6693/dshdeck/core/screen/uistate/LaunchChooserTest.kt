@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.FakeScreen
@@ -51,7 +51,7 @@ class LaunchChooserTest {
         val screen = object : ScreenPort by FakeScreen() {
             override suspend fun openApp(packageName: String, cold: Boolean) = ActionResult.Ok(chooser = choice)
         }
-        val r = toolDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat"}"""))
+        val r = phoneDispatcher(screen).execute(Part.ToolCall("l", "phone_launch_app", """{"package":"com.example.chat"}"""))
         assertEquals("true", r.content["ok"]!!.jsonPrimitive.content)
         val c = r.content["chooser"]!!.jsonObject
         assertEquals("android", c["package"]!!.jsonPrimitive.content)

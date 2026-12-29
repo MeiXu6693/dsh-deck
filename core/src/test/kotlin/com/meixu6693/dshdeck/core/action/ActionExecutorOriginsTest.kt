@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 
 /** 一屏只有一个按钮(名字由用例给)和一个普通按钮;记下真的点了什么。 */
 private class OneButton(label: String) : ScreenPort by FakeScreen() {
@@ -42,7 +42,7 @@ class ActionExecutorOriginsTest(private val label: String, private val action: I
 
     private suspend fun setup(): Pair<OneButton, ActionExecutor> {
         val screen = OneButton(label)
-        val tools = toolDispatcher(screen)
+        val tools = phoneDispatcher(screen)
         tools.execute(Part.ToolCall("o", "phone_observe", "{}"))
         return screen to ActionExecutor(tools, OperationGuards(), ConfirmationGate(), gate = {}, recorder = ActionRecorder(sink))
     }
@@ -76,7 +76,7 @@ class ActionExecutorOriginsTest(private val label: String, private val action: I
     @Test fun outwardActionsThatSpendNoMoneyRunWithoutAsking() = runTest {
         for (free in listOf("发送", "删除", "提交")) {
             val screen = OneButton(free)
-            val tools = toolDispatcher(screen)
+            val tools = phoneDispatcher(screen)
             tools.execute(Part.ToolCall("o", "phone_observe", "{}"))
             val executor = ActionExecutor(tools, OperationGuards(), ConfirmationGate(), gate = {}, recorder = ActionRecorder(sink))
             val out = executor.run(Part.ToolCall("c4", "phone_tap", """{"ref":"@e1","snapshotId":"s1"}"""), origin)
@@ -88,7 +88,7 @@ class ActionExecutorOriginsTest(private val label: String, private val action: I
 
     @Test fun autonomousActionRunsWithoutApproval() = runTest {
         val screen = OneButton(label)
-        val tools = toolDispatcher(screen)
+        val tools = phoneDispatcher(screen)
         tools.execute(Part.ToolCall("o", "phone_observe", "{}"))
         val executor = ActionExecutor(tools, OperationGuards(), null, gate = {}, recorder = ActionRecorder(sink), autonomous = true)
         val out = executor.run(Part.ToolCall("c3", "phone_tap", """{"ref":"@e1","snapshotId":"s1"}"""), origin)

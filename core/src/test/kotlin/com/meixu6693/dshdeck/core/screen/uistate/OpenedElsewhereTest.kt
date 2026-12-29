@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.FakeScreen
@@ -20,7 +20,7 @@ import org.junit.Test
 class OpenedElsewhereTest {
     private suspend fun tap(result: ActionResult): JsonObject {
         val screen = FakeScreen().also { it.result = result }
-        return toolDispatcher(screen).execute(Part.ToolCall("t", "phone_tap", """{"x":500,"y":500}""")).content
+        return phoneDispatcher(screen).execute(Part.ToolCall("t", "phone_tap", """{"x":500,"y":500}""")).content
     }
 
     private fun JsonObject.hint() = this["hint"]!!.jsonPrimitive.content

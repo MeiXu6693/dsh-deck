@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.action
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.model.Part
@@ -48,7 +48,7 @@ class DescribedActionsTest {
 
     @Test fun uniqueDescriptionActsOnThatElement() = runTest {
         val screen = Shop()
-        val e = executor(toolDispatcher(screen))
+        val e = executor(phoneDispatcher(screen))
         val o = run(e, "phone_tap", """{"element":"登录"}""")
         assertEquals("$o", JsonPrimitive(true), content(o)["ok"])
         assertEquals(listOf("tap @e1"), screen.calls)
@@ -58,7 +58,7 @@ class DescribedActionsTest {
 
     @Test fun ambiguousDescriptionListsCandidatesAndDoesNothing() = runTest {
         val screen = Shop()
-        val o = run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"关注"}""")
+        val o = run(executor(phoneDispatcher(screen)), "phone_tap", """{"element":"关注"}""")
         val c = content(o)
         assertEquals(JsonPrimitive("element_ambiguous"), c["error"])
         val message = (c["message"] as JsonPrimitive).content
@@ -68,7 +68,7 @@ class DescribedActionsTest {
 
     @Test fun missingDescriptionSuggestsObserving() = runTest {
         val screen = Shop()
-        val c = content(run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"购物车"}"""))
+        val c = content(run(executor(phoneDispatcher(screen)), "phone_tap", """{"element":"购物车"}"""))
         assertEquals(JsonPrimitive("element_not_found"), c["error"])
         assertTrue("phone_observe" in (c["message"] as JsonPrimitive).content)
         assertTrue(screen.calls.isEmpty())
@@ -76,43 +76,43 @@ class DescribedActionsTest {
 
     @Test fun describedTargetGoesThroughTheSameApproval() = runTest {
         val screen = Shop()
-        val o = run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"提交订单"}""")
+        val o = run(executor(phoneDispatcher(screen)), "phone_tap", """{"element":"提交订单"}""")
         o as ActionOutcome.Refused
         assertEquals("confirmation_required", o.code)
         assertEquals(IrrevAction.order, o.hit?.action)
         assertTrue(screen.calls.isEmpty())
         // 删除不花钱:按描述找到就做
-        assertTrue(run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"删除"}""") is ActionOutcome.Ran)
+        assertTrue(run(executor(phoneDispatcher(screen)), "phone_tap", """{"element":"删除"}""") is ActionOutcome.Ran)
         assertEquals(listOf("tap @e4"), screen.calls)
     }
 
     @Test fun descriptionWithARefIsRejected() = runTest {
         val screen = Shop()
-        val c = content(run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"登录","ref":"@e1","snapshotId":"s1"}"""))
+        val c = content(run(executor(phoneDispatcher(screen)), "phone_tap", """{"element":"登录","ref":"@e1","snapshotId":"s1"}"""))
         assertEquals(JsonPrimitive("invalid_arguments"), c["error"])
         assertTrue(screen.calls.isEmpty())
     }
 
     @Test fun partialMatchSaysWhatItResolvedTo() = runTest {
         val screen = Shop()
-        val c = content(run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"登"}"""))
+        val c = content(run(executor(phoneDispatcher(screen)), "phone_tap", """{"element":"登"}"""))
         assertEquals(JsonPrimitive(true), c["ok"])
         assertEquals(JsonPrimitive("登"), c["resolvedFrom"])
         assertEquals(JsonPrimitive("登录"), c["matched"])
-        val exact = content(run(executor(toolDispatcher(Shop())), "phone_tap", """{"element":"登录"}"""))
+        val exact = content(run(executor(phoneDispatcher(Shop())), "phone_tap", """{"element":"登录"}"""))
         assertTrue("resolvedFrom" !in exact)
     }
 
     @Test fun roleWithoutElementIsRejected() = runTest {
         val screen = Shop()
-        val c = content(run(executor(toolDispatcher(screen)), "phone_tap", """{"role":"button","x":1,"y":1}"""))
+        val c = content(run(executor(phoneDispatcher(screen)), "phone_tap", """{"role":"button","x":1,"y":1}"""))
         assertEquals(JsonPrimitive("invalid_arguments"), c["error"])
         assertTrue(screen.calls.isEmpty())
     }
 
     @Test fun doubleTap() = runTest {
         val screen = Shop()
-        run(executor(toolDispatcher(screen)), "phone_tap", """{"element":"登录","clicks":2}""")
+        run(executor(phoneDispatcher(screen)), "phone_tap", """{"element":"登录","clicks":2}""")
         assertEquals(listOf("double @e1"), screen.calls)
     }
 }

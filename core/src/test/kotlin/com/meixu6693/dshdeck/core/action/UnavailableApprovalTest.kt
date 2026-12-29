@@ -2,7 +2,7 @@ package com.meixu6693.dshdeck.core.action
 
 import com.meixu6693.dshdeck.core.agent.FailKind
 import com.meixu6693.dshdeck.core.agent.TaskState
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunOrigin
@@ -41,7 +41,7 @@ class UnavailableApprovalTest {
     private val provenance = RunProvenance(RunOrigin.Mcp, Attendance.Unattended)
     @Test fun remoteDenialPreservesTargetAndReportsTheUnexecutedCall() = runTest {
         val screen = DeniedPaymentScreen("确认支付")
-        val tools = toolDispatcher(screen)
+        val tools = phoneDispatcher(screen)
         tools.execute(Part.ToolCall("observe", "phone_observe", "{}"))
         val events = mutableListOf<RunEvent>()
         val sink = object : RunSink { override fun event(e: RunEvent) { events += e } }

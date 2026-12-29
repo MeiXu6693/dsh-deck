@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import kotlinx.coroutines.test.runTest
@@ -29,7 +29,7 @@ class ScreenMapTest {
             override suspend fun snapshot() = source
             override suspend fun readVisibleText() = listOf(VisibleTextLine("搜索", listOf(150, 130, 250, 165)))
         }
-        val result = toolDispatcher(port).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        val result = phoneDispatcher(port).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         val content = result.content
         val link = content["screenMap"]!!.jsonObject["ocrToControl"]!!.jsonArray.single().jsonObject
         assertEquals("w7/0", link["treePath"]!!.jsonPrimitive.content)

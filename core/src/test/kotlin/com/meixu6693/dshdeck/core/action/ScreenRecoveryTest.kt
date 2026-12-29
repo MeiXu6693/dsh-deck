@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.action
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.safety.gate.ScreenRecoveryRequired
 import com.meixu6693.dshdeck.core.safety.gate.TargetAppRestoreFailed
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
@@ -39,7 +39,7 @@ class ScreenRecoveryTest {
                 return ActionResult.Ok(changed = true)
             }
         }
-        val tools = toolDispatcher(screen)
+        val tools = phoneDispatcher(screen)
         val executor = ActionExecutor(tools, OperationGuards(), null,
             gate = { throw failure }, recorder = ActionRecorder(RunSink.NONE), autonomous = true)
         val result = executor.run(Part.ToolCall("tap", "phone_tap", """{"x":10,"y":20}"""), Origin.Model(1))

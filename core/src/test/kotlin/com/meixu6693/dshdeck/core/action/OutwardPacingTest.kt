@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.action
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.run.record.RunEvent
@@ -19,6 +19,7 @@ import org.junit.Test
 import kotlin.random.Random
 
 /** 对外动作之间的间隔:第一次不等、隔够了不等、别的网站各算各的,间隔有上下限且随次数变长;执行入口照它等,等的时间记成等待。 */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class OutwardPacingTest {
     private val limits = OutwardPacing.Limits()
 
@@ -84,7 +85,7 @@ class OutwardPacingTest {
         val events = mutableListOf<RunEvent>()
         val sink = object : RunSink { override fun event(e: RunEvent) { events += e } }
         val screen = GreetPage()
-        val tools = toolDispatcher(screen)
+        val tools = phoneDispatcher(screen)
         tools.execute(Part.ToolCall("o", "phone_observe", "{}"))
         val pacing = OutwardPacing.human(Random(9))
         val executor = ActionExecutor(tools, OperationGuards(), null, gate = {}, recorder = ActionRecorder(sink, { currentTime }), autonomous = true, pacing = pacing)

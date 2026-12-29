@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.screen.uistate
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.tool.FakeScreen
 import kotlinx.coroutines.test.runTest
@@ -33,7 +33,7 @@ class VisibleTextTest {
                 VisibleTextLine("明天改到下午", listOf(150, 400, 720, 450)),
             )
         }
-        val result = toolDispatcher(screen).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
+        val result = phoneDispatcher(screen).executeRead(Part.ToolCall("o", "phone_observe", "{}"))
         val shown = result.content["visibleText"].toString()
         assertTrue(shown, "明天改到下午" in shown)
         assertTrue(shown, "群聊" !in shown)

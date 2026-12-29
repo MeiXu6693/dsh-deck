@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.cap.phone
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
+import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.Args
 import com.meixu6693.dshdeck.core.tool.FakeScreen
@@ -57,7 +57,7 @@ class CommandSteerTest {
     private fun ToolExecution.error() = content["error"]?.jsonPrimitive?.content
 
     @Test fun emulatingCommandsAreSteeredButStillRun() = runTest {
-        val d = toolDispatcher(screen(0))
+        val d = phoneDispatcher(screen(0))
         val r = d.run("input -d 7 text hi")
         assertEquals("true", r.content["ok"]!!.jsonPrimitive.content)
         assertEquals(Feedback["system_command.use_type"], r.hint())
@@ -66,7 +66,7 @@ class CommandSteerTest {
 
     @Test fun afterTheFirstHintEmulatingCommandsAreRefused() = runTest {
         val screen = Counting()
-        val d = toolDispatcher(screen)
+        val d = phoneDispatcher(screen)
         assertTrue(d.run("input -d 7 tap 500 900").ok())
         // 提醒过了:换一类模仿的命令(除打字外)也不执行,只说该用哪个工具
         for ((command, key) in listOf(
@@ -90,7 +90,7 @@ class CommandSteerTest {
 
     @Test fun textSharesAlwaysRequireTheAppsControls() = runTest {
         val screen = Counting()
-        val r = toolDispatcher(screen).run("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT hi -p com.example.chat")
+        val r = phoneDispatcher(screen).run("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT hi -p com.example.chat")
         assertFalse(r.ok())
         assertEquals("use_phone_tool", r.error())
         val hint = r.hint()!!
@@ -100,22 +100,22 @@ class CommandSteerTest {
     }
 
     @Test fun refusalStateIsPerRun() = runTest {
-        toolDispatcher(Counting()).run("input -d 7 tap 1 1")
+        phoneDispatcher(Counting()).run("input -d 7 tap 1 1")
         // 新任务新的计数:第一次照样执行、只提醒
-        val fresh = toolDispatcher(Counting()).run("input -d 7 tap 1 1")
+        val fresh = phoneDispatcher(Counting()).run("input -d 7 tap 1 1")
         assertTrue(fresh.ok())
         assertEquals(Feedback["system_command.use_tap"], fresh.hint())
     }
 
     @Test fun repeatedFailuresAreSteeredUntilOneSucceeds() = runTest {
-        val d = toolDispatcher(screen(1, 2, 0, 1))
+        val d = phoneDispatcher(screen(1, 2, 0, 1))
         assertNull(d.run("pm path x").hint())
         assertEquals(Feedback["system_command.failed_again"], d.run("pm path y").hint())
         // 成功一次清零
         assertNull(d.run("pm path z").hint())
         assertNull(d.run("pm path w").hint())
         // 模仿专门工具又失败了:两句都说(第一次就执行;之后的不执行)
-        val d2 = toolDispatcher(screen(1, 1))
+        val d2 = phoneDispatcher(screen(1, 1))
         d2.run("pm path x")
         val both = d2.run("input -d 7 keyevent 66").hint()!!
         assertTrue(both, Feedback["system_command.use_key"] in both && Feedback["system_command.failed_again"] in both)

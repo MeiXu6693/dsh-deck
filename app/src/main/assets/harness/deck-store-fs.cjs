@@ -376,7 +376,6 @@ function main() {
       recoverSkillsInternal()
       const state = profile === 'web' ? {
         manifest: readStat(path.join(dir, 'package.json')).type,
-        config: readStat(path.join(dir, 'cordis.patch.yml')),
       } : {}
       process.stdout.write(JSON.stringify(state) + '\n')
       break

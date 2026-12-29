@@ -249,7 +249,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             assertEquals("", store.readPreviousConfig("web"))
             SharedAppineRuntime.writeFile(dirs.rootfs, config, "[".toByteArray(), 420, true)
             val corrupt = store.readConfig("web") as DshConfigRead.Present
-            store.seedCuaPreferences("web", "/opt/deck-config")
+            store.initializeProfile("web")
             assertEquals("[", (store.readConfig("web") as DshConfigRead.Present).text)
             assertTrue(store.saveConfig("web", corrupt.revision, "[]\n", false).ok)
             rm(config)
@@ -257,14 +257,16 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
                 dirs.rootfs, listOf("/bin/mkdir", "-p", config), "/", AppineEnvironment.base(network = false), 20_000,
             ).exitCode)
             assertTrue(store.readConfig("web") is DshConfigRead.Failed)
-            store.seedCuaPreferences("web", "/opt/deck-config")
+            store.initializeProfile("web")
             assertFalse(store.saveConfig("web", "missing", "[]\n", false).ok)
             rm(config)
-            store.seedCuaPreferences("web", "/opt/deck-config")
-            val seeded = store.readConfig("web") as DshConfigRead.Present
-            assertTrue(seeded.text.contains("deck-cua-preferences"))
-            store.seedCuaPreferences("web", "/opt/deck-config")
-            assertEquals(seeded.revision, (store.readConfig("web") as DshConfigRead.Present).revision)
+            store.initializeProfile("web")
+            assertTrue(store.readConfig("web") is DshConfigRead.Missing)
+            assertTrue(store.saveConfig("web", "missing", first, false).ok)
+            val existing = store.readConfig("web") as DshConfigRead.Present
+            assertEquals(first, existing.text)
+            store.initializeProfile("web")
+            assertEquals(existing.revision, (store.readConfig("web") as DshConfigRead.Present).revision)
 
             val markdown = "---\nname: phase2-probe\ndescription: Device store fixture\n---\n# Probe\n"
             val files = mapOf("SKILL.md" to markdown.toByteArray(), "scripts/run.sh" to "#!/bin/sh\necho OK\n".toByteArray())
@@ -318,16 +320,15 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             assertNotNull(SharedAppineRuntime.readFile(
                 dirs.rootfs, "/opt/deck-dsh-home/profiles/web/node_modules/dsh-deck-bridge/node_modules/dsh-cua-android/lib/index.js",
             ))
-            store.seedCuaPreferences("web", "/opt/deck-config")
-            val seededText = (store.readConfig("web") as DshConfigRead.Present).text
-            assertTrue(seededText.contains("deck-cua-preferences"))
+            assertTrue(store.readConfig("web") is DshConfigRead.Missing)
+            assertTrue(store.saveConfig("web", "missing", first, false).ok)
 
             fun request(action: String, text: String = "", revision: String = ""): String =
                 JSONObject().put("id", 1).put("action", action).put("text", text).put("revision", revision).toString()
             fun response(json: String): JSONObject = JSONObject(json)
             val readResponse = response(WebSettingsDocument.handle(store, context, JSONObject(request("read"))))
             assertTrue(readResponse.getBoolean("ok"))
-            assertEquals(seededText, readResponse.getString("text"))
+            assertEquals(first, readResponse.getString("text"))
             val revision = readResponse.getString("revision")
             val invalid = response(WebSettingsDocument.handle(
                 store, context, JSONObject(request("save", "[", revision)),
@@ -335,25 +336,25 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             assertFalse(invalid.getBoolean("ok"))
             assertTrue(invalid.getString("error").contains("YAML"))
             val stale = response(WebSettingsDocument.handle(
-                store, context, JSONObject(request("save", seededText + "\n", "stale")),
+                store, context, JSONObject(request("save", first + "\n", "stale")),
             ))
             assertFalse(stale.getBoolean("ok"))
             assertEquals("changed", stale.getString("error"))
-            val edited = seededText + "- id: phase2-extra\n  disabled: true\n"
+            val edited = first + "- id: phase2-extra\n  disabled: true\n"
             val savedResponse = response(WebSettingsDocument.handle(
                 store, context, JSONObject(request("save", edited, revision)),
             ))
             assertTrue(savedResponse.getBoolean("ok"))
             assertEquals(edited, (store.readConfig("web") as DshConfigRead.Present).text)
-            assertEquals(seededText, store.readPreviousConfig("web"))
+            assertEquals(first, store.readPreviousConfig("web"))
             assertArrayEquals(edited.toByteArray(), WebSettingsDocument.export(store))
-            assertEquals(seededText, WebSettingsDocument.previous(store))
+            assertEquals(first, WebSettingsDocument.previous(store))
             SharedAppineRuntime.writeFile(dirs.rootfs, config, "[".toByteArray(), 420, true)
             val repaired = response(WebSettingsDocument.handle(
                 store, context, JSONObject(request("save", "[]\n", (store.readConfig("web") as DshConfigRead.Present).revision)),
             ))
             assertTrue(repaired.getBoolean("ok"))
-            assertEquals(seededText, store.readPreviousConfig("web"))
+            assertEquals(first, store.readPreviousConfig("web"))
         } finally {
             deleteTree(root)
         }
@@ -447,9 +448,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
         requireReady()
         val (root, store) = isolatedStore()
         try {
-            store.initializeProfile("web")
-            store.seedCuaPreferences("web", "/opt/deck-config")
-            val before = store.readConfig("web") as DshConfigRead.Present
+            val before = prepareWebConfig(store)
             val draft = before.text + "# active-task-probe\n"
             val host = startWebHost()
             val app = context.applicationContext as DeckApp
@@ -492,9 +491,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
         requireReady()
         val (root, store) = isolatedStore()
         try {
-            store.initializeProfile("web")
-            store.seedCuaPreferences("web", "/opt/deck-config")
-            val before = store.readConfig("web") as DshConfigRead.Present
+            val before = prepareWebConfig(store)
             val draft = before.text.trimEnd() + "\n- id: phase2-host-coord\n  disabled: true\n"
             val host = startWebHost()
             try {
@@ -615,6 +612,19 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
         }
         @Suppress("UNREACHABLE_CODE")
         throw AssertionError("Web host did not become ready")
+    }
+
+    private suspend fun prepareWebConfig(store: DshHomeStore): DshConfigRead.Present {
+        store.initializeProfile("web")
+        val revision = when (val current = store.readConfig("web")) {
+            DshConfigRead.Missing -> "missing"
+            is DshConfigRead.Empty -> current.revision
+            is DshConfigRead.Present -> current.revision
+            is DshConfigRead.Failed -> error("Cannot read isolated profile")
+        }
+        val fixture = "- id: phase2-host-fixture\n  disabled: true\n"
+        assertTrue(store.saveConfig("web", revision, fixture, false).ok)
+        return store.readConfig("web") as DshConfigRead.Present
     }
 
     private suspend fun isolatedStore(): Pair<File, DshHomeStore> {

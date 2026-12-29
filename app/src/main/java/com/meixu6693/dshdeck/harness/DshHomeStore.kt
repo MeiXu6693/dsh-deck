@@ -7,7 +7,6 @@ import com.meixu6693.dshdeck.cap.sandbox.StoreFsClient
 import com.meixu6693.dshdeck.core.harness.HarnessSkillFiles
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
-import com.meixu6693.dshdeck.webshell.WebSettingsDocument
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -16,7 +15,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -52,8 +50,6 @@ internal interface DshHomeStore {
     suspend fun readRescueFile(file: RescueFile, backup: Boolean = false): RescueDocument
     suspend fun saveRescueFile(file: RescueFile, revision: String, text: String): Boolean
     suspend fun initializeProfile(profile: String)
-    /** Legacy fixture helper; production no longer injects the old CUA settings plugin. */
-    suspend fun seedCuaPreferences(profile: String, configPath: String)
     suspend fun ensureDefaultBundle(runtimeRoot: String)
     suspend fun readConfig(profile: String): DshConfigRead
     suspend fun saveConfig(profile: String, revision: String, text: String, keepPrevious: Boolean): DshConfigSave
@@ -133,8 +129,8 @@ private class AppineDshHomeStore(
     private fun configPath(profile: String) = "${profileDir(profile)}/cordis.patch.yml"
     private fun previousPath(profile: String) = "${profileDir(profile)}/.deck-previous-cordis.patch.yml"
 
-    private suspend fun readText(store: File, path: String, max: Int, known: JsonObject? = null): ByteArray? {
-        val stat = known ?: Json.parseToJsonElement(
+    private suspend fun readText(store: File, path: String, max: Int): ByteArray? {
+        val stat = Json.parseToJsonElement(
             fs.run(store, "read-stat", path).output.decodeToString().trim(),
         ).jsonObject
         when (stat["type"]?.jsonPrimitive?.content) {
@@ -150,10 +146,10 @@ private class AppineDshHomeStore(
     private fun revision(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    private suspend fun readConfigUnder(store: File, profile: String, stat: JsonObject? = null): DshConfigRead {
+    private suspend fun readConfigUnder(store: File, profile: String): DshConfigRead {
         val path = configPath(profile)
         return try {
-            val bytes = readText(store, path, MAX_CONFIG_BYTES, stat) ?: return DshConfigRead.Missing
+            val bytes = readText(store, path, MAX_CONFIG_BYTES) ?: return DshConfigRead.Missing
             if (bytes.isEmpty()) return DshConfigRead.Empty(revision(bytes))
             DshConfigRead.Present(bytes.decodeToString(), revision(bytes))
         } catch (failure: IOException) {
@@ -187,7 +183,7 @@ private class AppineDshHomeStore(
     }
 
     override suspend fun initializeProfile(profile: String) = withStore { store ->
-        // One guest process per startup. Never reuse a stat across store operations.
+        // User patches are read and written only through the config operations.
         val state = fs.run(store, "prepare-profile", profileName(profile), timeoutMs = 60_000)
         if (profile == "web") {
             val info = Json.parseToJsonElement(state.output.decodeToString()).jsonObject
@@ -197,35 +193,7 @@ private class AppineDshHomeStore(
                 "file" -> Unit
                 else -> throw IOException("The DSH profile manifest is not a regular file")
             }
-            when (val current = readConfigUnder(store, profile, info.getValue("config").jsonObject)) {
-                is DshConfigRead.Present -> {
-                    val cleaned = removeLegacyCuaPreferences(current.text)
-                    if (cleaned != current.text) {
-                        writeAtomic(store, configPath(profile), cleaned.toByteArray(), previousPath(profile))
-                    }
-                }
-                DshConfigRead.Missing, is DshConfigRead.Empty, is DshConfigRead.Failed -> Unit
-            }
         }
-    }
-
-    override suspend fun seedCuaPreferences(profile: String, configPath: String) = withStore { store ->
-        val path = configPath(profile)
-        val current = when (val state = readConfigUnder(store, profile)) {
-            is DshConfigRead.Failed -> return@withStore
-            DshConfigRead.Missing, is DshConfigRead.Empty -> ""
-            is DshConfigRead.Present -> state.text
-        }
-        if (WebSettingsDocument.problem(current) != null) return@withStore
-        if (Regex("(?m)^\\s*-\\s*id:\\s*deck-cua-preferences\\s*$").containsMatchIn(current)) return@withStore
-        val base = current.lines().filterNot { it.trim() == "[]" }.joinToString("\n").trimEnd()
-        val builder = StringBuilder(base)
-        if (builder.isNotEmpty()) builder.append('\n')
-        builder.append("- insert:\n")
-            .append("    - id: deck-cua-preferences\n")
-            .append("      name: file://").append(configPath).append("/deck-cua-preferences.mjs\n")
-            .append("      disabled: false\n")
-        writeAtomic(store, path, builder.toString().toByteArray())
     }
 
     override suspend fun ensureDefaultBundle(runtimeRoot: String) = withStore { store ->
@@ -385,19 +353,3 @@ private class AppineDshHomeStore(
 
     }
 }
-
-/**
- * Earlier builds seeded a host plugin that loaded the official CUA module through
- * a second profile patch. Keeping that entry after official `ui-cua` is enabled
- * makes the stale plugin fail to register `cuaEnabled` and hides the official
- * plugin from the profile. Remove only the exact old patch block; leave all
- * other user/profile configuration untouched.
- */
-internal fun removeLegacyCuaPreferences(text: String): String {
-    val cleaned = LEGACY_CUA_PREFERENCES.replace(text, "")
-    return if (cleaned.isBlank() && text.isNotBlank()) "[]\n" else cleaned
-}
-
-private val LEGACY_CUA_PREFERENCES = Regex(
-    """(?m)^- insert:[ \t]*\r?\n[ \t]+- id: deck-cua-preferences[ \t]*\r?\n[ \t]+name: file://[^\r\n]*/deck-cua-preferences\.mjs[ \t]*\r?\n[ \t]+disabled: false[ \t]*(?:\r?\n)?""",
-)

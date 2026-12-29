@@ -780,7 +780,6 @@ class DeckApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         // 更新已经装上后,关于页下好的安装包
         scope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(10_000)
-            runCatching { com.meixu6693.dshdeck.harness.HarnessCache.collect(cacheDir, System.currentTimeMillis()) }
             runCatching { apkUpdater.dropInstalled() }
         }
         // 沙箱就绪(启动时已就绪,或刚装好)就把技能目录核对一次:App 更新带来的脚本马上能用

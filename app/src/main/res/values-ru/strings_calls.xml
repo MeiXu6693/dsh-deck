@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">Говорить самостоятельно</string>
-    <string name="calls_answer">Ответить с помощью ИИ</string>
-    <string name="calls_tool_state">Состояние звонка</string>
-    <string name="calls_tool_dial">Позвонить</string>
-    <string name="calls_tool_hangup">Завершить звонок</string>
-</resources>

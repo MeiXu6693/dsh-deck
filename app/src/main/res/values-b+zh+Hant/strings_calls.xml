@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">親自接手</string>
-    <string name="calls_answer">由 AI 接聽</string>
-    <string name="calls_tool_state">通話狀態</string>
-    <string name="calls_tool_dial">撥打電話</string>
-    <string name="calls_tool_hangup">掛斷電話</string>
-</resources>

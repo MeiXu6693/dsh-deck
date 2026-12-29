@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">تولّي المكالمة بنفسي</string>
-    <string name="calls_answer">الرد بالذكاء الاصطناعي</string>
-    <string name="calls_tool_state">حالة المكالمة</string>
-    <string name="calls_tool_dial">إجراء مكالمة</string>
-    <string name="calls_tool_hangup">إنهاء المكالمة</string>
-</resources>

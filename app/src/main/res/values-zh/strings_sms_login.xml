@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">正在自动请求、填写并核验已配置账户。可取消本次操作。</string>
-    <string name="sms_login_tool">短信验证码登录</string>
 </resources>

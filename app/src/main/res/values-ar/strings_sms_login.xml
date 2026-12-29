@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">جارٍ طلب الرمز وإدخاله والتحقق آليًا من الحساب المهيأ. يمكن الإلغاء.</string>
-    <string name="sms_login_tool">تسجيل الدخول برسالة SMS</string>
 </resources>

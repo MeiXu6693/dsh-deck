@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">Bicara sendiri</string>
-    <string name="calls_answer">Jawab dengan AI</string>
-    <string name="calls_tool_state">Status panggilan</string>
-    <string name="calls_tool_dial">Lakukan panggilan</string>
-    <string name="calls_tool_hangup">Akhiri panggilan</string>
-</resources>

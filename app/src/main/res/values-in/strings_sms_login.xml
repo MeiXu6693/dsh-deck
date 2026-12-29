@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">Meminta, mengisi, dan memverifikasi akun terkonfigurasi secara otomatis. Dapat dibatalkan.</string>
-    <string name="sms_login_tool">Login SMS</string>
 </resources>

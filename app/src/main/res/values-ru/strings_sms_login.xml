@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">Автоматический запрос, ввод и проверка настроенного аккаунта. Можно отменить.</string>
-    <string name="sms_login_tool">Вход по SMS</string>
 </resources>

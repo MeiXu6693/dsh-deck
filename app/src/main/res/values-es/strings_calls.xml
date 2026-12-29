@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">Hablar personalmente</string>
-    <string name="calls_answer">Contestar con IA</string>
-    <string name="calls_tool_state">Estado de la llamada</string>
-    <string name="calls_tool_dial">Realizar llamada</string>
-    <string name="calls_tool_hangup">Colgar la llamada</string>
-</resources>

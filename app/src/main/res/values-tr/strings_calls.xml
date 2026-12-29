@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">Bizzat konuş</string>
-    <string name="calls_answer">Yapay zekayla yanıtla</string>
-    <string name="calls_tool_state">Arama durumu</string>
-    <string name="calls_tool_dial">Arama yap</string>
-    <string name="calls_tool_hangup">Aramayı kapat</string>
-</resources>

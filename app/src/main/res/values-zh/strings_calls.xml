@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">人工接管</string>
-    <string name="calls_answer">AI 接听</string>
-    <string name="calls_tool_state">通话状态</string>
-    <string name="calls_tool_dial">拨打电话</string>
-    <string name="calls_tool_hangup">挂断电话</string>
-</resources>

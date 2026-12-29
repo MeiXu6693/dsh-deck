@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">درخواست، ورود کد و تأیید خودکار حساب تنظیم‌شده در حال انجام است. می‌توانید لغو کنید.</string>
-    <string name="sms_login_tool">ورود با پیامک</string>
 </resources>

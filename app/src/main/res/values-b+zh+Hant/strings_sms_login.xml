@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">正在自動請求、填入並核驗已設定帳戶，可取消本次操作。</string>
-    <string name="sms_login_tool">簡訊驗證碼登入</string>
 </resources>

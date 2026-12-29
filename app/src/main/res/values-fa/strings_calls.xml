@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">صحبت شخصی</string>
-    <string name="calls_answer">پاسخ با هوش مصنوعی</string>
-    <string name="calls_tool_state">وضعیت تماس</string>
-    <string name="calls_tool_dial">برقراری تماس</string>
-    <string name="calls_tool_hangup">قطع کردن تماس</string>
-</resources>

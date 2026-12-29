@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">自分で話す</string>
-    <string name="calls_answer">AI で応答</string>
-    <string name="calls_tool_state">通話の状態</string>
-    <string name="calls_tool_dial">電話をかける</string>
-    <string name="calls_tool_hangup">電話を切る</string>
-</resources>

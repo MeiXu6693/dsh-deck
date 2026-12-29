@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">設定済みアカウントのコード要求・入力・確認を自動実行中。キャンセルできます。</string>
-    <string name="sms_login_tool">SMSログイン</string>
 </resources>

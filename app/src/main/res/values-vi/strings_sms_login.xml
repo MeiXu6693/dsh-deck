@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">Đang tự động yêu cầu, điền và xác minh tài khoản đã cấu hình. Hủy sẽ dừng lần thử này.</string>
-    <string name="sms_login_tool">Đăng nhập bằng SMS</string>
 </resources>

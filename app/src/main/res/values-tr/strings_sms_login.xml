@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">Yapılandırılan hesap otomatik isteniyor, dolduruluyor ve doğrulanıyor. İptal bu denemeyi durdurur.</string>
-    <string name="sms_login_tool">SMS oturumu</string>
 </resources>

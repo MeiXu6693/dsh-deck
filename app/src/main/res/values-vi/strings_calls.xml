@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">Tự nói chuyện</string>
-    <string name="calls_answer">Trả lời bằng AI</string>
-    <string name="calls_tool_state">Trạng thái cuộc gọi</string>
-    <string name="calls_tool_dial">Thực hiện cuộc gọi</string>
-    <string name="calls_tool_hangup">Gác máy cuộc gọi</string>
-</resources>

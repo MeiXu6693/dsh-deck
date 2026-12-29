@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="calls_takeover">직접 통화하기</string>
-    <string name="calls_answer">AI로 받기</string>
-    <string name="calls_tool_state">통화 상태</string>
-    <string name="calls_tool_dial">전화 걸기</string>
-    <string name="calls_tool_hangup">전화 끊기</string>
-</resources>

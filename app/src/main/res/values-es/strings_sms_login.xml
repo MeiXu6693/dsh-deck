@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sms_login_listening">Solicitando, introduciendo y verificando automáticamente la cuenta configurada. Puede cancelar.</string>
-    <string name="sms_login_tool">Inicio por SMS</string>
 </resources>

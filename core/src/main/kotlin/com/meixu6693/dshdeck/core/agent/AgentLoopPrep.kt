@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.core.screen.observation.Place
 import com.meixu6693.dshdeck.core.screen.observation.PlaceKind
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.model.Author
-import com.meixu6693.dshdeck.core.learn.knowledge.ChannelAdvisor
 import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeEntry
 import com.meixu6693.dshdeck.core.learn.memory.MemoryContext
 import com.meixu6693.dshdeck.core.learn.memory.ProfileContext
@@ -72,7 +71,7 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
     val labels = installed.toMap()
     val matched = knowledge?.matchTask(opening.task, Int.MAX_VALUE, installed).orEmpty()
     stages?.prepare(latestWords, installed, matched)
-    val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, opening.task) else null
+    val index = if (skills != null && recommendSkills) GuideRecommender.index(skills) else null
     val start = ctx.start(
         opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
             // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)
@@ -81,7 +80,6 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
         memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
         observed = observed,
         deskNote = deskNote,
-        channel = if (knowledge != null) channelLine(matched) else null,
         knowledge = matched, knowledgeNote = UNAVAILABLE_TOOLS_NOTE, withLinks = flags.deepLinks,
         skillsIndex = index,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
@@ -132,12 +130,6 @@ internal suspend fun AgentLoop.appendRuntimeState(history: MutableList<Message>,
  * 给模型的那句带着固定的英文说明、插话标记,后面还可能接着运行时状态,不能拿来判断用户用的语言。
  */
 internal fun AgentLoop.ownWords(raw: String, shown: UserScreenTurns.Rendered?): String = UserWords.typed(shown?.words ?: raw, tools)
-
-internal suspend fun AgentLoop.channelLine(matched: List<KnowledgeEntry>): String? {
-    val facts = channelFacts ?: return null
-    val f = try { facts() } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
-    return ChannelAdvisor.line(matched, tools.skillCatalog, f)
-}
 
 /**
  * 插话是独立的真实用户行;只在两步之间追加,绝不改写已经发给模型的消息。

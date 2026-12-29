@@ -65,7 +65,7 @@ private val helperFileTools = DeviceFilesGroup.withSearchAndCopy(searchAndCopyTo
 fun toolDispatcher(
     screen: ScreenPort,
     visionEnabled: Boolean = false,
-    /** 只读的知识与技能目录;为空时不提供 knowledge_search / knowledge_read / skill_search / skill_read。 */
+    /** 个人技能与插件技能目录。 */
     skills: GuideCatalog? = null,
     /** 读屏时另截一张画面给运行记录(看不了图的模型也留画面)。 */
     recordFrames: Boolean = false,
@@ -274,8 +274,6 @@ private val RENAMED = mapOf("web_wait_for" to "browser_wait") +
  * 文字里的旧名两个都写上。
  */
 private val MOVED: Map<String, List<String>> = mapOf(
-    "find_skills" to listOf("knowledge_search", "skill_search"),
-    "skill_view" to listOf("knowledge_read", "skill_read"),
     "report_barrier" to listOf("handle_obstacle"),
     "report_failure" to listOf("end_not_done"),
     "request_input" to listOf("ask_user"),

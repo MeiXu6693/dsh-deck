@@ -14,7 +14,6 @@ import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.run.RunOrigin
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.run.record.RunSink
 import com.meixu6693.dshdeck.record.RunStore
@@ -31,8 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import com.meixu6693.dshdeck.core.assembly.legacyNames
 import com.meixu6693.dshdeck.core.cap.web.WEB
 import com.meixu6693.dshdeck.task.TaskRun.Companion.WEB_FRAME_MS
 import com.meixu6693.dshdeck.task.TaskRun.Companion.TAG
@@ -57,8 +54,6 @@ internal suspend fun TaskRun.assembleModels(external: Boolean): RunModels? {
         return RunModels(
             model, pageLoan, light = null, decision = null, routedLight = null, vision = null,
             visionFallbacks = emptyList(), lightFallbacks = emptyList(),
-            knowledge = KnowledgeStore(emptyList()),
-            skills = withContext(Dispatchers.IO) { GuideCatalog.loadBundled() },
         )
     }
     val light = env.lightModelFactory(service, session)
@@ -72,14 +67,7 @@ internal suspend fun TaskRun.assembleModels(external: Boolean): RunModels? {
     val visionFallbacks = env.visionFallbackFactory(service, session)
     val lightFallbacks = env.lightFallbackFactory(service, session)
 
-    val (knowledge, skills) = withContext(Dispatchers.IO) {
-        // 用户对某个 App/站点的补充放在私有目录 personal/apps、personal/sites 下
-        val userNotes = KnowledgeStore.loadNotes(File(service.filesDir, "personal"))
-        // 自学的 App 知识里改名前写下的工具名换成现在的
-        val learnedNotes = legacyNames().let { legacy -> memoryRuntime.appKnowledge().notes().mapValues { it.value.copy(text = legacy.rewrite(it.value.text)) } }
-        KnowledgeStore(KnowledgeStore.loadBundled(), userNotes, learnedNotes) to GuideCatalog.loadBundled()
-    }
-    return RunModels(model, pageLoan, light, decision, routedLight, vision, visionFallbacks, lightFallbacks, knowledge, skills)
+    return RunModels(model, pageLoan, light, decision, routedLight, vision, visionFallbacks, lightFallbacks)
 }
 
 internal suspend fun TaskRun.assembleRecord(a: RunAssembly): RunRecord {
@@ -108,8 +96,7 @@ internal suspend fun TaskRun.assembleRecord(a: RunAssembly): RunRecord {
     return RunRecord(sink, trace)
 }
 
-internal suspend fun TaskRun.assembleMemory(m: RunModels, ph: RunPhone, external: Boolean): RunMemory {
-    val skills = m.skills
+internal suspend fun TaskRun.assembleMemory(ph: RunPhone, external: Boolean): RunMemory {
     val phoneScreen = ph.phoneScreen
     // 装了哪些 App:每个任务读一次,读不到就当没有;参考资料用
     val apps = try { phoneScreen.listApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
@@ -125,10 +112,9 @@ internal suspend fun TaskRun.assembleMemory(m: RunModels, ph: RunPhone, external
     } else emptyList()
     // 用户本次说的话:记忆的引文、按用户要求写下技能的引文都据此核对(只在内存里,任务开始清空)
     val utterances = UserUtterances()
-    // 改名前沉淀的个人技能:里面的旧工具名载入时换成现在的
     // 插件技能取任务开始时的快照:任务中途启停插件,下一次任务才生效
-    val catalog = GuideCatalog.withPersonal(
-        skills, memoryRuntime.skills(), legacyNames()::rewrite,
+    val catalog = GuideCatalog(
+        personal = memoryRuntime.skills(),
         plugins = (service.application as DeckApp).plugins.skillsSnapshot(),
     )
     return RunMemory(apps, speed, switches, memory, taskMemory, profileSnapshot, utterances, catalog)

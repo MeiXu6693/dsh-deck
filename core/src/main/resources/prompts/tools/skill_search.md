@@ -1,1 +1,1 @@
-Search the skills: how-tos for kinds of tasks, built in or written for this user. You get up to 10 matches as {name, display, kind, description}; read one with skill_read.
+Find personal skills and skills from enabled plugins by task. Up to 10 matches include name, display, kind and description. Use skill_read to read one.

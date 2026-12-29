@@ -22,7 +22,6 @@ import com.meixu6693.dshdeck.core.device.access.AppAccessDenied
 import com.meixu6693.dshdeck.core.model.Author
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationGate
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
-import com.meixu6693.dshdeck.core.learn.knowledge.ChannelFacts
 import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.ProfileEntry
@@ -101,7 +100,7 @@ internal fun cleanReplyParts(parts: List<Part>, text: String): List<Part> {
 private val MEMORY_WRITE_VERBS = setOf(Verb.MemorySave, Verb.MemoryEdit)
 private val MEMORY_VERBS = setOf(Verb.MemorySearch, Verb.MemorySave, Verb.MemoryEdit)
 /** 讨论历史时仍可查本地记忆与技能资料、之前几轮的记录；这些调用不会打开 App 或网站。 */
-private val DISCUSSION_LOOKUP_VERBS = setOf(Verb.MemorySearch, Verb.KnowledgeSearch, Verb.KnowledgeRead, Verb.SkillSearch, Verb.SkillRead, Verb.HistoryRead, Verb.NoticesRead)
+private val DISCUSSION_LOOKUP_VERBS = setOf(Verb.MemorySearch, Verb.SkillSearch, Verb.SkillRead, Verb.HistoryRead, Verb.NoticesRead)
 
 /**
  * 驱动“模型 ↔ 工具”的循环,只做调度:问模型([ModelCaller])→ 交执行入口([ActionExecutor])→
@@ -138,8 +137,6 @@ class AgentLoop(
     internal val selfPackage: String? = null,
     /** 追问(ask_user 与开工前的歧义问题)等用户回答的时限;计时走协程调度器的时钟,测试里用虚拟时间。 */
     inputTimeoutMs: Long = DEFAULT_INPUT_TIMEOUT_MS,
-    /** 选渠道用的事实;给了就在任务开头注入一行「可用渠道」。 */
-    internal val channelFacts: (suspend () -> ChannelFacts)? = null,
     /** 提速开关;默认全关。 */
     val flags: SpeedFlags = SpeedFlags.OFF,
     /** 事件时间与耗时用的钟;测试里换成假时钟。 */
@@ -152,7 +149,7 @@ class AgentLoop(
     intentDecision: com.meixu6693.dshdeck.core.model.decision.DecisionModel? = null,
     /** 经验回放的路线匹配;只在 flags.replay 打开时用。 */
     routes: RouteMatcher? = null,
-    /** 技能目录(含个人技能);任务开始时列出全部技能,并按目标给几条 App/站点知识的索引。为 null 或 [recommendSkills] 关着时不给索引。 */
+    /** 任务开始时列出可用的个人技能和插件技能。为 null 或 [recommendSkills] 关着时不给索引。 */
     internal val skills: GuideCatalog? = null,
     internal val recommendSkills: Boolean = true,
     /** 记忆;为 null(或总开关关)时不检索、不注入、不提供 memory_* 工具。 */

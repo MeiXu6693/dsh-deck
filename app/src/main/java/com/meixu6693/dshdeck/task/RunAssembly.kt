@@ -14,7 +14,6 @@ import com.meixu6693.dshdeck.core.agent.SpeedFlags
 import com.meixu6693.dshdeck.core.cap.phone.AppPacePlan
 import com.meixu6693.dshdeck.core.model.decision.DecisionModel
 import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
-import com.meixu6693.dshdeck.core.learn.knowledge.KnowledgeStore
 import com.meixu6693.dshdeck.core.learn.memory.MemoryStore
 import com.meixu6693.dshdeck.core.learn.memory.ProfileEntry
 import com.meixu6693.dshdeck.core.learn.memory.TaskMemoryStore
@@ -104,8 +103,6 @@ internal class RunModels(
     val vision: ChatModel?,
     val visionFallbacks: List<ChatModel>,
     val lightFallbacks: List<ChatModel>,
-    val knowledge: KnowledgeStore,
-    val skills: GuideCatalog,
 )
 
 internal class RunPhone(

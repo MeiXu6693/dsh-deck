@@ -6,14 +6,12 @@ import android.view.Display
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.web.LazyWebPort
 import com.meixu6693.dshdeck.cap.web.WebHandover
-import com.meixu6693.dshdeck.cap.web.WebSites
 import com.meixu6693.dshdeck.core.action.OutwardPacing
 import com.meixu6693.dshdeck.core.agent.AgentLoop
 import com.meixu6693.dshdeck.core.agent.ModelRouter
 import com.meixu6693.dshdeck.core.agent.TaskState
 import com.meixu6693.dshdeck.core.agent.Turn
 import com.meixu6693.dshdeck.core.cap.web.WEB
-import com.meixu6693.dshdeck.core.learn.knowledge.ChannelFacts
 import com.meixu6693.dshdeck.core.model.ChatModel
 import com.meixu6693.dshdeck.core.run.record.RunEvent
 import com.meixu6693.dshdeck.core.learn.replay.RouteMatcher
@@ -37,8 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -53,7 +49,6 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
     val decision = m.decision
     val routedLight = m.routedLight
     val lightFallbacks = m.lightFallbacks
-    val knowledge = m.knowledge
     val apps = mem.apps
     val speed = mem.speed
     val switches = mem.switches
@@ -99,17 +94,7 @@ internal suspend fun TaskRun.assembleAgent(a: RunAssembly, m: RunModels, ph: Run
             // 等关卡期间发生过锁屏周期:按旧屏幕准备好的动作作废,执行入口换成说明结果喂回模型
             if (taskGate.pass({ ph.acquired && dispatcher?.surface != WEB }, w))
                 throw com.meixu6693.dshdeck.core.safety.gate.ScreenRecoveryRequired()
-        }, knowledge = knowledge, screenMaps = memoryRuntime.screenMaps(), sink = sink, trace = trace, installedApps = { apps },
-        // 选渠道用的事实:装了哪些 App、在 Deck 里登录过哪些网站、有没有内置浏览器
-        channelFacts = {
-            val registry = WebSites.registry(service)
-            ChannelFacts(
-                installed = apps.map { it.first }.toSet(),
-                loggedInSites = withContext(Dispatchers.IO) { registry.list().filter { it.loggedInByUser }.map { it.host }.toSet() },
-                webAvailable = web != null,
-                challengedSites = withContext(Dispatchers.IO) { registry.challengedSites() },
-            )
-        },
+        }, screenMaps = memoryRuntime.screenMaps(), sink = sink, trace = trace, installedApps = { apps },
         maxSteps = env.evalHooks.maxSteps ?: runSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
         reviewFinalAnswer = false,
         inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,

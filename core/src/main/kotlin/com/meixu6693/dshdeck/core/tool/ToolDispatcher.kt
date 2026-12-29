@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.core.learn.knowledge.Link
 import com.meixu6693.dshdeck.core.screen.observation.CORE_SOURCE
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
 import com.meixu6693.dshdeck.core.screen.observation.Observation
-import com.meixu6693.dshdeck.core.learn.knowledge.GuideCatalog
 import com.meixu6693.dshdeck.core.learn.memory.Change
 import com.meixu6693.dshdeck.core.learn.memory.UserUtterances
 import com.meixu6693.dshdeck.core.model.Part
@@ -155,8 +154,6 @@ class ToolDispatcher internal constructor(
     val utterances: UserUtterances? get() = ctx.config.utterances
     private val imageOps: ImageOps? get() = ctx.config.imageOps
 
-    /** 给循环拼「可用渠道」行用(看技能有没有网页做法)。 */
-    internal val skillCatalog: GuideCatalog? get() = ctx.config.skills
     /** 最近在用的那个有界面的能力的 id;任务开始时是第一个(手机)。 */
     val surface: String get() = surfaces.current
 

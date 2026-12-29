@@ -1,1 +1,1 @@
-Read a skill in full: any skill listed in the skills index at the start of this task, or one found with skill_search. name is the skill's name, optionally as skill:<name> or personal:<name> (a skill written for this user). Without file_path you get the main text; file_path opens an attachment listed in files.
+Read a personal or plugin skill from the skill list or skill_search. Pass the returned name, optionally prefixed with personal: or plugin:. Omit file_path for the main text. For a plugin attachment, use a relative path listed in files.

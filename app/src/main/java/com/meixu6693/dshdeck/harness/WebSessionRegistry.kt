@@ -126,6 +126,7 @@ internal class WebPhoneBridge private constructor(
             val registry = WebSessionRegistry(WebSessionRegistry.Place(workspace, cwd), producer)
             val endpoint = LocalPhoneMcp(
                 phoneGeneration = phoneSettings::webGeneration,
+                availableWebTools = phoneSettings::webTools,
                 terminalStatus = phoneSettings::terminalStatus,
                 trackHandoff = WebPhoneTurns::trackHandoff,
                 claimPhone = WebPhoneTurns::claimPhone,

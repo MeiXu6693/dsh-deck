@@ -79,7 +79,8 @@ internal class RemotePhone(private val connection: RemoteConnection) {
         val grant = requireNotNull(lease)
         val id = msg.getString("requestId")
         require(grant.handle == msg.getString("handle") && id in grant.requests && id !in grant.cancelled)
-        if (!phoneServiceReady(connection) || !connection.phoneSession(grant.session)) return false
+        if ("hand_to_user" !in PhoneControlSettings.get(connection).webTools() ||
+            !connection.phoneSession(grant.session)) return false
         val wire = requireNotNull(grant.bridge).hostId + "." + grant.session
         val main = PhoneControlSettings.get(connection).operationScreen == "main"
         return WebPhoneTurns.openHandoff(connection.ui?.takeIf { connection.foreground } ?: return false, wire, id, main) == null
@@ -123,7 +124,7 @@ internal class RemotePhone(private val connection: RemoteConnection) {
                     val meta = params.getJSONObject("_meta")
                     val name = params.getString("name")
                     val token = meta.getString("turnToken")
-                    require(grant.token == token && name in PhoneCapabilities.webTools &&
+                    require(grant.token == token && name in PhoneControlSettings.get(connection).webTools() &&
                         (name == "hand_to_user") == (scope == "user"))
                     if (name in PhoneCapabilities.appTools) {
                         // DSH handles app approval. Accept only identities listed on this stream.
@@ -136,7 +137,7 @@ internal class RemotePhone(private val connection: RemoteConnection) {
             // Terminal recovery may bind the stream while the helper is down.
             // Only its read-only capability probe can run without a ready phone service.
             require(connection.phoneSession(grant.session))
-            if (method != "phone/capabilities") require(phoneServiceReady(connection))
+            if (method == "deck/claimTurn" || method == "tools/call") require(phoneServiceReady(connection))
             val result = send(grant, id, method, params, scope)
             require(grant === lease && id !in grant.cancelled)
             if (!result.optBoolean("isError")) {

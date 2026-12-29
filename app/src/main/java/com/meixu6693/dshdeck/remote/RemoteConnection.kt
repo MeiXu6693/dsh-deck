@@ -118,8 +118,9 @@ internal class RemoteConnection private constructor(context: Context, private va
                 val replaced = previous != null && previous != ready
                 previous = ready
                 if (page != null) {
-                    if (replaced || ready == null && !terminal) revokePhone()
-                    if (ready != null || terminal) action("phoneReady")
+                    val available = settings.webTools().isNotEmpty() || terminal
+                    if (replaced || !available) revokePhone()
+                    if (available) action("phoneReady")
                     page?.deviceSettings?.refresh()
                 }
             }
@@ -154,6 +155,12 @@ internal class RemoteConnection private constructor(context: Context, private va
         if (ui !== activity || leaving) return
         // Opening the notification during backoff should show the picker before another retry starts.
         if (!picker) wakeRetry?.complete(Unit)
+        // Role changes happen in Android settings, outside the helper flows.
+        if (page != null) {
+            if (phoneServiceReady(this) || PhoneControlSettings.get(this).terminal.value != "off") {
+                refreshPhone()
+            } else revokePhone()
+        }
         page?.deviceSettings?.refresh()
         if (connected && setup == null) activity.askNotification()
         if (connected || selectedBinding != null || setup?.kind == "retry") WebShellKeepAliveService.start(this)

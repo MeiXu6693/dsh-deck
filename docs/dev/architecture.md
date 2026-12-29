@@ -15,6 +15,12 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 
 Android 必须介入时，只在负责该能力的模块转换参数和结果。[Web 补丁](../../app/src/main/assets/harness/deck-web.yml) 只处理宿主差异。用 DSH 实际合成的配置检查预设，避免把工具清单、角色提示或搜索逻辑复制到宿主。仓库中其他执行入口仍有各自的使用场景，手机 Web 会话只运行一套 Agent 循环。
 
+### 手机能力与当前授权
+
+本机和远程都通过 `PhoneServices.interactiveTools` 获取当前工具。可用工具变化会使旧的轮次授权失效。手机助手的连接方式只在手机设置中展示，应用审批、会话、当前屏幕和用户接管仍分别由 DSH 和原有手机通道校验。
+
+仅设为默认助理时，副屏选择只允许查找本用户的应用。选择主屏且设备解锁后，允许通过系统启动器请求打开已批准的应用。启动请求只回报是否发出。显式读取窗口时使用 [Android AssistState](https://developer.android.com/reference/android/service/voice/VoiceInteractionSession.AssistState)，核对系统提供的包名、UID、签名及唯一前台窗口。只返回系统允许的可见文字，跳过输入框和受保护节点。多窗口、资料不全或上下文被禁用时不提供内容。普通手势不启用上下文，数字助理不能独自获得输入、截图、终端或定时任务操控权限。
+
 ### 后台和定时唤醒
 
 系统单独绑定默认数字助理时，只有 `:assistant` 接收系统回调。实际手势的会话服务在主进程恢复原位置。窗口退到后台时暂停可见页面的渲染，保留运行中的宿主、任务和连接。远程断网时按系统默认网络回调恢复，在线连接失败仍走原有退避。

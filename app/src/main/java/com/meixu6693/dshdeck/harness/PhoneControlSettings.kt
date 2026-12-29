@@ -8,6 +8,9 @@ import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** DSH owns Web activation. The persisted enabled flag applies only to SDK and scheduled tasks. */
 internal class PhoneControlSettings private constructor(context: Context) {
@@ -37,7 +40,20 @@ internal class PhoneControlSettings private constructor(context: Context) {
         return saved
     }
 
-    @Synchronized fun webGeneration(): Long = webVersion
+    private var lastTools: Set<String>? = null
+
+    fun webTools() = PhoneServices.of(app).interactiveTools(operationScreen == "main")
+
+    @Synchronized fun webGeneration(): Long {
+        // A claim for full control cannot survive a downgrade to read-only,
+        // and a read-only claim must not silently gain input on reconnect.
+        val tools = webTools()
+        if (lastTools != tools) {
+            if (lastTools != null) webVersion++
+            lastTools = tools
+        }
+        return webVersion
+    }
     val sessions = ConcurrentHashMap<String, Session>()
 
     class Session {
@@ -54,11 +70,22 @@ internal class PhoneControlSettings private constructor(context: Context) {
         val manager = phone.shellManager
         val source = phone.hub.shell.value?.takeIf { it.asBinder().isBinderAlive }
             ?.let(phone.hub::sourceOf)?.takeIf(manager::sourceEnabled)
-        return PhoneCapabilities.terminalStatus(
-            terminal.value, source, manager.shizuku.state.value,
+        val mode = terminal.value
+        val diagnostic = PhoneCapabilities.terminalStatus(
+            mode, source, manager.shizuku.state.value,
             manager.sourceEnabled(HelperSource.Shizuku), manager.sourceEnabled(HelperSource.WirelessDebugging),
             manager.wirelessPaired, manager.root.state.value.enabled,
         )
+        // Keep transport diagnostics on the phone. Only the shell itself
+        // can establish the execution UID once a terminal is actually opened.
+        val state = when {
+            mode == "off" -> "off"
+            mode == "root" && manager.root.state.value.enabled -> "available"
+            mode == "helper" && source != null -> "available"
+            mode == "helper" && diagnostic["helperRecovery"] == JsonPrimitive(true) -> "recoverable"
+            else -> "unavailable"
+        }
+        return buildJsonObject { put("state", state) }
     }
 
     @Synchronized fun setTerminal(mode: String): Boolean {

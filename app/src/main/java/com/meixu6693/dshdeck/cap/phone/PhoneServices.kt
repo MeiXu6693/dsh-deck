@@ -1,6 +1,9 @@
 package com.meixu6693.dshdeck.cap.phone
 
 import android.content.Context
+import com.meixu6693.dshdeck.assistant.AssistantWindow
+import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
+import com.meixu6693.dshdeck.core.harness.PhoneCapabilities
 import com.meixu6693.dshdeck.cap.phone.setup.BuiltinShellManager
 import com.meixu6693.dshdeck.cap.phone.setup.DarkScreenProbe
 import com.meixu6693.dshdeck.cap.phone.setup.BuiltinShellRecovery
@@ -22,6 +25,17 @@ class PhoneServices(context: Context) {
 
     /** 助手交来 Binder 的落点:助手只认一个进程里的一个落点。 */
     val hub = HelperHub(app)
+
+    /** Discovery never pairs, starts a helper or changes the selected display. */
+    internal fun interactiveTools(mainScreen: Boolean): Set<String> {
+        val helper = hub.shell.value
+        if (helper != null && helper.asBinder().isBinderAlive &&
+            hub.sourceOf(helper)?.let(shellManager::sourceEnabled) == true &&
+            ScreenAccessibility.instance.value != null) return PhoneCapabilities.webTools
+        if (!AssistantWindow.active(app)) return emptySet()
+        if (!mainScreen) return PhoneCapabilities.discoverApps
+        return if (AssistantWindow.contextAllowed) PhoneCapabilities.readOnlyWindow else PhoneCapabilities.primaryApps
+    }
 
     /** Opt-in incoming SMS login and process-wide single-attempt admission. */
     val smsLogin by lazy { com.meixu6693.dshdeck.cap.phone.sms.SmsLoginRuntime(app) }

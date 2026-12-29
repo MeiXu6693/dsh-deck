@@ -13,6 +13,17 @@ import com.meixu6693.dshdeck.harness.PhoneDispatch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+/** A launcher activity of the selected package, on this user's main display only. */
+internal fun launchMainApp(context: android.content.Context, pkg: String, beforeDispatch: () -> Unit): Boolean {
+    if (pkg == context.packageName) return false
+    val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+    if (intent.component?.packageName != pkg) return false
+    val options = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY)
+    beforeDispatch()
+    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options.toBundle())
+    return true
+}
+
 /**
  * 打开 App / 分享 / 链接:启动到虚拟屏,等它到前台,认系统问打开哪一个的选择框。
  * 共享 [AndroidScreen] 的字段与方法经 [screen] 后向引用访问。
@@ -63,17 +74,14 @@ internal class AppOpening(private val screen: AndroidScreen) {
         dispatch?.checkTarget(packageName, user ?: AndroidScreen.myUser, requireForeground = false)
         screen.beforeOpen(packageName, user)
         fun launch(): Int {
-            dispatch?.mark()
+            if (!screen.mainScreen) dispatch?.mark()
             return when {
                 screen.mainScreen -> {
                     if (user != null && user != AndroidScreen.myUser) return ShellService.START_USER_NOT_ALLOWED
-                    val intent = screen.a11y.packageManager.getLaunchIntentForPackage(packageName)
-                        ?: return ShellService.START_ERROR
-                    val options = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(id)
-                    runCatching {
-                        screen.a11y.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options.toBundle())
-                        ShellService.START_OK
-                    }.getOrDefault(ShellService.START_ERROR)
+                    try {
+                        if (launchMainApp(screen.a11y, packageName) { dispatch?.mark() }) ShellService.START_OK
+                        else ShellService.START_NOT_FOUND
+                    } catch (_: RuntimeException) { ShellService.START_ERROR }
                 }
                 user != null -> screen.shell.startAppInUser(id, packageName, user, cold)
                 cold -> screen.shell.restartApp(id, packageName)

@@ -83,6 +83,10 @@ internal data class DeckPermissionRow(
 
 /** The permission catalogue and Android status used by onboarding and the DSH settings page. */
 internal object DeckPermissions {
+    fun assistantHeld(context: Context) = runCatching {
+        context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+    }.getOrDefault(false)
+
     fun granted(context: Context, permission: String): Boolean =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -125,7 +129,7 @@ internal object DeckPermissions {
                 )
                 DeckPermission.Overlay -> DeckPermissionRow(permission, Settings.canDrawOverlays(context))
                 DeckPermission.Assistant -> {
-                    val held = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+                    val held = assistantHeld(context)
                     DeckPermissionRow(permission, held, if (held) R.string.deck_assistant_set else R.string.deck_assistant_unset)
                 }
                 DeckPermission.Accessibility -> {

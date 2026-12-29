@@ -5,7 +5,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.assistant.AssistantWindow
+import com.meixu6693.dshdeck.cap.phone.a11y.launchMainApp
 import com.meixu6693.dshdeck.core.action.ConfirmChoice
 import com.meixu6693.dshdeck.core.cap.phone.grant.GrantDecision
 import com.meixu6693.dshdeck.core.cap.phone.grant.PhoneSource
@@ -215,9 +218,18 @@ internal class HarnessPhoneAccess(
             when (name) {
                 "phone_list_apps" -> {
                     val result = turn.call(name, arguments)
-                    val marked = if (web) markForegroundApp(result) else result
-                    if (!web) marked
-                    else marked.with(content = AndroidUseConsent.apps(marked.content, context.packageManager, currentUser))
+                    if (!web) return@withLock result
+                    val marked = if (settings.webTools() == PhoneCapabilities.webTools) markForegroundApp(result)
+                    else {
+                        // No profile or running-state inference from a previously bound display.
+                        val rows = result.content["apps"] as? JsonArray ?: return@withLock result
+                        val local = rows.filterIsInstance<JsonObject>().filter {
+                            it["user"] == null || it["user"] == JsonPrimitive(currentUser)
+                        }.map { JsonObject(it - "isRunning") }
+                        result.with(content = JsonObject(result.content + ("apps" to JsonArray(local))))
+                    }
+                    val apps = AndroidUseConsent.apps(marked.content, context.packageManager, currentUser)
+                    if (!valid()) failure("phone_permission_changed") else marked.with(content = apps)
                 }
                 "ask_user", "hand_to_user", "request_confirmation" -> turn.call(name, arguments)
                 else -> runPhone(name, arguments, admission, epoch, grants, arrival, valid)
@@ -275,10 +287,12 @@ internal class HarnessPhoneAccess(
         // authorized app from the device foreground instead of requiring a launch.
         val deferredSelection = app == null &&
             (name == "phone_list_elements" || name == "phone_observe") && expected == null
+        if (web && settings.webTools() != PhoneCapabilities.webTools) {
+            return primaryAction(name, app, checkNotNull(admission), arrival, valid, ::selectionMatches)
+        }
         if (!deferredSelection && !matchesSelection()) return failure("phone_permission_changed")
         if (command && deniedCommand) return failure("phone_permission_denied")
-        // 有路就用：只有启动应用与系统命令必须走 shell，其余能力无障碍就够。
-        // 能力矩阵先行：只有启动应用/系统命令真的缺通道，其余能力（观察/点击/输入/滑动/返回）照常放行。
+        // The full display backend and legacy SDK path require a live helper.
         if (launch || command) {
             when (probeReady(shellReady)) {
                 false -> return capabilitySetupRequired("launch_or_command_without_shell")
@@ -605,6 +619,80 @@ internal class HarnessPhoneAccess(
         return setupRequired("retried_disconnected")
     }
 
+    /** The signed interactive channel may use only the primary user and display.
+     * No scheduled, SDK, cross-profile, input, capture or shell calls reach this path. */
+    private suspend fun primaryAction(
+        name: String, requested: PhoneApp?, admission: PhoneCallAdmission, generation: Long,
+        valid: () -> Boolean, selected: (PhoneApp) -> Boolean,
+    ): ToolExecution {
+        val access = (context.applicationContext as DeckApp).appAccess
+        fun allowed(candidate: PhoneApp): Boolean =
+            valid() && settings.operationScreen == "main" && candidate.user == currentUser &&
+                candidate.packageName != context.packageName && !access.sensitiveUi &&
+                access.current().denial(candidate.packageName) == null && selected(candidate)
+        if (name !in settings.webTools() || !valid()) return failure("phone_permission_changed")
+        if (name == "phone_list_elements") {
+            val frame = AssistantWindow.read(context, currentUser, generation, admission.windowOnly) {
+                allowed(PhoneApp(it, currentUser))
+            } ?: return failure("phone_metadata_unavailable",
+                "No readable window for this app. Ask the user to bring it to the foreground or share the needed information.")
+            val meta = checkNotNull(normalizeMeta(frame.metadata))
+            val candidate = PhoneApp(meta.packageName, meta.user)
+            if (!allowed(candidate)) return failure("phone_permission_changed")
+            AndroidUseWindowGate.expectedError(name, candidate.packageName, candidate.user,
+                admission.expectedAndroidUse, meta)?.let { return failure(it) }
+            if (!admission.windowOnly && frame.text.isBlank()) return failure("phone_metadata_unavailable")
+            target = candidate
+            if (!admission.windowOnly && uncertain) readAfterUncertain = true
+            return withMeta(ToolExecution(buildJsonObject {
+                put("ok", true)
+                put("currentApp", candidate.packageName)
+                if (!admission.windowOnly) {
+                    put("tree", frame.text)
+                    put("snapshotId", java.util.UUID.randomUUID().toString())
+                    put("truncated", frame.truncated)
+                }
+            }), meta)
+        }
+        if (name != "phone_launch_app" || requested == null || !allowed(requested)) {
+            return failure("phone_permission_changed")
+        }
+        AndroidUseWindowGate.expectedError(name, requested.packageName, requested.user,
+            admission.expectedAndroidUse, null)?.let { return failure(it) }
+        if (uncertain) {
+            if (!readAfterUncertain && "phone_list_elements" in settings.webTools()) return pending()
+            if (!PhoneRecoveryPrompt.ask(webSession ?: return pending(), requested.packageName)) {
+                return failure("phone_recovery_needs_user")
+            }
+            if (!allowed(requested)) return failure("phone_permission_changed")
+        }
+        val dispatch = PhoneDispatch(requested, false, { allowed(requested) },
+            { AssistantWindow.active(context) }) { journal.edit().putString(session, name).commit() }
+        try {
+            if (!launchMainApp(context, requested.packageName, dispatch::mark)) return failure("app_not_found")
+        } catch (refusal: PhoneDispatch.Refused) {
+            return failure(refusal.code)
+        } catch (_: RuntimeException) {
+            if (!dispatch.sent) return failure("phone_target_unavailable")
+            recordUncertain()
+            return pending()
+        }
+        if (!allowed(requested) || !journal.edit().remove(session).commit()) {
+            recordUncertain()
+            return pending()
+        }
+        target = requested
+        uncertain = false
+        readAfterUncertain = false
+        observedGeneration = -1L
+        // startActivity acknowledges dispatch, not the presence of a usable window.
+        return ToolExecution(buildJsonObject {
+            put("ok", true)
+            put("dispatched", true)
+            put("windowConfirmed", false)
+        })
+    }
+
     private fun recordUncertain() {
         uncertain = true
         readAfterUncertain = false
@@ -620,13 +708,10 @@ internal class HarnessPhoneAccess(
         Log.i("DeckPhone", "phone_setup_required reason=$reason")
         return failure(
             "phone_setup_required",
-            context.getString(R.string.phone_control_setup_message),
+            "This phone operation is unavailable. Check the current capabilities in Deck settings.",
         ) {
             put("reason", "capability_unavailable")
-            put("title", context.getString(R.string.phone_control_setup_title))
-            put("detail", context.getString(R.string.phone_control_setup_detail))
-            put("available", JsonArray(listOf("observe", "tap", "type", "scroll", "back").map { JsonPrimitive(it) }))
-            put("needs", JsonArray(listOf("launch_app", "system_command").map { JsonPrimitive(it) }))
+            if (web) put("available", JsonArray(settings.webTools().map { JsonPrimitive(it) }))
         }
     }
 

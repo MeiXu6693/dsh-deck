@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.remote
 
-import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
 import androidx.lifecycle.Lifecycle
 import androidx.webkit.JavaScriptReplyProxy
@@ -14,8 +13,7 @@ import com.meixu6693.dshdeck.settings.FeatureFlags
 import org.json.JSONObject
 
 internal fun phoneServiceReady(activity: android.content.Context) =
-    ScreenAccessibility.instance.value != null &&
-        PhoneServices.of(activity)?.hub?.shell?.value?.asBinder()?.isBinderAlive == true
+    PhoneControlSettings.get(activity).webTools().isNotEmpty()
 
 /** Device preferences only. The host never receives the local shell bridge or directory contents. */
 internal class RemoteDeviceSettings(

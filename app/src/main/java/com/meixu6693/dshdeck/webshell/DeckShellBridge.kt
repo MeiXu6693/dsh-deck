@@ -254,11 +254,9 @@ internal class DeckShellBridge(
         val flags = FeatureFlags.get(activity)
         val resources = com.meixu6693.dshdeck.i18n.AppLanguage.resources(activity)
         val permissionGroups = DeckPermissions.groups(activity)
-        val phoneService = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(activity)
         val compatible = WebShellHostKeeper.current()?.cuaCompatible == true
         val phoneReady = compatible &&
-            com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility.instance.value != null &&
-            phoneService.hub.shell.value?.asBinder()?.isBinderAlive == true
+            com.meixu6693.dshdeck.harness.PhoneControlSettings.get(activity).webTools().isNotEmpty()
         val phoneText = resources.getString(when {
             phoneReady -> R.string.phone_control_available
             else -> R.string.phone_control_setup_required

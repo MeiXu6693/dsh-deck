@@ -17,9 +17,9 @@ export function apply(ctx) {
 const settings = '自动电脑操作 → Android 设备与权限'
 const issues = new Map([
   ['disabled', 'Android 终端已关闭'],
-  ['root_disabled', '已选择 Root，但 Root 通道已关闭'],
-  ['root_unavailable', 'Root 不可用或未获授权，未切换执行身份'],
-  ['helper_unavailable', '未能连接已授权的手机助手，请检查 Shizuku 或无线 ADB'],
+  ['access_disabled', '所选终端身份已停用'],
+  ['access_unavailable', '所选终端身份不可用或未获授权，未切换身份'],
+  ['helper_unavailable', '手机助手暂时无法打开终端'],
   ['identity', '终端实际 UID 与所选通道不符，连接已关闭'],
   ['changed', '终端设置或助手连接已变更，请重新打开终端'],
   ['timeout', '手机终端连接超时'],

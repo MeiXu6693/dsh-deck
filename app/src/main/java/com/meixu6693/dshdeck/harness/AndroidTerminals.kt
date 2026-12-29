@@ -51,7 +51,7 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
     }
 
     private class Route(
-        val fd: ParcelFileDescriptor, val label: String, val uid: Int, val helper: IDeckShell? = null,
+        val fd: ParcelFileDescriptor, val uid: Int, val helper: IDeckShell? = null,
     )
 
     private class Unavailable(val reason: String) : Exception()
@@ -61,12 +61,12 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
     private suspend fun open(mode: String): Route {
         val manager = phone.shellManager
         if (mode == "root") {
-            if (!manager.root.state.value.enabled) throw Unavailable("root_disabled")
+            if (!manager.root.state.value.enabled) throw Unavailable("access_disabled")
             val su = RootShell.su() ?: run {
                 manager.root.suGone()
-                throw Unavailable("root_unavailable")
+                throw Unavailable("access_unavailable")
             }
-            return Route(root.open(su), "Root", 0)
+            return Route(root.open(su), 0)
         }
         if (mode != "helper") throw Unavailable("disabled")
         var rejected: IDeckShell? = null
@@ -75,19 +75,13 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
             currentCoroutineContext().ensureActive()
             if (settings.terminal.value != mode) throw Unavailable("changed")
             val source = hub.sourceOf(helper) ?: throw Unavailable("changed")
-            val label = when (source) {
-                HelperSource.Shizuku -> "Shizuku"
-                HelperSource.WirelessDebugging -> "ADB"
-                HelperSource.Root -> "Root (shell)"
-                HelperSource.Legacy -> "Android shell"
-            }
             try {
                 val uid = helper.identity().firstOrNull()
                 if (uid == null || !(uid == 2000 || uid == 0 && source == HelperSource.Shizuku)) {
                     throw Unavailable("identity")
                 }
                 if (!manager.sourceEnabled(source) || hub.shell.value !== helper) throw Unavailable("changed")
-                return Route(helper.openTerminal(), label, uid, helper)
+                return Route(helper.openTerminal(), uid, helper)
             } catch (_: android.os.RemoteException) {
                 rejected = helper
             }
@@ -110,7 +104,7 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
         } catch (e: Unavailable) {
             return@coroutineScope reply("ERR " + e.reason)
         } catch (_: Exception) {
-            return@coroutineScope reply(if (mode == "root") "ERR root_unavailable" else "ERR helper_unavailable")
+            return@coroutineScope reply(if (mode == "root") "ERR access_unavailable" else "ERR helper_unavailable")
         }
         val fd = route.fd
         val helper = route.helper
@@ -139,7 +133,7 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
                     if (Os.poll(arrayOf(poll), if (mode == "root") 60_000 else 5_000) == 0)
                         return@coroutineScope reply("ERR timeout")
                     if (stdout.read() != c.code)
-                        return@coroutineScope reply(if (mode == "root") "ERR root_unavailable" else "ERR identity")
+                        return@coroutineScope reply(if (mode == "root") "ERR access_unavailable" else "ERR identity")
                 }
                 currentCoroutineContext().ensureActive()
                 if (settings.terminal.value != mode || helper != null && !phone.shellManager.isResponsive(helper) ||
@@ -147,7 +141,7 @@ internal class AndroidTerminals(context: Context) : AutoCloseable {
                     return@coroutineScope reply("ERR changed")
                 }
                 if (helper != null) phone.shellManager.recordWorking(helper)
-                reply("OK ${route.label} (uid=${route.uid})")
+                reply("OK uid=${route.uid}")
                 launch {
                     try { stdout.copyTo(output) } catch (_: Exception) { } finally { socket.close() }
                 }

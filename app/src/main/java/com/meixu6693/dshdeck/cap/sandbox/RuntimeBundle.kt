@@ -16,6 +16,8 @@ data class RuntimeBundle(
     val bytes: Long = BundledRuntime.BYTES,
     val initialize: suspend (File) -> Unit = {},
     val alternate: RuntimeRecipe.Archive? = null,
+    /** Best-effort cache cleanup after publishing the store, host receipt and completion record. */
+    val onInstalled: () -> Unit = {},
 ) {
     companion object {
         fun bundled(context: Context): RuntimeBundle? {

@@ -35,6 +35,8 @@ object BundledRuntime {
     const val LIBAPPINE_BYTES = BuildConfig.APPINE_BYTES
 
     internal fun compatibleReceipt(root: File) = receipt.compatibleReceipt(root)
+    internal fun acceptsWriter(sha256: String) = receipt.acceptsWriter(sha256)
+    internal fun isCurrent(store: RuntimeReceipt.Installed) = store.matches(VERSION, receipt.installedHashes)
 
     internal fun generation(
         root: File,

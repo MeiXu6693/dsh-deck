@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 internal class SandboxWorkspace(
     private val dirs: SandboxDirs,
     runtime: GuestRuntime,
+    private val onSyncNotice: ((String) -> Unit)? = null,
     onOverflow: ((Int) -> Unit)? = null,
 ) {
     val lock = Mutex()
@@ -26,6 +27,7 @@ internal class SandboxWorkspace(
             store = dirs.rootfs,
             files = NativeWorkspaceStoreFs(runtime),
             journal = File(dirs.root, "work-journal.json"),
+            onRecovered = { onSyncNotice?.invoke("工作区有 $it 个文件内容冲突。运行环境中的版本已在原目录另存为带 .deck-recovered- 标记的副本。") },
             onPrivateOverflow = onOverflow?.let { notify ->
                 { count ->
                     if (count != notified) notify(count)
@@ -40,13 +42,22 @@ internal class SandboxWorkspace(
         val marker = File(dirs.root, "runtime-installed.json")
         val key = if (marker.isFile) WorkspacePaths.sha256File(marker) else ""
         if (key != generation) {
-            sync.open()
+            sync.open(key)
             generation = key
         }
         sync.beginSession()
     }
 
-    suspend fun end(writeBack: Boolean) = sync.endSession(writeBack)
+    suspend fun end(writeBack: Boolean) {
+        try {
+            sync.endSession(writeBack)
+        } catch (failure: Exception) {
+            // The next session must reopen the journal before importing any host files.
+            generation = null
+            if (writeBack) onSyncNotice?.invoke("工作区未完成写回。请保留当前环境，下次打开时将尝试恢复。")
+            throw failure
+        }
+    }
 
     fun revoke() {
         generation = null

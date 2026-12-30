@@ -20,7 +20,10 @@ import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** UI step names are kept from the previous installer. */
@@ -65,19 +68,41 @@ class RootfsInstaller internal constructor(
         withContext(Dispatchers.IO) {
             val runtime = bundle ?: throw unsupported()
             recoverInterruptedSwap()
-            // A first install can stop between moving the verified candidate and writing its receipt.
-            val interruptedFirstInstall = !marker.exists() && pendingSource(runtime) != null
-            // Migration itself opens the old store. Reject unknown writers before importing anything.
-            if (Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS) &&
-                !interruptedFirstInstall && BundledRuntime.compatibleReceipt(dirs.root) == null
-            ) throw IOException(tr(R.string.install_cannot_start, "Runtime store compatibility unverified"))
-            val priorVersion = state.installedVersion
+            state.refresh()
+            val prior = BundledRuntime.compatibleReceipt(dirs.root)
+            val priorVersion = prior?.version
             val completed = state.completedStep()
             val priorReady = state.status.value is SandboxStatus.Ready && completed == InstallStep.Done
             val accepted = setOfNotNull(runtime.sha256, runtime.alternate?.sha256)
-            if (priorReady && BundledRuntime.generation(dirs.root, runtime.version, accepted) != null) {
-                runCatching { deleteReachable(old) }
-                runCatching { deleteReachable(fresh) }
+            if (prior != null && prior.matches(runtime.version, accepted)) {
+                // The receipt was committed after all provisioning steps. A missing or stale
+                // progress record must never turn a compatible upgrade into a new import.
+                if (!priorReady) {
+                    // Only a publication that finished before its progress write can clear a recorded failure.
+                    if (state.hasFailure) {
+                        val pending = pendingImport(runtime, published = true) ?: incompatible()
+                        if (completed != InstallStep.Skills || exists(fresh) || pending.writer != prior.writer ||
+                            pending.source.sha256 != prior.sha256
+                        ) incompatible()
+                    }
+                    confirmStore(prior.version, prior.sha256, prior.writer)
+                    state.markStep(InstallStep.Done, prior.version)
+                    runCatching { deleteReachable(fresh) }
+                }
+                if (!priorReady || exists(pendingHash)) afterInstall(runtime)
+                onProgress(InstallStep.Done, 100)
+                return@withContext
+            }
+            // A pending workspace writeback belongs to the live root. Only a no-op reuse
+            // above, or an explicit reset, may proceed without resolving it first.
+            if (exists(File(dirs.root, "work-journal.json")) || exists(File(dirs.root, "work-journal.json.active"))) {
+                throw IOException(tr(R.string.install_cannot_start, "Workspace recovery pending"))
+            }
+            if (prior != null) {
+                // Even a well-formed, wrong SHA must not authorize replacement by itself.
+                confirmStore(prior.version, prior.sha256, prior.writer)
+            } else if (exists(dirs.rootfs) || exists(marker)) {
+                recoverFirstInstall(runtime, completed)
                 onProgress(InstallStep.Done, 100)
                 return@withContext
             }
@@ -92,12 +117,15 @@ class RootfsInstaller internal constructor(
                 else -> next
             }
             try {
+                if (step != InstallStep.Check) checkEngine(runtime)
                 for (s in STEPS.drop(STEPS.indexOf(step))) {
                     onProgress(s, PERCENT.getValue(s))
                     state.installing(s.label, PERCENT.getValue(s))
                     run(s, runtime)
                     state.markStep(s, runtime.version)
                 }
+                runCatching { deleteReachable(old) }
+                afterInstall(runtime)
             } catch (e: CancellationException) {
                 state.markBroken(tr(R.string.install_interrupted))
                 throw e
@@ -130,13 +158,55 @@ class RootfsInstaller internal constructor(
         }
     }
 
-    private fun pendingSource(runtime: RuntimeBundle): RuntimeBundle? {
+    private fun exists(file: File) = Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+
+    private fun incompatible(): Nothing =
+        throw IOException(tr(R.string.install_cannot_start, "Runtime store compatibility unverified"))
+
+    /** A guest marker can corroborate a host record, never establish trust on its own. */
+    private fun confirmStore(version: String, hash: String, writer: String) {
+        val data = guestRuntime.readFile(dirs.rootfs, "/etc/deck-runtime.json") ?: incompatible()
+        val matches = runCatching {
+            val fields = Json.parseToJsonElement(data.decodeToString()).jsonObject
+            fun text(key: String) = fields.getValue(key).jsonPrimitive.also { require(it.isString) }.content
+            val sameBackend = if ("backend" in fields) text("backend") == backend.id else backend == GuestBackend.Appine
+            sameBackend && text("activity") == version && text("rootfsSha256") == hash && text(backend.digestKey) == writer
+        }.getOrDefault(false)
+        if (!matches) incompatible()
+    }
+
+    /** Only the first publication can leave a live store without a previous receipt or backup. */
+    private suspend fun recoverFirstInstall(runtime: RuntimeBundle, completed: InstallStep?) {
+        if (completed != InstallStep.Skills || exists(marker) || exists(fresh) || exists(old) ||
+            !Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)
+        ) incompatible()
+        val pending = pendingImport(runtime, published = true) ?: incompatible()
+        checkEngine(runtime)
+        confirmStore(pending.source.version, pending.source.sha256, pending.writer)
+        verifyStore(dirs.rootfs)
+        writeHostMarker(pending.source, pending.writer)
+        state.markStep(InstallStep.Done, runtime.version)
+        afterInstall(runtime)
+    }
+
+    private fun afterInstall(runtime: RuntimeBundle) {
+        runCatching { runtime.onInstalled() }
+        runCatching { pendingHash.delete() }
+    }
+
+    private data class Pending(val source: RuntimeBundle, val writer: String)
+
+    private fun pendingSource(runtime: RuntimeBundle) = pendingImport(runtime, published = false)?.source
+
+    private fun pendingImport(runtime: RuntimeBundle, published: Boolean): Pending? {
         if (!Files.isRegularFile(pendingHash.toPath(), LinkOption.NOFOLLOW_LINKS) || pendingHash.length() !in 1L..4096L) return null
         val fields = pendingHash.readLines()
-        if (fields.size != 3 || fields[0] != runtime.version || fields[1] != BundledRuntime.ENGINE_SHA256) return null
-        if (fields[2] == runtime.sha256) return runtime
+        if (fields.size != 3 || fields[0] != runtime.version) return null
+        val writer = fields[1]
+        if (writer != BundledRuntime.ENGINE_SHA256 && !(published && BundledRuntime.acceptsWriter(writer))) return null
+        if (fields[2] == runtime.sha256) return Pending(runtime, writer)
         val alternate = runtime.alternate?.takeIf { fields[2] == it.sha256 } ?: return null
-        return runtime.copy(sha256 = alternate.sha256, bytes = alternate.bytes)
+        return Pending(runtime.copy(sha256 = alternate.sha256, bytes = alternate.bytes), writer)
     }
 
     private suspend fun run(s: InstallStep, runtime: RuntimeBundle) {
@@ -150,12 +220,16 @@ class RootfsInstaller internal constructor(
     }
 
     private fun check(runtime: RuntimeBundle) {
-        if (runtime.abi.isNotEmpty() && runtime.abi !in abis()) throw unsupported()
-        if (runtime.abi.isNotEmpty() && runtime.abi != BundledRuntime.ABI) throw unsupported()
+        checkEngine(runtime)
         val free = freeBytes()
         // Importing the new store needs room while the old store and the archive copy coexist.
         val need = 2 * runtime.maxBytes
         if (free < need) throw IOException(tr(R.string.install_no_space, need shr 20, free / (1 shl 20)))
+    }
+
+    private fun checkEngine(runtime: RuntimeBundle) {
+        if (runtime.abi.isNotEmpty() && runtime.abi !in abis()) throw unsupported()
+        if (runtime.abi.isNotEmpty() && runtime.abi != BundledRuntime.ABI) throw unsupported()
         val library = dirs.lib(backend.library)
         if (!Files.isRegularFile(library.toPath(), LinkOption.NOFOLLOW_LINKS) ||
             library.length() != BundledRuntime.ENGINE_BYTES ||
@@ -337,18 +411,16 @@ class RootfsInstaller internal constructor(
             }
             throw failure
         }
-        writeHostMarker(runtime)
-        pendingHash.delete()
-        deleteReachable(old)
+        writeHostMarker(runtime, BundledRuntime.ENGINE_SHA256)
     }
 
-    private fun writeHostMarker(runtime: RuntimeBundle) {
+    private fun writeHostMarker(runtime: RuntimeBundle, writer: String) {
         val json = buildJsonObject {
             put("version", runtime.version)
             put("sha256", runtime.sha256)
             put("bytes", runtime.bytes)
             put("backend", backend.id)
-            put(backend.digestKey, BundledRuntime.ENGINE_SHA256)
+            put(backend.digestKey, writer)
             put("node", BundledRuntime.NODE_VERSION)
             put("installedAt", System.currentTimeMillis())
         }.toString()
@@ -361,11 +433,10 @@ class RootfsInstaller internal constructor(
     }
 
     private fun recoverInterruptedSwap() {
-        if (!Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS) &&
-            Files.isDirectory(old.toPath(), LinkOption.NOFOLLOW_LINKS)
-        ) {
-            // Process died between renaming old and installing new: put the old store back.
-            runCatching { Files.move(old.toPath(), dirs.rootfs.toPath(), StandardCopyOption.ATOMIC_MOVE) }
+        if (!exists(dirs.rootfs) && exists(old)) {
+            // Never continue into cleanup if the only remaining store could not be restored.
+            if (!Files.isDirectory(old.toPath(), LinkOption.NOFOLLOW_LINKS)) incompatible()
+            Files.move(old.toPath(), dirs.rootfs.toPath(), StandardCopyOption.ATOMIC_MOVE)
         }
     }
 

@@ -4,6 +4,9 @@ import com.meixu6693.dshdeck.i18n.ChineseTexts
 import com.meixu6693.dshdeck.core.sandbox.*
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
+import com.meixu6693.dshdeck.harness.DshSelection
+import com.meixu6693.dshdeck.harness.HarnessChannel
+import com.meixu6693.dshdeck.harness.HarnessRuntimeIdentity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,7 +95,13 @@ class RootfsInstallerTest {
     private val release = engine.image.releaseFile.removePrefix("/")
     private val tmp: File = Files.createTempDirectory("inst-rootfs").toFile()
     private val dirs = SandboxDirs(File(tmp, "files/sandbox"), File(tmp, "lib"), JVM_GATE, SandboxTree())
-    private val state = SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") })
+    private val bytes1 = "fake-rootfs-one".toByteArray()
+    private val bytes2 = "fake-rootfs-two".toByteArray()
+    private val state = SandboxState(
+        dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") },
+        // The fake driver provisions these two synthetic archives.
+        currentImage = { it.version in setOf("v1", "v2") && it.sha256 in setOf(sha(bytes1), sha(bytes2)) },
+    )
     init {
         dirs.nativeDir.mkdirs()
         val input = if (engine == GuestBackend.Janux) File(requireNotNull(System.getProperty("deck.januxInput")))
@@ -100,8 +109,6 @@ class RootfsInstallerTest {
         input.copyTo(File(dirs.nativeDir, engine.library))
     }
     private val driver = FakeDriver()
-    private val bytes1 = "fake-rootfs-one".toByteArray()
-    private val bytes2 = "fake-rootfs-two".toByteArray()
 
     private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
@@ -448,6 +455,137 @@ class RootfsInstallerTest {
     }
 
     @Test
+    fun missingOrCorruptProgressKeepsTheReceiptSelectionAndUserFiles() = runBlocking {
+        installer().install { _, _ -> }
+        val marker = File(dirs.root, "runtime-installed.json")
+        val receipt = marker.readText()
+        val progress = File(dirs.root, "state.json")
+        val profile = File(dirs.rootfs, "usr/local/bin/user-tool").apply { parentFile!!.mkdirs(); writeText("tool") }
+        val selection = File(dirs.root, "dsh-selection.json")
+        val project = File(dirs.work, "p-demo/notes").apply { parentFile!!.mkdirs(); writeText("notes") }
+        val generation = requireNotNull(BundledRuntime.generation(dirs.root, "v1", setOf(sha(bytes1))))
+        val selected = DshSelection(
+            generation, "1".repeat(32), HarnessRuntimeIdentity("1.0.0", sha(bytes2), HarnessChannel.Latest),
+        )
+        selected.save(selection)
+        for (damaged in listOf(null, "{")) {
+            if (damaged == null) assertTrue(progress.delete()) else progress.writeText(damaged)
+            state.refresh()
+            installer(bundle(open = { error("unexpected download") })).install { s, _ -> assertEquals(InstallStep.Done, s) }
+            assertEquals(InstallStep.Done, state.completedStep())
+            assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+            assertEquals(receipt, marker.readText())
+            assertEquals(generation, BundledRuntime.generation(dirs.root, "v1", setOf(sha(bytes1))))
+            assertEquals(selected, DshSelection.load(selection, generation))
+            assertEquals("notes", project.readText())
+            assertEquals("tool", profile.readText())
+        }
+        assertEquals(1, driver.imports.size)
+    }
+
+    @Test
+    fun damagedReceiptsCannotAuthorizeReplacementEvenWhenTheWriterMatches() = runBlocking {
+        installer().install { _, _ -> }
+        val marker = File(dirs.root, "runtime-installed.json")
+        val original = marker.readText()
+        val file = File(dirs.rootfs, "user-file").apply { writeText("original") }
+        for (damaged in listOf(
+            original.replace("installedAt", "lost"),
+            original.replace(sha(bytes1), "0".repeat(64)),
+            original.replace("\"v1\"", "\"unknown\""),
+        )) {
+            marker.writeText(damaged)
+            assertThrows(IOException::class.java) {
+                runBlocking { installer().install { _, _ -> error("Unexpected install step") } }
+            }
+            assertTrue(state.status.value is SandboxStatus.Broken)
+            assertEquals(damaged, marker.readText())
+            assertEquals("original", file.readText())
+        }
+        assertEquals(1, driver.imports.size)
+    }
+
+    @Test
+    fun pendingWorkspaceRecoveryBlocksImageReplacementButNotReuse() = runBlocking {
+        installer().install { _, _ -> }
+        for (name in listOf("work-journal.json", "work-journal.json.active")) {
+            val journal = File(dirs.root, name).apply { writeText("pending") }
+            installer().install { s, _ -> assertEquals(InstallStep.Done, s) }
+            assertThrows(IOException::class.java) {
+                runBlocking { installer(bundle(bytes2)).install { _, _ -> error("Unexpected install step") } }
+            }
+            assertEquals("pending", journal.readText())
+            assertTrue(journal.delete())
+        }
+        assertEquals(1, driver.imports.size)
+    }
+
+    @Test
+    fun aRecordedFailureDoesNotBecomeAnImplicitRepairOrReinstall() = runBlocking {
+        installer().install { _, _ -> }
+        state.markBroken("failed")
+        assertThrows(IOException::class.java) {
+            runBlocking { installer().install { _, _ -> error("Unexpected install step") } }
+        }
+        assertEquals(SandboxStatus.Broken("failed"), state.status.value)
+        assertEquals(1, driver.imports.size)
+    }
+
+    @Test
+    fun interruptedFirstPublicationRevalidatesTheStoreBeforeCompleting() = runBlocking {
+        val marker = File(dirs.root, "runtime-installed.json")
+        val pending = File(dirs.root, "import-rootfs.sha256")
+        // Simulate death after renaming the verified store but before writing the host receipt.
+        assertThrows(IOException::class.java) {
+            runBlocking { installer().install { s, _ -> if (s == InstallStep.Done) throw IOException("interrupted") } }
+        }
+        assertTrue(File(dirs.root, "$storeName.new").renameTo(dirs.rootfs))
+        val writer = if (engine == GuestBackend.Janux)
+            "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5"
+        else BundledRuntime.ENGINE_SHA256
+        val inside = File(dirs.rootfs, "etc/deck-runtime.json")
+        pending.writeText(pending.readText().replace(BundledRuntime.ENGINE_SHA256, writer))
+        val expected = inside.readText().replace(BundledRuntime.ENGINE_SHA256, writer)
+        val ready = bundle(open = { error("unexpected download") })
+        inside.writeText(expected.replace(sha(bytes1), sha(bytes2)))
+        assertThrows(IOException::class.java) { runBlocking { installer(ready).install { _, _ -> } } }
+        assertFalse(marker.exists())
+        assertTrue(pending.exists())
+        inside.writeText(expected)
+        driver.failSelfTest = true
+        assertThrows(IOException::class.java) { runBlocking { installer(ready).install { _, _ -> } } }
+        assertFalse(marker.exists())
+        assertTrue(pending.exists())
+        assertTrue(state.status.value is SandboxStatus.Broken)
+        driver.failSelfTest = false
+        installer(ready).install { s, _ -> assertEquals(InstallStep.Done, s) }
+        assertTrue(marker.readText().contains(writer))
+        assertFalse(pending.exists())
+        assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+        assertEquals(1, driver.imports.size)
+    }
+
+    @Test
+    fun cacheCleanupRunsAfterSuccessfulPublicationAndCannotFailTheInstall() = runBlocking {
+        val marker = File(dirs.root, "runtime-installed.json")
+        var calls = 0
+        var published = false
+        val b = bundle().copy(onInstalled = {
+            calls++
+            published = marker.isFile && state.completedStep() == InstallStep.Done
+            throw IOException("cache cleanup failed")
+        })
+        driver.failSelfTest = true
+        assertThrows(IOException::class.java) { runBlocking { installer(b).install { _, _ -> } } }
+        assertEquals(0, calls)
+        driver.failSelfTest = false
+        installer(b).install { _, _ -> }
+        assertEquals(1, calls)
+        assertTrue(published)
+        assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+    }
+
+    @Test
     fun installWhenReadyDoesNothing() = runBlocking {
         installer().install { _, _ -> }
         val imports = driver.imports.size
@@ -459,12 +597,34 @@ class RootfsInstallerTest {
 
     @Test
     fun resumesAfterInterruptedCheckStep() = runBlocking {
-        installer().install { _, _ -> }
-        state.markStep(InstallStep.Check)
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                installer().install { step, _ -> if (step == InstallStep.Extract) throw IOException("stopped") }
+            }
+        }
+        assertEquals(InstallStep.Check, state.completedStep())
+        assertTrue(driver.imports.isEmpty())
         File(dirs.root, "$storeName.new/half").apply { parentFile?.mkdirs() }.writeText("partial")
         val steps = mutableListOf<InstallStep>()
         installer().install { s, _ -> steps += s }
         assertEquals(InstallStep.Extract, steps.first())
+        assertFalse(File(dirs.root, "$storeName.new").exists())
+        assertEquals(SandboxStatus.Ready(network = true), state.status.value)
+        assertEquals(1, driver.imports.size)
+    }
+
+    @Test
+    fun partialProgressNeverReplacesAnAlreadyPublishedMatchingStore() = runBlocking {
+        installer().install { _, _ -> }
+        val file = File(dirs.rootfs, "user-file").apply { writeText("kept") }
+        val marker = File(dirs.root, "runtime-installed.json")
+        val original = marker.readText()
+        state.markStep(InstallStep.Check)
+        File(dirs.root, "$storeName.new/half").apply { parentFile?.mkdirs() }.writeText("partial")
+        installer(bundle(open = { error("unexpected download") })).install { s, _ -> assertEquals(InstallStep.Done, s) }
+        assertEquals(1, driver.imports.size)
+        assertEquals(original, marker.readText())
+        assertEquals("kept", file.readText())
         assertFalse(File(dirs.root, "$storeName.new").exists())
         assertEquals(SandboxStatus.Ready(network = true), state.status.value)
     }

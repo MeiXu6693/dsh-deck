@@ -102,7 +102,7 @@ internal class ShellInsets(private val host: EdgeGestureHost) {
         if (!receivedInsets || host.width == 0 || host.height == 0 || view.parent !== host) return
         val request = ++revision
         val safe = contentInsets()
-        val script = "($APPLY_INSETS)(${safe.top},${safe.right},${safe.bottom},${safe.left})"
+        val script = "$applyInsets(${safe.top},${safe.right},${safe.bottom},${safe.left})"
         view.evaluateJavascript(script) { applied ->
             if (revision != request || view.parent !== host) return@evaluateJavascript
             edgeToEdge = applied == "true"
@@ -110,48 +110,7 @@ internal class ShellInsets(private val host: EdgeGestureHost) {
         }
     }
 
-    private companion object {
-        // The DSH frame sizes itself to its parent. Inset that parent, leaving the document and
-        // viewport-fixed backgrounds full size. Portalled menus use the host's overlay clearance.
-        val APPLY_INSETS = """
-            function(top, right, bottom, left) {
-              const root = document.querySelector('body > #root');
-              let sheet = document.querySelector('style[data-deck-insets]');
-              if (!root || !document.head) {
-                if (sheet) sheet.remove();
-                return false;
-              }
-              if (!sheet) {
-                sheet = document.createElement('style');
-                sheet.setAttribute('data-deck-insets', '');
-                document.head.appendChild(sheet);
-              }
-              const px = [top, right, bottom, left].map(n => n / (window.devicePixelRatio || 1));
-              const padding = px.map(n => n + 'px').join(' ');
-              const safeBox = ' { box-sizing: border-box !important; padding: ' + padding + ' !important; }';
-              const clearance = Math.max(px[0], px[2]);
-              const rules = [
-                'body > #root' + safeBox,
-                // SettingsRoot switches to a full-height portal at 767px, bypassing the dialog margin.
-                '@media (max-width: 767px) { body > [data-document-portal] ' +
-                  '[role="dialog"][data-shortcut-modal="settings"]' + safeBox + ' }',
-                ':root { --dsh-frame-overlay-top: ' + clearance + 'px; }',
-                // Image previews are portalled to body. The drawer inside #root already clears the bars.
-                'body > :not(#root) { --dsh-frame-chrome-top: ' + px[0] + 'px; }',
-                // The fullscreen right panel uses 100vw even when the frame is narrower than the window.
-                left || right ? '#root [data-sidebar-right-panel="fullscreen"] { max-width: calc(100vw - ' +
-                  (px[1] + px[3]) + 'px); }' : ''
-              ].join('\n');
-              if (sheet.textContent !== rules) sheet.textContent = rules;
-              const css = getComputedStyle(root);
-              const edges = [css.paddingTop, css.paddingRight, css.paddingBottom, css.paddingLeft];
-              const fits = sheet.sheet && css.boxSizing === 'border-box' &&
-                edges.every((v, i) => Math.abs(parseFloat(v) - px[i]) < 0.1) &&
-                Math.abs(root.offsetHeight - document.documentElement.clientHeight) <= 1 &&
-                root.scrollHeight <= root.clientHeight + 1;
-              if (!fits) sheet.remove();
-              return !!fits;
-            }
-        """.trimIndent()
+    private val applyInsets by lazy {
+        host.context.assets.open("webshell/safe-area.js").bufferedReader().use { it.readText() }
     }
 }

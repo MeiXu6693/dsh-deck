@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import com.meixu6693.dshdeck.core.assembly.allTools
+import com.meixu6693.dshdeck.core.assembly.HarnessPhoneTools
 
 /** prompts/ 的分层规矩:每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
 class PromptLayoutTest {
@@ -14,11 +14,11 @@ class PromptLayoutTest {
     private fun files(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
     private fun size(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.sumOf { it.readBytes().size }
 
-    private val toolNames = allTools().map { it.name }
+    private val toolNames = HarnessPhoneTools.all.map { it.name }
 
     @Test fun everyToolHasExactlyOneDescriptionFile() {
-        val used = allTools().associate { it.name to it.promptFile }
-        val defs = allTools().associate { it.name to it.description }
+        val used = HarnessPhoneTools.all.associate { it.name to it.promptFile }
+        val defs = HarnessPhoneTools.all.associate { it.name to it.description }
         for ((tool, file) in used) {
             assertTrue("$tool: missing prompts/tools/$file.md", File(root, "tools/$file.md").isFile)
             // 说明确实出自这份文件:模板里的占位符换成「任意文字」后能对上
@@ -31,8 +31,8 @@ class PromptLayoutTest {
 
     /** 入口工具(能力那一组收着时也提供的)各有一份短说明,没有多余的;短说明只点名本任务登记的工具。 */
     @Test fun everyEntryToolHasShortDescription() {
-        val entries = allTools().filter { it.entry != null }.map { it.name }
-        assertEquals(setOf("phone_launch_app", "phone_list_apps", "phone_set_alarm", "phone_set_timer", "phone_add_calendar_event", "phone_calendar_bulk_insert", "run_command", "list_folder_files"), entries.toSet())
+        val entries = HarnessPhoneTools.all.filter { it.entry != null }.map { it.name }
+        assertEquals(setOf("phone_launch_app", "phone_list_apps"), entries.toSet())
         assertEquals(entries.map { "$it.md" }.toSet(), files("entries"))
         for (e in entries) {
             val text = File(root, "entries/$e.md").readText()

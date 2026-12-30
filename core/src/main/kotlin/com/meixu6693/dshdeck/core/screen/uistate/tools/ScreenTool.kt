@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.core.prompt.Prompts
 import com.meixu6693.dshdeck.core.screen.uistate.PressKeys
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolContext
-import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.screen.uistate.sessions
 
 /**
@@ -15,8 +14,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.sessions
 internal abstract class ScreenTool(val family: ScreenFamily, val base: String) : AgentTool {
     final override val name: String = family.tool(base)
     override val capability: String get() = family.id
-    /** 手机这一套里结果是文字的可从沙箱调;看图的(图片结果、要视觉模型)不开放。 */
-    override val sandboxCallable: Boolean get() = family.sandboxCallable && verb !in IMAGE_VERBS
+    override val sandboxCallable: Boolean get() = family.sandboxCallable
     override val promptFile: String get() = if (base in family.ownPrompts) name else base
 
     /** 这块屏接上了端口才提供;[usable] 是各工具另外的条件。 */
@@ -31,12 +29,10 @@ internal abstract class ScreenTool(val family: ScreenFamily, val base: String) :
     override fun toString() = name
 
     companion object {
-        private val IMAGE_VERBS = setOf(Verb.Screenshot, Verb.Describe, Verb.FindVisually)
-
         /** 每块屏都有的动词,按发给模型的顺序。 */
         val MIRRORED = listOf(
-            "observe", "list_elements", "screenshot", "describe", "find_visually",
-            "tap", "scroll", "swipe", "type_text", "clear_text", "back", "press_key", "diagnose",
+            "observe", "list_elements",
+            "tap", "scroll", "swipe", "type_text", "clear_text", "back", "press_key",
         )
 
         /** 一块屏上 press_key 能按的键名。 */
@@ -45,8 +41,8 @@ internal abstract class ScreenTool(val family: ScreenFamily, val base: String) :
 
         /** 一块屏的那一套屏幕工具,按 [MIRRORED] 的顺序。 */
         fun of(f: ScreenFamily): List<AgentTool> = listOf(
-            Observe(f), ListElements(f), Screenshot(f), Describe(f), FindVisually(f),
-            Tap(f), Scroll(f), Swipe(f), TypeText(f), ClearText(f), Back(f), PressKey(f), Diagnose(f),
+            Observe(f), ListElements(f),
+            Tap(f), Scroll(f), Swipe(f), TypeText(f), ClearText(f), Back(f), PressKey(f),
         ).also { tools -> check(tools.map { it.base } == MIRRORED) }
     }
 }

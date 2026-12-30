@@ -25,21 +25,18 @@ import kotlinx.serialization.json.contentOrNull
 internal const val PHONE_TARGET_NOTE = "the exact package name of the app"
 
 /**
- * 手机:手机那一套屏幕工具、打开 App 与链接。
+ * 手机:屏幕操作、应用管理与系统命令。
  * [pacing] 是在 App 里一步一步操作的节奏(见 [AppPacing]):改动屏幕的动作之前补足停留,限制浏览快慢的 App 屏数有上限;
  * [appTempo] 按包名给出这个 App 的实际节奏([AppTempo]),[appCapped] 说哪些 App 限制浏览快慢(计屏数、受上限);
  * [idle] 给了时新的一屏上的停留里轻轻滚几下(见 [IdleScroll])。
  */
 internal class PhoneCapability(
     val screen: ScreenPort,
-    /** 提速开关 deepLinks:提供打开链接的工具。 */
-    val deepLinks: Boolean,
     pacing: AppPacing = AppPacing.Off,
     appTempo: (String) -> AppTempo = { AppTempo.NORMAL },
     appCapped: (String) -> Boolean = { false },
     idle: IdleScroll? = null,
-    val smsLogin: com.meixu6693.dshdeck.core.cap.phone.sms.SmsLoginPort? = null,
-    private val tools: List<AgentTool> = PhoneGroup.tools,
+    private val tools: List<AgentTool>,
 ) : Capability {
     val dwell = AppDwell(pacing, appTempo, appCapped, idle)
 
@@ -108,7 +105,7 @@ internal class PhoneCapability(
     companion object {
         val KEY = CapabilityKey<PhoneCapability>(PHONE)
         /** 在 App 里换屏的动作:受限制浏览快慢的 App 的屏数上限拦。 */
-        private val BROWSES = setOf(Verb.Tap, Verb.Swipe, Verb.Back, Verb.PressKey, Verb.PhoneGesture)
+        private val BROWSES = setOf(Verb.Tap, Verb.Swipe, Verb.Back, Verb.PressKey)
 
         /** 不按屏上的位置做的动作:之前的停留里轻轻滚几下不会让它点偏。 */
         private val IDLE_BEFORE = setOf(Verb.Back, Verb.PressKey, Verb.Scroll)
@@ -116,9 +113,6 @@ internal class PhoneCapability(
         /** 一屏上给人看的字数(输入框里的字、提示语不算)。 */
         internal fun textChars(s: ScreenSnapshot): Int =
             s.elements.filter { !it.editable && !it.hint }.sumOf { it.name.codePointCount(0, it.name.length) }
-
-        /** 手机一组可能提供的全部工具。 */
-        fun tools(): List<AgentTool> = PhoneGroup.tools
     }
 }
 

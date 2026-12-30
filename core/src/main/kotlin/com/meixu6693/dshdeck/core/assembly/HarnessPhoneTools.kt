@@ -19,17 +19,15 @@ import com.meixu6693.dshdeck.core.tool.ToolConfig
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.tool.ToolInfo
-import com.meixu6693.dshdeck.core.tool.Verb
+import com.meixu6693.dshdeck.core.tool.Risk
+import com.meixu6693.dshdeck.core.run.Attendance
+import com.meixu6693.dshdeck.core.run.RunOrigin
+import com.meixu6693.dshdeck.core.screen.uistate.Interfaces
 
 /** The scheduled and Web catalogs use the same handlers as a running phone turn. */
 internal object HarnessPhoneTools {
-    private val actions = setOf(
-        Verb.Observe, Verb.ListElements, Verb.ListApps, Verb.LaunchApp, Verb.Tap, Verb.TypeText,
-        Verb.ClearText, Verb.Scroll, Verb.Swipe, Verb.Back, Verb.PressKey, Verb.PhoneCommand,
-    )
     val interactive: List<AgentTool> = listOf(RequestConfirmation, HandToUser)
-    val commands = (PhoneScreenTools.all + listOf(PhoneCommand, ListApps, LaunchApp))
-        .filter { it.sandboxCallable && it.verb in actions }
+    val commands = PhoneScreenTools.all + listOf(PhoneCommand, ListApps, LaunchApp)
     val all = interactive + commands
     val index = ToolIndex(all)
 
@@ -53,19 +51,24 @@ fun harnessPhoneDispatcher(
     idle: IdleScroll? = null,
     recordFrames: Boolean = false,
 ): ToolDispatcher {
-    val phone = object : CapabilityProvider {
-        override val id = PHONE
-        override fun open(spec: RunSpec) = PhoneCapability(
-            screen, deepLinks = false, pacing = pacing, appTempo = tempo, appCapped = capped,
-            idle = idle, tools = HarnessPhoneTools.commands,
-        )
-    }
+    val child = spec.provenance.origin == RunOrigin.Child
+    val readOnly = spec.readOnly || child
+    val allowPhone = !child && (spec.capabilities == null || PHONE in spec.capabilities)
+    val phone = if (allowPhone) PhoneCapability(
+        screen, pacing = pacing, appTempo = tempo, appCapped = capped,
+        idle = idle, tools = HarnessPhoneTools.commands,
+    ) else null
+    val interactive = !child && spec.provenance.attendance != Attendance.Unattended
+    val tools = buildList {
+        if (interactive) addAll(HarnessPhoneTools.interactive)
+        if (phone != null) addAll(phone.tools())
+    }.filter { !readOnly || it.risk == Risk.Read }
     val config = ToolConfig(
         visionEnabled = false, recordFrames = recordFrames, vision = null,
         inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps,
         runSpec = spec,
     )
-    return RunAssembler(listOf(phone)).assemble(
-        spec, config, stableRefs = inlineScreen, generalTools = HarnessPhoneTools.interactive,
-    )
+    return ToolDispatcher(listOfNotNull(phone), tools, config, { ctx ->
+        Interfaces.attach(ctx, listOfNotNull(phone?.surface), stableRefs = inlineScreen)
+    })
 }

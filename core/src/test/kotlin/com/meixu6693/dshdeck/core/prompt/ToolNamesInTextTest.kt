@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck.core.prompt
 
-import com.meixu6693.dshdeck.core.assembly.knownToolNames
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -8,7 +8,7 @@ import java.io.File
 /** 提示词中的工具名必须和当前工具表一致。 */
 class ToolNamesInTextTest {
     private val root = File("src/main/resources/prompts")
-    private val known = knownToolNames()
+    private val known = harnessPhoneToolIndex().names
     private val removed = setOf(
         "knowledge_search", "knowledge_read", "run_bundled_script", "run_script",
         "find_skills", "skill_view", "report_barrier", "report_failure", "request_input",

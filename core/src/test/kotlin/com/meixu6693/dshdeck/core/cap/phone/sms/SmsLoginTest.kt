@@ -1,11 +1,8 @@
 package com.meixu6693.dshdeck.core.cap.phone.sms
 
-import com.meixu6693.dshdeck.core.assembly.toolDispatcher
-import com.meixu6693.dshdeck.core.cap.phone.PhoneSmsLogin
 import com.meixu6693.dshdeck.core.tool.*
 import com.meixu6693.dshdeck.core.screen.uistate.*
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -105,34 +102,5 @@ class SmsLoginTest {
         assertTrue(private.typeText("@e2", "p1", "anything") is ActionResult.Failed)
         assertEquals(1, reads)
         assertEquals(0, writes)
-    }
-
-    @Test fun toolSendsOnlyPublicTargetIdentifiersAndReturnsStatus() = runTest {
-        var calls = 0
-        val port = object : SmsLoginPort {
-            override suspend fun login(packageName: String): SmsLoginStatus {
-                assertEquals(pkg, packageName)
-                calls++
-                return SmsLoginStatus.LOGGED_IN
-            }
-        }
-        val dispatcher = toolDispatcher(FakeScreen(), smsLogin = port)
-        assertTrue(PhoneSmsLogin.available(dispatcher.ctx))
-        assertFalse(PhoneSmsLogin.sandboxCallable)
-        val args = Json.parseToJsonElement("""{"app":"$pkg"}""") as kotlinx.serialization.json.JsonObject
-        val result = PhoneSmsLogin.execute(Args(PhoneSmsLogin.def, args), dispatcher.ctx)
-        assertEquals(1, calls)
-        assertTrue(result.content.toString().contains("logged_in"))
-        assertFalse(result.content.toString().contains("246810"))
-        assertFalse(PhoneSmsLogin.available(toolDispatcher(FakeScreen()).ctx))
-        val base = com.meixu6693.dshdeck.core.run.RunSpec(com.meixu6693.dshdeck.core.run.RunId("test"), "login", "test")
-        for (origin in com.meixu6693.dshdeck.core.run.RunOrigin.entries.filter { it != com.meixu6693.dshdeck.core.run.RunOrigin.Ui }) {
-            assertFalse(PhoneSmsLogin.available(toolDispatcher(FakeScreen(), smsLogin = port,
-                runSpec = base.copy(provenance = com.meixu6693.dshdeck.core.run.RunProvenance(origin))).ctx))
-        }
-        assertFalse(PhoneSmsLogin.available(toolDispatcher(FakeScreen(), smsLogin = port, runSpec = base.copy(readOnly = true)).ctx))
-        assertFalse(PhoneSmsLogin.available(toolDispatcher(FakeScreen(), smsLogin = port, runSpec = base.copy(parent = base.id)).ctx))
-        assertFalse(PhoneSmsLogin.available(toolDispatcher(FakeScreen(), smsLogin = port,
-            runSpec = base.copy(provenance = com.meixu6693.dshdeck.core.run.RunProvenance(attendance = com.meixu6693.dshdeck.core.run.Attendance.Unattended))).ctx))
     }
 }

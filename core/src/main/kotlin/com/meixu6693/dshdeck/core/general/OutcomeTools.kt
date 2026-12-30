@@ -1,10 +1,8 @@
 package com.meixu6693.dshdeck.core.general
 
 import com.meixu6693.dshdeck.core.prompt.Prompts
-import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ArgError
 import com.meixu6693.dshdeck.core.tool.Args
-import com.meixu6693.dshdeck.core.tool.FAILURE_SUBTYPES
 import com.meixu6693.dshdeck.core.tool.Outcome
 import com.meixu6693.dshdeck.core.tool.Risk
 import com.meixu6693.dshdeck.core.tool.TAKEOVER_REASONS
@@ -13,35 +11,10 @@ import com.meixu6693.dshdeck.core.tool.ToolContext
 import com.meixu6693.dshdeck.core.tool.ToolDef
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import com.meixu6693.dshdeck.core.tool.Verb
-import com.meixu6693.dshdeck.core.tool.bool
 import com.meixu6693.dshdeck.core.tool.capField
 import com.meixu6693.dshdeck.core.tool.okObj
 import com.meixu6693.dshdeck.core.tool.str
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-
-/** 做不成、问用户或交给用户的工具:结果里带给循环的 [Outcome]。 */
-internal object EndNotDone : AgentTool {
-    override val verb = Verb.EndNotDone
-    override val label = "说明没办成的原因"
-    override val risk = Risk.Read
-    override val def = ToolDef("end_not_done",
-        Prompts.tool("end_not_done"),
-        mapOf("message" to str("The concrete blocker, what was and was not completed, and the screen's current state."),
-            "subtype" to str("Failure kind (default interaction_failed).", FAILURE_SUBTYPES),
-            "recoverable" to bool("Whether a retry could still succeed (default false).")),
-        listOf("message"))
-
-    override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val m = a.str("message", max = 8000)!!
-        val st = a.str("subtype") ?: "interaction_failed"
-        if (st !in FAILURE_SUBTYPES) throw ArgError("subtype", "must be one of ${FAILURE_SUBTYPES.joinToString("|")}")
-        val rec = a.bool("recoverable", false)
-        return ToolExecution(buildJsonObject {
-            put("ok", false); put("reported", true); put("subtype", st); put("recoverable", rec); put("counts_as_failure", false)
-        }, outcome = Outcome.Failure(m, st, rec))
-    }
-}
 
 /** 交给用户亲手操作屏幕;要过锁屏关卡(用户要在屏上操作)。 */
 internal object HandToUser : SurfaceAware {

@@ -1,12 +1,11 @@
 package com.meixu6693.dshdeck.core.testing
 
 import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
-import com.meixu6693.dshdeck.core.assembly.knownTools
+import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.screen.vision.ImageOps
-import com.meixu6693.dshdeck.core.cap.sandbox.SANDBOX
 import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.tool.Verb
 
@@ -22,14 +21,11 @@ internal fun phoneDispatcher(
     inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps, recordFrames = recordFrames,
 )
 
-/** 测试用:Deck 全部工具的声明。 */
-internal val TOOLS: ToolIndex get() = knownTools()
+/** 测试用:正式手机工具的声明。 */
+internal val TOOLS: ToolIndex get() = harnessPhoneToolIndex()
 
 /** 测试用:按工具名查它做的动作。 */
 internal fun verb(name: String): Verb? = TOOLS.verb(name)
-
-/** 测试用:沙箱一组的工具名。 */
-internal val SANDBOX_TOOLS: Set<String> get() = TOOLS.names.filter { TOOLS[it]!!.capability == SANDBOX }.toSet()
 
 /** 测试用:不带调用的回复,就是交给用户的最终回答。 */
 internal fun answerReply(text: String) =

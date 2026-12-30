@@ -10,16 +10,12 @@ import com.meixu6693.dshdeck.core.safety.gate.GateTarget
 import com.meixu6693.dshdeck.core.run.SKIPPED_FOR_NEW_MESSAGE
 import com.meixu6693.dshdeck.core.run.waitOrSteer
 import com.meixu6693.dshdeck.core.safety.verify.Evidence
-import com.meixu6693.dshdeck.core.screen.vision.ImageOps
-import com.meixu6693.dshdeck.core.screen.vision.ModelImage
-import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import com.meixu6693.dshdeck.core.screen.visual.Shots
 import com.meixu6693.dshdeck.core.capability.Capability
 import com.meixu6693.dshdeck.core.capability.Paced
 import com.meixu6693.dshdeck.core.safety.guard.OffScreenGuard
@@ -67,9 +63,8 @@ class ToolDispatcher internal constructor(
     dynamicCapabilities: Set<String> = emptySet(),
 ) {
     private val evidenceLog = EvidenceLog()
-    private val shots = Shots()
     internal val ctx = ToolContext(
-        config, evidenceLog, ToolIndex(tools), shots,
+        config, evidenceLog, ToolIndex(tools),
     )
     /** 有界面的能力(手机、网页)共用的那一层;界面上的事都经它。 */
     private val surfaces = surfaceLayer(ctx)
@@ -125,14 +120,9 @@ class ToolDispatcher internal constructor(
             if (screenGroups.isEmpty()) it + screenExtra else it
         }
 
-    /** 看图模型;为空(设置里没有能看图的模型)时不提供视觉类工具。 */
-    val vision: VisionService? get() = ctx.config.vision
-    /** 主模型自己看得到图。 */
-    val seesImages: Boolean get() = ctx.config.visionEnabled
     /** 写操作成功后等界面稳定再读一屏,把与上一屏的差异放进结果的 screen 字段。 */
     val inlineScreen: Boolean get() = ctx.config.inlineScreen
     internal val recordFrames: Boolean get() = ctx.config.recordFrames
-    private val imageOps: ImageOps? get() = ctx.config.imageOps
 
     /** 最近在用的那个有界面的能力的 id;任务开始时是第一个(手机)。 */
     val surface: String get() = surfaces.current
@@ -306,7 +296,6 @@ class ToolDispatcher internal constructor(
         } catch (e: kotlinx.serialization.SerializationException) {
             return invalid(ArgError("arguments", "not valid JSON"))
         }
-        shots.idAsSnapshot(args.o)?.let { return it }
         misaimed(call.name, args.o)?.let { return it }
         aim(call.name, args.o)
         var ok = false
@@ -462,21 +451,6 @@ class ToolDispatcher internal constructor(
     /** 动作清单里的「第 N 步」和循环的轮次一致(批里的几步同属一轮);回放没有轮次。 */
     private fun stepLabel() = if (ctx.currentStep > 0) "第${ctx.currentStep}步" else "回放"
 
-    /** 发给主模型的一张图,按 [ModelImage] 统一编码;[screenshotId] 是屏幕画面的回看编号。 */
-    fun modelImage(img: ByteArray, screenshotId: Int?): Part.Image = ModelImage.part(img, imageOps, screenshotId)
-
-    /**
-     * 主模型能看图时此刻在用的那个地方的一帧画面和它的编号(可回看);受保护页面、付款页不给,还什么都没打开、拿不到时为 null。
-     * 回放交还时用它。
-     */
-    suspend fun imageNow(): Pair<ByteArray, Int>? = surfaces.imageNow()
-
-    /** 此刻的样子:给模型的内容([content],和读取一样登记编号)连同同一时刻的画面([image],没有为 null)。 */
-    class Glance(val content: JsonObject, val image: ByteArray?, val imageId: Int, val observations: List<Observation> = emptyList())
-
-    /** 主模型能看图时动作之后再看一眼:内容和画面是同一时刻的;什么都没打开时为 null。读到的记进账本。 */
-    suspend fun lookNow(): Glance? = surfaces.viewNow()?.let { v -> Glance(v.content, v.image, v.imageId, remember(v.observations, surface)) }
-
     /** 回放前核对系统设置动作，不实际打开。 */
     fun linkAllowed(action: String?, uri: String?, pkg: String?): Boolean =
         action != null && LinkPolicy.check(action, uri, pkg) == null
@@ -485,7 +459,4 @@ class ToolDispatcher internal constructor(
         /** 展开了一组时结果里说明的那个字段。 */
         const val MORE_TOOLS = "moreTools"
     }
-
-    /** 测试用:回看记录里有没有留着图。 */
-    internal fun keepsRecallImages(): Boolean = shots.recalls.any { it.png != null }
 }

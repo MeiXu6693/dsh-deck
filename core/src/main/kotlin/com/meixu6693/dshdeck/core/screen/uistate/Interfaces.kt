@@ -7,7 +7,6 @@ import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.LOCATED_REF
 import com.meixu6693.dshdeck.core.tool.SurfaceLayer
 import com.meixu6693.dshdeck.core.tool.ToolContext
-import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolConfig
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import com.meixu6693.dshdeck.core.tool.ToolIndex
@@ -18,7 +17,6 @@ import com.meixu6693.dshdeck.core.tool.argStr
 import com.meixu6693.dshdeck.core.tool.fail
 import com.meixu6693.dshdeck.core.tool.failCode
 import com.meixu6693.dshdeck.core.tool.writesScreen
-import com.meixu6693.dshdeck.core.screen.visual.Shots
 import com.meixu6693.dshdeck.core.screen.vision.LocateResult
 import com.meixu6693.dshdeck.core.screen.vision.Locator
 import kotlinx.serialization.json.JsonObject
@@ -72,7 +70,6 @@ internal class Interfaces(
     surfaces: List<Surface>,
     stableRefs: Boolean,
     private val config: ToolConfig,
-    val shots: Shots,
     /** 最近一次读到的界面文字(几块屏共用);动作之后读到的和它一样就不再记一遍。 */
     lastRead: () -> String?,
 ) : SurfaceLayer {
@@ -82,14 +79,14 @@ internal class Interfaces(
          * 放进 [ctx],有界面的工具从那里取。
          */
         fun attach(ctx: ToolContext, surfaces: List<Surface>, stableRefs: Boolean): Interfaces =
-            Interfaces(surfaces, stableRefs || ctx.config.inlineScreen || ctx.config.adaptiveVision, ctx.config, ctx.shots) {
+            Interfaces(surfaces, stableRefs || ctx.config.inlineScreen, ctx.config) {
                 ctx.evidence.recentReads.lastOrNull()
             }.also { ctx[INTERFACES] = it }
     }
 
     val focus = SurfaceFocus(surfaces)
     val sessions: Map<String, ScreenSession> = focus.surfaces.associate { s ->
-        s.id to ScreenSession(s, stableRefs, config.visionEnabled, config.recordFrames, lastRead, shots, config.vision, config.adaptiveVision)
+        s.id to ScreenSession(s, stableRefs, config.recordFrames, lastRead, config.vision)
     }
     private val gateView = GateView()
 
@@ -190,8 +187,6 @@ internal class Interfaces(
         var result = raw
         val ok = result.content["ok"] == JsonPrimitive(true)
         if (inlineScreen && tool.showsScreenAfter && ok) result = session.withScreen(result)
-        // 旧模式的视觉主模型直接看动作后画面；分级模式只在界面差异或下次 observe 需要时补图。
-        if (tool.showsScreenAfter && ok && !config.adaptiveVision && result.images.isEmpty() && "screen" !in result.content) result = session.withFrame(result)
         val probe = prep.probe
         val aimed = prep.aimed
         if (ok && probe != null && aimed != null) {
@@ -349,11 +344,6 @@ internal class Interfaces(
 
     override suspend fun waitUntil(until: Until, clock: () -> Long, interrupted: () -> Boolean): UntilOutcome =
         UntilWait(session.screen, ::peek, clock, interrupted).run(until)
-
-    override suspend fun imageNow(): Pair<ByteArray, Int>? = session.currentFrame()
-
-    /** 主模型能看图时动作之后发的一屏:画面和元素表是同一时刻的;屏上还没有 App 时为 null。 */
-    override suspend fun viewNow(): ToolDispatcher.Glance? = session.currentView()
 
     /** 模型此刻还看得到哪些读屏(裁剪、压缩之后);差异的 base 不在其中时发全量。 */
     override fun setVisible(ids: Set<String>) { sessions.values.forEach { it.visible = ids } }

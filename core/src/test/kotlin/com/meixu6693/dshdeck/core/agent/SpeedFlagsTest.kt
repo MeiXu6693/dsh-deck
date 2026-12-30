@@ -12,13 +12,11 @@ class SpeedFlagsTest {
     }
 
     @Test fun parseRoundTripsDescribe() {
-        val f = SpeedFlags.parse("parallelTasks=on,inlineScreen=on,adaptiveVision=off")
+        val f = SpeedFlags.parse("parallelTasks=on,inlineScreen=on")
         assertEquals(SpeedFlags(inlineScreen = true, parallelTasks = true), f)
         assertEquals("inlineScreen,parallelTasks", f.describe())
         assertEquals(f, SpeedFlags.parse(f.describe()))
-        val all = SpeedFlags(true, true, true)
-        assertEquals(all, SpeedFlags.parse(all.describe()))
-        assertEquals(SpeedFlags(adaptiveVision = true), SpeedFlags.parse("adaptiveVision"))
+        assertEquals(SpeedFlags(inlineScreen = true), SpeedFlags.parse("inlineScreen,parallelTasks=off"))
     }
 
     @Test fun unknownKeyRejected() {

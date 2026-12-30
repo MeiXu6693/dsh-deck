@@ -6,7 +6,6 @@ import com.meixu6693.dshdeck.core.assembly.harnessPhoneDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
-import com.meixu6693.dshdeck.media.BitmapImageOps
 import kotlin.random.Random
 import kotlinx.coroutines.launch
 
@@ -15,8 +14,6 @@ internal fun TaskRun.assembleTools(a: RunAssembly, ph: RunPhone, spec: RunSpec, 
         spec, ph.privatePhone,
         recordFrames = BuildConfig.DEBUG && a.record != null,
         inlineScreen = speed.inlineScreen,
-        adaptiveVision = speed.adaptiveVision,
-        imageOps = BitmapImageOps,
         pacing = ph.pace.appPacing(),
         tempo = { ph.pace.of(it).tempo },
         capped = { ph.pace.capped(it) },

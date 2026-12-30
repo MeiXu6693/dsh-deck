@@ -57,10 +57,6 @@ internal object PromptSurfaceFeedback {
         add("type switched + enter", dispatcher(FakeScreen().apply { result = ActionResult.Ok(verification = Verification.MATCH, appSwitched = "com.y") }), "phone_type_text", """{"text":"a","pressEnter":true}""")
         add("double tap", phone, "phone_tap", """{"x":1,"y":1,"clicks":2}""")
 
-        val shot = dispatcher(FakeScreen())
-        shot.execute(call("phone_observe"))
-        add("screenshotId as snapshotId", shot, "phone_tap", """{"ref":"@e1","snapshotId":"1"}""")
-
         return PromptSurface.entries(out)
     }
 }

@@ -22,10 +22,9 @@ sealed interface Outcome {
 /**
  * [changed]:端口核实到的动作前后界面是否变化;没核实时为 null。
  * [frame]:只给运行记录的读屏画面(不发给模型);[image] 不为空时就用它。
- * [images]:随结果发给模型的图(回看历史截图时可有多张);[image] 是其中第一张。
+ * [images]:仅在 Android Use 授权取图时返回的画面;[image] 是其中第一张。
  * [record]:只进运行记录、不发给模型的字段(例如稳定编号对应的端口编号)。
  * [screenElements]:写操作结果带的屏幕(只发了差异)此刻的完整元素列表;防卡住守卫按它比较画面。
- * [imageIds]:与 [images] 一一对应的画面编号(界面画面才有;读到的图片文件为 null,不足的按 null)。
  * [observations]:这次调用读到的东西(能力给出,见 [Observation]);分发器记进证据账本后换成账本里那几条(带编号)。
  * [place]:这次调用之后任务在哪(由能力一侧按结果给出);没说为 null(沿用之前的)。
  * [waitMs]:这次调用里能力为了节奏有意停下的时间(网页一页没看够就换页时补的停留);运行记录把它算作等待。
@@ -40,7 +39,6 @@ class ToolExecution(
     val images: List<ByteArray> = listOfNotNull(image),
     val record: JsonObject = JsonObject(emptyMap()),
     val screenElements: JsonArray? = null,
-    val imageIds: List<Int?> = emptyList(),
     val observations: List<Observation> = emptyList(),
     val place: Place? = null,
     val waitMs: Long = 0,
@@ -52,12 +50,12 @@ class ToolExecution(
     /** 换掉其中几样,别的(含读到的观察)照旧。 */
     fun with(
         content: JsonObject = this.content, changed: Boolean? = this.changed, frame: ByteArray? = this.frame, images: List<ByteArray> = this.images,
-        record: JsonObject = this.record, screenElements: JsonArray? = this.screenElements, imageIds: List<Int?> = this.imageIds,
+        record: JsonObject = this.record, screenElements: JsonArray? = this.screenElements,
         observations: List<Observation> = this.observations, place: Place? = this.place, waitMs: Long = this.waitMs,
         followUpTools: List<Verb> = this.followUpTools,
         playback: com.meixu6693.dshdeck.core.run.record.PlaybackCapture? = this.playback,
     ) = ToolExecution(content, changed = changed, outcome = outcome, frame = frame, images = images, record = record,
-        screenElements = screenElements, imageIds = imageIds, observations = observations, place = place, waitMs = waitMs, followUpTools = followUpTools, playback = playback)
+        screenElements = screenElements, observations = observations, place = place, waitMs = waitMs, followUpTools = followUpTools, playback = playback)
 
     /** 另读到了 [more]。 */
     fun observing(vararg more: Observation?): ToolExecution = more.filterNotNull().let { if (it.isEmpty()) this else with(observations = observations + it) }

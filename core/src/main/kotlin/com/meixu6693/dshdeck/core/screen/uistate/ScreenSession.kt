@@ -2,15 +2,11 @@ package com.meixu6693.dshdeck.core.screen.uistate
 
 import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.tool.fail
-import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.screen.visual.FrameDiff
 import com.meixu6693.dshdeck.core.screen.visual.FrameGrid
-import com.meixu6693.dshdeck.core.screen.visual.Recall
-import com.meixu6693.dshdeck.core.screen.visual.Shots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -58,30 +54,19 @@ private const val BLANK_RETRY_MS = 300L
 internal class Located(val target: String, val text: String?, val seen: String?, val unverified: Boolean = false)
 
 /**
- * 一块屏的读屏状态:稳定编号、模型最近拿到的屏幕与差异链、最近几次读屏、看图找到的点。每块屏一份,
- * 那一套屏幕工具只用自己的这份;画面编号与回看几块屏共用([shots])。
+ * 每块屏单独维护控件引用、最近的快照和界面差异链。
  */
 internal class ScreenSession(
     val surface: Surface,
     stableRefs: Boolean,
-    private val visionEnabled: Boolean,
     private val recordFrames: Boolean,
     /** 最近一次读到的界面文字(几块屏共用);动作之后读到的和它一样就不再记一遍。 */
     private val lastRead: () -> String?,
-    val shots: Shots,
     vision: VisionService? = null,
-    private val adaptiveVision: Boolean = false,
 ) {
     /** 手机模型结果不按元素数量截断;网页仍沿用自己的输出预算。 */
     private val modelElementsLimit get() = if (surface.id == "phone") Int.MAX_VALUE else MAX_ELEMENTS
     val screen: ScreenPort get() = surface.screen
-    private var textOnlyDepth = 0
-
-    /** 复合手机命令内部只留文字与状态,图片需要时再由模型请求。 */
-    suspend fun <T> textOnly(block: suspend () -> T): T {
-        textOnlyDepth++
-        try { return block() } finally { textOnlyDepth-- }
-    }
 
     val stabilizer = if (stableRefs) RefStabilizer(surface.family.snapshotPrefix) else null
     /** 模型最近一次拿到的屏幕(observe 或写操作结果里的 screen),差异的 base。 */
@@ -184,7 +169,7 @@ internal class ScreenSession(
     private suspend fun captureWindow(admission: PhoneCallAdmission): ToolExecution {
         val expected = admission.expectedAndroidUse
         if (!admission.androidUse || !admission.captureWindow || surface.id != "phone" ||
-            expected == null || !admission.valid() || textOnlyDepth != 0
+            expected == null || !admission.valid()
         ) return fail("phone_permission_changed", "Capture is not available.")
         screen.checkAppAccess()
         val current = screen.peek()
@@ -206,26 +191,20 @@ internal class ScreenSession(
         }, image = image)
     }
 
-    suspend fun observe(withImage: Boolean, adaptiveImage: Boolean = false, recordFrame: Boolean = true): ToolExecution {
+    suspend fun observe(recordFrame: Boolean = true): ToolExecution {
         val admission = kotlinx.coroutines.currentCoroutineContext()[PhoneCallAdmission]
         if (admission?.captureOnly == true) return captureWindow(admission)
         val s = snapshot()
         val (tree, ocr, ocrStatus) = readTree(s)
-        val imageReason = if (adaptiveImage && tree.poor) tree.reason else null
-        val sendImage = withImage || imageReason != null ||
-            admission?.captureWindow == true
         stabilizer?.latest?.let { shown = it; chain.clear(); chain += it.snapshotId }
         val seen = interfaceRead(s, ocr.orEmpty())
         val (elements, hidden) = ScreenJson.elements(s, modelElementsLimit, explicitActions = admission?.androidUse == true)
-        val shotId = shots.next()
         val content = okObj {
             val w = s.web
             if (w == null) put("currentApp", s.packageName ?: s.unreadableApp)
             else { put("currentSite", UrlHost.of(w.url)); put("url", w.url); put("title", w.title); put("tabId", w.tabId) }
             w?.dialog?.let { put("dialog", dialogJson(it)) }
             put("snapshotId", s.snapshotId)
-            put("screenshotId", shotId)
-            imageReason?.let { put("imageReason", it) }
             quality(tree)?.let { put("treeQuality", it) }
             ocrStatus?.let { put("ocr", it) }
             // The Android provider verifies the window, without a second full-tree stability probe.
@@ -259,78 +238,24 @@ internal class ScreenSession(
             put("truncated", hidden > 0 || omitted > 0)
             if (omitted > 0) put("omitted", hidden + omitted)
         }
-        // 受保护或持续全黑的帧都不给视觉模型;后者仍保留可读控件供降级操作。
-        val png = if ((sendImage && textOnlyDepth == 0 || (recordFrames && recordFrame && textOnlyDepth == 0)) &&
-            !s.protected && s.captureError == null) screen.screenshotPng() else null
-        // 只有主模型能看图才留图；付款页和普通页面按同一规则处理
-        val kept = png?.takeIf { visionEnabled }
-        shots.remember(Recall(shotId, shots.step, s.packageName, kept, observationText(s, ocr.orEmpty())))
-        val image = png.takeIf { sendImage }
-        return ToolExecution(content, image = image, frame = png?.takeIf { recordFrames }, imageIds = listOfNotNull(image?.let { shotId }), observations = listOf(seen))
+        // 调试记录只在本地保留。工具结果仅向已授权的 Android Use 请求返回画面。
+        val sendImage = admission?.captureWindow == true
+        val keepFrame = recordFrames && recordFrame
+        val png = if ((sendImage || keepFrame) && !s.protected && s.captureError == null) {
+            screen.screenshotPng()
+        } else null
+        return ToolExecution(content, image = png.takeIf { sendImage }, frame = png.takeIf { keepFrame },
+            observations = listOf(seen))
     }
 
-    /**
-     * 主模型能看图时此刻屏幕的一帧(原图)和它的 screenshotId,登记进回看。和读屏同样的规则:
-     * 受保护页面不截；屏上还没有 App、截不到时为 null。
-     */
-    /** 本地回放帧：不依赖看图模型，不登记模型截图编号，也不更新读屏状态。 */
+    /** 调试回放独立取帧，不更新控件快照。 */
     suspend fun playbackFrame(): ByteArray? = kotlinx.coroutines.withTimeoutOrNull(1_000L) {
-        if (!recordFrames || textOnlyDepth != 0) return@withTimeoutOrNull null
+        if (!recordFrames) return@withTimeoutOrNull null
         screenAttempt {
             screen.checkAppAccess()
             val s = screen.peek()
             if (s.protected || !s.hasWindow || screen.isProtected()) null else screen.screenshotPng()
         }
-    }
-
-    suspend fun currentFrame(): Pair<ByteArray, Int>? {
-        if (!visionEnabled) return null
-        val s = screenAttempt { screen.peek() } ?: return null
-        if (s.protected || s.captureError != null) return null
-        if (s.packageName == null && s.elements.isEmpty() && !s.hasWindow) return null
-        val png = screenAttempt { if (screen.isProtected()) null else screen.screenshotPng() } ?: return null
-        val shotId = shots.next()
-        shots.remember(Recall(shotId, shots.step, s.packageName, png, screenText(s)))
-        return png to shotId
-    }
-
-    /**
-     * 主模型能看图时动作之后发的一屏:画面和元素表必须是同一时刻的,模型按元素表里的 ref/snapshotId 操作,画面只用来看懂。
-     * 和 observe 同一套：受保护页面不发画面；屏上还没有 App 时为 null。
-     */
-    suspend fun currentView(): ToolDispatcher.Glance? {
-        if (!visionEnabled && !adaptiveVision) return null
-        val peeked = screenAttempt { screen.peek() } ?: return null
-        if (peeked.packageName == null && peeked.elements.isEmpty() && !peeked.hasWindow) return null
-        if (textOnlyDepth > 0) {
-            val obs = screenAttempt { observe(withImage = false, recordFrame = false) } ?: return null
-            val shotId = (obs.content["screenshotId"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
-            return ToolDispatcher.Glance(JsonObject(obs.content - "ok"), null, shotId, obs.observations)
-        }
-        if (adaptiveVision) {
-            val obs = screenAttempt { observe(withImage = false, adaptiveImage = visionEnabled) } ?: return null
-            val shotId = (obs.content["screenshotId"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
-            return ToolDispatcher.Glance(JsonObject(obs.content - "ok"), obs.image, shotId, obs.observations)
-        }
-        // 先读元素表(登记 snapshotId),再按这一屏判能不能截:受保护页面不截
-        val obs = screenAttempt { observe(withImage = false) } ?: return null
-        val s = lastSnapshot ?: return null
-        val shotId = (obs.content["screenshotId"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
-        val png = if (s.protected || s.captureError != null) null else screenAttempt { obs.frame ?: if (screen.isProtected()) null else screen.screenshotPng() }
-        // 回看里这一张补上画面
-        val recalls = shots.recalls
-        if (png != null) recalls.indexOfLast { it.id == shotId }.takeIf { it >= 0 }?.let { i ->
-            val r = recalls[i]; recalls[i] = Recall(r.id, r.step, r.app, png, r.elementsText)
-        }
-        return ToolDispatcher.Glance(JsonObject(obs.content - "ok"), png, shotId, obs.observations)
-    }
-
-    /** 动作成功后附上此刻的一屏(端口在动作里已等过界面变化):元素表放进 screen 字段,画面另附,结果里写上它的 screenshotId。 */
-    suspend fun withFrame(r: ToolExecution): ToolExecution {
-        val v = currentView() ?: return r
-        return r.with(content = JsonObject(r.content + ("screen" to v.content) + ("screenshotId" to JsonPrimitive(v.imageId))), images = listOfNotNull(v.image),
-            screenElements = v.content["elements"] as? JsonArray ?: r.screenElements, imageIds = if (v.image != null) listOf(v.imageId) else emptyList(),
-            observations = r.observations + v.observations)
     }
 
     /**
@@ -354,21 +279,19 @@ internal class ScreenSession(
         val seen = chain.isNotEmpty() && chain.size - 1 < MAX_CHAIN_DIFFS && (v == null || chain.all { it in v })
         val s = cur.screen
         val (tree, ocr, ocrStatus) = readTree(s)
-        val shotId = shots.next()
         val diff = if (s.protected) {
             // 受保护页面看不到画面和元素；下一次从全量重新开始
             shown = null; chain.clear()
             buildJsonObject {
                 put("snapshotId", cur.snapshotId); put("currentApp", s.packageName); put("full", false)
                 put("protected", true); put("hint", HINT_PROTECTED)
-                put("screenshotId", shotId)
             }
         } else {
             val d = InterfaceUpdate.between(shown, cur, seen, modelElementsLimit)
             shown = cur
             if (d["full"] == JsonPrimitive(true)) chain.clear()
             chain += cur.snapshotId
-            JsonObject(d + ("screenshotId" to JsonPrimitive(shotId)) +
+            JsonObject(d +
                 (ocr?.let { mapOf("visibleText" to VisibleText.json(it)) } ?: emptyMap()) +
                 (if (surface.id == "phone") ScreenMap.json(s, ocr.orEmpty())?.let { mapOf("screenMap" to it) } ?: emptyMap() else emptyMap()) +
                 (if (s.changedDuringRead) mapOf("note" to JsonPrimitive(NOTE_CHANGED_DURING_READ)) else emptyMap()) +
@@ -384,20 +307,11 @@ internal class ScreenSession(
         val text = observationText(s, ocr.orEmpty())
         // 和上一次读到的一样就不再记一遍,免得把较早的读屏挤出去
         val read = if (lastRead() != text) interfaceRead(s, ocr.orEmpty()) else null
-        // 和 observe 同样的规则:不可用画面不截;只有主模型能看图才留图回看
-        val imageReason = if (adaptiveVision && visionEnabled && tree.poor) tree.reason else null
-        val sendImage = visionEnabled && (!adaptiveVision || imageReason != null)
-        val png = if ((recordFrames || sendImage) && textOnlyDepth == 0 && !s.protected && s.captureError == null) {
+        val frame = if (recordFrames && r.frame == null && !s.protected && s.captureError == null) {
             screenAttempt { screen.screenshotPng() }
         } else null
-        val kept = png?.takeIf { visionEnabled }
-        shots.remember(Recall(shotId, shots.step, s.packageName, kept, text))
-        // 旧模式总附画面；分级模式只在元素明显不足时附画面。
-        val attach = kept?.takeIf { sendImage && r.images.isEmpty() }
-        val shownDiff = if (imageReason == null) diff else JsonObject(diff + ("imageReason" to JsonPrimitive(imageReason)))
-        return r.with(content = JsonObject(r.content + ("screen" to onSurface(shownDiff))),
-            frame = r.frame ?: png?.takeIf { recordFrames }, images = attach?.let { listOf(it) } ?: r.images,
-            screenElements = ScreenJson.elements(s, modelElementsLimit).first, imageIds = if (attach != null) listOf(shotId) else r.imageIds).observing(read)
+        return r.with(content = JsonObject(r.content + ("screen" to onSurface(diff))),
+            frame = r.frame ?: frame, screenElements = ScreenJson.elements(s, modelElementsLimit).first).observing(read)
     }
 
     /** 动作之前的界面状态(不登记编号)和一帧画面,判效果用;读不到的为 null。 */

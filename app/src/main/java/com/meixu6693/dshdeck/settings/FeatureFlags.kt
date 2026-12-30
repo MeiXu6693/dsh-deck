@@ -348,7 +348,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         /** 每个任务步数上限能设的最大值;0/null 表示不限制。 */
         const val MAX_TASK_STEP_LIMIT = 500
         private const val SPEED_FLAGS = "speed_flags"
-        private val DEFAULT_SPEED = SpeedFlags(inlineScreen = true, adaptiveVision = true)
+        private val DEFAULT_SPEED = SpeedFlags(inlineScreen = true)
         private const val PARALLEL_MAX = "parallel_max"
         private const val TASK_STEP_LIMIT = "task_step_limit"
         private const val FLOATING_WINDOWS = "floating_windows"

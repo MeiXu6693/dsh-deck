@@ -13,7 +13,6 @@ import com.meixu6693.dshdeck.core.general.RequestConfirmation
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
-import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolConfig
 import com.meixu6693.dshdeck.core.tool.ToolDispatcher
@@ -43,8 +42,6 @@ fun harnessPhoneDispatcher(
     spec: RunSpec,
     screen: ScreenPort,
     inlineScreen: Boolean = false,
-    adaptiveVision: Boolean = false,
-    imageOps: ImageOps? = null,
     pacing: AppPacing = AppPacing.Off,
     tempo: (String) -> AppTempo = { AppTempo.NORMAL },
     capped: (String) -> Boolean = { false },
@@ -64,8 +61,8 @@ fun harnessPhoneDispatcher(
         if (phone != null) addAll(phone.tools())
     }.filter { !readOnly || it.risk == Risk.Read }
     val config = ToolConfig(
-        visionEnabled = false, recordFrames = recordFrames, vision = null,
-        inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps,
+        recordFrames = recordFrames, vision = null,
+        inlineScreen = inlineScreen,
         runSpec = spec,
     )
     return ToolDispatcher(listOfNotNull(phone), tools, config, { ctx ->

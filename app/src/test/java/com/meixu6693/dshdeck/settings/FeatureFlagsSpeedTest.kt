@@ -10,7 +10,7 @@ class FeatureFlagsSpeedTest {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
         val flags = FeatureFlags(prefs)
         repeat(2) {
-            assertEquals(SpeedFlags(inlineScreen = true, adaptiveVision = true), flags.speedFlags())
+            assertEquals(SpeedFlags(inlineScreen = true), flags.speedFlags())
         }
         assertTrue(prefs.all.isEmpty())
     }

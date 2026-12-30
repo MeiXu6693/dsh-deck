@@ -18,11 +18,10 @@ class FeatureFlagsDeviceTest {
         try {
             prefs.edit().clear().commit()
             val flags = FeatureFlags(prefs)
-            assertTrue(flags.speedFlags().adaptiveVision)
             assertTrue(flags.speedFlags().inlineScreen)
             assertTrue(prefs.all.isEmpty())
-            flags.setSpeed(flags.speedFlags().copy(adaptiveVision = false))
-            assertFalse(flags.speedFlags().adaptiveVision)
+            flags.setSpeed(flags.speedFlags().copy(inlineScreen = false))
+            assertFalse(flags.speedFlags().inlineScreen)
         } finally {
             prefs.edit().clear().commit()
         }

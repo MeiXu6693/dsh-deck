@@ -47,12 +47,6 @@ internal interface SurfaceLayer {
      */
     suspend fun waitUntil(until: Until, clock: () -> Long, interrupted: () -> Boolean): UntilOutcome
 
-    /** 最近操作的那块屏此刻的一帧和它的画面编号;受保护、截不到为 null。 */
-    suspend fun imageNow(): Pair<ByteArray, Int>?
-
-    /** 此刻的样子(内容和画面同一时刻);什么都没打开时为 null。观察还没记进账本。 */
-    suspend fun viewNow(): ToolDispatcher.Glance?
-
     /** 此刻那个地方的版本(网页的手机版、电脑版);没有或读不到为 null。 */
     suspend fun mode(): String?
 }

@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.core.assembly.harnessPhoneToolIndex
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunSpec
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
-import com.meixu6693.dshdeck.core.screen.vision.ImageOps
 import com.meixu6693.dshdeck.core.tool.ToolIndex
 import com.meixu6693.dshdeck.core.tool.Verb
 
@@ -13,12 +12,10 @@ import com.meixu6693.dshdeck.core.tool.Verb
 internal fun phoneDispatcher(
     screen: ScreenPort,
     inlineScreen: Boolean = false,
-    adaptiveVision: Boolean = false,
-    imageOps: ImageOps? = null,
     recordFrames: Boolean = false,
 ) = harnessPhoneDispatcher(
     RunSpec(RunId("phone"), "phone", "test"), screen,
-    inlineScreen = inlineScreen, adaptiveVision = adaptiveVision, imageOps = imageOps, recordFrames = recordFrames,
+    inlineScreen = inlineScreen, recordFrames = recordFrames,
 )
 
 /** 测试用:正式手机工具的声明。 */

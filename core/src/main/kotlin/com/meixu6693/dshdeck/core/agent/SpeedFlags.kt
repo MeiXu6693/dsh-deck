@@ -4,12 +4,10 @@ package com.meixu6693.dshdeck.core.agent
 data class SpeedFlags(
     val inlineScreen: Boolean = false,
     val parallelTasks: Boolean = false,
-    val adaptiveVision: Boolean = false,
 ) {
     private fun on(): Map<String, Boolean> = mapOf(
         "inlineScreen" to inlineScreen,
         "parallelTasks" to parallelTasks,
-        "adaptiveVision" to adaptiveVision,
     )
 
     /** 打开的开关名按字母序用逗号连接;全关为 "none"。[parse] 可读回。 */
@@ -36,7 +34,7 @@ data class SpeedFlags(
                 }
             }
             fun f(k: String) = set[k] ?: false
-            return SpeedFlags(f("inlineScreen"), f("parallelTasks"), f("adaptiveVision"))
+            return SpeedFlags(f("inlineScreen"), f("parallelTasks"))
         }
     }
 }

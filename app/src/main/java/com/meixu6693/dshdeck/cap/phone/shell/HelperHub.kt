@@ -10,10 +10,6 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
-import android.system.OsConstants.EBADF
-import android.system.OsConstants.EIO
-import org.json.JSONObject
-import android.system.OsConstants.EINVAL
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.core.device.shell.HandoffDiagnostics
 import com.meixu6693.dshdeck.core.device.shell.HandoffNonces
@@ -31,8 +27,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import android.os.ParcelFileDescriptor
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import com.meixu6693.dshdeck.shell.IDeckShell
 
 /**
@@ -83,14 +77,7 @@ class HelperHub internal constructor(
     private var deviceFilesSession = java.util.UUID.randomUUID().toString()
     private val detachScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
-    private val workspaceBindings = WorkspaceBindings()
-    private var appliedSession: String? = null
-    private var appliedSnapshot: com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot? = null
-    private val syncedRevision = directoryStore.syncedRevision()
-
     private fun invalidateDeviceFilesLocked() {
-        appliedSession = null
-        appliedSnapshot = null
         directoryStore.clearSync()
     }
 
@@ -110,39 +97,22 @@ class HelperHub internal constructor(
             val ok = result?.getString("status") == "ok" && result.getInt("protocol") == 1 &&
                 result.getString("session") == deviceFilesSession && result.getLong("revision", -1) == snapshot.revision &&
                 shell.value === sh && directoryStore.acknowledgeSynced(snapshot.revision)
-            if (ok) {
-                workspaceBindings.bind(deviceFilesSession, snapshot.revision)
-                appliedSession = deviceFilesSession
-                appliedSnapshot = snapshot
-            } else invalidateDeviceFilesLocked()
+            if (!ok) invalidateDeviceFilesLocked()
             ok
         } catch (_: Exception) { invalidateDeviceFilesLocked(); false }
     }
 
     private inline fun deviceFileCall(
-        sessionChecked: Boolean = false,
-        retryUnsynced: Boolean = false,
-        block: (IDeckShell, com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot) -> Bundle,
+        block: (IDeckShell) -> Bundle,
     ): Bundle = synchronized(deviceFilesLock) {
         val sh = shell.value ?: return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         val snapshot = try { directoryStore.authorizationSnapshot() } catch (_: Exception) {
             invalidateDeviceFilesLocked(); return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         }
-        // Both workspace calls verify the session and revision again on the helper side.
-        val confirmed = sessionChecked && appliedSession == deviceFilesSession &&
-            appliedSnapshot === snapshot && syncedRevision.value == snapshot.revision
-        if (!confirmed && !syncDeviceFilesLocked(sh, snapshot)) {
+        if (!syncDeviceFilesLocked(sh, snapshot)) {
             return@synchronized Bundle().apply { putString("status", "policy_unsynced") }
         }
-        var response = block(sh, snapshot)
-        // The helper reports a policy mismatch before executing anything. Re-check the current
-        // helper/session/grant and retry at most once; real file errors are never retried.
-        if (retryUnsynced && response.getBoolean("unsynced")) {
-            val revision = try { directoryStore.authorizationSnapshot().revision } catch (_: Exception) { null }
-            if (shell.value === sh && revision == snapshot.revision && syncDeviceFilesLocked(sh, snapshot)) {
-                response = block(sh, snapshot)
-            }
-        }
+        val response = block(sh)
         val revision = try { directoryStore.authorizationSnapshot().revision } catch (_: Exception) { null }
         if (shell.value !== sh || revision != snapshot.revision) {
             response.getParcelable<ParcelFileDescriptor>("fd")?.close()
@@ -151,86 +121,19 @@ class HelperHub internal constructor(
         } else response
     }
 
-    private fun grants(snapshot: com.meixu6693.dshdeck.settings.DeviceDirectoryAuthorizationSnapshot): BooleanArray =
-        snapshot.directories.map { it.writable }.toBooleanArray()
-
     /** 以助手的 shell 权限列目录;字段及错误见 IDeckShell.listFiles。 */
-    fun listFiles(path: String, afterName: String?, limit: Int): Bundle = deviceFileCall { sh, _ -> sh.listFiles(path, afterName, limit) }
+    fun listFiles(path: String, afterName: String?, limit: Int): Bundle = deviceFileCall { sh -> sh.listFiles(path, afterName, limit) }
 
     fun searchFiles(path: String, name: String?, extension: String?, after: Long, before: Long, depth: Int, entries: Int, timeout: Int): Bundle =
-        deviceFileCall { sh, _ -> sh.searchFiles(path, name, extension, after, before, depth, entries, timeout) }
+        deviceFileCall { sh -> sh.searchFiles(path, name, extension, after, before, depth, entries, timeout) }
 
     /** 成功时调用方须关闭返回的 fd。 */
-    fun openFile(path: String): Bundle = deviceFileCall { sh, _ -> sh.openFile(path) }
+    fun openFile(path: String): Bundle = deviceFileCall { sh -> sh.openFile(path) }
 
     /** 交给助手的本进程令牌:Deck 进程一死,助手就从它的死亡通知得知,撤掉 Deck 留下的改动。 */
     private val token = Binder()
 
-    internal fun workspaceFile(request: String): String = deviceFileCall(sessionChecked = true, retryUnsynced = true) { sh, snapshot ->
-        // Write grants come only from the native settings, never from the guest.
-        val command = JSONObject(request)
-        val op = command.getString("op")
-        val local = if (op == "release" || op == "sync" && command.has("handle")) command.getLong("handle") else null
-        val wire = if (local != null) {
-            val remote = workspaceBindings[local] ?: return@deviceFileCall Bundle().apply {
-                putString("response", """{"error":$EBADF}""")
-            }
-            command.put("handle", remote).toString()
-        } else request
-        val result = sh.workspaceFile(deviceFilesSession, snapshot.revision, grants(snapshot), wire)
-        if (!result.getBoolean("unsynced")) {
-            if (op == "release" && local != null) workspaceBindings.release(local)
-            if (op == "open") {
-                val reply = JSONObject(result.getString("response") ?: error("Missing open response"))
-                if (reply.has("handle")) {
-                    reply.put("handle", workspaceBindings.open(reply.getLong("handle")))
-                    result.putString("response", reply.toString())
-                }
-            }
-        }
-        result
-    }.getString("response") ?: """{"error":5}"""
-
-    /** Raw chunk I/O on a helper-owned handle. Rejects malformed frames without touching files. */
-    internal fun workspaceIo(request: ByteArray): ByteArray {
-        fun reply(error: Int, count: Int = 0, data: ByteArray? = null): ByteArray =
-            ByteBuffer.allocate(8 + (data?.size ?: 0)).order(ByteOrder.LITTLE_ENDIAN)
-                .putInt(error).putInt(data?.size ?: count).also { if (data != null) it.put(data) }.array()
-
-        if (request.size < 21) return reply(EINVAL)
-        val buffer = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN)
-        val op = buffer.get().toInt()
-        val handle = buffer.long
-        val offset = buffer.long
-        val size = buffer.int
-        if (op != WorkspaceHandles.READ && op != WorkspaceHandles.WRITE) return reply(EINVAL)
-        if (handle <= 0 || offset < 0 || size !in 0..65536) return reply(EINVAL)
-        val data = if (op == WorkspaceHandles.WRITE) {
-            if (request.size != 21 + size) return reply(EINVAL)
-            request.copyOfRange(21, 21 + size)
-        } else {
-            if (request.size != 21) return reply(EINVAL)
-            null
-        }
-        val result = deviceFileCall(sessionChecked = true, retryUnsynced = true) { sh, snapshot ->
-            val remote = workspaceBindings[handle]
-                ?: return@deviceFileCall Bundle().apply { putInt("error", EBADF) }
-            sh.workspaceIo(deviceFilesSession, snapshot.revision, grants(snapshot), op, remote, offset, size, data)
-        }
-        if (result.getBoolean("unsynced") || result.containsKey("status")) return reply(EIO)
-        val error = result.getInt("error", 0)
-        if (error != 0) return reply(error)
-        if (op == WorkspaceHandles.READ) {
-            val bytes = result.getByteArray("data") ?: return reply(EIO)
-            if (bytes.size > size) return reply(EIO)
-            return reply(0, data = bytes)
-        }
-        val count = result.getInt("count", 0)
-        if (count !in 0..size) return reply(EIO)
-        return reply(0, count = count)
-    }
-
-    /** Release the workspace files of the current binding without touching a newer session. */
+    /** Release the current binding without revoking the next session’s directory policy. */
     fun releaseSession(shell: IDeckShell) {
         val session = synchronized(deviceFilesLock) {
             if (_shell.value !== shell) return
@@ -242,16 +145,6 @@ class HelperHub internal constructor(
         runCatching { shell.releaseSession(session) }
     }
 
-    /** The Web storage socket is gone: drop its helper handles and let the next use resync. */
-    fun releaseFiles() {
-        val (sh, session) = synchronized(deviceFilesLock) {
-            val old = deviceFilesSession
-            invalidateDeviceFilesLocked()
-            deviceFilesSession = java.util.UUID.randomUUID().toString()
-            _shell.value to old
-        }
-        if (sh != null) runCatching { sh.releaseFiles(session) }
-    }
     private val nonces: HandoffNonces by lazy { HandoffNonces(PrefsNonceStore(app), SystemClock::elapsedRealtime, System::currentTimeMillis) }
 
     /** 经 adbd 起新助手前调:这个一次性口令经 exec 流的标准输入交给助手。 */
@@ -274,13 +167,7 @@ class HelperHub internal constructor(
             val previous = _shell.value
             if (previous != null) {
                 val session = deviceFilesSession
-                val snapshot = runCatching { directoryStore.authorizationSnapshot() }.getOrNull()
-                if (snapshot != null) detachScope.launch {
-                    runCatching {
-                        previous.workspaceFile(session, snapshot.revision, BooleanArray(snapshot.directories.size),
-                            """{"op":"resetdirs","path":"/"}""")
-                    }
-                }
+                detachScope.launch { runCatching { previous.releaseFiles(session) } }
             }
             _shell.value = null
             invalidateDeviceFilesLocked()

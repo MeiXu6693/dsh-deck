@@ -19,9 +19,6 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.os.UserHandle
-import android.system.ErrnoException
-import android.system.OsConstants.EACCES
-import android.system.OsConstants.EINVAL
 import android.util.Log
 import android.view.Display
 import android.view.InputDevice
@@ -61,8 +58,6 @@ class ShellService(
     // Binder 复制 Bundle 内的描述符，服务端原件要在写完 reply 后关闭。
     internal val returnedFile = ThreadLocal<ParcelFileDescriptor>()
     internal data class FilePolicyState(val session: String, val revision: Long, val roots: List<String>, val recursive: List<Boolean>, val policy: DeviceFilePolicy)
-    private val directories = WorkspaceDirectories { android.os.SystemClock.elapsedRealtime() }
-    private val handles = WorkspaceHandles()
     internal val filePolicyLock = Any()
     @Volatile internal var filePolicy: FilePolicyState? = null
     /** Deck 所在的用户:本来那份 App 装在这里;别的用户里的是另一份(分身、工作资料)。 */
@@ -827,8 +822,6 @@ class ShellService(
             }
             if (previous != null && revision == previous.revision) return@synchronized reply("ok")
             val policy = try { DeviceFilePolicy.create(roots, recursive, myUser) } catch (_: Exception) { return@synchronized reply("invalid") }
-            directories.clear()
-            handles.clear()
             filePolicy = FilePolicyState(session, revision, paths, flags, policy)
             reply("ok")
         }
@@ -842,57 +835,9 @@ class ShellService(
 
     override fun openFile(path: String?): Bundle = deviceFileCall { ShellFiles.open(path, myUser, it) }
 
-    override fun workspaceFile(session: String?, revision: Long, writable: BooleanArray?, request: String?): Bundle =
-        withShellIdentity {
-            synchronized(filePolicyLock) {
-                val state = filePolicy
-                if (state == null || state.session != session || state.revision != revision) {
-                    return@synchronized Bundle().apply { putBoolean("unsynced", true) }
-                }
-                val answer = if (writable == null || writable.size != state.roots.size || request == null) {
-                    """{"error":13}"""
-                } else WorkspaceFiles(state.policy, writable, myUser, directories, handles).execute(request)
-                Bundle().apply { putString("response", answer) }
-            }
-        }
-
-    override fun workspaceIo(session: String?, revision: Long, writable: BooleanArray?, op: Int, handle: Long,
-                             offset: Long, size: Int, data: ByteArray?): Bundle = withShellIdentity {
-        synchronized(filePolicyLock) {
-            val state = filePolicy
-            if (state == null || state.session != session || state.revision != revision) {
-                return@synchronized Bundle().apply { putBoolean("unsynced", true) }
-            }
-            if (writable == null || writable.size != state.roots.size) {
-                return@synchronized Bundle().apply { putInt("error", EACCES) }
-            }
-            val files = WorkspaceFiles(state.policy, writable, myUser, directories, handles)
-            try {
-                when (op) {
-                    WorkspaceHandles.READ -> Bundle().apply {
-                        putInt("error", 0)
-                        putByteArray("data", files.readHandle(handle, offset, size))
-                    }
-                    WorkspaceHandles.WRITE -> {
-                        if (data == null) Bundle().apply { putInt("error", EINVAL) }
-                        else Bundle().apply {
-                            putInt("error", 0)
-                            putInt("count", files.writeHandle(handle, offset, data))
-                        }
-                    }
-                    else -> Bundle().apply { putInt("error", EINVAL) }
-                }
-            } catch (e: ErrnoException) {
-                Bundle().apply { putInt("error", e.errno) }
-            } catch (_: Exception) {
-                Bundle().apply { putInt("error", EACCES) }
-            }
-        }
-    }
-
     override fun releaseFiles(session: String?) {
         synchronized(filePolicyLock) {
-            if (session != null && filePolicy?.session == session) clearWorkspaceLocked()
+            if (session != null && filePolicy?.session == session) filePolicy = null
         }
     }
 
@@ -977,12 +922,6 @@ class ShellService(
     override fun revealDeviceCredentialTap(x: Int, y: Int): Boolean = deviceUnlock.tap(x, y)
     override fun enterDeviceCredential(kind: Int, credential: ByteArray, clear: Int): Boolean = deviceUnlock.enter(kind, credential, clear)
 
-    private fun clearWorkspaceLocked() {
-        directories.clear()
-        handles.clear()
-        filePolicy = null
-    }
-
     private fun releaseCommon() {
         terminal.close()
         restoreDisplayOnRelease()
@@ -1002,9 +941,7 @@ class ShellService(
         try {
             releaseCommon()
         } finally {
-            synchronized(filePolicyLock) {
-                if (session != null && filePolicy?.session == session) clearWorkspaceLocked()
-            }
+            releaseFiles(session)
         }
     }
 
@@ -1012,7 +949,7 @@ class ShellService(
         try {
             releaseCommon()
         } finally {
-            synchronized(filePolicyLock) { clearWorkspaceLocked() }
+            synchronized(filePolicyLock) { filePolicy = null }
         }
     }
 

@@ -199,13 +199,6 @@ class ShizukuShellUserService : IDeckShell.Stub {
         timeoutMs: Int,
     ): Bundle = delegate.searchFiles(path, name, extension, modifiedAfter, modifiedBefore, maxDepth, maxEntries, timeoutMs)
 
-    override fun workspaceFile(session: String?, revision: Long, writable: BooleanArray?, request: String?): Bundle =
-        delegate.workspaceFile(session, revision, writable, request)
-
-    override fun workspaceIo(session: String?, revision: Long, writable: BooleanArray?, op: Int, handle: Long,
-                             offset: Long, size: Int, data: ByteArray?): Bundle =
-        delegate.workspaceIo(session, revision, writable, op, handle, offset, size, data)
-
     override fun releaseFiles(session: String?) = delegate.releaseFiles(session)
 
     override fun releaseSession(session: String?) = delegate.releaseSession(session)

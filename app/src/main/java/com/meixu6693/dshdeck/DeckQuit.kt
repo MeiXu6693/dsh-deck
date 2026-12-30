@@ -27,10 +27,10 @@ object DeckQuit {
     private var exit: Runnable? = null
 
     /**
-     * 用户从运行通知的切换列表确认退出，内部维护操作也可在重启前停止服务。
+     * 用户从运行通知的切换列表确认退出后，显示暂停通知。
      * 先立刻收起胶囊、停服务,过 [EXIT_DELAY_MS] 再清一遍通知并结束进程,留一点时间让服务停下来的善后做完。
      */
-    fun quit(context: Context, showPausedNotification: Boolean = false) {
+    fun quit(context: Context) {
         val app = context.applicationContext as DeckApp
         FeatureFlags.get(app).setQuitRequested(true)
         com.meixu6693.dshdeck.remote.RemoteConnection.shutdown()
@@ -49,7 +49,7 @@ object DeckQuit {
         runCatching { com.meixu6693.dshdeck.webshell.WebShellHostKeeper.stop(app, com.meixu6693.dshdeck.webshell.CloseReason.Quit) }
         (context as? Activity)?.finishAndRemoveTask()
         runCatching { app.getSystemService(NotificationManager::class.java)?.cancelAll() }
-        scheduleExit(app, showPausedNotification)
+        scheduleExit(app)
     }
 
     /**
@@ -68,14 +68,13 @@ object DeckQuit {
         app.resumeAfterQuit()
     }
 
-    private fun scheduleExit(app: DeckApp, showPausedNotification: Boolean) {
+    private fun scheduleExit(app: DeckApp) {
         exit?.let(handler::removeCallbacks)
         val r = Runnable {
             exit = null
             // 服务停下来时可能又发了一条「任务已中断」;收干净再走
             runCatching { app.getSystemService(NotificationManager::class.java)?.cancelAll() }
-            // 仅从运行通知明确退出时保留状态。切换运行环境等内部重启不发暂停通知。
-            if (showPausedNotification) WebShellKeepAliveService.showPaused(app)
+            WebShellKeepAliveService.showPaused(app)
             Process.killProcess(Process.myPid())
         }
         exit = r

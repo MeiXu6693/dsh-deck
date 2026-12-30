@@ -97,7 +97,7 @@ internal suspend fun chooseLocation(
     fun quit() {
         if (!activity.isFinishing && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
             result.complete(null)) {
-            DeckQuit.quit(activity, showPausedNotification = true)
+            DeckQuit.quit(activity)
         }
     }
     val installed = ChannelSetup(activity).completed

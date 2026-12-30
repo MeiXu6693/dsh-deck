@@ -28,7 +28,9 @@ Hold the capsule, wait for the recording prompt, then speak. Release to transcri
 
 ### Wake the floating whale
 
-Enable **Phone assistant wake-up** in **Deck settings → Notifications and background tasks**. Enable Deck accessibility, grant microphone access, and prepare the DSH recognizer above. Keep the phone assistant’s wake phrase enabled. You can keep your current default digital assistant. If you also use GVoice Air or another assistant switcher, enable forwarding in only one app to avoid duplicate back actions or microphone conflicts.
+Open **Deck settings → Notifications and background tasks → Voice wake-up**. If the entry is disabled, switch to local DSH, install and enable the official **Voice input** plugin in **Plugins**, then configure your speech recognition model. If the plugin ships with DSH, just enable it and configure the model.
+
+Turn on **Phone assistant wake-up**, enable Deck accessibility and grant microphone access. Keep the phone assistant’s wake phrase enabled. You can keep your current default digital assistant. If you also use GVoice Air or another assistant switcher, enable forwarding in only one app to avoid duplicate back actions or microphone conflicts.
 
 Say the wake phrase on an unlocked phone. Deck tries to dismiss the assistant and shows the floating whale over your current app. Start speaking when the listening indicator appears. Pause for about 1.4 seconds or tap **Finish** to transcribe. About eight seconds without speech cancels the recording. Cancel, go back or lock the phone to discard a recording in progress.
 

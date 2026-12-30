@@ -363,6 +363,7 @@ class WebShellActivity : ComponentActivity() {
         handoffWatch = null
         WebApprovals.clear(interactionOwner)
         updatePageActivity { voicePage.running = false; voicePage.pending = false }
+        dailyUpdatesVisible = false
         pageAccess.revoke()
         composer.value = null
     }
@@ -697,12 +698,13 @@ class WebShellActivity : ComponentActivity() {
     private val createdAt = SystemClock.elapsedRealtime()
 
     private fun hideSplash() {
-        val view = splashView ?: return
+        val view = splashView ?: return publishUpdateForeground()
         if (!splashGate.canHide(SystemClock.elapsedRealtime())) {
             root.postDelayed({ hideSplash() }, 60)
             return
         }
         splashView = null
+        publishUpdateForeground()
         android.util.Log.i("DeckStart", "splashHideMs=${SystemClock.elapsedRealtime() - createdAt}")
         val duration = if (animationsOff(this)) 0L else 220L
         view.animate().alpha(0f).setDuration(duration).withEndAction {
@@ -1384,7 +1386,29 @@ class WebShellActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    // WebView.onResume() can run for voice alone. Publish only real Activity foreground changes
+    // and read Android view/window state on the UI thread, never from the JavaScript bridge.
+    @Volatile internal var dailyUpdatesVisible = false
+        private set
+
+    private fun publishUpdateForeground(focused: Boolean = hasWindowFocus()) {
+        val visible = voicePage.foreground && focused && onLoopbackPage &&
+            splashView == null && !rendererGone && !isFinishing && !isDestroyed
+        if (dailyUpdatesVisible == visible) return
+        dailyUpdatesVisible = visible
+        if (visible) webView.evaluateJavascript("window.dispatchEvent(new Event('deck-update-foreground'))", null)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        publishUpdateForeground(hasFocus)
+    }
+
     override fun onPause() {
+        dailyUpdatesVisible = false
+        if (::webView.isInitialized && !rendererGone && onLoopbackPage) {
+            webView.evaluateJavascript("window.dispatchEvent(new Event('deck-update-background'))", null)
+        }
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.pause(this)
         PreviewVoice.detach(microphonePrompt)
         voicePage.foreground = false
@@ -1425,6 +1449,7 @@ class WebShellActivity : ComponentActivity() {
         }
         if (::webView.isInitialized && !rendererGone) {
             webView.onResume()
+            publishUpdateForeground()
             publishPermissionChange()
             // 页面里可能刚切过深浅色,回到前台重新采一次底色。
             applyPageSurface()

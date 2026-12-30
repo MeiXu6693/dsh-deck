@@ -219,11 +219,13 @@ internal class DeckShellBridge(
         }.getOrNull()
         val runtimeChannel = activeRuntime?.channel?.tag.orEmpty()
         val host = WebShellHostKeeper.current()
+        val settings = HarnessSettings(activity)
         return connections.snapshot(compatible = host?.cuaCompatible == true)
             .put("host", org.json.JSONObject().put("alive", host?.isAlive() == true))
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
-            .put("dailyUpdates", HarnessSettings(activity).dailyUpdates)
+            .put("dailyUpdates", settings.dailyUpdates)
+            .put("dailyUpdateCheck", DeckUpdateCoordinator.dailySnapshot(settings))
             .put("deckUpdates", DeckUpdateCoordinator.snapshot())
             .toString()
     }
@@ -240,6 +242,10 @@ internal class DeckShellBridge(
     @JavascriptInterface
     fun dailyDeckUpdates(proof: String?): String? =
         if (authorized(proof)) DeckUpdateCoordinator.dailyUpdates(activity) else null
+
+    @JavascriptInterface
+    fun dismissDailyDeckUpdates(proof: String?, action: String): Boolean =
+        authorized(proof) && DeckUpdateCoordinator.dismissDailyUpdates(activity, action)
 
     @JavascriptInterface
     fun setDailyDeckUpdates(proof: String?, enabled: Boolean): Boolean {

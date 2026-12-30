@@ -40,7 +40,7 @@ object Licenses {
     val ENTRIES = listOf(
         Entry("Deck", "MPL-2.0", "https://github.com/MeiXu6693/dsh-deck/tree/${BuildConfig.GIT_HASH.takeUnless { it == "dev" } ?: "main"}"),
         Entry("Mika", "Apache-2.0", "Copyright 2026 wangzan101. github.com/wangzan101/Mika，Deck 修改了包名、运行时和远程连接。"),
-        Entry("Janux", "GPL-3.0", "Oronix 0.7.0，github.com/Era-Nova/oronix，提交 1d89abd96c4b。"),
+        Entry("Janux", "GPL-3.0", "Oronix ${BuildConfig.ORONIX_VERSION}，github.com/Era-Nova/oronix，提交 ${BuildConfig.ORONIX_COMMIT}。"),
         Entry("Bubblewrap", "LGPL-2.1-or-later", "Janux 使用修改版，源码及构建方式见 tools/janux。"),
         Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
         Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 glibc。Janux 从 Nix 获取，Appine 从 nodejs.org 获取。"),

@@ -16,6 +16,12 @@ Preparation verifies the release APK and the extracted executable against [runti
 
 The [engine source](https://github.com/Era-Nova/oronix/tree/1d89abd96c4bd931348b448226e7b8740b982e3c/janux) matches Oronix 0.7.0. The selected ABI, library and bootstrap assets are checked at packaging. Release builds and regular development builds use the same checks. WebView inspection requires a debug build. Signed perf and release builds keep it disabled, including the lab package.
 
+## Engine upgrades
+
+Update the Oronix release, source commit and arm64 executable pins in [runtime.json](runtime.json) together. After checking store compatibility, retain the outgoing executable's SHA-256 in `previousStoreWriters` alongside earlier compatible writers. Update the source links here and in the [third-party notices](../../licenses/THIRD_PARTY_NOTICES.md). The app reads the release information and compatible writers from this recipe at build time.
+
+An engine-only upgrade keeps the installed Alpine/Nix image, installation receipt and generation unchanged. Check that the existing DSH home, workspace and locally installed tools survive an in-place upgrade. Historical digests identify completed stores only. Packaging and new installations require the current executable. An unknown writer blocks reuse and replacement of the existing store.
+
 ## Provisioning
 
 The first local setup downloads Alpine 3.21 and installs signed packages. The [closure manifest](../../app/src/janux/assets/janux/closure.json) contains the original signed Nix metadata plus the SHA-256 of each compressed archive. Android ranks the Nix binary cache mirrors once per download batch. It tries the other routes, including cache.nixos.org, if a path is missing or fails verification. Downloads use the shared proxy, progress and resume logic. Nix checks signatures and unpacked contents before activation. A failed download retains completed parts for retry. No Nix archives or npm packages go into the APK.

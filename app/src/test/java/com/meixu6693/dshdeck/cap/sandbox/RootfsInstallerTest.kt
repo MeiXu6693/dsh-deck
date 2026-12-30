@@ -400,13 +400,22 @@ class RootfsInstallerTest {
     }
 
     @Test
-    fun janux0510ReceiptKeepsTheInstalledGenerationOnlyForJanux() = runBlocking {
+    fun januxUpgradeKeepsExistingFilesAndGenerationOnlyForJanux() = runBlocking {
         installer().install { _, _ -> }
         val marker = File(dirs.root, "runtime-installed.json")
         val generation = requireNotNull(BundledRuntime.generation(dirs.root, "v1", setOf(sha(bytes1))))
-        val previous = marker.readText().replace(
-            BundledRuntime.ENGINE_SHA256, "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5",
+        val janux0510 = "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5"
+        val previous = marker.readText().replace(BundledRuntime.ENGINE_SHA256, janux0510)
+        val existing = mapOf(
+            "opt/deck-dsh-home/profile.txt" to "existing profile",
+            "usr/local/bin/user-tool" to "custom tool",
+            "workspace/project/notes.txt" to "work in progress",
         )
+        existing.forEach { (path, text) ->
+            val file = File(dirs.rootfs, path)
+            file.parentFile!!.mkdirs()
+            file.writeText(text)
+        }
         marker.writeText(previous)
         state.refresh()
         if (engine == GuestBackend.Appine) {
@@ -417,6 +426,7 @@ class RootfsInstallerTest {
         val imports = driver.imports.size
         installer().install { step, _ -> assertEquals(InstallStep.Done, step) }
         assertEquals(imports, driver.imports.size)
+        existing.forEach { (path, text) -> assertEquals(text, File(dirs.rootfs, path).readText()) }
         assertEquals(previous, marker.readText())
         assertEquals(generation, BundledRuntime.generation(dirs.root, "v1", setOf(sha(bytes1))))
     }

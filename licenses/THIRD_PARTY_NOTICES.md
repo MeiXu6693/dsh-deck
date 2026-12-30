@@ -314,7 +314,7 @@ and license notices of their dependencies.
 
 ## Janux
 
-- [Oronix source and build files](https://github.com/Era-Nova/oronix/tree/37aebb101d30d3eb3bad75fc04be830e75681bae/janux). Unmodified arm64 Janux executable from Oronix 0.5.10. See the upstream [GPL v3 license](https://github.com/Era-Nova/oronix/blob/37aebb101d30d3eb3bad75fc04be830e75681bae/LICENSE) and [input verification](../tools/janux/README.md).
+- [Oronix source and build files](https://github.com/Era-Nova/oronix/tree/1d89abd96c4bd931348b448226e7b8740b982e3c/janux). Unmodified arm64 Janux executable from Oronix 0.7.0. See the upstream [GPL v3 license](https://github.com/Era-Nova/oronix/blob/1d89abd96c4bd931348b448226e7b8740b982e3c/LICENSE) and [input verification](../tools/janux/README.md).
 - The Janux installer uses Alpine 3.21 packages and a pinned Nix closure. Inspect installed versions with `apk info -v` and `nix-store -qR`. Sources are available from [Alpine aports](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.21-stable) and [Nixpkgs](https://github.com/NixOS/nixpkgs/tree/39b5f66b5e5b20ccd09f8bb68dfb44126068fe94).
 
 ## Bubblewrap

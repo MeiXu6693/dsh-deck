@@ -36,22 +36,18 @@ class SandboxState internal constructor(
     private val abis: () -> List<String>,
     /** Runtime manifests available to this build. */
     private val availableAssets: Set<String> = setOf(BundledRuntime.ASSET),
+    private val currentImage: (BundledRuntime.Installed) -> Boolean = BundledRuntime::isCurrent,
+    onSyncNotice: ((String) -> Unit)? = null,
     onOverflow: ((Int) -> Unit)? = null,
 ) {
     constructor(context: Context) : this(
         SandboxDirs(context), File(context.filesDir, "sandbox-settings.json"), { Build.SUPPORTED_ABIS.toList() },
         Companion.bundledAssets(context),
-        onOverflow = { count ->
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(
-                    context.applicationContext, "工作区有 $count 个文件超出同步上限，已保留在原处，未同步到运行环境。",
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
-            }
-        },
+        onSyncNotice = { message -> notifyWorkspace(context, message) },
+        onOverflow = { count -> notifyWorkspace(context, "工作区有 $count 个文件超出同步上限，已保留在原处，未同步到运行环境。") },
     )
 
-    internal val workspace by lazy { SandboxWorkspace(dirs, SharedGuestRuntime, onOverflow) }
+    internal val workspace by lazy { SandboxWorkspace(dirs, SharedGuestRuntime, onSyncNotice, onOverflow) }
 
     private val recordFile get() = File(dirs.root, "state.json")
 
@@ -70,13 +66,17 @@ class SandboxState internal constructor(
         set(value) { putSetting("networkAllowed", JsonPrimitive(value)); refresh() }
 
     /** 断网过滤器装不上时的原因(启动器自检得出);不挡安装,但断网时命令会被拒绝。 */
-    val isolationIssue: String? get() = record()["isolationIssue"]?.jsonPrimitive?.contentOrNull
+    val isolationIssue: String? get() = (record()["isolationIssue"] as? JsonPrimitive)?.contentOrNull
 
-    val installedVersion: String? get() = record()["version"]?.jsonPrimitive?.contentOrNull
+    val installedVersion: String? get() = (record()["version"] as? JsonPrimitive)?.contentOrNull
+    internal val hasFailure: Boolean get() = "broken" in record()
 
     @Synchronized
     fun completedStep(): InstallStep? =
-        record()["completedStep"]?.jsonPrimitive?.contentOrNull?.let { n -> InstallStep.entries.firstOrNull { it.name == n } }
+        (record()["completedStep"] as? JsonPrimitive)?.contentOrNull?.let { name ->
+            // Older Janux builds recorded an extra step after Configure and before publication.
+            if (name == "Skills") InstallStep.Configure else InstallStep.entries.firstOrNull { it.name == name }
+        }
 
     /** 记下「完成到 [s]」并清掉上次的失败原因;Done 时写版本与完成时间。 */
     @Synchronized
@@ -116,9 +116,11 @@ class SandboxState internal constructor(
         writeJson(recordFile, JsonObject(r))
     }
 
-    /** 重置开始:先删安装记录、显示「重置」,删到一半被杀也不会再显示就绪。 */
+    /** Invalidate the authoritative receipt before deleting progress or any part of the store. */
     @Synchronized
     internal fun resetting() {
+        Files.deleteIfExists(File(dirs.root, "import-rootfs.sha256").toPath())
+        Files.deleteIfExists(File(dirs.root, "runtime-installed.json").toPath())
         Files.deleteIfExists(recordFile.toPath())
         installing(tr(R.string.sandbox_resetting), 0)
     }
@@ -137,15 +139,22 @@ class SandboxState internal constructor(
         if (runtime == null) return SandboxStatus.Unsupported(tr(R.string.install_unsupported))
         installing?.let { return it }
         val r = record()
-        val step = r["completedStep"]?.jsonPrimitive?.contentOrNull
-        val broken = r["broken"]?.jsonPrimitive?.contentOrNull
-        val hasStore = Files.isDirectory(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS)
-        val hasMarker = BundledRuntime.compatibleReceipt(dirs.root) != null
+        val step = (r["completedStep"] as? JsonPrimitive)?.contentOrNull
+        val broken = (r["broken"] as? JsonPrimitive)?.contentOrNull
+        val installed = BundledRuntime.compatibleReceipt(dirs.root)
+        // A published store outlives state.json. Never infer completion from an unfinished step.
+        val noProgress = "completedStep" !in r &&
+            !Files.exists(File(dirs.root, "import-rootfs.sha256").toPath(), LinkOption.NOFOLLOW_LINKS)
+        val completed = step == InstallStep.Done.name &&
+            (r["version"] as? JsonPrimitive)?.contentOrNull == installed?.version
         return when {
-            broken != null -> SandboxStatus.Broken(broken)
-            step == InstallStep.Done.name && hasStore && hasMarker -> SandboxStatus.Ready(network = networkAllowed)
-            step == InstallStep.Done.name -> SandboxStatus.Broken(tr(R.string.sandbox_incomplete))
-            step != null -> SandboxStatus.Broken(tr(R.string.sandbox_not_finished))
+            "broken" in r -> SandboxStatus.Broken(broken ?: tr(R.string.sandbox_incomplete))
+            installed != null && currentImage(installed) && (completed || noProgress) ->
+                SandboxStatus.Ready(network = networkAllowed)
+            "completedStep" in r && step != InstallStep.Done.name -> SandboxStatus.Broken(tr(R.string.sandbox_not_finished))
+            step != null || Files.exists(dirs.rootfs.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+                Files.exists(File(dirs.root, "runtime-installed.json").toPath(), LinkOption.NOFOLLOW_LINKS) ->
+                SandboxStatus.Broken(tr(R.string.sandbox_incomplete))
             else -> SandboxStatus.NotInstalled
         }
     }
@@ -157,6 +166,12 @@ class SandboxState internal constructor(
     private fun putSetting(key: String, value: JsonPrimitive) = writeJson(settingsFile, JsonObject(settings() + (key to value)))
 
     companion object {
+        private fun notifyWorkspace(context: Context, message: String) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context.applicationContext, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+
         /** 进程里那一份(App 给出):安装服务更新的状态,设置页与 Agent 看到的是同一份。 */
         fun get(context: Context): SandboxState = SandboxOwner.of(context).sandboxState
 
@@ -166,8 +181,10 @@ class SandboxState internal constructor(
                 runCatching { context.assets.open(asset).close() }.isSuccess
             }
 
-        private fun readJson(f: File): Map<String, JsonElement> =
-            runCatching { Json.parseToJsonElement(f.readText()).jsonObject }.getOrNull() ?: emptyMap()
+        private fun readJson(f: File): Map<String, JsonElement> {
+            if (!Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS)) return emptyMap()
+            return runCatching { Json.parseToJsonElement(f.readText()).jsonObject }.getOrNull() ?: emptyMap()
+        }
 
         /** 先写临时文件再改名,写到一半被杀不会留下坏文件。 */
         private fun writeJson(f: File, o: JsonObject) {

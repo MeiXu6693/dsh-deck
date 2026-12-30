@@ -17,7 +17,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 正式入口用的 DSH Web host 启动器。
@@ -110,8 +109,8 @@ internal class WebShellHost private constructor(
 
     /** Stop the host and wait until its process exit is observed before editing its profile. */
     suspend fun closeAndWait(reason: CloseReason) {
-        close(reason)
-        withTimeoutOrNull(10_000L) { exit.await() }
+        runCatching { close(reason) }.onFailure { Log.w(TAG, "Failed to close Web host", it) }
+        exit.await()
     }
 
     /** 一次宿主退出的完整描述：退出码、是否我们自己关的、活了多久、最后几行输出。 */
@@ -217,7 +216,9 @@ internal class WebShellHost private constructor(
                 if (initialWorkspace != null) setup.workspaceDelivered()
                 synchronized(tail) { WebShellHost(process, phoneMounts, endpoint, tail.toList(), compatible, rescue) }
             } catch (failure: Throwable) {
-                process.close()
+                // The exit observer only exists after startup. Keep the old job alive until cleanup finishes.
+                runCatching { process.close() }.onFailure { failure.addSuppressed(it) }
+                if (process.isAlive()) process.awaitExit()
                 if (failure is CancellationException) throw failure
                 val staged = failure as? StartFailure
                 throw if (staged == null) {

@@ -118,6 +118,18 @@ android {
         recipeString("INSTALL_DSH_VERSION", (installManifest["dependencies"] as Map<*, *>)["@deepseek-ai/dsh"])
         recipeString("INSTALL_LOCK_SHA", januxPin("installLock")["sha256"])
         recipeString("GUEST_SHA", januxSha)
+        val oronix = januxPin("oronix")
+        val tag = "v${oronix["version"]}"
+        require(oronix["url"] == "https://github.com/Era-Nova/oronix/releases/download/$tag/oronix-$tag.apk")
+        recipeString("ORONIX_VERSION", oronix["version"])
+        val sourceCommit = oronix["commit"] as String
+        require(sourceCommit.matches(Regex("[0-9a-f]{40}")))
+        recipeString("ORONIX_COMMIT", sourceCommit.take(12))
+        // Receipt compatibility only. StageJanux still requires the exact current binary.
+        val writers = listOf(januxSha) + (januxRecipe["previousStoreWriters"] as List<*>)
+        require(writers.all { it is String && it.matches(Regex("[0-9a-f]{64}")) })
+        require(writers.distinct().size == writers.size)
+        buildConfigField("String", "JANUX_STORE_WRITERS", JsonOutput.toJson(writers.joinToString(",")))
         recipeString("JANUX_BWRAP_SHA", januxBwrapSha)
         buildConfigField("long", "JANUX_BWRAP_BYTES", "${januxBwrapBytes}L")
         buildConfigField("long", "GUEST_BYTES", "${januxBytes}L")

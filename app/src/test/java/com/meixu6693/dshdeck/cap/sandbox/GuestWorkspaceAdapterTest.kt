@@ -26,8 +26,11 @@ class GuestWorkspaceAdapterTest {
 
         override suspend fun run(
             store: File, argv: List<String>, cwd: String, env: Map<String, String>,
-            timeoutMs: Long, outputLimit: Int, onProgress: ((String) -> Unit)?,
-        ): GuestCommandOutcome = GuestCommandOutcome(0, ByteArray(0), 0L, false, 0L)
+            timeoutMs: Long, onStarted: () -> Unit, outputLimit: Int, onProgress: ((String) -> Unit)?,
+        ): GuestCommandOutcome {
+            onStarted()
+            return GuestCommandOutcome(0, ByteArray(0), 0L, false, 0L)
+        }
 
         override suspend fun openProcess(
             store: File, argv: List<String>, cwd: String, env: Map<String, String>,

@@ -3,11 +3,13 @@ package com.meixu6693.dshdeck.core.sandbox
 import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
 import com.meixu6693.dshdeck.core.workspace.SandboxError
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
-import com.meixu6693.dshdeck.core.net.DownloadMirror
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -17,16 +19,89 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** A truncated, duplicated or ambiguous listing must never authorize writeback. */
+internal fun parseJanuxListing(result: GuestCommandOutcome): StoreListing {
+    if (result.exitCode != 0 || result.timedOut || result.droppedBytes != 0L) {
+        throw IOException("Incomplete workspace listing (exit ${result.exitCode})")
+    }
+    val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(result.output)).toString()
+    val header = "ENTRIES\u0000"
+    val footer = "END\u0000"
+    if (!text.startsWith(header) || !text.endsWith(footer)) throw IOException("Malformed workspace listing")
+    val seen = HashSet<String>()
+    val regular = ArrayList<String>()
+    val other = ArrayList<String>()
+    var start = header.length
+    val end = text.length - footer.length
+    while (start < end) {
+        val stop = text.indexOf('\u0000', start)
+        if (stop >= end || stop - start < 4 || !text.startsWith("./", start + 1)) {
+            throw IOException("Invalid workspace entry")
+        }
+        val path = WorkspacePaths.normalize(text.substring(start + 3, stop))
+        if (!seen.add(path)) throw IOException("Duplicate workspace entry")
+        if (text[start] == 'f') regular.add(path) else other.add(path)
+        start = stop + 1
+    }
+    return StoreListing(regular, other, confirmsDeletion = false)
+}
+
 /** Janux is an executable. The Android package owns both the executable and the private store. */
 class JanuxRuntime(
     private val executable: File,
     private val live: File,
     private val files: WorkspaceFileGate,
-) : GuestRuntime {
+) : GuestRuntime, GuestWorkspaceFiles {
     private val staged = File(live.parentFile, live.name + ".new")
     private val children = mutableSetOf<Child>()
+    @Volatile private var checkedNixConfig = false
 
     override fun isolated() = JanuxRuntime(executable, live, files)
+
+    override suspend fun ensureWorkspaceDirectory(store: File, path: String) = withContext(Dispatchers.IO) {
+        checkStore(store)
+        require(store == live && (path == "/workspace" || path.startsWith("/workspace/")))
+        // Before any process-specific binds, /workspace is part of the private rootfs.
+        files.mkdirs(store, WorkspacePaths.normalize(path.drop(1)))
+    }
+
+    override fun writeVerifiedArchive(store: File, path: String, archive: File, bytes: Long, sha256: String) {
+        checkStore(store)
+        require(store == staged && archive.parentFile == live.parentFile && bytes in 1..(64L shl 20))
+        require(path.substringBeforeLast('/') == "/tmp/deck-cache/nar")
+        val target = WorkspacePaths.normalize(path.drop(1))
+        try {
+            files.openRead(archive.parentFile!!, archive.name).use { source ->
+                if (source.size != bytes) throw ArchiveMismatchException()
+                val digest = MessageDigest.getInstance("SHA-256")
+                files.replaceFrom(store, target, mode = 420, preserveLinks = true) { output ->
+                    val input = DigestInputStream(source.input(), digest)
+                    val buffer = ByteArray(64 * 1024)
+                    var remaining = bytes
+                    while (remaining > 0) {
+                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        if (count <= 0) throw ArchiveMismatchException()
+                        output.write(buffer, 0, count)
+                        remaining -= count
+                    }
+                    if (input.read() != -1 || source.currentSize() != bytes ||
+                        digest.digest().joinToString("") { "%02x".format(it) } != sha256
+                    ) throw ArchiveMismatchException()
+                }
+            }
+        } catch (e: SandboxError) {
+            throw IOException("Cannot stage Janux archive", e)
+        }
+    }
+
+    override suspend fun listStore(store: File, root: String): StoreListing {
+        // Janux ships GNU findutils. Emit a type and a NUL-terminated path in one traversal.
+        val script = "set -e; cd \"\$1\"; printf 'ENTRIES\\000'; " +
+            "find . -xdev ! -type d -printf '%y%p\\0'; printf 'END\\000'"
+        val result = run(store, listOf("/bin/sh", "-c", script, "sh", root), "/",
+            GuestEnvironment.base(network = false), timeoutMs = 30_000, outputLimit = 8 shl 20)
+        return parseJanuxListing(result)
+    }
 
     private fun checkStore(store: File) {
         require(store == live || store == staged) { "Unexpected Janux store" }
@@ -34,20 +109,47 @@ class JanuxRuntime(
             !Files.isDirectory(store.toPath(), NOFOLLOW_LINKS)) throw IOException("Missing Janux store")
     }
 
-    override fun readFile(store: File, path: String): ByteArray? {
+    override fun readFile(store: File, path: String): ByteArray? = readData(store, path, 128L shl 20)?.bytes
+
+    override fun readWorkspaceFile(store: File, path: String): WorkspaceData? {
+        require(store == live && path.startsWith("/workspace/"))
+        return readData(store, path, LocalWorkspaceBackend.MAX_FILE_BYTES)
+    }
+
+    private fun readData(store: File, path: String, limit: Long): WorkspaceData? {
         checkStore(store)
         require(path.startsWith('/'))
         try {
             files.openRead(store, path.drop(1)).use {
                 val size = it.size
-                if (size !in 0L..(128L shl 20)) throw IOException("Guest file exceeds read limit")
+                if (size !in 0L..limit) throw IOException("Guest file exceeds read limit")
                 val data = it.read(0, size.toInt())
                 if (data.size.toLong() != size || it.currentSize() != size) throw IOException("Incomplete guest file")
-                return data
+                return WorkspaceData(data, it.stat.mode and EXECUTE_BITS)
             }
         } catch (e: SandboxError) {
             if (e.code == WorkspaceFileGate.FILE_NOT_FOUND) return null
             throw IOException("Guest read failed", e)
+        }
+    }
+
+    /** Keep the original guest bytes in the same directory before importing a conflicting host edit. */
+    override fun preserveConflict(store: File, path: String, data: WorkspaceData) {
+        checkStore(store)
+        require(store == live && path.startsWith("/workspace/"))
+        val rel = WorkspacePaths.normalize(path.drop(1))
+        val name = rel.substringAfterLast('/').take(60).dropLastWhile { it.isHighSurrogate() }
+        val copy = WorkspacePaths.join(rel.substringBeforeLast('/'), "$name.deck-recovered-${java.util.UUID.randomUUID()}")
+        WorkspacePaths.normalize(copy)
+        files.createNew(store, copy).use { target ->
+            try {
+                target.write(data.bytes)
+                target.setExecuteBits(data.executeBits, privateFile = true)
+                target.channel().force(true)
+            } catch (failure: Exception) {
+                runCatching { target.delete() }
+                throw failure
+            }
         }
     }
 
@@ -108,19 +210,14 @@ class JanuxRuntime(
             add(store.absolutePath)
         } + listOf("/bin/sh", "-c", script, "--", cwd,
             "/usr/bin/timeout", "-k", "2", "--", seconds) + argv
+        // Existing stores skip installation. Cover commands and long-running hosts at the same entry.
+        if (store == live && !checkedNixConfig) {
+            checkedNixConfig = JanuxNixConfig.upgradeLegacy(store, files)
+        }
         return ProcessBuilder(args).directory(store).apply {
             environment().apply {
                 clear()
                 putAll(env)
-                // Apply to new processes in existing stores too. During staging
-                // the only allowed bootstrap cache is the verified local closure.
-                put("NIX_CONFIG", buildString {
-                    append("experimental-features = nix-command flakes")
-                    if (store == live) {
-                        append("\nextra-substituters = ").append(DownloadMirror.nixExtraStores)
-                        append("\nconnect-timeout = 5\nstalled-download-timeout = 20\ndownload-attempts = 3")
-                    }
-                })
                 put("DECK_JX_HOME", env["HOME"] ?: "/root")
                 put("DECK_JX_PATH", env["PATH"] ?: GuestEnvironment.PATH)
                 put("DECK_JX_TMP", env["TMPDIR"] ?: "/tmp")
@@ -138,16 +235,19 @@ class JanuxRuntime(
 
     override suspend fun run(
         store: File, argv: List<String>, cwd: String, env: Map<String, String>, timeoutMs: Long,
-        outputLimit: Int, onProgress: ((String) -> Unit)?,
+        onStarted: () -> Unit, outputLimit: Int, onProgress: ((String) -> Unit)?,
     ): GuestCommandOutcome = withContext(Dispatchers.IO) {
         require(outputLimit >= 0)
         val builder = command(store, argv, cwd, env, timeoutMs)
-        collect(start(builder.redirectErrorStream(true)), timeoutMs, outputLimit, onProgress)
+        start(builder.redirectErrorStream(true)).use { child ->
+            onStarted()
+            collect(child, timeoutMs, outputLimit, onProgress)
+        }
     }
 
     private suspend fun collect(
         child: Child, timeoutMs: Long, limit: Int, progress: ((String) -> Unit)?,
-    ): GuestCommandOutcome = child.use {
+    ): GuestCommandOutcome {
         val began = System.nanoTime()
         val output = BoundedOutput(limit)
         child.stdin.close()
@@ -161,13 +261,20 @@ class JanuxRuntime(
             }
         }
         val code = if (timeoutMs <= 0) child.exited.await() else withTimeoutOrNull(timeoutMs) { child.exited.await() }
-        if (code != null && withTimeoutOrNull(2_000) { drained.await() } == null) {
+        if (code == null) {
+            Child.stop(listOf(child))
+            try {
+                withTimeoutOrNull(500) { drained.await() }
+            } catch (_: IOException) {
+                // Process.destroy may close the pipe. Preserve all bytes delivered before then.
+            }
+        } else if (withTimeoutOrNull(2_000) { drained.await() } == null) {
             throw IOException("Incomplete Janux output")
         }
         val duration = (System.nanoTime() - began) / 1_000_000
         val (bytes, dropped) = output.snapshot()
         val expired = code == null || (timeoutMs > 0 && code == 124 && duration >= timeoutMs - 100)
-        GuestCommandOutcome(code ?: 124, bytes, dropped, expired, duration)
+        return GuestCommandOutcome(code ?: 124, bytes, dropped, expired, duration)
     }
 
     private fun start(builder: ProcessBuilder): Child = synchronized(children) {
@@ -182,7 +289,12 @@ class JanuxRuntime(
     }
 
     override fun shutdownAll() {
-        synchronized(children) { children.toList() }.forEach { it.close() }
+        val batch = synchronized(children) { children.toList() }
+        try {
+            Child.stop(batch)
+        } finally {
+            batch.forEach { it.closeStreams() }
+        }
     }
 
     private class Child(private val process: Process) : GuestProcess {
@@ -194,20 +306,47 @@ class JanuxRuntime(
         override fun isAlive() = process.isAlive
         override fun awaitExit() = process.waitFor()
         override fun markRevoked() = close()
+        private val stopping = AtomicBoolean()
         private val closed = AtomicBoolean()
 
         override fun close() {
-            if (!closed.compareAndSet(false, true)) return
-            if (process.isAlive) {
-                process.destroy()
-                if (!process.waitFor(2500, TimeUnit.MILLISECONDS)) {
-                    process.destroyForcibly()
-                    process.waitFor(500, TimeUnit.MILLISECONDS)
-                }
+            try {
+                stop(listOf(this))
+            } finally {
+                closeStreams()
             }
+        }
+
+        fun closeStreams() {
+            if (!closed.compareAndSet(false, true)) return
             runCatching { stdin.close() }
             runCatching { stdout.close() }
             runCatching { stderr.close() }
+        }
+
+        private fun waitUntil(deadline: Long) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining > 0 && process.isAlive) process.waitFor(remaining, TimeUnit.NANOSECONDS)
+        }
+
+        companion object {
+            /** Give every process group its TERM grace period concurrently. */
+            fun stop(batch: List<Child>) {
+                val live = batch.filter { it.process.isAlive && it.stopping.compareAndSet(false, true) }
+                if (live.isEmpty()) return
+                live.forEach { it.process.destroy() }
+                try {
+                    val graceful = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500)
+                    live.forEach { it.waitUntil(graceful) }
+                    val remaining = live.filter { it.process.isAlive }
+                    remaining.forEach { it.process.destroyForcibly() }
+                    val forced = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500)
+                    remaining.forEach { it.waitUntil(forced) }
+                } catch (_: InterruptedException) {
+                    live.filter { it.process.isAlive }.forEach { it.process.destroyForcibly() }
+                    Thread.currentThread().interrupt()
+                }
+            }
         }
     }
 }

@@ -145,9 +145,7 @@ class AndroidSandbox internal constructor(
     private suspend fun ensureGuestDirectory(path: String) {
         // The file snapshot does not contain empty directories.
         require(path == "/workspace" || path.startsWith("/workspace/"))
-        val result = guest.run(dirs.rootfs, listOf("/bin/mkdir", "-p", path), "/",
-            GuestEnvironment.base(network = false), 10_000)
-        if (result.exitCode != 0) throw IOException("Cannot prepare guest working directory")
+        guest.ensureWorkspaceDirectory(dirs.rootfs, path)
     }
 
     private fun syncClientScript() {
@@ -189,7 +187,8 @@ class AndroidSandbox internal constructor(
                     wsMkdirs(it, rel)
                 }
                 work.begin()
-                var finished = false
+                var started = false
+                var commandFailure: Throwable? = null
                 try {
                     syncClientScript()
                     applyNetwork(network)
@@ -204,7 +203,7 @@ class AndroidSandbox internal constructor(
                         ).withDsh()
                         val guestCwd = if (rel.isEmpty()) workspaceGuestPath(workspace) else workspaceGuestPath(workspace) + "/" + rel
                         ensureGuestDirectory(guestCwd)
-                        val outcome = guest.run(dirs.rootfs, argv, guestCwd, env, timeoutMs)
+                        val outcome = guest.run(dirs.rootfs, argv, guestCwd, env, timeoutMs, onStarted = { started = true })
                         val text = String(outcome.output, Charsets.UTF_8)
                         CommandResult(
                             exitCode = outcome.exitCode,
@@ -214,17 +213,22 @@ class AndroidSandbox internal constructor(
                             output = text,
                             droppedBytes = outcome.droppedBytes,
                             network = network,
-                        ).also { finished = true }
+                        )
                     } finally {
                         session?.close()
                     }
+                } catch (failure: Throwable) {
+                    commandFailure = failure
+                    throw failure
                 } finally {
                     sizes.remove(ws.name)
                     try {
-                        withContext(NonCancellable) { work.end(writeBack = finished) }
+                        // Cancellation stops the process. Keep files it wrote before it stopped.
+                        withContext(NonCancellable) { work.end(writeBack = started) }
                     } catch (failure: Exception) {
-                        if (failure is CancellationException) throw failure
-                        throw SandboxError(
+                        if (commandFailure != null) commandFailure.addSuppressed(failure)
+                        else if (failure is CancellationException) throw failure
+                        else throw SandboxError(
                             "workspace_commit_failed",
                             "The workspace changes could not be written back: ${failure.message}",
                             recoverable = true,

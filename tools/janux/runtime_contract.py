@@ -93,6 +93,18 @@ def validate_lock(data):
                 "Missing package SHA-512")
 
 
+def validate_engine(recipe):
+    source = recipe["oronix"]
+    version = source["version"]
+    require(re.fullmatch(r"\d+\.\d+\.\d+", version)
+            and source["url"] == f"https://github.com/Era-Nova/oronix/releases/download/v{version}/oronix-v{version}.apk"
+            and re.fullmatch(r"[0-9a-f]{40}", source["commit"]), "Unexpected Janux source")
+    previous = recipe["previousStoreWriters"]
+    require(isinstance(previous, list) and all(isinstance(d, str) and re.fullmatch(r"[0-9a-f]{64}", d) for d in previous)
+            and len(previous) == len(set(previous)) and recipe["libjanux"]["sha256"] not in previous,
+            "Invalid Janux store writer history")
+
+
 def inputs(app=ROOT / "app"):
     assets = app / "src/main/assets"
     files = {}
@@ -106,12 +118,11 @@ def inputs(app=ROOT / "app"):
             require(path.is_file() and not path.is_symlink(), f"Expected source file: {name}")
             files[f"assets/{directory}/{name}"] = path.read_bytes()
     recipe = json.loads((ROOT / "tools/janux/runtime.json").read_bytes(), object_pairs_hook=unique)
-    require(set(recipe) == {"abi", "node", "nodeAbi", "nodeDist", "installLock", "oronix", "libjanux",
+    require(set(recipe) == {"abi", "node", "nodeAbi", "nodeDist", "installLock", "oronix", "libjanux", "previousStoreWriters",
                             "bwrap", "closure"} and recipe["abi"] == ABI and recipe["node"] == "26"
             and recipe["nodeAbi"] == 147 and re.fullmatch(r"26\.\d+\.\d+", recipe["nodeDist"]["version"]),
             "Unexpected Janux runtime contract")
-    require(re.fullmatch(r"https://github\.com/Era-Nova/oronix/releases/download/v(\d+\.\d+\.\d+)/oronix-v\1\.apk",
-                         recipe["oronix"]["url"]), "Unexpected Janux source")
+    validate_engine(recipe)
     for key in ("oronix", "libjanux", "bwrap", "closure"):
         item = recipe[key]
         require(re.fullmatch(r"[a-f0-9]{64}", item["sha256"]) and 0 < item["bytes"] <= 128 << 20,

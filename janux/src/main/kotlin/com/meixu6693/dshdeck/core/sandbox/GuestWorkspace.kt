@@ -6,22 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.util.Base64
 
 /** Store file operations. Content goes through the upstream file interface only. */
 interface WorkspaceStoreFs {
+    val privateFiles: GuestWorkspaceFiles? get() = null
     suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int = 384)
     suspend fun writeBatch(store: File, batch: Map<String, ByteArray>) {
         for ((path, bytes) in batch) write(store, path, bytes)
@@ -35,6 +25,7 @@ interface WorkspaceStoreFs {
 }
 
 class NativeWorkspaceStoreFs(private val runtime: GuestRuntime) : WorkspaceStoreFs {
+    override val privateFiles = runtime as? GuestWorkspaceFiles
     override suspend fun write(store: File, path: String, bytes: ByteArray, mode: Int) =
         withContext(Dispatchers.IO) { runtime.writeFile(store, path, bytes, mode, overwrite = true) }
 
@@ -51,7 +42,10 @@ class NativeWorkspaceStoreFs(private val runtime: GuestRuntime) : WorkspaceStore
         // Python with an argument vector, without resolving guest paths on Android.
         for (batch in expected.entries.chunked(32)) {
             val argv = listOf("/usr/bin/python3", "-I", "-S", "-c", DISCARD, root) +
-                batch.flatMap { (rel, entry) -> listOf(WorkspacePaths.normalize(rel), entry.sha256) }
+                batch.flatMap { (rel, entry) ->
+                    val check = if (privateFiles == null) entry.sha256 else "${entry.sha256}:${entry.executeBits}"
+                    listOf(WorkspacePaths.normalize(rel), check)
+                }
             val outcome = runtime.run(store, argv, "/", GuestEnvironment.base(network = false), 30_000)
             if (outcome.timedOut || outcome.exitCode != 0) throw IOException("Cannot discard stale guest copies")
         }
@@ -72,7 +66,10 @@ class NativeWorkspaceStoreFs(private val runtime: GuestRuntime) : WorkspaceStore
                         os.close(fd)
                         fd = child
                     before = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                    digest, _, mode = digest.partition(':')
                     if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+                        sys.exit(1)
+                    if mode and (before.st_mode & 0o111) != int(mode):
                         sys.exit(1)
                     with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), "rb") as stream:
                         checksum = hashlib.sha256()
@@ -92,7 +89,7 @@ class NativeWorkspaceStoreFs(private val runtime: GuestRuntime) : WorkspaceStore
     }
 }
 
-data class WorkspaceSnapshotFile(val size: Long, val sha256: String)
+data class WorkspaceSnapshotFile(val size: Long, val sha256: String, val executeBits: Int = 0)
 
 class GuestWorkspace(
     val domain: String,
@@ -103,6 +100,7 @@ class GuestWorkspace(
     private val journal: File? = null,
     private val maxFiles: Int = (backend as? LocalWorkspaceBackend)?.fileLimit ?: LocalWorkspaceBackend.MAX_FILES,
     private val maxBytes: Long = 512L shl 20,
+    private val onRecovered: ((Int) -> Unit)? = null,
     // Partial import is only available for a private tree with a user notification.
     private val onPrivateOverflow: ((Int) -> Unit)? = null,
 ) {
@@ -121,17 +119,25 @@ class GuestWorkspace(
     private var hostOnly: Set<String> = emptySet()
     private var activeSessions = 0
     private var writeBackPending = false
+    private var resuming = false
+    private val privateHost = (backend as? LocalWorkspaceBackend)?.takeIf { it.privateSnapshot }
+    private val privateFiles = files.privateFiles?.takeIf { privateHost != null && guestRoot == "/workspace" }
+    private lateinit var rollback: WorkspaceJournal
+    private val recovery = journal?.takeIf { privateHost != null }?.let { WorkspaceRecovery(it, domain) }
+    private var generation = ""
 
     val currentVersion: Long get() = version
 
-    suspend fun open() = lock.withLock {
+    suspend fun open(generation: String = "") = lock.withLock {
         requireIdle()
         authorized = false
         baseBackendVersion = null
         storeSynced = false
         hostStamps = emptyMap()
         if (!backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
-        recoverJournal()
+        rollback = WorkspaceJournal(journal, domain, generation)
+        rollback.recover(backend, ::restore)
+        this.generation = generation
         authorized = true
         manifest = emptyMap()
         hostOnly = emptySet()
@@ -241,6 +247,12 @@ class GuestWorkspace(
     // file) live. A failed import must never become a baseline for writeback.
     private suspend fun snapshotPrivate(entries: List<WorkspaceEntry>, initial: String, trusted: Boolean) {
         baseBackendVersion = null
+        val baseline = if (trusted) null else recovery?.load(generation, maxFiles, maxBytes)
+        resuming = baseline?.unfinished == true
+        if (baseline != null) manifest = baseline.files
+        // With an older APK there is no signed-off snapshot yet. Keep both sides on a mismatch.
+        val protectLegacy = !trusted && baseline == null && recovery != null && privateFiles != null
+        var recovered = 0
         // Keep all files in the host version check, including deferred ones. The
         // order is deterministic and favours small configs over large artifacts.
         val deferred = HashSet<String>()
@@ -258,6 +270,9 @@ class GuestWorkspace(
             }
             remaining -= entry.size
             count++
+        }
+        if (resuming && deferred.any { it in manifest }) {
+            throw SandboxError("workspace_conflict", "Unfinished workspace changes exceed the sync limit. Both copies were kept.", true)
         }
         val next = LinkedHashMap<String, WorkspaceSnapshotFile>()
         val nextStamps = LinkedHashMap<String, String>()
@@ -288,23 +303,52 @@ class GuestWorkspace(
                 continue
             }
             if (batch.size >= 64 || size + entry.size > batchBytes) flush()
-            val bytes = try {
-                backend.read(rel)
+            val data = try {
+                readHost(rel)
             } catch (e: SandboxError) {
                 // Never copy a multiply-linked inode. The same gate rejects any writeback to it.
                 if (e.code == WorkspaceFileGate.LINKED_FILE) continue
                 throw e
             }
-            if (bytes == null || bytes.size.toLong() != entry.size) {
+            if (data == null || data.bytes.size.toLong() != entry.size) {
                 throw SandboxError("workspace_conflict", "Host files changed during snapshot.", true)
             }
-            next[rel] = WorkspaceSnapshotFile(entry.size, WorkspacePaths.sha256(bytes))
+            val host = data.snapshot()
+            next[rel] = host
             if (stamp != null) nextStamps[rel] = stamp
-            batch[WorkspacePaths.join(guestRoot, rel)] = bytes
-            size += bytes.size
+            val path = WorkspacePaths.join(guestRoot, rel)
+            val current = if (resuming || privateFiles != null) readGuest(rel) else null
+            if (current != null) {
+                val sameBytes = current.bytes.contentEquals(data.bytes)
+                if (sameBytes && current.executeBits == host.executeBits) continue
+                val original = manifest[rel]
+                if ((resuming || protectLegacy) && current.snapshot() != original) {
+                    // Keep guest-only edits live until the normal transactional writeback.
+                    if (host == original) continue
+                    if (sameBytes && original == null && host.executeBits == 0) continue
+                    if (!sameBytes) {
+                        val length = current.bytes.size.toLong()
+                        if (privateFiles == null || !authorized || !backend.authorized() || !backend.writable ||
+                            count >= maxFiles || length > remaining || length > LocalWorkspaceBackend.MAX_FILE_BYTES
+                        ) throw SandboxError("workspace_conflict", "Both workspace copies changed. Both were kept.", true)
+                        privateFiles.preserveConflict(store, path, current)
+                        remaining -= length
+                        count++
+                        recovered++
+                    }
+                }
+            }
+            if (privateFiles != null) {
+                if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "Folder access ended.", true)
+                files.write(store, path, data.bytes, 384 or data.executeBits)
+                continue
+            }
+            batch[path] = data.bytes
+            size += data.bytes.size
         }
         flush()
         finishSnapshot(initial, next, nextStamps, deferred)
+        if (recovered > 0) onRecovered?.invoke(recovered)
     }
 
     private fun requireIdle() {
@@ -313,7 +357,10 @@ class GuestWorkspace(
 
     /** Long-lived guests share one snapshot. Never reimport over an active guest. */
     suspend fun beginSession() = lock.withLock {
-        if (activeSessions == 0) snapshotLocked()
+        if (activeSessions == 0) {
+            snapshotLocked()
+            recovery?.save(generation, manifest)
+        }
         if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "Folder access ended.", true)
         storeSynced = false
         activeSessions += 1
@@ -324,9 +371,16 @@ class GuestWorkspace(
         if (activeSessions == 0) return@withLock
         writeBackPending = writeBackPending || writeBack
         activeSessions -= 1
-        if (activeSessions == 0 && writeBackPending) {
+        if (activeSessions > 0) return@withLock
+        if (writeBackPending) {
             writeBackPending = false
+            val before = manifest
             commitLocked()
+            if (before != manifest) recovery?.save(generation, manifest)
+            recovery?.complete(generation, manifest)
+        } else if (!resuming && authorized && backend.authorized()) {
+            // A known failed launch must not be replayed as an interrupted successful session.
+            recovery?.complete(generation, manifest)
         }
     }
 
@@ -353,7 +407,7 @@ class GuestWorkspace(
         }
         var totalBytes = 0L
         val guest = LinkedHashMap<String, WorkspaceSnapshotFile>()
-        val writes = LinkedHashMap<String, ByteArray>()
+        val changes = LinkedHashMap<String, WorkspaceSnapshotFile?>()
         for (raw in listing.files) {
             val rel = WorkspacePaths.normalize(raw)
             if (rel in guest) throw SandboxError("workspace_conflict", "Duplicate guest file.", true)
@@ -366,79 +420,81 @@ class GuestWorkspace(
                 if (path in hostOnly) continue
             }
             if (guest.size >= maxFiles) throw SandboxError("quota_exceeded", "The workspace contains too many files.", false)
-            val bytes = try {
-                files.read(store, WorkspacePaths.join(guestRoot, rel))
+            val data = try {
+                readGuest(rel)
                     ?: throw SandboxError("workspace_read_failed", "A guest file read failed; the original is kept.", true)
             } catch (e: IOException) {
                 throw SandboxError("workspace_read_failed", "A guest file read failed; the original is kept.", true)
             }
-            if (bytes.size > LocalWorkspaceBackend.MAX_FILE_BYTES) {
+            if (data.bytes.size > LocalWorkspaceBackend.MAX_FILE_BYTES) {
                 throw SandboxError("file_too_large", "A guest file exceeds the writeback limit; the original is kept.", false)
             }
-            totalBytes += bytes.size
+            totalBytes += data.bytes.size
             if (totalBytes > maxBytes) throw SandboxError("quota_exceeded", "The guest workspace exceeds its quota; the original is kept.", false)
-            val sha = WorkspacePaths.sha256(bytes)
-            guest[rel] = WorkspaceSnapshotFile(bytes.size.toLong(), sha)
-            if (manifest[rel]?.sha256 != sha) writes[rel] = bytes
+            val fingerprint = data.snapshot()
+            guest[rel] = fingerprint
+            if (manifest[rel] != fingerprint) changes[rel] = fingerprint
         }
-        val deletes = mutableListOf<String>()
         for (rel in manifest.keys) {
-            if (rel !in guest) deletes += rel
-        }
-        if (deletes.isNotEmpty() && !listing.confirmsDeletion) {
-            throw SandboxError("workspace_conflict", "Guest file absence cannot authorize host deletion.", true)
+            if (rel in guest) continue
+            if (!listing.confirmsDeletion) {
+                throw SandboxError("workspace_conflict", "Guest file absence cannot authorize host deletion.", true)
+            }
+            changes[rel] = null
         }
         if (!authorized || !backend.authorized() || backend.version() != expected) {
             throw SandboxError("workspace_conflict", "Authorization or host files changed during writeback.", true)
         }
-        if (writes.isEmpty() && deletes.isEmpty()) {
+        if (changes.isEmpty()) {
             manifest = guest
             baseBackendVersion = expected
             version++
             storeSynced = true
             return version
         }
-        // Save every affected host file before mutating, so failure can restore the exact original bytes.
-        val old = LinkedHashMap<String, ByteArray?>()
-        for (rel in writes.keys + deletes) {
-            old[rel] = try {
-                backend.read(rel)
-            } catch (e: SandboxError) {
-                throw SandboxError("workspace_read_failed", "A host file could not be read before writeback; the original is kept.", true)
-            } catch (e: IOException) {
+        if (!backend.writable) throw SandboxError("read_only", "The host folder is read-only.", true)
+        // Stage one before-image at a time, and only hold fingerprints of pending guest data.
+        val undo = rollback.prepare(changes, manifest) { rel ->
+            try {
+                readHost(rel)
+            } catch (e: Exception) {
+                if (e !is SandboxError && e !is IOException) throw e
                 throw SandboxError("workspace_read_failed", "A host file could not be read before writeback; the original is kept.", true)
             }
         }
-        if (!backend.writable) throw SandboxError("read_only", "The host folder is read-only.", true)
-        if (backend.version() != expected) throw SandboxError("workspace_conflict", "Host files changed while preparing rollback.", true)
-        val undo = old.mapValues { (rel, bytes) -> Undo(bytes, guest[rel]?.sha256) }
-        journal?.let { writeJournal(it, undo) }
         val attempted = mutableListOf<String>()
         try {
+            if (backend.version() != expected) throw SandboxError("workspace_conflict", "Host files changed while preparing rollback.", true)
             for (rel in undo.keys) {
                 if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization was revoked during writeback.", true)
-                if (!backend.read(rel).contentEquals(old[rel])) {
+                val data = changes[rel]?.let { wanted ->
+                    val source = readGuest(rel)
+                    if (source == null || source.snapshot() != wanted) {
+                        throw SandboxError("workspace_conflict", "A guest file changed during writeback.", true)
+                    }
+                    source
+                }
+                if (readHost(rel)?.snapshot() != undo.getValue(rel).before) {
                     throw SandboxError("workspace_conflict", "A host file changed before writeback.", true)
                 }
                 // A provider may persist the operation and then throw while closing.
                 attempted += rel
-                val bytes = writes[rel]
-                if (bytes == null) backend.delete(rel) else backend.write(rel, bytes)
+                writeHost(rel, data)
             }
             if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "The folder authorization was revoked during writeback.", true)
             val refreshed = hostStamps.toMutableMap()
             // A successful provider call can still leave the old bytes in place.
             // Only acknowledge the change after observing the requested result.
             for (rel in attempted) {
-                val stamp = if (rel in writes) backend.entryStamp(rel) else null
-                if (!backend.read(rel).contentEquals(writes[rel])) {
+                val stamp = if (changes[rel] != null) backend.entryStamp(rel) else null
+                if (readHost(rel)?.snapshot() != changes[rel]) {
                     throw SandboxError("workspace_write_failed", "Host writeback could not be confirmed.", true)
                 }
                 if (stamp == null) refreshed.remove(rel) else refreshed[rel] = stamp
             }
             if (!authorized || !backend.authorized()) throw SandboxError("workspace_revoked", "Folder access ended.", true)
             val nextVersion = backend.version()
-            journal?.let { Files.delete(it.toPath()) }
+            rollback.clear()
             hostStamps = refreshed
             manifest = guest
             baseBackendVersion = nextVersion
@@ -455,12 +511,7 @@ class GuestWorkspace(
                     if (rollbackError == null) rollbackError = e else rollbackError.addSuppressed(e)
                 }
             }
-            if (rollbackError == null) {
-                val file = journal
-                if (file != null) {
-                    rollbackError = runCatching { Files.deleteIfExists(file.toPath()) }.exceptionOrNull()
-                }
-            }
+            if (rollbackError == null) rollbackError = runCatching { rollback.clear() }.exceptionOrNull()
             if (rollbackError != null) authorized = false
             if (failure is kotlinx.coroutines.CancellationException) throw failure
             if (rollbackError != null) {
@@ -473,74 +524,29 @@ class GuestWorkspace(
         }
     }
 
-    private class Undo(val before: ByteArray?, val afterHash: String?)
+    private fun readHost(rel: String): WorkspaceData? =
+        if (privateFiles != null) checkNotNull(privateHost).readData(rel) else backend.read(rel)?.let { WorkspaceData(it) }
 
-    private fun restore(rel: String, undo: Undo) {
+    private fun writeHost(rel: String, data: WorkspaceData?) {
+        if (data == null) backend.delete(rel)
+        else if (privateFiles != null) checkNotNull(privateHost).writeData(rel, data)
+        else backend.write(rel, data.bytes)
+    }
+
+    private suspend fun readGuest(rel: String): WorkspaceData? {
+        val path = WorkspacePaths.join(guestRoot, rel)
+        return if (privateFiles != null) privateFiles.readWorkspaceFile(store, path) else files.read(store, path)?.let { WorkspaceData(it) }
+    }
+
+    private fun restore(rel: String, undo: WorkspaceJournal.Undo) {
         if (!backend.authorized()) throw IOException("Authorization revoked during recovery")
-        val current = backend.read(rel)
-        if (current.contentEquals(undo.before)) return
-        if (current?.let(WorkspacePaths::sha256) != undo.afterHash) {
-            throw IOException("Host changed after writeback. Keep the recovery journal for review.")
-        }
-        if (undo.before == null) backend.delete(rel) else backend.write(rel, undo.before)
-        if (!backend.read(rel).contentEquals(undo.before)) throw IOException("Workspace recovery could not be confirmed")
-    }
-
-    private fun writeJournal(file: File, undo: Map<String, Undo>) {
-        val directory = file.absoluteFile.parentFile!!
-        directory.mkdirs()
-        if (file.exists()) throw IOException("A previous workspace recovery is pending")
-        val tmp = Files.createTempFile(directory.toPath(), "workspace-", ".tmp")
-        try {
-            tmp.toFile().outputStream().use { output ->
-                val writer = output.bufferedWriter()
-                writer.write("""{"domain":""")
-                writer.write(kotlinx.serialization.json.JsonPrimitive(domain).toString())
-                writer.write(""","entries":[""")
-                for ((index, entry) in undo.entries.withIndex()) {
-                    if (index > 0) writer.write(",")
-                    val (rel, change) = entry
-                    writer.write(buildJsonObject {
-                        put("path", rel)
-                        put("after", change.afterHash ?: "deleted")
-                        put("existed", change.before != null)
-                        change.before?.let { put("base64", Base64.getEncoder().encodeToString(it)) }
-                    }.toString())
-                }
-                writer.write("]}")
-                writer.flush()
-                output.fd.sync()
-            }
-            Files.move(tmp, file.toPath(), StandardCopyOption.ATOMIC_MOVE)
-        } finally {
-            Files.deleteIfExists(tmp)
-        }
-    }
-
-    private fun recoverJournal() {
-        val file = journal ?: return
-        if (!file.exists()) return
-        if (Files.isSymbolicLink(file.toPath()) || !file.isFile || !backend.writable) throw IOException("Cannot recover workspace journal")
-        val root = Json.parseToJsonElement(file.readText()).jsonObject
-        if (root["domain"]?.jsonPrimitive?.contentOrNull != domain) throw IOException("Foreign workspace journal")
-        val entries = root["entries"] as? JsonArray ?: throw IOException("Missing recovery entries")
-        val changes = linkedMapOf<String, Undo>()
-        for (element in entries) {
-            val row = element.jsonObject
-            val rel = WorkspacePaths.normalize(row.getValue("path").jsonPrimitive.contentOrNull
-                ?: throw IOException("Missing recovery path"))
-            if (rel in changes) throw IOException("Duplicate recovery path")
-            val existed = row.getValue("existed").jsonPrimitive.booleanOrNull
-                ?: throw IOException("Invalid recovery operation")
-            val before = if (existed) Base64.getDecoder().decode(
-                row.getValue("base64").jsonPrimitive.contentOrNull ?: throw IOException("Missing recovery bytes")
-            ) else null
-            val after = row["after"]?.jsonPrimitive?.contentOrNull ?: throw IOException("Missing writeback state")
-            if (after != "deleted" && !after.matches(Regex("[0-9a-f]{64}"))) throw IOException("Invalid writeback state")
-            changes[rel] = Undo(before, after.takeUnless { it == "deleted" })
-        }
-        for ((rel, undo) in changes.entries.reversed()) restore(rel, undo)
-        Files.delete(file.toPath())
+        val current = readHost(rel)?.snapshot()
+        if (current == undo.before || (undo.afterBits == null && current?.sha256 == undo.before?.sha256)) return
+        if (current?.sha256 != undo.afterHash ||
+            (current != null && undo.afterBits != null && current.executeBits != undo.afterBits)
+        ) throw IOException("Host changed after writeback. Keep the recovery journal for review.")
+        writeHost(rel, rollback.original(undo))
+        if (readHost(rel)?.snapshot() != undo.before) throw IOException("Workspace recovery could not be confirmed")
     }
 }
 

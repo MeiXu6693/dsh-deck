@@ -44,36 +44,42 @@ object BundledRuntime {
     val arm64 = Variant(ABI, ASSET, VERSION, SHA256, BYTES)
     fun forAbis(abis: List<String>): Variant? = if (ABI in abis) arm64 else null
 
-    // Only Janux writers whose on-disk format has been verified may reopen this store.
-    private val compatibleStoreWriters = setOf(
-        ENGINE_SHA256, "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632",
-    )
+    // Historical SHA-256 values identify existing stores only. The APK always uses ENGINE_SHA256.
+    private val compatibleStoreWriters = BuildConfig.JANUX_STORE_WRITERS.split(',').toSet()
+    private val digest = Regex("[0-9a-f]{64}")
 
-    internal fun compatibleReceipt(root: File) = runCatching {
+    internal data class Installed(val version: String, val sha256: String, val writer: String, val installedAt: Long) {
+        fun matches(version: String, archive: String) = this.version == version && sha256 == archive
+    }
+
+    internal fun acceptsWriter(sha256: String) = sha256 in compatibleStoreWriters
+    internal fun isCurrent(store: Installed) = store.matches(VERSION, SHA256)
+
+    /** A receipt for a previous image may allow migration. An incomplete record never does. */
+    internal fun compatibleReceipt(root: File): Installed? = runCatching {
+        require(Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS))
+        require(Files.isDirectory(File(root, STORE_NAME).toPath(), LinkOption.NOFOLLOW_LINKS))
         val marker = File(root, "runtime-installed.json")
         require(Files.isRegularFile(marker.toPath(), LinkOption.NOFOLLOW_LINKS) && marker.length() in 1L..4096L)
         val fields = Json.parseToJsonElement(marker.readText()).jsonObject
-        val tag = fields.getValue("backend").jsonPrimitive
-        require(tag.isString && tag.content == "janux")
-        val writer = fields.getValue("libjanuxSha256").jsonPrimitive
-        require(writer.isString && writer.content in compatibleStoreWriters)
-        fields
+        fun text(key: String) = fields.getValue(key).jsonPrimitive.also { require(it.isString) }.content
+        require(text("backend") == "janux")
+        val writer = text("libjanuxSha256")
+        require(acceptsWriter(writer))
+        val version = text("version")
+        val hash = text("sha256")
+        require(version.isNotBlank() && hash.matches(digest))
+        val time = fields.getValue("installedAt").jsonPrimitive
+        val installedAt = requireNotNull(time.longOrNull)
+        require(!time.isString && installedAt > 0)
+        Installed(version, hash, writer, installedAt)
     }.getOrNull()
 
-    /** Validate the host-owned installation receipt before selecting or reusing the store. */
     internal fun generation(
         root: File,
         version: String = VERSION,
         archive: String = SHA256,
-    ): String? = runCatching {
-        if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) return null
-        if (!Files.isDirectory(File(root, STORE_NAME).toPath(), LinkOption.NOFOLLOW_LINKS)) return null
-        val fields = compatibleReceipt(root) ?: return null
-        fun text(key: String) = fields.getValue(key).jsonPrimitive.also { require(it.isString) }.content
-        val hash = text("sha256")
-        val time = fields.getValue("installedAt").jsonPrimitive
-        require(!time.isString && (time.longOrNull ?: 0L) > 0)
-        require(text("version") == version && hash == archive)
-        "$hash-$time"
-    }.getOrNull()
+    ): String? = compatibleReceipt(root)?.takeIf { it.matches(version, archive) }?.let {
+        "${it.sha256}-${it.installedAt}"
+    }
 }

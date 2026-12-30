@@ -49,6 +49,19 @@ class BundledRuntimeTest {
                 assertNull(generation(root))
                 write(lib = "unexpected")
                 assertNull(generation(root))
+                write()
+                val valid = marker.readText()
+                for (invalid in listOf(
+                    valid.replace("123}", "0}"),
+                    valid.replace("123}", "\"123\"}"),
+                    valid.replace("installedAt", "missing"),
+                    valid.replace(SHA256, "not-a-digest"),
+                    valid.replace(VERSION, ""),
+                )) {
+                    marker.writeText(invalid)
+                    assertNull(compatibleReceipt(root))
+                    assertNull(generation(root))
+                }
                 marker.writeText("{")
                 assertNull(generation(root))
             } finally { root.deleteRecursively() }

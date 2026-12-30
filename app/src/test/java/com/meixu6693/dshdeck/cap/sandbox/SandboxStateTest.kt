@@ -44,4 +44,32 @@ class SandboxStateTest {
         assertEquals(InstallStep.Extract, again.completedStep())
         assertTrue(again.status.value is SandboxStatus.Broken)
     }
+
+    @Test
+    fun onlyAPublishedCurrentImageCanSurviveMissingProgress() {
+        dirs.rootfs.mkdirs()
+        val marker = File(dirs.root, "runtime-installed.json")
+        val valid = """{"backend":"janux","version":"${BundledRuntime.VERSION}","sha256":"${BundledRuntime.SHA256}","libjanuxSha256":"${BundledRuntime.ENGINE_SHA256}","installedAt":123}"""
+        assertTrue(state().status.value is SandboxStatus.Broken)
+        marker.writeText(valid)
+        assertEquals(SandboxStatus.Ready(true), state().status.value)
+        val pending = File(dirs.root, "import-rootfs.sha256").apply { writeText("incomplete") }
+        assertTrue(state().status.value is SandboxStatus.Broken)
+        assertTrue(pending.delete())
+        state().markStep(InstallStep.Done, BundledRuntime.VERSION)
+        for (damaged in listOf(
+            valid.replace(BundledRuntime.SHA256, "0".repeat(64)),
+            valid.replace(BundledRuntime.VERSION, "older"),
+            valid.replace("installedAt", "missing"),
+        )) {
+            marker.writeText(damaged)
+            assertTrue(state().status.value is SandboxStatus.Broken)
+        }
+        marker.writeText(valid)
+        state().markBroken("failed")
+        assertEquals(SandboxStatus.Broken("failed"), state().status.value)
+        state().resetting()
+        assertFalse(marker.exists())
+        assertTrue(state().status.value is SandboxStatus.Broken)
+    }
 }

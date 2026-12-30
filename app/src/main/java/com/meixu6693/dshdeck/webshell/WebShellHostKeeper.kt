@@ -1,24 +1,27 @@
 package com.meixu6693.dshdeck.webshell
 
 import android.content.Context
+import android.util.Log
 import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.harness.HarnessHost
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import android.util.Log
+import com.meixu6693.dshdeck.settings.FeatureFlags
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** DSH Web host 在进程里的状态。界面与通知都只观察这一个流。 */
@@ -56,45 +59,35 @@ internal sealed interface HostState {
 internal object WebShellHostKeeper {
     private const val TAG = "DeckHostKeeper"
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val lifecycle = HostRestart(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     private val lock = Any()
 
     private val _state = MutableStateFlow<HostState>(HostState.Stopped)
     val state: StateFlow<HostState> = _state.asStateFlow()
 
     private var host: WebShellHost? = null
-    private var job: Job? = null
-
-    /** 每一代宿主只自动恢复一次，避免坏环境里无限重启。 */
-    private var autoRecovered = false
+    private val job get() = lifecycle.owner
+    private var stopWaiters = 0
 
     fun current(): WebShellHost? = synchronized(lock) { host }
 
     fun isActive(): Boolean = synchronized(lock) {
-        host?.isAlive() == true || job?.isActive == true ||
+        lifecycle.stopping || job?.isActive == true ||
             _state.value is HostState.Ready || _state.value is HostState.Starting
     }
 
     /** Stop the host and wait for its exit before a profile edit; callers restore it afterwards. */
     suspend fun stopAndWait(context: Context, reason: CloseReason) {
         val app = context.applicationContext
-        val running: WebShellHost?
-        val runningJob: Job?
-        synchronized(lock) {
-            running = host
-            host = null
-            runningJob = job
-            job = null
+        val cleanup = synchronized(lock) {
+            stopWaiters++
+            stopLocked(app, reason).also { _state.value = HostState.Stopped }
         }
-        running?.let { hosted ->
-            DeckLog.event("host stop ${reason.name}")
-            Log.i(TAG, "stopping dsh host: " + reason)
-            runCatching { hosted.close(reason) }
-            withTimeoutOrNull(10_000L) { hosted.awaitExit() }
+        try {
+            check(withTimeoutOrNull(10_000L) { cleanup.await() } != null) { "旧的 DSH 服务尚未退出" }
+        } finally {
+            synchronized(lock) { stopWaiters-- }
         }
-        runningJob?.cancelAndJoin()
-        _state.value = HostState.Stopped
-        WebShellKeepAliveService.stop(app)
     }
 
     /** Entering via either Activity may start an idle host, but must preserve an explicit failure. */
@@ -110,14 +103,13 @@ internal object WebShellHostKeeper {
     fun ensureStarted(context: Context) {
         val app = context.applicationContext
         val running = synchronized(lock) {
+            if (stopWaiters > 0 || FeatureFlags.get(app).quitRequested()) return
             if (_state.value is HostState.Ready) {
                 true
             } else if (job?.isActive == true) {
                 false
             } else {
-                autoRecovered = false
-                _state.value = HostState.Starting()
-                job = scope.launch(Dispatchers.IO) { runHost(app) }
+                startLocked(app)
                 false
             }
         }
@@ -128,48 +120,54 @@ internal object WebShellHostKeeper {
     /** 用户主动重连：先收干净旧的，再启动；自动恢复额度重置。 */
     fun restart(context: Context, reason: CloseReason = CloseReason.Retry) {
         val app = context.applicationContext
-        stop(app, reason)
-        ensureStarted(app)
+        synchronized(lock) {
+            if (stopWaiters > 0 || FeatureFlags.get(app).quitRequested()) return
+            stopLocked(app, reason)
+            startLocked(app)
+        }
     }
 
-    /** 关掉宿主（完全退出，或明确要求停止时）。 */
-    fun stop(context: Context, reason: CloseReason) {
-        val app = context.applicationContext
-        val running: WebShellHost?
-        val runningJob: Job?
-        synchronized(lock) {
-            running = host
-            host = null
-            runningJob = job
-            job = null
+    fun stop(context: Context, reason: CloseReason): Job = synchronized(lock) {
+        stopLocked(context.applicationContext, reason).also { _state.value = HostState.Stopped }
+    }
+
+    private fun stopLocked(app: Context, reason: CloseReason): Deferred<Unit> {
+        val running = host
+        host = null
+        return lifecycle.stop {
+            if (running != null) {
+                DeckLog.event("host stop ${reason.name}")
+                running.closeAndWait(reason)
+            }
+            WebShellKeepAliveService.stop(app)
         }
-        running?.let { hosted ->
-            DeckLog.event("host stop ${reason.name}")
-            Log.i(TAG, "stopping dsh host: " + reason)
-            runCatching { hosted.close(reason) }
-        }
-        runningJob?.cancel()
-        _state.value = HostState.Stopped
-        WebShellKeepAliveService.stop(app)
+    }
+
+    private fun startLocked(app: Context, rescue: Boolean = false) {
+        lifecycle.start(onTimeout = { owner ->
+            synchronized(lock) {
+                if (job === owner) _state.value = HostState.Failed(
+                    "重启超时", "旧的 DSH 服务尚未退出", "请稍后重试。"
+                )
+            }
+        }) { runHost(app, rescue) }
+        _state.value = HostState.Starting(rescue = rescue)
     }
 
     /** Re-check the state on tap. A delayed click must never replace a ready host. */
     fun startDefaults(context: Context) {
         val app = context.applicationContext
         synchronized(lock) {
+            if (stopWaiters > 0 || FeatureFlags.get(app).quitRequested()) return
             val current = _state.value as? HostState.Starting ?: return
             if (!current.slow || current.rescue) return
-            val previous = job ?: return
-            _state.value = HostState.Starting(rescue = true)
-            previous.cancel()
-            job = scope.launch(Dispatchers.IO) {
-                previous.join()
-                runHost(app, useDefaults = true)
-            }
+            stopLocked(app, CloseReason.Replace)
+            startLocked(app, rescue = true)
         }
     }
 
     private suspend fun runHost(app: Context, useDefaults: Boolean = false) {
+        var autoRecovered = false
         var rescue = useDefaults
         val owner = requireNotNull(currentCoroutineContext()[Job])
         while (currentCoroutineContext().isActive) {
@@ -215,13 +213,16 @@ internal object WebShellHostKeeper {
                 WebShellKeepAliveService.stop(app)
                 return
             }
-            synchronized(lock) {
-                if (job !== owner || !owner.isActive) {
-                    started.close(CloseReason.Replace)
-                    return
+            val accepted = synchronized(lock) {
+                if (job !== owner || !owner.isActive) false else {
+                    host = started
+                    _state.value = HostState.Ready(started.endpoint, started.startedAtMs, rescue)
+                    true
                 }
-                host = started
-                _state.value = HostState.Ready(started.endpoint, started.startedAtMs, rescue)
+            }
+            if (!accepted) {
+                withContext(NonCancellable) { started.closeAndWait(CloseReason.Replace) }
+                return
             }
             DeckLog.event("host ready elapsed=${android.os.SystemClock.elapsedRealtime() - startMs}ms")
             Log.i(TAG, "dsh host ready at " + started.startedAtMs)
@@ -255,7 +256,7 @@ internal object WebShellHostKeeper {
             // 已被 stop/restart 收走：状态由关闭方负责，这里什么都不做
             if (!ours) return
             // Release the old phone channel even when DSH exited by itself.
-            started.close(CloseReason.Replace)
+            withContext(NonCancellable) { started.closeAndWait(CloseReason.Replace) }
             if (exit?.reason == CloseReason.DirectoryChange) {
                 autoRecovered = false
                 continue
@@ -268,28 +269,22 @@ internal object WebShellHostKeeper {
                 rescue = true
                 continue
             }
-            when (if (rescue && exit?.expected != true) HostExitAction.Report else hostExitAction(exit?.reason != null, uptime)) {
-                HostExitAction.Expected -> {
-                    _state.value = HostState.Stopped
-                    WebShellKeepAliveService.stop(app)
-                    return
-                }
-                HostExitAction.RecoverOnce -> {
-                    if (autoRecovered) {
-                        _state.value = HostState.Exited(exit ?: fallbackExit(started, code, uptime))
-                        WebShellKeepAliveService.stop(app)
-                        return
-                    }
-                    autoRecovered = true
-                    Log.i(TAG, "dsh host exited code=" + code + " after " + uptime + "ms; restarting once")
-                    delay(300)
-                }
-                HostExitAction.Report -> {
-                    _state.value = HostState.Exited(exit ?: fallbackExit(started, code, uptime))
-                    WebShellKeepAliveService.stop(app)
-                    return
-                }
+            val action = if (rescue && exit?.expected != true) HostExitAction.Report
+                else hostExitAction(exit?.reason != null, uptime)
+            if (action == HostExitAction.RecoverOnce && !autoRecovered) {
+                autoRecovered = true
+                Log.i(TAG, "dsh host exited code=" + code + " after " + uptime + "ms; restarting once")
+                delay(300)
+                continue
             }
+            val result = if (action == HostExitAction.Expected) HostState.Stopped
+                else HostState.Exited(exit ?: fallbackExit(started, code, uptime))
+            synchronized(lock) {
+                if (job !== owner) return
+                _state.value = result
+            }
+            WebShellKeepAliveService.stop(app)
+            return
         }
     }
 

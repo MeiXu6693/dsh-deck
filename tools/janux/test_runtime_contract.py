@@ -9,7 +9,7 @@ import warnings
 import zipfile
 from pathlib import Path
 
-from runtime_contract import LOCK, inputs, validate_lock
+from runtime_contract import LOCK, inputs, validate_engine, validate_lock
 
 spec = importlib.util.spec_from_file_location("verify_apk", Path(__file__).with_name("verify-apk.py"))
 audit = importlib.util.module_from_spec(spec)
@@ -22,6 +22,15 @@ class RuntimeContractTest(unittest.TestCase):
         self.lib = b"fixture"
         for key in ("libjanux", "bwrap", "closure"):
             self.recipe[key].update(bytes=len(self.lib), sha256=hashlib.sha256(self.lib).hexdigest())
+
+    def test_history_only_accepts_distinct_previous_writers_and_pinned_source(self):
+        current = self.recipe["libjanux"]["sha256"]
+        for invalid in ("a" * 64, ["unknown"], [current], ["b" * 64] * 2):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_engine(dict(self.recipe, previousStoreWriters=invalid))
+        for changes in ({"version": "0.0.0"}, {"commit": "invalid"}, {"url": "https://example.invalid"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_engine(dict(self.recipe, oronix=dict(self.recipe["oronix"], **changes)))
 
     def check(self, extras=(), replace=None):
         archive = io.BytesIO()

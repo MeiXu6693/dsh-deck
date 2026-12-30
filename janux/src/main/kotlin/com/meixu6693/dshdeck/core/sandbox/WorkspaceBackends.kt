@@ -10,6 +10,14 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+internal const val EXECUTE_BITS = 0b001001001
+
+/** Permissions come from the same verified handle as the bytes. Never import set-id or write bits. */
+class WorkspaceData(val bytes: ByteArray, val executeBits: Int = 0) {
+    init { require(executeBits and EXECUTE_BITS == executeBits) }
+    internal fun snapshot() = WorkspaceSnapshotFile(bytes.size.toLong(), WorkspacePaths.sha256(bytes), executeBits)
+}
+
 /**
  * [stamp] is a cheap metadata token for a regular file (size, timestamps, link count and
  * file key). Equal stamps let a snapshot skip reading unchanged host content; null means
@@ -142,13 +150,17 @@ class LocalWorkspaceBackend(
         out.sortedBy { it.path }
     }
 
-    override fun read(rel: String): ByteArray? {
+    override fun read(rel: String): ByteArray? = readData(rel)?.bytes
+
+    internal fun readData(rel: String): WorkspaceData? {
         val path = WorkspacePaths.normalize(rel)
         if (!authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
         return try {
             gate.openRead(root, path).use { g ->
                 if (g.size > MAX_FILE_BYTES) throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
-                g.read(0, g.size.toInt())
+                val bytes = g.read(0, g.size.toInt())
+                if (bytes.size.toLong() != g.size || g.currentSize() != g.size) throw IOException("Incomplete workspace read")
+                WorkspaceData(bytes, g.stat.mode and EXECUTE_BITS)
             }
         } catch (e: SandboxError) {
             if (e.code == WorkspaceFileGate.FILE_NOT_FOUND) null else throw e
@@ -157,13 +169,15 @@ class LocalWorkspaceBackend(
         }
     }
 
-    override fun write(rel: String, bytes: ByteArray) {
+    override fun write(rel: String, bytes: ByteArray) = writeData(rel, WorkspaceData(bytes))
+
+    internal fun writeData(rel: String, data: WorkspaceData) {
         val path = WorkspacePaths.normalize(rel)
         if (!writable) throw SandboxError("read_only", "This authorization is read-only.", true)
         if (!authorized()) throw SandboxError("workspace_revoked", "The folder authorization is no longer valid.", true)
-        if (bytes.size > MAX_FILE_BYTES) throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
+        if (data.bytes.size > MAX_FILE_BYTES) throw SandboxError("file_too_large", "A file exceeds the snapshot limit.", false)
         try {
-            gate.replace(root, path, bytes, preserveLinks = privateSnapshot)
+            gate.replace(root, path, data.bytes, mode = 420 or data.executeBits, preserveLinks = privateSnapshot)
         } catch (e: SandboxError) {
             throw e
         } catch (e: IOException) {

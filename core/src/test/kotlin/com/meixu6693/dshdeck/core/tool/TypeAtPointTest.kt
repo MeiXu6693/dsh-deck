@@ -7,10 +7,9 @@ import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.safety.gate.GateTarget
 import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
+import com.meixu6693.dshdeck.core.screen.uistate.UiElement
 import com.meixu6693.dshdeck.core.screen.uistate.UnseenField
 import com.meixu6693.dshdeck.core.screen.uistate.Verification
-import com.meixu6693.dshdeck.core.screen.vision.LocScreen
-import com.meixu6693.dshdeck.core.screen.vision.uiEl
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -24,9 +23,8 @@ import org.junit.Test
 /** 往一点上打字、清空:使用控件编号或坐标。非法编号不能触发输入。 */
 class TypeAtPointTest {
     private class PointScreen(
-        private val inner: LocScreen = LocScreen(listOf(uiEl("@e1", "WLAN", listOf(0, 100, 999, 160)))),
         var typed: ActionResult = ActionResult.Ok(changed = true, verification = Verification.MATCH),
-    ) : ScreenPort by inner {
+    ) : ScreenPort by FakeScreen() {
         val calls = mutableListOf<String>()
         override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult { calls += "type $ref $text"; return typed }
         override suspend fun typeAt(x: Int, y: Int, text: String): ActionResult { calls += "typeAt $x,$y $text"; return typed }
@@ -109,7 +107,7 @@ class TypeAtPointTest {
         assertFalse(IrreversibleDetector.needsCheck(GateTarget.Enter, args("""{"text":"hi","ref":"@e1","snapshotId":"s1"}""")))
         // 那一点上是发送按钮:点它就按发送判
         val send = com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot("s1", "com.example.chat",
-            listOf(uiEl("@e1", "发送", listOf(800, 880, 999, 940)).copy(clickable = true)), 1080, 2400)
+            listOf(UiElement("@e1", "button", "发送", 0, 0, listOf(800, 880, 999, 940), null, true, false, false).copy(clickable = true)), 1080, 2400)
         assertTrue(IrreversibleDetector.classify(GateTarget.Enter, args("""{"text":"hi","x":900,"y":910}"""), send, send) != null)
         assertTrue(IrreversibleDetector.classify(GateTarget.Enter, args("""{"text":"hi","x":100,"y":100}"""), send, send) == null)
     }

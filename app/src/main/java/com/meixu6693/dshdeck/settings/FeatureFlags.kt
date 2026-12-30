@@ -219,11 +219,9 @@ class FeatureFlags(private val prefs: SharedPreferences) {
 
     fun voiceAutoSubmit(): Boolean = prefs.getBoolean(VOICE_AUTO_SUBMIT, false)
     fun setVoiceAutoSubmit(on: Boolean) { prefs.edit().putBoolean(VOICE_AUTO_SUBMIT, on).apply() }
-    fun voiceAutoSubmitChanges(): Flow<Boolean> = booleanChanges(VOICE_AUTO_SUBMIT, ::voiceAutoSubmit)
 
     fun vendorWake(): Boolean = prefs.getBoolean(VENDOR_WAKE, false)
     fun setVendorWake(on: Boolean) { prefs.edit().putBoolean(VENDOR_WAKE, on).apply() }
-    fun vendorWakeChanges(): Flow<Boolean> = booleanChanges(VENDOR_WAKE, ::vendorWake)
 
     fun capsuleHideAtEdge(): Boolean = prefs.getBoolean(CAPSULE_HIDE_AT_EDGE, false)
     fun setCapsuleHideAtEdge(on: Boolean) { prefs.edit().putBoolean(CAPSULE_HIDE_AT_EDGE, on).commit() }

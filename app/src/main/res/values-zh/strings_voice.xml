@@ -33,7 +33,6 @@
     <string name="voice_review_unavailable">无法显示语音预览，消息未发送</string>
     <string name="overlay_voice_unreachable">语音连接超时，点此返回 Deck</string>
     <string name="vendor_wake_enable">开启</string>
-    <string name="vendor_wake_short">语音唤醒</string>
     <string name="vendor_wake">厂商语音唤醒</string>
     <string name="vendor_wake_detail">解锁时，语音、电源键或手动打开同一助手窗口都可能触发录音。鲸鱼浮窗会显示聆听状态，录音由所选 DSH 服务转写。需要无障碍和麦克风权限，仅用于本机 DSH。</string>
     <string name="overlay_voice_host">请打开本机 Deck，等待 DSH 启动后再长按。</string>

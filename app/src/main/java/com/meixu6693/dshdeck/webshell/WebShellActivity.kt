@@ -5,9 +5,6 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ShortcutInfo
-import android.content.pm.ShortcutManager
-import android.graphics.drawable.Icon
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -199,7 +196,6 @@ class WebShellActivity : ComponentActivity() {
 
     private val uploadStaging by lazy { WebUploadStaging(File(cacheDir, "webupload")) }
 
-    private val vendorWakeSettings = mutableStateOf(false)
     private val noticeState = mutableStateOf<ShellNotice?>(null)
 
     private val deckApkPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -338,7 +334,6 @@ class WebShellActivity : ComponentActivity() {
         ShareIntake.addListener(listener)
         enableEdgeToEdge()
         buildShellRoot()
-        lifecycleScope.launch(Dispatchers.IO) { publishVoiceShortcut() }
         observePhoneRecovery()
         observeHost()
         // Prepare the empty WebView while the host starts. Only startShell may load the first URL.
@@ -680,16 +675,6 @@ class WebShellActivity : ComponentActivity() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@WebShellActivity))
             setContent {
                 DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
-                    if (vendorWakeSettings.value) {
-                        VendorWakeDialog(
-                            onAccessibility = { deckPermissionRequests.request(DeckPermission.Accessibility) },
-                            onMicrophone = { deckPermissionRequests.request(DeckPermission.Microphone) },
-                            onClose = {
-                                vendorWakeSettings.value = false
-                                publishPermissionChange()
-                            },
-                        )
-                    }
                     ShellNoticeBar(
                         notice = noticeState.value,
                         onRetry = { noticeState.value?.retryAction?.invoke() },
@@ -1433,31 +1418,13 @@ class WebShellActivity : ComponentActivity() {
         super.onPause()
     }
 
-    private fun publishVoiceShortcut() {
-        val manager = getSystemService(ShortcutManager::class.java) ?: return
-        val label = getString(R.string.vendor_wake_short)
-        runCatching {
-            if (manager.dynamicShortcuts.any { it.id == WAKE_SETTINGS && it.shortLabel == label }) return
-            val shortcut = ShortcutInfo.Builder(this, WAKE_SETTINGS)
-                .setShortLabel(label)
-                .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
-                .setIntent(intent(this).setAction(WAKE_SETTINGS))
-                .build()
-            manager.addDynamicShortcuts(listOf(shortcut))
-        }
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == WebShellKeepAliveService.PICK_LOCATION || intent.action == WAKE_SETTINGS) setIntent(intent)
+        if (intent.action == WebShellKeepAliveService.PICK_LOCATION) setIntent(intent)
     }
 
     override fun onPostResume() {
         super.onPostResume()
-        if (intent.action == WAKE_SETTINGS) {
-            intent.action = null
-            vendorWakeSettings.value = true
-        }
         if (intent.action == WebShellKeepAliveService.PICK_LOCATION) {
             intent.action = null
             com.meixu6693.dshdeck.remote.RemoteActivity.chooseFromLocal(this, fromNotification = true) {
@@ -1558,7 +1525,6 @@ class WebShellActivity : ComponentActivity() {
 
         private val CSS_COLOR = Regex("""rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([0-9.]+)\s*)?\)""")
 
-        private const val WAKE_SETTINGS = "com.meixu6693.dshdeck.VOICE_WAKE_SETTINGS"
         private const val SIDEBAR_TIMEOUT_MS = 900L
 
         /** 探活间隔与单次超时；连续 3 次失败（约 15s）才判断开。 */

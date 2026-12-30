@@ -34,7 +34,6 @@
     <string name="voice_review_unavailable">Preview unavailable. No message sent.</string>
     <string name="overlay_voice_unreachable">Voice connection timed out. Tap to open Deck.</string>
     <string name="vendor_wake_enable">Enable</string>
-    <string name="vendor_wake_short">Voice wake-up</string>
     <string name="vendor_wake">Phone assistant wake-up</string>
     <string name="vendor_wake_detail">On an unlocked phone, a wake phrase, power button or manual launch of the same assistant window can start recording. The floating whale shows when the microphone is listening. Your selected DSH recognizer transcribes the audio. Requires accessibility, microphone access and local DSH.</string>
     <string name="overlay_voice_host">Open local Deck and wait for DSH to start before recording.</string>

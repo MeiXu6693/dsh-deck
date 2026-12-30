@@ -13,13 +13,9 @@ class GuestPromptsTest {
     private fun GuestPrompts.slot(name: String): String =
         Json.parseToJsonElement(renderHarness("'__DECK_PROMPT_${name}__'")).jsonPrimitive.content
 
-    @Test fun activeDistributionIsConsistentAcrossToolsAndDsh() {
-        for ((id, label) in mapOf("appine" to "Debian", "janux" to "Alpine 3.21 + Nix")) {
+    @Test fun activeDistributionIsConsistentAcrossDshChannels() {
+        for (id in listOf("appine", "janux")) {
             val prompts = GuestPrompts(id)
-            for (layer in listOf("entries", "tools")) {
-                val text = prompts.command(Prompts.read("$layer/run_command.md"))
-                assertTrue("$layer/$id", "($label, /bin/sh -lc)" in text)
-            }
             for (name in listOf("acp", "sdk", "web")) {
                 val text = prompts.slot(name)
                 assertEquals(id == "appine", "Debian 13" in text)
@@ -51,9 +47,7 @@ class GuestPromptsTest {
         val folder = File("src/main/resources/prompts/runtime")
         assertEquals(listOf("guest.md"), folder.list()?.toList())
         val entries = Feedback.parse(Prompts.read("runtime/guest.md"))
-        val expected = listOf("appine", "janux").flatMap { id ->
-            listOf("os", "environment").map { "$id.$it" }
-        } + listOf("assistant", "acp", "sdk", "web")
+        val expected = listOf("appine.environment", "janux.environment", "assistant", "acp", "sdk", "web")
         assertEquals(expected.sorted(), entries.map { it.first }.sorted())
         assertTrue(entries.all { it.second.isNotBlank() })
     }

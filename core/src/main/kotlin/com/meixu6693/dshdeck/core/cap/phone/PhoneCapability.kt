@@ -42,8 +42,6 @@ internal class PhoneCapability(
 
     override val id = PHONE
 
-    override val folds = true
-
     override fun status(): CapabilityStatus = CapabilityStatus.Available
 
     override fun tools(): List<AgentTool> = tools

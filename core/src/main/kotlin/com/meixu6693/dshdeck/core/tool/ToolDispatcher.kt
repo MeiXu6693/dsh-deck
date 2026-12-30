@@ -47,7 +47,7 @@ private data class ScreenControlAccess(val allowWithoutFreshObservation: Boolean
 
 /**
  * 工具调用的入口:解析参数,按名字在 [ToolRegistry] 里找到工具执行,再做所有工具共用的收尾
- * (动作之后附屏幕、清掉看图得来的点、动作清单、核查材料)。具体工具都在各自的能力里,这里不认识。
+ * (记录动作、控件快照和回放信息)。具体工具都在各自的能力里,这里不认识。
  * 由装配层按本任务的能力造出来:[tools] 是全部工具(按发给模型的顺序)。
  *
  * 有界面的能力(手机、网页)的界面状态不在这里:装配层给一个 [SurfaceLayer],分发器每次调用前后只经它做界面上的事。
@@ -59,8 +59,6 @@ class ToolDispatcher internal constructor(
     config: ToolConfig,
     /** 有界面的能力共用的那一层;按本任务的工具上下文造(界面状态放进上下文,能力的工具从那里取)。 */
     surfaceLayer: (ToolContext) -> SurfaceLayer,
-    /** 外部选择可改变可用性的能力;只这些工具在目录和执行前重新检查。 */
-    dynamicCapabilities: Set<String> = emptySet(),
 ) {
     private val evidenceLog = EvidenceLog()
     internal val ctx = ToolContext(
@@ -73,52 +71,7 @@ class ToolDispatcher internal constructor(
         capabilities.forEach { it.onTaskStart(ctx) }
     }
 
-    /** 用到才展开的组:收着的能力各一组,有屏幕的能力共用的通用工具一组([ToolGroups.SCREENS];没有收着的屏时它们一直都在)。 */
-    private val folding: List<String> = capabilities.filter { it.folds }.map { it.id }
-    private val screenGroups: Set<String> = capabilities.filter { it.folds && it.family != null }.map { it.id }.toSet()
-
-    private fun groupOf(t: AgentTool): String? = when {
-        t.capability in folding -> t.capability
-        t.withScreens && screenGroups.isNotEmpty() -> ToolGroups.SCREENS
-        else -> null
-    }
-
-    private val registry = ToolRegistry(ctx, tools, ::groupOf, dynamicCapabilities)
-
-    /** 本任务已展开的能力组(按展开的先后)。 */
-    private val opened = linkedSetOf<String>()
-    /** 本任务真的用过的能力组(调过组里的工具;单用就够的入口不算):下一轮开局据此预先展开。 */
-    private val usedGroups = linkedSetOf<String>()
-
-    /** 本任务给了工具、却一个入口都没给的组(只读的任务里跑命令不给):不收,一开始就展开,免得整组看不见。 */
-    private val entryless: Set<String> by lazy { folding.filter { registry.members(it).isNotEmpty() && !registry.hasEntry(it) }.toSet() }
-
-    /** 已展开的能力组(不含 [ToolGroups.SCREENS])。 */
-    val expanded: Set<String> get() = entryless + opened
-
-    /** 本任务真的用过的能力组。 */
-    val used: Set<String> get() = usedGroups.toSet()
-
-    /** 展开 [group](本任务提供了它的工具才展开);新展开的返回 true。 */
-    fun expand(group: String): Boolean = group in folding && group !in entryless && registry.members(group).isNotEmpty() && opened.add(group)
-
-    /**
-     * 开局预先展开:上一轮用过的组([previous]),和能力按这次的话认为一定用得上的(带着工作区里的文件时的沙箱,见 [Capability.preload])。
-     * 返回展开了的组。
-     */
-    fun preload(task: String, previous: Collection<String>): List<String> =
-        capabilities.filter { it.folds && (it.id in previous || it.preload(task)) }.map { it.id }.filter(::expand)
-
-    private fun openSet(): Set<String> = expanded.let { e -> if (e.any { it in screenGroups }) e + ToolGroups.SCREENS else e }
-
-    /**
-     * 此刻发给模型的工具:一直都在的、展开了的组(全文),收着的组只给入口(短说明),顺序固定(见 [ToolGroups])。
-     * [screenExtra] 是循环自己另给的、随有屏幕的组一起出现的定义(一次多步)。[all] 时当每组都展开了。
-     */
-    fun offeredNow(screenExtra: List<ToolSpec> = emptyList(), all: Boolean = false): List<ToolSpec> =
-        registry.layered(if (all) folding.toSet() + ToolGroups.SCREENS else openSet(), if (screenGroups.isEmpty()) emptyMap() else mapOf(ToolGroups.SCREENS to screenExtra)).let {
-            if (screenGroups.isEmpty()) it + screenExtra else it
-        }
+    private val registry = ToolRegistry(ctx, tools)
 
     /** 写操作成功后等界面稳定再读一屏,把与上一屏的差异放进结果的 screen 字段。 */
     val inlineScreen: Boolean get() = ctx.config.inlineScreen
@@ -268,23 +221,7 @@ class ToolDispatcher internal constructor(
 
     private suspend fun dispatchAutomatic(call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
         val tool = registry[call.name] ?: return unknown(call.name)
-        // 收着的组里的工具(入口,或模型凭记忆调了没给它看的)照常执行;它那一组就此展开,结果里说一句,下一次调用起看得到整组
-        val group = groupOf(tool)
-        if (group != null && group != ToolGroups.SCREENS && tool.entry != Entry.Alone) usedGroups += group
-        val opening = when {
-            group == null || tool.entry == Entry.Alone -> null
-            group == ToolGroups.SCREENS -> surfaces.current.takeIf { it in screenGroups }
-            else -> group
-        }?.takeIf(::expand)
-        val result = dispatchTool(tool, call, step, sub)
-        val nextGroups = result.followUpTools.mapNotNull { verb ->
-            ctx.tools.nameOf(verb)?.let { registry[it] }?.let(::groupOf)
-        }.distinct().filter(::expand)
-        val openings = listOfNotNull(opening) + nextGroups
-        return if (openings.isEmpty()) result else result.with(content = JsonObject(result.content + (MORE_TOOLS to JsonPrimitive(openings.joinToString("\n") { opened ->
-            Feedback.format("group_opened", "group" to opened,
-                "examples" to registry.members(opened).filter { registry[it]?.entry == null }.take(4).joinToString())
-        }))))
+        return dispatchTool(tool, call, step, sub)
     }
 
     private suspend fun dispatchTool(tool: AgentTool, call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
@@ -454,9 +391,4 @@ class ToolDispatcher internal constructor(
     /** 回放前核对系统设置动作，不实际打开。 */
     fun linkAllowed(action: String?, uri: String?, pkg: String?): Boolean =
         action != null && LinkPolicy.check(action, uri, pkg) == null
-
-    private companion object {
-        /** 展开了一组时结果里说明的那个字段。 */
-        const val MORE_TOOLS = "moreTools"
-    }
 }

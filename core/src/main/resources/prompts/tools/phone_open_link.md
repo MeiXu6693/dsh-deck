@@ -1,1 +1,0 @@
-Open an Android settings page on the virtual display. Use one of these actions: {{settings_actions}}. Only {{app_details}} takes a uri. Set it to package:<package name>. If the page cannot open, navigate through Settings. Actions on the opened page are checked as usual.

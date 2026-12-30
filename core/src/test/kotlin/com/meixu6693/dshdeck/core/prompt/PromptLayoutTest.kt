@@ -9,14 +9,13 @@ import com.meixu6693.dshdeck.core.assembly.HarnessPhoneTools
 
 /** prompts/ 的分层规矩:每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
 class PromptLayoutTest {
-    private val layers = listOf("tools", "entries", "feedback", "roles", "runtime")
+    private val layers = listOf("tools", "feedback", "roles", "runtime")
     private val root = File("src/main/resources/prompts")
     private fun files(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
     private fun size(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.sumOf { it.readBytes().size }
 
-    private val toolNames = HarnessPhoneTools.all.map { it.name }
-
     @Test fun everyToolHasExactlyOneDescriptionFile() {
+        assertEquals(HarnessPhoneTools.all.size, HarnessPhoneTools.all.map { it.name }.toSet().size)
         val used = HarnessPhoneTools.all.associate { it.name to it.promptFile }
         val defs = HarnessPhoneTools.all.associate { it.name to it.description }
         for ((tool, file) in used) {
@@ -29,22 +28,10 @@ class PromptLayoutTest {
         assertEquals("orphan or missing files in prompts/tools", used.values.map { "$it.md" }.toSet(), files("tools"))
     }
 
-    /** 入口工具(能力那一组收着时也提供的)各有一份短说明,没有多余的;短说明只点名本任务登记的工具。 */
-    @Test fun everyEntryToolHasShortDescription() {
-        val entries = HarnessPhoneTools.all.filter { it.entry != null }.map { it.name }
-        assertEquals(setOf("phone_launch_app", "phone_list_apps"), entries.toSet())
-        assertEquals(entries.map { "$it.md" }.toSet(), files("entries"))
-        for (e in entries) {
-            val text = File(root, "entries/$e.md").readText()
-            val named = Regex("(?<![A-Za-z_])phone_[a-z_]+").findAll(text).map { it.value }.filter { it !in toolNames }.toList()
-            assertTrue("entries/$e.md names unknown tools $named", named.isEmpty())
-        }
-    }
-
     @Test fun noOrphanFiles() {
         assertEquals(layers.toSet(), root.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.toSet())
         assertEquals(Feedback.FILES.map { "$it.md" }.toSet(), files("feedback"))
-        val roles = setOf("describe", "locate", "verifier", "outcome_judge", "user_screen", "view_image")
+        val roles = setOf("verifier", "outcome_judge")
         assertEquals(roles.map { "$it.md" }.toSet(), files("roles"))
         roles.forEach { assertTrue(Prompts.role(it).isNotBlank()) }
         assertEquals(emptySet<String>(), root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet())

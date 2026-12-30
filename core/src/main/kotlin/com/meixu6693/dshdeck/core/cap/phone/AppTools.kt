@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.core.cap.phone
 
-import com.meixu6693.dshdeck.core.tool.Entry
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
 import com.meixu6693.dshdeck.core.screen.observation.Observation
 import com.meixu6693.dshdeck.core.prompt.Feedback
@@ -37,7 +36,6 @@ internal object ListApps : PhoneTool {
     override val verb = Verb.ListApps
     override val label = "查看已装的 App"
     override val risk = Risk.Read
-    override val entry = Entry.Alone
     override val def = ToolDef("phone_list_apps", Prompts.tool("phone_list_apps"))
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
@@ -75,7 +73,6 @@ internal object LaunchApp : PhoneTool {
     override val verb = Verb.LaunchApp
     override val label = "打开 App"
     override val risk = Risk.Write
-    override val entry = Entry.Opens
     override val showsScreenAfter = true
     override val logged = true
     override val def = ToolDef("phone_launch_app", Prompts.tool("phone_launch_app"),

@@ -321,10 +321,6 @@ class TaskRun(
     /** 手机插话可转下一任务;远程插话只能用于当前任务,未消费的一律作废,不改变来源和权限。 */
     fun handoffUnconsumed(cancelled: Boolean = stopPressed) = steerCoordinator.handoffUnconsumed(cancelled)
 
-    /** 这次任务真的用过的能力组(手机、网页、沙箱);记进这一轮,下一轮开局预先展开。 */
-    @Volatile var usedGroups: List<String> = emptyList()
-        private set
-
     fun joinedSteers(): List<String> = steerCoordinator.joinedSteers()
 
     /** 和 [joinedSteers] 一一对应:每句插话打断的那段回复,没打断的是空串。 */
@@ -546,7 +542,7 @@ class TaskRun(
             val agent = assembleAgent(a, ph, assembleGate(ph), spec, external)
             val end = agent.run(spec, inbox)
             resultReadyAtMs = SystemClock.elapsedRealtime()
-            return end.also { manualControl.awaitAutomatic(); usedGroups = agent.usedGroups.toList() }.let(::localizeTaskFailure)
+            return end.also { manualControl.awaitAutomatic() }.let(::localizeTaskFailure)
         } finally {
             cleanup(a)
         }

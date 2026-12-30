@@ -3,11 +3,8 @@ package com.meixu6693.dshdeck.core.prompt
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Fixed APK text only. DSH resolves the live session policy when it builds the Web context. */
-class GuestPrompts(private val backend: String) {
-    private val os = parts.getValue("$backend.os")
+class GuestPrompts(backend: String) {
     private val environment = parts.getValue("$backend.environment")
-
-    internal fun command(template: String) = template.replace("{{os}}", os)
 
     /** JSON strings are valid quoted scalars in both the JS and YAML overlays. */
     fun renderHarness(asset: String): String = slot.replace(asset) { match ->

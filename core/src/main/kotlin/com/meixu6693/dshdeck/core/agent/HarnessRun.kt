@@ -78,7 +78,6 @@ class HarnessRun(
 
     private val _state = MutableStateFlow<TaskState>(TaskState.Idle)
     val state: StateFlow<TaskState> = _state.asStateFlow()
-    val usedGroups: Set<String> get() = tools.used
     val activeAsk: Delivery.Ask? get() = user.activeAsk
     private val confirmations = ConfirmationGate()
     private val user = UserExchange(
@@ -143,7 +142,7 @@ class HarnessRun(
         val owner = currentCoroutineContext().job
         fun accepts(turn: ExternalTurn) = activeTurn === turn && owner.isActive && !inbox.wasCancelled
 
-        val offered = tools.offeredNow(all = true).filter { spec ->
+        val offered = tools.definitions().filter { spec ->
             HarnessPhoneTools.allows(tools.index[spec.name])
         }
         val offeredNames = offered.mapTo(hashSetOf()) { it.name }

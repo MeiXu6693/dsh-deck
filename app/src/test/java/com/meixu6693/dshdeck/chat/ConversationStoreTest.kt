@@ -79,17 +79,6 @@ class ConversationStoreTest {
         assertEquals("99", (saved[1] as JsonObject).getValue("atMs").toString())
     }
 
-    /** 这一轮用过的能力组跟着存下(下一轮开局据此预先展开);没用过的不写这个字段。 */
-    @Test fun persistsUsedGroups() {
-        val dir = tmp.newFolder("c")
-        val a = ConversationStore(dir)
-        val id = a.newConversation()
-        a.append(id, Turn("打开设置", "好了", "succeeded", groups = listOf("phone", "web")))
-        a.append(id, Turn("谢谢", "不客气", "succeeded"))
-        assertEquals(listOf(listOf("phone", "web"), emptyList()), ConversationStore(dir).turns(id).map { it.groups })
-        assertFalse("groups" in java.io.File(dir, "$id.json").readText().substringAfter("谢谢"))
-    }
-
     /** 插话打断的那段回复和插话一一对应存下;没打断过的轮次不写这个字段,旧文件读出来是空的。 */
     @Test fun persistsInterruptedReplies() {
         val dir = tmp.newFolder("c")

@@ -21,8 +21,6 @@ data class Turn(
     val interruptedReplies: List<String> = emptyList(),
     /** 和 [steers] 一一对应:每句插话交给模型之前、已经说完显示出来的那段回复,没有的是空串。只给界面显示。 */
     val finishedReplies: List<String> = emptyList(),
-    /** 这一轮真的用过的能力组(手机、网页、沙箱……);下一轮开局预先展开,不进给模型的上文。 */
-    val groups: List<String> = emptyList(),
     /** 这一轮的记录时间（毫秒）。 */
     val atMs: Long? = null,
     /** 实际核验的结果。未核验和没有该字段的旧记录均为 null。 */

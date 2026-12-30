@@ -13,9 +13,6 @@ import kotlinx.serialization.json.JsonObject
  */
 enum class Risk { Read, Write, External }
 
-/** 入口工具:[Opens] 调用后展开它那一组;[Alone] 单用就够(列出 App、读一个网址的正文),调用不展开。 */
-enum class Entry { Opens, Alone }
-
 /** 能不能和别的调用同时做;默认一次一个。 */
 enum class Concurrency { Serial, ParallelSafe }
 
@@ -88,13 +85,6 @@ internal interface AgentTool : ToolInfo {
     /** 自己不动界面,里面的动作一个个经执行入口回来(页面脚本):不过锁屏关卡,也不能作为只读调用。 */
     val composite: Boolean get() = false
     /**
-     * 能力那一组收着时也提供的入口(见 [ToolGroups]):收着时用短说明(prompts/entries/<工具名>.md),展开后换回全文。
-     * 不是入口为 null。
-     */
-    val entry: Entry? get() = null
-    /** 不属于哪个能力、只在有屏幕的那几组展开时才提供的通用工具(接管、报障碍、回看画面)。 */
-    val withScreens: Boolean get() = false
-    /**
      * 撤掉也什么都不丢的调用(只是等待,或只问看图模型、不动界面):用户插话一到就撤掉,
      * 结果报 [com.meixu6693.dshdeck.core.run.SKIPPED_FOR_NEW_MESSAGE],模型先读这句话,还要的话再调一次。
      */
@@ -117,9 +107,6 @@ internal interface AgentTool : ToolInfo {
 
     /** 本任务能不能调用(看配置:有没有看图模型、技能目录、网页端口……)。 */
     fun available(ctx: ToolContext): Boolean = true
-
-    /** 此刻放不放进发给模型的工具列表;默认同 [available]。 */
-    fun offered(ctx: ToolContext): Boolean = available(ctx)
 
     suspend fun execute(a: Args, ctx: ToolContext): ToolExecution
 

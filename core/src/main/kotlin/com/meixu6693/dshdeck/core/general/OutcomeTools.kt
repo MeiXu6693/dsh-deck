@@ -21,7 +21,6 @@ internal object HandToUser : SurfaceAware {
     override val verb = Verb.HandToUser
     override val label = "请你接手"
     override val risk = Risk.Write
-    override val withScreens = true
     override val def = ToolDef("hand_to_user",
         Prompts.tool("hand_to_user"),
         mapOf("reason" to str("Why the user is needed.", TAKEOVER_REASONS),

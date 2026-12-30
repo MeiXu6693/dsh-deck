@@ -13,7 +13,7 @@ import org.junit.Test
 class PromptSurfaceTest {
     @Test fun phoneDefinitionsMatchTheRunningTurn() {
         val spec = RunSpec(RunId("catalog"), "check", "thread")
-        val offered = harnessPhoneDispatcher(spec, FakeScreen()).offeredNow(all = true)
+        val offered = harnessPhoneDispatcher(spec, FakeScreen()).definitions()
         val actual = PromptSurface.tools(offered.sortedBy { it.name })
         assertEquals(PromptSurface.tools(harnessPhoneToolSpecs().sortedBy { it.name }), actual)
         PromptSurface.check("tools", actual)

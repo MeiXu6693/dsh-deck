@@ -48,6 +48,15 @@ internal class DeckShellBridge(
     }
 
     @JavascriptInterface
+    fun requestVoiceSetting(proof: String?, key: String, enabled: Boolean): Boolean {
+        if (!authorized(proof) || (key != "vendorWake" && key != "voiceAutoSubmit")) return false
+        bridgeOnShell {
+            if (authorized(proof)) activity.requestVoiceSetting(connections, key, enabled)
+        }
+        return true
+    }
+
+    @JavascriptInterface
     fun setVolumeKeyDarkScreen(proof: String?, enabled: Boolean): Boolean =
         authorized(proof) && connections.setVolumeKeyDarkScreen(enabled)
 

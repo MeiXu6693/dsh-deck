@@ -58,6 +58,27 @@
 
     <!-- list_apps 列出可启动的 App;解析系统权限框所在的包,用于判断「被切走」 -->
     <queries>
+        <!-- Query only known assistant packages to verify system ownership before voice capture. -->
+        <package android:name="com.miui.voiceassist" />
+        <package android:name="com.miui.voicetrigger" />
+        <package android:name="com.xiaomi.voiceassistant" />
+        <package android:name="com.xiaomi.aiasst.service" />
+        <package android:name="com.vivo.agent" />
+        <package android:name="com.vivo.ai.copilot" />
+        <package android:name="com.vivo.assistant" />
+        <package android:name="com.vivo.voicewakeup" />
+        <package android:name="com.heytap.speechassist" />
+        <package android:name="com.coloros.speechassist" />
+        <package android:name="com.oplus.speechassist" />
+        <package android:name="com.oppo.speechassist" />
+        <package android:name="com.oplus.breeno" />
+        <package android:name="com.huawei.vassistant" />
+        <package android:name="com.huawei.hiassistant" />
+        <package android:name="com.huawei.voicewakeup" />
+        <package android:name="com.hihonor.magicvoice" />
+        <package android:name="com.hihonor.voiceassistant" />
+        <package android:name="com.hihonor.yoyo" />
+        <package android:name="com.samsung.android.bixby.agent" />
         <package android:name="io.twoyi" />
         <package android:name="com.lbe.security.miui" />
         <intent>

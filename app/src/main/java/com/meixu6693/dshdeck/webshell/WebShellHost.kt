@@ -71,7 +71,8 @@ internal class WebShellHost private constructor(
     }
 
     val webPhoneHostId: String? get() = process.webHostId
-    val scheduleControl get() = process.control?.takeIf { !rescue && isAlive() }
+    val localControl get() = process.control?.takeIf { !rescue && isAlive() }
+    val scheduleControl get() = localControl
 
 
 

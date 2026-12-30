@@ -16,6 +16,8 @@ import com.meixu6693.dshdeck.remote.RemoteActivity
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 import com.meixu6693.dshdeck.ui.MainActivity
 import com.meixu6693.dshdeck.webshell.WebShellActivity
+import com.meixu6693.dshdeck.webshell.WakeVoice
+import com.meixu6693.dshdeck.settings.FeatureFlags
 
 class DeckAssistant : VoiceInteractionService() {
     private val disabled = VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT
@@ -106,8 +108,15 @@ class DeckAssistantSessions : VoiceInteractionSessionService() {
                     else timer.postDelayed(expire, AssistantWindow.TIMEOUT_MS)
                     return
                 }
-                // Only a user invocation may open a window or clear an explicit quit.
                 val app = applicationContext
+                if (FeatureFlags.get(app).vendorWake()) {
+                    hide()
+                    // Only explicit system gestures may arm hands-free recording.
+                    if (showFlags and (SHOW_SOURCE_ASSIST_GESTURE or SHOW_SOURCE_PUSH_TO_TALK) != 0) {
+                        timer.postDelayed({ WakeVoice.open(app) }, 200)
+                    }
+                    return
+                }
                 val target = when {
                     RemoteActivity.preferred(app) -> Intent(app, RemoteActivity::class.java)
                     ChannelSetup(app).completed -> WebShellActivity.intent(app)

@@ -284,10 +284,140 @@ async function credentialConfigured(ctx, ref) {
   return (await credentials.describe(ref)).configured === true
 }
 
+// One native capsule press per host. The client only gets labels and can confirm
+// an index, never supply a replacement prompt or redirect it to a different id.
+let voice
+
+// Cordis wraps each service lookup in a fresh caller proxy. Like the DSH
+// gateway, compare the original identity, but always call through the proxy.
+function sameService(ctx, name, captured) {
+  const current = ctx.get(name)
+  const original = Symbol.for('cordis.original')
+  return current && (current[original] ?? current) === (captured[original] ?? captured)
+}
+
+function dropVoice(run) {
+  if (voice !== run) return
+  voice = undefined
+  clearTimeout(run.timer)
+  run.abort.abort()
+  run.chunks.length = 0
+}
+
+async function voiceTargets(ctx, run) {
+  const { items } = await run.sessions.list({}, run.abort.signal)
+  const archived = new Set(ctx.workspaceRegistry.archivedSessionIds)
+  const active = items.filter(row => row.running === true && row.origin !== 'subagent' && !archived.has(row.sessionId))
+  if (!active.length) return [{ label: null }]
+  return active.map(row => {
+    const id = row.sessionId
+    const title = row.projections?.values?.title
+    const label = typeof title === 'string'
+      ? title.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, ' ').trim() : ''
+    return { id, label: (label || id).slice(0, 96) }
+  })
+}
+
+async function voiceRequest(ctx, request) {
+  if (process.env.DECK_SESSION_CONTROLLER_SHIM !== '0') return { status: 'disabled' }
+  const id = identifier(request)
+  const wake = request.operation === 'voice/wake'
+  if (wake || request.operation === 'voice/begin') {
+    if (voice) dropVoice(voice)
+    const speech = ctx.get('speechController')
+    const sessions = ctx.get('sessionController')
+    if (!speech?.catalog || !speech.transcribe) return { status: 'disabled' }
+    if (!sessions?.list || !sessions.create || !sessions.prompt) return { status: 'unavailable' }
+    const catalog = speech.catalog()
+    const { providerId, language } = catalog.selection
+    const provider = catalog.providers.find(p => p.id === providerId)
+    const phase = provider?.preparation?.phase
+    if (!['ready', 'standby', 'waking'].includes(phase)) {
+      return { status: phase === 'unavailable' ? 'signin' : 'unprepared' }
+    }
+    const limit = Math.min(catalog.maxAudioBytes, 44 + 32000 * Math.min(60, catalog.maxDurationSeconds))
+    if (!Number.isFinite(limit) || limit <= 44) return { status: 'unavailable' }
+    const run = { id, wake, speech, sessions, providerId, language, limit, abort: new AbortController(),
+      phase: 'starting', chunks: [], size: 0 }
+    voice = run
+    run.timer = setTimeout(() => dropVoice(run), 160_000)
+    // A wake command always creates its own session, even while other agents run.
+    run.targets = wake ? [{ label: null }] : await voiceTargets(ctx, run)
+    if (voice !== run || run.targets.length > 64) return { status: 'changed' }
+    run.phase = 'recording'
+    return { status: 'ready' }
+  }
+  const run = voice
+  if (!run || run.id !== id || !sameService(ctx, 'sessionController', run.sessions) ||
+      !sameService(ctx, 'speechController', run.speech)) return { status: 'changed' }
+  if (request.operation === 'voice/audio' && run.phase === 'recording') {
+    // Preserve the 64 KiB authenticated control frame limit, including for audio.
+    const chunk = stringField(request, 'chunk', undefined, 48 * 1024)
+    run.size += chunk.length
+    if (request.index !== run.chunks.length || run.chunks.length >= Math.ceil(run.limit / (36 * 1024)) ||
+        run.size > Math.ceil(run.limit / 3) * 4) return { status: 'invalid' }
+    run.chunks.push(chunk)
+    return { status: 'received' }
+  }
+  if (request.operation === 'voice/transcribe' && run.phase === 'recording') {
+    run.phase = 'transcribing'
+    const { providerId, language } = run.speech.catalog().selection
+    if (providerId !== run.providerId || language !== run.language) return { status: 'changed' }
+    const audioBase64 = run.chunks.join('')
+    run.chunks.length = 0
+    if (!audioBase64 || Buffer.byteLength(audioBase64, 'base64') > run.limit) return { status: 'invalid' }
+    const { text } = await run.speech.transcribe({ providerId, language, audioBase64 }, run.abort.signal)
+    if (voice !== run || !sameService(ctx, 'speechController', run.speech)) return { status: 'changed' }
+    const selected = run.speech.catalog().selection
+    if (providerId !== selected.providerId || language !== selected.language) return { status: 'changed' }
+    if (!text?.trim()) return { status: 'empty' }
+    if (text.length > 8192) return { status: 'invalid' }
+    run.text = text
+    run.phase = 'review'
+    clearTimeout(run.timer)
+    run.timer = setTimeout(() => dropVoice(run), 90_000)
+    return { status: 'review', text, targets: run.targets.map(row => row.label) }
+  }
+  if (request.operation === 'voice/confirm' && run.phase === 'review' && Number.isInteger(request.index)) {
+    run.phase = 'sending'
+    const target = run.targets[request.index]
+    if (!target || (!run.wake && !(await voiceTargets(ctx, run)).some(row => row.id === target.id))) {
+      return { status: 'changed' }
+    }
+    if (voice !== run || !sameService(ctx, 'sessionController', run.sessions)) return { status: 'changed' }
+    const sessionId = target.id ?? (await run.sessions.create({})).sessionId
+    if (!sessionId || voice !== run || !sameService(ctx, 'sessionController', run.sessions) ||
+        ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)) return { status: 'changed' }
+    const result = await run.sessions.prompt({ sessionId, requestId: id, mode: 'queue',
+      content: [{ type: 'text', text: run.text }] }, run.abort.signal)
+    return { status: result.accepted ? 'sent' : 'send-failed' }
+  }
+  return { status: 'closed' }
+}
+
+async function voiceControl(ctx, request) {
+  let answer
+  try {
+    answer = await voiceRequest(ctx, request)
+  } catch (error) {
+    answer = { status: error?.details?.code === 'sign-in-required' ? 'signin' : 'unavailable' }
+  } finally {
+    if (voice && voice.id === request.id && !['ready', 'received', 'review'].includes(answer?.status)) dropVoice(voice)
+  }
+  return answer
+}
+
 async function execute(ctx, request) {
   switch (request.operation) {
     case 'settings/default-sandbox-mode':
       return defaultSandboxMode(ctx, request)
+    case 'voice/wake':
+    case 'voice/begin':
+    case 'voice/audio':
+    case 'voice/transcribe':
+    case 'voice/confirm':
+    case 'voice/cancel':
+      return voiceControl(ctx, request)
     case 'model/selection': {
       // Return the process default only. No provider enumeration or key lookup during SDK startup.
       const { provider, model, reasoningEffort } = service(ctx, 'agentDefaultModel').currentSelection()
@@ -433,6 +563,7 @@ export async function apply(ctx) {
     socket.on('data', receive)
   })
   ctx.effect(() => async () => {
+    if (voice) dropVoice(voice)
     for (const socket of sockets) socket.destroy()
     if (server.listening) await new Promise(resolve => server.close(resolve))
   })

@@ -72,6 +72,12 @@ internal class RemoteDeviceSettings(
                 if (!connections(activity).setFloatingPreference(key, command.endsWith(":on")))
                     activity.toast(activity.getString(R.string.remote_source_failed))
             }
+            "vendorWake:on", "vendorWake:off", "voiceAutoSubmit:on", "voiceAutoSubmit:off" ->
+                return connections(activity).requestVoiceSetting(
+                    command.substringBefore(':'), command.endsWith(":on"),
+                    { current() && reply === port && connection.ui === activity && connection.foreground },
+                    ::refresh,
+                )
             "volume:on", "volume:off" -> connections(activity).setVolumeKeyDarkScreen(command == "volume:on")
             else -> permissions(activity).openTarget(DeckPermission.fromKey(command) ?: return)
         }

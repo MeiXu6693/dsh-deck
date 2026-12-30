@@ -239,11 +239,17 @@ internal class ScreenSession(
             if (omitted > 0) put("omitted", hidden + omitted)
         }
         // 调试记录只在本地保留。工具结果仅向已授权的 Android Use 请求返回画面。
-        val sendImage = admission?.captureWindow == true
+        val capture = admission?.takeIf { it.captureWindow }
+        if (capture != null && (!capture.androidUse || surface.id != "phone" || !capture.valid())) {
+            return fail("phone_permission_changed", "Capture is not available.")
+        }
+        val sendImage = capture != null
         val keepFrame = recordFrames && recordFrame
         val png = if ((sendImage || keepFrame) && !s.protected && s.captureError == null) {
             screen.screenshotPng()
         } else null
+        if (capture != null && !capture.valid()) return fail("phone_permission_changed", "Capture was revoked.")
+        if (sendImage && png != null && screen.isProtected()) return fail("protected_content", HINT_PROTECTED)
         return ToolExecution(content, image = png.takeIf { sendImage }, frame = png.takeIf { keepFrame },
             observations = listOf(seen))
     }

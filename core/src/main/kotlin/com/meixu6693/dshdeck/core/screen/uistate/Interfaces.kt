@@ -339,7 +339,6 @@ internal class Interfaces(
         screenAttempt { session.screen.waitStable(timeoutMs) }
     }
 
-    /** 最近操作的那块屏此刻的一帧(原图)和它的画面编号,登记进回看;受保护页面、付款页不截,截不到为 null。 */
     override suspend fun visibleText(): List<String> = peek()?.elements?.map { it.name }.orEmpty()
 
     override suspend fun waitUntil(until: Until, clock: () -> Long, interrupted: () -> Boolean): UntilOutcome =

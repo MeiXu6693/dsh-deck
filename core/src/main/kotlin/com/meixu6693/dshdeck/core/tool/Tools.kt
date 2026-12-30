@@ -64,9 +64,6 @@ class ToolExecution(
 /** Android 包名:各段以点分隔,首段以字母开头。launch_app、确认申报、跳 App 链接共用。 */
 val PACKAGE_NAME_RE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
 
-/** 回看保留最近几次读屏;一次最多回看几张。 */
-internal const val RECALL_KEEP = 20
-internal const val RECALL_MAX_IDS = 5
 
 val FAILURE_SUBTYPES = listOf("blocked", "login_incomplete", "captcha_incomplete", "route_failed", "device_unavailable", "interaction_failed")
 /** request_confirmation 的 target/content 截短到这么长(模型写的,界面要原样显示)。 */
@@ -94,5 +91,3 @@ data class HandBack(
     /** 用户已交回操作权,目标 App 恢复失败时给模型的原因。 */
     val appReturnFailure: String? = null,
 )
-
-

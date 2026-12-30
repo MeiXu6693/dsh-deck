@@ -8,11 +8,8 @@ import kotlinx.serialization.Serializable
  * 时间都从 [RunEvent.TaskStarted] 算起:之前的准备(连接手机)不计。
  *
  * - [totalMs]:开始到 [RunEvent.TaskEnded];没结束的([ended] 为 false)到最后一个事件。
- * - [firstFeedbackMs]:开始到用户第一次看到这次运行的实际进展——最早一条真执行了的模型回复到手([RunEvent.ModelReply.repliedAtMs],
- *   旧记录用它的 [RunEvent.atMs]):这时界面显示它的进度说明、要做的事或回答;或最早一条活动(回放不经模型时,第一步做完)。
- *   改派掉的轻量模型回复不算(用户看不到);回答逐段显示时第一段字会更早,没记录,不算。两样都没有为 null。
- * - [modelCalls]:模型回复事件数,即主循环的请求次数(含改派掉的轻量模型回复,[lightCalls] 是其中轻量模型的);
- *   [callsWithoutUsage] 是其中服务商没报用量的。token 是这些回复的用量之和([inputTokens] 含 [cachedTokens])。
+ * - [firstFeedbackMs] 从启动计到首条活动或最早收到的回复。
+ * - [modelCalls] 统计回复事件。[callsWithoutUsage] 是其中服务商没报用量的。token 是这些回复的用量之和([inputTokens] 含 [cachedTokens])。
  * - [allCalls] 等:运行期间经计量的全部外层逻辑调用([RunEvent.ModelCalls],含旁路调用和外层重试);
  *   [allHttpCalls] 是实际 HTTP 请求数(另含适配器内部重发),旧记录没有这项时为 null。
  * - [modelMs]:各次回复的请求耗时之和(最后一次请求发出到收完);之前失败的请求和退避另记在 [retryWaitMs]。
@@ -34,7 +31,6 @@ data class RunMetrics(
     val ended: Boolean = false,
     val firstFeedbackMs: Long? = null,
     val modelCalls: Int = 0,
-    val lightCalls: Int = 0,
     val callsWithoutUsage: Int = 0,
     val inputTokens: Long = 0,
     val outputTokens: Long = 0,
@@ -77,7 +73,6 @@ data class RunMetrics(
         private var ended: RunEvent.TaskEnded? = null
         private var firstFeedback: Long? = null
         private var calls = 0
-        private var light = 0
         private var noUsage = 0
         private var input = 0L
         private var output = 0L
@@ -97,17 +92,14 @@ data class RunMetrics(
                 is RunEvent.TaskStarted -> if (started == null) { started = e.atMs; goal = e.goal.take(GOAL_MAX) }
                 is RunEvent.ModelReply -> {
                     calls++
-                    if (e.role == ROLE_LIGHT || !e.acted) light++
                     if (e.inputTokens == null && e.outputTokens == null) noUsage++
                     input += e.inputTokens ?: 0
                     output += e.outputTokens ?: 0
                     cached += e.cachedTokens ?: 0
                     modelMs += e.latencyMs.coerceAtLeast(0)
                     retryMs += e.retryWaitMs.coerceAtLeast(0)
-                    if (e.acted) {
-                        steps = maxOf(steps, e.step)
-                        feedback(e.repliedAtMs ?: e.atMs)
-                    }
+                    steps = maxOf(steps, e.step)
+                    feedback(e.repliedAtMs ?: e.atMs)
                 }
                 is RunEvent.ToolResult -> tools += Tool(e.step, e.source, e.callId, e.durationMs.coerceAtLeast(0), e.waitMs.coerceAtLeast(0))
                 is RunEvent.Activity -> {
@@ -156,7 +148,6 @@ data class RunMetrics(
                 ended = end != null,
                 firstFeedbackMs = firstFeedback?.let { (it - start).coerceAtLeast(0) },
                 modelCalls = calls,
-                lightCalls = light,
                 callsWithoutUsage = noUsage,
                 inputTokens = input,
                 outputTokens = output,
@@ -186,7 +177,6 @@ data class RunMetrics(
         const val GOAL_MAX = 80
         private const val OBSERVE = "observe"
         private const val ACT = "act"
-        private const val ROLE_LIGHT = "light"
         /** 包在外层调用里的子步:一批动作里的一步、页面脚本里的一个动作。 */
         private val NESTED = setOf("batch", "script")
         private val SUCCESS = setOf("succeeded", "unverified")

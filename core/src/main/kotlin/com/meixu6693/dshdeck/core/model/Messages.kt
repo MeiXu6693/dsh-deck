@@ -10,14 +10,12 @@ sealed interface Part {
     data class Text(val text: String) : Part
     /**
      * [width]/[height]:编码后的像素尺寸,0 为不知道(只用于估算 token)。
-     * [screenshotId]:这张图是哪次读屏的画面(可用 view_past_screens 回看);不是屏幕画面(读到的图片文件)为 null。
      */
     @Serializable data class Image(
         val pngBase64: String,
         val mime: String = "image/png",
         val width: Int = 0,
         val height: Int = 0,
-        val screenshotId: Int? = null,
     ) : Part
     /**
      * [opaque]: adapter-private data that the SAME adapter must send back unchanged when this call is

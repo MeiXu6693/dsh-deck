@@ -94,7 +94,7 @@ class EvidenceLedgerTest {
     // 评测的核对和核查兜底从同一份记录、同一个挑法拿证据:两边对同一个回答的看法一致
     @Test fun evalAndVerifierReadTheSameLedger() {
         fun page(step: Int, url: String, text: String) =
-            RunEvent.ToolResult(step.toLong(), step, "web_read_page", """{"ok":true,"url":"$url","text":"$text"}""", null, null)
+            RunEvent.Observed(step.toLong(), step, text, id = step, place = com.meixu6693.dshdeck.core.screen.observation.Place.page(url))
         val events = listOf(RunEvent.TaskStarted(0, goal, "m")) +
             page(2, "https://wiki.example.com/cj", "长江全长 6300 公里") + page(4, "https://wiki.example.com/hh", "黄河全长 5464 公里") +
             (1..8).map { page(4 + it, "https://news.example.com/$it", "无关的新闻正文 第${it}篇") } +
@@ -197,13 +197,10 @@ class EvidenceLedgerTest {
     // ---------- 助手自己写的东西不作证 ----------
 
     @Test fun agentAuthoredOutputCannotVouch() {
-        fun reply(step: Int, tool: String, args: String) = RunEvent.ModelReply(step.toLong(), step, "", tool, args, null, null, null)
-        fun result(step: Int, tool: String, json: String) = RunEvent.ToolResult(step.toLong(), step, tool, json, null, null)
         val events = listOf(
-            reply(1, "run_command", """{"command":"echo 6300"}"""), result(1, "run_command", """{"ok":true,"exitCode":0,"output":"6300\n"}"""),
-            reply(2, "write_file", """{"path":"out/a.txt","content":"黄河 5464 公里"}"""),
-            result(2, "write_file", """{"ok":true,"path":"/workspace/out/a.txt","bytesWritten":20,"size":20}"""),
-            reply(3, "read_file", """{"path":"out/a.txt"}"""), result(3, "read_file", """{"ok":true,"path":"/workspace/out/a.txt","content":"黄河 5464 公里"}"""),
+            RunEvent.ToolResult(1L, 1, "phone_system_command", """{"ok":true,"output":"6300"}""", null, null),
+            RunEvent.ToolResult(2L, 2, "phone_type_text", """{"ok":true,"text":"黄河 5464 公里"}""", null, null),
+            RunEvent.Observed(3L, 3, "/workspace/out/a.txt", id = 1),
         )
         val texts = RunFacts.ledger(events, TOOLS).all.joinToString("\n") { it.text }
         assertFalse(texts, "6300" in texts.replace("退出码 0", "") || "5464" in texts)

@@ -11,8 +11,8 @@ class RunMetricsTest {
 
     private fun reply(
         at: Long, step: Int, tool: String?, latency: Long = 0, retry: Long = 0, repliedAt: Long? = null,
-        input: Int? = 100, output: Int? = 10, cached: Int? = 0, role: String? = null,
-    ) = RunEvent.ModelReply(at, step, "", tool, null, input, output, cached, latency, role = role, retryWaitMs = retry, repliedAtMs = repliedAt)
+        input: Int? = 100, output: Int? = 10, cached: Int? = 0,
+    ) = RunEvent.ModelReply(at, step, "", tool, null, input, output, cached, latency, retryWaitMs = retry, repliedAtMs = repliedAt)
 
     private fun result(at: Long, step: Int, tool: String, duration: Long, callId: String, source: String = "model", wait: Long = 0) =
         RunEvent.ToolResult(at, step, tool, "{\"ok\":true}", true, null, duration, wait, source = source, callId = callId)
@@ -116,22 +116,19 @@ class RunMetricsTest {
         assertTrue(RunMetrics.of(base + RunEvent.OutcomeJudged(200, "done"))!!.succeeded)
     }
 
-    @Test fun firstFeedbackSkipsRejectedLightRepliesAndUsesReplyArrival() {
+    @Test fun firstFeedbackUsesReplyArrival() {
         val m = RunMetrics.of(listOf(
             started(1_000),
-            // 轻量模型的回复改派掉了,用户没看到
-            reply(1_500, 1, "phone_tap", role = "light_rejected"),
             result(4_000, 1, "phone_observe", 500, "c1"),
             activity(4_000, 1, "observe", "phone_observe", "c1"),
-            reply(4_000, 1, "phone_observe", repliedAt = 3_000, role = "main"),
+            reply(4_000, 1, "phone_observe", repliedAt = 3_000),
             RunEvent.TaskEnded(5_000, "succeeded", "x"),
         ))!!
         assertEquals(2_000L, m.firstFeedbackMs)
-        assertEquals(2, m.modelCalls)
-        assertEquals(1, m.lightCalls)
+        assertEquals(1, m.modelCalls)
     }
 
-    @Test fun oldRecordsWithoutArrivalTimeUseTheReplyTime() {
+    @Test fun missingArrivalTimeUsesReplyTime() {
         val m = RunMetrics.of(listOf(started(0), reply(2_500, 1, null), RunEvent.TaskEnded(2_500, "succeeded", "x")))!!
         assertEquals(2_500L, m.firstFeedbackMs)
     }

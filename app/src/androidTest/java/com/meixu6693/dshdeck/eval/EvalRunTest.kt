@@ -376,7 +376,7 @@ class EvalRunTest {
             screenHas = screenHas,
             webHas = webHas,
             probes = after,
-            steps = events.count { it is RunEvent.ModelReply && it.acted },
+            steps = events.count { it is RunEvent.ModelReply },
             wallMs = wallMs,
             inputTokens = events.filterIsInstance<RunEvent.ModelReply>().sumOf { (it.inputTokens ?: 0).toLong() },
             outputTokens = events.filterIsInstance<RunEvent.ModelReply>().sumOf { (it.outputTokens ?: 0).toLong() },

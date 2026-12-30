@@ -112,7 +112,7 @@ object StopSummary {
     private fun notes(events: List<RunEvent>): Map<Int, String> {
         val out = mutableMapOf<Int, String>()
         for (r in events.filterIsInstance<RunEvent.ModelReply>()) {
-            if (!r.acted || r.tool == null) continue
+            if (r.tool == null) continue
             val said = r.text.trim().ifEmpty { null } ?: reason(r.argsJson)
             said?.takeIf(String::isNotBlank)?.let { out[r.step] = it.replace('\n', ' ').clip(NOTE_CHARS) }
         }

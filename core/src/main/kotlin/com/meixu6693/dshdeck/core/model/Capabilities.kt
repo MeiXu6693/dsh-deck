@@ -5,10 +5,6 @@ data class Capabilities(
     val vision: Boolean,
     val contextTokens: Int,
     val reasoning: Boolean,
-    /**
-     * 看图定位(在截图上框出元素)的准度已经过验证。没验证的模型框出来的点,find_visually 要另有佐证才交出去。
-     */
-    val groundingVerified: Boolean = false,
     /** 服务端怎样复用相同的提示词开头(省钱、提速);由适配器按它决定请求里带不带缓存标记。 */
     val promptCaching: PromptCaching = PromptCaching.Implicit,
     /** 服务商明确公布的一次请求图片上限;未知时不猜。 */

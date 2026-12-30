@@ -54,14 +54,14 @@ object RunFacts {
     fun appsSeen(events: List<RunEvent>, tools: ToolIndex): List<String> = events.mapNotNull { e ->
         when {
             e is RunEvent.Observed && e.kind == READ -> appOf(e)
-            e is RunEvent.ModelReply && e.acted && tools.verb(e.tool) == Verb.LaunchApp -> arg(e, "package")
+            e is RunEvent.ModelReply && tools.verb(e.tool) == Verb.LaunchApp -> arg(e, "package")
             else -> null
         }
     }.filter { it.isNotBlank() }.distinct()
 
     /** Agent 用 launch_app 打开过的 App,按首次打开排序(跑完后给 `{app:<能力>}` 定是哪个 App 用)。 */
     fun appsLaunched(events: List<RunEvent>, tools: ToolIndex): List<String> = events.mapNotNull { e ->
-        if (e is RunEvent.ModelReply && e.acted && tools.verb(e.tool) == Verb.LaunchApp) arg(e, "package") else null
+        if (e is RunEvent.ModelReply && tools.verb(e.tool) == Verb.LaunchApp) arg(e, "package") else null
     }.filter { it.isNotBlank() }.distinct()
 
     /**
@@ -72,7 +72,7 @@ object RunFacts {
         val t = events.indexOfFirst { it is RunEvent.State && it.name == TAKEOVER_STATE }
         if (t < 0) return null
         val b = (t - 1 downTo 0).firstOrNull { events[it] is RunEvent.Barrier } ?: return null
-        if ((b + 1 until t).any { val e = events[it]; e is RunEvent.ModelReply && e.acted && tools.verb(e.tool) != Verb.HandToUser }) return null
+        if ((b + 1 until t).any { val e = events[it]; e is RunEvent.ModelReply && tools.verb(e.tool) != Verb.HandToUser }) return null
         val kind = (events[b] as RunEvent.Barrier).kind
         val read = (b - 1 downTo 0).map { events[it] }.firstOrNull { it is RunEvent.Observed && it.kind == READ } as? RunEvent.Observed ?: return null
         return kind.takeIf { BarrierSignals.shows(it, read.text.lines()) }
@@ -87,17 +87,16 @@ object RunFacts {
         val out = mutableListOf<String>()
         for (e in events) {
             if (e is RunEvent.Observed && e.kind == READ) foreground = appOf(e)
-            if (e is RunEvent.ModelReply && e.acted && tools.verb(e.tool) == Verb.TypeText) foreground?.takeIf { PACKAGE.matches(it) }?.let { out += it }
+            if (e is RunEvent.ModelReply && tools.verb(e.tool) == Verb.TypeText) foreground?.takeIf { PACKAGE.matches(it) }?.let { out += it }
         }
         return out.distinct()
     }
 
     /**
      * 这条回复是交给用户的最终回答:不带调用、有字的回复;旧记录里是 finish 调用(那时回答走工具)。
-     * 改派掉的轻量模型回复不算。
      */
     fun isFinalAnswer(e: RunEvent): Boolean =
-        e is RunEvent.ModelReply && e.acted && (e.tool == LEGACY_FINISH || (e.tool == null && e.text.isNotBlank()))
+        e is RunEvent.ModelReply && (e.tool == LEGACY_FINISH || (e.tool == null && e.text.isNotBlank()))
 
     /** 最终回答的原文:旧记录取 finish 的 answer 参数,新记录取回复的字(记录里长的截短了;完整的在 task_ended 里)。 */
     fun answerOf(r: RunEvent.ModelReply): String? = if (r.tool == LEGACY_FINISH) arg(r, "answer") else r.text.takeIf { it.isNotBlank() }
@@ -108,7 +107,7 @@ object RunFacts {
      */
     fun actedOutward(events: List<RunEvent>): Boolean =
         events.any { it is RunEvent.Approval && it.decision == "allowed" && it.risk in OUTWARD_RISKS } ||
-            events.any { it is RunEvent.ModelReply && it.acted && it.tool == "hand_to_user" && arg(it, "reason") == "payment" }
+            events.any { it is RunEvent.ModelReply && it.tool == "hand_to_user" && arg(it, "reason") == "payment" }
 
     /** 旧记录里交结果的工具名(现在不带调用的回复就是回答)。 */
     const val LEGACY_FINISH = "finish"

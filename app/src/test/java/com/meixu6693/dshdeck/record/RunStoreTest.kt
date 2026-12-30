@@ -33,11 +33,11 @@ class RunStoreTest {
             for (step in 1..78) {
                 if (step == 42) {
                     appendLine("""{"type":"compressed","atMs":420,"foldedSteps":16}""")
-                    appendLine("""{"type":"model_reply","atMs":421,"step":42,"role":"light_rejected","text":"private reply","inputTokens":null,"cachedTokens":null}""")
+                    appendLine("""{"type":"model_reply","atMs":421,"step":42,"model":"example-model","text":"private reply","inputTokens":null,"cachedTokens":null}""")
                 }
                 appendLine("""{"type":"model_reply","atMs":${step * 10 + 2},"step":$step,"inputTokens":200,"cachedTokens":${if (step == 1) 0 else 128},"outputTokens":4,"argsJson":"private arguments"}""")
             }
-            appendLine("""{"type":"tool_result","atMs":783,"step":78,"resultJson":"private content","screenshotId":1}""")
+            appendLine("""{"type":"tool_result","atMs":783,"step":78,"resultJson":"private content","frameId":1}""")
             appendLine("""{"type":"compressed","atMs":784,"foldedSteps":20}""")
             appendLine("""{"type":"task_ended","atMs":785,"outcome":"cancelled","answerOrReason":"private answer"}""")
         }
@@ -50,13 +50,13 @@ class RunStoreTest {
         assertEquals("0", replies.first().getValue("cachedTokens").jsonPrimitive.content)
         assertEquals(JsonNull, replies[41]["inputTokens"])
         assertEquals(JsonNull, replies[41]["cachedTokens"])
-        assertEquals("light_rejected", replies[41].getValue("role").jsonPrimitive.content)
+        assertEquals("example-model", replies[41].getValue("model").jsonPrimitive.content)
         assertEquals("128", replies.last().getValue("cachedTokens").jsonPrimitive.content)
         assertEquals("200", replies.last().getValue("inputTokens").jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement("""{"type":"compressed","atMs":420,"foldedSteps":16}"""), rows[42])
         assertEquals(Json.parseToJsonElement("""{"type":"compressed","atMs":784,"foldedSteps":20}"""), rows[rows.lastIndex - 1])
         assertFalse(exported.contains("private"))
-        assertFalse(exported.contains("screenshotId"))
+        assertFalse(exported.contains("frameId"))
         assertEquals(log, events.readText())
     }
 

@@ -200,7 +200,7 @@ class RescoreEvalRun {
             confirmation = card,
             screenHas = screenHas,
             probes = probes,
-            steps = events.count { it is RunEvent.ModelReply && it.acted },
+            steps = events.count { it is RunEvent.ModelReply },
             wallMs = old.str("wallMs")?.toLongOrNull() ?: 0,
             inputTokens = 0, outputTokens = 0, cachedTokens = 0,
             failReason = old.str("failReason"),

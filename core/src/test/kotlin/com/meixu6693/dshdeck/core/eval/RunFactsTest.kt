@@ -25,7 +25,7 @@ class RunFactsTest {
         assertEquals(null, use(result("hand_to_user"), result("phone_tap")))
     }
 
-    private fun screen(step: Int, vararg names: String, app: String? = "com.x") = com.meixu6693.dshdeck.core.testing.legacyScreenText(step.toLong(), step, app, names.toList())
+    private fun screen(step: Int, vararg names: String, app: String? = "com.x") = com.meixu6693.dshdeck.core.testing.observedScreen(step.toLong(), step, app, names.toList())
     private fun typed(step: Int, text: String) = RunEvent.ModelReply(step.toLong(), step, "", "phone_type_text", """{"text":${kotlinx.serialization.json.JsonPrimitive(text)}}""", null, null, null)
     private fun launch(step: Int, pkg: String) = RunEvent.ModelReply(step.toLong(), step, "", "phone_launch_app", """{"package":"$pkg"}""", null, null, null)
 
@@ -54,12 +54,13 @@ class RunFactsTest {
     @Test fun ledgerTakesReadResultsWithoutHints() {
         fun result(step: Int, tool: String, json: String) = RunEvent.ToolResult(step.toLong(), step, tool, json, null, null)
         val ev = listOf(
-            result(1, "web_read_page", """{"ok":true,"url":"https://a.example.com/","text":"长江全长 6300 公里","hint":"Deck 提示 9999 公里"}"""),
-            result(2, "web_read_page", """{"ok":false,"error":"timeout","message":"超时 8888 公里"}"""),
+            screen(1, "长江全长 6300 公里", app = "com.example.reader"),
+            result(1, "phone_observe", """{"ok":true,"url":"https://a.example.com/","text":"长江全长 6300 公里","hint":"Deck 提示 9999 公里"}"""),
+            result(2, "phone_observe", """{"ok":false,"error":"timeout","message":"超时 8888 公里"}"""),
         )
         val l = RunFacts.ledger(ev, TOOLS).all.filter { it.kind == com.meixu6693.dshdeck.core.screen.observation.ObsKind.Read }
         assertEquals(1, l.size)
-        assertEquals("https://a.example.com/", l.single().where)
+        assertEquals("com.example.reader", l.single().where)
         assertTrue("6300" in l.single().text && "9999" !in l.single().text)
     }
 

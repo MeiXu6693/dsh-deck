@@ -67,23 +67,14 @@ sealed interface RunEvent {
         val cachedTokens: Int?,
         /** 最后一次发请求到收完回复;之前失败的请求和退避另记在 [retryWaitMs]。 */
         val latencyMs: Long = 0,
-        /** 本次调用实际用的模型;null = 主模型。 */
         val model: String? = null,
-        /** 大小模型分工起作用时:main / light / light_rejected(轻量模型的回复没执行,改问了主模型);否则 null。 */
-        val role: String? = null,
-        /** 实际回答的成员属于哪个模型组;单模型为 null。 */
-        val group: String? = null,
         /** 重试前花掉的时间:失败的那几次请求加退避等待。 */
         val retryWaitMs: Long = 0,
         /**
          * 回复到手的时刻:界面上这一步的说明、要做的事或回答从这时显示出来(带调用的回复执行完才记,[atMs] 比它晚)。
-         * 改派掉的轻量模型回复和旧记录里没有。
          */
         val repliedAtMs: Long? = null,
-    ) : RunEvent {
-        /** 这次回复真的驱动了这一步(改派掉的轻量模型回复不算)。 */
-        val acted: Boolean get() = role != "light_rejected"
-    }
+    ) : RunEvent
 
     /** [resultJson] 含守卫结论,整条记下;只有超过 [MAX_RESULT] 字才截短并留标记。 */
     @Serializable @SerialName("tool_result")
@@ -93,7 +84,7 @@ sealed interface RunEvent {
         val tool: String,
         val resultJson: String,
         val changed: Boolean?,
-        val screenshotId: Int?,
+        val frameId: Int?,
         /** 工具执行耗时,含端口内等界面稳定;不含等用户(确认、追问、接管)。 */
         val durationMs: Long = 0,
         /** 其中等界面稳定的部分(端口能报时才有值),以及为节奏有意停下的时间(网页一页没看够就换页时补的停留)。 */
@@ -109,8 +100,7 @@ sealed interface RunEvent {
     data class Batch(override val atMs: Long, val step: Int, val total: Int, val stopped: Boolean, val reason: String?) : RunEvent
 
     /**
-     * 存下了一帧画面(可视化用:回看、来源里的截图):第 [step] 步的第 [mediaId] 张,[place] 是那时在哪(包名或「网站 域名」)。
-     * 旧记录里是 screen_saved(读取时换成这一种)。
+     * 开发包调试记录单独存下的画面:第 [step] 步的第 [mediaId] 张,[place] 是那时在哪(包名或「网站 域名」)。
      */
     @Serializable @SerialName("media")
     data class Media(override val atMs: Long, val mediaId: Int, val step: Int, val place: String?) : RunEvent
@@ -119,7 +109,6 @@ sealed interface RunEvent {
      * 记进证据账本的一条观察(见 [com.meixu6693.dshdeck.core.screen.observation.Observation]):原文已脱敏、截短,和运行时账本里那一条一样,
      * 评测据此原样重建账本。[id] 是账本里的编号(回答的来源按它指回);[kind] 是观察的种类,[source] 是给出它的能力。
      * [inputs]、[focused] 是那时输入框里的字(分辨输入框回显用;读页面内容时为 null)。
-     * 旧记录里是 screen_text(只记读界面与整页正文,读取时换成这一种,[id] 为 0)。
      */
     @Serializable @SerialName("observed")
     data class Observed(
@@ -226,10 +215,7 @@ sealed interface RunEvent {
         val deepSeekCost: DeepSeekCost? = null,
     ) : RunEvent
 
-    /**
-     * 回答交给用户之后,另请模型按用户要的结果给这次运行判的结局(见 [com.meixu6693.dshdeck.core.agent.OutcomeJudge]):
-     * [outcome] 为 done / partial / not_possible / unknown(没判成);[reason] 一句话说缺了什么。记在 [TaskEnded] 之后;旧记录没有。
-     */
+    /** 离线评测的结果和说明。 */
     @Serializable @SerialName("outcome")
     data class OutcomeJudged(override val atMs: Long, val outcome: String, val reason: String = "", val model: String? = null) : RunEvent
 
@@ -243,8 +229,7 @@ sealed interface RunEvent {
 
         fun encode(e: RunEvent): String = json.encodeToString(serializer(), e)
 
-        /** 一行记录;改名前的事件(screen_text、screen_saved)先换成现在的写法再读。 */
-        fun decode(line: String): RunEvent = json.decodeFromJsonElement(serializer(), LegacyEvents.upgrade(json.parseToJsonElement(line)))
+        fun decode(line: String): RunEvent = json.decodeFromString(serializer(), line)
 
         /** 运行记录里写的地方:App 是包名,站点是「网站 域名」(和以往的记录同一写法)。 */
         fun placeLabel(p: Place?): String? = p?.let { if (it.kind == com.meixu6693.dshdeck.core.screen.observation.PlaceKind.Site) "网站 ${it.name}" else it.name }

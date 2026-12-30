@@ -448,8 +448,8 @@ internal class ScreenSession(
 
     /**
      * 这一屏的树够不够用([TreeAdequacy]),和要补上的屏上文字(OCR,只留树里没有的、去掉认错的行)。
-     * 树明显够用、受保护时不读字;判不准时读字再定;树不够用时一定读字:看不到图的主模型靠它,
-     * 能看图的主模型也拿它的位置去点,证据账本(回答来源、核查)和 phone_collect 也只能从这里拿到屏上写着什么。
+     * 控件树已足够、窗口受保护或调用来自 Android Use 时跳过 OCR。
+     * 其余情况用识别结果补充文字和位置，再判断信息是否够用。
      */
     private suspend fun readTree(s: ScreenSnapshot): TreeRead {
         val tree = TreeAdequacy.ofTree(s)
@@ -459,7 +459,7 @@ internal class ScreenSession(
         val (ocr, status) = visibleText(s, if (tree.poor) OCR_WAIT_POOR_MS else OCR_WAIT_MS)
         val checked = TreeAdequacy.withText(tree, ocr)
         lastTree = checked
-        // 树不够用、屏上文字也一行没有:照实说为什么,模型才知道该看图找,而不是再读一次
+        // 读不到可用文字时，说明原因。
         return TreeRead(checked, ocr, status.takeIf { quality(checked) != null && ocr.isNullOrEmpty() })
     }
 
@@ -485,7 +485,7 @@ internal class ScreenSession(
     /** 写进读屏结果的 treeQuality:只在手机上、树不够用时写(网页没有屏上文字可补)。 */
     private fun quality(tree: TreeCheck): String? = tree.quality?.takeIf { surface.id == "phone" && tree.poor }?.wire
 
-    /** 树不够用时给模型的说明:屏上文字从哪来、怎么点;配了看图模型时再说没有字的图标怎么找;连字也读不到时说为什么、该怎么找。 */
+    /** 根据控件树质量和 OCR 状态给出提示。 */
     private fun treeHint(tree: TreeCheck, ocrStatus: String? = null): String? = when {
         quality(tree) == null -> null
         ocrStatus != null -> Feedback.format("tree_poor.no_text", "ocr" to ocrStatus)

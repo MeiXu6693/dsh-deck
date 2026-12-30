@@ -376,8 +376,4 @@ class ToolDispatcher internal constructor(
 
     /** 动作清单里的「第 N 步」和循环的轮次一致(批里的几步同属一轮);回放没有轮次。 */
     private fun stepLabel() = if (ctx.currentStep > 0) "第${ctx.currentStep}步" else "回放"
-
-    /** 回放前核对系统设置动作，不实际打开。 */
-    fun linkAllowed(action: String?, uri: String?, pkg: String?): Boolean =
-        action != null && LinkPolicy.check(action, uri, pkg) == null
 }

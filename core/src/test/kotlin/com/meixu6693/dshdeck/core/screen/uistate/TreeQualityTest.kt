@@ -146,7 +146,7 @@ class TreeQualityTest {
     @Test fun elementListReadsTextOnDemandWhenTreeIsPoor() = runTest {
         val s = OcrScreen(emptyList(), chat)
         val d = phoneDispatcher(s)
-        // phone_collect 逐屏读的就是 list_elements:树不够用时照样带上屏上文字
+        // 控件树不完整时，列出元素的结果仍包含识别到的文字。
         val listed = d.executeRead(Part.ToolCall("l", "phone_list_elements", "{}"))
         assertEquals(3, listed.content["visibleText"]!!.jsonArray.size)
         // 树够用时不读字

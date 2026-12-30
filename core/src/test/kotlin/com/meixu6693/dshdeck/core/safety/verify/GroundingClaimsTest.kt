@@ -27,7 +27,7 @@ class GroundingClaimsTest {
         val styles = listOf(
             "热榜第一是「为什么秋天的天空特别蓝」,1561万热度\n依据: @e46显示「为什么秋天的天空特别蓝」,@e47显示1561 万热度",
             "热榜第一是「为什么秋天的天空特别蓝」@e46,热度1561万@e47。\n依据: 热榜页(@e46)显示该标题",
-            "热榜第一是「为什么秋天的天空特别蓝」[@e46、@e47]\n依据:@v2里写着「1561 万热度」",
+            "热榜第一是「为什么秋天的天空特别蓝」[@e46、@e47]\n依据:@e2里写着「1561 万热度」",
         )
         for (a in styles) assertEquals(a, true, Grounding.found("热榜第一是什么", a, listOf(hot)))
         assertEquals(" 显示", Grounding.stripRefs("@e46显示"))

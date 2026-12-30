@@ -11,8 +11,8 @@ import kotlin.coroutines.coroutineContext
 
 /**
  * 本次运行里「有用户插话还没交给模型」的信号([RunInbox] 给出),装在运行的协程上下文里。
- * 撤掉也什么都不丢的调用(纯等待、动作之前的停留与间隔、只问看图模型)经 [waitOrSteer] 包起来,插话一到就提前结束,
- * 让模型马上读到这句话;已经开始的动作不受它影响。
+ * [waitOrSteer] 在用户插话时提前结束动作前的停留和间隔，
+ * 让模型及时读到新消息。已经开始的动作不受影响。
  */
 class SteerSignal internal constructor(internal val pending: StateFlow<Boolean>) : AbstractCoroutineContextElement(SteerSignal) {
     companion object Key : CoroutineContext.Key<SteerSignal>

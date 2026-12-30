@@ -38,7 +38,6 @@ class ConfirmationDeviceTest {
 
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private lateinit var shell: IDeckShell
-    // 界面发起的任务在第一个工具调用前另问一次意图(没配轻量模型时问的就是这个模型):固定答 ACT,不占脚本
     private val agent = ScriptedAgent()
     private var appTask = -1
 

@@ -40,7 +40,7 @@ object LinkPolicy {
             return null
         }
         val scheme = SCHEME.find(uri!!)?.groupValues?.get(1)?.lowercase() ?: return "uri must start with a scheme, e.g. https:// or app://."
-        if (scheme in BLOCKED_SCHEMES) return "$scheme: links are not supported by phone_open_link."
+        if (scheme in BLOCKED_SCHEMES) return "$scheme: links are not supported."
         if (scheme == "package") return "package: uris are only for action $APP_DETAILS."
         if ((scheme == "http" || scheme == "https") && pkg == null) {
             return "A web link needs package (the app that should open it); otherwise it would open in a browser."

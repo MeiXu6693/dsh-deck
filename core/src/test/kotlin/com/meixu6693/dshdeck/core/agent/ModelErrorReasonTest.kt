@@ -75,7 +75,7 @@ class ModelErrorReasonTest {
         assertFalse(reason.contains("接口类型"))
     }
 
-    /** 整条链失败:主消息是主模型的错误,后面附每个模型的状态码与一行摘要(MK-1 第 2 批)。 */
+    /** 先给出首次错误，再按尝试顺序附上状态码与一行摘要。 */
     @Test fun chainFailedLeadsWithPrimaryAndListsTrail() {
         val primary = ModelError.RateLimited(null)
         val e = ModelError.ChainFailed(primary, listOf("inferx-main" to primary, "gemini-backup" to ModelError.Server(400)))

@@ -80,7 +80,7 @@ internal fun userReason(e: ModelError): String = when (e) {
     is ModelError.AccountPlanNotAllowed ->
         "你的 ${e.account} 订阅档位不能用这个接口(HTTP 403)。${if (e.detail.isEmpty()) "" else "服务端说明:${quoted(e.detail)}。"}可以改用 ${e.account} 的 API Key,或在设置 › 模型里换一个模型。"
     is ModelError.ChainFailed -> {
-        // 主消息是主模型最初的错误(上面按它的类型生成),后面附整条链每个模型的状态码与一行摘要(MK-1 第 2 批)
+        // 首次错误决定主要说明，后面依次列出每次尝试的状态码和摘要。
         val trail = e.entries.joinToString("；") { (name, err) ->
             "「$name」${chainErrorTag(err)}：${err.message.orEmpty().lineSequence().firstOrNull().orEmpty().take(80)}"
         }

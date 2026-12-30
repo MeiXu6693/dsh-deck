@@ -44,7 +44,7 @@ class RetryPolicy(
     companion object {
         private const val MIN_RETRY_AFTER_MS = 1_000L
 
-        /** 不重试:出错就交出(轻量模型出错时这一步直接改问主模型)。 */
+        /** 首次出错就返回。 */
         val NONE = RetryPolicy(maxRetries = 0)
 
         /** 一时的故障,过一会儿再发同一个请求可能就好了。 */

@@ -32,7 +32,7 @@ sealed class ModelError(message: String, cause: Throwable? = null) : Exception(m
      */
     class ModelNotAvailable(val model: String = "", val detail: String = "") :
         ModelError(if (model.isEmpty()) "这个账号用不了该模型(没开通或没权限)" else "这个账号用不了模型「$model」(没开通或没权限)")
-    /** 服务端明说这个模型不支持调用工具(带工具的请求被拒)。Deck 干活靠工具,它当不了主模型。 */
+    /** 服务端明确拒绝了带工具的请求。 */
     class ToolsUnsupported(val model: String = "") :
         ModelError(if (model.isEmpty()) "该模型不支持调用工具" else "模型「$model」不支持调用工具")
     class Network(cause: Throwable? = null) : ModelError("网络连接失败", cause)
@@ -51,7 +51,7 @@ sealed class ModelError(message: String, cause: Throwable? = null) : Exception(m
      * 回复不完整、不能用,重发同一个请求通常就好;和接口配置无关。
      */
     class StreamCut : ModelError("回复还没传完,连接就被断开了")
-    /** [detail] 保住服务商的报错原话:分类归 Server 走切换,原话给连接探测等诊断场景看(MK-1 第 2 批)。 */
+    /** [detail] 保留服务端原始错误，供连接诊断使用。 */
     class Server(val status: Int, val detail: String? = null) : ModelError(
         "模型服务出错(HTTP $status)" + (detail?.takeIf { it.isNotBlank() }?.let { ":" + it.take(200) } ?: ""),
     )
@@ -75,8 +75,8 @@ sealed class ModelError(message: String, cause: Throwable? = null) : Exception(m
     class BadResponse(detail: String = "", cause: Throwable? = null) :
         ModelError(if (detail.isEmpty()) "模型返回了无法解析的内容" else "模型返回了无法解析的内容: $detail", cause)
     /**
-     * 主模型链整条都试过、全部失败(MK-1 第 2 批):[primary] 是主模型最初的错误,失败说法以它为主;
-     * [entries] 按尝试顺序记每个模型(名字、它犯的错误),主模型自己是第一条。任务/每日预算错误不包这层,原样交出。
+     * 全部尝试失败时，用 [primary] 表示最初的错误。
+     * [entries] 按尝试顺序记录模型和错误。任务或每日预算错误直接返回。
      */
     class ChainFailed(val primary: ModelError, val entries: List<Pair<String, ModelError>>) :
         ModelError(primary.message.orEmpty())

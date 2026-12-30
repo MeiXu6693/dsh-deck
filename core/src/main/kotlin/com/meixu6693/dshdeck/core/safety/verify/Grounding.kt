@@ -53,11 +53,11 @@ internal object Grounding {
     private val FRAGMENT_BREAK = Regex("[^\\p{L}]+")
     private val PIECE_BREAK = Regex("[^\\p{L}\\p{N}]+")
     /**
-     * 不同模型引用的写法:元素编号(@e16、@v2,可能套在括号里)、方括号脚注([1]、[^2]、【3】)。
+     * 不同模型引用的写法:元素编号(@e16,可能套在括号里)、方括号脚注([1]、[^2]、【3】)。
      * 不是回答的内容,比对前去掉。边界用前后断言:后面紧跟汉字(@e46显示)也要认出来。
      */
     private val REF_CITATION = Regex(
-        "[(\\[【]\\s*@[ev]\\d+(?:\\s*[,、]\\s*@[ev]\\d+)*\\s*[)\\]】]|(?<![A-Za-z0-9_])@[ev]\\d+(?!\\d)",
+        "[(\\[【]\\s*@e\\d+(?:\\s*[,、]\\s*@e\\d+)*\\s*[)\\]】]|(?<![A-Za-z0-9_])@e\\d+(?!\\d)",
     )
     private val FOOTNOTE = Regex("\\[\\^?\\d{1,3}]|【\\d{1,3}】")
     private val MAGNITUDE = mapOf("亿" to 8, "万" to 4, "千" to 3)

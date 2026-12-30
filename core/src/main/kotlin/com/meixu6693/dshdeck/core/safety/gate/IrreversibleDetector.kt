@@ -214,7 +214,7 @@ object IrreversibleDetector {
 
     private fun combo(args: JsonObject) = str(args, "key")?.let(CdpKeys::parseCombo)
 
-    /** 打字给的是一个点(坐标,或换成坐标之前的 @vN),不是树里的元素。 */
+    /** 使用坐标输入时，根据触点检查目标区域。 */
     private fun atPoint(args: JsonObject) = args["x"] != null || str(args, "ref")?.let { !PAGE_REF_RE.matches(it) } == true
 
     /**

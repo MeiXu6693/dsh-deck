@@ -1,7 +1,7 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import com.meixu6693.dshdeck.core.sandbox.WorkspacePaths
-import com.meixu6693.dshdeck.core.sandbox.GuestSession
+import com.meixu6693.dshdeck.core.sandbox.GuestProcess
 import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import android.content.Context
@@ -15,7 +15,6 @@ import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import com.meixu6693.dshdeck.core.workspace.WorkspacePathCheck
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxPort
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
-import com.meixu6693.dshdeck.core.cap.sandbox.SandboxShell
 import com.meixu6693.dshdeck.core.cap.sandbox.PhoneCommandHandler
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
 import com.meixu6693.dshdeck.core.cap.sandbox.ShareRules
@@ -130,7 +129,7 @@ class AndroidSandbox internal constructor(
         }
     }
 
-    private fun watchExit(lease: SandboxTree.Lease, process: GuestSession) {
+    private fun watchExit(lease: SandboxTree.Lease, process: GuestProcess) {
         // The process can exit without a caller ever waiting or closing its streams.
         CoroutineScope(Dispatchers.IO).launch {
             val exit = runCatching { process.exited.await() }.getOrDefault(-1)
@@ -271,43 +270,22 @@ class AndroidSandbox internal constructor(
             ensureGuestDirectory(guestCwd)
             if (phoneMounts == null) guest.openProcess(dirs.rootfs, argv, guestCwd, env)
             else withContext(Dispatchers.IO) {
-                check(sharedHarnessWorkspaces && guest.capabilities.directoryBinds)
+                check(sharedHarnessWorkspaces)
                 guest.openWithDirectories(dirs.rootfs, argv, guestCwd, env, phoneMounts.prepare(dirs))
             }
         }
     }
 
-    suspend fun openShell(key: WorkspaceKey, cols: Int = 80, rows: Int = 24): SandboxShell = openShell(key.wire, cols, rows)
-
-    override suspend fun openShell(workspace: String, cols: Int, rows: Int): SandboxShell {
-        requireReady()
-        if (!guest.capabilities.interactiveShell) {
-            throw SandboxError("terminal_unavailable", "This runtime has no interactive terminal.", false)
-        }
-        val network = (status() as? SandboxStatus.Ready)?.network == true
-        if (freeBytes() < MIN_FREE_BYTES) {
-            throw SandboxError("storage_low", "The phone has less than 500 MB free, so the terminal cannot open.", false)
-        }
-        val cwd = workspaceGuestPath(workspace)
-        val env = GuestEnvironment.base(
-            home = cwd, network = network, extra = mapOf("DECK_CONVERSATION" to workspace), terminal = true,
-        ).withDsh()
-        return openGuest(workspace, network) {
-            ensureGuestDirectory(cwd)
-            guest.openShell(dirs.rootfs, cwd, cols.coerceIn(1, 1000), rows.coerceIn(1, 1000), env)
-        }
-    }
-
     /** Reserve one snapshot for each long-lived guest. Startup and exit must not race a tree reset. */
-    private suspend fun <T : GuestSession> openGuest(
+    private suspend fun openGuest(
         workspace: String,
         network: Boolean,
         config: Map<String, ByteArray>? = null,
         startup: Map<String, ByteArray> = emptyMap(),
-        start: suspend () -> T,
-    ): T {
+        start: suspend () -> GuestProcess,
+    ): GuestProcess {
         require(startup.keys.all { STARTUP_FILE.matches(it) }) { "Invalid startup file path" }
-        val running = AtomicReference<T?>()
+        val running = AtomicReference<GuestProcess?>()
         var entered = false
         val lease = tree.lease {
             work.revoke()

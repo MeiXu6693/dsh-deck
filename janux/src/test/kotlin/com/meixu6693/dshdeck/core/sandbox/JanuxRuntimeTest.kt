@@ -20,7 +20,7 @@ import org.junit.rules.TemporaryFolder
 class JanuxRuntimeTest {
     @get:Rule val temp = TemporaryFolder()
 
-    private val store by lazy { temp.newFolder("janux-debian13-rootfs") }
+    private val store by lazy { temp.newFolder("r") }
     private val launcher by lazy { File(temp.root, "launcher") }
     private val runtime: GuestRuntime by lazy { JanuxRuntime(launcher, store, WorkspaceFileGate(NioFdSys)) }
 
@@ -36,21 +36,16 @@ class JanuxRuntimeTest {
     }
 
     @Test fun aDifferentStoreOrSymlinkCannotRedirectGuestAccess() {
-        val foreign = temp.newFolder("appine-debian13-rootfs")
+        val foreign = temp.newFolder("other-store")
         val original = File(foreign, "data").apply { writeText("keep") }
         Files.createSymbolicLink(File(store, "alias").toPath(), foreign.toPath())
         assertThrows(IllegalArgumentException::class.java) { runtime.readFile(foreign, "/data") }
-        assertThrows(IOException::class.java) { runtime.readFile(store, "/../appine-debian13-rootfs/data") }
+        assertThrows(IOException::class.java) { runtime.readFile(store, "/../other-store/data") }
         assertThrows(IOException::class.java) { runtime.writeFile(store, "/alias/data", byteArrayOf()) }
         assertEquals("keep", original.readText())
     }
 
-    @Test fun unsupportedCapabilitiesAndHostControlsFailClosed() {
-        assertFalse(runtime.capabilities.interactiveShell)
-        assertFalse(runtime.capabilities.phoneStorage)
-        assertThrows(UnsupportedOperationException::class.java) {
-            runBlocking { runtime.openShell(store, "/", 80, 24, emptyMap()) }
-        }
+    @Test fun reservedHostControlsFailClosed() {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { runtime.run(store, listOf("true"), "/", mapOf("ORONIX_TEST" to "1"), 1000) }
         }
@@ -113,7 +108,6 @@ class JanuxRuntimeTest {
         val second = temp.newFolder("B")
         val mounts = listOf(GuestDirectory(first, "/workspace/one"), GuestDirectory(second, "/workspace/two", true))
         val args = listOf("true")
-        assertTrue(runtime.capabilities.directoryBinds)
         runtime.openWithDirectories(store, args, "/", emptyMap(), mounts).use { process ->
             val actual = process.stdout.bufferedReader().readLines()
             assertEquals(listOf("-b", "$first:/workspace/one:ro", "-b", "$second:/workspace/two:rw", store.path), actual.take(5))

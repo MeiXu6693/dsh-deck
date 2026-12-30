@@ -47,7 +47,7 @@ class NativeWorkspaceStoreFs(private val runtime: GuestRuntime) : WorkspaceStore
     override suspend fun list(store: File, root: String): StoreListing = runtime.listStore(store, root)
 
     override suspend fun discardSnapshot(store: File, root: String, expected: Map<String, WorkspaceSnapshotFile>) {
-        // The public Appine file interface has no unlink. Run the guest's installed
+        // Run the guest's installed
         // Python with an argument vector, without resolving guest paths on Android.
         for (batch in expected.entries.chunked(32)) {
             val argv = listOf("/usr/bin/python3", "-I", "-S", "-c", DISCARD, root) +
@@ -94,7 +94,7 @@ class NativeWorkspaceStoreFs(private val runtime: GuestRuntime) : WorkspaceStore
 
 data class WorkspaceSnapshotFile(val size: Long, val sha256: String)
 
-class AppineWorkspace(
+class GuestWorkspace(
     val domain: String,
     private val backend: WorkspaceBackend,
     private val store: File,
@@ -347,7 +347,7 @@ class AppineWorkspace(
             throw SandboxError("workspace_conflict", "The host folder changed since the snapshot; the original is kept.", true)
         }
         val listing = files.list(store, guestRoot)
-            ?: throw SandboxError("provider_unsupported", "The Appine public file interface cannot enumerate the store workspace.", false)
+            ?: throw SandboxError("provider_unsupported", "Cannot enumerate the guest workspace.", false)
         if (listing.links.isNotEmpty()) {
             throw SandboxError("link_not_allowed", "The guest created symbolic links; nothing was written back.", true)
         }
@@ -545,7 +545,7 @@ class AppineWorkspace(
 }
 
 /** Binds authorization domains to stores; two writable domains may never share a store. */
-class AppineWorkspaceRegistry {
+class GuestWorkspaceRegistry {
     private val bindings = HashMap<String, String>()
     private val writableStores = HashMap<String, String>()
 

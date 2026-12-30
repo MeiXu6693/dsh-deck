@@ -6,7 +6,7 @@ import java.time.ZoneOffset
 import java.util.Locale
 
 /** Builds the fixed environment given to guest programs; never inherits the Android process environment. */
-object AppineEnvironment {
+object GuestEnvironment {
     val PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     val NO_PROXY = LocalHosts.NO_PROXY
     private val NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
@@ -22,20 +22,14 @@ object AppineEnvironment {
         network: Boolean,
         proxy: String = "",
         extra: Map<String, String> = emptyMap(),
-        terminal: Boolean = false,
     ): Map<String, String> = buildMap {
         put("PATH", PATH)
         put("HOME", home)
         put("LANG", "C.UTF-8")
         put("TMPDIR", "/tmp")
-        put("TZ", AppineEnvironment.timezone())
+        put("TZ", GuestEnvironment.timezone())
         put("SHELL", "/bin/bash")
-        if (terminal) {
-            put("TERM", "xterm-256color")
-            put("HISTFILE", "/dev/null")
-        } else {
-            put("TERM", "dumb")
-        }
+        put("TERM", "dumb")
         if (network && proxy.isNotBlank()) {
             for (name in listOf("http_proxy", "https_proxy", "all_proxy")) {
                 put(name, proxy)

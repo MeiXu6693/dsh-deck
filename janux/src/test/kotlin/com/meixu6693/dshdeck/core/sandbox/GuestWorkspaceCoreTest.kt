@@ -20,7 +20,7 @@ import java.nio.file.Files
 import java.util.TreeMap
 
 /** Snapshot / writeback / conflict / revoke / quota tests with an in-memory store file surface. */
-class AppineWorkspaceTest {
+class GuestWorkspaceTest {
     @Test
     fun compareAgainstLiveStoreAndRepairChangedAndMissingFiles() {
         val batch = mapOf("same" to byteArrayOf(1), "changed" to byteArrayOf(2), "missing" to byteArrayOf(3))
@@ -105,7 +105,7 @@ class AppineWorkspaceTest {
     private data class IncrementalFixture(
         val root: File,
         val fs: FakeStoreFs,
-        val workspace: AppineWorkspace,
+        val workspace: GuestWorkspace,
         val sys: CountingFdSys,
         val backend: LocalWorkspaceBackend,
     )
@@ -119,11 +119,11 @@ class AppineWorkspaceTest {
         val gate = WorkspaceFileGate(sys)
         val backend = LocalWorkspaceBackend(domain, root, gate, writable = true, privateSnapshot = private)
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace(domain, backend, Files.createTempDirectory("workspace-incremental-store").toFile(), fs)
+        val workspace = GuestWorkspace(domain, backend, Files.createTempDirectory("workspace-incremental-store").toFile(), fs)
         return IncrementalFixture(root, fs, workspace, sys, backend)
     }
 
-    private fun fixture(): Triple<File, FakeStoreFs, AppineWorkspace> {
+    private fun fixture(): Triple<File, FakeStoreFs, GuestWorkspace> {
         val root = Files.createTempDirectory("workspace-host").toFile()
         File(root, "sub").mkdirs()
         File(root, "a.txt").writeText("one")
@@ -132,7 +132,7 @@ class AppineWorkspaceTest {
         val backend = LocalWorkspaceBackend("domain-a", root, CORE_GATE, writable = true)
         val fs = FakeStoreFs()
         val store = Files.createTempDirectory("workspace-store").toFile()
-        val workspace = AppineWorkspace("domain-a", backend, store, fs)
+        val workspace = GuestWorkspace("domain-a", backend, store, fs)
         return Triple(root, fs, workspace)
     }
 
@@ -174,7 +174,7 @@ class AppineWorkspaceTest {
         var valid = true
         val backend = LocalWorkspaceBackend("domain-r", root, CORE_GATE, writable = true) { valid }
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("domain-r", backend, Files.createTempDirectory("ws-store").toFile(), fs)
+        val workspace = GuestWorkspace("domain-r", backend, Files.createTempDirectory("ws-store").toFile(), fs)
         workspace.open()
         workspace.snapshot()
         fs.files["/workspace/a.txt"] = "guest".toByteArray()
@@ -216,7 +216,7 @@ class AppineWorkspaceTest {
         val backend = FailingBackend(LocalWorkspaceBackend("domain-b", root, CORE_GATE, writable = true), "b.txt")
         val fs = FakeStoreFs()
         val journal = File(root.parentFile, "rollback-journal.json")
-        val workspace = AppineWorkspace("domain-b", backend, Files.createTempDirectory("ws-store").toFile(), fs, journal = journal)
+        val workspace = GuestWorkspace("domain-b", backend, Files.createTempDirectory("ws-store").toFile(), fs, journal = journal)
         workspace.open(); workspace.snapshot()
         fs.files["/workspace/a.txt"] = "A2".toByteArray()
         fs.files["/workspace/b.txt"] = "B2".toByteArray()
@@ -233,7 +233,7 @@ class AppineWorkspaceTest {
         File(root, "a.txt").writeText("12345")
         val backend = LocalWorkspaceBackend("domain-q", root, CORE_GATE, writable = true)
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("domain-q", backend, Files.createTempDirectory("ws-store").toFile(), fs, maxBytes = 3)
+        val workspace = GuestWorkspace("domain-q", backend, Files.createTempDirectory("ws-store").toFile(), fs, maxBytes = 3)
         workspace.open()
         val error = assertThrows(SandboxError::class.java) { runBlocking { workspace.snapshot() } }
         assertEquals("quota_exceeded", error.code)
@@ -256,7 +256,7 @@ class AppineWorkspaceTest {
         File(root, "a.txt").writeText("one")
         Files.createSymbolicLink(File(root, "link").toPath(), File(root, "a.txt").toPath())
         val backend = LocalWorkspaceBackend("domain-l", root, CORE_GATE, writable = true)
-        val workspace = AppineWorkspace("domain-l", backend, Files.createTempDirectory("ws-store").toFile(), FakeStoreFs())
+        val workspace = GuestWorkspace("domain-l", backend, Files.createTempDirectory("ws-store").toFile(), FakeStoreFs())
         workspace.open()
         val error = assertThrows(SandboxError::class.java) { runBlocking { workspace.snapshot() } }
         assertEquals("link_not_allowed", error.code)
@@ -278,7 +278,7 @@ class AppineWorkspaceTest {
             for ((name, target) in links) Files.createSymbolicLink(profile.toPath().resolve(name), target)
             val backend = LocalWorkspaceBackend(domain, root, CORE_GATE, writable = true, privateSnapshot = true)
             val fs = FakeStoreFs()
-            val workspace = AppineWorkspace(domain, backend, Files.createTempDirectory("store").toFile(), fs)
+            val workspace = GuestWorkspace(domain, backend, Files.createTempDirectory("store").toFile(), fs)
             workspace.open()
             workspace.snapshot()
             val path = "/workspace/profiles/web/config.json"
@@ -303,7 +303,7 @@ class AppineWorkspaceTest {
         Files.createSymbolicLink(root.toPath().resolve("dir"), outside)
         val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, privateSnapshot = true)
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("app-work", backend, Files.createTempDirectory("store").toFile(), fs)
+        val workspace = GuestWorkspace("app-work", backend, Files.createTempDirectory("store").toFile(), fs)
         workspace.open()
         workspace.snapshot()
         for (name in listOf("link", "dir/original")) {
@@ -332,7 +332,7 @@ class AppineWorkspaceTest {
             assertEquals("quota_exceeded", assertThrows(SandboxError::class.java) { external.list() }.code)
             val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, privateSnapshot = true)
             val fs = FakeStoreFs()
-            val workspace = AppineWorkspace("app-work", backend, root, fs)
+            val workspace = GuestWorkspace("app-work", backend, root, fs)
             workspace.open()
             workspace.snapshot()
             assertEquals(count, fs.files.size)
@@ -352,7 +352,7 @@ class AppineWorkspaceTest {
         val root = Files.createTempDirectory("private-batch").toFile()
         val backend = LocalWorkspaceBackend("harness-home", root, CORE_GATE, writable = true, privateSnapshot = true)
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("harness-home", backend, root, fs, maxBytes = 2L shl 20)
+        val workspace = GuestWorkspace("harness-home", backend, root, fs, maxBytes = 2L shl 20)
         File(root, "a").writeBytes(ByteArray(2 shl 20))
         val b = File(root, "b").apply { writeText("b") }
         workspace.open()
@@ -379,7 +379,7 @@ class AppineWorkspaceTest {
         Files.createLink(root.toPath().resolve("other"), linked.toPath())
         val backend = LocalWorkspaceBackend("harness-home", root, CORE_GATE, writable = true, privateSnapshot = true)
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("harness-home", backend, root, fs)
+        val workspace = GuestWorkspace("harness-home", backend, root, fs)
         workspace.open()
         workspace.snapshot()
         val path = "/workspace/profiles/web/node_modules/plugin/index.js"
@@ -407,7 +407,7 @@ class AppineWorkspaceTest {
                 val fs = FakeStoreFs()
                 val notices = mutableListOf<Int>()
                 val backend = LocalWorkspaceBackend(domain, root, CORE_GATE, writable = true, privateSnapshot = true)
-                val workspace = AppineWorkspace(domain, backend, root, fs, onPrivateOverflow = { notices.add(it) })
+                val workspace = GuestWorkspace(domain, backend, root, fs, onPrivateOverflow = { notices.add(it) })
                 workspace.open()
                 workspace.snapshot()
                 assertEquals(listOf(1), notices)
@@ -449,7 +449,7 @@ class AppineWorkspaceTest {
             val backend = LocalWorkspaceBackend("app-work", root, CORE_GATE, writable = true, privateSnapshot = true)
             val fs = FakeStoreFs()
             val notices = mutableListOf<Int>()
-            val workspace = AppineWorkspace("app-work", backend, root, fs, maxBytes = 4,
+            val workspace = GuestWorkspace("app-work", backend, root, fs, maxBytes = 4,
                 onPrivateOverflow = { notices.add(it) })
             workspace.open()
             workspace.snapshot()
@@ -479,7 +479,7 @@ class AppineWorkspaceTest {
             }
             val fs = FakeStoreFs()
             val backend = LocalWorkspaceBackend("external", root, CORE_GATE, writable = true)
-            val workspace = AppineWorkspace("external", backend, root, fs,
+            val workspace = GuestWorkspace("external", backend, root, fs,
                 onPrivateOverflow = { error("external grants must never allow partial import") })
             workspace.open()
             assertEquals("file_too_large", assertThrows(SandboxError::class.java) {
@@ -511,7 +511,7 @@ class AppineWorkspaceTest {
             }
         }
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("d", faulty, root, fs, journal = journal)
+        val workspace = GuestWorkspace("d", faulty, root, fs, journal = journal)
         runBlocking {
             workspace.open()
             workspace.snapshot()
@@ -528,7 +528,7 @@ class AppineWorkspaceTest {
     @Test
     fun differentDomainsCannotShareWritableStore() {
         val store = Files.createTempDirectory("shared-store").toFile()
-        val registry = AppineWorkspaceRegistry()
+        val registry = GuestWorkspaceRegistry()
         registry.bind("domain-one", store, writable = true)
         val error = assertThrows(SandboxError::class.java) { registry.bind("domain-two", store, writable = true) }
         assertEquals("store_conflict", error.code)
@@ -554,7 +554,7 @@ class AppineWorkspaceTest {
         val journal = File.createTempFile("recovery", ".json")
         journal.writeText("""{"domain":"d","entries":[{"path":"a","existed":false},{"path":"b","existed":true}]}""")
         val backend = LocalWorkspaceBackend("d",root,CORE_GATE,writable=true)
-        val workspace = AppineWorkspace("d",backend,root,FakeStoreFs(),journal=journal)
+        val workspace = GuestWorkspace("d",backend,root,FakeStoreFs(),journal=journal)
         assertThrows(Exception::class.java) { runBlocking { workspace.open() } }
         assertEquals("current",host.readText())
         assertTrue(journal.isFile)
@@ -563,11 +563,11 @@ class AppineWorkspaceTest {
     @Test fun restoreFailurePreservesJournalForRetry() {
         val (host, journal, backend) = interrupted()
         val root = host.parentFile
-        val workspace = AppineWorkspace("d",FailingBackend(backend,"a"),root,FakeStoreFs(),journal=journal)
+        val workspace = GuestWorkspace("d",FailingBackend(backend,"a"),root,FakeStoreFs(),journal=journal)
         assertThrows(SandboxError::class.java) { runBlocking { workspace.open() } }
         assertEquals("current",host.readText())
         assertTrue(journal.isFile)
-        runBlocking { AppineWorkspace("d",backend,root,FakeStoreFs(),journal=journal).open() }
+        runBlocking { GuestWorkspace("d",backend,root,FakeStoreFs(),journal=journal).open() }
         assertEquals("old",host.readText())
         assertFalse(journal.exists())
     }
@@ -715,7 +715,7 @@ class AppineWorkspaceTest {
         val delegate = LocalWorkspaceBackend("domain-bi", root, gate, writable = true)
         val fs = FakeStoreFs()
         val journal = File(root.parentFile, "rollback-inc-${System.nanoTime()}.json")
-        val workspace = AppineWorkspace(
+        val workspace = GuestWorkspace(
             "domain-bi", FailingBackend(delegate, "b.txt"),
             Files.createTempDirectory("workspace-rollback-inc-store").toFile(), fs, journal = journal,
         )
@@ -747,7 +747,7 @@ class AppineWorkspaceTest {
         val gate = WorkspaceFileGate(sys)
         val backend = LocalWorkspaceBackend("domain-ri", root, gate, writable = true, privateSnapshot = true) { valid }
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("domain-ri", backend, Files.createTempDirectory("store").toFile(), fs)
+        val workspace = GuestWorkspace("domain-ri", backend, Files.createTempDirectory("store").toFile(), fs)
         workspace.open(); workspace.snapshot()
         val version = workspace.currentVersion
         valid = false
@@ -777,7 +777,7 @@ class AppineWorkspaceTest {
         val delegate = LocalWorkspaceBackend("domain-s", root, gate, writable = true)
         val backend = NoStampBackend(delegate)
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("domain-s", backend, Files.createTempDirectory("store").toFile(), fs)
+        val workspace = GuestWorkspace("domain-s", backend, Files.createTempDirectory("store").toFile(), fs)
         workspace.open(); workspace.snapshot()
         assertEquals(setOf("a.txt", "b.txt"), backend.reads.toSet())
         backend.reads.clear(); sys.reads.clear(); fs.writes.clear()
@@ -844,7 +844,7 @@ class AppineWorkspaceTest {
             }
         }
         val fs = FakeStoreFs()
-        val workspace = AppineWorkspace("d", uncertain, root, fs)
+        val workspace = GuestWorkspace("d", uncertain, root, fs)
         workspace.open()
         workspace.snapshot()
         fs.files["/workspace/a"] = "after".toByteArray()
@@ -856,7 +856,7 @@ class AppineWorkspaceTest {
         val (host, journal, backend) = interrupted()
         val root = host.parentFile
         host.writeText("later")
-        val workspace = AppineWorkspace("d", backend, root, FakeStoreFs(), journal = journal)
+        val workspace = GuestWorkspace("d", backend, root, FakeStoreFs(), journal = journal)
         assertThrows(IOException::class.java) { runBlocking { workspace.open() } }
         assertTrue(journal.isFile)
         assertEquals("later", File(root, "a").readText())
@@ -926,7 +926,7 @@ class AppineWorkspaceTest {
         val host = object : WorkspaceBackend by f.backend {
             override fun list() = f.backend.list().let { if (duplicate) it + it.first() else it }
         }
-        val workspace = AppineWorkspace(host.domain, host, f.root, f.fs)
+        val workspace = GuestWorkspace(host.domain, host, f.root, f.fs)
         workspace.open()
         workspace.snapshot()
         duplicate = true
@@ -940,7 +940,7 @@ class AppineWorkspaceTest {
         val host = object : WorkspaceBackend by f.backend {
             override fun write(rel: String, bytes: ByteArray) = Unit
         }
-        val workspace = AppineWorkspace(host.domain, host, f.root, f.fs)
+        val workspace = GuestWorkspace(host.domain, host, f.root, f.fs)
         workspace.open()
         workspace.snapshot()
         f.fs.files["/workspace/a.txt"] = "edit".toByteArray()
@@ -958,7 +958,7 @@ class AppineWorkspaceTest {
                 File(f.root, "a.txt").writeText("modified during import")
             }
         }
-        val workspace = AppineWorkspace(f.backend.domain, f.backend, f.root, store)
+        val workspace = GuestWorkspace(f.backend.domain, f.backend, f.root, store)
         workspace.open()
         assertEquals("workspace_conflict", assertThrows(SandboxError::class.java) {
             runBlocking { workspace.beginSession() }

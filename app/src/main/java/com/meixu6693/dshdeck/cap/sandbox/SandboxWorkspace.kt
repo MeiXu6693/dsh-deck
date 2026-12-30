@@ -1,7 +1,7 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
-import com.meixu6693.dshdeck.core.sandbox.AppineWorkspace
+import com.meixu6693.dshdeck.core.sandbox.GuestWorkspace
 import com.meixu6693.dshdeck.core.sandbox.LocalWorkspaceBackend
 import com.meixu6693.dshdeck.core.sandbox.NativeWorkspaceStoreFs
 import com.meixu6693.dshdeck.core.sandbox.WorkspacePaths
@@ -18,7 +18,7 @@ internal class SandboxWorkspace(
     @Volatile private var generation: String? = null
     private var notified = 0
     private val sync by lazy {
-        AppineWorkspace(
+        GuestWorkspace(
             domain = "app-work:" + dirs.root.canonicalPath,
             backend = LocalWorkspaceBackend("app-work", dirs.work, dirs.gate, writable = true, privateSnapshot = true) {
                 dirs.root.isDirectory

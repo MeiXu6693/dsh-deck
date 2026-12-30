@@ -1,15 +1,13 @@
 package com.meixu6693.dshdeck.core.sandbox
 
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxProcess
-import com.meixu6693.dshdeck.core.cap.sandbox.SandboxShell
 import java.io.ByteArrayOutputStream
-import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Deferred
 
 /** One result of a non-interactive guest command. Output combines stdout and stderr. */
-class AppineCommandOutcome(
+class GuestCommandOutcome(
     val exitCode: Int,
     val output: ByteArray,
     val droppedBytes: Long,
@@ -17,28 +15,17 @@ class AppineCommandOutcome(
     val durationMs: Long,
 )
 
-// Keep the public Appine result and environment types available to existing callers.
-typealias GuestCommandOutcome = AppineCommandOutcome
-typealias GuestEnvironment = AppineEnvironment
-
-data class GuestCapabilities(val interactiveShell: Boolean = false, val phoneStorage: Boolean = false,
-    val directoryBinds: Boolean = false)
-
 /** One host directory mapped for the lifetime of a particular process and its children. */
 data class GuestDirectory(val source: File, val target: String, val writable: Boolean = false)
 
-interface GuestSession : Closeable {
+interface GuestProcess : SandboxProcess {
     val exited: Deferred<Int>
     fun markRevoked()
 }
 
-interface GuestProcess : GuestSession, SandboxProcess
-interface GuestShell : GuestSession, SandboxShell
 
-/** A private Debian store. Paths other than store and archive are always guest paths. */
+/** A private Janux store. Paths other than store and archive are always guest paths. */
 interface GuestRuntime {
-    val capabilities: GuestCapabilities
-
     /** Independent session ownership for bootstrap and verification of a staged store. */
     fun isolated(): GuestRuntime
     fun shutdownAll()
@@ -70,10 +57,6 @@ interface GuestRuntime {
         return openProcess(store, argv, cwd, env)
     }
 
-    suspend fun openShell(
-        store: File, cwd: String, cols: Int, rows: Int, env: Map<String, String>,
-    ): GuestShell = throw UnsupportedOperationException("Interactive shell unavailable")
-
     /** Lists regular files and links below [root] inside the guest store by running find there. */
     suspend fun listStore(store: File, root: String): StoreListing {
         // NUL framing preserves spaces and lets us reject embedded control characters.
@@ -85,20 +68,7 @@ interface GuestRuntime {
         if (result.exitCode != 0 || result.timedOut || result.droppedBytes != 0L) {
             throw IOException("Incomplete workspace listing (exit ${result.exitCode})")
         }
-        val records = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(result.output))
-            .toString().split('\u0000')
-        val divider = records.indexOf("OTHER")
-        if (records.first() != "FILES" || divider < 1 || divider >= records.size - 2 ||
-            records.last() != "" || records[records.lastIndex - 1] != "END") {
-            throw IOException("Malformed workspace listing")
-        }
-        val seen = HashSet<String>()
-        fun paths(items: List<String>) = items.map {
-            if (!it.startsWith("./") || !seen.add(it)) throw IOException("Invalid workspace entry")
-            WorkspacePaths.normalize(it.substring(2))
-        }
-        return StoreListing(paths(records.subList(1, divider)),
-            paths(records.subList(divider + 1, records.size - 2)), confirmsDeletion = false)
+        return parseStoreListing(result.output)
     }
 
     companion object {
@@ -143,4 +113,32 @@ class BoundedOutput(private val limit: Int = GuestRuntime.OUTPUT_LIMIT) {
 
     @Synchronized
     fun snapshot(): Pair<ByteArray, Long> = out.toByteArray() to dropped
+}
+
+/** Compare with the live store. A child process may have modified it since the previous snapshot. */
+internal inline fun writeChangedFiles(
+    batch: Map<String, ByteArray>,
+    read: (String) -> ByteArray?,
+    write: (String, ByteArray) -> Unit,
+) {
+    for ((path, data) in batch) {
+        if (read(path)?.contentEquals(data) != true) write(path, data)
+    }
+}
+
+internal fun parseStoreListing(output: ByteArray): StoreListing {
+    val records = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(output))
+        .toString().split('\u0000')
+    val divider = records.indexOf("OTHER")
+    if (records.first() != "FILES" || divider < 1 || divider >= records.size - 2 ||
+        records.last() != "" || records[records.lastIndex - 1] != "END") {
+        throw IOException("Malformed workspace listing")
+    }
+    val seen = HashSet<String>()
+    fun paths(items: List<String>) = items.map {
+        if (!it.startsWith("./") || !seen.add(it)) throw IOException("Invalid workspace entry")
+        WorkspacePaths.normalize(it.substring(2))
+    }
+    return StoreListing(paths(records.subList(1, divider)),
+        paths(records.subList(divider + 1, records.size - 2)), confirmsDeletion = false)
 }

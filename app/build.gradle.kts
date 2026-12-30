@@ -291,7 +291,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
-    implementation(project(":appine"))
+    implementation(project(":janux"))
     implementation(project(":install"))
     implementation(project(":web-contract"))
     implementation(libs.snakeyaml)

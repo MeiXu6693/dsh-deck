@@ -23,7 +23,6 @@ class JanuxRuntime(
     private val live: File,
     private val files: WorkspaceFileGate,
 ) : GuestRuntime {
-    override val capabilities = GuestCapabilities(directoryBinds = true)
     private val staged = File(live.parentFile, live.name + ".new")
     private val children = mutableSetOf<Child>()
 

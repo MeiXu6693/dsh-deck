@@ -24,7 +24,7 @@ data class WorkspaceEntry(
     val versionStamp: String? = stamp,
 )
 
-/** Host-side authorized directory exposed as relative paths; never sees Appine store paths. */
+/** Host-side authorized directory exposed as relative paths; never sees Guest store paths. */
 interface WorkspaceBackend {
     val domain: String
     val writable: Boolean

@@ -52,8 +52,6 @@
     <string name="banner_a11y_restricted_detail">Cho phép cài đặt bị hạn chế trong thông tin ứng dụng của Deck</string>
     <string name="banner_a11y_locked">Điện thoại chưa được mở khóa từ khi khởi động, nên dịch vụ hỗ trợ tiếp cận không chạy</string>
     <string name="banner_a11y_locked_detail">Nó sẽ trở lại ngay khi bạn mở khóa điện thoại, không cần thay đổi cài đặt</string>
-    <string name="banner_no_model">Chưa có mô hình dùng được</string>
-    <string name="banner_no_model_detail">Thêm một mô hình hỗ trợ gọi công cụ</string>
     <string name="add">Thêm</string>
     <string name="banner_notif_off">Thông báo chưa được cho phép</string>
     <string name="banner_notif_off_detail">Bạn sẽ không thấy tiến trình hay cảnh báo “Cần bạn”</string>
@@ -67,8 +65,6 @@
     <string name="explain_a11y_not_running_body">Cài đặt hệ thống hiển thị dịch vụ hỗ trợ tiếp cận của Deck đang bật, nhưng thực tế nó không chạy (điều này thường xảy ra sau khi Deck bị dừng bắt buộc). Tắt Deck trong cài đặt hỗ trợ tiếp cận, rồi bật lại.</string>
     <string name="explain_a11y_restricted_off_body">Nếu Android ngăn bạn bật Deck, hãy mở thông tin ứng dụng của Deck và chọn “Cho phép cài đặt bị hạn chế” trong menu nếu có tùy chọn đó. Sau đó quay lại mục Hỗ trợ tiếp cận và bật Deck.</string>
     <string name="explain_a11y_restricted_body">Android có thể chặn hỗ trợ tiếp cận đối với ứng dụng cài ngoài cửa hàng ứng dụng cho đến khi cài đặt bị hạn chế được cho phép. Mở thông tin ứng dụng của Deck, mở menu của nó và chọn “Cho phép cài đặt bị hạn chế” nếu có. Sau đó tắt rồi bật lại Deck trong mục Hỗ trợ tiếp cận.</string>
-    <string name="explain_no_model">Thêm một mô hình</string>
-    <string name="explain_no_model_body">Deck cần một mô hình ngôn ngữ lớn có khả năng gọi công cụ để suy nghĩ và hành động. Chỉ cần nhập URL của nhà cung cấp, tên mô hình và khóa API.</string>
     <string name="explain_focus">Khuyến nghị Android 14 trở lên</string>
     <string name="explain_focus_body">Trên Android 12–13, công việc nền có thể ảnh hưởng tiêu điểm trên màn hình của bạn: khi Deck mở ứng dụng hoặc cuộn trên màn hình ảo, ô bạn đang nhập có thể mất tiêu điểm trong chốc lát và cần nhấn lại. Từ Android 14, màn hình ảo có tiêu điểm riêng. Điện thoại này chạy Android %1$s; tác vụ vẫn hoạt động bình thường.</string>
     <string name="explain_notif">Cho phép thông báo</string>

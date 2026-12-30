@@ -58,7 +58,6 @@
     <string name="phone_working">ペア設定と接続の最中です。数秒かかります</string>
     <string name="phone_success">スマホの操作を設定しました</string>
     <string name="phone_success_note">USB デバッグはオンのままにしてください。再起動後は、ワイヤレス デバッグをオンにすれば、Deck が自動で再接続します。</string>
-    <string name="phone_start_using">Deck を使いはじめる</string>
     <string name="done">完了</string>
     <string name="fail_wrong_code">ペア設定コードが違うか、期限切れです</string>
     <string name="fail_wrong_code_body">コードは、ペア設定のウィンドウを開くたびに変わります。「ペア設定コードによるデバイスのペア設定」をもう一度タップして、新しい 6 桁を入力してください。</string>

@@ -54,8 +54,6 @@
     <string name="banner_a11y_restricted_detail">Permita configurações restritas nas informações do app Deck</string>
     <string name="banner_a11y_locked">O celular não foi desbloqueado desde que ligou, então o serviço de acessibilidade não está em execução</string>
     <string name="banner_a11y_locked_detail">Ele volta quando você desbloquear o celular, sem nada para mudar nas configurações</string>
-    <string name="banner_no_model">Nenhum modelo utilizável ainda</string>
-    <string name="banner_no_model_detail">Adicione um modelo com suporte a chamada de ferramentas</string>
     <string name="add">Adicionar</string>
     <string name="banner_notif_off">Notificações não permitidas</string>
     <string name="banner_notif_off_detail">Você não verá o andamento nem os alertas de “Precisa de você”</string>
@@ -69,8 +67,6 @@
     <string name="explain_a11y_not_running_body">As configurações do sistema mostram o serviço de acessibilidade do Deck como ativado, mas ele não está realmente em execução (isso costuma acontecer depois que o Deck é forçado a parar). Desative o Deck nas configurações de acessibilidade e ative de novo.</string>
     <string name="explain_a11y_restricted_off_body">Se o Android impedir a ativação do Deck, abra as informações do app e selecione «Permitir configurações restritas» no menu, se a opção estiver disponível. Depois, volte a Acessibilidade e ative o Deck.</string>
     <string name="explain_a11y_restricted_body">O Android pode impedir que apps instalados fora de uma loja se conectem à acessibilidade até que as configurações restritas sejam permitidas. Abra as informações do Deck, abra o menu e escolha «Permitir configurações restritas», se disponível. Depois, desative o Deck e ative-o novamente em Acessibilidade.</string>
-    <string name="explain_no_model">Adicione um modelo</string>
-    <string name="explain_no_model_body">O Deck precisa de um modelo de linguagem grande com chamada de ferramentas para pensar e agir. Basta digitar a URL do provedor, o nome do modelo e uma chave de API.</string>
     <string name="explain_focus">Recomendado Android 14 ou superior</string>
     <string name="explain_focus_body">No Android 12–13, o trabalho em segundo plano pode afetar o foco da sua tela: quando o Deck abre um app ou rola a tela virtual, o campo em que você está digitando pode perder o foco por instantes e precisar de outro toque. A partir do Android 14, a tela virtual tem foco próprio. Este celular roda o Android %1$s; as tarefas continuam funcionando normalmente.</string>
     <string name="explain_notif">Permitir notificações</string>

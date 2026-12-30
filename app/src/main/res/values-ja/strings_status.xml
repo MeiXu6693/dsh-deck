@@ -52,8 +52,6 @@
     <string name="banner_a11y_restricted_detail">Deck のアプリ情報で「制限された設定」を許可してください</string>
     <string name="banner_a11y_locked">スマホを起動してからまだロックを解除していないため、ユーザー補助サービスが動作していません</string>
     <string name="banner_a11y_locked_detail">ロックを解除すると復帰します。設定を変える必要はありません</string>
-    <string name="banner_no_model">使えるモデルがまだありません</string>
-    <string name="banner_no_model_detail">ツール呼び出しに対応したモデルを追加してください</string>
     <string name="add">追加</string>
     <string name="banner_notif_off">通知が許可されていません</string>
     <string name="banner_notif_off_detail">進行状況や「対応が必要」の通知が表示されません</string>
@@ -67,8 +65,6 @@
     <string name="explain_a11y_not_running_body">システム設定では Deck のユーザー補助サービスがオンになっていますが、実際には動作していません(Deck を強制停止したあとによく起こります)。ユーザー補助の設定で Deck をいったんオフにして、もう一度オンにしてください。</string>
     <string name="explain_a11y_restricted_off_body">Android で Deck をオンにできない場合は、Deck のアプリ情報を開き、メニューに「制限された設定を許可」があれば選択してください。その後、ユーザー補助の設定に戻り、Deck をオンにしてください。</string>
     <string name="explain_a11y_restricted_body">Android では、アプリストア以外からインストールしたアプリについて、「制限された設定」を許可するまでユーザー補助サービスへの接続をブロックする場合があります。Deck のアプリ情報を開き、メニューに「制限された設定を許可」があれば選択してください。その後、ユーザー補助の設定で Deck をいったんオフにして、もう一度オンにしてください。</string>
-    <string name="explain_no_model">モデルを追加</string>
-    <string name="explain_no_model_body">Deck が考えて行動するには、ツール呼び出しに対応した大規模言語モデルが必要です。プロバイダーの URL、モデル名、API キーを入力するだけです。</string>
     <string name="explain_focus">Android 14 以降をおすすめします</string>
     <string name="explain_focus_body">Android 12～13 では、バックグラウンドの作業があなたの画面のフォーカスに影響することがあります。Deck が仮想画面でアプリを開いたりスクロールしたりすると、入力中の欄が一時的にフォーカスを失い、もう一度タップが必要になる場合があります。Android 14 以降は、仮想画面が独自のフォーカスを持ちます。このスマホは Android %1$s ですが、タスクは通常どおり動作します。</string>
     <string name="explain_notif">通知を許可</string>

@@ -52,8 +52,6 @@
     <string name="banner_a11y_restricted_detail">先在应用信息里允许受限制的设置</string>
     <string name="banner_a11y_locked">开机后还没解锁过手机，无障碍服务没在运行</string>
     <string name="banner_a11y_locked_detail">解锁一次后会自己恢复，不用改设置</string>
-    <string name="banner_no_model">还没有能用的模型</string>
-    <string name="banner_no_model_detail">添加一个支持工具调用的模型</string>
     <string name="add">添加</string>
     <string name="banner_notif_off">通知未允许</string>
     <string name="banner_notif_off_detail">会看不到进度和「需要你」提醒</string>
@@ -67,8 +65,6 @@
     <string name="explain_a11y_not_running_body">系统设置里显示 Deck 的无障碍服务是开着的，但它实际没有在运行（Deck 被强行停止后常会这样）。请到无障碍设置里把 Deck 关掉，再重新打开。</string>
     <string name="explain_a11y_restricted_off_body">如果安卓阻止开启 Deck，请打开 Deck 的应用信息，在菜单里选择「允许受限制的设置」（如果有此项），然后回到无障碍设置开启 Deck。</string>
     <string name="explain_a11y_restricted_body">安卓可能会阻止从应用商店以外安装的应用绑定无障碍服务，直到允许受限制的设置。打开 Deck 的应用信息，在菜单里选择「允许受限制的设置」（如果有此项），然后到无障碍设置里将 Deck 关闭后重新开启。</string>
-    <string name="explain_no_model">添加模型</string>
-    <string name="explain_no_model_body">Deck 需要一个支持工具调用的大模型来思考和操作。填上服务商的地址、模型名和 API Key 即可。</string>
     <string name="explain_focus">建议安卓 14 及以上</string>
     <string name="explain_focus_body">安卓 12、13 上后台操作可能影响主屏焦点：Deck 在虚拟屏上打开 App 或翻页时，你正在主屏输入的地方可能短暂失去焦点，需要再点一下。安卓 14 起虚拟屏有自己的焦点，不会这样。这台手机是安卓 %1$s，仍然可以正常开始任务。</string>
     <string name="explain_notif">允许通知</string>

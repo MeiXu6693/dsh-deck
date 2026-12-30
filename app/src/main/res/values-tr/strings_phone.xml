@@ -58,7 +58,6 @@
     <string name="phone_working">Eşleştiriliyor ve bağlanıyor, yalnızca birkaç saniye</string>
     <string name="phone_success">Telefon kontrolü kuruldu</string>
     <string name="phone_success_note">USB hata ayıklamayı açık tutun. Yeniden başlattıktan sonra Kablosuz hata ayıklamayı açın, Deck otomatik yeniden bağlanır.</string>
-    <string name="phone_start_using">Deck\'yı kullanmaya başla</string>
     <string name="done">Tamam</string>
     <string name="fail_wrong_code">Yanlış veya süresi dolmuş eşleştirme kodu</string>
     <string name="fail_wrong_code_body">Kod, eşleştirme penceresi her açıldığında değişir. Tekrar \“Cihazı eşleştirme koduyla eşleştir\”e dokunun ve yeni 6 haneyi girin.</string>

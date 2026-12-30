@@ -58,7 +58,6 @@
     <string name="phone_working">Đang ghép nối và kết nối, chỉ vài giây</string>
     <string name="phone_success">Điều khiển điện thoại đã được thiết lập</string>
     <string name="phone_success_note">Hãy giữ Gỡ lỗi USB bật. Sau khi khởi động lại, hãy bật Gỡ lỗi qua Wi-Fi và Deck sẽ tự động kết nối lại.</string>
-    <string name="phone_start_using">Bắt đầu sử dụng Deck</string>
     <string name="done">Xong</string>
     <string name="fail_wrong_code">Mã ghép nối sai hoặc đã hết hạn</string>
     <string name="fail_wrong_code_body">Mã thay đổi mỗi lần cửa sổ ghép nối mở. Hãy nhấn lại “Ghép nối thiết bị bằng mã ghép nối” và nhập 6 chữ số mới.</string>

@@ -58,7 +58,6 @@
     <string name="phone_working">正在配对并连接,几秒钟就好</string>
     <string name="phone_success">手机操作已经设置好了</string>
     <string name="phone_success_note">请保持 USB 调试开启;手机重启后打开无线调试即可自动重连</string>
-    <string name="phone_start_using">开始使用</string>
     <string name="done">完成</string>
     <string name="fail_wrong_code">配对码不对或已过期</string>
     <string name="fail_wrong_code_body">每次打开配对窗口,配对码都会换。请重新点「使用配对码配对设备」,填新的 6 位数字。</string>

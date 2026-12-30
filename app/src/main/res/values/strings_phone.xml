@@ -58,7 +58,6 @@
     <string name="phone_working">Pairing and connecting, just a few seconds</string>
     <string name="phone_success">Phone control is set up</string>
     <string name="phone_success_note">Keep USB debugging on. After a restart, turn on Wireless debugging and Deck reconnects automatically.</string>
-    <string name="phone_start_using">Start using Deck</string>
     <string name="done">Done</string>
     <string name="fail_wrong_code">Wrong or expired pairing code</string>
     <string name="fail_wrong_code_body">The code changes each time the pairing window opens. Tap “Pair device with pairing code” again and enter the new 6 digits.</string>

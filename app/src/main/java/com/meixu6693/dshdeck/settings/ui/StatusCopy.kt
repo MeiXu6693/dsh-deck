@@ -15,7 +15,7 @@ import com.meixu6693.dshdeck.ui.components.ValueTone
 
 /** 设置页能直接做的修复动作。 */
 enum class Fix {
-    OpenAccessibility, AllowNotifications, AddModel,
+    OpenAccessibility, AllowNotifications,
     /** 直接打开「需要你处理」/「任务结果」/「任务进度」频道的设置页,打开「在屏幕上弹出」;打不开退回应用通知总页。 */
     OpenAttentionChannel, OpenResultChannel, OpenProgressChannel,
     OpenLiveTaskSettings,
@@ -66,7 +66,6 @@ object StatusCopy {
     fun directFix(p: Problem): Fix? = when (p) {
         Problem.NotificationsOff -> Fix.AllowNotifications
         is Problem.AttentionLowered -> headsUpFix(p)
-        Problem.NoModel -> Fix.AddModel
         // 引导页把每一步都讲清楚了,不再弹说明
         is Problem.PhoneHelper -> when {
             PhoneSetupCopy.canReconnect(p.status) -> Fix.RetryPhoneHelper
@@ -169,7 +168,6 @@ object StatusCopy {
             }
             AccessibilityState.On -> error("not a problem")
         }
-        Problem.NoModel -> BannerCopy(tr(R.string.banner_no_model), tr(R.string.banner_no_model_detail), tr(R.string.add))
         Problem.NotificationsOff -> BannerCopy(tr(R.string.banner_notif_off), tr(R.string.banner_notif_off_detail), tr(R.string.allow))
         is Problem.AttentionLowered -> BannerCopy(headsUpTitle(p), headsUpBody(p) + "\n" + headsUpPath(p), HEADS_UP_ACTION)
         Problem.FocusMayLeak -> BannerCopy(tr(R.string.banner_focus), tr(R.string.banner_focus_detail), tr(R.string.learn_more))
@@ -206,10 +204,6 @@ object StatusCopy {
             }
             AccessibilityState.On -> error("not a problem")
         }
-        Problem.NoModel -> Explanation(
-            tr(R.string.explain_no_model), tr(R.string.explain_no_model_body),
-            tr(R.string.add), Fix.AddModel,
-        )
         Problem.FocusMayLeak -> Explanation(
             tr(R.string.explain_focus),
             tr(R.string.explain_focus_body, androidRelease),

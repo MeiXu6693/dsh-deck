@@ -57,8 +57,6 @@
     <string name="banner_a11y_restricted_detail">اسمح بالإعدادات المقيّدة من صفحة معلومات تطبيق Deck</string>
     <string name="banner_a11y_locked">لم يُفتح قفل الهاتف منذ تشغيله، لذا لا تعمل خدمة إمكانية الوصول</string>
     <string name="banner_a11y_locked_detail">ستعود للعمل بعد فتح قفل الهاتف؛ لا حاجة لتغيير أي إعداد</string>
-    <string name="banner_no_model">لا يوجد نموذج صالح بعد</string>
-    <string name="banner_no_model_detail">أضف نموذجًا يدعم استدعاء الأدوات</string>
     <string name="add">إضافة</string>
     <string name="banner_notif_off">الإشعارات غير مسموح بها</string>
     <string name="banner_notif_off_detail">لن ترى التقدّم أو تنبيهات «بحاجة إليك»</string>
@@ -72,8 +70,6 @@
     <string name="explain_a11y_not_running_body">تُظهر إعدادات النظام أن خدمة إمكانية الوصول في Deck مفعّلة، لكنها لا تعمل فعليًا (يحدث هذا غالبًا بعد إيقاف Deck إجباريًا). أوقف Deck من إعدادات إمكانية الوصول ثم فعّله مجددًا.</string>
     <string name="explain_a11y_restricted_off_body">إذا منعك Android من تفعيل Deck، فافتح معلومات تطبيق Deck واختر «السماح بالإعدادات المقيّدة» من القائمة إن كان الخيار متاحًا. ثم عُد إلى إعدادات إمكانية الوصول وفعّل Deck.</string>
     <string name="explain_a11y_restricted_body">قد يمنع Android ربط خدمة إمكانية الوصول بالتطبيقات المثبّتة من خارج متجر تطبيقات إلى أن تسمح بالإعدادات المقيّدة. افتح معلومات تطبيق Deck، ثم افتح القائمة واختر «السماح بالإعدادات المقيّدة» إن كان هذا الخيار متاحًا. بعد ذلك أوقف Deck ثم فعّله مجددًا ضمن إمكانية الوصول.</string>
-    <string name="explain_no_model">أضف نموذجًا</string>
-    <string name="explain_no_model_body">يحتاج Deck إلى نموذج لغوي كبير يدعم استدعاء الأدوات كي يفكر ويتصرف. أدخل عنوان URL لموفّر الخدمة واسم النموذج ومفتاح API.</string>
     <string name="explain_focus">يُنصح بـ Android 14 أو أحدث</string>
     <string name="explain_focus_body">في Android 12–13، قد يؤثر العمل في الخلفية على تركيز شاشتك: عندما يفتح Deck تطبيقًا أو يمرر الشاشة الافتراضية، قد يفقد الحقل الذي تكتب فيه التركيز مؤقتًا ويحتاج إلى نقرة أخرى. ابتداءً من Android 14، للشاشة الافتراضية تركيزها الخاص. يعمل هذا الهاتف بنظام Android %1$s؛ وتظل المهام تعمل بشكل طبيعي.</string>
     <string name="explain_notif">السماح بالإشعارات</string>

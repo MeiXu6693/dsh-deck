@@ -58,7 +58,6 @@
     <string name="phone_working">Vinculando y conectando, solo unos segundos</string>
     <string name="phone_success">El control del teléfono está configurado</string>
     <string name="phone_success_note">Deja activada la Depuración por USB. Tras reiniciar, activa la Depuración inalámbrica y Deck se reconecta automáticamente.</string>
-    <string name="phone_start_using">Empezar a usar Deck</string>
     <string name="done">Listo</string>
     <string name="fail_wrong_code">Código de vinculación incorrecto o caducado</string>
     <string name="fail_wrong_code_body">El código cambia cada vez que se abre la ventana de vinculación. Vuelve a tocar “Vincular dispositivo con código de vinculación” e introduce los 6 dígitos nuevos.</string>

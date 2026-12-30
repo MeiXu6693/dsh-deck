@@ -53,8 +53,6 @@
     <string name="banner_a11y_restricted_detail">Deck\'nın uygulama bilgisinde kısıtlı ayarlara izin verin</string>
     <string name="banner_a11y_locked">Telefon başladığından beri kilidi açılmadı, bu yüzden erişilebilirlik hizmeti çalışmıyor</string>
     <string name="banner_a11y_locked_detail">Telefonun kilidini açınca geri gelir, ayar değiştirmeniz gerekmez</string>
-    <string name="banner_no_model">Henüz kullanılabilir model yok</string>
-    <string name="banner_no_model_detail">Araç çağırmayı destekleyen bir model ekleyin</string>
     <string name="add">Ekle</string>
     <string name="banner_notif_off">Bildirimlere izin verilmedi</string>
     <string name="banner_notif_off_detail">İlerleme veya \“Size ihtiyaç duyuyor\” uyarılarını göremezsiniz</string>
@@ -68,8 +66,6 @@
     <string name="explain_a11y_not_running_body">Sistem ayarları Deck\'nın erişilebilirlik hizmetini açık gösteriyor, ancak gerçekte çalışmıyor (bu genellikle Deck zorla durdurulduktan sonra olur). Erişilebilirlik ayarlarında Deck\'yı kapatıp yeniden açın.</string>
     <string name="explain_a11y_restricted_off_body">Android, Deck\'yı açmanızı engelliyorsa Deck\'nın uygulama bilgisini açın ve varsa menüden \“Kısıtlı ayarlara izin ver\”i seçin. Sonra Erişilebilirlik\'e dönüp Deck\'yı açın.</string>
     <string name="explain_a11y_restricted_body">Android, kısıtlı ayarlara izin verilene kadar uygulama mağazası dışından kurulan uygulamalar için erişilebilirliği engelleyebilir. Deck\'nın uygulama bilgisini açın, menüsünü açın ve varsa \“Kısıtlı ayarlara izin ver\”i seçin. Sonra Erişilebilirlik altında Deck\'yı kapatıp yeniden açın.</string>
-    <string name="explain_no_model">Bir model ekleyin</string>
-    <string name="explain_no_model_body">Deck\'nın düşünmek ve eylem yapmak için araç çağıran büyük bir dil modeline ihtiyacı var. Sağlayıcının URL\'sini, model adını ve bir API anahtarını girin.</string>
     <string name="explain_focus">Android 14 veya üstü önerilir</string>
     <string name="explain_focus_body">Android 12–13\'te arka plan çalışması ekranınızdaki odağı etkileyebilir: Deck sanal ekranda bir uygulama açtığında veya kaydırdığında, yazdığınız alan odağı kısa süre kaybedebilir ve bir dokunuş daha gerekebilir. Android 14\'ten itibaren sanal ekranın kendi odağı vardır. Bu telefon Android %1$s çalıştırıyor; görevler yine de normal çalışır.</string>
     <string name="explain_notif">Bildirimlere izin verin</string>

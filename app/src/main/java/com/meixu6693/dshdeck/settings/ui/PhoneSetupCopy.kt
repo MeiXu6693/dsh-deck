@@ -126,8 +126,6 @@ object PhoneSetupCopy {
         HelperRestart.Shizuku -> tr(R.string.phone_success_note_shizuku)
         HelperRestart.Wireless, HelperRestart.None -> tr(R.string.phone_success_note)
     }
-    /** 首次上手最后一步成功后的底部按钮;从设置进来的是 [SUCCESS_DONE]。 */
-    val START_USING: String get() = tr(R.string.phone_start_using)
     val SUCCESS_DONE: String get() = tr(R.string.done)
 
     /** 另一条路:用电脑经 USB 数据线起助手(命令本身不翻译)。只在需要时出现;[USB_ASK] 是无线调试一步里让用户自己叫出它的那一行。 */

@@ -58,7 +58,6 @@
     <string name="phone_working">Pareando e conectando, só alguns segundos</string>
     <string name="phone_success">O controle do celular está configurado</string>
     <string name="phone_success_note">Mantenha a Depuração USB ativada. Depois de reiniciar, ative a Depuração wireless e o Deck se reconecta automaticamente.</string>
-    <string name="phone_start_using">Começar a usar o Deck</string>
     <string name="done">Concluir</string>
     <string name="fail_wrong_code">Código de pareamento errado ou expirado</string>
     <string name="fail_wrong_code_body">O código muda toda vez que a janela de pareamento é aberta. Toque em “Parear dispositivo com código de pareamento” de novo e digite os novos 6 dígitos.</string>

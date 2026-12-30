@@ -58,7 +58,6 @@
     <string name="phone_working">در حال جفت‌سازی و اتصال؛ چند ثانیه صبر کنید</string>
     <string name="phone_success">کنترل گوشی راه‌اندازی شد</string>
     <string name="phone_success_note">اشکال‌زدایی USB را روشن نگه دارید. پس از راه‌اندازی مجدد، اشکال‌زدایی بی‌سیم را روشن کنید تا Deck خودکار متصل شود.</string>
-    <string name="phone_start_using">شروع استفاده از Deck</string>
     <string name="done">تمام شد</string>
     <string name="fail_wrong_code">کد جفت‌سازی نادرست یا منقضی است</string>
     <string name="fail_wrong_code_body">کد با هر بار باز شدن پنجرهٔ جفت‌سازی تغییر می‌کند. دوباره روی «جفت‌سازی دستگاه با کد جفت‌سازی» بزنید و کد ۶ رقمی جدید را وارد کنید.</string>

@@ -52,8 +52,6 @@
     <string name="banner_a11y_restricted_detail">Izinkan setelan dibatasi di info aplikasi Deck</string>
     <string name="banner_a11y_locked">Ponsel belum dibuka kuncinya sejak dinyalakan, jadi layanan aksesibilitas tidak berjalan</string>
     <string name="banner_a11y_locked_detail">Akan kembali setelah Anda membuka kunci ponsel, tanpa perlu mengubah setelan</string>
-    <string name="banner_no_model">Belum ada model yang bisa dipakai</string>
-    <string name="banner_no_model_detail">Tambahkan model yang mendukung pemanggilan alat</string>
     <string name="add">Tambah</string>
     <string name="banner_notif_off">Notifikasi tidak diizinkan</string>
     <string name="banner_notif_off_detail">Anda tidak akan melihat kemajuan atau peringatan “Perlu Anda”</string>
@@ -67,8 +65,6 @@
     <string name="explain_a11y_not_running_body">Setelan sistem menunjukkan layanan aksesibilitas Deck aktif, tetapi sebenarnya tidak berjalan (ini sering terjadi setelah Deck dihentikan paksa). Matikan Deck di setelan aksesibilitas, lalu aktifkan lagi.</string>
     <string name="explain_a11y_restricted_off_body">Jika Android mencegah Anda mengaktifkan Deck, buka info aplikasi Deck dan pilih «Izinkan setelan dibatasi» dari menu jika opsi tersebut tersedia. Lalu kembali ke Aksesibilitas dan aktifkan Deck.</string>
     <string name="explain_a11y_restricted_body">Android dapat mencegah aplikasi yang dipasang di luar toko aplikasi terhubung ke aksesibilitas sampai setelan dibatasi diizinkan. Buka info aplikasi Deck, buka menunya, lalu pilih «Izinkan setelan dibatasi» jika tersedia. Setelah itu, nonaktifkan Deck lalu aktifkan lagi di Aksesibilitas.</string>
-    <string name="explain_no_model">Tambahkan model</string>
-    <string name="explain_no_model_body">Deck memerlukan model bahasa besar dengan pemanggilan alat untuk berpikir dan bertindak. Cukup masukkan URL penyedia, nama model, dan kunci API.</string>
     <string name="explain_focus">Disarankan Android 14 atau lebih baru</string>
     <string name="explain_focus_body">Di Android 12–13, pekerjaan latar belakang bisa memengaruhi fokus di layar Anda: saat Deck membuka aplikasi atau menggulir di layar virtual, kolom yang sedang Anda ketik mungkin sesaat kehilangan fokus dan perlu diketuk lagi. Mulai Android 14 layar virtual punya fokus sendiri. Ponsel ini menjalankan Android %1$s; tugas tetap berjalan normal.</string>
     <string name="explain_notif">Izinkan notifikasi</string>

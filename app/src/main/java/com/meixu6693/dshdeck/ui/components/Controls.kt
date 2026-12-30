@@ -349,16 +349,3 @@ fun CapabilityTag(text: String, tone: TagTone = TagTone.Neutral) {
 
 private val TagShape = DeckShapes.Tile
 private val TagText = DeckType.Micro.copy(fontWeight = FontWeight.SemiBold)
-
-// ---------- 分页点 ----------
-
-/** 上手流程底部的分页点:当前一步是 18 宽的强调色短条,其余是 6 的灰点。 */
-@Composable
-fun ProgressDots(count: Int, current: Int, modifier: Modifier = Modifier) {
-    val c = DeckTheme.colors
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-        repeat(count) { i ->
-            Box(Modifier.size(if (i == current) 18.dp else 6.dp, 6.dp).background(if (i == current) c.accent else c.hair, CircleShape))
-        }
-    }
-}

@@ -53,8 +53,6 @@
     <string name="banner_a11y_restricted_detail">Allow restricted settings in Deck’s app info</string>
     <string name="banner_a11y_locked">The phone hasn’t been unlocked since it started, so the accessibility service isn’t running</string>
     <string name="banner_a11y_locked_detail">It comes back once you unlock the phone, no settings to change</string>
-    <string name="banner_no_model">No usable model yet</string>
-    <string name="banner_no_model_detail">Add a model that supports tool calling</string>
     <string name="add">Add</string>
     <string name="banner_notif_off">Notifications not allowed</string>
     <string name="banner_notif_off_detail">You won’t see progress or “Needs you” alerts</string>
@@ -68,8 +66,6 @@
     <string name="explain_a11y_not_running_body">System settings show Deck’s accessibility service as on, but it isn’t actually running (this often happens after Deck is force-stopped). Turn Deck off in accessibility settings, then on again.</string>
     <string name="explain_a11y_restricted_off_body">If Android blocks you from turning on Deck, open Deck’s app info and choose “Allow restricted settings” from the menu if that option is available. Then return to Accessibility and turn on Deck.</string>
     <string name="explain_a11y_restricted_body">Android may block accessibility for apps installed outside an app store until restricted settings are allowed. Open Deck’s app info, open its menu, and choose “Allow restricted settings” if it is available. Then turn Deck off and on again under Accessibility.</string>
-    <string name="explain_no_model">Add a model</string>
-    <string name="explain_no_model_body">Deck needs a large language model with tool calling to think and act. Just enter the provider’s URL, the model name and an API key.</string>
     <string name="explain_focus">Android 14 or later recommended</string>
     <string name="explain_focus_body">On Android 12–13, background work may affect focus on your screen: when Deck opens an app or scrolls on the virtual screen, the field you’re typing in may briefly lose focus and need another tap. From Android 14 the virtual screen has its own focus. This phone runs Android %1$s; tasks still work normally.</string>
     <string name="explain_notif">Allow notifications</string>

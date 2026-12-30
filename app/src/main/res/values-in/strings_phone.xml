@@ -58,7 +58,6 @@
     <string name="phone_working">Memasangkan dan menyambung, hanya beberapa detik</string>
     <string name="phone_success">Kontrol ponsel sudah siap</string>
     <string name="phone_success_note">Biarkan Proses debug USB tetap aktif. Setelah dimulai ulang, aktifkan Proses debug nirkabel dan Deck tersambung kembali otomatis.</string>
-    <string name="phone_start_using">Mulai pakai Deck</string>
     <string name="done">Selesai</string>
     <string name="fail_wrong_code">Kode pemasangan salah atau kedaluwarsa</string>
     <string name="fail_wrong_code_body">Kode berubah setiap jendela pemasangan dibuka. Ketuk “Pasangkan perangkat dengan kode pemasangan” lagi dan masukkan 6 digit yang baru.</string>

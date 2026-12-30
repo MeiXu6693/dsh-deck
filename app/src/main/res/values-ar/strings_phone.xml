@@ -58,7 +58,6 @@
     <string name="phone_working">جارٍ الاقتران والاتصال، انتظر بضع ثوانٍ</string>
     <string name="phone_success">تم إعداد التحكم بالهاتف</string>
     <string name="phone_success_note">أبقِ USB debugging مفعّلًا. بعد إعادة التشغيل، فعّل Wireless debugging وسيعيد Deck الاتصال تلقائيًا.</string>
-    <string name="phone_start_using">ابدأ استخدام Deck</string>
     <string name="done">تم</string>
     <string name="fail_wrong_code">رمز الاقتران خاطئ أو منتهي الصلاحية</string>
     <string name="fail_wrong_code_body">يتغير الرمز كلما فُتحت نافذة الاقتران. انقر على «Pair device with pairing code» مجددًا وأدخل الأرقام الستة الجديدة.</string>

@@ -85,14 +85,11 @@ import com.meixu6693.dshdeck.ui.components.ButtonKind
 import com.meixu6693.dshdeck.ui.components.ButtonSize
 import com.meixu6693.dshdeck.ui.components.cardSurface
 import com.meixu6693.dshdeck.ui.components.FooterNote
-import com.meixu6693.dshdeck.ui.components.ProgressDots
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.meixu6693.dshdeck.setup.ui.Onboarding
-import com.meixu6693.dshdeck.setup.ui.OnboardingStep
 import com.meixu6693.dshdeck.ui.DiagnosticsSheet
 
 /** 用户确认做好的几步,转屏、进后台后还在。 */
@@ -108,7 +105,7 @@ private val StepSetSaver = Saver<Set<SetupStep>, String>(
  */
 @Composable
 fun PhoneSetupScreen(
-    status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit, onboarding: Boolean = false,
+    status: SystemStatus, repair: Boolean, onFix: (Fix) -> Unit,
     wirelessOnly: Boolean = false, onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -227,7 +224,6 @@ fun PhoneSetupScreen(
         onAppInfo = { onFix(Fix.OpenAppInfo) },
         onSkipAccessibility = { accessibilitySkipped = true; revisit = null },
         onRevisit = { step -> revisit = step },
-        onboarding = onboarding,
         onDiagnostics = { diagnosticsOpen = true },
         scanning = scanning,
         onConnectPort = { port ->
@@ -249,7 +245,7 @@ fun PhoneSetupScreen(
 /**
  * 不带状态的引导页,便于测试。步骤是一张编号清单:做完的打勾,当前一步亮起并带按钮,后面的变灰。
  * 读开关的几步都有 [onConfirmStep](「我已经打开了,下一步」);做完的步骤可以点,[onRevisit] 回去重做,传 null 是回到原来的步骤。
- * [onboarding] 为真时是首次上手的最后一步,底部多一排分页点。[onSubmit] 收到的码已经校验过是 6 位数字。
+ * [onSubmit] 收到的码已经校验过是 6 位数字。
  * 配对一步通知发不出来时([SetupView.needsNotifications]),先修通知是主按钮:[onAllowNotifications] 或 [onOpenPairingChannel]。
  * [onDiagnostics] 不为空时底部总有「复制诊断信息」,失败时出错的那一步里也有一个。
  * 除了成功,哪个阶段底部都有「稍后再说」,返回也总能离开:不把用户困在这一页。
@@ -272,7 +268,6 @@ fun PhoneSetupContent(
     onAppInfo: () -> Unit = {},
     onSkipAccessibility: () -> Unit = {},
     onRevisit: (SetupStep?) -> Unit = {},
-    onboarding: Boolean = false,
     onOpenPairingChannel: () -> Unit = {},
     onDiagnostics: (() -> Unit)? = null,
     scanning: Boolean = false,
@@ -344,10 +339,9 @@ fun PhoneSetupContent(
                         style = DeckType.Caption, color = c.ink3, textAlign = TextAlign.Center,
                     )
                 }
-                if (onboarding) ProgressDots(Onboarding.DOTS, Onboarding.dot(OnboardingStep.Phone), Modifier.padding(bottom = 8.dp))
                 when (view.phase) {
                     SetupPhase.Success -> DeckButton(
-                        if (onboarding) PhoneSetupCopy.START_USING else PhoneSetupCopy.SUCCESS_DONE, onClose,
+                        PhoneSetupCopy.SUCCESS_DONE, onClose,
                         Modifier.fillMaxWidth().testTag("setup-done"),
                     )
                     SetupPhase.Unavailable -> DeckButton(stringResource(R.string.ok_got_it), onClose, Modifier.fillMaxWidth().testTag("setup-got-it"))

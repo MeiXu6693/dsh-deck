@@ -58,7 +58,6 @@
     <string name="phone_working">Сопряжение и подключение, всего несколько секунд</string>
     <string name="phone_success">Управление телефоном настроено</string>
     <string name="phone_success_note">Не выключайте отладку по USB. После перезагрузки включите «Отладку по Wi-Fi», и Deck подключится сама.</string>
-    <string name="phone_start_using">Начать работу с Deck</string>
     <string name="done">Готово</string>
     <string name="fail_wrong_code">Неверный или просроченный код подключения</string>
     <string name="fail_wrong_code_body">Код меняется при каждом открытии окна сопряжения. Снова нажмите «Подключение устройства с помощью кода подключения» и введите новые 6 цифр.</string>

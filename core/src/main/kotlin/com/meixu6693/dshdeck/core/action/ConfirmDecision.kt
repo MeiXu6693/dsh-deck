@@ -76,7 +76,7 @@ class ConfirmDecision(
         val checked = aim.args
         if (ownApp(tool, args, aim.aimed)) return Decision.OwnApp
         tools.approvalRisk(tool, checked)?.let { declared ->
-            return approve(tool, checked, origin, null, declared, null, null, null) ?: Decision.Clear
+            return approve(tool, checked, origin, null, declared, null, null) ?: Decision.Clear
         }
         if (confirmations == null && !policy.judgeWithoutGate) return Decision.Clear
         val verb = tools.verb(tool)

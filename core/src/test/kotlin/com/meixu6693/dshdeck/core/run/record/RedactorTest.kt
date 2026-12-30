@@ -57,25 +57,14 @@ class RedactorTest {
         assertEquals("""{"ref":"@e1","snapshotId":"s"}""", Redactor.args(verb("phone_tap"), """{"ref":"@e1","snapshotId":"s"}""", secretField = false))
     }
 
-    private fun scriptCode(code: String): String {
-        val args = """{"code":${kotlinx.serialization.json.JsonPrimitive(code)}}"""
-        return Json.parseToJsonElement(Redactor.args(verb("web_script"), args, secretField = false)).jsonObject["code"]!!.jsonPrimitive.content
-    }
-
-    @Test fun scriptStringLiteralsAllMasked() {
-        // 不管字怎么交出去:直接给 deck.type、先存变量、拼接、写进 DOM
-        val c = scriptCode("const s = await deck.snapshot();\nawait deck.type(find(s, '密码'), 'hunter2');\nconst pw = \"abc\" + 'def';\n" +
-            "document.querySelector('#p').value = pw;\nawait deck.type(s.elements[0], `x${'$'}{pw}y${'$'}{'zz'}`);")
-        for (secret in listOf("hunter2", "abc", "def", "密码", "#p", "zz", "`x")) assertFalse(secret, secret in c)
-        // 只留形状:引号种类、模板里表达式的位置、代码本身
-        assertTrue(c, "deck.type(find(s, '***'), '***')" in c)
-        assertTrue(c, "\"***\" + '***'" in c)
-        assertTrue(c, "`***${'$'}{pw}***${'$'}{'***'}***`" in c)
-        assertEquals("const a = '';", scriptCode("const a = '';"))
-    }
-
-    @Test fun scriptEscapedQuotesStayInsideLiteral() {
-        val c = scriptCode("const a = 'it\\'s hunter2'; const b = \"say \\\"hi\\\"\";")
-        assertEquals("const a = '***'; const b = \"***\";", c)
+    @Test fun commandAndOutputAreMaskedEvenWithEscapedQuotes() {
+        val command = verb("phone_system_command")
+        val args = """{"command":"echo \"secret value\"","timeout":5}"""
+        val masked = Json.parseToJsonElement(Redactor.args(command, args, secretField = false)).jsonObject
+        assertEquals("***", masked["command"]!!.jsonPrimitive.content)
+        assertEquals("5", masked["timeout"]!!.jsonPrimitive.content)
+        val result = Json.parseToJsonElement("""{"ok":true,"output":"secret value"}""").jsonObject
+        assertEquals("***", Redactor.result(command, result)["output"]!!.jsonPrimitive.content)
+        assertEquals(Redactor.MASK, Redactor.args(command, "{", secretField = false))
     }
 }

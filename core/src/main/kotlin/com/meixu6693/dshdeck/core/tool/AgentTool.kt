@@ -73,9 +73,6 @@ internal interface AgentTool : ToolInfo {
     val concurrency: Concurrency get() = Concurrency.Serial
     /** 不可逆判定按什么看这次调用的目标;External 的工具必须给,其余为 null(不判)。 */
     val gateTarget: GateTarget? get() = null
-    /** 自己不动界面,里面的动作一个个经执行入口回来(页面脚本):不过锁屏关卡,也不能作为只读调用。 */
-    val composite: Boolean get() = false
-    val yieldsToSteer: Boolean get() = false
 
     override val name: String get() = def.name
     /** 发给模型的定义;按本任务有几块屏另加参数的工具(surface)覆盖它。 */
@@ -121,8 +118,8 @@ internal interface AgentTool : ToolInfo {
     fun observations(o: JsonObject, r: ToolExecution, log: EvidenceLog): List<Observation> = emptyList()
 }
 
-/** 会改变屏幕、页面状态的工具:要过锁屏/暂停关卡。由声明的风险推出,不动屏幕的与页面脚本不在其中。 */
-internal val AgentTool.writesScreen: Boolean get() = risk != Risk.Read && !offScreen && !composite
+/** 会改变屏幕、页面状态的工具:要过锁屏/暂停关卡。由声明的风险和是否操作屏幕决定。 */
+internal val AgentTool.writesScreen: Boolean get() = risk != Risk.Read && !offScreen
 
-/** 只读调用能不能做:只读、动屏幕(不动屏幕的另有守卫)、不是页面脚本。 */
-internal val AgentTool.readOnly: Boolean get() = risk == Risk.Read && !offScreen && !composite
+/** 只读调用能不能做:只读、动屏幕(不动屏幕的另有守卫)。 */
+internal val AgentTool.readOnly: Boolean get() = risk == Risk.Read && !offScreen

@@ -32,7 +32,7 @@ private class OneButton(label: String) : ScreenPort by FakeScreen() {
 }
 
 /**
- * 同一个花钱的动作,无论从哪条路径来(模型单步、一次多步、页面脚本),执行入口给出同样的结论、
+ * 同一个花钱的动作,无论从哪条路径来(模型单步、一次多步),执行入口给出同样的结论、
  * 同样不执行,运行记录里的确认事件也一样;不花钱的动作(发送、删除、提交和普通点击)照常执行,记录形状只差来源字段。
  */
 @RunWith(Parameterized::class)
@@ -98,7 +98,7 @@ class ActionExecutorOriginsTest(private val label: String, private val action: I
     }
 
     companion object {
-        private val ORIGINS = listOf(Origin.Model(3), Origin.Batch(3), Origin.Script(3))
+        private val ORIGINS = listOf(Origin.Model(3), Origin.Batch(3))
         private val ACTIONS = listOf("确认支付" to IrrevAction.pay, "提交订单" to IrrevAction.order)
 
         @JvmStatic

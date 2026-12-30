@@ -89,7 +89,7 @@ sealed interface RunEvent {
         val durationMs: Long = 0,
         /** 其中等界面稳定的部分(端口能报时才有值),以及为节奏有意停下的时间(网页一页没看够就换页时补的停留)。 */
         val waitMs: Long = 0,
-        /** model | batch | replay | script(web_script 里的动作) */
+        /** model | batch | replay */
         val source: String = "model",
         /** 模型这次调用的 id;路线据此把动作和它的结果配对。 */
         val callId: String? = null,

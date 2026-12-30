@@ -7,7 +7,6 @@ import com.meixu6693.dshdeck.core.safety.gate.TargetAppRestoreFailed
 import com.meixu6693.dshdeck.core.safety.guard.DIAGNOSTIC_VERBS
 import com.meixu6693.dshdeck.core.safety.guard.GuardVerdict
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
-import com.meixu6693.dshdeck.core.safety.guard.GuardScope
 import com.meixu6693.dshdeck.core.safety.guard.elementsHash
 import com.meixu6693.dshdeck.core.safety.guard.resultFingerprint
 import com.meixu6693.dshdeck.core.model.Part
@@ -19,18 +18,13 @@ import com.meixu6693.dshdeck.core.tool.ToolDispatcher
 import com.meixu6693.dshdeck.core.tool.ToolExecution
 import com.meixu6693.dshdeck.core.tool.Verb
 import com.meixu6693.dshdeck.core.tool.parseArgs
-import com.meixu6693.dshdeck.core.tool.screenObservationUsable
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import com.meixu6693.dshdeck.core.tool.SubActions
 import com.meixu6693.dshdeck.core.safety.guard.OffScreenGuard
 import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.run.SKIPPED_FOR_NEW_MESSAGE
@@ -68,13 +62,9 @@ class ActionExecutor(
     /** 不动屏幕的工具的守卫叫停的结论;没叫停为 null。 */
     val offScreenStop: GuardVerdict? get() = offScreen?.stop
 
-    suspend fun run(call: Part.ToolCall, origin: Origin, followUp: FollowUp = FollowUp.NONE): ActionOutcome =
-        run(call, origin, followUp, reads = null)
-
-    /** [reads]:页面脚本一次调用里的读单独计数的范围(来源要求隔离时);那里的动作仍按任务计。 */
-    private suspend fun run(call: Part.ToolCall, origin: Origin, followUp: FollowUp, reads: GuardScope?): ActionOutcome {
-        val control = tools.manualControl ?: return runAutomatic(call, origin, followUp, reads)
-        return try { control.plan(tools) { runAutomatic(call, origin, followUp, reads) } }
+    suspend fun run(call: Part.ToolCall, origin: Origin, followUp: FollowUp = FollowUp.NONE): ActionOutcome {
+        val control = tools.manualControl ?: return runAutomatic(call, origin, followUp)
+        return try { control.plan(tools) { runAutomatic(call, origin, followUp) } }
         catch (e: com.meixu6693.dshdeck.core.run.ManualControl.Interrupted) {
             val content = buildJsonObject {
                 put("ok", false); put("error", com.meixu6693.dshdeck.core.run.ManualControl.CHANGED)
@@ -86,25 +76,25 @@ class ActionExecutor(
         }
     }
 
-    private suspend fun runAutomatic(call: Part.ToolCall, origin: Origin, followUp: FollowUp, reads: GuardScope?): ActionOutcome {
+    private suspend fun runAutomatic(call: Part.ToolCall, origin: Origin, followUp: FollowUp): ActionOutcome {
         val args = parseArgs(call.argsJson)
         // 不动屏幕的工具(沙箱一类):不进屏幕守卫,由各自的守卫另管
         val offScreen = tools.offScreen(call.name)
         val verb = tools.verb(call.name)
         // 用了另一块屏的编号的:不判不做、不记成在操作哪块屏,直接交给分发器说明该用哪个工具
         if (tools.misaimed(call.name, args) != null) {
-            return ran(Step(call, args, origin, emptyList(), writing = false, offScreen, verb, null, followUp, reads))
+            return ran(Step(call, args, origin, emptyList(), writing = false, offScreen, verb, null, followUp))
         }
         // 之后的关卡、判定都按这次调用的那块屏(到这次调用结束)
         tools.aim(call.name, args)
         try {
-            return aimed(call, origin, followUp, reads, args, offScreen, verb)
+            return aimed(call, origin, followUp, args, offScreen, verb)
         } catch (e: com.meixu6693.dshdeck.core.device.access.AppAccessDenied) {
             val content = buildJsonObject {
                 put("ok", false); put("error", e.code); put("message", e.message); put("retryable", false)
                 e.packageName?.let { put("package", it) }
             }
-            // 单步:作为这次工具调用的结果交给模型,让它换路线或向用户说明;批和脚本按 Refused 自己处理
+            // 单步:作为这次工具调用的结果交给模型,让它换路线或向用户说明;批量动作按 Refused 自己处理
             if (origin.policy.recordsRefusal) followUp.refused(content)
             recorder.result(origin.step, call.name, verb, content, content, null, null, 0, origin.policy.source, call.id)
             return ActionOutcome.Refused(e.code, content, emptyList())
@@ -115,7 +105,7 @@ class ActionExecutor(
     }
 
     private suspend fun aimed(
-        given: Part.ToolCall, origin: Origin, followUp: FollowUp, reads: GuardScope?, givenArgs: JsonObject, offScreen: Boolean, verb: Verb?,
+        given: Part.ToolCall, origin: Origin, followUp: FollowUp, givenArgs: JsonObject, offScreen: Boolean, verb: Verb?,
     ): ActionOutcome {
         // 按描述指的目标先换成此刻那一屏里的编号:之后的判定、审批、执行和按编号的完全一样;找不到或不唯一就不做
         var call = given
@@ -123,15 +113,13 @@ class ActionExecutor(
         var note: JsonObject? = null
         tools.interfaces.checkAppAccess(tools.declared(call.name))
         when (val d = tools.interfaces.described(tools.declared(call.name), args)) {
-            is Described.Failed -> return ran(Step(call, args, origin, emptyList(), writing = false, offScreen, verb, null, followUp, reads, preset = d.result))
+            is Described.Failed -> return ran(Step(call, args, origin, emptyList(), writing = false, offScreen, verb, null, followUp, preset = d.result))
             is Described.Resolved -> { args = d.args; call = call.copy(argsJson = d.args.toString()); note = d.note }
             null -> Unit
         }
         val policy = origin.policy
-        val readScope = reads?.takeIf { verb in DIAGNOSTIC_VERBS }
         val before = when {
             offScreen -> emptyList()
-            readScope != null -> guards.beforeAction(call.name, args, verb in DIAGNOSTIC_VERBS, readScope)
             else -> guards.beforeAction(call.name, args, verb in DIAGNOSTIC_VERBS)
         }
         if (guards.stop != null) return refuse("guard_stopped", origin, before)
@@ -144,13 +132,13 @@ class ActionExecutor(
                 put("ok", false); put("error", "screen_changed_during_lock"); put("executed", false)
                 put("message", "The phone locked and was unlocked while the task was running. This pending action was not executed. Read the current screen and verify whether the previous action already completed before taking another action.")
             })
-            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, reads, preset = notice))
+            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, preset = notice))
         } catch (e: TargetAppRestoreFailed) {
             val failure = ToolExecution(buildJsonObject {
                 put("ok", false); put("error", TargetAppRestoreFailed.CODE); put("message", e.message)
                 put("package", e.packageName); put("executed", false); put("recoverable", true); put("counts_as_failure", false)
             })
-            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, reads, preset = failure))
+            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, preset = failure))
         }
         // 没有可用的同意就不执行,也不计入失败熔断
         var d = decision.judge(call.name, args, origin)
@@ -177,33 +165,25 @@ class ActionExecutor(
         val paced = site?.let { pacing.waitBefore(it, recorder.now()) }?.takeIf { it > 0 } ?: 0L
         // 等间隔时用户插了话:这次不做,先让模型读那句话。间隔从上一次做完算起,下次再做时余下的照样补上
         if (paced > 0 && waitOrSteer { delay(paced) } == null) {
-            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, reads, preset = failCode(SKIPPED_FOR_NEW_MESSAGE)))
+            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, preset = failCode(SKIPPED_FOR_NEW_MESSAGE)))
         }
         // 改动屏幕的动作:按这块屏的能力的节奏先停一会儿(App 里见 AppDwell),单步、一批里的每一步都在这里停;
-        // 组合动作(脚本)本身不停,里面的每一步经这里各自停。到了屏数上限、停留中用户插了话就不做
-        val screenPaced = writing && !offScreen && !tools.composite(call.name)
+        val screenPaced = writing && !offScreen
         val dwelt = if (screenPaced) tools.beforeWrite(call.name, outward = site != null, args = args) else Paced.NONE
         dwelt.stop?.let { stop ->
-            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, reads, preset = stop, pacedMs = paced + dwelt.waitMs))
+            return ran(Step(call, args, origin, before, writing = false, offScreen, verb, null, followUp, preset = stop, pacedMs = paced + dwelt.waitMs))
         }
         if (writing) {
             guards.noteAction()
             decision.noteWrite(call.name)
         }
-        val step = Step(call, args, origin, before, writing, offScreen, verb, (d as? Decision.Traced)?.detail, followUp, reads, note = note,
+        val step = Step(call, args, origin, before, writing, offScreen, verb, (d as? Decision.Traced)?.detail, followUp, note = note,
             pacedMs = paced + dwelt.waitMs, idleScrolls = dwelt.idleScrolls, outward = site != null)
-        // 动作一旦开始就做完并记下:脚本超时、任务取消都不能把它掐在半中间、漏掉记录
         // 对外动作告诉这块屏的能力(网页的页数上限只管浏览,见 PageDwell)
         site?.let(tools::outwardStart)
         var done = false
         try {
-            val outcome = if (policy.actionCapMs == null) ran(step) else {
-                // 先在可取消区取得执行权，再保护脚本动作与记录；不能在 NonCancellable 内等人工交回。
-                suspend fun finishAction() = withContext(NonCancellable) { ran(step) }
-                tools.withScreenControl(call.name, args, successful = {
-                    it is ActionOutcome.Ran && screenObservationUsable(it.exec.content)
-                }) { finishAction() }
-            }
+            val outcome = ran(step)
             if (screenPaced && outcome is ActionOutcome.Ran) tools.afterWrite(call.name, outcome.exec.content)
             if (site != null && outcome is ActionOutcome.Ran && outcome.exec.content["ok"] != JsonPrimitive(false)) {
                 done = true
@@ -217,7 +197,7 @@ class ActionExecutor(
 
     private class Step(
         val call: Part.ToolCall, val args: JsonObject, val origin: Origin, val before: List<GuardVerdict>, val writing: Boolean,
-        val offScreen: Boolean, val verb: Verb?, val traced: String?, val followUp: FollowUp, val reads: GuardScope?,
+        val offScreen: Boolean, val verb: Verb?, val traced: String?, val followUp: FollowUp,
         /** 没交给工具就有的结果(按描述找不到目标)。 */
         val preset: ToolExecution? = null,
         /** 附进结果的说明(按描述对上的是谁)。 */
@@ -234,23 +214,11 @@ class ActionExecutor(
         val call = s.call
         val policy = s.origin.policy
         val n = s.origin.step
-        // 页面脚本里的每个动作经这里回来,同样走完整个入口;脚本里的读只在这一次调用里计数
-        val subVerdicts = mutableListOf<GuardVerdict>()
-        val sub = if (tools.composite(call.name)) {
-            val script = Origin.Script(n)
-            val window = if (script.policy.isolatedReads) GuardScope(canStop = false) else null
-            SubActions { c ->
-                val o = run(c, script, FollowUp.NONE, window)
-                subVerdicts += o.before
-                if (o is ActionOutcome.Ran) subVerdicts += o.after
-                o.execution()
-            }
-        } else null
         val started = recorder.now()
         // 改状态的动作:记下执行前账本的位置,之后(含这次结果自带的那一屏)有没有重新读过由回答前的核对来看
         val changes = tools.declaredRisk(call.name) != Risk.Read && (s.offScreen || ClassifiedRisk.changesState(s.verb))
         val mark = tools.ledgerMark()
-        val raw = (s.preset ?: offScreen?.exhausted(call.name)?.let { ToolExecution(it) } ?: execute(s, sub))
+        val raw = (s.preset ?: offScreen?.exhausted(call.name)?.let { ToolExecution(it) } ?: execute(s))
             .let { r -> s.note?.let { r.with(content = JsonObject(r.content + it)) } ?: r }
             .let { r -> if (s.pacedMs > 0) r.with(waitMs = r.waitMs + s.pacedMs) else r }
             .let { r -> if (s.idleScrolls > 0) r.with(record = JsonObject(r.record + ("idleScrolls" to JsonPrimitive(s.idleScrolls)))) else r }
@@ -261,7 +229,7 @@ class ActionExecutor(
         val resolved = s.followUp.resolve(raw) ?: return ActionOutcome.Cancelled(s.before)
         tools.interfaces.checkAppAccess(tools.declared(call.name), after = true)
 
-        val after = subVerdicts.toMutableList()
+        val after = mutableListOf<GuardVerdict>()
         after += if (s.offScreen) offScreen?.result(call.name, s.args, resolved.content).orEmpty() else guards.result(call.name, resolved.content)
         // 动作报回的实际效果先记(没有效果、换了地方),接着的画面就不再按指纹重复记
         (resolved.content["effect"] as? JsonObject)?.takeIf { !s.offScreen }?.let { effect ->
@@ -274,11 +242,10 @@ class ActionExecutor(
         if (guards.progressVersion != beforeFrameProgress) after.removeAll { it.code == "no_progress" }
         if (!s.offScreen) {
             if (s.verb in DIAGNOSTIC_VERBS) {
-                // 读到画面上次变化以来没读到过的内容(新的一屏、整页换了起点、脚本给出新结果)不算重读
+                // 读到画面上次变化以来没读到过的内容(新的一屏、整页换了起点)不算重读
                 val fp = elementsHash(elements) ?: resultFingerprint(resolved.content)
                 val beforeReadProgress = guards.progressVersion
-                after += if (s.reads != null) guards.read(call.name, guards.firstSeen(fp, s.reads), s.reads, fp)
-                else guards.read(call.name, guards.firstSeen(fp), fingerprint = fp)
+                after += guards.read(call.name, guards.firstSeen(fp), fingerprint = fp)
                 if (guards.progressVersion != beforeReadProgress) after.removeAll { it.code == "no_progress" }
             } else if (s.writing && resolved.changed != false && resolved.content["ok"] == JsonPrimitive(true)) {
                 guards.pageChanged()
@@ -309,13 +276,9 @@ class ActionExecutor(
         return ActionOutcome.Ran(exec, s.before, after, content, durationMs, shotId.takeIf { picture != null }, picture)
     }
 
-    private suspend fun execute(s: Step, sub: SubActions?): ToolExecution {
+    private suspend fun execute(s: Step): ToolExecution {
         val call = if (s.offScreen && offScreen != null) offScreen.capTimeout(s.call, s.args) else s.call
-        val cap = s.origin.policy.actionCapMs ?: return tools.execute(call, pass, s.origin.step, sub)
-        // 动作自己有上限
-        return withTimeoutOrNull(cap) { tools.execute(call, pass, s.origin.step, sub) } ?: ToolExecution(buildJsonObject {
-            put("ok", false); put("error", "action_timeout"); put("message", "the action did not finish within ${cap / 1000} s; read the screen before going on")
-        })
+        return tools.execute(call, pass, s.origin.step)
     }
 
     /** 作用在 Deck 自己身上:不做;模型单步照常拿到说明、记进运行记录。 */

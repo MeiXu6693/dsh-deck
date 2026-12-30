@@ -7,8 +7,6 @@ import com.meixu6693.dshdeck.core.model.Part
 import com.meixu6693.dshdeck.core.model.ToolSpec
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.safety.gate.GateTarget
-import com.meixu6693.dshdeck.core.run.SKIPPED_FOR_NEW_MESSAGE
-import com.meixu6693.dshdeck.core.run.waitOrSteer
 import com.meixu6693.dshdeck.core.safety.verify.Evidence
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -109,9 +107,6 @@ class ToolDispatcher internal constructor(
     /** 这个工具作用在哪块屏上(屏幕工具的能力 id);不是屏幕工具为 null。 */
     fun surfaceOf(name: String): String? = surfaces.surfaceOf(registry.declared(name))
 
-    /** 自己不动界面、里面的动作一个个经执行入口回来(页面脚本)。 */
-    fun composite(name: String): Boolean = registry.declared(name)?.composite == true
-
     /** 不可逆判定按什么看这个工具的目标;只有声明为 External 的工具有。 */
     fun gateTarget(name: String): GateTarget? = registry.declared(name)?.takeIf { it.risk == Risk.External }?.gateTarget
 
@@ -141,16 +136,15 @@ class ToolDispatcher internal constructor(
         if (tool != null && (!tool.readOnly || !tool.readOnly(parseArgs(call.argsJson)))) {
             return fail("not_a_read", Feedback.format("not_a_read", "tool" to call.name), recoverable = false)
         }
-        return dispatch(call, step, null)
+        return dispatch(call, step)
     }
 
     /**
      * [pass] 只有执行入口给得出(守卫、关卡、不可逆判定、记录都在那里)。
      * [step]:循环的轮次编号,和折叠摘要的「第 N 步」一致;不给时按已执行的调用数。
-     * [sub]:web_script 里的动作经它回到循环(守卫、关卡、记录照常);不给时脚本里的动作一律不做。
      */
     @Suppress("UNUSED_PARAMETER")
-    suspend fun execute(call: Part.ToolCall, pass: ActionPass, step: Int? = null, sub: SubActions? = null): ToolExecution = dispatch(call, step, sub)
+    suspend fun execute(call: Part.ToolCall, pass: ActionPass, step: Int? = null): ToolExecution = dispatch(call, step)
 
     private var executed = 0
 
@@ -158,10 +152,10 @@ class ToolDispatcher internal constructor(
     var manualControl: com.meixu6693.dshdeck.core.run.ManualControl? = null
     private val manualObserver = com.meixu6693.dshdeck.core.run.ManualControl.Observer()
 
-    private suspend fun dispatch(call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
+    private suspend fun dispatch(call: Part.ToolCall, step: Int?): ToolExecution {
         val args = parseArgs(call.argsJson)
         return try { withScreenControl(call.name, args, successful = { it: ToolExecution -> screenObservationUsable(it.content) }) {
-            dispatchAutomatic(call, step, sub)
+            dispatchAutomatic(call, step)
         } } catch (e: com.meixu6693.dshdeck.core.run.ManualControl.Interrupted) {
             fail(com.meixu6693.dshdeck.core.run.ManualControl.CHANGED, e.message.orEmpty(), recoverable = true)
         }
@@ -205,25 +199,25 @@ class ToolDispatcher internal constructor(
         return user == null || user == permit.user
     }
 
-    /** 只锁单个屏幕操作；组合脚本的子步各自经过此入口，非屏幕工具不占用触控权。 */
-    internal suspend fun <T> withScreenControl(
+    /** 只锁单个屏幕操作；非屏幕工具不占用触控权。 */
+    private suspend fun <T> withScreenControl(
         name: String, args: JsonObject = JsonObject(emptyMap()),
         successful: (T) -> Boolean, block: suspend () -> T,
     ): T {
         val control = manualControl ?: return block()
-        if (offScreen(name) || composite(name)) return block()
+        if (offScreen(name)) return block()
         val access = screenControlAccess(name, args)
         // 后台网页正文不能证明已看过当前画面；每个分发器分别记录自己的观察代次。
         return control.automatic(access.allowWithoutFreshObservation, refresh = access.refresh,
             refreshed = successful, observer = manualObserver, block = block)
     }
 
-    private suspend fun dispatchAutomatic(call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
+    private suspend fun dispatchAutomatic(call: Part.ToolCall, step: Int?): ToolExecution {
         val tool = registry[call.name] ?: return unknown(call.name)
-        return dispatchTool(tool, call, step, sub)
+        return dispatchTool(tool, call, step)
     }
 
-    private suspend fun dispatchTool(tool: AgentTool, call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
+    private suspend fun dispatchTool(tool: AgentTool, call: Part.ToolCall, step: Int?): ToolExecution {
         val args = try {
             val el = if (call.argsJson.isBlank()) JsonObject(emptyMap()) else Json.parseToJsonElement(call.argsJson)
             Args(tool.def(ctx), el as? JsonObject ?: throw ArgError("arguments", "must be a JSON object"))
@@ -236,19 +230,16 @@ class ToolDispatcher internal constructor(
         aim(call.name, args.o)
         var ok = false
         try {
-            return run(tool, args, call, step, sub).also { ok = it.content["ok"] == JsonPrimitive(true) }
+            return run(tool, args, step).also { ok = it.content["ok"] == JsonPrimitive(true) }
         } finally {
             release(ok)
         }
     }
 
-    private suspend fun run(tool: AgentTool, args: Args, call: Part.ToolCall, step: Int?, sub: SubActions?): ToolExecution {
+    private suspend fun run(tool: AgentTool, args: Args, step: Int?): ToolExecution {
         executed++
         ctx.currentStep = step ?: executed
         evidenceLog.step = ctx.currentStep
-        ctx.callId = call.id
-        ctx.sub = sub
-        // 页面脚本里的动作也经这里:各自记自己的停留,外层的照样含着里面的
         val outerWait = ctx.pacedWaitMs
         val outerIdle = ctx.idleScrolls
         ctx.pacedWaitMs = 0
@@ -257,8 +248,7 @@ class ToolDispatcher internal constructor(
         val execute: suspend (Boolean) -> ToolExecution = { reportsEffect ->
             ctx.reportsEffect = reportsEffect
             try {
-                if (!tool.yieldsToSteer) tool.execute(args, ctx)
-                else waitOrSteer { tool.execute(args, ctx) } ?: failCode(SKIPPED_FOR_NEW_MESSAGE)
+                tool.execute(args, ctx)
             } catch (e: com.meixu6693.dshdeck.core.device.access.AppAccessDenied) {
                 throw e
             } catch (e: ArgError) {

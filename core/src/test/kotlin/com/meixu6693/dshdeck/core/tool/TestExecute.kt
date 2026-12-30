@@ -9,8 +9,8 @@ import kotlinx.serialization.json.JsonObject
 import com.meixu6693.dshdeck.core.testing.phoneDispatcher
 
 /** 测试里直接驱动分发器(测工具本身,不测执行顺序);产品代码只能经执行入口拿到凭证。 */
-internal suspend fun ToolDispatcher.execute(call: Part.ToolCall, step: Int? = null, sub: SubActions? = null): ToolExecution =
-    execute(call, ActionPass(), step, sub)
+internal suspend fun ToolDispatcher.execute(call: Part.ToolCall, step: Int? = null): ToolExecution =
+    execute(call, ActionPass(), step)
 
 /** 测试里按名字问工具的声明(产品代码经本任务的分发器问)。 */
 internal fun isWritingTool(name: String, @Suppress("UNUSED_PARAMETER") args: JsonObject): Boolean = phoneDispatcher(FakeScreen()).writesScreen(name)

@@ -177,13 +177,13 @@ class RunMetricsTest {
         assertEquals(0L, m.modelMs)
     }
 
-    @Test fun scriptReadsInsideAnActionAreCountedAsReads() {
+    @Test fun batchReadsInsideAnActionAreCountedAsReads() {
         val m = RunMetrics.of(listOf(
             started(0),
-            result(300, 1, "web_read", 300, "s1", source = "script"),
-            activity(300, 1, "observe", "web_read", "s1", source = "script"),
-            result(1_000, 1, "web_script", 1_000, "c1"),
-            activity(1_000, 1, "act", "web_script", "c1"),
+            result(300, 1, "phone_observe", 300, "s1", source = "batch"),
+            activity(300, 1, "observe", "phone_observe", "s1", source = "batch"),
+            result(1_000, 1, "batch", 1_000, "c1"),
+            activity(1_000, 1, "act", "batch", "c1"),
             RunEvent.TaskEnded(1_000, "succeeded", "x"),
         ))!!
         assertEquals(300L, m.observeMs)

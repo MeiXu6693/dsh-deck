@@ -20,15 +20,15 @@ sealed interface ActionOutcome {
     /**
      * 没有执行。[code]:guard_stopped / guard_warning / confirmation_required / confirmation_mismatch / confirmation_declined /
      * approval_unavailable / target_unresolved / own_app。
-     * [content] 是交给这次调用方的结果(脚本子步、模型单步照它回;批按 [code] 自己说明)。
+     * [content] 是交给这次调用方的结果(模型单步照它回;批按 [code] 自己说明)。
      */
     data class Refused(
         val code: String, val content: JsonObject, override val before: List<GuardVerdict>, val hit: Irreversible? = null,
     ) : ActionOutcome
 
     /**
-     * 执行了。[exec] 是最终结果(模型单步可能已换成等用户之后的结果或核查退回);[after] 是执行后的守卫结论
-     * (页面脚本的子步结论排在前面);[content] 是交给模型、也记进运行记录的内容。
+     * 执行了。[exec] 是最终结果(模型单步可能已换成等用户之后的结果或核查退回);[after] 是执行后的守卫结论。
+     * [content] 是交给模型、也记进运行记录的内容。
      * [shotId]、[picture]:[Frames.Caller] 时留给调用方存的画面。
      */
     data class Ran(
@@ -67,20 +67,6 @@ internal object Refusals {
         } else if (hit == null) notRun(code, if (code == OWN_APP) Feedback["own_app"] else code) else {
             val blocked = if (reason != null) mismatch(hit, reason) else required(hit)
             if (before.isEmpty()) blocked else JsonObject(blocked + ("guard" to JsonArray(before.map { it.toJson() })))
-        }
-        RefusalStyle.Script -> {
-            val message = when (code) {
-                "guard_stopped" -> "Deck's operation guard stopped the task."
-                "guard_warning" -> "Deck's operation guard flagged this action; it was not run."
-                "confirmation_required" -> "this step spends money (${hit?.matched})"
-                "confirmation_mismatch" -> "this payment step (${hit?.matched}) does not match what the user approved ($reason)"
-                "approval_unavailable" -> PhoneErrorCatalog.message("approval_unavailable")
-                    ?: "this step spends money and this run cannot get the user's approval; the action was not run"
-                "target_unresolved" -> "that ref is not on the latest snapshot; call deck.snapshot() again"
-                OWN_APP -> Feedback["own_app"]
-                else -> error("unknown refusal $code")
-            }
-            notRun(code, message) { hit?.let { put("action", it.action.name); put("matched", it.matched) } }
         }
         RefusalStyle.Code -> notRun(code, code)
     }

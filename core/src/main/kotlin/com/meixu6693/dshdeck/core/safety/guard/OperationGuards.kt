@@ -85,7 +85,7 @@ class OperationGuards(private val stepBudget: Int? = null) {
     private var sinceNewWarnedAt = 0
 
     /** 任务的计数;画面每变一次 [epoch] 加一,各段读的计数据此作废。 */
-    private val reads = GuardScope(canStop = true)
+    private val reads = GuardScope()
     /** 跨页面记住读过的内容；返回同一页时不把旧内容当作任务新进展。 */
     private val taskReads = HashSet<Long>()
     private var epoch = 0
@@ -114,7 +114,7 @@ class OperationGuards(private val stepBudget: Int? = null) {
     private fun <T> ArrayDeque<T>.pushCapped(v: T, cap: Int = 10) { addLast(v); if (size > cap) removeFirst() }
 
     /** 保留调用入口；动作签名不参与停滞判定。 */
-    fun beforeAction(tool: String, args: JsonObject, diagnostic: Boolean = false, scope: GuardScope = reads): List<GuardVerdict> {
+    fun beforeAction(tool: String, args: JsonObject, diagnostic: Boolean = false): List<GuardVerdict> {
         // 相同动作可以逐页读取新内容；仅凭动作签名不能判断任务停滞。
         return emptyList()
     }
@@ -218,30 +218,28 @@ class OperationGuards(private val stepBudget: Int? = null) {
     }
 
     /**
-     * 一次读屏/读网页/网页脚本:画面没变、也没做有效操作时反复读,读不出新东西(要找的东西不在这一页上)。
+     * 一次读屏:画面没变、也没做有效操作时反复读,读不出新东西(要找的东西不在这一页上)。
      * [fresh] 为 true 表示这次读到了之前没读到过的内容(如读整页换了起点),不算重读。
-     * 换着工具、换着脚本读也算:页面没变,答案就是页面上现有的这些。
-     * [window] 给了就在它里面单独计数(页面脚本一次调用里的读),不动任务的计数。
      */
-    fun read(tool: String, fresh: Boolean, window: GuardScope = reads, fingerprint: Long? = null): List<GuardVerdict> {
+    fun read(tool: String, fresh: Boolean, fingerprint: Long? = null): List<GuardVerdict> {
         if (fresh) {
             if (fingerprint == null || taskReads.add(fingerprint)) progress()
             return emptyList()
         }
-        window.sync(epoch)
-        window.rereads += 1
-        val n = window.rereads
-        val rung = GuardRules.climb(n, GuardRules.REREAD_LADDER, window.warnedAt, window.canStop) ?: return emptyList()
-        window.warnedAt = rung.threshold
+        reads.sync(epoch)
+        reads.rereads += 1
+        val n = reads.rereads
+        val rung = GuardRules.climb(n, GuardRules.REREAD_LADDER, reads.warnedAt, canStop = true) ?: return emptyList()
+        reads.warnedAt = rung.threshold
         return verdict("read_loop", rung.severity, buildJsonObject {
             put("tool", tool); put("rereadsOfUnchangedPage", n)
         }, n)
     }
 
     /** 这份读到的结果是不是画面上次变化以来头一回读到。 */
-    fun firstSeen(fingerprint: Long, window: GuardScope = reads): Boolean {
-        window.sync(epoch)
-        return window.seen.add(fingerprint)
+    fun firstSeen(fingerprint: Long): Boolean {
+        reads.sync(epoch)
+        return reads.seen.add(fingerprint)
     }
 
     /** 画面变了(或做了有效的操作):之前读到的不再作数(所有读的计数一起作废)。 */
@@ -295,12 +293,10 @@ class OperationGuards(private val stepBudget: Int? = null) {
 }
 
 /**
- * 一段计数:最近的动作签名(重复操作),读到过的结果指纹、又读了一遍没变的页面的次数。
- * [canStop] 为 false 时最多提醒,不叫停任务。读的计数在画面变了([OperationGuards.pageChanged])时作废重计。
+ * 记录当前任务读到过的结果指纹和重读未变化页面的次数。
+ * 读的计数在画面变了([OperationGuards.pageChanged])时作废重计。
  */
-class GuardScope(val canStop: Boolean) {
-    internal val loop = ArrayDeque<String>()
-    internal var loopWarnedAt = 0
+private class GuardScope {
     internal val seen = HashSet<Long>()
     internal var rereads = 0
     internal var warnedAt = 0

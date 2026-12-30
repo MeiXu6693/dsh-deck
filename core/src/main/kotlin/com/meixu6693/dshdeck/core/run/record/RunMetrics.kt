@@ -14,8 +14,8 @@ import kotlinx.serialization.Serializable
  *   [allHttpCalls] 是实际 HTTP 请求数(另含适配器内部重发),旧记录没有这项时为 null。
  * - [modelMs]:各次回复的请求耗时之和(最后一次请求发出到收完);之前失败的请求和退避另记在 [retryWaitMs]。
  * - [observeMs] / [actMs]:顶层工具调用(模型直接调的、回放的)的执行耗时,按执行入口给活动定的种类分:风险为只读的是读
- *   (读屏、读网页、列元素、截图、查资料……),其余是操作(点、输入、滑、打开 App……)。一批动作、页面脚本的外层调用里,
- *   子步中的读计入读、其余计入操作,不重复计;没有活动的控制类调用(等待、问用户、请确认、交给用户、说做不成)不算读也不算操作。
+ *   (读屏、列元素),其余是操作(点、输入、滑、打开 App……)。一批动作的外层调用里,
+ *   子步中的读计入读、其余计入操作,不重复计;没有活动的控制类调用(请确认、交给用户)不算读也不算操作。
  *   [uiWaitMs] 是等界面的时间:单个工具里端口等界面稳定的部分(端口能报时才有,仍算在那次读或操作里),
  *   加上一批动作里各步做完后按条件等界面的时间——后者和单独调等待工具一样不算操作,落在 [otherMs] 里。
  * - [otherMs]:总时长减模型、读、操作,剩下的是等用户、重试退避、控制类调用、核查与其他开销。
@@ -122,7 +122,7 @@ data class RunMetrics(
             val start = started ?: return null
             val end = ended
             val kindOf = { t: Tool -> kinds[Triple(t.source, t.step, t.callId)] }
-            val (top, nested) = tools.partition { it.source !in NESTED }
+            val (top, nested) = tools.partition { it.source != "batch" }
             var observe = 0L
             var act = 0L
             for (t in top) {
@@ -177,8 +177,6 @@ data class RunMetrics(
         const val GOAL_MAX = 80
         private const val OBSERVE = "observe"
         private const val ACT = "act"
-        /** 包在外层调用里的子步:一批动作里的一步、页面脚本里的一个动作。 */
-        private val NESTED = setOf("batch", "script")
         private val SUCCESS = setOf("succeeded", "unverified")
         private val NOT_DONE = setOf("partial", "not_possible")
 

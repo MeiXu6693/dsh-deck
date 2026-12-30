@@ -7,6 +7,7 @@ import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.harness.DeckUpdateCoordinator
 import com.meixu6693.dshdeck.harness.HarnessSettings
 import com.meixu6693.dshdeck.share.ShareIntake
@@ -224,6 +225,13 @@ internal class DeckShellBridge(
             .put("host", org.json.JSONObject().put("alive", host?.isAlive() == true))
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
+            .put("voiceConfirmation", org.json.JSONObject()
+                .put("vendorWakeTitle", activity.getString(R.string.vendor_wake))
+                .put("voiceAutoSubmitTitle", activity.getString(R.string.vendor_auto_title))
+                .put("vendorWake", activity.getString(R.string.vendor_wake_detail))
+                .put("voiceAutoSubmit", activity.getString(R.string.vendor_auto_detail))
+                .put("enable", activity.getString(R.string.vendor_wake_enable))
+                .put("cancel", activity.getString(android.R.string.cancel)))
             .put("dailyUpdates", settings.dailyUpdates)
             .put("dailyUpdateCheck", DeckUpdateCoordinator.dailySnapshot(settings))
             .put("deckUpdates", DeckUpdateCoordinator.snapshot())

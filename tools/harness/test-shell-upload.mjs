@@ -8,7 +8,7 @@ const origin = 'http://127.0.0.1:41527'
 function inject(window, baseURI = origin + '/') {
   window.location ??= { origin }
   window.top ??= window
-  const install = script.runInNewContext({ window, document: { baseURI }, URL })
+  const install = script.runInNewContext({ window, document: { baseURI }, Element: window.Element, URL })
   install(origin, 'proof')
   return window.__DSH_FILE_UPLOAD__
 }
@@ -63,4 +63,52 @@ test('only the configured top frame gets a synchronous shell with an implicit ho
   assert.equal(window.DeckShellBridge.getAppSettings(), '{}')
   assert.equal(window.DeckShellBridge.readShareFile('item', 4, 2, 1), 'result')
   assert.deepEqual(calls, [['proof'], ['proof', 'item', 4, 2, 1]])
+})
+
+test('voice opt-in needs a matching switch and a fresh, trusted confirmation in the local dialog', () => {
+  const calls = [], listeners = {}
+  class Element {
+    constructor(setting, confirm) { this.setting = setting; this.confirm = confirm }
+    getAttribute(name) { return name === 'data-deck-setting' ? this.setting : this.confirm }
+    closest(selector) {
+      if (selector === '[data-deck-setting]') return this.setting ? this : null
+      if (selector === '[data-deck-voice-confirm]') return this.confirm ? this : null
+      return selector.includes('aria-modal') && this.confirm ? this : null
+    }
+  }
+  const window = {
+    Element, addEventListener(type, listener) { listeners[type] = listener },
+    DeckNative: { requestVoiceSetting(...args) { calls.push(args); return true } },
+  }
+  inject(window)
+  const click = (target, isTrusted = true) => {
+    const event = { target, isTrusted, eventPhase: 1 }
+    listeners.click(event)
+    return event
+  }
+  const change = window.DeckShellBridge.requestVoiceSetting
+  const toggle = new Element('vendorWake:on')
+  const accept = new Element(null, 'vendorWake')
+  assert.equal(change('vendorWake', true), false)
+  click(toggle)
+  assert.equal(change('vendorWake', true), false)
+  click(accept, false)
+  assert.equal(change('vendorWake', true), false)
+  click(toggle)
+  listeners['deck-update-background']()
+  click(accept)
+  assert.equal(change('vendorWake', true), false)
+  click(toggle)
+  click(accept).eventPhase = 0
+  assert.equal(change('vendorWake', true), false)
+  click(toggle)
+  click(accept)
+  assert.equal(change('voiceAutoSubmit', true), false)
+  click(toggle)
+  click(accept)
+  assert.equal(change('vendorWake', true), true)
+  assert.equal(change('vendorWake', true), false)
+  click(new Element('vendorWake:off'))
+  assert.equal(change('vendorWake', false), true)
+  assert.deepEqual(calls, [['proof', 'vendorWake', true], ['proof', 'vendorWake', false]])
 })

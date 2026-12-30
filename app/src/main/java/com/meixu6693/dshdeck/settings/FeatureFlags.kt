@@ -372,8 +372,9 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private val SKIN_KEYS = setOf(SKIN_VERSION, SKIN_SCRIM, SKIN_BLUR, SKIN_FOCUS, SKIN_ACCENT_FOLLOW, SKIN_HUE)
         private const val CAPSULE_MODE = "capsule_mode"
         private const val CAPSULE_RESUME_MODE = "capsule_resume_mode"
-        private const val VOICE_AUTO_SUBMIT = "voice_wake_auto_submit"
-        private const val VENDOR_WAKE = "vendor_assistant_wake_record"
+        // Each option requires its own consent under the DSH confirmation flow.
+        private const val VOICE_AUTO_SUBMIT = "voice_wake_auto_send_opt_in"
+        private const val VENDOR_WAKE = "voice_wake_vendor_opt_in"
         private const val CAPSULE_HIDE_AT_EDGE = "capsule_hide_at_edge"
         private const val CAPSULE_HIDE_FULLSCREEN = "capsule_hide_fullscreen"
         private const val CAPSULE_IDLE_OPACITY = "capsule_idle_opacity"

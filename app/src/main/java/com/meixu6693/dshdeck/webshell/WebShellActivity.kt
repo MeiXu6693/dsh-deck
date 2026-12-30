@@ -305,7 +305,10 @@ class WebShellActivity : ComponentActivity() {
         DeckPermissionRequests(this, { deckPermissionLauncher.launch(it) })
     }
 
+    private var voiceTouchObscured = false
+
     internal fun requestVoiceSetting(connections: PhoneConnectionSettings, key: String, enabled: Boolean) {
+        if (enabled && voiceTouchObscured) return
         val ticket = pageAccess.ticket ?: return
         connections.requestVoiceSetting(key, enabled, { pageAccess.accepts(ticket) }, ::publishPermissionChange)
     }
@@ -1364,7 +1367,12 @@ class WebShellActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) resumeHint.set(null)
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            resumeHint.set(null)
+            voiceTouchObscured = false
+        }
+        // Preserve the former confirmation button's obscured-touch protection.
+        if (event.flags and android.view.MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0) voiceTouchObscured = true
         return super.dispatchTouchEvent(event)
     }
 

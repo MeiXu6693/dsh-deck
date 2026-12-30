@@ -1,10 +1,7 @@
 package com.meixu6693.dshdeck.webshell
 
-import android.app.AlertDialog
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
@@ -47,43 +44,21 @@ internal class PhoneConnectionSettings(
         return settings.setTerminal(mode)
     }
 
-    /** A page can request forwarding. Only the phone owner can enable it. */
+    /** Only the local shell forwards the user's confirmed switch action. */
     fun requestVoiceSetting(key: String, enabled: Boolean, current: () -> Boolean, refresh: () -> Unit) {
-        if (key != "vendorWake" && key != "voiceAutoSubmit") return
-        val auto = key == "voiceAutoSubmit"
-        fun save(on: Boolean) {
-            if (auto) flags.setVoiceAutoSubmit(on) else flags.setVendorWake(on)
-        }
-        fun active() = current() && !activity.isFinishing && !activity.isDestroyed &&
-            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        if (!active() || !activity.hasWindowFocus()) return
-        if (!enabled || (if (auto) flags.voiceAutoSubmit() else flags.vendorWake())) {
-            if (!enabled) save(false)
-            refresh()
-            return
-        }
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(if (auto) R.string.vendor_auto_title else R.string.vendor_wake)
-            .setMessage(if (auto) R.string.vendor_auto_detail else R.string.vendor_wake_detail)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.vendor_wake_enable) { _, _ ->
-                if (active()) {
-                    save(true)
-                    if (!auto && !DeckPermissions.granted(activity, android.Manifest.permission.RECORD_AUDIO)) {
-                        deckPermissionRequests.request(DeckPermission.Microphone)
-                    }
+        if (activity !is WebShellActivity || !current() || activity.isFinishing || activity.isDestroyed ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !activity.hasWindowFocus()) return
+        when (key) {
+            "voiceAutoSubmit" -> flags.setVoiceAutoSubmit(enabled)
+            "vendorWake" -> {
+                flags.setVendorWake(enabled)
+                if (enabled && !DeckPermissions.granted(activity, android.Manifest.permission.RECORD_AUDIO)) {
+                    deckPermissionRequests.request(DeckPermission.Microphone)
                 }
-            }.create()
-        val lifetime = object : DefaultLifecycleObserver {
-            override fun onPause(owner: LifecycleOwner) = dialog.dismiss()
+            }
+            else -> return
         }
-        dialog.setOnDismissListener {
-            activity.lifecycle.removeObserver(lifetime)
-            if (active()) refresh()
-        }
-        activity.lifecycle.addObserver(lifetime)
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true
+        refresh()
     }
 
     fun setVolumeKeyDarkScreen(enabled: Boolean): Boolean {

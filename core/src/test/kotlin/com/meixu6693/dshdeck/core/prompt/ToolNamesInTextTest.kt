@@ -10,6 +10,8 @@ class ToolNamesInTextTest {
     private val root = File("src/main/resources/prompts")
     private val known = harnessPhoneToolIndex().names
     private val removed = setOf(
+        "do_each", "end_not_done", "handle_obstacle", "history_read", "ask_user", "view_user_screen",
+        "view_past_screens", "find_visually", "wechat_send_owner", "list_device_files", "list_folder_files",
         "knowledge_search", "knowledge_read", "run_bundled_script", "run_script",
         "find_skills", "skill_view", "report_barrier", "report_failure", "request_input",
         "user_takeover", "recall_screenshot", "dump_elements", "locate_on_screen",

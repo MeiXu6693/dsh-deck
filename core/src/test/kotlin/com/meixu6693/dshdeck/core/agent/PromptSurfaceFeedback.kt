@@ -16,11 +16,8 @@ internal object PromptSurfaceFeedback {
     private fun call(name: String, args: String = "{}") = Part.ToolCall("c1", name, args)
 
     /** 各错误码经一次失败的点击转成的说明(端口报什么码,模型就看到对应的说明)。 */
-    private val FAILURE_CODES = listOf(
-        "app_in_use_by_user", "app_in_use_by_other_task", "app_not_found", "no_focus", "not_editable", "no_app_open",
-        "no_history", "obscured", "offscreen", "key_not_allowed", "input_uncertain", "focus_moved", "phone_unavailable",
-        "ref_expired", "some_new_code", "Not A Code!",
-    )
+    private val FAILURE_CODES = com.meixu6693.dshdeck.core.tool.FAILURE_MESSAGES.keys.sorted() +
+        listOf("ref_expired", "some_new_code", "Not A Code!")
 
     private fun dispatcher(screen: ScreenPort) =
         harnessPhoneDispatcher(RunSpec(RunId("feedback"), "check", "thread"), screen)
@@ -45,7 +42,7 @@ internal object PromptSurfaceFeedback {
             val s = FakeScreen().apply { result = ActionResult.Failed(code) }
             add("tap failed $code", dispatcher(s), "phone_tap", """{"x":1,"y":1}""")
         }
-        add("tap failed with port hint", dispatcher(FakeScreen().apply { result = ActionResult.Failed("obscured", "盖住它的是登录弹窗") }), "phone_tap", """{"x":1,"y":1}""")
+        add("tap failed with port hint", dispatcher(FakeScreen().apply { result = ActionResult.Failed("no_focus", "盖住它的是登录弹窗") }), "phone_tap", """{"x":1,"y":1}""")
         add("tap unchanged", dispatcher(FakeScreen().apply { result = ActionResult.Ok(changed = false) }), "phone_tap", """{"x":1,"y":1}""")
         add("back unchanged", dispatcher(FakeScreen().apply { result = ActionResult.Ok(changed = false) }), "phone_back")
         add("scroll unchanged", dispatcher(FakeScreen().apply { result = ActionResult.Ok(changed = false, appSwitched = "com.y") }), "phone_scroll", """{"direction":"down"}""")

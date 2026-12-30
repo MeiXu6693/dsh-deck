@@ -189,7 +189,8 @@ class OperationGuardsTest {
         val last = g.frame("b3", 1L)
         assertEquals(listOf("same_state"), last.map { it.code })
         assertEquals(Severity.Warn, last.single().severity)
-        assertTrue(last.single().nudge!!.contains("do_each"))
+        assertTrue(last.single().nudge!!.contains("same state")
+            && "do_each" !in last.single().nudge!!)
     }
 
     @Test fun manyActionsWithoutANewScreenNudgeThenStopLate() {

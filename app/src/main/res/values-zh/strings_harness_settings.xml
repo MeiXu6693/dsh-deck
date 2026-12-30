@@ -66,7 +66,6 @@
     <string name="setup_workspace_private">Deck 私有目录</string>
     <string name="setup_workspace_help">可以使用私有目录，也可以选择手机中的文件夹。以后可在 DSH 中更改工作区。</string>
     <string name="setup_workspace_grant">进入后，本机 DSH 可读取所选目录及子目录。开启修改后，操作会直接影响手机原文件。</string>
-    <string name="setup_workspace_helper">需保持手机助手连接。进入后允许读取所选目录及子目录。开启修改后会直接影响原文件。</string>
     <string name="setup_workspace_unavailable">无法访问这个目录。请检查权限、手机连接和目录是否重叠，或改用私有目录。</string>
     <string name="setup_verifying_dsh">正在校验 DSH 和插件…</string>
     <string name="setup_experience_dsh">体验全新DSH</string>

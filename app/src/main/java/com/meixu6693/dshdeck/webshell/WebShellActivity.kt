@@ -1467,7 +1467,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     override fun onResume() {
-        if (com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts.enabled && ::webView.isInitialized) {
+        if (::webView.isInitialized) {
             WebShellHostKeeper.current()?.phoneMounts?.checkAccess()
         }
         super.onResume()

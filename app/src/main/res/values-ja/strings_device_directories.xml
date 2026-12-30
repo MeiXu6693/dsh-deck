@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">端末のフォルダ</string>
-    <string name="device_dirs_explanation">ADB または Shizuku で接続すると、すべてのセッションから許可したフォルダとそのサブフォルダにアクセスできます。変更や削除は元のファイルに反映されます。</string>
     <string name="device_dirs_authorize">サブフォルダを含めて読み取りを許可</string>
     <string name="device_dirs_write">エージェントによる元ファイルの編集と削除を許可</string>
     <string name="device_dirs_not_synced">許可は未同期です</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">フォルダを編集</string>
     <string name="device_dirs_name">名前</string>
     <string name="device_dirs_description">説明</string>
-    <string name="device_dirs_invalid">内部ストレージの未登録のフォルダを選択してください。</string>
     <string name="device_dirs_delete">一覧から削除</string>
     <string name="device_dirs_save">保存</string>
     <string name="device_dirs_cancel">キャンセル</string>

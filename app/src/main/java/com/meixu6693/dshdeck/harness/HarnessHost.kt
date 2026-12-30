@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.harness
 
 import com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts
 import android.content.Context
-import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.about.AppUpdateChannelRule
 import com.meixu6693.dshdeck.cap.sandbox.AndroidSandbox
@@ -36,7 +35,6 @@ internal class HarnessHost(
         val guestRuntime = release.selection.root
         var webPhones: WebPhoneBridge? = null
         var terminals: AndroidTerminals? = null
-        var storage: PhoneStorage? = null
         try {
             if (rescue) {
                 require(profile == Profile.Web && environment.isEmpty() && protectedChannels.isEmpty())
@@ -49,9 +47,6 @@ internal class HarnessHost(
                 return Process(process, null, sandbox, release)
             }
             if (profile == Profile.Web) {
-                if (SharedGuestRuntime.capabilities.phoneStorage) {
-                    storage = PhoneStorage { com.meixu6693.dshdeck.cap.phone.PhoneServices.of(context).hub }
-                }
                 webPhones = WebPhoneBridge.open(
                     WorkspaceKey.parse(workspace),
                     cwd.ifBlank { "/workspace" },
@@ -87,7 +82,6 @@ internal class HarnessHost(
                     put("control", mapOf("url" to "@$controlName", "authorization" to controlAuthorization))
                 }
                 terminals?.let { put("terminal", it.channel) }
-                storage?.let { put("storage", it.channel) }
                 webPhones?.let {
                     put("hostId", it.hostId)
                     put("phone", mapOf("url" to it.phoneUrl, "authorization" to it.phoneAuthorization))
@@ -103,11 +97,10 @@ internal class HarnessHost(
                 sharedHarnessWorkspaces = sharedWorkspaces, phoneMounts = phoneMounts, startupFiles = startupFiles,
             )
             val control = if (hasHome) HarnessHostControl(controlName, controlAuthorization) else null
-            return Process(process, control, sandbox, release, webPhones, storage, terminals)
+            return Process(process, control, sandbox, release, webPhones, terminals)
         } catch (failure: Throwable) {
             release.close()
             terminals?.close()
-            storage?.close()
             webPhones?.close()
             throw failure
         }
@@ -121,7 +114,6 @@ internal class HarnessHost(
         private val sandbox: AndroidSandbox,
         private val release: HarnessRuntime.HostRelease,
         val webPhones: WebPhoneBridge? = null,
-        private val storage: PhoneStorage? = null,
         private val terminals: AndroidTerminals? = null,
     ) : SandboxProcess by process {
         val selection get() = release.selection
@@ -137,7 +129,6 @@ internal class HarnessHost(
                 release.close()
             } finally {
                 terminals?.close()
-                storage?.close()
                 webPhones?.close()
             }
         }
@@ -202,7 +193,6 @@ internal class HarnessHost(
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
                     add("deck-android-terminal.mjs")
-                    if (SharedGuestRuntime.capabilities.phoneStorage) add("deck-storage.py")
                 }
             }
             for (name in assets) {

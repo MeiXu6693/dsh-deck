@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">Device folders</string>
-    <string name="device_dirs_explanation">Connect via ADB or Shizuku. All sessions can access authorized folders under /workspace/storage. Permissions cover all subfolders. Edits and deletions affect original files.</string>
     <string name="device_dirs_authorize">Allow reading this folder and subfolders</string>
     <string name="device_dirs_write">Allow agents to edit and delete original files</string>
     <string name="device_dirs_not_synced">Authorization not synced</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">Edit folder</string>
     <string name="device_dirs_name">Name</string>
     <string name="device_dirs_description">Description</string>
-    <string name="device_dirs_invalid">Choose a folder on internal storage that is not already listed.</string>
     <string name="device_dirs_delete">Remove folder</string>
     <string name="device_dirs_save">Save</string>
     <string name="device_dirs_cancel">Cancel</string>

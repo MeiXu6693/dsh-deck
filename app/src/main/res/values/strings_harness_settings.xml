@@ -66,7 +66,6 @@
     <string name="setup_workspace_private">Deck private folder</string>
     <string name="setup_workspace_help">Use the private folder or select a folder on your phone. You can change the workspace later in DSH.</string>
     <string name="setup_workspace_grant">Local DSH will be able to read this folder and its subfolders. Allowing changes affects the original files.</string>
-    <string name="setup_workspace_helper">Keep the phone helper connected. Local DSH will be able to read this folder and its subfolders. Changes affect the original files.</string>
     <string name="setup_workspace_unavailable">Check access, phone connection and overlapping folders, or choose the private folder.</string>
     <string name="setup_verifying_dsh">Verifying DSH and plugins…</string>
     <string name="setup_experience_dsh">Explore the new DSH</string>

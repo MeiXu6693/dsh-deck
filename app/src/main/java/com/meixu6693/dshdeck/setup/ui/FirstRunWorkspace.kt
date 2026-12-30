@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.cap.sandbox.NativeDirectoryMounts
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.ui.components.DeckSwitch
 import com.meixu6693.dshdeck.ui.components.FooterNote
@@ -44,7 +43,6 @@ internal fun FirstRunWorkspace(
 ) {
     val context = LocalContext.current
     val choices = remember(directories) { runCatching { directories.choices() }.getOrDefault(emptyList()) }
-    val native = NativeDirectoryMounts.enabled
     val canPick = !saving && access
     fun choose(path: String?) {
         if (saving || path == selected || (path != null && !access)) return
@@ -76,7 +74,7 @@ internal fun FirstRunWorkspace(
     GroupCard {
         RadioRow(tr(R.string.setup_workspace_private), selected == null, { choose(null) },
             subtitle = "/workspace", first = true, enabled = !saving)
-        if (native) ListRow(DeckIcons.Shield, tr(R.string.device_dirs_access),
+        ListRow(DeckIcons.Shield, tr(R.string.device_dirs_access),
             subtitle = tr(if (access) R.string.device_dirs_access_on else R.string.device_dirs_access_off),
             onClick = { if (!saving) requestAccess() }) { RowChevron() }
         for (item in choices) {
@@ -102,7 +100,7 @@ internal fun FirstRunWorkspace(
                 DeckSwitch(writable, { onSelection(selected, it) }, enabled = !saving)
             }
         }
-        FooterNote(tr(if (native) R.string.setup_workspace_grant else R.string.setup_workspace_helper),
+        FooterNote(tr(R.string.setup_workspace_grant),
             Modifier.padding(vertical = 10.dp))
     }
 }

@@ -1,6 +1,6 @@
 'use strict'
 // Fixed, host-invoked helper for controlled operations on the DSH home inside
-// the Appine store. File contents never arrive through argv or environment.
+// the Janux store. File contents never arrive through argv or environment.
 const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')

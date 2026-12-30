@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">Pastas do dispositivo</string>
-    <string name="device_dirs_explanation">Com ADB ou Shizuku, todas as sessões podem acessar as pastas autorizadas e suas subpastas. Alterações e exclusões afetam os arquivos originais.</string>
     <string name="device_dirs_authorize">Permitir a leitura da pasta e das subpastas</string>
     <string name="device_dirs_write">Permitir que o agente edite e exclua os arquivos originais</string>
     <string name="device_dirs_not_synced">Autorização não sincronizada</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">Editar pasta</string>
     <string name="device_dirs_name">Nome</string>
     <string name="device_dirs_description">Descrição</string>
-    <string name="device_dirs_invalid">Escolha uma pasta do armazenamento interno que ainda não esteja na lista.</string>
     <string name="device_dirs_delete">Remover pasta</string>
     <string name="device_dirs_save">Salvar</string>
     <string name="device_dirs_cancel">Cancelar</string>

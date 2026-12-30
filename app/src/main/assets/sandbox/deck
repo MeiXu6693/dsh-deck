@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// deck — talk to Deck from inside the Appine sandbox.
+// deck — talk to Deck from inside the Janux sandbox.
 // Usage: deck progress <text> | deck share <path> [name] | deck info | deck phone <op> [json]
 const net = require('node:net')
 const fs = require('node:fs')

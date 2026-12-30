@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">Carpetas del dispositivo</string>
-    <string name="device_dirs_explanation">Con ADB o Shizuku, todas las sesiones pueden acceder a las carpetas autorizadas y sus subcarpetas. Los cambios y las eliminaciones afectan a los archivos originales.</string>
     <string name="device_dirs_authorize">Permitir leer la carpeta y las subcarpetas</string>
     <string name="device_dirs_write">Permitir que el agente modifique y elimine archivos originales</string>
     <string name="device_dirs_not_synced">Autorización sin sincronizar</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">Editar carpeta</string>
     <string name="device_dirs_name">Nombre</string>
     <string name="device_dirs_description">Descripción</string>
-    <string name="device_dirs_invalid">Elige una carpeta del almacenamiento interno que aún no esté en la lista.</string>
     <string name="device_dirs_delete">Quitar carpeta</string>
     <string name="device_dirs_save">Guardar</string>
     <string name="device_dirs_cancel">Cancelar</string>

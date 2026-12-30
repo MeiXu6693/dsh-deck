@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">Папки устройства</string>
-    <string name="device_dirs_explanation">При подключении через ADB или Shizuku все сеансы получают доступ к разрешённым папкам и подпапкам. Изменение и удаление затрагивают исходные файлы.</string>
     <string name="device_dirs_authorize">Разрешить чтение папки и подпапок</string>
     <string name="device_dirs_write">Разрешить агенту изменять и удалять исходные файлы</string>
     <string name="device_dirs_not_synced">Разрешение не синхронизировано</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">Изменить папку</string>
     <string name="device_dirs_name">Название</string>
     <string name="device_dirs_description">Описание</string>
-    <string name="device_dirs_invalid">Выберите папку во внутренней памяти, которой ещё нет в списке.</string>
     <string name="device_dirs_delete">Убрать из списка</string>
     <string name="device_dirs_save">Сохранить</string>
     <string name="device_dirs_cancel">Отмена</string>

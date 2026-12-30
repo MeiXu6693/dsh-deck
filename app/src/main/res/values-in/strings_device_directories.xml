@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">Folder perangkat</string>
-    <string name="device_dirs_explanation">Dengan ADB atau Shizuku, semua sesi dapat mengakses folder yang diizinkan beserta subfoldernya. Perubahan dan penghapusan berlaku pada file asli.</string>
     <string name="device_dirs_authorize">Izinkan membaca folder dan subfolder</string>
     <string name="device_dirs_write">Izinkan agen mengedit dan menghapus file asli</string>
     <string name="device_dirs_not_synced">Izin belum disinkronkan</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">Edit folder</string>
     <string name="device_dirs_name">Nama</string>
     <string name="device_dirs_description">Deskripsi</string>
-    <string name="device_dirs_invalid">Pilih folder di penyimpanan internal yang belum terdaftar.</string>
     <string name="device_dirs_delete">Hapus dari daftar</string>
     <string name="device_dirs_save">Simpan</string>
     <string name="device_dirs_cancel">Batal</string>

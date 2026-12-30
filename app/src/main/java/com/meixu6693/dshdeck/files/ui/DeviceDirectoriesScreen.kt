@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import com.meixu6693.dshdeck.R
-import com.meixu6693.dshdeck.cap.phone.shell.HelperHub
 import com.meixu6693.dshdeck.settings.DeviceDirectory
 import com.meixu6693.dshdeck.settings.DeviceDirectoryStore
 import com.meixu6693.dshdeck.ui.components.*
@@ -44,50 +43,40 @@ class DeviceDirectoriesActivity : androidx.activity.ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (NativeDirectoryMounts.enabled) {
-            access = NativeDirectoryMounts.hasAccess()
-            WebShellHostKeeper.current()?.phoneMounts?.checkAccess()
-        }
+        access = NativeDirectoryMounts.hasAccess()
+        WebShellHostKeeper.current()?.phoneMounts?.checkAccess()
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         val store = DeviceDirectoryStore.get(this)
-        val hub = com.meixu6693.dshdeck.cap.phone.PhoneServices.of(this).hub
         setContent {
             DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this)) {
-                DeviceDirectoriesScreen(store, hub, ::finish, access)
+                DeviceDirectoriesScreen(store, ::finish, access)
             }
         }
     }
 }
 
 @Composable
-fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack: () -> Unit, access: Boolean = false) {
+fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, onBack: () -> Unit, access: Boolean = false) {
     val context = LocalContext.current
-    val native = NativeDirectoryMounts.enabled
-    val mounted = if (native) {
-        val host by WebShellHostKeeper.state.collectAsState()
-        if (host is HostState.Ready) WebShellHostKeeper.current()?.phoneMounts else null
-    } else null
+    val host by WebShellHostKeeper.state.collectAsState()
+    val mounted = if (host is HostState.Ready) WebShellHostKeeper.current()?.phoneMounts else null
     val initialDirectories = remember(store) { try { store.directories() } catch (_: IllegalStateException) { null } }
     var writeError by remember(store) { mutableStateOf(initialDirectories == null) }
     var pickerError by remember(store) { mutableStateOf(false) }
-    var syncAttempt by remember(store) { mutableIntStateOf(0) }
     val directories by remember(store) {
         store.changes().catch { error ->
             if (error is IllegalStateException) writeError = true else throw error
         }
     }.collectAsState(initialDirectories.orEmpty())
-    val syncedRevision by remember(store) { store.syncedRevision() }.collectAsState()
-    val shell by hub.shell.collectAsState()
     val grants = try { store.authorizationSnapshot() } catch (_: IllegalStateException) { null }
     val currentRevision = grants?.revision
-    val synced = if (native) access && mounted?.access == true && mounted.revision == currentRevision
-        else syncedRevision != null && syncedRevision == currentRevision
+    val synced = access && mounted?.access == true && mounted.revision == currentRevision
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
-    val canEdit = !saving && (!native || access)
+    val canEdit = !saving && access
     fun persist(onSaved: () -> Unit = {}, write: () -> Unit) {
         if (saving) return
         saving = true
@@ -105,7 +94,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     }
     fun updateAuthorization(directory: DeviceDirectory, allowed: Boolean, writable: Boolean = false) {
         persist {
-            if (native && allowed) {
+            if (allowed) {
                 val others = store.authorizationSnapshot().directories.filterNot { it.path == directory.path }
                 NativeDirectoryMounts.relativePaths(others + AuthorizedDeviceDirectory(directory.path, writable),
                     android.os.Process.myUid() / 100000)
@@ -115,7 +104,7 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
     }
     var editing by remember { mutableStateOf<DeviceDirectory?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null || (native && !NativeDirectoryMounts.hasAccess())) return@rememberLauncherForActivityResult
+        if (uri == null || !NativeDirectoryMounts.hasAccess()) return@rememberLauncherForActivityResult
         try {
             // Only the primary external-storage provider has a path in the helper's shared root.
             require(uri.scheme == "content" && uri.authority == "com.android.externalstorage.documents")
@@ -128,29 +117,11 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
         } catch (_: IllegalArgumentException) { pickerError = true }
         catch (_: IllegalStateException) { writeError = true }
     }
-    var statuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    LaunchedEffect(hub, shell, currentRevision, syncAttempt) {
-        if (!native && currentRevision != null) withContext(Dispatchers.IO) {
-            try { hub.syncDeviceFiles() }
-            catch (error: CancellationException) { throw error }
-            catch (_: Exception) { /* The status remains unsynced. */ }
-        }
-    }
-    LaunchedEffect(hub, shell, currentRevision, synced) {
-        statuses = emptyMap()
-        if (native || !synced) return@LaunchedEffect
-        statuses = withContext(Dispatchers.IO) {
-            grants?.directories.orEmpty().associate { d -> d.path to try {
-                hub.listFiles(d.path, null, 1).getString("status").orEmpty()
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { "helper_unavailable" } }
-        }
-    }
     PageScaffold(stringResource(R.string.device_dirs_title), onBack) {
-        FooterNote(stringResource(if (native) R.string.device_dirs_native_explanation else R.string.device_dirs_explanation))
-        if (native && Build.VERSION.SDK_INT < 30) {
+        FooterNote(stringResource(R.string.device_dirs_native_explanation))
+        if (Build.VERSION.SDK_INT < 30) {
             FooterNote(stringResource(R.string.device_dirs_native_version))
-        } else if (native) {
+        } else {
             GroupCard {
                 ListRow(null, stringResource(R.string.device_dirs_access),
                     stringResource(if (access) R.string.device_dirs_access_on else R.string.device_dirs_access_off),
@@ -165,12 +136,12 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
                     }) { RowChevron() }
             }
         }
-        if ((!native || access) && (!synced || mounted?.statuses?.values?.any { it != "ok" } == true) &&
+        if (access && (!synced || mounted?.statuses?.values?.any { it != "ok" } == true) &&
             directories.any { it.allowed }) {
             GroupCard {
                 ListRow(null, stringResource(R.string.device_dirs_retry_sync),
-                    stringResource(if (native) R.string.device_dirs_refresh else R.string.device_dirs_not_synced), first = true,
-                    onClick = { if (native) NativeDirectoryMounts.retry() else syncAttempt++ }) { RowChevron() }
+                    stringResource(R.string.device_dirs_refresh), first = true,
+                    onClick = { NativeDirectoryMounts.retry() }) { RowChevron() }
             }
         }
         for (directory in directories) key(directory.path) {
@@ -180,9 +151,9 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
                     modifier = if (canEdit) Modifier else Modifier.alpha(0.4f).semantics { disabled() }) { RowChevron() }
                 val status = when {
                     !directory.allowed -> null
-                    native && !access -> R.string.device_dirs_access_off
+                    !access -> R.string.device_dirs_access_off
                     !synced -> R.string.device_dirs_not_synced
-                    else -> when ((mounted?.statuses ?: statuses)[directory.path]) {
+                    else -> when (mounted?.statuses?.get(directory.path)) {
                         "ok" -> null
                         "not_found" -> R.string.device_dirs_missing
                         "denied" -> R.string.device_dirs_denied
@@ -190,24 +161,24 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, hub: HelperHub, onBack:
                     }
                 }
                 ListRow(null, stringResource(R.string.device_dirs_authorize), status?.let { stringResource(it) }) {
-                    DeckSwitch(directory.allowed, { allowed -> updateAuthorization(directory, allowed) }, enabled = !saving && (!native || access || directory.allowed))
+                    DeckSwitch(directory.allowed, { allowed -> updateAuthorization(directory, allowed) }, enabled = !saving && (access || directory.allowed))
                 }
                 if (directory.allowed) {
                     ListRow(null, stringResource(R.string.device_dirs_write)) {
-                        DeckSwitch(directory.writable, { write -> updateAuthorization(directory, true, write) }, enabled = !saving && (!native || access || directory.writable))
+                        DeckSwitch(directory.writable, { write -> updateAuthorization(directory, true, write) }, enabled = !saving && (access || directory.writable))
                     }
                 }
             }
         }
         if (writeError) FooterNote(stringResource(R.string.device_dirs_write_failed))
-        if (pickerError) FooterNote(stringResource(if (native) R.string.device_dirs_native_invalid else R.string.device_dirs_invalid))
+        if (pickerError) FooterNote(stringResource(R.string.device_dirs_native_invalid))
         DeckButton(stringResource(R.string.device_dirs_add), onClick = {
             pickerError = false
             try { picker.launch(null) }
             catch (_: ActivityNotFoundException) { pickerError = true }
         }, modifier = Modifier.fillMaxWidth(), enabled = canEdit)
     }
-    editing?.takeIf { !native || access }?.let { original ->
+    editing?.takeIf { access }?.let { original ->
         var name by remember(original) { mutableStateOf(original.name) }
         var description by remember(original) { mutableStateOf(original.description) }
         fun close() { editing = null }

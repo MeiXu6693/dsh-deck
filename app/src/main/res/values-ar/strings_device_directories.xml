@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">مجلدات الجهاز</string>
-    <string name="device_dirs_explanation">عند الاتصال عبر ADB أو Shizuku، يمكن لجميع الجلسات الوصول إلى المجلدات المصرح بها ومجلداتها الفرعية. يؤثر التعديل والحذف في الملفات الأصلية.</string>
     <string name="device_dirs_authorize">السماح بقراءة المجلد ومجلداته الفرعية</string>
     <string name="device_dirs_write">السماح للوكيل بتعديل الملفات الأصلية وحذفها</string>
     <string name="device_dirs_not_synced">لم تتم مزامنة الإذن</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">تعديل المجلد</string>
     <string name="device_dirs_name">الاسم</string>
     <string name="device_dirs_description">الوصف</string>
-    <string name="device_dirs_invalid">اختر مجلدًا غير مدرج من وحدة التخزين الداخلية.</string>
     <string name="device_dirs_delete">إزالة من القائمة</string>
     <string name="device_dirs_save">حفظ</string>
     <string name="device_dirs_cancel">إلغاء</string>

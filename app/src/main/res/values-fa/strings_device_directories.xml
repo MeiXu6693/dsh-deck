@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_dirs_title">پوشه‌های دستگاه</string>
-    <string name="device_dirs_explanation">با اتصال از طریق ADB یا Shizuku، همه نشست‌ها به پوشه‌های مجاز و زیرپوشه‌های آن‌ها دسترسی دارند. ویرایش و حذف روی فایل‌های اصلی اعمال می‌شود.</string>
     <string name="device_dirs_authorize">اجازه خواندن پوشه و زیرپوشه‌ها</string>
     <string name="device_dirs_write">اجازهٔ ویرایش و حذف فایل‌های اصلی به عامل</string>
     <string name="device_dirs_not_synced">مجوز همگام‌سازی نشده است</string>
@@ -11,7 +10,6 @@
     <string name="device_dirs_edit">ویرایش پوشه</string>
     <string name="device_dirs_name">نام</string>
     <string name="device_dirs_description">توضیحات</string>
-    <string name="device_dirs_invalid">پوشه‌ای از حافظه داخلی انتخاب کنید که در فهرست نباشد.</string>
     <string name="device_dirs_delete">حذف از فهرست</string>
     <string name="device_dirs_save">ذخیره</string>
     <string name="device_dirs_cancel">لغو</string>

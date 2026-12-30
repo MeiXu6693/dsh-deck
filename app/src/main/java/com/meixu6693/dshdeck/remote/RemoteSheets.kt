@@ -87,7 +87,7 @@ internal fun hostRows(hosts: JSONArray): List<HostRow> = buildList {
 /** Both native shells host the same modal. Display names never identify a connection. */
 internal suspend fun chooseLocation(
     activity: ComponentActivity, hosts: JSONArray, current: String, probe: RemoteHosts,
-    localPageActive: (() -> Boolean)? = null, saved: JSONObject? = null,
+    saved: JSONObject? = null,
     fromNotification: Boolean = false,
 ): JSONObject? {
     if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return null
@@ -105,7 +105,7 @@ internal suspend fun chooseLocation(
     view.setContent {
         DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(activity)) {
             LaunchedEffect(probe) { probe.check(activity, rows, saved) }
-            LocationSheet(rows, current, installed, probe, localPageActive,
+            LocationSheet(rows, current, installed, probe,
                 quit = if (fromNotification) ::quit else null) { result.complete(it) }
         }
     }
@@ -122,7 +122,7 @@ internal suspend fun chooseLocation(
 @Composable
 private fun LocationSheet(
     hosts: List<HostRow>, current: String, installed: Boolean, probe: RemoteHosts,
-    localPageActive: (() -> Boolean)?, quit: (() -> Unit)?, finish: (JSONObject?) -> Unit,
+    quit: (() -> Unit)?, finish: (JSONObject?) -> Unit,
 ) {
     var editing by remember { mutableStateOf<HostRow?>(null) }
     var confirmingQuit by remember { mutableStateOf(false) }
@@ -164,11 +164,7 @@ private fun LocationSheet(
                     current == "local" -> stringResource(R.string.remote_current_host)
                     !installed -> stringResource(R.string.remote_required)
                     else -> null
-                }, onClick = { choose("local", "local") }) {
-                if (localPageActive != null) {
-                    com.meixu6693.dshdeck.ui.RuntimeSwitch(active = localPageActive)
-                }
-            }
+                }, onClick = { choose("local", "local") })
             val duplicates = hosts.groupingBy { it.name }.eachCount()
             hosts.forEach { row ->
                 val display = if (duplicates[row.name] == 1) row.name else "·${row.id.takeLast(6)}  ${row.name}"

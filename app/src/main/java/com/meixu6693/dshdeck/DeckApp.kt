@@ -215,14 +215,10 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     override fun onCreate() {
         super.onCreate()
         // The always-bound voice service has no guest, WebView or phone helper.
-        when (Application.getProcessName()) {
-            "$packageName:runtime_restart", "$packageName:assistant" -> return
-        }
+        if (Application.getProcessName() == "$packageName:assistant") return
         DeckLog.init(this)
         GuestBackend.initialize(this)
-        if (GuestBackend.selected == GuestBackend.Janux) {
-            android.webkit.WebView.setDataDirectorySuffix("janux")
-        }
+        android.webkit.WebView.setDataDirectorySuffix("janux")
         AppLanguage.applyDefaultLocale(this)
         UiText.source = ResourceTexts { AppLanguage.resources(this) }
         registerActivityLifecycleCallbacks(foreground)

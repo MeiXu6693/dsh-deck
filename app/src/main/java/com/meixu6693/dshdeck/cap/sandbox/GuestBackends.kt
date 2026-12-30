@@ -100,7 +100,6 @@ internal enum class GuestBackend(val id: String, val image: GuestImage) {
                         android.widget.Toast.LENGTH_LONG).show()
                 }
             }
-            com.meixu6693.dshdeck.core.prompt.GuestPrompts.initialize(selected.id)
             nativeDir = libraryDirectory(context)
             sandbox = selected.root(context)
         }

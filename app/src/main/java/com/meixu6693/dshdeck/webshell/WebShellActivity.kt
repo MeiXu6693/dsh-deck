@@ -1395,7 +1395,7 @@ class WebShellActivity : ComponentActivity() {
 
     private val resumeHint = java.util.concurrent.atomic.AtomicReference<Pair<Long, String>?>(null)
     private val sessionPrefs by lazy { getSharedPreferences("deck-local-session", MODE_PRIVATE) }
-    private val sessionKey get() = com.meixu6693.dshdeck.cap.sandbox.GuestBackend.selected.id
+    private val sessionKey = "janux"
 
     internal fun takeResumeSession(): String {
         val hint = resumeHint.getAndSet(null) ?: return ""

@@ -54,8 +54,6 @@
     <string name="channel_setup_alpine_install">Installing Alpine packages…</string>
     <string name="channel_setup_nix_fetch">Verifying and installing Nix packages…</string>
     <string name="channel_setup_nix">Downloading and verifying Alpine Linux, Nix and Node.js 26…</string>
-    <string name="channel_setup_lead">Install Debian, tools and DSH on this phone, or connect to a remote host.</string>
-    <string name="channel_setup_debian">Downloading and verifying Debian 13, Node.js 26 and tools…</string>
     <string name="channel_setup_latest">Stable · latest</string>
     <string name="channel_setup_latest_help">Releases that passed the checks first. Recommended.</string>
     <string name="channel_setup_alpha">Developer · alpha</string>
@@ -128,8 +126,6 @@
     <string name="channel_setup_percent">%1$d%%</string>
     <string name="channel_setup_runtime_index">Checking the package index…</string>
     <string name="channel_setup_runtime_probe">Testing package sources…</string>
-    <string name="channel_setup_runtime_fetch">Downloading Debian packages</string>
-    <string name="channel_setup_runtime_unpack">Unpacking Debian packages…</string>
     <string name="channel_setup_runtime_verify">Verifying the runtime and isolation…</string>
     <string name="channel_setup_switching">Switching download source (%1$s)…</string>
     <string name="channel_setup_reason_slow">current source is slow</string>

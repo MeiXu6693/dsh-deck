@@ -1,7 +1,4 @@
-## appine.environment
-Appine runs Debian 13. Check installed tools first. Use apt for system packages only when the task, sandbox and network policy allow it.
-
-## janux.environment
+## environment
 Janux runs Alpine 3.21 with Nix on arm64. Node 26 uses glibc. System Python 3 and gh use the Alpine packages. Check installed tools first. For extra CLI tools prefer nix shell (use nix --extra-experimental-features "nix-command flakes" shell) with a trusted pinned source when the sandbox allows it. Downloads require network access and can be large. Keep the app-managed Alpine base and /nix/store intact. Use project-local pnpm dependencies or a Python virtual environment. Use non-interactive guest commands. Phone directories are not mounted in ACP or SDK. In local Web sessions only, explicitly authorized phone folders may appear under /workspace/storage. Treat them as originals. Respect read-only access and session boundaries. Never try other paths to reach unavailable files.
 
 ## assistant

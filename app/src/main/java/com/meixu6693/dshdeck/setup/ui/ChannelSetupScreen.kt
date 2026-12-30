@@ -45,8 +45,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.webshell.DeviceDirectories
-import com.meixu6693.dshdeck.cap.sandbox.BundledRuntime
-import com.meixu6693.dshdeck.cap.sandbox.GuestImage
 import com.meixu6693.dshdeck.cap.sandbox.SandboxState
 import com.meixu6693.dshdeck.cap.sandbox.RuntimePreparer
 import com.meixu6693.dshdeck.cap.sandbox.RuntimeStage
@@ -252,8 +250,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         style = DeckType.LargeTitle, color = DeckTheme.colors.ink, textAlign = TextAlign.Center,
                     )
                     Text(
-                        tr(if (BundledRuntime.image == GuestImage.AlpineNix) R.string.channel_setup_nix_lead
-                            else R.string.channel_setup_lead), Modifier.padding(top = 8.dp),
+                        tr(R.string.channel_setup_nix_lead), Modifier.padding(top = 8.dp),
                         style = DeckType.Value, color = DeckTheme.colors.ink2, textAlign = TextAlign.Center,
                     )
                 }
@@ -302,7 +299,6 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                         Modifier.padding(top = 16.dp, bottom = 12.dp).fillMaxWidth().testTag("mode-remote"),
                         kind = ButtonKind.Secondary,
                     )
-                    com.meixu6693.dshdeck.ui.RuntimeSwitch(setup = true) { !state.value.stage.busy && state.value.stage != SetupStage.Ready && !saving }
                 }
             }
             if (ready || current.retryable || folderError != null) {
@@ -396,14 +392,12 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         SetupStage.Checking -> tr(R.string.channel_setup_checking, state.channel.tag)
         SetupStage.Preparing -> when {
             switchingTitle != null -> switchingTitle
-            runtime != null && BundledRuntime.image == GuestImage.AlpineNix -> when (runtime.stage) {
+            runtime != null -> when (runtime.stage) {
                 RuntimeStage.FETCH -> tr(R.string.channel_setup_nix_fetch)
                 RuntimeStage.UNPACK -> tr(R.string.channel_setup_alpine_install)
                 null -> tr(R.string.channel_setup_nix)
                 else -> runtimeStageTitle(runtime.stage!!)
             }
-            runtime?.stage != null -> runtimeStageTitle(runtime.stage!!)
-            runtime != null -> tr(R.string.channel_setup_debian)
             else -> tr(R.string.channel_setup_preparing_local)
         }
         SetupStage.Installing -> tr(R.string.channel_setup_installing)
@@ -413,7 +407,7 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
         SetupStage.Choosing -> ""
     }
     var elapsed by remember(state.stage) { mutableStateOf(0L) }
-    if (state.stage == SetupStage.Preparing && BundledRuntime.image == GuestImage.AlpineNix) {
+    if (state.stage == SetupStage.Preparing) {
         androidx.compose.runtime.LaunchedEffect(state.stage) {
             val start = android.os.SystemClock.elapsedRealtime()
             while (true) {
@@ -489,8 +483,8 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
 private fun runtimeStageTitle(stage: RuntimeStage): String = when (stage) {
     RuntimeStage.INDEX -> tr(R.string.channel_setup_runtime_index)
     RuntimeStage.PROBE -> tr(R.string.channel_setup_runtime_probe)
-    RuntimeStage.FETCH -> tr(R.string.channel_setup_runtime_fetch)
-    RuntimeStage.UNPACK -> tr(R.string.channel_setup_runtime_unpack)
+    RuntimeStage.FETCH -> tr(R.string.channel_setup_nix_fetch)
+    RuntimeStage.UNPACK -> tr(R.string.channel_setup_alpine_install)
     RuntimeStage.VERIFY -> tr(R.string.channel_setup_runtime_verify)
 }
 

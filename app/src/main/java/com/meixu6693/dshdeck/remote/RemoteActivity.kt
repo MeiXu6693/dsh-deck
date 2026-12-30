@@ -233,7 +233,7 @@ class RemoteActivity : ComponentActivity() {
                 if (!active() || !activity.lifecycle.withResumed { active() }) return@launch
                 val hosts = savedHostRows(saved)
                 val probe = RemoteHosts()
-                val target = chooseLocation(activity, hosts, "local", probe, active, saved,
+                val target = chooseLocation(activity, hosts, "local", probe, saved,
                     fromNotification = fromNotification) ?: return@launch
                 if (!active() || target.optString("action") == "local") return@launch
                 activity.startActivity(Intent(activity, RemoteActivity::class.java)

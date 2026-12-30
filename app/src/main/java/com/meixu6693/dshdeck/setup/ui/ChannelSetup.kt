@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.setup.ui
 
 import android.content.Context
-import com.meixu6693.dshdeck.cap.sandbox.GuestBackend
 import com.meixu6693.dshdeck.harness.HarnessChannel
 import com.meixu6693.dshdeck.harness.HarnessNpmInstaller
 import com.meixu6693.dshdeck.harness.HarnessRuntime
@@ -30,7 +29,7 @@ internal class ChannelSetup(context: Context) {
     }
 
     /** 当前选中的通道;还没选过时沿用设置里的通道(默认 latest)。 */
-    private val channelKey = if (GuestBackend.selected == GuestBackend.Appine) KEY_CHANNEL else "janux-channel"
+    private val channelKey = "janux-channel"
 
     var channel: HarnessChannel
         get() = HarnessChannel.entries.firstOrNull { it.name == prefs.getString(channelKey, null) }
@@ -98,7 +97,6 @@ internal class ChannelSetup(context: Context) {
 
     private companion object {
         const val PREFS = "channel_setup"
-        const val KEY_CHANNEL = "channel"
         const val KEY_COMPLETED = "completed"
         const val KEY_DEVICE_SETUP = "deviceSetupDone"
     }

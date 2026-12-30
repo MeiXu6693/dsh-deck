@@ -209,7 +209,7 @@ internal class HarnessHost(
                 context.assets.open("harness/$name").use { input ->
                     val bytes = if (name == patch || name.endsWith(".mjs")) {
                         val template = input.bufferedReader().readText()
-                        val rendered = GuestPrompts.current.renderHarness(template)
+                        val rendered = GuestPrompts.renderHarness(template)
                         (if (name == patch) rendered.replace("__DECK_CONFIG__", guestPath) else rendered).encodeToByteArray()
                     } else input.readBytes()
                     write(name, bytes)

@@ -128,9 +128,13 @@ internal class ShellInsets(private val host: EdgeGestureHost) {
               }
               const px = [top, right, bottom, left].map(n => n / (window.devicePixelRatio || 1));
               const padding = px.map(n => n + 'px').join(' ');
+              const safeBox = ' { box-sizing: border-box !important; padding: ' + padding + ' !important; }';
               const clearance = Math.max(px[0], px[2]);
               const rules = [
-                'body > #root { box-sizing: border-box !important; padding: ' + padding + ' !important; }',
+                'body > #root' + safeBox,
+                // SettingsRoot switches to a full-height portal at 767px, bypassing the dialog margin.
+                '@media (max-width: 767px) { body > [data-document-portal] ' +
+                  '[role="dialog"][data-shortcut-modal="settings"]' + safeBox + ' }',
                 ':root { --dsh-frame-overlay-top: ' + clearance + 'px; }',
                 // Image previews are portalled to body. The drawer inside #root already clears the bars.
                 'body > :not(#root) { --dsh-frame-chrome-top: ' + px[0] + 'px; }',

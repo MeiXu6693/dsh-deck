@@ -81,7 +81,6 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
@@ -358,6 +357,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun revokePageAccess() {
+        if (::gestureHost.isInitialized) gestureHost.shellInsets.reset()
         if (::webView.isInitialized) devicePanel.revoke(webView)
         handoffWatch?.cancel()
         handoffWatch = null
@@ -732,7 +732,7 @@ class WebShellActivity : ComponentActivity() {
             isFocusableInTouchMode = true
         }
         gestureHost = EdgeGestureHost(this).apply {
-            // inset 让出来的顶部/底部条带露的就是这个底色,页面画出第一帧后由 applyPageSurface() 换成页面底色。
+            // 首帧和不支持网页安全区的文档使用原生底色。
             setBackgroundColor(background)
             addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             horizontalCapture = { pageCapturesHorizontal }
@@ -749,7 +749,12 @@ class WebShellActivity : ComponentActivity() {
             0,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
         )
-        observeInsets()
+        gestureHost.shellInsets.observe { shown ->
+            if (imeVisible != shown) {
+                imeVisible = shown
+                updateGestureEnabled()
+            }
+        }
         android.util.Log.i("DeckStart", "attachWebView elapsedMs=${SystemClock.elapsedRealtime() - createdAt}")
         prepareWebView()
     }
@@ -938,47 +943,13 @@ class WebShellActivity : ComponentActivity() {
         if (shellScript == null) documentStartScript = script
     }
 
-    /**
-     * 状态栏 / 导航栏 / 输入法 inset 施加在 [gestureHost] 上,不是 webView 上。
-     *
-     * Android WebView 不认 View padding:Chromium 的 AwLayoutSizer 直接按 MeasureSpec 排网页,
-     * 不减 padding。以前把 padding 写在 webView 上,页面视口仍是整块屏幕(实测 innerWidth 384 /
-     * innerHeight 853,满屏),DSH 的 40 CSS px 页头正好压在 43 CSS px 的透明状态栏里,
-     * 顶部按钮落在状态栏窗口的触摸区里点不到。
-     *
-     * gestureHost 是普通 FrameLayout,它的 padding 会真正缩小给子 View 的 MeasureSpec,
-     * 网页视口随之让出安全区;底部同时让开导航栏和输入法(取较大者),输入框不会被键盘盖住。
-     */
-    private fun observeInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(gestureHost) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            val imeShown = insets.isVisible(WindowInsetsCompat.Type.ime())
-            val bottom = maxOf(bars.bottom, imeBottom)
-            if (view.paddingLeft != bars.left || view.paddingTop != bars.top ||
-                view.paddingRight != bars.right || view.paddingBottom != bottom
-            ) {
-                view.setPadding(bars.left, bars.top, bars.right, bottom)
-            }
-            if (imeShown != imeVisible) {
-                imeVisible = imeShown
-                updateGestureEnabled()
-            }
-            insets
-        }
-        ViewCompat.requestApplyInsets(gestureHost)
-    }
-
-    /**
-     * 让顶部/底部条带与系统栏图标跟页面底色对齐。
-     *
-     * 只在原生这边用:读一次 body 的计算样式,不碰页面 DOM、不加桥方法。取不到颜色就回退 [R.color.deck_bg]。
-     */
+    /** 仅为当前已提交的 DSH 页面布局，导航后忽略旧文档返回的主题色。 */
     private fun applyPageSurface() {
-        if (!::webView.isInitialized || rendererGone || endpoint == null) return
+        if (!::webView.isInitialized || rendererGone) return
+        val ticket = pageAccess.ticket ?: return
+        gestureHost.shellInsets.committed(webView)
         webView.evaluateJavascript(PAGE_SURFACE_JS) { value ->
-            runOnUiThread {
-                if (rendererGone) return@runOnUiThread
+            if (!rendererGone && pageAccess.accepts(ticket)) {
                 applySurfaceColor(parseCssColor(value))
             }
         }
@@ -989,8 +960,11 @@ class WebShellActivity : ComponentActivity() {
         if (!::root.isInitialized) return
         val surface = color ?: ContextCompat.getColor(this, R.color.deck_bg)
         root.setBackgroundColor(surface)
-        if (::gestureHost.isInitialized) gestureHost.setBackgroundColor(surface)
         val light = color?.let(::isLightColor) ?: !isAppDark()
+        if (::gestureHost.isInitialized) {
+            gestureHost.setBackgroundColor(surface)
+            gestureHost.shellInsets.darkIcons = light
+        }
         WindowInsetsControllerCompat(window, root).apply {
             isAppearanceLightStatusBars = light
             isAppearanceLightNavigationBars = light

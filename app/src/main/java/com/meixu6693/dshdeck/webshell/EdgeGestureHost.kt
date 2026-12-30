@@ -38,6 +38,8 @@ class EdgeGestureHost @JvmOverloads constructor(
         fun onGesture(gesture: Gesture)
     }
 
+    internal val shellInsets = ShellInsets(this)
+
     var listener: Listener? = null
 
     /** True when a DSH control under the finger owns the upcoming horizontal gesture. */

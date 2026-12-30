@@ -18,8 +18,6 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.util.Log
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.ShellPage
 import android.webkit.WebView
@@ -62,6 +60,7 @@ internal class RemoteDshWeb(
     private val profile = official?.address?.profile ?: ("deck-remote-" + UUID.randomUUID())
     private var handoffWatch: Job? = null
     private var navigation = 0
+    private var pageCommitted = false
     private var checkedNavigation = -1
     private var loginPage = false
     private val context = MutableContextWrapper(connection.applicationContext)
@@ -84,6 +83,7 @@ internal class RemoteDshWeb(
         parked?.detach(view)
         parked = null
         if (view.parent == null) window.addView(view, ViewGroup.LayoutParams(-1, -1))
+        if (pageCommitted && !broken) window.shellInsets.committed(view)
         official?.setBackground(false)
     }
 
@@ -93,6 +93,7 @@ internal class RemoteDshWeb(
         // Compose retains its AndroidView across onStop/onStart. Transfer the
         // document, not that container, and never create a second DSH client.
         if (!keepWindow) {
+            holder?.shellInsets?.reset()
             holder?.removeView(view)
             holder = null
             context.baseContext = connection.applicationContext
@@ -248,10 +249,6 @@ internal class RemoteDshWeb(
                     Log.i("DeckWeb", "navigation handled=$handled")
                 }
             }
-            ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-                setGesturesEnabled(!insets.isVisible(WindowInsetsCompat.Type.ime()))
-                insets
-            }
         }
 
     fun back(fallback: () -> Unit) {
@@ -293,6 +290,7 @@ internal class RemoteDshWeb(
         DeckLog.event("remote failed $category")
         Log.w("DeckWeb", reason)
         broken = true
+        holder?.shellInsets?.reset()
         state.reset()
         clearInteractions()
         if (!ready.complete(false)) android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) failed(this) }
@@ -355,6 +353,8 @@ internal class RemoteDshWeb(
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 navigation++
+                pageCommitted = false
+                holder?.shellInsets?.reset()
                 loginPage = false
                 if (!allowed(url) && !(official != null && !official.authenticated && validSignInUrl(url))) {
                     view.stopLoading()
@@ -422,6 +422,8 @@ internal class RemoteDshWeb(
             }
 
             private fun commit() {
+                pageCommitted = true
+                holder?.shellInsets?.committed(view)
                 if (ready.complete(true) || official != null) {
                     DeckLog.event("remote ready")
                     view.clearHistory()
@@ -697,6 +699,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        holder?.shellInsets?.reset()
         clearInteractions()
         state.reset()
         updateDocument = null

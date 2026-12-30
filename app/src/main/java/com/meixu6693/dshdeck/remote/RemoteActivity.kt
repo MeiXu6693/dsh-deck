@@ -14,7 +14,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
@@ -28,7 +35,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import com.meixu6693.dshdeck.ui.theme.appearanceDark
-import com.meixu6693.dshdeck.ui.theme.systemBarsFor
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -102,7 +108,13 @@ class RemoteActivity : ComponentActivity() {
         })
         setContent {
             val dark = appearanceDark()
-            LaunchedEffect(dark) { systemBarsFor(dark) }
+            LaunchedEffect(dark) {
+                // Keep enableEdgeToEdge's automatic three-button contrast and transparent gesture bar.
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
             with(connection) {
                 DeckTheme(dark = dark, reduceMotion = animationsOff(this@RemoteActivity)) {
                     val screen = setup
@@ -116,8 +128,25 @@ class RemoteActivity : ComponentActivity() {
                             it.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         })
                         if (current != null && connection.ui === this@RemoteActivity) key(current) {
-                            AndroidView(factory = { current.host }, modifier = Modifier.fillMaxSize()
-                                .windowInsetsPadding(WindowInsets.safeDrawing))
+                            val density = LocalDensity.current
+                            val direction = LocalLayoutDirection.current
+                            val safe = WindowInsets.safeDrawing
+                            val ime = WindowInsets.ime
+                            val status = WindowInsets.statusBars
+                            @OptIn(ExperimentalLayoutApi::class)
+                            val keyboardVisible = WindowInsets.isImeVisible
+                            AndroidView(factory = { current.host }, modifier = Modifier.fillMaxSize()) { host ->
+                                host.setGesturesEnabled(!keyboardVisible)
+                                host.shellInsets.darkIcons = !dark
+                                host.shellInsets.update(
+                                    Insets.of(
+                                        safe.getLeft(density, direction), safe.getTop(density),
+                                        safe.getRight(density, direction), safe.getBottom(density),
+                                    ),
+                                    ime.getBottom(density),
+                                    status.getTop(density),
+                                )
+                            }
                         }
                         if (screen != null) RemoteSetupScreen(screen, window, this@RemoteActivity::openBrowser,
                             retryAction = { action("recovery", it) }) {

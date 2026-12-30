@@ -1,56 +1,27 @@
-# WebShell 的窗口 inset 为什么必须加在容器上
+# WebShell 的全屏背景与安全区
 
-> 结论先说：`WebView.setPadding()` 对网页内容无效，状态栏/导航栏/输入法 inset 必须施加在
-> WebView 的父容器（`EdgeGestureHost`）上，网页视口才会真正让出安全区。
+本机和远程 DSH 都由 [ShellInsets](../../app/src/main/java/com/meixu6693/dshdeck/webshell/ShellInsets.kt) 分配系统栏、屏幕缺口和输入法占用的空间。文档背景和固定在视口上的背景可以延伸到系统栏下方。只画在对话面板等局部元素里的背景仍以该元素为界。
 
-## 现象
+## 布局
 
-DSH Deck Harness（`com.meixu6693.dshdeck`）在 Android 15+ / HyperOS 上冷启进 WebShell 后，
-DSH 页面顶部那条 40 CSS px 的页头压在透明的系统状态栏后面，左侧栏开关、右侧「⋯」等顶部按钮点不动。
-键盘弹起时输入框同样会被输入法盖住。
+- 本机由 `WebShellActivity` 接收窗口 inset，远程由 `RemoteActivity` 从 Compose 取得 `safeDrawing`、状态栏和输入法尺寸。远程登录、加载中和不支持安全区样式的页面使用 `EdgeGestureHost` 的原生内边距。WebView 本身的 padding 无法可靠缩小 Chromium 的布局视口。
+- 主文档提交后，壳按页面的 `devicePixelRatio` 将物理像素换算为 CSS 像素。在 `body > #root` 上使用 `border-box` 和四边内边距。DSH 的主框架按父容器的内容高度布局，绝对定位的抽屉、页头按钮也随框架一起内移。保留原来 `html` 和 `body` 的高度。全屏右栏使用视口宽度，横屏时额外限制其最大宽度。
+- 挂到 `body` 下的弹窗、菜单和图片预览通过 DSH 的 `--dsh-frame-overlay-top` 和 `--dsh-frame-chrome-top` 避让。自定义控件若绕过框架和这两个变量直接固定到视口边缘，仍需自行留出安全区。
+- 壳确认根节点的内边距生效、高度与视口相符且没有纵向溢出后，才撤去原生系统栏内边距。样式不兼容时撤去该样式，保留原生避让。导航和宿主切换会使旧布局回调失效。无需识别主题插件、读取壁纸或增加原生桥方法。
 
-## 根因（实测，RedMi 24122RKC7C / 1080×2400 / 450dpi / dpr 2.8125 / Android 17）
+## 键盘与系统栏
 
-| 项目 | 实测值 |
-|---|---|
-| statusBars inset | `[0,0][1080,121]` = 43 CSS px |
-| navigationBars inset | `[0,2344][1080,2400]` = 20 CSS px |
-| 页面视口 | `innerWidth 384 / innerHeight 853`（853×2.8125 ≈ 2399，铺满整屏） |
-| DSH 页头 | `header top=0 h=40`；`[data-sidebar-opener] top=11` |
-| `env(safe-area-inset-*)` | 全为 `0px`（该 WebView 不提供） |
-| `targetSdk` | 35（Android 15+ 强制 edge-to-edge，opt-out 已不可用） |
+输入法始终由原生容器避让。设导航栏和底部缺口需要的空间为 B，输入法高度为 I，网页只留 `max(0, B - I)`，总避让为 `max(B, I)`。键盘出现不会在输入框下面再垫一条导航栏高度的空白。
 
-`WebShellActivity.observeInsets()` 原先把 insets 写成 `webView.setPadding(...)`。
-但 Chromium 的 AwLayoutSizer 直接按 MeasureSpec 尺寸排网页，不减 View padding，
-所以网页视口一直是整屏；DSH 页头因此落在 0–43 px 的状态栏条里，而状态栏窗口优先接收触摸。
+状态栏上方的系统图标由 Android 绘制。在图标下方，壳为深色图标叠加半透明白色，为浅色图标叠加半透明黑色。遮罩在状态栏高度的 80% 处开始渐隐，到 120% 处完全透明。手势导航区保持透明，三键导航沿用系统的对比度保护。
 
-复现量法：`adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`，
-再用 CDP `Runtime.evaluate` 读 `innerHeight` / `getBoundingClientRect()`；insets 读 `dumpsys window`。
+实现参考 [Android WebView 窗口 inset 说明](https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets)和[系统栏保护指南](https://developer.android.com/design/ui/mobile/guides/layout-and-content/edge-to-edge)。不同 WebView 版本提供的 CSS 安全区信息有差异，壳直接使用窗口尺寸。
 
-## 改法
+## 用户验收
 
-`app/src/main/java/com/meixu6693/dshdeck/webshell/WebShellActivity.kt`：
+1. 分别进入本机和远程 DSH，检查默认主题、明暗混合图片和动态背景。全屏背景应延伸至系统栏，时间和信号应可读。手势导航下底部没有额外纯色条，三键模式允许系统半透明底。
+2. 打开两侧栏、菜单和图片预览，确认页头按钮及关闭按钮都能点击。横屏、分屏后检查右栏宽度和缺口侧的按钮。
+3. 聚焦输入框再收起键盘，检查输入框始终可见，底部间距不叠加。播放全屏视频再退出，检查状态栏保护和页面位置恢复。
+4. 重载、切换连接、从后台返回，检查页面没有重复下移。远程登录和错误提示应可操作。
 
-1. `observeInsets()` 的监听目标从 `webView` 换成 `gestureHost`（`FrameLayout` 的 padding 会真正缩小给子 View 的
-   MeasureSpec），顶部让出 `systemBars | displayCutout`，底部取 `max(导航栏, 输入法)`；`webView` 保持 0 padding。
-2. `gestureHost` 的背景换成页面底色：`applyPageSurface()` 在 `onPageCommitVisible` / `onPageFinished` /
-   `onResume` 读一次 `getComputedStyle(document.body).backgroundColor`（透明则退 `documentElement`），
-   按亮度设置状态栏/导航栏图标明暗；取不到时回退 `R.color.deck_bg` + `appearanceDark()`。
-   只在原生侧读颜色，不注入 DOM、不加桥方法。
-
-## 不采用的方案
-
-- 注入 `body{padding-top:N}`：DSH 版式按整屏高度排版，`100vh` 会溢出；类名是 hash，版本升级即断。
-- `env(safe-area-inset-*)`：实测恒为 0。
-- 关掉 edge-to-edge / `fitsSystemWindows=true`：targetSdk 35 已强制；`fitsSystemWindows` 在 WebView 上同样走被忽略的 padding。
-
-## 验收（改完后在设备上跑）
-
-1. `innerHeight ≈ 790`（`(2400-121-56)/2.8125`，±6），`header.top ≥ 43`，`[data-sidebar-opener].top ≈ 54`；
-2. `adb shell input tap` 到侧栏开关中心（约 x=73, y=191）后侧栏真的开/合；
-3. 聚焦输入框后 `innerHeight` 减少约输入法高度，输入框底部在视口内；
-4. 深色页面下顶部条颜色跟随页面、状态栏图标变浅；
-5. 全屏视频时 insets 归零；旋转/分屏重新计算；
-6. 回归：启动失败整页、断线兜底条、快捷面板、左右边缘手势。
-
-已知限制：停留在页面里切换 DSH 主题时，顶部条颜色要到下次 `onResume` 或重载才跟上（不影响功能）。
+例如 1080 × 2400、DPR 2.8125、顶部 121 px、底部 56 px 的窗口，收起键盘后全屏视口高度约 853 CSS px，根节点内容高度约 790 CSS px，页头从约 43 CSS px 处开始。原生回退时视口本身约 790 CSS px，网页内部无需再留一次空白。

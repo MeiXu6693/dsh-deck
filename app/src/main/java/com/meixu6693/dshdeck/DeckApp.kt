@@ -262,15 +262,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
             prefs.edit().putInt("versionCode", now).apply()
         }
         scope.launch(Dispatchers.IO) {
-            // Retire only the old voice action, including copies pinned by the launcher.
-            val prefs = getSharedPreferences("deck-upgrade", MODE_PRIVATE)
-            if (!prefs.getBoolean("voiceShortcutRetired", false)) {
-                runCatching {
-                    val manager = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return@runCatching
-                    manager.disableShortcuts(listOf("com.meixu6693.dshdeck.VOICE_WAKE_SETTINGS"))
-                    prefs.edit().putBoolean("voiceShortcutRetired", true).apply()
-                }
-            }
             runCatching { updateMirrors.ensureLoaded() }
         }
         val flags = FeatureFlags.get(this)

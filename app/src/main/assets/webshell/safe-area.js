@@ -41,8 +41,15 @@
   const rules = [
     layout,
     ':root { --dsh-frame-overlay-top: ' + Math.max(px[0], px[2]) + 'px; }',
-    // Absolute preview controls use the frame clearance, independently of normal-flow padding.
-    'body > :not(#root) { --dsh-frame-chrome-top: ' + px[0] + 'px; }',
+    // Leave the backdrop at inset: 0. Only the image preview's absolute close button needs clearance.
+    `body > [role="dialog"][aria-modal="true"] > * > img + button[aria-label] {
+      margin-top: ${t}; margin-right: ${r};
+    }`,
+    // APK upgrades retain older Bridge editors with an unstyled, intrinsic-width textarea.
+    `:where([role="dialog"][aria-modal="true"]
+      textarea[rows="16"][spellcheck="false"][autocorrect="off"][autocapitalize="off"]:not([cols]):not([style])) {
+      box-sizing: border-box; width: 100%;
+    }`,
     // The fullscreen right panel uses 100vw even when a cutout narrows the frame.
     left || right ? '#root [data-sidebar-right-panel="fullscreen"] { max-width: calc(100vw - ' +
       (px[1] + px[3]) + 'px); }' : '',

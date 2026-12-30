@@ -17,8 +17,29 @@
   const px = [top, right, bottom, left].map(n => n / (window.devicePixelRatio || 1));
   const sides = ['top', 'right', 'bottom', 'left'];
   const marker = 'data-deck-safe-edges';
+  const [t, r, b, l] = px.map(n => n + 'px');
+  const padding = [t, r, b, l].join(' ');
+  const safeBox = `box-sizing: border-box !important; padding: ${padding} !important;`;
+
+  // The grid can mount after the first commit. Switch from the boot fallback in CSS,
+  // without watching React updates or matching generated class names.
+  const supportsHas = CSS.supports('selector(:has(> *))');
+  const overlay = '> [data-slot="root"] > * > [data-shell-overlay]';
+  const frame = 'body > #root > [data-slot="root"] > :has(> [data-shell-overlay])';
+  const sidebar = ':has(> [data-slot="sidebar"])';
+  const layout = supportsHas ? `
+    body > #root:not(:has(${overlay})) { ${safeBox} }
+    /* Grid tracks use the content box. Absolute children can still cover the padding box. */
+    ${frame} { ${safeBox} }
+    ${frame} > [data-sidebar-mask] { inset: 0 !important; }
+    ${frame} > [data-shell-leading] { margin-top: ${t}; margin-left: ${l}; }
+    ${frame} > [data-shell-overlay] { inset: ${padding} !important; }
+    ${frame} > ${sidebar} { box-sizing: border-box; padding: ${t} 0 ${b} ${l}; }
+    /* A docked column is already inside the grid. Expand its paint without moving its contents. */
+    ${frame}:not([data-sidebar-drawer]) > ${sidebar} { margin: -${t} 0 -${b} -${l}; }
+  ` : `body > #root { ${safeBox} }`;
   const rules = [
-    'body > #root { box-sizing: border-box !important; padding: ' + px.map(n => n + 'px').join(' ') + ' !important; }',
+    layout,
     ':root { --dsh-frame-overlay-top: ' + Math.max(px[0], px[2]) + 'px; }',
     // Absolute preview controls use the frame clearance, independently of normal-flow padding.
     'body > :not(#root) { --dsh-frame-chrome-top: ' + px[0] + 'px; }',
@@ -30,10 +51,12 @@
       side + ': ' + px[i] + 'px !important; }')
   ].join('\n');
   if (style.textContent !== rules) style.textContent = rules;
-  const css = getComputedStyle(root);
+  const grid = supportsHas && root.querySelector(':scope ' + overlay)?.parentElement;
+  const content = grid || root;
+  const css = getComputedStyle(content);
   const fits = style.sheet && css.boxSizing === 'border-box' &&
     sides.every((side, i) => Math.abs(parseFloat(css.getPropertyValue('padding-' + side)) - px[i]) < 0.1) &&
-    Math.abs(root.offsetHeight - viewport.clientHeight) <= 1 &&
+    Math.abs(content.offsetHeight - viewport.clientHeight) <= 1 &&
     root.scrollHeight <= root.clientHeight + 1;
   if (!fits) {
     style.remove();

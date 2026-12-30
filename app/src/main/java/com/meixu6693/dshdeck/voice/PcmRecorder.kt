@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,6 +19,8 @@ internal class PcmRecorder(
     internal val inputSource: Int = MediaRecorder.AudioSource.MIC,
     chunkMs: Int = 50,
 ) {
+    @Volatile var level = 0f
+        private set
     @Volatile var silenced = false
         private set
     internal val chunkSamples: Int = Wav.RATE * chunkMs / 1000
@@ -62,6 +65,7 @@ internal class PcmRecorder(
             }
             pcm = ShortArray(Wav.RATE * maxMs / 1000)
             size = 0
+            level = 0f
             silenced = false
             record = rec
             job = scope.launch(Dispatchers.IO) {
@@ -88,8 +92,12 @@ internal class PcmRecorder(
         while (true) {
             val n = rec.read(buf, 0, chunk)
             if (n <= 0) break
+            var sum = 0.0
+            for (i in 0 until n) sum += buf[i].toDouble() * buf[i]
+            val rms = (sqrt(sum / n) / 8000.0).coerceIn(0.0, 1.0).toFloat()
             val full = synchronized(lock) {
                 if (record !== rec) return // 已被 stop/cancel
+                level = rms
                 // API 29 起;配置偶尔取不到时保留上次的值
                 rec.activeRecordingConfiguration?.let { silenced = it.isClientSilenced }
                 val take = minOf(n, pcm.size - size)
@@ -132,6 +140,7 @@ internal class PcmRecorder(
     }
 
     private fun release(rec: AudioRecord) {
+        level = 0f
         try { rec.stop() } catch (_: IllegalStateException) {}
         rec.release()
     }

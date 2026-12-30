@@ -190,8 +190,8 @@ internal object PreviewVoice {
                 if (!wake.canListen(capture.app)) return clear(null)
                 nextCheck = elapsed + 200
             }
-            if (elapsed > 1500 && capture.mic.silenced.value) return clear(R.string.overlay_voice_mic)
-            val level = capture.mic.level.value
+            if (elapsed > 1500 && capture.mic.silenced) return clear(R.string.overlay_voice_mic)
+            val level = capture.mic.level
             wake.level = level
             wake.seconds = (elapsed / 1000).toInt()
             if (level >= 0.035f) {

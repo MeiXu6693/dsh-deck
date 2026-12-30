@@ -681,7 +681,7 @@ class WebShellActivity : ComponentActivity() {
             setContent {
                 DeckTheme(dark = appearanceDark(), reduceMotion = animationsOff(this@WebShellActivity)) {
                     if (vendorWakeSettings.value) {
-                        com.meixu6693.dshdeck.capsule.ui.VendorWakeDialog(
+                        VendorWakeDialog(
                             onAccessibility = { deckPermissionRequests.request(DeckPermission.Accessibility) },
                             onMicrophone = { deckPermissionRequests.request(DeckPermission.Microphone) },
                             onClose = {

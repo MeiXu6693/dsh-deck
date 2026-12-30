@@ -177,12 +177,21 @@ internal suspend fun transferJanuxArchive(
             target = { MirrorDownload.Target(file, bytes) },
             verify = { verify() },
             allowed = {
+                ensureActive()
                 allowed()
                 checkArchiveFile(file)
             },
-            onCall = active::set,
+            onCall = { call ->
+                active.set(call)
+                // The cancellation guard may already have run before this call was registered.
+                ensureActive()
+            },
             progress = progress,
         )
+    } catch (failure: IOException) {
+        // OkHttp can unblock before cancellation reaches MirrorDownload's nested scope.
+        ensureActive()
+        throw failure
     } finally {
         active.set(null)
         guard.cancel()

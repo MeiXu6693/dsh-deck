@@ -199,9 +199,11 @@ class JanuxClosureTest {
     @Test fun cancellationAbortsABlockedTransfer() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val cancelled = CountDownLatch(1)
+        val requests = AtomicInteger()
         val client = OkHttpClient.Builder().eventListener(object : EventListener() {
             override fun canceled(call: Call) = cancelled.countDown()
         }).addInterceptor {
+            requests.incrementAndGet()
             started.complete(Unit)
             assertTrue(cancelled.await(5, TimeUnit.SECONDS))
             throw IOException("cancelled")
@@ -212,5 +214,6 @@ class JanuxClosureTest {
         withTimeout(5_000) { started.await() }
         job.cancelAndJoin()
         assertEquals(0L, cancelled.count)
+        assertEquals(1, requests.get())
     }
 }

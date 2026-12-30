@@ -236,16 +236,19 @@ class JanuxRuntime(
 
     override suspend fun run(
         store: File, argv: List<String>, cwd: String, env: Map<String, String>, timeoutMs: Long,
-        outputLimit: Int, onProgress: ((String) -> Unit)?,
+        onStarted: () -> Unit, outputLimit: Int, onProgress: ((String) -> Unit)?,
     ): GuestCommandOutcome = withContext(Dispatchers.IO) {
         require(outputLimit >= 0)
         val builder = command(store, argv, cwd, env, timeoutMs)
-        collect(start(builder.redirectErrorStream(true)), timeoutMs, outputLimit, onProgress)
+        start(builder.redirectErrorStream(true)).use { child ->
+            onStarted()
+            collect(child, timeoutMs, outputLimit, onProgress)
+        }
     }
 
     private suspend fun collect(
         child: Child, timeoutMs: Long, limit: Int, progress: ((String) -> Unit)?,
-    ): GuestCommandOutcome = child.use {
+    ): GuestCommandOutcome {
         val began = System.nanoTime()
         val output = BoundedOutput(limit)
         child.stdin.close()
@@ -272,7 +275,7 @@ class JanuxRuntime(
         val duration = (System.nanoTime() - began) / 1_000_000
         val (bytes, dropped) = output.snapshot()
         val expired = code == null || (timeoutMs > 0 && code == 124 && duration >= timeoutMs - 100)
-        GuestCommandOutcome(code ?: 124, bytes, dropped, expired, duration)
+        return GuestCommandOutcome(code ?: 124, bytes, dropped, expired, duration)
     }
 
     private fun start(builder: ProcessBuilder): Child = synchronized(children) {

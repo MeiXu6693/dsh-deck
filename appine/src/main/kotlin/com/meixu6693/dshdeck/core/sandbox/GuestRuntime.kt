@@ -75,6 +75,14 @@ interface GuestRuntime {
         timeoutMs: Long,
         outputLimit: Int = OUTPUT_LIMIT,
         onProgress: ((String) -> Unit)? = null,
+    ): GuestCommandOutcome = run(store, argv, cwd, env, timeoutMs, {}, outputLimit, onProgress)
+
+    /** Report a successful spawn before waiting. A cancelled command may already have written files. */
+    suspend fun run(
+        store: File, argv: List<String>, cwd: String, env: Map<String, String>, timeoutMs: Long,
+        onStarted: () -> Unit,
+        outputLimit: Int = OUTPUT_LIMIT,
+        onProgress: ((String) -> Unit)? = null,
     ): GuestCommandOutcome
 
     suspend fun openProcess(store: File, argv: List<String>, cwd: String, env: Map<String, String>): GuestProcess

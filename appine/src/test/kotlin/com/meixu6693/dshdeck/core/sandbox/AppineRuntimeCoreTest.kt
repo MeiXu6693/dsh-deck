@@ -196,7 +196,7 @@ class AppineRuntimeTest {
         val runtime = AppineRuntime(driver)
         val env = AppineEnvironment.base(network = false)
         val actions = listOf<suspend () -> Unit>(
-            { runtime.run(store, listOf("true"), "/", env, 500) },
+            { runtime.run(store, listOf("true"), "/", env, 500, onStarted = { error("No process was started") }) },
             { runtime.openShell(store, "/", 80, 24, env) },
             { runtime.openProcess(store, listOf("true"), "/", env) },
         )
@@ -217,9 +217,13 @@ class AppineRuntimeTest {
         }
         driver.waiting = CountDownLatch(1)
         val runtime = AppineRuntime(driver)
-        val job = launch(Dispatchers.IO) { runtime.run(store, listOf("long"), "/", emptyMap(), 0) }
+        val starts = AtomicInteger()
+        val job = launch(Dispatchers.IO) {
+            runtime.run(store, listOf("long"), "/", emptyMap(), 0, onStarted = { starts.incrementAndGet() })
+        }
         assertTrue(entered.await(3, TimeUnit.SECONDS))
         withTimeout(3000) { job.cancelAndJoin() }
+        assertEquals(1, starts.get())
         assertEquals(1, driver.closes.get())
         assertEquals(1, driver.stopped.size)
         assertTrue(driver.written.any { it.contentEquals(byteArrayOf(3)) })

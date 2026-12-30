@@ -196,7 +196,8 @@ class AndroidSandbox internal constructor(
                     wsMkdirs(it, rel)
                 }
                 work.begin()
-                var finished = false
+                var started = false
+                var commandFailure: Throwable? = null
                 try {
                     syncClientScript()
                     applyNetwork(network)
@@ -211,7 +212,7 @@ class AndroidSandbox internal constructor(
                         ).withDsh()
                         val guestCwd = if (rel.isEmpty()) workspaceGuestPath(workspace) else workspaceGuestPath(workspace) + "/" + rel
                         ensureGuestDirectory(guestCwd)
-                        val outcome = guest.run(dirs.rootfs, argv, guestCwd, env, timeoutMs)
+                        val outcome = guest.run(dirs.rootfs, argv, guestCwd, env, timeoutMs, onStarted = { started = true })
                         val text = String(outcome.output, Charsets.UTF_8)
                         CommandResult(
                             exitCode = outcome.exitCode,
@@ -221,17 +222,22 @@ class AndroidSandbox internal constructor(
                             output = text,
                             droppedBytes = outcome.droppedBytes,
                             network = network,
-                        ).also { finished = true }
+                        )
                     } finally {
                         session?.close()
                     }
+                } catch (failure: Throwable) {
+                    commandFailure = failure
+                    throw failure
                 } finally {
                     sizes.remove(ws.name)
                     try {
-                        withContext(NonCancellable) { work.end(writeBack = finished) }
+                        // Cancellation stops the process. Keep files it wrote before it stopped.
+                        withContext(NonCancellable) { work.end(writeBack = started) }
                     } catch (failure: Exception) {
-                        if (failure is CancellationException) throw failure
-                        throw SandboxError(
+                        if (commandFailure != null) commandFailure.addSuppressed(failure)
+                        else if (failure is CancellationException) throw failure
+                        else throw SandboxError(
                             "workspace_commit_failed",
                             "The workspace changes could not be written back: ${failure.message}",
                             recoverable = true,

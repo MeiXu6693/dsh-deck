@@ -84,6 +84,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) : Gue
         cwd: String,
         env: Map<String, String>,
         timeoutMs: Long,
+        onStarted: () -> Unit,
         outputLimit: Int,
         onProgress: ((String) -> Unit)?,
     ): AppineCommandOutcome = withContext(Dispatchers.IO) {
@@ -116,6 +117,7 @@ class AppineRuntime(private val driver: AppineDriver = NativeAppineDriver) : Gue
         try {
             val pid = driver.spawn(machine, console, "/bin/sh", wrapped.toTypedArray(), AppineEnvironment.array(env))
             if (pid <= 0) throw IOException("Appine could not start the command")
+            onStarted()
             reader = thread(isDaemon = true, name = "deck-appine-output") {
                 runCatching { collectOutput(collector, onProgress) { driver.read(machine, console, it) } }
             }

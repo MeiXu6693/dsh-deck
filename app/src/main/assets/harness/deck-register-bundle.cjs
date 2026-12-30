@@ -51,16 +51,23 @@ function validatePackagedBundle(dir, pins) {
         required.some(child => pins.children[child] !== pkg.dependencies[child])))) throw Error('Invalid Deck bundle')
   for (const child of required) entry(path.join(dir, 'node_modules', child), child, pkg.dependencies[child])
 
-  const patch = load('yaml').parse(fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8'))
+  const patchText = fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8')
+  const patch = load('yaml').parse(patchText)
+  // Rebuilding a user's DSH runtime retains its pinned seed, even if the
+  // active profile has already upgraded to a grouped bundle.
+  const flat = /^0\.6\.(?:\d|1[0-6])(?:-dev\.\d+)?$/.test(pkg.version) &&
+    crypto.createHash('sha256').update(patchText).digest('hex') ===
+      'bd192f08c59bfa9e905170cf63c40405c67b8c4d7b173dcdf495b64925670836'
   const [base, ui, runtime] = Array.isArray(patch) ? patch : []
-  if (patch?.length !== 3 || !Array.isArray(base?.insert) || base.id != null ||
+  if (!flat && (patch?.length !== 3 || !Array.isArray(base?.insert) || base.id != null ||
       base.insert.length !== children.length || ui?.id !== 'ui-cua' ||
       ui.name !== '@deepseek-ai/dsh-cua' || ui.disabled !== false || Object.keys(ui).length !== 3 ||
       runtime?.id !== 'cua-runtime' || !Array.isArray(runtime.insert) ||
-      runtime.insert.length !== 1 || runtime.insert[0]?.id !== 'dsh-cua-android') {
+      runtime.insert.length !== 1 || runtime.insert[0]?.id !== 'dsh-cua-android')) {
     throw Error('Invalid Deck patch')
   }
-  const rows = [...base.insert, ...runtime.insert]
+  const rows = flat ? base.insert : [...base.insert, ...runtime.insert]
+  if (rows.length !== children.length + 1) throw Error('Invalid Deck patch')
   for (const id of [name, ...children]) {
     const row = rows.find(item => item?.name === id && item.id === id)
     if (!row || (row.disabled ?? false) !== false) {

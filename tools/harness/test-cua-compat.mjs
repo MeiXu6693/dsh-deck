@@ -89,6 +89,37 @@ test('preload presents both CUA copies and both client read paths together witho
     run(1)
   }
   write(join(bridge, 'package.json'), bundle)
+  // APK updates leave the active profile and hidden seed at their installed versions.
+  const oldPatch = `- insert:
+    - id: dsh-deck-bridge
+      name: dsh-deck-bridge
+    - id: dsh-deck-touch
+      name: dsh-deck-touch
+    - id: dsh-cua-android
+      name: dsh-cua-android
+      inject: [cuaEnabled, deckPhoneBridge, computerUse]
+`
+  const bundlePath = join(bridge, 'package.json')
+  const patchPath = join(bridge, 'cordis.patch.yml')
+  const current = JSON.parse(readFileSync(bundlePath, 'utf8'))
+  const grouped = readFileSync(patchPath, 'utf8')
+  for (const dir of [bridge, seed]) {
+    write(join(dir, 'package.json'), { ...current, version: '0.6.16' })
+    write(join(dir, 'cordis.patch.yml'), oldPatch)
+  }
+  assert.equal(check('1.0.0'), 'ready')
+  assert.equal(check('2.0.0'), 'pending')
+  run(2)
+  write(patchPath, oldPatch.replace('computerUse', 'other'))
+  assert.equal(check('1.0.0'), 'layout')
+  write(patchPath, oldPatch)
+  write(bundlePath, current)
+  assert.equal(check('1.0.0'), 'layout')
+  for (const dir of [bridge, seed]) {
+    write(join(dir, 'package.json'), current)
+    write(join(dir, 'cordis.patch.yml'), grouped)
+  }
+
   const files = {
     'dsh-cua/lib/index.js': rule.before, 'dsh-cua/lib/client.js': rule.before,
     'dsh-client-modules/lib/index.js': sha(readFileSync(entry)),

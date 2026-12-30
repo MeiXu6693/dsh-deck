@@ -66,6 +66,30 @@ function markerHas(f, line) {
 }
 
 try {
+  // A runtime replacement can inherit a verified 0.6.16 seed after the APK changes.
+  const originalPatch = `- insert:
+    - id: dsh-deck-bridge
+      name: dsh-deck-bridge
+    - id: dsh-deck-touch
+      name: dsh-deck-touch
+    - id: dsh-cua-android
+      name: dsh-cua-android
+      inject: [cuaEnabled, deckPhoneBridge, computerUse]
+`
+  for (const version of ['0.6.16', '0.6.17']) {
+    const f = fixture()
+    writeBundle(f.source, version)
+    const patch = join(f.source, 'cordis.patch.yml')
+    fs.writeFileSync(patch, originalPatch.replace('computerUse', 'other'))
+    assert.throws(f.run)
+    fs.writeFileSync(patch, originalPatch)
+    if (version === '0.6.16') {
+      f.run()
+      assert.equal(fs.readFileSync(join(f.target, 'cordis.patch.yml'), 'utf8'), originalPatch)
+      assert.ok(markerHas(f, 'registry'))
+    } else assert.throws(f.run)
+  }
+
   // Audit the freshly installed profile with the same node -e entry as the device test.
   {
     const f = fixture()

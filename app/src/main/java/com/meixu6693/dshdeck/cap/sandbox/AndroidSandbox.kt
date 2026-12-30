@@ -153,9 +153,7 @@ class AndroidSandbox internal constructor(
     private suspend fun ensureGuestDirectory(path: String) {
         // The file snapshot does not contain empty directories.
         require(path == "/workspace" || path.startsWith("/workspace/"))
-        val result = guest.run(dirs.rootfs, listOf("/bin/mkdir", "-p", path), "/",
-            GuestEnvironment.base(network = false), 10_000)
-        if (result.exitCode != 0) throw IOException("Cannot prepare guest working directory")
+        guest.ensureWorkspaceDirectory(dirs.rootfs, path)
     }
 
     private fun syncClientScript() {

@@ -35,6 +35,14 @@ interface GuestSession : Closeable {
 interface GuestProcess : GuestSession, SandboxProcess
 interface GuestShell : GuestSession, SandboxShell
 
+class ArchiveMismatchException : IOException("Archive size or SHA-256 mismatch")
+
+/** Optional private-store operations for backends with verified access to file modes. */
+interface GuestWorkspaceFiles {
+    fun readWorkspaceFile(store: File, path: String): WorkspaceData?
+    fun preserveConflict(store: File, path: String, data: WorkspaceData)
+}
+
 /** A private Debian store. Paths other than store and archive are always guest paths. */
 interface GuestRuntime {
     val capabilities: GuestCapabilities
@@ -44,6 +52,14 @@ interface GuestRuntime {
     fun shutdownAll()
     fun importRootfs(store: File, archive: File)
     fun writeFile(store: File, path: String, data: ByteArray, mode: Int = 384, overwrite: Boolean = true)
+    fun writeVerifiedArchive(store: File, path: String, archive: File, bytes: Long, sha256: String): Unit =
+        throw UnsupportedOperationException("Streaming archive import unavailable")
+
+    suspend fun ensureWorkspaceDirectory(store: File, path: String) {
+        val result = run(store, listOf("/bin/mkdir", "-p", path), "/",
+            GuestEnvironment.base(network = false), 10_000)
+        if (result.exitCode != 0) throw IOException("Cannot prepare guest working directory")
+    }
 
     /** Null only for an absent file. A failed or incomplete read throws IOException. */
     fun readFile(store: File, path: String): ByteArray?

@@ -96,6 +96,11 @@ class WorkspaceFileGate(private val sys: FdSys) {
     fun replace(
         root: File, rel: String, bytes: ByteArray, mode: Int = 420 /* 0644 */,
         preserveLinks: Boolean = false,
+    ) = replaceFrom(root, rel, mode, preserveLinks) { it.write(bytes) }
+
+    /** Publish only after the producer has finished writing and validating the temporary file. */
+    fun replaceFrom(
+        root: File, rel: String, mode: Int, preserveLinks: Boolean, write: (OutputStream) -> Unit,
     ) {
         val segs = segments(rel)
         if (segs.isEmpty()) throw outside()
@@ -105,8 +110,7 @@ class WorkspaceFileGate(private val sys: FdSys) {
             try {
                 f.use {
                     verify(it, rootReal, dir, tmp)
-                    val buf = ByteBuffer.wrap(bytes)
-                    while (buf.hasRemaining()) it.channel().write(buf)
+                    write(Channels.newOutputStream(it.channel()))
                     sys.chmod(it, mode)
                 }
                 // A legacy link omitted from the snapshot is still owned by the host.
@@ -295,7 +299,10 @@ class GatedFile internal constructor(
 
     /** Read or preserve only the executable permission bits of this file. */
     val executeBits: Int get() = fd.stat().mode and 0b001001001
-    fun setExecuteBits(bits: Int) = sys.chmod(fd, 0b110100100 or (bits and 0b001001001))
+    fun setExecuteBits(bits: Int, privateFile: Boolean = false) {
+        val mode = if (privateFile) 384 else 420 // 0600 or 0644
+        sys.chmod(fd, mode or (bits and 0b001001001))
+    }
 
     /** 从头读(或从当前位置);关掉流不关句柄。 */
     fun input(): InputStream = object : java.io.FilterInputStream(Channels.newInputStream(fd.channel())) { override fun close() = Unit }

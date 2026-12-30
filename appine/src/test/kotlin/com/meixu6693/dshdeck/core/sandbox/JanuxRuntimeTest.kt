@@ -35,6 +35,59 @@ class JanuxRuntimeTest {
         assertArrayEquals(byteArrayOf(1), runtime.readFile(store, path))
     }
 
+    @Test fun workspacePreparationUsesTheFileGateWithoutAProcess() = runBlocking {
+        repeat(2) { runtime.ensureWorkspaceDirectory(store, "/workspace/project/sub dir") }
+        assertTrue(File(store, "workspace/project/sub dir").isDirectory)
+        val outside = temp.newFolder("outside")
+        Files.createSymbolicLink(File(store, "workspace/link").toPath(), outside.toPath())
+        for (path in listOf("/workspace/link/new", "/workspace/../wrong", "/workspace2", "/tmp")) {
+            assertThrows(Exception::class.java) { runBlocking { runtime.ensureWorkspaceDirectory(store, path) } }
+        }
+        assertFalse(File(outside, "new").exists())
+        assertFalse(File(store, "wrong").exists())
+        assertFalse(launcher.exists())
+    }
+
+    @Test fun typedListingKeepsUnusualNamesAndRejectsIncompleteRecords() {
+        fun parse(text: String, dropped: Long = 0, exit: Int = 0, expired: Boolean = false) = parseJanuxListing(
+            GuestCommandOutcome(exit, text.encodeToByteArray(), dropped, expired, 1),
+        )
+        val valid = "ENTRIES\u0000f./a b\u0000l./link\u0000f./目录/x\u0000p./pipe\u0000END\u0000"
+        val listing = parse(valid)
+        assertEquals(listOf("a b", "目录/x"), listing.files)
+        assertEquals(listOf("link", "pipe"), listing.links)
+        assertFalse(listing.confirmsDeletion)
+        assertTrue(parse("ENTRIES\u0000END\u0000").files.isEmpty())
+        for (text in listOf("", valid.dropLast(1), valid.replace("l./link", "l./a b"),
+            valid.replace("p./pipe", "p/pipe"), valid.replace("pipe\u0000", "pipe"))) {
+            assertThrows(IOException::class.java) { parse(text) }
+        }
+        assertThrows(IOException::class.java) { parse(valid, dropped = 1) }
+        assertThrows(IOException::class.java) { parse(valid, exit = 1) }
+        assertThrows(IOException::class.java) { parse(valid, expired = true) }
+    }
+
+    @Test fun partialOrDamagedArchiveNeverReplacesThePreviousFile() {
+        val staged = temp.newFolder(store.name + ".new")
+        val target = "/tmp/deck-cache/nar/archive"
+        val archive = temp.newFile("archive.part").apply { writeBytes(ByteArray(180_123) { it.toByte() }) }
+        val sha = WorkspacePaths.sha256File(archive)
+        val size = archive.length()
+        runtime.writeFile(staged, target, "existing".encodeToByteArray())
+        for ((length, digest) in listOf(size - 1 to sha, size to "0".repeat(64))) {
+            assertThrows(ArchiveMismatchException::class.java) {
+                runtime.writeVerifiedArchive(staged, target, archive, length, digest)
+            }
+            assertEquals("existing", runtime.readFile(staged, target)!!.decodeToString())
+            assertEquals(listOf("archive"), File(staged, "tmp/deck-cache/nar").list()!!.toList())
+        }
+        runtime.writeVerifiedArchive(staged, target, archive, size, sha)
+        assertArrayEquals(archive.readBytes(), runtime.readFile(staged, target))
+        assertThrows(IllegalArgumentException::class.java) {
+            runtime.writeVerifiedArchive(store, target, archive, size, sha)
+        }
+    }
+
     @Test fun aDifferentStoreOrSymlinkCannotRedirectGuestAccess() {
         val foreign = temp.newFolder("appine-debian13-rootfs")
         val original = File(foreign, "data").apply { writeText("keep") }

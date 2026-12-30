@@ -878,6 +878,34 @@ class AppineWorkspaceTest {
         assertEquals("one", File(root, "a.txt").readText())
     }
 
+    @Test fun interruptedSnapshotDoesNotResurrectAHostDeletionOrLoseAnOversizeConflict(): Unit = runBlocking {
+        val root = Files.createTempDirectory("private-recovery").toFile()
+        try {
+            val host = File(root, "work").apply { mkdirs() }
+            val removed = File(host, "removed").apply { writeText("one") }
+            val kept = File(host, "kept").apply { writeText("two") }
+            val backend = LocalWorkspaceBackend("work", host, CORE_GATE, writable = true, privateSnapshot = true)
+            val fs = FakeStoreFs()
+            fun workspace() = AppineWorkspace("work", backend, root, fs, journal = File(root, "journal"),
+                maxBytes = 10, onPrivateOverflow = {})
+            workspace().apply { open(); beginSession() }
+            assertTrue(removed.delete())
+            kept.writeText("now too big to fit")
+            fs.files["/workspace/kept"] = "edited".toByteArray()
+            val blocked = assertThrows(SandboxError::class.java) {
+                runBlocking { workspace().apply { open(); beginSession() } }
+            }
+            assertEquals("workspace_conflict", blocked.code)
+            assertTrue(File(root, "journal.active").isFile)
+            assertEquals("edited", fs.files.getValue("/workspace/kept").decodeToString())
+            kept.writeText("two")
+            workspace().apply { open(); beginSession(); endSession() }
+            assertFalse(removed.exists())
+            assertFalse("/workspace/removed" in fs.files)
+            assertEquals("edited", kept.readText())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun aHostDeletionMustNotEraseAnUncommittedGuestEdit(): Unit = runBlocking {
         val (root, fs, workspace) = fixture()
         workspace.open()

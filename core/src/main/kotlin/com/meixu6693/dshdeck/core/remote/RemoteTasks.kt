@@ -18,7 +18,7 @@ data class RemoteTask(
     val steers: List<RemoteSteer> = emptyList(),
     val runId: String? = null,
     val files: List<TaskFile> = emptyList(),
-    /** 访问令牌的不可逆摘要;只用于归属判断,从不出现在响应里。旧数据首次读取时归属给首个已授权客户端。 */
+    /** 访问令牌摘要仅用于按客户端隔离远程任务，查询时匹配归属，不写入响应。 */
     val owner: String? = null,
 )
 

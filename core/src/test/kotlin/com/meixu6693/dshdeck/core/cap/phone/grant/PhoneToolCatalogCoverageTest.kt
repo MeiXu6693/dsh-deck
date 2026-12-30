@@ -1,6 +1,8 @@
 package com.meixu6693.dshdeck.core.cap.phone.grant
 
 import com.meixu6693.dshdeck.core.agent.harnessPhoneToolSpecs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,14 +30,21 @@ class PhoneToolCatalogCoverageTest {
             "phone_launch_app" to PhoneCapabilityGroup.LAUNCH_APP,
             "phone_system_command" to PhoneCapabilityGroup.SYSTEM_COMMAND,
         )
+        assertEquals(expected.keys, PhoneToolCatalog.publicTools)
+        assertEquals(PhoneCapabilityGroup.OBSERVE, PhoneToolCatalog.groupOf("phone_screenshot"))
+        for (name in userOnly + setOf("phone_type", "phone_clear", "unknown_tool")) {
+            assertNull(name, PhoneToolCatalog.groupOf(name))
+        }
         for ((tool, group) in expected) {
-            org.junit.Assert.assertEquals(tool, group, PhoneToolCatalog.groupOf(tool))
+            assertEquals(tool, group, PhoneToolCatalog.groupOf(tool))
         }
     }
 
     @Test
     fun everyPhoneToolHasACapabilityGroup() {
         val names = harnessPhoneToolSpecs().map { it.name }
+        assertEquals(PhoneToolCatalog.publicTools + userOnly, names.toSet())
+        assertEquals(names.size, names.distinct().size)
         val ungrouped = names.filter { it !in userOnly && PhoneToolCatalog.groupOf(it) == null }
         assertTrue("这些手机工具没有能力组，会绕过授权: $ungrouped", ungrouped.isEmpty())
     }

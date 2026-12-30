@@ -109,8 +109,9 @@ internal class PhoneControlSettings private constructor(context: Context) {
             when {
                 group != null && !grants.isGroupEnabled(group) -> false
                 tool.name == "phone_list_apps" -> true
-                group != null || tool.name == "hand_to_user" -> display
-                else -> true
+                tool.name == "hand_to_user" -> display
+                tool.name == "request_confirmation" -> true
+                else -> PhoneToolCatalog.isPublic(tool.name) && display
             }
         }
     }

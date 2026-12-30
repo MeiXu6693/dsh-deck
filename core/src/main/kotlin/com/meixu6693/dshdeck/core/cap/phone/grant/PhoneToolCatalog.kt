@@ -1,25 +1,26 @@
 package com.meixu6693.dshdeck.core.cap.phone.grant
 
-/**
- * 工具名 → 能力组。未知工具返回 null（不参与授权）。
- * 工具名是 agent 唯一看到的契约，这里也是权限模型与工具的唯一边界。
- */
+/** 对外开放的手机操作各自对应一个能力组。交互确认和接管由会话单独控制。 */
 object PhoneToolCatalog {
-    private val observe = setOf("phone_observe", "phone_screenshot", "phone_list_elements", "phone_list_apps")
-    // MCP 上实际暴露的是 *_text 名字；旧名保留兼容，两个名字都必须落到同一组，
-    // 否则 groupOf 返回 null，授权直接被跳过（PhoneToolCatalogCoverageTest 钉住这一点）。
-    private val input = setOf(
-        "phone_tap", "phone_type", "phone_type_text", "phone_clear", "phone_clear_text",
-        "phone_scroll", "phone_swipe", "phone_back", "phone_press_key",
+    private val groups = mapOf(
+        "phone_observe" to PhoneCapabilityGroup.OBSERVE,
+        "phone_list_elements" to PhoneCapabilityGroup.OBSERVE,
+        "phone_list_apps" to PhoneCapabilityGroup.OBSERVE,
+        "phone_tap" to PhoneCapabilityGroup.INPUT,
+        "phone_type_text" to PhoneCapabilityGroup.INPUT,
+        "phone_clear_text" to PhoneCapabilityGroup.INPUT,
+        "phone_scroll" to PhoneCapabilityGroup.INPUT,
+        "phone_swipe" to PhoneCapabilityGroup.INPUT,
+        "phone_back" to PhoneCapabilityGroup.INPUT,
+        "phone_press_key" to PhoneCapabilityGroup.INPUT,
+        "phone_launch_app" to PhoneCapabilityGroup.LAUNCH_APP,
+        "phone_system_command" to PhoneCapabilityGroup.SYSTEM_COMMAND,
     )
-    private val launch = setOf("phone_launch_app")
-    private val command = setOf("phone_system_command")
 
-    fun groupOf(tool: String): PhoneCapabilityGroup? = when (tool) {
-        in observe -> PhoneCapabilityGroup.OBSERVE
-        in input -> PhoneCapabilityGroup.INPUT
-        in launch -> PhoneCapabilityGroup.LAUNCH_APP
-        in command -> PhoneCapabilityGroup.SYSTEM_COMMAND
-        else -> null
-    }
+    internal val publicTools: Set<String> get() = groups.keys
+    fun isPublic(tool: String): Boolean = tool in groups
+
+    // Android Use 的授权窗口取图沿用观察权限，不加入公开工具目录。
+    fun groupOf(tool: String): PhoneCapabilityGroup? =
+        if (tool == "phone_screenshot") PhoneCapabilityGroup.OBSERVE else groups[tool]
 }

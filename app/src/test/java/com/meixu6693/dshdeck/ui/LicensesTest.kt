@@ -27,7 +27,7 @@ class LicensesTest {
         assertEquals("GPL-3.0", byName.getValue("Janux").license)
         val projectLicense = File("../LICENSE").takeIf { it.isFile } ?: File("LICENSE")
         assertEquals(projectLicense.readText(), File("src/main/assets/licenses/MPL-2.0.txt").readText())
-        assertEquals("AGPL-3.0-or-later", byName.getValue("Appine runtime").license)
+        assertEquals("LGPL-2.1-or-later", byName.getValue("Bubblewrap").license)
         assertTrue(byName.containsKey("Node.js"))
         assertTrue(byName.containsKey("DeepSeek Harness (DSH)"))
         assertTrue(byName.containsKey("Koffi"))
@@ -35,9 +35,9 @@ class LicensesTest {
         assertEquals("Apache-2.0", byName.getValue("Apache Commons Compress").license)
         listOf("OkHttp", "Okio", "kotlinx.coroutines", "kotlinx.serialization", "Kotlin 标准库", "AndroidX(含 Jetpack Compose)")
             .forEach { assertEquals(it, "Apache-2.0", byName.getValue(it).license) }
-        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("Debian"))
+        assertTrue(Licenses.GPL_SOURCE_OFFER.contains("Janux") && Licenses.GPL_SOURCE_OFFER.contains("Bubblewrap"))
         assertTrue(Licenses.GPL_SOURCE_OFFER.contains("待核") || Licenses.GPL_SOURCE_OFFER.contains("复核"))
-        assertTrue(byName.getValue("Debian GNU/Linux").note.contains("Appine"))
+        assertTrue(byName.getValue("Alpine Linux and Nix packages").note.contains("Alpine"))
         assertTrue("XZ for Java" !in byName)
         assertEquals("Apache-2.0", byName.getValue("Apache Commons Compress").license)
         assertEquals("Apache-2.0", byName.getValue("ZXing").license)
@@ -45,9 +45,9 @@ class LicensesTest {
     }
 
     @Test
-    fun runtimeLicensesPointToInstalledDebianPackages() {
-        assertTrue(Licenses.RUNTIME_NOTE.contains("dpkg-query"))
-        assertTrue(Licenses.RUNTIME_NOTE.contains("/usr/share/doc/"))
+    fun runtimeLicensesPointToInstalledJanuxPackages() {
+        assertTrue(Licenses.RUNTIME_NOTE.contains("apk info -v"))
+        assertTrue(Licenses.RUNTIME_NOTE.contains("nix-store -qR"))
         assertTrue(!File("src/main/assets/runtime/packages.json").exists())
     }
 }

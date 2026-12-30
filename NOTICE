@@ -18,7 +18,5 @@ and remote host support.
 
 Third-party code and assets retain their respective licenses.
 See licenses/Apache-2.0.txt and licenses/THIRD_PARTY_NOTICES.md.
-Appine copyright (C) 2026 Matthew Lee, AGPL-3.0-or-later.
-Portions derived from Fuchsia retain their BSD notices.
 Source and build instructions for release binaries are available at
 https://github.com/MeiXu6693/dsh-deck under the matching tag or commit.

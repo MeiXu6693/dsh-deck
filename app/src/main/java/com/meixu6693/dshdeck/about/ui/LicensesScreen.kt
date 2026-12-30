@@ -30,19 +30,18 @@ object Licenses {
     data class Entry(val name: String, val license: String, val note: String)
 
     const val GPL_SOURCE_OFFER =
-        "Janux、Bubblewrap、Appine 和 Debian 软件包的对应源码与构建说明见 github.com/MeiXu6693/dsh-deck 的对应版本标签。" +
+        "Janux、Bubblewrap 和运行环境软件包的对应源码与构建说明见 github.com/MeiXu6693/dsh-deck 的对应版本标签。" +
             "复核上游版本时可查阅 licenses/THIRD_PARTY_NOTICES.md 和运行时清单。"
 
     const val RUNTIME_NOTE =
-        "Janux 使用 Alpine 和 Nix，可用 apk info 和 nix-store 查询。Appine 首次配置从 Debian 签名仓库安装工具。可用 dpkg-query -W 查看实际版本，许可见 /usr/share/doc/ 下各软件包的 copyright 文件。"
+        "在 Janux 中用 apk info -v 查看已安装的 Alpine 软件包，用 nix-store -qR 查询 Nix 依赖。各软件包遵循各自的许可证。"
 
     val ENTRIES = listOf(
         Entry("Deck", "MPL-2.0", "https://github.com/MeiXu6693/dsh-deck/tree/${BuildConfig.GIT_HASH.takeUnless { it == "dev" } ?: "main"}"),
         Entry("Mika", "Apache-2.0", "Copyright 2026 wangzan101. github.com/wangzan101/Mika，Deck 修改了包名、运行时和远程连接。"),
         Entry("Janux", "GPL-3.0", "Oronix 0.5.10，github.com/Era-Nova/oronix，提交 37aebb101d30。"),
         Entry("Bubblewrap", "LGPL-2.1-or-later", "Janux 使用修改版，源码及构建方式见 tools/janux。"),
-        Entry("Appine runtime", "AGPL-3.0-or-later", "Copyright (C) 2026 Matthew Lee. github.com/mthli/appine，提交 f1157d728691。含 Fuchsia BSD 授权的终端代码。"),
-        Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 glibc。Janux 从 Nix 获取，Appine 从 nodejs.org 获取。"),
+        Entry("Node.js", "MIT", "Node 26（ABI 147），Linux arm64 glibc，由 Nix 提供。"),
         Entry("DeepSeek Harness (DSH)", "见上游包声明", "首次选择更新通道后从 npm 下载，版本以实际安装记录为准。"),
         Entry("Koffi", "MIT", "DSH 安装时下载并校验 Linux arm64 glibc 模块。"),
         Entry("pnpm", "MIT", "选定通道后与 DSH 一起下载。"),
@@ -64,7 +63,7 @@ object Licenses {
         Entry("Guava ListenableFuture(由 AndroidX 库引入)", "Apache-2.0", "listenablefuture 1.0。https://github.com/google/guava"),
         Entry("scrcpy", "Apache-2.0", "以 shell 身份取得系统上下文的做法仿照 scrcpy,相关源文件头部保留出处。"),
         Entry("通话功能（calls/）实现", "Apache-2.0", "通话功能（拨号、接听、挂断、AI 接听、人工接管、PCM 音频桥、实时语音客户端）按 Apache-2.0 许可并入;实时语音经火山引擎（Volcengine）的 WebSocket 接口。"),
-        Entry("Debian GNU/Linux", "各软件包各自的许可证", RUNTIME_NOTE),
+        Entry("Alpine Linux and Nix packages", "各软件包各自的许可证", RUNTIME_NOTE),
         Entry("ZXing", "Apache-2.0", "版本 3.5.3,在设备上识别远程配对二维码。https://github.com/zxing/zxing"),
         Entry("commonmark-java", "BSD-2-Clause", "版本 0.30.1(含表格、删除线扩展),把回答里的 Markdown 解析成结构后显示。Copyright (c) 2015, Atlassian Pty Ltd. https://github.com/commonmark/commonmark-java"),
         Entry("xterm.js", "MIT", "DSH 的终端组件使用 xterm.js 系列包。https://github.com/xtermjs/xterm.js"),
@@ -100,7 +99,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             }
         }
         FooterNote(stringResource(R.string.licenses_footer))
-        listOf("Apache-2.0", "AGPL-3.0", "GPL-3.0", "LGPL-2.1", "fuchsia-LICENSE", "Protocol-Buffers")
+        listOf("Apache-2.0", "GPL-3.0", "LGPL-2.1", "Protocol-Buffers")
             .forEach { LicenseText(it) }
     }
 }

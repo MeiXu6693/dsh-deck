@@ -19,7 +19,7 @@
 - Artifact: `org.apache.commons:commons-compress:1.28.0`
 - License: Apache-2.0
 - Usage: Janux 通过 `core/src/main/kotlin/com/meixu6693/dshdeck/core/cap/sandbox/RootfsExtractor.kt`
-  读取已校验的 Alpine 根文件系统归档。Appine 使用自身的导入接口。
+  读取已校验的 Alpine 根文件系统归档。
 - NOTICE:
 
 ```
@@ -148,10 +148,10 @@ The Apache Software Foundation (https://www.apache.org/).
     `tracing`:1.2.0;`versionedparcelable`:1.1.1;`webkit:webkit`:1.12.1(本地及远程 WebView)
 - Usage: 界面与系统组件库,打进 APK。
 
-## Debian GNU/Linux
+## Alpine Linux and Nix packages
 
-- First setup downloads the Debian 13 arm64 root filesystem and packages from signed repositories.
-- See [runtime sources](../tools/appine/README.md), https://sources.debian.org/ and the guest's per-package copyright files under `/usr/share/doc/`. Run `dpkg-query -W` for installed versions.
+- The [Janux installer](../tools/janux/README.md) downloads Alpine 3.21 packages and a pinned Nix closure on the device.
+- Each package retains its own license. See [Janux](#janux) for version queries and source locations.
 
 ## Guava ListenableFuture(由 AndroidX 库引入)
 
@@ -277,24 +277,16 @@ includes Android Use (`dsh-cua-android`) and Touch (`dsh-deck-touch`). Bridge
 and Touch use Apache-2.0. See the [Android Use project](https://github.com/MeiXu6693/dsh-cua-android)
 for its source and package information. DSH manages subsequent plugin updates.
 
-## Appine runtime
-
-- The default Janux APK omits `libappine.so`. Returning to an existing Appine installation downloads the verified library. See the [runtime manifest](../app/src/main/assets/appine/MANIFEST.json).
-- Copyright (C) 2026 Matthew Lee. Appine is licensed under AGPL-3.0-or-later.
-  [Source and build instructions](https://github.com/mthli/appine/tree/f1157d728691d33fe69e5ad66b33068ca571aa1a).
-  The APK includes the license and the Fuchsia BSD notice under assets/licenses.
-  See [runtime sources and build inputs](../tools/appine/README.md).
-
 ## Node.js
 
-- Version: 26.x (module ABI 147), downloaded from nodejs.org on the device.
+- Version: 26.x (module ABI 147), provided by the pinned Nix closure.
 - License: [MIT and bundled notices](https://github.com/nodejs/node/blob/v26.x/LICENSE).
-- Platform: Linux arm64 glibc; no Node 24 fallback is included.
+- Platform: Linux arm64 glibc.
 
 ## DeepSeek Harness (DSH)
 
 The user selects the latest or alpha channel on first launch. npm installs the exact selected
-release and its dependencies in the Appine store. The installed packages contain their own notices.
+release and its dependencies in the Janux store. The installed packages contain their own notices.
 The APK contains the Deck integration and no copy of the DSH npm distribution.
 
 ## Koffi

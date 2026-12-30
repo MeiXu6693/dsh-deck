@@ -93,7 +93,7 @@ object RuntimePreparer {
         return j
     }
 
-    /** 安装器、下载器和 apt 阶段共同更新这一份进度。 */
+    /** 安装器、下载器和工具安装阶段共同更新这一份进度。 */
     internal fun report(progress: RuntimeProgress) {
         _progress.value = progress
     }

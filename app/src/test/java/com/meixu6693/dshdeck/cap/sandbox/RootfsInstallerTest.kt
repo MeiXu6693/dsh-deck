@@ -145,7 +145,7 @@ class RootfsInstallerTest {
             installer(bundle(version = "v2", initialize = { store ->
                 assertEquals("$storeName.new", store.name)
                 called = true
-                throw IOException("apt failed")
+                throw IOException("apk failed")
             })).install { _, _ -> }
             throw AssertionError("expected bootstrap failure")
         } catch (_: IOException) {}

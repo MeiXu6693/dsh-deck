@@ -14,7 +14,7 @@ description: 构建、签名和交付 DSH Deck 的 dev APK。用于 meixu 或 To
 ## 构建和签名
 
 1. 在 Deck 仓库根目录核对 `main` 的目标提交、基础版本和下一个未使用的开发序号。联调包没有标签，核对已交付版本和目标机现有版本，避免重号。
-2. 按[开发机联调](../../../docs/dev/release.md#开发机联调)准备已校验的 Appine 输入和 Android SDK，复用构建缓存。组装启用压缩、不可调试的 `.dev` 未签名 perf APK。确认只有一个本次产物。
+2. 按[开发机联调](../../../docs/dev/release.md#开发机联调)准备已校验的 Janux 输入和 Android SDK，复用构建缓存。组装启用压缩、不可调试的 `.dev` 未签名 perf APK。确认只有一个本次产物。
 3. 用本地与 GitHub 共用的 [sign-dev.sh](../../../tools/maintenance/sign-dev.sh) 签名，保留仓库中的证书轮换证明。密钥位置、证书指纹和命令见上面的联调说明。缺少密钥或校验失败时停止，不临时生成密钥、不用 debug 或正式签名替代。不得打印或提交密钥、口令。
 
 ## 设备交付

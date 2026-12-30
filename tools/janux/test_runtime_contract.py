@@ -20,11 +20,13 @@ class RuntimeContractTest(unittest.TestCase):
     def setUp(self):
         self.recipe, self.files = inputs()
         self.lib = b"fixture"
-        self.recipe["libappine"].update(bytes=len(self.lib), sha256=hashlib.sha256(self.lib).hexdigest())
+        for key in ("libjanux", "bwrap", "closure"):
+            self.recipe[key].update(bytes=len(self.lib), sha256=hashlib.sha256(self.lib).hexdigest())
 
     def check(self, extras=(), replace=None):
         archive = io.BytesIO()
-        items = {**self.files, audit.NATIVE: self.lib, **(replace or {})}
+        items = {**self.files, audit.NATIVE: self.lib,
+                 **dict.fromkeys(audit.JANUX_ASSETS, self.lib), **(replace or {})}
         with warnings.catch_warnings(), zipfile.ZipFile(archive, "w") as z:
             warnings.simplefilter("ignore", UserWarning)
             for key, data in [*items.items(), *extras]:
@@ -78,31 +80,21 @@ class RuntimeContractTest(unittest.TestCase):
                 self.check([("assets/other/data.bin", signature)])
 
     def test_apk_copies_and_native_digest_must_match(self):
-        for name in (LOCK, "assets/appine/MANIFEST.json", "assets/appine/init.sh",
+        for name in (LOCK, *audit.JANUX_ASSETS,
                      "assets/sandbox/deck", "assets/harness/deck-runtime.mjs", audit.NATIVE):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.check(replace={name: b"changed"})
 
     def test_janux_requires_exactly_one_engine_and_pinned_bootstrap(self):
-        pins = {key: {"bytes": len(self.lib), "sha256": hashlib.sha256(self.lib).hexdigest()}
-                for key in ("libjanux", "bwrap", "closure")}
-        def check(replace):
-            items = {**self.files, audit.JANUX_NATIVE: self.lib,
-                     **dict.fromkeys(audit.JANUX_ASSETS, self.lib), **replace}
-            archive = io.BytesIO()
-            with zipfile.ZipFile(archive, "w") as z:
-                for path, data in items.items():
-                    z.writestr(path, data)
-            with zipfile.ZipFile(archive) as z:
-                audit.verify_contents(z, self.recipe, self.files, pins)
-
-        check({})
-        for path in (audit.NATIVE, audit.JANUX_NATIVE, *audit.JANUX_ASSETS, "assets/janux/nix.zip",
-                     "lib/x86/libjanux.so", "assets/other/libjanux.so"):
+        for path in ("lib/arm64-v8a/libappine.so", "assets/janux/nix.zip", "assets/janux/other",
+                     "lib/x86/libjanux.so", "assets/other/libjanux.so", "assets/other/rootfs.gz",
+                     audit.NATIVE, *audit.JANUX_ASSETS):
             with self.subTest(path=path), self.assertRaises(ValueError):
-                check({path: b"bad"})
-        with self.assertRaises(ValueError):
-            self.check([(audit.JANUX_NATIVE, self.lib)])
+                self.check([(path, self.lib)])
+        link = zipfile.ZipInfo("assets/other/link")
+        link.external_attr = 0o120777 << 16
+        with self.assertRaisesRegex(ValueError, "Symlink"):
+            self.check([(link, b"target")])
 
     def test_bridge_requires_exactly_the_two_declared_plugins(self):
         for children in (["dsh-cua-android"], ["dsh-cua-android", "dsh-cua-android"],

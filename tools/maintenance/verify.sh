@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 gradle=(./gradlew --stacktrace --no-parallel --max-workers=1)
 
 check_host() (
-    python3 -m unittest discover -s tools/appine -v
-    python3 tools/appine/lock.py
+    python3 -m unittest discover -s tools/janux -v
+    python3 tools/janux/lock.py
     local src="$PWD/tools/harness" temp
     temp=$(mktemp -d)
     trap 'rm -rf "$temp"' EXIT
@@ -29,17 +29,15 @@ check_host() (
 check_jvm() {
     python3 -m unittest discover -s tools/maintenance -v
     python3 -m unittest discover -s tools/device-probes -v
-    "${gradle[@]}" :core:test :appine:test :install:test :web-contract:test
+    "${gradle[@]}" :core:test :janux:test :install:test :web-contract:test
 }
 
 check_app() {
     python3 tools/janux/prepare_runtime.py
     "${gradle[@]}" -PdevInstall :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-    python3 tools/appine/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
+    python3 tools/janux/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
     sha256sum app/build/outputs/apk/{debug,androidTest/debug}/*.apk
-    # Preserve all Appine installer regressions, including legacy Debian receipts.
-    python3 tools/appine/prepare_runtime.py --inputs "${DECK_APPINE_INPUTS:-}"
-    "${gradle[@]}" -PdevInstall -PdeckRuntime=appine :app:testPerfUnitTest --tests "*.RootfsInstallerTest" --tests "*.BundledRuntimeTest"
+    "${gradle[@]}" -PdevInstall -PdeckShrink=true :app:testPerfUnitTest --tests "*.RootfsInstallerTest" --tests "*.BundledRuntimeTest"
 }
 
 check_cli() {

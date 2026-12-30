@@ -46,5 +46,3 @@ dsh-cua-android/
 dsh-deck-touch/
 
 # Verified build inputs from the runtime asset release.
-/app/src/main/assets/appine/rootfs.tgz
-/app/src/main/jniLibs/arm64-v8a/libappine.so

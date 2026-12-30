@@ -11,12 +11,11 @@ TOOLS = ROOT / "tools/harness"
 ABI = "arm64-v8a"
 # Add new execution entry points here only after reviewing the source.
 RUNTIME_ASSETS = {
-    "appine": {"MANIFEST.json", "init.sh"},
     "sandbox": {"deck"},
     "harness": set("""android-session-publish.cjs ca-certificates.pem deck-acp.yml
         deck-host-control.mjs deck-cua-compat.cjs deck-rescue.yml
         deck-android-terminal.mjs deck-phone-channel.cjs deck-register-bundle.cjs deck-runtime.mjs deck-sandbox-context.mjs
-        deck-sdk.yml deck-settings-sessions.mjs deck-storage.py deck-store-fs.cjs deck-web.yml""".split()),
+        deck-sdk.yml deck-settings-sessions.mjs deck-store-fs.cjs deck-web.yml""".split()),
     "harness/rescue": {"client.js", "host.mjs", "manifest.json"},
 }
 BUNDLE = "dsh-deck-bridge"
@@ -106,25 +105,17 @@ def inputs(app=ROOT / "app"):
             path = root / name
             require(path.is_file() and not path.is_symlink(), f"Expected source file: {name}")
             files[f"assets/{directory}/{name}"] = path.read_bytes()
-    recipe = json.loads(files["assets/appine/MANIFEST.json"], object_pairs_hook=unique)
-    require(recipe["schema"] == 2 and recipe["abi"] == ABI and recipe["libc"] == "glibc"
-            and recipe["distro"] == "debian-13-trixie" and recipe["node"] == "26"
-            and recipe["nodeAbi"] == 147 and recipe["dshInstall"] == "npm-on-first-choice"
-            and not {"dsh", "npm", "pnpm"}.intersection(recipe), "Unexpected runtime contract")
-    lib = recipe["libappine"]
-    require(lib["file"] == "libappine.so" and re.fullmatch(
-        r"https://github\.com/MeiXu6693/dsh-deck/releases/download/runtime-[0-9a-f]+/libappine\.so", lib["url"]),
-        "Appine source")
-    node = recipe["nodeDist"]
-    ver = node["version"]
-    require(re.fullmatch(r"26\.\d+\.\d+", ver) and
-            node["url"] == f"https://nodejs.org/dist/v{ver}/node-v{ver}-linux-arm64.tar.xz", "Node source")
-    image = recipe["rootfs"]
-    require(re.fullmatch(r"https://raw\.githubusercontent\.com/debuerreotype/docker-debian-artifacts/"
-                         r"[0-9a-f]{40}/trixie/oci/blobs/rootfs\.tar\.gz", image["url"]), "Debian source")
-    for item in (recipe["libappine"], node, image, image["swr"]):
+    recipe = json.loads((ROOT / "tools/janux/runtime.json").read_bytes(), object_pairs_hook=unique)
+    require(set(recipe) == {"abi", "node", "nodeAbi", "nodeDist", "installLock", "oronix", "libjanux",
+                            "bwrap", "closure"} and recipe["abi"] == ABI and recipe["node"] == "26"
+            and recipe["nodeAbi"] == 147 and re.fullmatch(r"26\.\d+\.\d+", recipe["nodeDist"]["version"]),
+            "Unexpected Janux runtime contract")
+    require(re.fullmatch(r"https://github\.com/Era-Nova/oronix/releases/download/v(\d+\.\d+\.\d+)/oronix-v\1\.apk",
+                         recipe["oronix"]["url"]), "Unexpected Janux source")
+    for key in ("oronix", "libjanux", "bwrap", "closure"):
+        item = recipe[key]
         require(re.fullmatch(r"[a-f0-9]{64}", item["sha256"]) and 0 < item["bytes"] <= 128 << 20,
-                "Invalid runtime pin")
+                f"Invalid runtime pin: {key}")
     lock = (TOOLS / "package-lock.json").read_bytes()
     require(recipe["installLock"] == {"sha256": hashlib.sha256(lock).hexdigest()}, "Lock digest mismatch")
     validate_lock(lock)

@@ -34,7 +34,7 @@ jobs:
       - name: Unit tests and unsigned Dev APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PdevInstall -PunsignedDevBuild --stacktrace
       - name: Audit runtime assets
-        run: python3 tools/appine/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned.apk
+        run: python3 tools/janux/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned.apk
       - name: Prepare download
         shell: bash
         run: |

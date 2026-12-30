@@ -1,5 +1,4 @@
-# Appine registers JNI names at library load. WebView invokes annotated methods by name.
--keep class io.github.mthli.appine.Native { *; }
+# WebView invokes annotated methods by name.
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }

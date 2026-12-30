@@ -4,11 +4,9 @@ set -euo pipefail
 umask 077
 
 fail() { echo "$*" >&2; exit 1; }
-backend=janux
-if [[ ${1:-} == --appine ]]; then backend=appine; shift; fi
 janux=false
 if [[ ${1:-} == --janux ]]; then janux=true; shift; fi
-[[ $# == 2 && "$1" != "$2" ]] || fail "Usage: $0 [--appine|--janux] <unsigned.apk> <signed.apk>"
+[[ $# == 2 && "$1" != "$2" ]] || fail "Usage: $0 [--janux] <unsigned.apk> <signed.apk>"
 keys=${DECK_DEV_SIGNING_DIR:-$HOME/.local/share/deck/dev-signing}
 lineage=$(dirname "$0")/deck-dev.lineage
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME to your Android SDK}}
@@ -17,7 +15,6 @@ expected=71c3cc4dc4f7b6943cafd8c0397f79db21472438d2e1c3120970164bb2717314
 
 badging=$("$tools/aapt2" dump badging "$1")
 if "$janux"; then
-    [[ $backend == janux ]] || fail "The lab package requires Janux"
     grep -Eq "^package: name='com\.meixu6693\.dshdeck\.jx' .*versionName='[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+'" <<< "$badging" ||
         fail "Expected a versioned com.meixu6693.dshdeck.jx APK"
     grep -Fxq "application-label:'Deck Janux'" <<< "$badging" || fail "Expected Deck Janux"
@@ -28,7 +25,7 @@ fi
 if grep -q '^application-debuggable' <<< "$badging"; then
     fail "Refusing to sign a debuggable APK"
 fi
-python3 "$(dirname "$0")/../appine/verify-apk.py" --backend "$backend" "$1"
+python3 "$(dirname "$0")/../janux/verify-apk.py" "$1"
 cert=$(keytool -exportcert -keystore "$keys/deck-dev.p12" -alias deck-dev \
     -storepass:file "$keys/password" | sha256sum | cut -d' ' -f1)
 [[ "$cert" == "$expected" ]] || fail "Unexpected development certificate"

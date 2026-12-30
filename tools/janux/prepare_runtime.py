@@ -1,37 +1,63 @@
 #!/usr/bin/env python3
 """Stage only the reviewed arm64 Janux binary. The Oronix APK is never installed or bundled."""
 import argparse
-import json
+import hashlib
 import os
 from pathlib import Path
 import shutil
-import sys
+import subprocess
 import tempfile
 import zipfile
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "appine"))
 from runtime_contract import ABI, ROOT, inputs, require
-# Use the same atomic verification and https-only transport as the Appine build.
-from prepare_runtime import download, ensure, verify
+HERE = Path(__file__).resolve().parent
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--inputs", default=os.environ.get("DECK_JANUX_INPUTS"))
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    inputs()
-    pins = json.loads((HERE / "runtime.json").read_text())
+def verify(path, lib):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"Expected a regular file at {path}")
+    if path.stat().st_size != lib["bytes"]:
+        raise ValueError(f"Janux size mismatch at {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    if digest.hexdigest() != lib["sha256"]:
+        raise ValueError(f"Janux digest mismatch at {path}")
+
+
+def download(lib, path):
+    subprocess.run([
+        "curl", "--fail", "--location", "--proto", "=https", "--retry", "4", "--retry-all-errors",
+        "--silent", "--show-error", "--max-filesize", str(lib["bytes"]), "--output", str(path), lib["url"],
+    ], check=True)
+
+
+def ensure(path, lib, writer):
+    try:
+        verify(path, lib)
+        return
+    except ValueError:
+        if writer is None:
+            raise
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".janux-", delete=False) as temp:
+        staged = Path(temp.name)
+    try:
+        writer(staged)
+        verify(staged, lib)
+        os.replace(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def prepare(pins, target, source=None, check=False):
     verify(HERE / "bwrap", pins["bwrap"])
     verify(ROOT / "app/src/janux/assets/janux/closure.json", pins["closure"])
-    target = ROOT / "artifacts/janux/libjanux.so"
     pin = pins["libjanux"]
 
     def stage(output):
-        if args.inputs:
-            source = Path(args.inputs) / target.name
-            verify(source, pin)
+        if source is not None:
             shutil.copyfile(source, output)
             return
         with tempfile.TemporaryDirectory() as temp:
@@ -44,10 +70,21 @@ def main():
                         "Unexpected Janux binary")
                 output.write_bytes(archive.read(path))
 
-    if args.inputs:
-        verify(Path(args.inputs) / target.name, pin)
-    ensure(target, pin, None if args.check else stage)
-    print("Verified", target.name, pin["sha256"])
+    if source is not None:
+        verify(source, pin)
+    ensure(target, pin, None if check else stage)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--inputs", default=os.environ.get("DECK_JANUX_INPUTS"))
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    pins, _ = inputs()
+    target = ROOT / "artifacts/janux/libjanux.so"
+    source = Path(args.inputs) / target.name if args.inputs else None
+    prepare(pins, target, source, args.check)
+    print("Verified", target.name, pins["libjanux"]["sha256"])
 
 
 if __name__ == "__main__":

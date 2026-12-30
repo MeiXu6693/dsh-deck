@@ -165,7 +165,7 @@ jobs:
             exit 1
           fi
           for apk in "${apks[@]}"; do
-            python3 tools/appine/verify-apk.py "$apk"
+            python3 tools/janux/verify-apk.py "$apk"
             "$build_tools/zipalign" -c 4 "$apk"
             size=$(stat -c%s "$apk")
             echo "== $apk ($size bytes)"

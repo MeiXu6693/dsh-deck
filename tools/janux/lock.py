@@ -9,7 +9,7 @@ import tempfile
 from runtime_contract import ROOT, TOOLS, require, shared_dsh_graph, unique, validate_lock
 
 LOCK = TOOLS / "package-lock.json"
-RECIPE = ROOT / "app/src/main/assets/appine/MANIFEST.json"
+RECIPE = ROOT / "tools/janux/runtime.json"
 
 
 def generate():
@@ -43,7 +43,7 @@ def main():
     digest = hashlib.sha256(data).hexdigest()
     previous = json.loads(source, object_pairs_hook=unique)["installLock"]["sha256"]
     if LOCK.read_bytes() != data or previous != digest:
-        require(args.write, "Install inputs changed. Run python3 tools/appine/lock.py --write and review the diff.")
+        require(args.write, "Install inputs changed. Run python3 tools/janux/lock.py --write and review the diff.")
         require(len(previous) == 64 and source.count(previous.encode()) == 1, "Ambiguous install lock digest")
         LOCK.write_bytes(data)
         RECIPE.write_bytes(source.replace(previous.encode(), digest.encode()))

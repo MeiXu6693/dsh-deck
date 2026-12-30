@@ -12,5 +12,5 @@ dependencies {
 
 tasks.test {
     inputs.files(rootProject.files("tools/harness/package.json", "tools/harness/package-lock.json",
-        "app/src/main/assets/appine/MANIFEST.json"))
+        "tools/janux/runtime.json"))
 }

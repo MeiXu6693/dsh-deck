@@ -64,9 +64,12 @@ internal fun CapsuleController.CapsuleOverlay() {
         shown.kind == CapsuleKind.Idle && PhonePreviewPopup.showRunningMark -> shown.copy(kind = CapsuleKind.Running)
         else -> shown
     }
-    if (edgeHidden) {
+    // A handoff can become visible in Compose before the combined task snapshot arrives.
+    if (edgeHidden && !WebApprovals.waiting && waiting == null && !PhonePreviewPopup.awaitingTakeover &&
+        CapsuleEdge.eligible(v.kind, v.pill, v.needCount)
+    ) {
         DeckTheme(reduceMotion = animationsOff(context)) {
-            CapsuleEdgeContent(dock.side, alpha) {
+            CapsuleEdgeContent(dock.side, alpha, v) {
                 resetTaps()
                 wake()
                 place()

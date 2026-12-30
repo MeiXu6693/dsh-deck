@@ -70,6 +70,8 @@ interface OverlayDrag {
     fun start()
     fun move(dx: Float, dy: Float)
     fun end(dx: Float, dy: Float)
+    /** Preserve normal snap behaviour unless the drag can also commit a gesture. */
+    fun cancel(dx: Float, dy: Float) = end(dx, dy)
 }
 
 /**
@@ -561,7 +563,10 @@ internal class OverlayFrame(context: Context, private val inside: (Long) -> Unit
                 val up = e.actionMasked == MotionEvent.ACTION_UP
                 if (holding) {
                     if (up) hold?.end(e.rawX, e.rawY) else hold?.cancel()
-                } else if (dragging) d?.end(e.rawX - downX, e.rawY - downY)
+                } else if (dragging) {
+                    if (up) d?.end(e.rawX - downX, e.rawY - downY)
+                    else d?.cancel(e.rawX - downX, e.rawY - downY)
+                }
                 tracking = false
                 dragging = false
                 holding = false

@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.capsule
 
+import android.os.SystemClock
 import com.meixu6693.dshdeck.webshell.PreviewVoice
 import com.meixu6693.dshdeck.chat.ConversationStore
 import kotlinx.coroutines.withContext
@@ -130,16 +131,17 @@ internal fun CapsuleController.schedule(at: Long?) {
 
 /** 碰到了:马上恢复,从现在起重新计时。 */
 internal fun CapsuleController.wake() {
-    lastActive = System.currentTimeMillis()
+    lastActive = SystemClock.uptimeMillis()
     fade()
 }
 
 internal fun CapsuleController.fade() {
     fadeJob?.cancel()
     val v = view ?: return
-    val idleFor = System.currentTimeMillis() - lastActive
+    val idleFor = SystemClock.uptimeMillis() - lastActive
     val speaking = PreviewVoice.fromCapsule
     val before = edgeHidden
+    val canFade = !expanded && !dragging && !speaking && CapsuleEdge.eligible(v.kind, v.pill, v.needCount)
     edgeHidden = CapsuleEdge.hidden(last?.hideAtEdge == true, v.kind, v.pill, v.needCount,
         expanded || capturing, dragging, speaking, idleFor)
     alpha = if (expanded || dragging || speaking) 1f else CapsuleFade.alpha(v.kind, v.needCount, v.pill, idleFor, last?.opacity?.alpha ?: CapsuleIdleOpacity.DEFAULT.alpha)
@@ -147,7 +149,7 @@ internal fun CapsuleController.fade() {
         applyDrag()
         place()
     }
-    if (!expanded && idleFor < CapsuleFade.IDLE_MS) fadeJob = scope.launch {
+    if (canFade && idleFor < CapsuleFade.IDLE_MS) fadeJob = scope.launch {
         delay(CapsuleFade.IDLE_MS - idleFor)
         fade()
     }

@@ -78,7 +78,7 @@ import kotlin.math.ceil
 
 /** 胶囊外面留给阴影的边:浮层窗口按内容大小,阴影画在窗口里面;留得越少,窗口挡住下面 App 的透明边越窄。 */
 internal val CapsuleShadowRoom = 8.dp
-private val CapsuleHeight = 40.dp
+internal val CapsuleHeight = 40.dp
 private val BarHeight = 48.dp
 private val LogoSize = 30.dp
 private const val FADE_MS = 400
@@ -268,7 +268,7 @@ private fun breathe(still: Float): Float = if (DeckTheme.reduceMotion) still els
 
 /** 等待用户回应时保持黄圈常亮。 */
 @Composable
-private fun Ring(kind: CapsuleKind, need: Boolean, modifier: Modifier) {
+internal fun Ring(kind: CapsuleKind, need: Boolean, modifier: Modifier) {
     val c = DeckTheme.colors
     val color = when {
         need -> TakeoverYellow
@@ -419,7 +419,7 @@ private fun TakeoverBar(view: CapsuleView.Shown, onStop: () -> Unit, onHandBack:
 
 /** 胶囊上的 Deck 图标(圆形)。 */
 @Composable
-private fun CapsuleLogo(view: CapsuleView.Shown? = null) {
+internal fun CapsuleLogo(view: CapsuleView.Shown? = null) {
     val waiting = view?.kind?.needsYou == true || (view?.needCount ?: 0) > 0
     DeckFloatingMark(
         LogoSize, running = view?.kind == CapsuleKind.Running || waiting,

@@ -5,6 +5,7 @@ import com.meixu6693.dshdeck.capsule.CapsuleDocking
 import com.meixu6693.dshdeck.capsule.DockArea
 import com.meixu6693.dshdeck.capsule.DockSide
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,5 +88,54 @@ class PopupDockingTest {
         val fling = dock(10, 100, vy = 1500f)
         assertTrue(fling.fraction > up.fraction)
         assertEquals(1f, dock(10, 100, vy = 5000f).fraction, 0.001f)
+    }
+
+    @Test fun onlyANewGestureFromTheRestingEdgeCanTuck() {
+        for (side in DockSide.entries) {
+            val dock = CapsuleDock(side, 0.5f)
+            val start = PopupDocking.dockX(dock, area, 100)
+            val outward = if (side == DockSide.Right) 1 else -1
+            assertTrue(PopupDocking.atEdge(dock, area, 100, start))
+            assertFalse(PopupDocking.atEdge(dock, area, 100, 450))
+            assertFalse(PopupDocking.atEdge(dock, area, 100, start - outward * 12))
+            assertFalse(PopupDocking.atEdge(dock, area, 100, start + outward * 20))
+            assertFalse(PopupDocking.pushOut(side, -outward * 600f, 0f, 1f))
+            assertTrue(PopupDocking.pushOut(side, outward * 24f, 0f, 1f))
+        }
+    }
+
+    @Test fun aVerticalDragOrAnAccidentalNudgeDoesNotTuck() {
+        for (density in listOf(1f, 1.5f, 2.75f, 4f)) {
+            for (side in DockSide.entries) {
+                val outward = if (side == DockSide.Right) density else -density
+                assertFalse(PopupDocking.pushOut(side, 23f * outward, 0f, density))
+                assertTrue(PopupDocking.pushOut(side, 24f * outward, 5f * density, density))
+                assertFalse(PopupDocking.pushOut(side, 25f * outward, -22f * density, density))
+                assertFalse(PopupDocking.pushOut(side, 50f * outward, 140f * density, density))
+                assertFalse(PopupDocking.pushOut(side, Float.NaN, 0f, density))
+            }
+        }
+    }
+
+    @Test fun tabFollowsThePreviewCentreAndRespectsInsets() {
+        val safe = area.copy(left = 62, right = 968, edgeLeft = 42, edgeRight = 988)
+        val tab = PopupSize(18, 64)
+        for (side in DockSide.entries) for (fraction in listOf(0f, 0.5f, 1f)) {
+            val saved = CapsuleDock(side, fraction)
+            val normal = PopupDocking.dockY(saved, safe, 200)
+            val (x, y) = PopupDocking.tabPosition(saved, safe, 200, tab)
+            assertEquals(if (side == DockSide.Left) 42 else 970, x)
+            assertEquals(normal + 100, y + tab.height / 2)
+        }
+    }
+
+    @Test fun tabRemainsReachableForVeryWideAndVeryTallFrames() {
+        val tab = PopupSize(18, 64)
+        for (height in listOf(15, 56, 1100, 2000)) {
+            for (fraction in listOf(0f, 0.5f, 1f)) {
+                val (_, y) = PopupDocking.tabPosition(CapsuleDock(DockSide.Right, fraction), area, height, tab)
+                assertTrue(y >= area.top && y + tab.height <= area.bottom)
+            }
+        }
     }
 }

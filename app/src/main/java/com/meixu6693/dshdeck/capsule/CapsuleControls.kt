@@ -2,9 +2,12 @@ package com.meixu6693.dshdeck.capsule
 
 /** A docked ball may tuck away; requests, speech and open cards stay fully visible. */
 object CapsuleEdge {
+    internal fun eligible(kind: CapsuleKind, pill: Boolean, needs: Int) =
+        !pill && !kind.needsYou && kind != CapsuleKind.HandedOver && needs == 0
+
     fun hidden(enabled: Boolean, kind: CapsuleKind, pill: Boolean, needs: Int,
         expanded: Boolean, dragging: Boolean, talking: Boolean, idleFor: Long): Boolean =
-        enabled && !pill && !kind.needsYou && kind != CapsuleKind.HandedOver && needs == 0 &&
+        enabled && eligible(kind, pill, needs) &&
             !expanded && !dragging && !talking && idleFor >= CapsuleFade.IDLE_MS
 
     /** The visible half touches the safe physical edge, with no invisible horizontal touch area. */

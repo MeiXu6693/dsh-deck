@@ -362,16 +362,18 @@ class CapsuleController(
 
     /** 拖胶囊(左右上下)或「你来处理」那一条(只上下);卡片见 [cardDrag]。 */
     internal val drag = object : OverlayDrag {
+        // The old window can still report its tucked width until the next layout.
+        private var revealWidth = 0
+
         override fun start() {
             val w = window ?: return
             val a = area() ?: return
             resetTaps()
             snap?.cancel()
-            val wasHidden = edgeHidden
+            revealWidth = if (edgeHidden) dp(PILL_DP) else 0
             wake()
             dragging = true
-            // The revealed ball is 40dp plus its shadow room; its layout resize arrives next frame.
-            dragStartX = CapsuleDocking.dockedX(dock.side, a, if (wasHidden) dp(PILL_DP) else w.width)
+            dragStartX = CapsuleDocking.dockedX(dock.side, a, maxOf(revealWidth, w.width))
             dragStartY = placedY
         }
 
@@ -381,7 +383,7 @@ class CapsuleController(
             if (!dragging) return
             val y = CapsuleDocking.fitY(dragStartY + dy.toInt(), a, w.height)
             if (isBar()) w.place(OverlayPlacement(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, y))
-            else w.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, CapsuleDocking.dragX(dragStartX + dx.toInt(), a, w.width), y))
+            else w.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, CapsuleDocking.dragX(dragStartX + dx.toInt(), a, maxOf(revealWidth, w.width)), y))
         }
 
         override fun end(dx: Float, dy: Float) {
@@ -398,12 +400,13 @@ class CapsuleController(
                 place()
                 return
             }
-            val x = CapsuleDocking.dragX(dragStartX + dx.toInt(), a, w.width)
+            val width = maxOf(revealWidth, w.width)
+            val x = CapsuleDocking.dragX(dragStartX + dx.toInt(), a, width)
             val base = area(ime = false) ?: a
-            dock = CapsuleDocking.release(x, y, w.width, w.height, a, base)
+            dock = CapsuleDocking.release(x, y, width, w.height, a, base)
             flags.setCapsuleDock(dock)
             wake()
-            snapTo(x, y, CapsuleDocking.dockedX(dock.side, a, w.width))
+            snapTo(x, y, CapsuleDocking.dockedX(dock.side, a, width))
         }
     }
 

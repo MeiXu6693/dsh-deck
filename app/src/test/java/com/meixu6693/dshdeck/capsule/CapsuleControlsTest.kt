@@ -20,6 +20,17 @@ class CapsuleControlsTest {
         assertTrue(tucked(kind = CapsuleKind.Running))
     }
 
+    @Test fun lastPendingRequestMustEndBeforeRunningWhaleCanTuck() {
+        assertEquals(3_000L, CapsuleFade.IDLE_MS)
+        for (count in 3 downTo 1) {
+            assertFalse(tucked(kind = CapsuleKind.Running, needs = count, idle = 90_000))
+            assertFalse(CapsuleEdge.eligible(CapsuleKind.Running, pill = false, needs = count))
+        }
+        assertFalse(tucked(kind = CapsuleKind.Running, idle = 2_999))
+        assertTrue(tucked(kind = CapsuleKind.Running, idle = 3_000))
+        assertFalse(tucked(kind = CapsuleKind.NeedConfirm, idle = 60_000))
+    }
+
     @Test fun requestsSpeechCardsAndDraggingKeepTheBallVisible() {
         for (kind in CapsuleKind.entries.filter { it.needsYou }) assertFalse(tucked(kind = kind))
         assertFalse(tucked(kind = CapsuleKind.HandedOver))

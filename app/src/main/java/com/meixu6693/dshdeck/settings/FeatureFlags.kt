@@ -223,7 +223,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     fun vendorWake(): Boolean = prefs.getBoolean(VENDOR_WAKE, false)
     fun setVendorWake(on: Boolean) { prefs.edit().putBoolean(VENDOR_WAKE, on).apply() }
 
-    fun capsuleHideAtEdge(): Boolean = prefs.getBoolean(CAPSULE_HIDE_AT_EDGE, false)
+    fun capsuleHideAtEdge(): Boolean = prefs.getBoolean(CAPSULE_HIDE_AT_EDGE, true)
     fun setCapsuleHideAtEdge(on: Boolean) { prefs.edit().putBoolean(CAPSULE_HIDE_AT_EDGE, on).commit() }
     fun capsuleHideAtEdgeChanges(): Flow<Boolean> = booleanChanges(CAPSULE_HIDE_AT_EDGE, ::capsuleHideAtEdge)
 

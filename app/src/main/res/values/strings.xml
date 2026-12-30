@@ -26,4 +26,5 @@
     <string name="ok_got_it">Got it</string>
     <string name="cancel">Cancel</string>
     <string name="preview_hide">Hide phone preview</string>
+    <string name="preview_restore_window">Restore phone preview</string>
 </resources>

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayArea
@@ -64,6 +66,7 @@ import com.meixu6693.dshdeck.capsule.CapsuleController
 import com.meixu6693.dshdeck.capsule.CapsuleDock
 import com.meixu6693.dshdeck.capsule.CapsuleDocking
 import com.meixu6693.dshdeck.capsule.DockArea
+import com.meixu6693.dshdeck.capsule.DockSide
 import com.meixu6693.dshdeck.capsule.OverlayMotion
 import com.meixu6693.dshdeck.takeover.Takeover
 import com.meixu6693.dshdeck.task.TaskRun
@@ -276,6 +279,11 @@ object PhonePreviewPopup {
     private var manualWaitKey: Int? = null
     private var changingControl = false
     private var dock: CapsuleDock = CapsuleDock()
+    // A tab belongs to this preview only. Do not carry it over to the next run or save it as a dock.
+    private var tabbed by mutableStateOf(false)
+    private var pressedAtEdge = false
+    private var edgeMotion by mutableStateOf<PreviewEdgeMotion?>(null)
+    private var edgePull by mutableFloatStateOf(0f)
     private var bubbleX = 0
     private var bubbleY = 0
     private var dragFromX = 0
@@ -451,11 +459,15 @@ object PhonePreviewPopup {
                 waitKey != null && !isWaiting(controlled, waitKey))
         ) releaseControl()
         if (manualRun?.let { it !== run } == true) return
+        val changedRun = previewRun !== run
+        if (changedRun) resetEdge()
         previewRun = run
         appContext = context
         // Both window views observe the latest frame; only size changes affect layout.
         latestFrame = bitmap
-        frameSize = PopupSize(bitmap.width, bitmap.height)
+        val dimensions = PopupSize(bitmap.width, bitmap.height)
+        val sizeChanged = dimensions != frameSize
+        frameSize = dimensions
         needsYou = needs
         releaseFinishedInput()
         displayFinished = finished || (input as? PreviewPhoneInput)?.closed == true
@@ -465,7 +477,11 @@ object PhonePreviewPopup {
         val created = ensureBubble(context)
         val area = host?.area()
         // 新建时摆一次;转屏、折叠改了可用区域时也重摆(位置按记下的角还原)。
-        if (created || area != lastArea) {
+        if (created || changedRun || area != lastArea || sizeChanged && (edgeMotion != null || tabbed)) {
+            edgeMotion = null
+            edgePull = 0f
+            pressedAtEdge = false
+            settleToken++
             lastArea = area
             placeBubble(context)
         }
@@ -493,17 +509,73 @@ object PhonePreviewPopup {
         } ?: return false
         bubble?.draggable(drag)
         bubble?.holdable(hold, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+        bubble?.onTouch {
+            // Test the starting position, never the release position. A fling across the
+            // screen must finish docking before a second gesture can tuck the preview.
+            val area = host?.area()
+            pressedAtEdge = canTab() && area != null &&
+                PopupDocking.atEdge(dock, dockArea(area, context), bubbleSize(context).width, bubbleX)
+        }
         bubble?.onResize { placeBubble(context) }
         return true
+    }
+
+    private fun canTab() = !tabbed && edgeMotion == null && !expanded && mainInput == null && !moving &&
+        !changingControl && manualRun == null && !takingOver
+
+    private fun resetEdge() {
+        edgeMotion = null
+        edgePull = 0f
+        pressedAtEdge = false
+        tabbed = false
+    }
+
+    private fun setTabbed(context: Context, value: Boolean) {
+        if (tabbed == value || edgeMotion != null) return
+        val area = host?.area() ?: return
+        val a = dockArea(area, context)
+        val size = bubbleSize(context)
+        val tab = previewTabSize(context.resources.displayMetrics.density)
+        val (tx, ty) = PopupDocking.tabPosition(dock, a, size.height, tab)
+        // Fold from the actual release point. Unfold to the previously saved dock.
+        val x = if (value) bubbleX else PopupDocking.dockX(dock, a, size.width)
+        val y = if (value) bubbleY else PopupDocking.dockY(dock, a, size.height)
+        settleToken++
+        pressedAtEdge = false
+        if (!animationsOff(context)) {
+            edgeMotion = PreviewEdgeMotion(
+                IntRect(x, y, x + size.width, y + size.height),
+                IntRect(tx, ty, tx + tab.width, ty + tab.height),
+                value, edgePull, kotlin.math.abs(dragVx),
+            )
+        }
+        edgePull = 0f
+        tabbed = value
+        placeBubble(context)
+    }
+
+    private fun finishEdgeMotion(finished: PreviewEdgeMotion) {
+        if (edgeMotion !== finished) return
+        edgeMotion = null
+        appContext?.let(::placeBubble)
     }
 
     private fun placeBubble(context: Context) {
         val window = bubble ?: return
         val area = host?.area() ?: return
+        val bounds = edgeMotion?.bounds
+        if (bounds != null && mainInput == null && area == lastArea) {
+            window.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, bounds.left, bounds.top))
+            return
+        }
+        edgeMotion = null
         val size = bubbleSize(context)
         val dockArea = dockArea(area, context)
-        val x = PopupDocking.dockX(dock, dockArea, size.width)
-        val y = PopupDocking.dockY(dock, dockArea, size.height)
+        val (x, y) = if (tabbed && mainInput == null) {
+            PopupDocking.tabPosition(dock, dockArea, size.height, previewTabSize(context.resources.displayMetrics.density))
+        } else {
+            PopupDocking.dockX(dock, dockArea, size.width) to PopupDocking.dockY(dock, dockArea, size.height)
+        }
         bubbleX = x
         bubbleY = y
         window.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, x, y))
@@ -515,6 +587,7 @@ object PhonePreviewPopup {
         val context = appContext ?: return
         val overlays = host ?: return
         if (expanded) return
+        resetEdge()
         expanded = true
         takingOver = false
         panel?.close()
@@ -538,11 +611,14 @@ object PhonePreviewPopup {
         panel?.close()
         panel = null
         expanded = false
+        if (mainInput != null) resetEdge()
         endInlineControl()
         syncVisibility()
     }
 
     private fun closeWindows() {
+        settleToken++
+        resetEdge()
         endInlineControl()
         panelOpen = false
         expanded = false
@@ -843,7 +919,11 @@ object PhonePreviewPopup {
     }
 
     private val drag = object : OverlayDrag {
+        private var accepted = false
+
         override fun start() {
+            accepted = !tabbed && edgeMotion == null
+            if (!accepted) return
             settleToken++
             dragFromX = bubbleX
             dragFromY = bubbleY
@@ -855,19 +935,46 @@ object PhonePreviewPopup {
         }
 
         override fun move(dx: Float, dy: Float) {
+            if (!accepted || tabbed || edgeMotion != null) return
             val context = appContext ?: return
             val area = host?.area() ?: return
             val a = dockArea(area, context)
             val size = bubbleSize(context)
             trackVelocity(dx, dy)
-            bubbleX = PopupDocking.dragX(dragFromX + dx.roundToInt(), a, size.width)
+            val proposed = dragFromX + dx.roundToInt()
+            bubbleX = PopupDocking.dragX(proposed, a, size.width)
             bubbleY = PopupDocking.dragY(dragFromY + dy.roundToInt(), a, size.height)
+            // Beyond the display edge let the picture follow the finger with slight resistance.
+            val spill = (proposed - bubbleX).toFloat()
+            val outward = if (dock.side == DockSide.Right) spill > 0f else spill < 0f
+            edgePull = if (outward && pressedAtEdge && canTab() && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                spill / (1f + kotlin.math.abs(spill) / (size.width * 0.48f))
+            } else 0f
             bubble?.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, bubbleX, bubbleY))
         }
 
         override fun end(dx: Float, dy: Float) {
+            if (!accepted || tabbed || edgeMotion != null) return
+            accepted = false
             val context = appContext ?: return
+            val fromEdge = pressedAtEdge
+            pressedAtEdge = false
+            if (fromEdge && canTab() &&
+                PopupDocking.pushOut(dock.side, dx, dy, context.resources.displayMetrics.density)
+            ) {
+                setTabbed(context, true)
+                return
+            }
+            edgePull = 0f
             releaseBubble(context, dragVx, dragVy)
+        }
+
+        override fun cancel(dx: Float, dy: Float) {
+            if (!accepted) return
+            accepted = false
+            edgePull = 0f
+            pressedAtEdge = false
+            appContext?.let(::placeBubble)
         }
 
         /** 指数平滑的松手速度;两次采样间隔太短或太长都不算。 */
@@ -889,7 +996,7 @@ object PhonePreviewPopup {
     }
 
     private val hold = object : OverlayHold {
-        override fun start(rawX: Float, rawY: Float) { if (done) dismissPreview() }
+        override fun start(rawX: Float, rawY: Float) { if (done && !tabbed && edgeMotion == null) dismissPreview() }
         override fun move(rawX: Float, rawY: Float) = Unit
         override fun end(rawX: Float, rawY: Float) = Unit
         override fun cancel() = Unit
@@ -988,32 +1095,48 @@ object PhonePreviewPopup {
     private fun Bubble() {
         val dimensions = frameSize ?: return
         val context = LocalContext.current
-        val density = context.resources.displayMetrics.density
-        val size = PopupSizing.small(dimensions.width, dimensions.height, density)
-        // 尺寸算出来是像素,Compose 要 dp:用 LocalDensity 转,别把像素再乘一次密度。
-        val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.width.toDp() }
-        val heightDp = with(androidx.compose.ui.platform.LocalDensity.current) { size.height.toDp() }
         val colors = DeckTheme.colors
-        val hideLabel = stringResource(R.string.preview_hide)
         if (mainInput != null) {
             DoneButton(moving, ::switchDisplay)
             return
         }
-        Box(
-            Modifier.size(widthDp, heightDp).alpha(if (done) 0.85f else 1f)
-                .background(colors.glass, DeckShapes.Card)
-                .border(if (done) 0.5.dp else 2.dp, when {
-                    done -> colors.glassEdge
-                    needsYou || WebApprovals.waiting -> TakeoverYellow
-                    else -> colors.ok
-                }, DeckShapes.Card)
-                .clip(DeckShapes.Card).clickable { if (!moving && !WebApprovals.open()) expand() }
-                .semantics {
-                    if (done) onLongClick(label = hideLabel) { dismissPreview(); true }
-                }.padding(3.dp),
+        val borderColor = when {
+            done -> colors.glassEdge
+            needsYou || WebApprovals.waiting -> TakeoverYellow
+            else -> colors.ok
+        }
+        val motion = edgeMotion
+        if (tabbed && motion == null) {
+            PreviewEdgeHandle(if (done) colors.ink2 else borderColor) {
+                if (tabbed && !moving && mainInput == null) setTabbed(context, false)
+            }
+            return
+        }
+        val density = context.resources.displayMetrics.density
+        val size = PopupSizing.small(dimensions.width, dimensions.height, density)
+        val hideLabel = stringResource(R.string.preview_hide)
+        val border = if (motion == null) Modifier.border(
+            if (done) 0.5.dp else 2.dp, borderColor, DeckShapes.Card,
+        ) else Modifier
+        PreviewEdgeSurface(
+            size, motion, { edgePull }, borderColor, if (done) colors.ink2 else borderColor,
+            done, ::finishEdgeMotion,
         ) {
-            FrameCanvas(Modifier.fillMaxSize().clip(DeckShapes.Chip))
-            DeckFloatingMark(18.dp, Modifier.align(Alignment.TopStart).padding(4.dp), running = !done || WebApprovals.waiting, waiting = (needsYou && !done) || WebApprovals.waiting)
+            Box(
+                Modifier.fillMaxSize().alpha(if (done) 0.85f else 1f)
+                    .background(colors.glass, DeckShapes.Card).then(border)
+                    .clip(DeckShapes.Card).clickable(enabled = motion == null) {
+                        if (!tabbed && edgeMotion == null && !moving && !WebApprovals.open()) expand()
+                    }.semantics {
+                        if (done && motion == null) onLongClick(label = hideLabel) { dismissPreview(); true }
+                    }.padding(3.dp),
+            ) {
+                FrameCanvas(Modifier.fillMaxSize().clip(DeckShapes.Chip))
+                DeckFloatingMark(
+                    18.dp, Modifier.align(Alignment.TopStart).padding(4.dp),
+                    running = !done || WebApprovals.waiting, waiting = (needsYou && !done) || WebApprovals.waiting,
+                )
+            }
         }
     }
 

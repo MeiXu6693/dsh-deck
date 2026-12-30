@@ -23,12 +23,14 @@ class FeatureFlagsCapsuleControlsTest {
         }
     }
 
-    @Test fun automaticHidePreferencesDefaultOffAndPersist() {
+    @Test fun edgeDefaultsOnButRespectsExplicitOptOutAndFullscreenStaysOff() {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
         val flags = FeatureFlags(prefs)
         assertFalse(flags.capsuleHideFullscreen())
-        assertFalse(flags.capsuleHideAtEdge())
+        assertTrue(flags.capsuleHideAtEdge())
         flags.setCapsuleHideFullscreen(true)
+        flags.setCapsuleHideAtEdge(false)
+        assertFalse(FeatureFlags(prefs).capsuleHideAtEdge())
         flags.setCapsuleHideAtEdge(true)
         assertTrue(FeatureFlags(prefs).capsuleHideFullscreen())
         assertTrue(FeatureFlags(prefs).capsuleHideAtEdge())
@@ -52,10 +54,10 @@ class FeatureFlagsCapsuleControlsTest {
         val values = mutableListOf<Boolean>()
         val job = launch { flags.capsuleHideAtEdgeChanges().take(3).toList(values) }
         runCurrent()
-        flags.setCapsuleHideAtEdge(true)
-        runCurrent()
         flags.setCapsuleHideAtEdge(false)
+        runCurrent()
+        flags.setCapsuleHideAtEdge(true)
         job.join()
-        assertEquals(listOf(false, true, false), values)
+        assertEquals(listOf(true, false, true), values)
     }
 }

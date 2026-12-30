@@ -20,7 +20,21 @@ With the touch plugin enabled, swipe horizontally in supported tab areas. Conten
 
 Share to Deck from another app. A compatible plugin shows the destination, text, readable files and failed items. Select a conversation and tap 导入. Check the text and attachments in the draft before sending. If files are missing, check whether the source app granted read access. Closing the import dialog discards the batch.
 
-Voice input requires a supported speech service and microphone permission. Before recording in the floating control, check the target conversation. Review the transcript and choose send or cancel. If the conversation is unavailable or another task has started, return to it to check progress.
+### Hold the floating capsule to speak
+
+Enable the official `dsh-experimental-voice-input-bundle` in local DSH Plugins, select and prepare a recognizer in voice input settings, and grant Deck microphone access. Keep local DSH running. The chat page can be closed. Remote mode never routes recordings to the local host.
+
+Hold the capsule, wait for the recording prompt, then speak. Release to transcribe or slide away and release to cancel. The limit is 60 seconds or less if your chosen speech service imposes a lower limit. That service receives your recording. Review the transcript and destination before sending. Choose among running conversations if several are available. With none running, the preview offers to start a conversation on send. Drafts and attachments stay untouched. If delivery is uncertain, check the conversation before retrying.
+
+### Wake the floating whale
+
+Enable **Phone assistant wake-up** in **Deck settings → Notifications and background tasks**, or long-press the Deck icon and choose **Voice wake-up**. Both entries use the same device preferences. Enable Deck accessibility, grant microphone access, and prepare the DSH recognizer above. Keep the phone assistant’s wake phrase enabled. You can keep your current default digital assistant.
+
+Say the wake phrase on an unlocked phone. Deck tries to dismiss the assistant and shows the floating whale over your current app. Start speaking when the listening indicator appears. Pause for about 1.4 seconds or tap **Finish** to transcribe. About eight seconds without speech cancels the recording. Cancel, go back or lock the phone to discard a recording in progress.
+
+**Submit voice commands automatically** is off by default. The whale displays the transcript and only creates a session when you tap **Send**. Enable it in advance to send recognized text straight to a new session. Nearby voices and recognition errors can also start tasks. Neither mode inserts text into a running session. Holding the whale still requires review.
+
+The phone assistant detects the wake phrase. Opening the same window manually or with a power button can also trigger recording. This feature requires local DSH. Forwarding pauses while locked, during calls and after explicitly quitting Deck. Some systems hide assistant windows or restrict background recording.
 
 ## Volume key screen off
 

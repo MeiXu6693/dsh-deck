@@ -1,6 +1,10 @@
 package com.meixu6693.dshdeck.webshell
 
-import android.app.Activity
+import android.app.AlertDialog
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.BasicScreen
@@ -10,6 +14,7 @@ import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.cap.phone.setup.PairingNotifier
 import com.meixu6693.dshdeck.core.device.shell.PairingChannelHealth
 import com.meixu6693.dshdeck.setup.ui.SetupPermissionsActivity
+import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.R
@@ -17,7 +22,7 @@ import org.json.JSONObject
 
 /** Only the caller can authorize a request. This shared code owns the device settings. */
 internal class PhoneConnectionSettings(
-    private val activity: Activity,
+    private val activity: ComponentActivity,
     private val permissions: () -> DeckPermissionRequests,
     private val bridgeOnShell: (() -> Unit) -> Unit,
 ) {
@@ -40,6 +45,45 @@ internal class PhoneConnectionSettings(
     fun setTerminal(mode: String): Boolean {
         if (mode == "root" && !PhoneServices.of(activity).shellManager.root.state.value.enabled) return false
         return settings.setTerminal(mode)
+    }
+
+    /** A page can request forwarding. Only the phone owner can enable it. */
+    fun requestVoiceSetting(key: String, enabled: Boolean, current: () -> Boolean, refresh: () -> Unit) {
+        if (key != "vendorWake" && key != "voiceAutoSubmit") return
+        val auto = key == "voiceAutoSubmit"
+        fun save(on: Boolean) {
+            if (auto) flags.setVoiceAutoSubmit(on) else flags.setVendorWake(on)
+        }
+        fun active() = current() && !activity.isFinishing && !activity.isDestroyed &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (!active() || !activity.hasWindowFocus()) return
+        if (!enabled || (if (auto) flags.voiceAutoSubmit() else flags.vendorWake())) {
+            if (!enabled) save(false)
+            refresh()
+            return
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(if (auto) R.string.vendor_auto_title else R.string.vendor_wake)
+            .setMessage(if (auto) R.string.vendor_auto_detail else R.string.vendor_wake_detail)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.vendor_wake_enable) { _, _ ->
+                if (active()) {
+                    save(true)
+                    if (!auto && !DeckPermissions.granted(activity, android.Manifest.permission.RECORD_AUDIO)) {
+                        deckPermissionRequests.request(DeckPermission.Microphone)
+                    }
+                }
+            }.create()
+        val lifetime = object : DefaultLifecycleObserver {
+            override fun onPause(owner: LifecycleOwner) = dialog.dismiss()
+        }
+        dialog.setOnDismissListener {
+            activity.lifecycle.removeObserver(lifetime)
+            if (active()) refresh()
+        }
+        activity.lifecycle.addObserver(lifetime)
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true
     }
 
     fun setVolumeKeyDarkScreen(enabled: Boolean): Boolean {
@@ -136,6 +180,8 @@ internal class PhoneConnectionSettings(
             .put("previewVisible", flags.previewVisible())
             .put("previewOutside", flags.previewOutside())
             .put("previewAutoHide", flags.previewAutoHide())
+            .put("vendorWake", flags.vendorWake())
+            .put("voiceAutoSubmit", flags.voiceAutoSubmit())
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())
             .put("phone", resources.getString(when {
                 lost -> R.string.phone_access_lost

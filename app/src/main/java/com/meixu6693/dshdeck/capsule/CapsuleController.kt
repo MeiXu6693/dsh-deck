@@ -282,6 +282,7 @@ class CapsuleController(
 
     /** 用户点了「完全退出」:马上拆掉浮层。进程可能被无障碍服务重新拉起,届时按退出标记不再画(见 [start])。 */
     fun stopNow() {
+        PreviewVoice.cancel()
         hide()
     }
 
@@ -434,7 +435,7 @@ class CapsuleController(
         override fun start(rawX: Float, rawY: Float) {
             resetTaps()
             wake()
-            PreviewVoice.start(capsule = true, x = rawX, y = rawY)
+            PreviewVoice.start(context, x = rawX, y = rawY)
         }
         override fun move(rawX: Float, rawY: Float) {
             if (PreviewVoice.fromCapsule) PreviewVoice.move(rawX, rawY)

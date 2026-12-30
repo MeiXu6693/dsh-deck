@@ -92,4 +92,18 @@
     <string name="voice_review_unknown">无法确认发送结果，请先检查会话</string>
     <string name="voice_review_unavailable">无法显示语音预览，消息未发送</string>
     <string name="overlay_voice_unreachable">语音连接超时，点此返回 Deck</string>
+    <string name="vendor_wake_enable">开启</string>
+    <string name="vendor_wake_short">语音唤醒</string>
+    <string name="vendor_wake">厂商语音唤醒</string>
+    <string name="vendor_wake_detail">解锁时，语音、电源键或手动打开同一助手窗口都可能触发录音。鲸鱼浮窗会显示聆听状态，录音由所选 DSH 服务转写。需要无障碍和麦克风权限，仅用于本机 DSH。</string>
+    <string name="overlay_voice_host">请打开本机 Deck，等待 DSH 启动后再长按。</string>
+    <string name="overlay_voice_local">悬浮语音仅适用于本机 Deck，请先切回本机。</string>
+    <string name="vendor_wake_listening">正在聆听，停顿后自动结束</string>
+    <string name="vendor_wake_finish">说完了</string>
+    <string name="vendor_auto_title">自动输入指令</string>
+    <string name="vendor_auto_detail">唤醒后会把识别文字直接发送到新会话，跳过确认。附近人声和误识别也可能触发任务。仅影响唤醒录音，长按鲸鱼仍需确认。</string>
+    <string name="vendor_auto_hint">转写后自动发往新会话</string>
+    <string name="vendor_review_hint">转写后由你确认发送</string>
+    <string name="vendor_wake_sent">已发送到新会话</string>
+    <string name="vendor_wake_confirm">确认发送到新会话？</string>
 </resources>

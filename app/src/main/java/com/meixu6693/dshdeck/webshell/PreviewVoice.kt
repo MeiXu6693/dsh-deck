@@ -1,42 +1,60 @@
 package com.meixu6693.dshdeck.webshell
 
 import android.Manifest
-import com.meixu6693.dshdeck.BuildConfig
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Base64
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.harness.HarnessHostControl
+import com.meixu6693.dshdeck.remote.RemoteActivity
+import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.voice.PcmRecorder
 import com.meixu6693.dshdeck.voice.Wav
 import java.lang.ref.WeakReference
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
-/** A press and its preview share one request. Only a tap on the preview can confirm it. */
+/** One request per capture. Only a pre-authorized wake can bypass review. */
 internal object PreviewVoice {
     private const val MAX_MS = 60_000
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var shell = WeakReference<WebShellActivity>(null)
+
+    // Optional foreground permission prompt only. A capture belongs to the local host.
+    fun interface MicrophonePrompt { fun request() }
+    private var prompt = WeakReference<MicrophonePrompt>(null)
 
     private class Capture(
-        val session: String,
-        val host: WebShellActivity,
-        val capsule: Boolean,
+        val app: Context,
+        val control: HarnessHostControl,
         val x: Float?,
         val y: Float?,
+        val wake: WakeVoice?,
     ) {
-        val overlay = VoiceReviewOverlay(host)
+        val overlay = VoiceReviewOverlay(app)
         private val started = android.os.SystemClock.elapsedRealtime()
         fun stage(name: String) {
             if (BuildConfig.DEBUG) android.util.Log.i("DeckVoice", "$name ms=${android.os.SystemClock.elapsedRealtime() - started}")
@@ -46,13 +64,21 @@ internal object PreviewVoice {
         val mic = PcmRecorder(maxMs = MAX_MS)
         var cancelOnDrop = false
         var live = false
-        fun send(action: String, chunk: String = "") = host.sendPreviewVoice(JSONObject()
-            .put("type", "deck-voice-review").put("capsule", capsule).put("action", action).put("id", token)
-            .put("session", session).put("chunk", chunk))
+        val screenOff = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (current === this@Capture && !gate.sending) cancel()
+            }
+        }
+        var job: Job? = null
+        var silenceWatch: Job? = null
+        fun valid() = WebShellHostKeeper.current()?.localControl === control &&
+            (wake == null || wake.canListen(app)) &&
+            !RemoteActivity.preferred(app) && app.getSystemService(PowerManager::class.java)?.isInteractive == true &&
+            app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
     }
 
-    private val composer get() = shell.get()?.activeComposer
     private var current: Capture? = null
+    val busy get() = current != null
     var fromCapsule by mutableStateOf(false)
         private set
     // Includes the short readiness handshake, so releasing early always disarms it.
@@ -61,64 +87,79 @@ internal object PreviewVoice {
     var label by mutableStateOf<String?>(null)
         private set
 
-    fun attach(host: WebShellActivity) {
-        if (shell.get() === host) return
-        shell.get()?.let { detach(it) }
-        shell = WeakReference(host)
+    fun attach(host: MicrophonePrompt) {
+        prompt = WeakReference(host)
     }
 
-    fun detach(host: WebShellActivity) {
-        reset(host)
-        if (shell.get() === host) shell.clear()
+    fun detach(host: MicrophonePrompt) {
+        if (prompt.get() === host) prompt.clear()
     }
 
-    fun reset(host: WebShellActivity) {
-        if (current?.host === host) clear(null, notifyWeb = false)
+    private fun hint(app: Context, id: Int) = Toast.makeText(app, id, Toast.LENGTH_LONG).show()
+
+    fun startWake(context: Context, wake: WakeVoice) {
+        if (current == null && !wake.closed) start(context, wake = wake)
+        if (current?.wake !== wake) wake.close()
     }
 
-    fun composerChanged(host: WebShellActivity) {
-        if (current?.host === host && current?.gate?.sending != true) clear(R.string.overlay_voice_closed)
+    fun cancelWake(wake: WakeVoice) {
+        if (wake.closed) return
+        if (current?.wake === wake && !wake.sending) clear(null)
+        else wake.close()
     }
 
-    private fun hint(host: WebShellActivity, id: Int) =
-        Toast.makeText(host, id, Toast.LENGTH_LONG).show()
+    fun confirmWake(wake: WakeVoice) {
+        val capture = current ?: return
+        if (capture.wake !== wake || wake.transcript == null || wake.sending) return
+        if (capture.valid()) confirm(capture, 0) else clear(R.string.overlay_voice_closed)
+    }
 
-    fun start(
-        session: String? = composer,
-        capsule: Boolean = false,
-        x: Float? = null,
-        y: Float? = null,
-    ): Boolean {
-        val host = shell.get()?.takeUnless { it.isDestroyed || it.isFinishing } ?: return false
-        if (current != null) return false
-        if (!PreviewVoiceGate.canStart(capsule, session)) {
-            hint(host, if (composer == null) R.string.overlay_voice_open else R.string.overlay_voice_wrong)
-            return false
-        }
-        val capture = Capture(session.orEmpty(), host, capsule, x, y)
+    fun finishWake(wake: WakeVoice) {
+        if (current?.wake === wake && wake.listening) finish()
+    }
+
+    fun start(context: Context, x: Float? = null, y: Float? = null, wake: WakeVoice? = null) {
+        if (current != null) return
+        val app = context.applicationContext
+        if (RemoteActivity.preferred(app)) return hint(app, R.string.overlay_voice_local)
+        val control = WebShellHostKeeper.current()?.localControl ?: return hint(app, R.string.overlay_voice_host)
+        val capture = Capture(app, control, x, y, wake)
+        if (!capture.valid()) return
+        ContextCompat.registerReceiver(app, capture.screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
         current = capture
-        fromCapsule = capsule
+        fromCapsule = wake == null
         recording = true
-        label = host.getString(R.string.overlay_voice_preparing)
-        // The optional speech plugin must exist before we ask for microphone access.
-        host.setVoiceActive(true)
+        label = app.getString(R.string.overlay_voice_preparing)
         capture.stage("prepare")
-        main.postDelayed(noComposer, 5_000)
-        if (!capture.send("begin")) {
-            clear(R.string.overlay_voice_open, notifyWeb = false)
-            return false
+        main.postDelayed(prepareTimeout, 5_000)
+        capture.request { control.voice(if (wake == null) "begin" else "wake", token) }
+    }
+
+    private fun Capture.request(block: suspend Capture.() -> JsonObject) {
+        if (!valid()) return clear(R.string.overlay_voice_closed)
+        job = scope.launch {
+            val result = runCatching { block() }.getOrNull()
+            if (current !== this@request) return@launch
+            if (result == null) {
+                clear(if (gate.sending) R.string.voice_review_unknown else R.string.overlay_voice_error)
+            } else if (!gate.sending && !valid()) {
+                clear(R.string.overlay_voice_closed)
+            } else {
+                reply(this@request, result)
+            }
         }
-        return true
     }
 
     private fun ready(capture: Capture) {
         if (!capture.gate.ready()) return
         capture.stage("ready")
-        main.removeCallbacks(noComposer)
-        val host = capture.host
+        main.removeCallbacks(prepareTimeout)
+        val host = capture.app
         if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             clear(null)
-            host.requestPreviewMicrophone()
+            if (capture.wake == null) prompt.get()?.request() ?: hint(host, R.string.overlay_voice_foreground)
+            else hint(host, R.string.overlay_voice_foreground)
             return
         }
         if (!runCatching { capture.mic.start() }.getOrDefault(false)) {
@@ -126,12 +167,46 @@ internal object PreviewVoice {
             return
         }
         capture.live = true
+        capture.wake?.let { wake ->
+            wake.listening = true
+            capture.silenceWatch = scope.launch { watchSpeech(capture, wake) }
+        }
         capture.stage("recording")
         updateLabel(capture)
         main.postDelayed(limit, MAX_MS.toLong())
     }
 
-    private val noComposer = Runnable {
+    // Only hands-free capture uses a silence endpoint. A press always owns its release.
+    private suspend fun watchSpeech(capture: Capture, wake: WakeVoice) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        var lastSpeech = 0L
+        var voiced = 0
+        var nextCheck = 0L
+        while (current === capture && recording) {
+            delay(50)
+            if (current !== capture || !recording) return
+            val elapsed = android.os.SystemClock.elapsedRealtime() - started
+            if (elapsed >= nextCheck) {
+                if (!wake.canListen(capture.app)) return clear(null)
+                nextCheck = elapsed + 200
+            }
+            if (elapsed > 1500 && capture.mic.silenced.value) return clear(R.string.overlay_voice_mic)
+            val level = capture.mic.level.value
+            wake.level = level
+            wake.seconds = (elapsed / 1000).toInt()
+            if (level >= 0.035f) {
+                lastSpeech = elapsed
+                voiced++
+            } else if (voiced < 3) {
+                // Ignore isolated transients such as the launch chime or a tap.
+                voiced = 0
+            }
+            if (voiced >= 3 && elapsed - lastSpeech >= 1400) return finish()
+            if (voiced < 3 && elapsed >= 8000) return clear(R.string.overlay_voice_empty)
+        }
+    }
+
+    private val prepareTimeout = Runnable {
         val capture = current ?: return@Runnable
         capture.stage("prepare-timeout")
         clear(R.string.overlay_voice_unreachable)
@@ -144,14 +219,14 @@ internal object PreviewVoice {
     fun move(x: Float, y: Float) {
         val capture = current ?: return
         if (!recording || capture.x == null || capture.y == null) return
-        val outside = PreviewVoiceGate.outside(x - capture.x, y - capture.y, capture.host.resources.displayMetrics.density)
+        val outside = PreviewVoiceGate.outside(x - capture.x, y - capture.y, capture.app.resources.displayMetrics.density)
         if (capture.cancelOnDrop == outside) return
         capture.cancelOnDrop = outside
         updateLabel(capture)
     }
 
     private fun updateLabel(capture: Capture) {
-        label = capture.host.getString(when {
+        label = capture.app.getString(when {
             capture.cancelOnDrop -> R.string.overlay_voice_cancel
             !capture.live -> R.string.overlay_voice_preparing
             capture.x == null -> R.string.overlay_voice_again
@@ -165,10 +240,12 @@ internal object PreviewVoice {
         if (capture.cancelOnDrop) { clear(null); return }
         if (!capture.gate.release()) { clear(R.string.overlay_voice_early); return }
         recording = false
-        label = capture.host.getString(R.string.voice_converting)
+        capture.silenceWatch?.cancel()
+        capture.wake?.let { it.listening = false; it.transcribing = true }
+        label = capture.app.getString(R.string.voice_converting)
         main.removeCallbacks(limit)
         main.postDelayed(expired, 90_000)
-        scope.launch {
+        capture.request {
             val encoded = withContext(Dispatchers.IO) {
                 runCatching {
                     val pcm = capture.mic.stop()
@@ -176,26 +253,28 @@ internal object PreviewVoice {
                     else Base64.encodeToString(Wav.encode(pcm), Base64.NO_WRAP)
                 }.getOrNull()
             }
-            if (current !== capture || !capture.gate.acceptsResult) return@launch
-            if (encoded == null) { clear(R.string.overlay_voice_mic); return@launch }
-            for (chunk in encoded.chunked(48 * 1024)) {
-                if (!capture.send("audio", chunk)) { clear(R.string.overlay_voice_closed); return@launch }
+            if (encoded == null) return@request JsonObject(mapOf("status" to JsonPrimitive("mic")))
+            for ((index, chunk) in encoded.chunked(48 * 1024).withIndex()) {
+                check(valid())
+                val response = control.voice("audio", token, index, chunk)
+                if (response["status"] != JsonPrimitive("received")) return@request response
             }
-            if (!capture.send("finish")) clear(R.string.overlay_voice_closed)
+            check(valid())
+            control.voice("transcribe", token)
         }
     }
 
-    private fun review(capture: Capture, reply: JSONObject) {
+    private fun review(capture: Capture, reply: JsonObject) {
         if (!capture.gate.acceptsResult) return
-        val text = reply.optString("text")
-        val rows = reply.optJSONArray("targets")
-        if (text.isBlank() || text.length > 8192 || rows == null || !capture.gate.review(rows.length())) {
+        val text = (reply["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val rows = reply["targets"] as? JsonArray
+        if (text.isNullOrBlank() || text.length > 8192 || rows == null || !capture.gate.review(rows.size)) {
             clear(R.string.overlay_voice_error)
             return
         }
-        val targets = List(rows.length()) { i ->
-            if (rows.isNull(i) && rows.length() == 1) null
-            else (rows.opt(i) as? String)?.takeIf { it.isNotBlank() && it.length <= 96 } ?: run {
+        val targets = rows.map { row ->
+            if (row == JsonNull && rows.size == 1) null
+            else (row as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() && it.length <= 96 } ?: run {
                 clear(R.string.overlay_voice_error)
                 return
             }
@@ -204,6 +283,16 @@ internal object PreviewVoice {
         main.postDelayed(expired, 85_000)
         label = null
         capture.stage("preview")
+        capture.wake?.let { wake ->
+            if (targets.size != 1 || targets.single() != null || !capture.valid()) {
+                clear(R.string.overlay_voice_closed)
+                return
+            }
+            wake.transcribing = false
+            if (wake.automatic && FeatureFlags.get(capture.app).voiceAutoSubmit()) confirm(capture, 0)
+            else wake.transcript = text
+            return
+        }
         val opened = runCatching {
             capture.overlay.open(
                 text, targets, dismiss = { if (current === capture && !capture.gate.sending) clear(null) },
@@ -216,52 +305,59 @@ internal object PreviewVoice {
     private fun confirm(capture: Capture, index: Int) {
         if (current !== capture || !capture.gate.confirm(index)) return
         capture.overlay.close()
-        label = capture.host.getString(R.string.voice_review_sending)
+        capture.wake?.sending = true
+        label = capture.app.getString(R.string.voice_review_sending)
         main.removeCallbacks(expired)
         main.postDelayed(expired, 30_000)
-        if (!capture.send("confirm", index.toString())) clear(R.string.voice_review_unknown)
+        capture.request { control.voice("confirm", token, index) }
     }
 
-    fun reply(host: WebShellActivity, raw: String) {
-        val capture = current ?: return
-        if (capture.host !== host || raw.length > 96 * 1024) return
-        val reply = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        if (capture.token != reply.optString("id")) return
-        val status = reply.optString("status")
+    private fun reply(capture: Capture, reply: JsonObject) {
+        val status = (reply["status"] as? JsonPrimitive)?.content
         if (status == "ready") { ready(capture); return }
         if (status == "review") { review(capture, reply); return }
         val message = when (status) {
-            "sent" -> if (capture.gate.sending) R.string.voice_review_sent else return
+            "sent" -> when {
+                !capture.gate.sending -> return
+                capture.wake != null -> R.string.vendor_wake_sent
+                else -> R.string.voice_review_sent
+            }
             "send-failed" -> R.string.voice_review_unknown
             "timeout" -> if (capture.gate.sending) R.string.voice_review_unknown else R.string.overlay_voice_timeout
             "disabled" -> R.string.overlay_voice_install
             "unprepared" -> R.string.overlay_voice_prepare
             "signin" -> R.string.overlay_voice_signin
             "closed", "changed" -> R.string.overlay_voice_closed
+            "mic" -> R.string.overlay_voice_mic
             "empty" -> R.string.overlay_voice_empty
             "invalid" -> R.string.overlay_voice_limit
-            else -> R.string.overlay_voice_error
+            else -> if (capture.gate.sending) R.string.voice_review_unknown else R.string.overlay_voice_error
         }
-        clear(message, notifyWeb = false)
+        clear(message, notifyHost = status == "mic")
     }
+
+    fun cancel() = clear(null)
 
     fun cancelRecording() { if (recording) clear(null) }
 
-    private fun clear(message: Int?, notifyWeb: Boolean = true) {
+    private fun clear(message: Int?, notifyHost: Boolean = true) {
         val capture = current ?: return
         current = null
+        capture.wake?.close()
+        capture.silenceWatch?.cancel()
+        capture.app.unregisterReceiver(capture.screenOff)
         capture.gate.cancel()
         fromCapsule = false
         recording = false
         label = null
-        main.removeCallbacks(noComposer)
+        main.removeCallbacks(prepareTimeout)
         main.removeCallbacks(limit)
         main.removeCallbacks(expired)
         capture.overlay.close()
         capture.mic.cancel()
-        if (notifyWeb) capture.send("cancel")
-        capture.host.setVoiceActive(false)
+        capture.job?.cancel()
+        if (notifyHost) scope.launch { runCatching { capture.control.voice("cancel", capture.token) } }
         capture.stage("closed")
-        if (message != null) hint(capture.host, message)
+        if (message != null) hint(capture.app, message)
     }
 }

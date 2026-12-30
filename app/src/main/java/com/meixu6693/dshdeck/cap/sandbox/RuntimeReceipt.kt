@@ -21,7 +21,11 @@ internal class RuntimeReceipt(private val backend: GuestBackend) {
 
     // Add a previous engine digest only after checking its stores with the new engine.
     private val compatibleStoreWriters = if (backend == GuestBackend.Janux) {
-        setOf(engineSha, "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632")
+        setOf(
+            engineSha,
+            "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5", // Oronix 0.5.10
+            "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632",
+        )
     } else setOf(engineSha)
 
     internal fun compatibleReceipt(root: File) = runCatching {

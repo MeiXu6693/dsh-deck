@@ -400,6 +400,28 @@ class RootfsInstallerTest {
     }
 
     @Test
+    fun janux0510ReceiptKeepsTheInstalledGenerationOnlyForJanux() = runBlocking {
+        installer().install { _, _ -> }
+        val marker = File(dirs.root, "runtime-installed.json")
+        val generation = requireNotNull(BundledRuntime.generation(dirs.root, "v1", setOf(sha(bytes1))))
+        val previous = marker.readText().replace(
+            BundledRuntime.ENGINE_SHA256, "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5",
+        )
+        marker.writeText(previous)
+        state.refresh()
+        if (engine == GuestBackend.Appine) {
+            assertTrue(BundledRuntime.compatibleReceipt(dirs.root) == null)
+            return@runBlocking
+        }
+        assertTrue(state.status.value is SandboxStatus.Ready)
+        val imports = driver.imports.size
+        installer().install { step, _ -> assertEquals(InstallStep.Done, step) }
+        assertEquals(imports, driver.imports.size)
+        assertEquals(previous, marker.readText())
+        assertEquals(generation, BundledRuntime.generation(dirs.root, "v1", setOf(sha(bytes1))))
+    }
+
+    @Test
     fun unknownEngineWriterPreservesTheStoreBeforeImport() = runBlocking {
         installer().install { _, _ -> }
         val marker = File(dirs.root, "runtime-installed.json")

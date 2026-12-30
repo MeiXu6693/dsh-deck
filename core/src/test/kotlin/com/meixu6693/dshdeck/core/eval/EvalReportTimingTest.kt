@@ -22,8 +22,7 @@ class EvalReportTimingTest {
         // 总耗时 30 秒:模型 15 秒、工具 5 秒
         assertTrue(md, "| 模型等待占比 | 50.0% |" in md)
         assertTrue(md, "| 工具执行占比 | 16.7% |" in md)
-        assertTrue(md, "| 回放命中 | 0 |" in md)
-        assertTrue(md, "| 回放交还 | 0 |" in md)
+        assertTrue(md, "| 每题缓存命中率中位数 | 25% |" in md)
         assertTrue(md, "inlineScreen,parallelTasks" in md)
     }
 

@@ -135,12 +135,15 @@ class TreeQualityTest {
         assertFalse("hint" in r.content)
     }
 
-    @Test fun explicitCaptureIncludesBothImageAndVisibleText() = runTest {
+    @Test fun androidUseCaptureReturnsTheImageWithoutRunningExtraOcr() = runTest {
         val s = OcrScreen(emptyList(), chat)
         val r = phoneDispatcher(s).captureScreen(pixelsOnly = false, app = "com.example")
         assertEquals("unusable", r.content.s("treeQuality"))
         assertTrue(r.image != null)
-        assertEquals(3, r.content["visibleText"]!!.jsonArray.size)
+        assertEquals(1, s.shots)
+        assertEquals(0, s.ocrReads)
+        assertFalse("visibleText" in r.content)
+        assertFalse("ocr" in r.content)
     }
 
     @Test fun elementListReadsTextOnDemandWhenTreeIsPoor() = runTest {

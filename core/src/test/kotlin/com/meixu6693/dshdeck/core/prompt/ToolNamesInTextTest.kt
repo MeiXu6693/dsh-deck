@@ -24,7 +24,14 @@ class ToolNamesInTextTest {
     @Test fun everyToolMentionIsARegisteredTool() {
         val bad = mutableListOf<String>()
         for (f in root.walkTopDown().filter { it.isFile && it.extension in setOf("md", "json") }) {
-            val text = f.readText()
+            val raw = f.readText()
+            // Feedback keys are identifiers, not part of the prompt sent to the model.
+            val text = if (f.parentFile == File(root, "feedback") && f.extension == "md" &&
+                f.nameWithoutExtension in Feedback.FILES) {
+                val entries = Feedback.parse(raw)
+                assertTrue(f.path, entries.isNotEmpty())
+                entries.joinToString("\n") { it.second }
+            } else raw
             val mentions = prefixed.findAll(text).map { it.value } +
                 word.findAll(text).map { it.value }.filter { it in removed } +
                 ticked.findAll(text).map { it.groupValues[1] }.filter { it in removed }

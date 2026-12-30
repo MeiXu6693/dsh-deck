@@ -11,7 +11,9 @@ import com.meixu6693.dshdeck.core.cap.phone.PhoneScreenTools
 import com.meixu6693.dshdeck.core.general.HandToUser
 import com.meixu6693.dshdeck.core.general.RequestConfirmation
 import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.screen.uistate.ActionResult
 import com.meixu6693.dshdeck.core.screen.uistate.IdleScroll
+import com.meixu6693.dshdeck.core.screen.uistate.ScreenSnapshot
 import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.tool.AgentTool
 import com.meixu6693.dshdeck.core.tool.ToolConfig
@@ -66,6 +68,26 @@ fun harnessPhoneDispatcher(
         runSpec = spec,
     )
     return ToolDispatcher(listOfNotNull(phone), tools, config, { ctx ->
-        Interfaces.attach(ctx, listOfNotNull(phone?.surface), stableRefs = inlineScreen)
+        // Confirmation and handoff still need a target schema. Never attach the caller's
+        // live screen when the run has no phone capability.
+        val surface = phone?.surface ?: PhoneCapability(NoPhoneScreen, tools = emptyList()).surface
+        Interfaces.attach(ctx, listOf(surface), stableRefs = inlineScreen)
     })
+}
+
+private object NoPhoneScreen : ScreenPort {
+    private val denied = ActionResult.Failed("phone_unavailable")
+    override suspend fun snapshot() = ScreenSnapshot("unavailable", null, emptyList(), 0, 0, hasWindow = false)
+    override suspend fun screenshotPng(): ByteArray? = null
+    override suspend fun listApps() = emptyList<Pair<String, String>>()
+    override suspend fun waitStable(timeoutMs: Long) = false
+    override suspend fun tapRef(ref: String, snapshotId: String) = denied
+    override suspend fun tapXY(x: Int, y: Int) = denied
+    override suspend fun typeText(ref: String?, snapshotId: String?, text: String) = denied
+    override suspend fun clearText(ref: String?, snapshotId: String?) = denied
+    override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean) = denied
+    override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long) = denied
+    override suspend fun back() = denied
+    override suspend fun pressKey(keyCode: Int) = denied
+    override suspend fun openApp(packageName: String, cold: Boolean) = denied
 }

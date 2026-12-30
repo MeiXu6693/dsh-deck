@@ -119,7 +119,11 @@ class McpRpcTest {
         assertEquals("dsh-deck-mcp", result["_meta"]!!.jsonObject[McpRpc.META_SERVER]!!.jsonObject["name"]!!.jsonPrimitive.content)
 
         val l = post("""{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{${modernMeta()}}}""", modernHeaders("tools/list"))
-        assertEquals(7, l.json()["result"]!!.jsonObject["tools"]!!.jsonArray.size)
+        val names = l.json()["result"]!!.jsonObject["tools"]!!.jsonArray.map {
+            it.jsonObject["name"]!!.jsonPrimitive.content
+        }
+        assertEquals(listOf("deck_run_task", "deck_task_status", "deck_wait_task",
+            "deck_steer_task", "deck_cancel_task", "deck_list_tasks"), names)
 
         // 新一代规定这两种完整结果必须带缓存提示,缺了客户端(如 Claude Code)整个拒收
         for (r in listOf(result, l.json()["result"]!!.jsonObject)) {

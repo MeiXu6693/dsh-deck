@@ -8,7 +8,9 @@ import com.meixu6693.dshdeck.core.run.Attendance
 import com.meixu6693.dshdeck.core.run.RunId
 import com.meixu6693.dshdeck.core.run.RunProvenance
 import com.meixu6693.dshdeck.core.run.RunSpec
+import com.meixu6693.dshdeck.core.screen.uistate.ScreenPort
 import com.meixu6693.dshdeck.core.tool.FakeScreen
+import kotlinx.coroutines.test.runTest
 import com.meixu6693.dshdeck.core.tool.ToolInfo
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -54,6 +56,19 @@ class PhoneToolContractTest {
         val tool = checkNotNull(dispatcher.index["phone_launch_app"])
         assertFalse(HarnessPhoneTools.allows(object : ToolInfo by tool {}))
         assertFalse(HarnessPhoneTools.allows(null))
+    }
+
+    @Test fun confirmationOnlyRunDoesNotReadThePhone() = runTest {
+        val delegate = FakeScreen()
+        var reads = 0
+        val screen = object : ScreenPort by delegate {
+            override suspend fun peek() = delegate.peek().also { reads++ }
+            override suspend fun snapshot() = delegate.snapshot().also { reads++ }
+        }
+        val restricted = harnessPhoneDispatcher(turn.copy(capabilities = emptySet()), screen)
+        assertEquals(setOf("request_confirmation", "hand_to_user"), restricted.definitions().map { it.name }.toSet())
+        assertEquals(emptyList<String>(), restricted.visibleText())
+        assertEquals(0, reads)
     }
 
     @Test fun runPolicyCanOnlyReduceThePhoneCatalog() {

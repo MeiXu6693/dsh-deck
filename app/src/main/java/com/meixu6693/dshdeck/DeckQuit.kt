@@ -15,6 +15,9 @@ import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.task.TaskService
 import com.meixu6693.dshdeck.wechat.WechatService
 import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
+import com.meixu6693.dshdeck.webshell.CloseReason
+import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
+import kotlinx.coroutines.Job
 
 /**
  * 完全退出 Deck:用户滑掉界面、或进程被系统回收时,无障碍服务还开着,悬浮胶囊和后台任务会一直在。
@@ -53,10 +56,10 @@ object DeckQuit {
         runCatching { app.stopService(Intent(app, SandboxService::class.java)) }
         runCatching { app.stopService(Intent(app, ChatGptSignInService::class.java)) }
         // DSH Web 宿主和它的常驻通知一起收掉，别留下孤儿 node
-        runCatching { com.meixu6693.dshdeck.webshell.WebShellHostKeeper.stop(app, com.meixu6693.dshdeck.webshell.CloseReason.Quit) }
+        val stopping = runCatching { WebShellHostKeeper.stop(app, CloseReason.Quit) }.getOrNull()
         (context as? Activity)?.finishAndRemoveTask()
         runCatching { app.getSystemService(NotificationManager::class.java)?.cancelAll() }
-        scheduleExit(app, showPausedNotification)
+        scheduleExit(app, showPausedNotification, stopping)
     }
 
     /**
@@ -75,18 +78,25 @@ object DeckQuit {
         app.resumeAfterQuit()
     }
 
-    private fun scheduleExit(app: DeckApp, showPausedNotification: Boolean) {
+    private fun scheduleExit(app: DeckApp, showPausedNotification: Boolean, stopping: Job?) {
         exit?.let(handler::removeCallbacks)
-        val r = Runnable {
-            exit = null
-            // 服务停下来时可能又发了一条「任务已中断」;收干净再走
-            runCatching { app.getSystemService(NotificationManager::class.java)?.cancelAll() }
-            // 仅从运行通知明确退出时保留状态。切换运行环境等内部重启不发暂停通知。
-            if (showPausedNotification) WebShellKeepAliveService.showPaused(app)
-            Process.killProcess(Process.myPid())
+        val r = object : Runnable {
+            override fun run() {
+                if (exit !== this) return // A late completion must not kill a reopened app.
+                exit = null
+                runCatching { app.getSystemService(NotificationManager::class.java)?.cancelAll() }
+                if (showPausedNotification) WebShellKeepAliveService.showPaused(app)
+                Process.killProcess(Process.myPid())
+            }
         }
         exit = r
-        handler.postDelayed(r, EXIT_DELAY_MS)
+        if (stopping == null || stopping.isCompleted) {
+            handler.postDelayed(r, EXIT_DELAY_MS)
+        } else {
+            // Give TERM and forced shutdown the same grace period as synchronous close used to have.
+            handler.postDelayed(r, 3_000L + EXIT_DELAY_MS)
+            stopping.invokeOnCompletion { handler.postDelayed(r, EXIT_DELAY_MS) }
+        }
     }
 
     /** 给停服务、写对话留一点时间;用户看上去是点了就退,不会有明显停顿。 */

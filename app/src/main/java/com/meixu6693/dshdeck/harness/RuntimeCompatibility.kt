@@ -48,6 +48,7 @@ internal class RuntimeCompatibility(private val context: Context) {
             "verify" -> "需下载候选环境核对关键文件，通过后才会切换"
             "seed" -> "候选环境的默认组合包清单缺失或与当前插件不一致"
             "registry" -> "无法核对组合包来源或版本，请检查 DSH 插件页"
+            "layout" -> "Android Use 组件清单不完整或已停用，请在 DSH 插件页检查安装状态"
             "patch" -> "CUA 原文或补丁结果与声明不符"
             "reader" -> "客户端资源加载方式未适配"
             "module" -> "未找到匹配的 CUA 模块入口"

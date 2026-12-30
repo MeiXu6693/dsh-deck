@@ -53,9 +53,15 @@ function declaration(profile, runtime, candidate) {
   const android = json(child)
   requireThat(android.name === provider && android.version && bundle.dependencies?.[provider] === android.version,
     'unexpected provider')
-  const patch = yaml.parse(fs.readFileSync(regular(dir, 'cordis.patch.yml'), 'utf8'))
+  const patchText = fs.readFileSync(regular(dir, 'cordis.patch.yml'), 'utf8')
+  const patch = yaml.parse(patchText)
+  // The signed APK can change before the installed bundle. Only the reviewed
+  // flat patch shipped through 0.6.16 may resolve the provider at the root.
+  const flat = /^0\.6\.(?:\d|1[0-6])(?:-dev\.\d+)?$/.test(bundle.version) &&
+    sha(patchText) === 'bd192f08c59bfa9e905170cf63c40405c67b8c4d7b173dcdf495b64925670836'
+  requireThat(Array.isArray(patch) && (flat || patch.length === 3), 'invalid bundle layout')
   for (const id of [bridge, provider]) {
-    const group = id === provider ? patch.find(layer => layer.id === 'cua-runtime') : patch[0]
+    const group = id === provider && !flat ? patch.find(layer => layer?.id === 'cua-runtime') : patch[0]
     const rows = group?.insert?.filter(row => row.id === id && row.name === id)
     requireThat(rows?.length === 1 && !rows[0].disabled, 'disabled bundle member')
   }
@@ -343,6 +349,7 @@ if (process.argv[1] === 'deck-check-runtime' && process.execArgv[0] === '-e') {
       'unsupported manifest': 'pending', 'unsupported CUA version': 'pending', 'unknown patch': 'pending',
       'unverified seed': 'seed', 'unverified registry installation': 'registry', 'non-registry path': 'registry',
       'untrusted bundle': 'registry', 'unexpected provider': 'registry', 'contract changed': 'pending',
+      'invalid bundle layout': 'layout', 'disabled bundle member': 'layout',
       'missing CUA': 'module', 'unsupported CUA exports': 'module', 'missing client resource reader': 'reader',
       'unsupported resource reader': 'reader', 'unexpected original index': 'patch', 'unexpected original client': 'patch',
       'invalid result index': 'patch', 'invalid result client': 'patch', 'non-unique edit index': 'patch',

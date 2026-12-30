@@ -15,8 +15,6 @@ object Prompts {
             .bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
     }
 
-    fun role(name: String): String = read("roles/$name.md")
-
     /** 一个工具发给模型的说明(prompts/tools/<file>.md),填好占位符。 */
     fun tool(file: String, vararg vars: Pair<String, Any?>): String = fill(read("tools/$file.md"), vars.toMap())
 

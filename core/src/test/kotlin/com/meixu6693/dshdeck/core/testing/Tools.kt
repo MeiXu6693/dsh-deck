@@ -24,10 +24,6 @@ internal val TOOLS: ToolIndex get() = harnessPhoneToolIndex()
 /** 测试用:按工具名查它做的动作。 */
 internal fun verb(name: String): Verb? = TOOLS.verb(name)
 
-/** 测试用:不带调用的回复,就是交给用户的最终回答。 */
-internal fun answerReply(text: String) =
-    com.meixu6693.dshdeck.core.model.ModelReply(listOf(com.meixu6693.dshdeck.core.model.Part.Text(text)), com.meixu6693.dshdeck.core.model.StopReason.EndTurn, null)
-
 /** 测试用:任务办成了,交出的回答是 [answer],没有核对出问题(核实过,或没有可核对的;来源另测)。 */
 internal fun assertAnswered(answer: String, end: com.meixu6693.dshdeck.core.agent.TaskState) {
     val s = end as? com.meixu6693.dshdeck.core.agent.TaskState.Succeeded ?: throw AssertionError("not succeeded: $end")

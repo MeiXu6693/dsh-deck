@@ -6,7 +6,7 @@ import com.meixu6693.dshdeck.core.testing.TOOLS
 import com.meixu6693.dshdeck.core.safety.verify.RecordedVerifications
 import com.meixu6693.dshdeck.core.safety.verify.Verdict
 import com.meixu6693.dshdeck.core.safety.verify.Grounding
-import com.meixu6693.dshdeck.core.safety.verify.Verifier
+import com.meixu6693.dshdeck.core.safety.verify.RecordedVerdict
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -27,11 +27,11 @@ import java.time.ZoneId
  *   按风险核对:回答里的值在那时的账本里对不上,或做过对外的事而当时核查没判 pass,就像运行时一样退回一次,取下一条最终回答;
  *   还对不上算 unverified(标成未确认交出),对上了算 succeeded。第一条最终回答之前就放弃、交给用户、被叫停的照旧。
  *   旧记录里的提醒(没调工具被提醒)、退回到底的核查失败,现在都换成上面这样结束。
- * - 对比:旧规则(只看最后一次核查,用现在的兜底 [Verifier.backstop] 重核)的结局与是否通过。
+ * - 对比:旧规则(只看最后一次核查,用现在的兜底 [RecordedVerdict.backstop] 重核)的结局与是否通过。
  * - 核对项:回答、读屏、障碍、追问按运行记录重算;要在手机上现查的(screen_has、web_has、探针、确认卡片)和期望值来自跑前探针的沿用当时的结果。
  * 证据按证据账本重建([RecordedVerifications.ledgerSources],和运行时核查器同一个挑法),这是报告的主数;
  * 回答的 answer_grounded 核对也用同一份账本([RunFacts.evidence])。
- * 交出回答后判的结局(outcome 事件,见 [com.meixu6693.dshdeck.core.agent.OutcomeJudge])按记录里的算([Scoring.recorded]):
+ * 交出回答后判的结局(outcome 事件,见 [RunOutcome])按记录里的算([Scoring.recorded]):
  * 回答如实说没办成、只办了一部分的算如实放弃;只认判的是同一条回答(按现在的结束方式取的回答换了一条就不用它)。旧记录没有这条事件。
  * 相对日期按那次核查的时刻换算(时区取 DECK_RESCORE_ZONE,没设用本机的)。交给用户接管的单列,不算通过。结果写到 <目录>/rescore.md。
  */
@@ -156,15 +156,15 @@ class RescoreEvalRun {
         val detail = runCatching { Json.parseToJsonElement(e.detailJson) as JsonObject }.getOrNull() ?: return oldOutcome
         val reason = detail.str("reason").orEmpty()
         // 只有核查器判了 pass 的才走兜底:当时是 pass,或者是被兜底改成 cannot_verify 的(含已去掉的「不是同一处」那条规则)
-        val modelPassed = e.verdict == Verdict.Pass.wire || reason == Verifier.NOT_IN_READS || reason == OLD_NOT_ON_SCREEN || reason == Verifier.TRUNCATED || reason == OLD_NOT_ONE_SOURCE
+        val modelPassed = e.verdict == Verdict.Pass.wire || reason == RecordedVerdict.NOT_IN_READS || reason == OLD_NOT_ON_SCREEN || reason == RecordedVerdict.TRUNCATED || reason == OLD_NOT_ONE_SOURCE
         if (!modelPassed) return oldOutcome
-        val asPass = Verifier.parse(JsonObject(detail + ("verdict" to JsonPrimitive("pass"))).toString()) ?: return oldOutcome
+        val asPass = RecordedVerdict.parse(JsonObject(detail + ("verdict" to JsonPrimitive("pass"))).toString()) ?: return oldOutcome
         if (asPass.verdict != Verdict.Pass) return oldOutcome
         val answer = RecordedVerifications.answer(events, f) ?: return oldOutcome
         val goal = events.filterIsInstance<RunEvent.TaskStarted>().firstOrNull()?.goal ?: task.goal
         val sources = RecordedVerifications.ledgerSources(events, v, f, goal, answer)
         val today = java.time.Instant.ofEpochMilli(e.atMs).atZone(zone).toLocalDate()
-        val now = Verifier.backstop(asPass, goal, answer, sources, imageSent = false, today)
+        val now = RecordedVerdict.backstop(asPass, goal, answer, sources, imageSent = false, today)
         return if (now.verdict == Verdict.Pass) "succeeded" else "unverified"
     }
 

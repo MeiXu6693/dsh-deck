@@ -57,7 +57,7 @@ internal object RecordedVerifications {
 
     /**
      * 按证据账本重建运行时核查器拿到的材料:finish 后重读的一屏没有记下来,用最后一次读屏代替;
-     * 加上账本([RunFacts.ledger])按回答挑出的条目——和运行时的 [Verifier] 用同一个挑法。
+     * 加上账本([RunFacts.ledger])按回答挑出的条目——与离线复核共用选择规则。
      */
     fun ledgerSources(events: List<RunEvent>, v: Int, f: Int, goal: String, answer: String): List<String> {
         val seen = before(events, v, f)

@@ -1,10 +1,5 @@
 package com.meixu6693.dshdeck.core.safety.verify
 
-import com.meixu6693.dshdeck.core.agent.FakeModel
-import com.meixu6693.dshdeck.core.model.ModelReply
-import com.meixu6693.dshdeck.core.model.Part
-import com.meixu6693.dshdeck.core.model.StopReason
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,21 +46,18 @@ class GroundingFormatsTest {
     }
 
     /** 网页标题在工具结果里、不在页面正文里:也是证据,核查器看得到,兜底也认。 */
-    @Test fun toolFactsAreEvidence() = runTest {
+    @Test fun toolFactsAreEvidence() {
         val criteria = Criteria(listOf("回答给出页面的大标题"), "read", fallback = false)
         val pass = """{"checks": [{"criterion": "回答给出页面的大标题", "status": "met", "quote": "Example Domain"}], "verdict": "pass", "reason": "标题对得上"}"""
-        val m = FakeModel(ModelReply(listOf(Part.Text(pass)), StopReason.EndTurn, null))
         val e = Evidence(freshOf("当前网页:https://example.com/\n这个域名可用于文档示例"), null,
             ledgerOf(facts = listOf("web_navigate:网址 https://example.com/,网页标题「Example Domain」,HTTP 状态 200")), listOf("第1步 web_navigate(https://example.com) 生效"),
             protected = false, appOpened = false)
-        val v = Verifier(m, null).verify("打开 example.com 告诉我大标题", criteria, "页面标题是「Example Domain」\n依据: 网页标题「Example Domain」", e)
+        val v = RecordedVerdict(pass).verify("打开 example.com 告诉我大标题", criteria, "页面标题是「Example Domain」\n依据: 网页标题「Example Domain」", e)
         assertEquals(Verdict.Pass, v.verdict)
-        val body = (m.requests.single().single().parts.single() as Part.Text).text
-        assertTrue(body, "\"kind\":\"fact\"" in body && "Example Domain" in body)
     }
 
     // 屏上被截断的文字(以 … 结尾)只是值的一部分:建立在它上面的回答不算完整核实
-    @Test fun truncatedTextIsPartialEvidence() = runTest {
+    @Test fun truncatedTextIsPartialEvidence() {
         val shown = listOf("当前 App:com.example.jobs\nAndroid 工程师 · Kotlin + Jetpack…\n薪资 25-40K")
         assertTrue(Grounding.builtOnTruncated("岗位要求「…Kotlin + Jetpack ...」\n依据: 列表第一条", shown))
         assertTrue(Grounding.builtOnTruncated("要求 Kotlin + Jetpack...\n依据: 列表第一条", shown))
@@ -76,11 +68,10 @@ class GroundingFormatsTest {
 
         val criteria = Criteria(listOf("回答给出岗位要求"), "read", fallback = false)
         val pass = """{"checks": [{"criterion": "回答给出岗位要求", "status": "met", "quote": "Kotlin + Jetpack…"}], "verdict": "pass", "reason": "有"}"""
-        val v = Verifier(FakeModel(ModelReply(listOf(Part.Text(pass)), StopReason.EndTurn, null)), null).verify("岗位要求是什么", criteria,
+        val v = RecordedVerdict(pass).verify("岗位要求是什么", criteria,
             "要求「Kotlin + Jetpack…」\n依据: 列表第一条「Kotlin + Jetpack…」",
             Evidence(freshOf(shown.single()), null, EvidenceLedger(), emptyList(), protected = false))
         assertEquals(Verdict.CannotVerify, v.verdict)
-        assertEquals(Verifier.TRUNCATED, v.reason)
-        assertTrue("截断" in Verifier.PROMPT)
+        assertEquals(RecordedVerdict.TRUNCATED, v.reason)
     }
 }

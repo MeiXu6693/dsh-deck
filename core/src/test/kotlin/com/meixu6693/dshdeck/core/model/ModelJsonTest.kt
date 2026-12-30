@@ -1,12 +1,8 @@
 package com.meixu6693.dshdeck.core.model
 
-import com.meixu6693.dshdeck.core.agent.FakeModel
 import com.meixu6693.dshdeck.core.model.ModelJson.field
-import com.meixu6693.dshdeck.core.safety.verify.Criteria
-import com.meixu6693.dshdeck.core.safety.verify.Evidence
 import com.meixu6693.dshdeck.core.safety.verify.Verdict
-import com.meixu6693.dshdeck.core.safety.verify.Verifier
-import kotlinx.coroutines.test.runTest
+import com.meixu6693.dshdeck.core.safety.verify.RecordedVerdict
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,7 +25,7 @@ class ModelJsonTest {
             // 字符串里的括号不打乱配平
             """{"checks": [{"criterion": "标题含 } 和 {", "status": "met", "quote": "a}b{"}], "verdict": "pass", "reason": "x"}""",
         )
-        for (s in shapes) assertTrue(s, Verifier.parse(s)?.verdict == Verdict.Pass)
+        for (s in shapes) assertTrue(s, RecordedVerdict.parse(s)?.verdict == Verdict.Pass)
         assertNull(ModelJson.firstObject("没有 JSON"))
         assertNull(ModelJson.firstObject("{坏的"))
     }
@@ -37,23 +33,9 @@ class ModelJsonTest {
     @Test fun keyVariantsAreAccepted() {
         val o = ModelJson.firstObject("""{"Final_Verdict": "x", "VERDICT": "pass"}""")!!
         assertEquals("pass", o.field("verdict")!!.jsonPrimitive.content)
-        val v = Verifier.parse("""{"Checks": [{"Criterion": "电量", "Status": "MET", "Quote": "86%"}], "Verdict": "Pass", "Reason": "ok"}""")!!
+        val v = RecordedVerdict.parse("""{"Checks": [{"Criterion": "电量", "Status": "MET", "Quote": "86%"}], "Verdict": "Pass", "Reason": "ok"}""")!!
         assertEquals(Verdict.Pass, v.verdict)
         assertEquals("met", v.checks.single().status)
     }
 
-    @Test fun verifierRetriesOnceAskingForJsonOnly() = runTest {
-        val criteria = Criteria(listOf("电量"), "read", fallback = false)
-        val ev = Evidence(com.meixu6693.dshdeck.core.safety.verify.freshOf("当前 App:设置\n电量 86%"), null, com.meixu6693.dshdeck.core.safety.verify.EvidenceLedger(), emptyList(), protected = false)
-        fun reply(s: String) = ModelReply(listOf(Part.Text(s)), StopReason.EndTurn, null)
-        val m = FakeModel(reply("我认为通过了。"), reply(verdict))
-        val v = Verifier(m, null).verify("看电量", criteria, "电量 86%\n依据: 「电量 86%」", ev)
-        assertEquals(Verdict.Pass, v.verdict)
-        assertEquals(2, m.requests.size)
-        assertEquals(ModelJson.JSON_ONLY, (m.requests[1].last().parts.single() as Part.Text).text)
-        // 两次都读不出:没能核实,原因照实说
-        val bad = Verifier(FakeModel(reply("通过"), reply("还是通过")), null).verify("看电量", criteria, "电量 86%\n依据: 「电量 86%」", ev)
-        assertEquals(Verdict.CannotVerify, bad.verdict)
-        assertEquals("核查器的回复无法解析", bad.reason)
-    }
 }

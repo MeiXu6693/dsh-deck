@@ -9,7 +9,7 @@ import com.meixu6693.dshdeck.core.assembly.HarnessPhoneTools
 
 /** prompts/ 的分层规矩:每个工具一份说明、没有多余的文件、反馈自成一体;各层大小写进金样。 */
 class PromptLayoutTest {
-    private val layers = listOf("tools", "feedback", "roles", "runtime")
+    private val layers = listOf("tools", "feedback", "runtime")
     private val root = File("src/main/resources/prompts")
     private fun files(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
     private fun size(layer: String) = File(root, layer).listFiles().orEmpty().filter { it.isFile }.sumOf { it.readBytes().size }
@@ -31,9 +31,6 @@ class PromptLayoutTest {
     @Test fun noOrphanFiles() {
         assertEquals(layers.toSet(), root.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.toSet())
         assertEquals(Feedback.FILES.map { "$it.md" }.toSet(), files("feedback"))
-        val roles = setOf("verifier", "outcome_judge")
-        assertEquals(roles.map { "$it.md" }.toSet(), files("roles"))
-        roles.forEach { assertTrue(Prompts.role(it).isNotBlank()) }
         assertEquals(emptySet<String>(), root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet())
     }
 

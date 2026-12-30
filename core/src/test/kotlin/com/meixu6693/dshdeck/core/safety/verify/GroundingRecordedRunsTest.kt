@@ -148,7 +148,7 @@ class GroundingRecordedRunsTest {
     @Test fun agentEllipsisOnCompleteLineIsNotTruncation() {
         assertFalse(Grounding.builtOnTruncated(trainAnswer, listOf(trainRows)))
         val pass = Verification(Verdict.Pass, listOf(CriterionCheck("列出至少三个车次号", "met", "预订G7541次车05:52从上海虹桥出发")), "屏上有")
-        assertEquals(Verdict.Pass, Verifier.backstop(pass, "在 12306 上查明天上海到杭州的高铁", trainAnswer, listOf(trainRows), imageSent = false, today).verdict)
+        assertEquals(Verdict.Pass, RecordedVerdict.backstop(pass, "在 12306 上查明天上海到杭州的高铁", trainAnswer, listOf(trainRows), imageSent = false, today).verdict)
     }
 
     @Test fun truncatedScreenLineIsStillTruncation() {

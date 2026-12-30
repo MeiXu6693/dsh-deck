@@ -4,6 +4,7 @@ import android.content.Context
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.core.net.NetProxy
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
+import com.meixu6693.dshdeck.core.sandbox.JanuxNixConfig
 import com.meixu6693.dshdeck.harness.DshInstall
 import com.meixu6693.dshdeck.settings.NetProxyStore
 import java.io.File
@@ -96,7 +97,7 @@ internal class JanuxBootstrap(private val context: Context) {
         try {
             guest.writeFile(store, "/etc/resolv.conf", SandboxDns.resolvConfFor(context), 420)
             guest.writeFile(store, "/etc/ssl/certs/ca-certificates.crt", systemTrustPem(), 420)
-            guest.writeFile(store, "/etc/nix/nix.conf", "max-jobs = 0\nrequire-sigs = true\n".encodeToByteArray(), 420)
+            JanuxNixConfig.bootstrap(guest, store)
             guest.writeFile(store, "/etc/target/.deck", byteArrayOf(), 420)
             for ((index, mirror) in MIRRORS.withIndex()) {
                 val repositories = "$mirror/main\n$mirror/community\n"
@@ -119,6 +120,7 @@ internal class JanuxBootstrap(private val context: Context) {
             closure.stage(dirs.root, store, guest, downloadClient()) { check(state.networkAllowed) }
             phase("Nix binary cache", NIX_INIT, nix = true)
             phase("Janux tools", CHECK_TOOLS)
+            JanuxNixConfig.finishBootstrap(guest, store)
         } finally {
             guest.shutdownAll()
         }

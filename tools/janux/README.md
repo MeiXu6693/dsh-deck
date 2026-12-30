@@ -28,7 +28,11 @@ The first local setup downloads Alpine 3.21 and installs signed packages. The [c
 
 One writer streams each archive to a temporary file and checks its length and SHA-256 before publishing it. Nix checks signatures and unpacked contents before activation. Alpine and Nix downloads remain available for retry through the final runtime checks. Deck clears the cache after it records a successful installation. No Nix archives or npm packages go into the APK.
 
-For subsequent Nix commands, Janux adds the TUNA and USTC binary caches through `NIX_CONFIG`. Nix retains the upstream cache, signature checks, registry and flake inputs. This does not replace nixpkgs index downloads.
+### Nix configuration
+
+Janux filters inherited `NIX_*` variables at startup. Deck follows [Oronix](https://github.com/Era-Nova/oronix/blob/1d89abd96c4bd931348b448226e7b8740b982e3c/app/java/today/honkai/oronix/core/MirrorLogic.java#L576-L607) and keeps [Nix settings](../../appine/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/JanuxNixConfig.kt) in `/etc/nix/nix.conf` inside Linux. Bootstrap uses only the verified local cache. Once the tools pass their checks, Deck enables nix-command and flakes, adds TUNA and USTC alongside the official binary cache, and sets download timeouts and retries. Signature checks remain enabled. The registry, flake inputs and nixpkgs index sources stay unchanged.
+
+Put local overrides in `/etc/nix/nix.local.conf`. Deck's default configuration includes this optional file last. On the first launch of an existing store, Deck upgrades only its original, unmodified 0644 configuration. A missing, linked or customized system file stays as the user left it. Users managing their own system file control which files it includes.
 
 Update the Nix roots in JanuxBootstrap and the closure together. Resolve every referenced path, retain each signed narinfo verbatim, check its FileHash and FileSize, sort by store path and refresh the closure digest. Keep Node, ABI and npm metadata in sync with the [shared recipe](../appine/README.md).
 

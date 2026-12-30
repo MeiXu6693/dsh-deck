@@ -3,7 +3,6 @@ package com.meixu6693.dshdeck.core.sandbox
 import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor
 import com.meixu6693.dshdeck.core.workspace.SandboxError
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
-import com.meixu6693.dshdeck.core.net.DownloadMirror
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -56,6 +55,7 @@ class JanuxRuntime(
     override val capabilities = GuestCapabilities(directoryBinds = true)
     private val staged = File(live.parentFile, live.name + ".new")
     private val children = mutableSetOf<Child>()
+    @Volatile private var checkedNixConfig = false
 
     override fun isolated() = JanuxRuntime(executable, live, files)
 
@@ -211,19 +211,14 @@ class JanuxRuntime(
             add(store.absolutePath)
         } + listOf("/bin/sh", "-c", script, "--", cwd,
             "/usr/bin/timeout", "-k", "2", "--", seconds) + argv
+        // Existing stores skip installation. Cover commands and long-running hosts at the same entry.
+        if (store == live && !checkedNixConfig) {
+            checkedNixConfig = JanuxNixConfig.upgradeLegacy(store, files)
+        }
         return ProcessBuilder(args).directory(store).apply {
             environment().apply {
                 clear()
                 putAll(env)
-                // Apply to new processes in existing stores too. During staging
-                // the only allowed bootstrap cache is the verified local closure.
-                put("NIX_CONFIG", buildString {
-                    append("experimental-features = nix-command flakes")
-                    if (store == live) {
-                        append("\nextra-substituters = ").append(DownloadMirror.nixExtraStores)
-                        append("\nconnect-timeout = 5\nstalled-download-timeout = 20\ndownload-attempts = 3")
-                    }
-                })
                 put("DECK_JX_HOME", env["HOME"] ?: "/root")
                 put("DECK_JX_PATH", env["PATH"] ?: GuestEnvironment.PATH)
                 put("DECK_JX_TMP", env["TMPDIR"] ?: "/tmp")

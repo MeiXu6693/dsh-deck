@@ -116,20 +116,26 @@ class JanuxRuntimeTest {
         assumeTrue(launcher.setExecutable(true))
     }
 
-    @Test fun onlyLiveProcessesAddNixMirrorsWithoutChangingRegistryOrKeys() = runBlocking {
+    @Test fun onlyLiveStoresUpgradeNixDefaultsAndNeitherProcessNeedsHostConfig() = runBlocking {
         stub()
-        suspend fun inspect(root: File): String {
+        val staged = temp.newFolder(store.name + ".new")
+        val path = "/etc/nix/nix.conf"
+        val legacy = "max-jobs = 0\nrequire-sigs = true\n".encodeToByteArray()
+        for (root in listOf(staged, store)) {
+            runtime.writeFile(root, path, legacy, 420)
             val result = runtime.run(root, listOf("/bin/sh", "-c", "echo \"\$NIX_CONFIG\""), root.path,
                 GuestEnvironment.base(home = "/root", network = false), 5000)
             assertEquals(0, result.exitCode)
-            return result.output.decodeToString().trim()
+            assertTrue(result.output.decodeToString().isBlank())
         }
-        val live = inspect(store)
+        assertArrayEquals(legacy, runtime.readFile(staged, path))
+        val live = runtime.readFile(store, path)!!.decodeToString()
+        assertTrue(live.contains("experimental-features = nix-command flakes"))
         assertTrue(live.contains("extra-substituters = https://"))
         assertTrue(live.contains("connect-timeout = 5"))
         assertTrue(live.contains("stalled-download-timeout = 20"))
-        assertFalse("flake-registry" in live || "public-keys" in live || "require-sigs" in live)
-        assertEquals("experimental-features = nix-command flakes", inspect(temp.newFolder(store.name + ".new")))
+        assertTrue(live.contains("require-sigs = true"))
+        assertFalse("flake-registry" in live || "public-keys" in live || "require-sigs = false" in live)
     }
 
     @Test fun argvAndGuestHomeSurviveEntryAndOutputIsBounded() = runBlocking {

@@ -5,7 +5,6 @@ import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.core.net.NetProxy
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import com.meixu6693.dshdeck.harness.DshInstall
-import com.meixu6693.dshdeck.net.MirrorDownload
 import com.meixu6693.dshdeck.settings.NetProxyStore
 import java.io.File
 import java.io.IOException
@@ -18,6 +17,9 @@ internal class JanuxBootstrap(private val context: Context) {
     private val state = SandboxState.get(context)
     private val dirs = SandboxDirs(context)
     private val proxy get() = NetProxyStore.get(context).get()
+    private val closure by lazy {
+        JanuxClosure(context.assets.open("janux/closure.json").bufferedReader().use { it.readText() })
+    }
 
     fun bundle(variant: BundledRuntime.Variant): RuntimeBundle {
         val archive = File(dirs.root, "alpine-" + variant.sha256 + ".part")
@@ -26,14 +28,17 @@ internal class JanuxBootstrap(private val context: Context) {
             open = {
                 check(state.networkAllowed)
                 dirs.root.mkdirs()
+                checkArchiveFile(archive)
                 val pin = RuntimeArchive(archive, variant.bytes, variant.sha256)
                 if (!pin.verified()) fetch(archive, variant.bytes, pin)
                 archive.inputStream()
             },
             abi = variant.abi, bytes = variant.bytes,
-            initialize = { store ->
-                initialize(store)
+            initialize = ::initialize,
+            // A resumed installation can reach commit without calling initialize in this process.
+            onInstalled = {
                 archive.delete()
+                closure.clear(dirs.root)
             },
         )
     }
@@ -46,11 +51,10 @@ internal class JanuxBootstrap(private val context: Context) {
     }
 
     private suspend fun fetch(file: File, bytes: Long, pin: RuntimeArchive) {
-        val client = downloadClient()
         try {
-            MirrorDownload.transfer(
-                client, MIRRORS.map { "$it/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz" }, "Deck/Janux",
-                target = { MirrorDownload.Target(file, bytes) },
+            transferJanuxArchive(
+                downloadClient(), MIRRORS.map { "$it/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz" },
+                file, bytes,
                 verify = { if (!pin.verified()) throw IOException("Alpine archive SHA-256 mismatch") },
                 allowed = { check(state.networkAllowed) },
             ) { p ->
@@ -111,12 +115,10 @@ internal class JanuxBootstrap(private val context: Context) {
                 throw IOException("Janux Bubblewrap integrity check failed")
             }
             guest.writeFile(store, "/usr/bin/bwrap", bwrap, 493)
-            val closure = JanuxClosure(context.assets.open("janux/closure.json").bufferedReader().use { it.readText() })
             phase("Nix cache directory", "mkdir /tmp/deck-cache && mkdir /tmp/deck-cache/nar")
             closure.stage(dirs.root, store, guest, downloadClient()) { check(state.networkAllowed) }
             phase("Nix binary cache", NIX_INIT, nix = true)
             phase("Janux tools", CHECK_TOOLS)
-            closure.clear(dirs.root)
         } finally {
             guest.shutdownAll()
         }

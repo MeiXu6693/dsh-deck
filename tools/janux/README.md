@@ -24,7 +24,9 @@ An engine-only upgrade keeps the installed Alpine/Nix image, installation receip
 
 ## Provisioning
 
-The first local setup downloads Alpine 3.21 and installs signed packages. The [closure manifest](../../app/src/janux/assets/janux/closure.json) contains the original signed Nix metadata plus the SHA-256 of each compressed archive. Android ranks the Nix binary cache mirrors once per download batch. It tries the other routes, including cache.nixos.org, if a path is missing or fails verification. Downloads use the shared proxy, progress and resume logic. Nix checks signatures and unpacked contents before activation. A failed download retains completed parts for retry. No Nix archives or npm packages go into the APK.
+The first local setup downloads Alpine 3.21 and installs signed packages. The [closure manifest](../../app/src/janux/assets/janux/closure.json) contains the original signed Nix metadata plus the SHA-256 of each compressed archive. Android ranks mirrors once when a batch needs network access and downloads up to two distinct archives at a time. It tries the other routes, including cache.nixos.org, if a path is missing or fails verification. Downloads use the shared proxy, progress and resume logic.
+
+One writer streams each archive to a temporary file and checks its length and SHA-256 before publishing it. Nix checks signatures and unpacked contents before activation. Alpine and Nix downloads remain available for retry through the final runtime checks. Deck clears the cache after it records a successful installation. No Nix archives or npm packages go into the APK.
 
 For subsequent Nix commands, Janux adds the TUNA and USTC binary caches through `NIX_CONFIG`. Nix retains the upstream cache, signature checks, registry and flake inputs. This does not replace nixpkgs index downloads.
 

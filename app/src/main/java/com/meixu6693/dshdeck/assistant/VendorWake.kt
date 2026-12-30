@@ -14,78 +14,120 @@ import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.webshell.WakeVoice
+import com.meixu6693.dshdeck.webshell.voiceStage
 
 /** Match an assistant surface, never screen text or the wake phrase itself. */
 internal class VendorWake(private val service: ScreenAccessibility) {
     private val handler = Handler(Looper.getMainLooper())
     private val flags by lazy { FeatureFlags.get(service) }
     private var lastLaunch = -3000L
-    private var candidate = -1
-    private var activityPackage: String? = null
-    private var excluded = -1
+    // A voice board can be added alongside a status bar or IME window. Keep
+    // the evidence for each id separate until the input focus has settled.
+    private class Candidate {
+        var activityPackage: String? = null
+        var added = false
+    }
+    private val pending = mutableMapOf<Int, Candidate>()
+    private val excluded = mutableSetOf<Int>()
+    private var attempts = 0
 
     fun observe(event: AccessibilityEvent) {
         val state = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         if (!state && event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
         if (!flags.vendorWake() || flags.quitRequested()) return
         val id = event.windowId
-        if (id < 0) return
         val pkg = event.packageName?.toString()
         if (state) {
             if (pkg !in assistants) return
-            val name = event.className?.toString()?.substringAfterLast('.')?.lowercase() ?: return
+            val name = event.className?.toString()?.substringAfterLast('.')?.lowercase().orEmpty()
             if (ignored.any(name::contains)) {
-                excluded = id
-                if (candidate == id) resetCandidate()
+                if (id >= 0) excluded.add(id)
+                pending.remove(id)
                 return
             }
-            if (surfaces.none(name::contains)) return
-            excluded = -1
-            activityPackage = pkg
+            val matches = surfaces.any(name::contains)
+            if (!matches && pkg != XIAOMI) return
+            if (matches && id >= 0) excluded.remove(id)
+            val candidate = pending.getOrPut(id, ::Candidate)
+            if (matches && id >= 0) candidate.activityPackage = pkg
         } else {
-            if (event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) {
-                if (excluded == id) excluded = -1
-                if (candidate == id) resetCandidate()
+            val changes = event.windowChanges
+            if (changes and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) {
+                excluded.remove(id)
+                pending.remove(id)
                 return
             }
-            if (id == excluded || event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_ADDED == 0) return
-            if (pkg != null && pkg !in assistants) return
-            if (candidate != -1) return
+            if (id in excluded || (changes != 0 && changes and WINDOW_SIGNALS == 0)) return
+            // System window events may have no owner. Never infer it from the
+            // event: verify the live root and installed package before Back.
+            if (!pkg.isNullOrBlank() && pkg != "android" && pkg !in assistants) return
+            val candidate = pending.getOrPut(id, ::Candidate)
+            if (id >= 0 && changes and AccessibilityEvent.WINDOWS_CHANGE_ADDED != 0) candidate.added = true
         }
-        candidate = id
-        handler.removeCallbacks(resolve)
-        handler.postDelayed(resolve, 100)
+        if (!handler.hasCallbacks(resolve)) {
+            attempts = 0
+            handler.postDelayed(resolve, 90)
+        }
     }
 
     private val resolve = Runnable {
-        val id = candidate
-        val expected = activityPackage
-        resetCandidate()
-        // Window ids are reused. Check ownership, focus and policy at dispatch time.
-        runCatching { launch(id, expected) }
+        if (pending.isEmpty()) return@Runnable
+        val retry = runCatching { resolveFocusedWindow() }.getOrElse {
+            voiceStage("window-unavailable")
+            false
+        }
+        if (retry && ++attempts < 4) scheduleRetry() else pending.clear()
     }
 
-    private fun launch(id: Int, expected: String?) {
-        if (ScreenAccessibility.instance.value !== service || !flags.vendorWake() || flags.quitRequested()) return
+    private fun scheduleRetry() {
+        handler.postDelayed(resolve, 110)
+    }
+
+    // Focus, the root and the HyperOS board title can settle in different frames.
+    private fun resolveFocusedWindow(): Boolean {
+        if (ScreenAccessibility.instance.value !== service || !flags.vendorWake() || flags.quitRequested()) return false
         val app = service.application as DeckApp
         if (app.getSystemService(PowerManager::class.java)?.isInteractive != true ||
-            app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
+            app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return false
         val now = SystemClock.elapsedRealtime()
-        if (now - lastLaunch < 3000 || app.getSystemService(AudioManager::class.java)?.mode != AudioManager.MODE_NORMAL) return
-        val window = service.windowsOn(Display.DEFAULT_DISPLAY).firstOrNull { it.id == id && it.isFocused && it.isActive } ?: return
-        val pkg = window.root?.packageName?.toString() ?: return
-        if (pkg !in assistants || app.appAccess.sensitiveUi || app.appAccess.current().denial(pkg) != null) return
-        val info = app.packageManager.getApplicationInfo(pkg, 0)
-        if (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) return
-        // A window-only event has no Activity class. Accept only floating surfaces.
-        if (expected != null) {
-            if (pkg != expected) return
-        } else {
+        if (now - lastLaunch < 3000 || app.getSystemService(AudioManager::class.java)?.mode != AudioManager.MODE_NORMAL) return false
+        val window = service.windowsOn(Display.DEFAULT_DISPLAY).firstOrNull { it.isFocused && it.isActive } ?: return true
+        val id = window.id
+        if (id in excluded) return false
+        val candidate = pending[id] ?: pending[-1] ?: if (window.title?.toString() == XIAOMI_BOARD) {
+            // A coalesced change can name the window that lost focus.
+            Candidate()
+        } else return true
+        val root = window.root ?: service.rootInActiveWindow?.takeIf { it.windowId == id } ?: return true
+        val pkg = root.packageName?.toString() ?: return true
+        if (pkg !in assistants || app.appAccess.sensitiveUi || app.appAccess.current().denial(pkg) != null) return false
+        if (candidate.activityPackage != null && candidate.activityPackage != pkg) return false
+
+        // HyperOS presents XiaoAI as a full-display window, not an Activity.
+        // The title and root class are exact platform identifiers, not user text.
+        val xiaoAi = pkg == XIAOMI && (window.title?.toString() == XIAOMI_BOARD ||
+            root.className?.toString() == "com.xiaomi.voiceassistant.mainui.board.FloatViewRootLayout" ||
+            root.viewIdResourceName == "com.miui.voiceassist:id/voice_assist_root")
+        if (!xiaoAi && candidate.activityPackage == null) {
+            if (!candidate.added) return pkg == XIAOMI
             val bounds = android.graphics.Rect()
             window.getBoundsInScreen(bounds)
-            if (bounds.isEmpty || bounds.height() >= service.resources.displayMetrics.heightPixels * .9f) return
+            if (bounds.isEmpty || bounds.height() >= service.resources.displayMetrics.heightPixels * .9f) {
+                if (pkg != XIAOMI || attempts == 3) voiceStage("unrecognized-fullscreen")
+                return pkg == XIAOMI
+            }
         }
-        if (!WakeVoice.available(app) || !service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) return
+        voiceStage(if (xiaoAi) "xiaoai-board" else "assistant-window")
+        launch(app, id, pkg, now)
+        return false
+    }
+
+    private fun launch(app: DeckApp, id: Int, pkg: String, now: Long) {
+        val info = app.packageManager.getApplicationInfo(pkg, 0)
+        if (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) return
+        if (!WakeVoice.available(app)) return voiceStage("voice-not-ready")
+        if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) return voiceStage("back-refused")
+        voiceStage("back-requested")
         lastLaunch = now
         // Send Back only once. Wait for slow vendor exit animations without
         // letting the new overlay intercept the Back meant for the assistant.
@@ -95,31 +137,37 @@ internal class VendorWake(private val service: ScreenAccessibility) {
     private fun awaitDismissal(id: Int, pkg: String) {
         handler.postDelayed({
             val app = service.application as DeckApp
+            if (SystemClock.elapsedRealtime() - lastLaunch > 1200) {
+                voiceStage("assistant-dismiss-timeout")
+                return@postDelayed
+            }
             if (ScreenAccessibility.instance.value !== service || !flags.vendorWake() || flags.quitRequested() ||
-                SystemClock.elapsedRealtime() - lastLaunch > 1200 || app.appAccess.current().denial(pkg) != null) {
+                app.appAccess.current().denial(pkg) != null) {
                 return@postDelayed
             }
             val windows = runCatching { service.windowsOn(Display.DEFAULT_DISPLAY) }.getOrNull() ?: return@postDelayed
             if (windows.any { it.id == id && (it.isActive || it.isFocused) }) awaitDismissal(id, pkg)
-            else WakeVoice.open(app)
+            else {
+                voiceStage("assistant-dismissed")
+                WakeVoice.open(app)
+            }
         }, 120)
     }
 
     fun close() {
         handler.removeCallbacksAndMessages(null)
-        excluded = -1
-        resetCandidate()
-    }
-
-    private fun resetCandidate() {
-        handler.removeCallbacks(resolve)
-        candidate = -1
-        activityPackage = null
+        excluded.clear()
+        pending.clear()
     }
 
     private companion object {
+        private const val XIAOMI = "com.miui.voiceassist"
+        private const val XIAOMI_BOARD = "voice_assist_root"
+        private const val WINDOW_SIGNALS = AccessibilityEvent.WINDOWS_CHANGE_ADDED or
+            AccessibilityEvent.WINDOWS_CHANGE_ACTIVE or AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or
+            AccessibilityEvent.WINDOWS_CHANGE_TITLE
         private val assistants = setOf(
-            "com.miui.voiceassist", "com.miui.voicetrigger", "com.xiaomi.voiceassistant", "com.xiaomi.aiasst.service",
+            XIAOMI, "com.miui.voicetrigger", "com.xiaomi.voiceassistant", "com.xiaomi.aiasst.service",
             "com.vivo.agent", "com.vivo.ai.copilot", "com.vivo.assistant", "com.vivo.voicewakeup",
             "com.heytap.speechassist", "com.coloros.speechassist", "com.oplus.speechassist",
             "com.oppo.speechassist", "com.oplus.breeno",

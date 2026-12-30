@@ -37,6 +37,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+/** Development diagnostics only. Never include window titles, ids or speech data. */
+internal fun voiceStage(stage: String) {
+    if (BuildConfig.DEBUG || BuildConfig.APPLICATION_ID.endsWith(".dev")) android.util.Log.i("DeckVoice", stage)
+}
+
 /** One request per capture. Only a pre-authorized wake can bypass review. */
 internal object PreviewVoice {
     private const val MAX_MS = 60_000
@@ -57,7 +62,7 @@ internal object PreviewVoice {
         val overlay = VoiceReviewOverlay(app)
         private val started = android.os.SystemClock.elapsedRealtime()
         fun stage(name: String) {
-            if (BuildConfig.DEBUG) android.util.Log.i("DeckVoice", "$name ms=${android.os.SystemClock.elapsedRealtime() - started}")
+            voiceStage("$name ms=${android.os.SystemClock.elapsedRealtime() - started}")
         }
         val token = UUID.randomUUID().toString()
         val gate = PreviewVoiceGate()
@@ -357,7 +362,7 @@ internal object PreviewVoice {
         capture.mic.cancel()
         capture.job?.cancel()
         if (notifyHost) scope.launch { runCatching { capture.control.voice("cancel", capture.token) } }
-        capture.stage("closed")
+        capture.stage(if (message == null) "closed" else "closed " + capture.app.resources.getResourceEntryName(message))
         if (message != null) hint(capture.app, message)
     }
 }

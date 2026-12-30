@@ -142,10 +142,14 @@ open class ScreenAccessibility : AccessibilityService() {
                 app.phone.smsLogin.isPrivate(event.packageName?.toString()) ||
                 app.phone.smsLogin.privateLoginActive && event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED)) return
         val access = app?.appAccess?.current()
-        if (access != null && access.denial(event.packageName?.toString()) != null) return
-        if (app != null && !app.appAccess.sensitiveUi && !app.phone.smsLogin.privateLoginActive) {
-            vendorWake.observe(event)
-        }
+        val denied = access?.denial(event.packageName?.toString()) != null
+        // A system window-change signal can lack a package. It carries no
+        // authorization: the matcher checks the actual owner at dispatch.
+        val unownedWindow = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
+            event.packageName.isNullOrBlank()
+        if ((!denied || unownedWindow) && app != null && !app.appAccess.sensitiveUi &&
+            !app.phone.smsLogin.privateLoginActive) vendorWake.observe(event)
+        if (denied) return
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED && notifications.subscriptionCount.value > 0) {
             val notification = event.parcelableData as? Notification
             val title = notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()

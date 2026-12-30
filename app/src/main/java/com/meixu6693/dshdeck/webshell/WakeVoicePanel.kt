@@ -106,7 +106,8 @@ internal class WakeVoice private constructor(val automatic: Boolean) {
             val placement = OverlayPlacement(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, y = overlays.area().insetBottom)
             val panel = overlays.open(placement, secure = true) {
                 DeckTheme(dark = true, reduceMotion = animationsOff(context)) { WakeVoicePanel(wake) }
-            } ?: return
+            } ?: return voiceStage("panel-unavailable")
+            voiceStage("panel-open")
             showing = wake
             wake.window = panel
             panel.onBack { PreviewVoice.cancelWake(wake) }
@@ -158,7 +159,10 @@ private fun WakeVoicePanel(wake: WakeVoice) {
         if (ready == true && wake.canListen(context)) {
             PreviewVoice.startWake(context, wake)
         } else {
-            if (!wake.closed && ready != true) Toast.makeText(context, R.string.overlay_voice_host, Toast.LENGTH_LONG).show()
+            if (!wake.closed && ready != true) {
+                voiceStage(if (!wake.focused) "panel-no-focus" else "host-not-ready")
+                Toast.makeText(context, R.string.overlay_voice_host, Toast.LENGTH_LONG).show()
+            }
             cancel()
         }
     }

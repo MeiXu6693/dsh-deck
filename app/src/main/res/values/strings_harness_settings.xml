@@ -124,7 +124,6 @@
     <string name="channel_setup_packages">Packages %1$d/%2$d</string>
     <string name="channel_setup_percent">%1$d%%</string>
     <string name="channel_setup_runtime_index">Checking the package index…</string>
-    <string name="channel_setup_runtime_probe">Testing package sources…</string>
     <string name="channel_setup_runtime_verify">Verifying the runtime and isolation…</string>
     <string name="channel_setup_switching">Switching download source (%1$s)…</string>
     <string name="channel_setup_reason_slow">current source is slow</string>

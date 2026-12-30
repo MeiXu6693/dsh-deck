@@ -40,7 +40,7 @@ class DshInstallTest {
     private val input = Json.parseToJsonElement(java.io.File("../tools/harness/package.json").readText()).jsonObject
     private val dependencies = input.getValue("dependencies").jsonObject
     private val bytes = java.io.File("../tools/harness/package-lock.json").readBytes()
-    private val recipe = Json.parseToJsonElement(java.io.File("../app/src/main/assets/appine/MANIFEST.json").readText()).jsonObject
+    private val recipe = Json.parseToJsonElement(java.io.File("../tools/janux/runtime.json").readText()).jsonObject
     private val pin = recipe.getValue("installLock").jsonObject.getValue("sha256").jsonPrimitive.content
 
     @Test fun channelChangesOnlyDshAndRetainsTheOtherPins() {

@@ -482,7 +482,6 @@ private fun ProgressCard(state: SetupState, modifier: Modifier = Modifier) {
 
 private fun runtimeStageTitle(stage: RuntimeStage): String = when (stage) {
     RuntimeStage.INDEX -> tr(R.string.channel_setup_runtime_index)
-    RuntimeStage.PROBE -> tr(R.string.channel_setup_runtime_probe)
     RuntimeStage.FETCH -> tr(R.string.channel_setup_nix_fetch)
     RuntimeStage.UNPACK -> tr(R.string.channel_setup_alpine_install)
     RuntimeStage.VERIFY -> tr(R.string.channel_setup_runtime_verify)

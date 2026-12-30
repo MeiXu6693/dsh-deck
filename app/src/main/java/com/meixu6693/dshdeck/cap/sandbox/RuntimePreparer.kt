@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
  */
 enum class RuntimeStage {
     INDEX,
-    PROBE,
     FETCH,
     UNPACK,
     VERIFY,

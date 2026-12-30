@@ -8,37 +8,33 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
-import java.util.concurrent.atomic.AtomicInteger
+import java.io.File
 
-/** Tests the Appine execution adapter against a scripted driver (no native library on JVM). */
-class AppineRuntimeTest {
-    private class FakeDriver : AppineDriver {
+class GuestWorkspaceAdapterTest {
+    private class RecordingGuest : GuestRuntime {
         val storePaths = mutableSetOf<String>()
         val secrets = mutableMapOf<String, Int>()
-        var stopBeforeNode = false
-        val spawned = mutableListOf<Triple<String, List<String>, List<String>>>()
-        private val nextId = AtomicInteger(1)
-        private val nextConsole = AtomicInteger(0)
-
-        override fun importRootfs(store: String, tarball: String) = error("Unexpected rootfs import")
-        override fun start(store: String, tier: Int, gpu: Boolean) = nextId.getAndIncrement().toLong()
-        override fun openConsole(machine: Long, rows: Int, cols: Int): Int = nextConsole.getAndIncrement()
-        override fun spawn(machine: Long, console: Int, program: String, argv: Array<String>, env: Array<String>): Int {
-            spawned += Triple(program, argv.toList(), env.toList())
-            if (stopBeforeNode && "/usr/bin/node" in argv) return -1
-            return nextId.getAndIncrement()
-        }
-        override fun writeFile(store: String, path: String, data: ByteArray, mode: Int, overwrite: Boolean, uid: Int, gid: Int) {
+        val spawned = mutableListOf<Pair<List<String>, Map<String, String>>>()
+        override fun isolated() = error("Unexpected guest isolation")
+        override fun shutdownAll() = Unit
+        override fun importRootfs(store: File, archive: File) = error("Unexpected import")
+        override fun writeFile(store: File, path: String, data: ByteArray, mode: Int, overwrite: Boolean) {
             storePaths += path
             if (path.startsWith("/tmp/.deck-phone-secret-")) secrets[path] = data.size
         }
-        override fun readFile(store: String, path: String): ByteArray? = null
-        override fun write(machine: Long, console: Int, input: ByteArray, offset: Int, count: Int) = count
-        override fun resize(machine: Long, console: Int, rows: Int, cols: Int) = Unit
-        override fun closeConsole(machine: Long, console: Int) = Unit
-        override fun read(machine: Long, console: Int, buffer: ByteArray) = -1
-        override fun waitFor(machine: Long, pid: Int) = 0
-        override fun stop(machine: Long) = Unit
+        override fun readFile(store: File, path: String): ByteArray? = null
+
+        override suspend fun run(
+            store: File, argv: List<String>, cwd: String, env: Map<String, String>,
+            timeoutMs: Long, outputLimit: Int, onProgress: ((String) -> Unit)?,
+        ): GuestCommandOutcome = GuestCommandOutcome(0, ByteArray(0), 0L, false, 0L)
+
+        override suspend fun openProcess(
+            store: File, argv: List<String>, cwd: String, env: Map<String, String>,
+        ): GuestProcess {
+            spawned += argv to env
+            throw java.io.IOException("Stop at process startup")
+        }
     }
 
     @Test
@@ -53,9 +49,9 @@ class AppineRuntimeTest {
             val large = work.resolve("archive")
             java.io.RandomAccessFile(large, "rw").use { it.setLength((64L shl 20) + 1) }
             Files.createSymbolicLink(work.resolve("link").toPath(), large.toPath())
-            val driver = FakeDriver().apply { stopBeforeNode = true }
+            val driver = RecordingGuest()
             val notices = mutableListOf<Int>()
-            val runtime = AppineRuntime(driver)
+            val runtime = driver
             val workspace = SandboxWorkspace(dirs, runtime) { notices.add(it) }
             val sandbox = AndroidSandbox(dirs, { com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus.Ready(false) },
                 { emptyList() }, guest = runtime, work = workspace)
@@ -66,13 +62,13 @@ class AppineRuntimeTest {
                         emptyMap(), harnessConfig = null, dshHome = true, sharedHarnessWorkspaces = true)
                 }
             }
-            assertTrue("/usr/bin/node" in driver.spawned.last().second)
+            assertTrue("/usr/bin/node" in driver.spawned.last().first)
             assertEquals(listOf(1), notices)
             assertTrue("/workspace/c-old/4096" in driver.storePaths)
             assertFalse(driver.storePaths.any { it.startsWith("/opt/deck-dsh-home") })
             assertFalse(driver.storePaths.any { it.endsWith("/archive") || it.endsWith("/link") })
-            val env = driver.spawned.last().third
-            assertTrue(env.any { it == "HOME=/opt/deck-dsh-home" })
+            val env = driver.spawned.last().second
+            assertTrue(env["HOME"] == "/opt/deck-dsh-home")
         } finally {
             temp.deleteRecursively()
         }
@@ -85,8 +81,8 @@ class AppineRuntimeTest {
             val dirs = SandboxDirs(root.resolve("sandbox"), root.resolve("lib"),
                 JVM_GATE, com.meixu6693.dshdeck.core.workspace.SandboxTree())
             dirs.rootfs.mkdirs()
-            val driver = FakeDriver().apply { stopBeforeNode = true }
-            val runtime = AppineRuntime(driver)
+            val driver = RecordingGuest()
+            val runtime = driver
             val workspace = SandboxWorkspace(dirs, runtime)
             val file = dirs.work.resolve("c-shared/draft")
             file.parentFile.mkdirs()

@@ -36,7 +36,7 @@ class DocsConsistencyTest {
     }
 
     private val sourceFiles: List<File> by lazy {
-        listOf("core/src", "app/src", "appine/src", "install/src", "web-contract/src").map { File(root, it) }.filter { it.isDirectory }
+        listOf("core/src", "app/src", "janux/src", "install/src", "web-contract/src").map { File(root, it) }.filter { it.isDirectory }
             .flatMap { d -> d.walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") }.toList() }
     }
     // Scan declarations once. Each reference is a set lookup, including names imported from libraries.

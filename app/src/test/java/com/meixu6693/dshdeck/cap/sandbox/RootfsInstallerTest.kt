@@ -16,12 +16,11 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicInteger
 
-/** Installer tests run against a scripted Appine driver; no native library or real store import. */
+/** Installer tests run against a scripted Janux store; no native library or real store import. */
 class RootfsInstallerTest {
     @get:Rule val texts = ChineseTexts()
-    private class FakeDriver : AppineDriver {
+    private class FakeDriver : GuestRuntime {
         val imports = mutableListOf<String>()
         val writes = mutableListOf<String>()
         val modes = mutableMapOf<String, Int>()
@@ -30,40 +29,41 @@ class RootfsInstallerTest {
         var selfTestExit = 0
         var failSelfTest = false
         var failProbe = false
-        private var output = ByteArray(0)
-        private var offset = 0
-        private val id = AtomicInteger(1)
 
-        private fun file(store: String, path: String): File = File(store, path.removePrefix("/"))
+        override fun isolated(): GuestRuntime = this
+        override fun shutdownAll() = Unit
+        override suspend fun openProcess(
+            store: File, argv: List<String>, cwd: String, env: Map<String, String>,
+        ): GuestProcess = error("Unexpected interactive process")
 
-        override fun importRootfs(store: String, tarball: String) {
+        private fun file(store: File, path: String): File = File(store, path.removePrefix("/"))
+
+        override fun importRootfs(store: File, archive: File) {
             importFailure?.let { throw it }
-            imports += store
-            File(store).mkdirs()
-            file(store, BundledRuntime.image.releaseFile).apply {
+            imports += store.path
+            store.mkdirs()
+            file(store, BundledRuntime.RELEASE_FILE).apply {
                 parentFile?.mkdirs()
-                writeText(if (BundledRuntime.backend == GuestBackend.Janux) "3.21.3\n" else "13.2\n")
+                writeText("3.21.3\n")
             }
             file(store, "/etc/target").mkdirs()
         }
-        override fun start(store: String, tier: Int, gpu: Boolean): Long {
-            if (!File(store).isDirectory) throw IOException("missing store")
-            return id.getAndIncrement().toLong()
-        }
-        override fun openConsole(machine: Long, rows: Int, cols: Int): Int = id.getAndIncrement()
-        override fun spawn(machine: Long, console: Int, program: String, argv: Array<String>, env: Array<String>): Int {
+        override suspend fun run(
+            store: File, argv: List<String>, cwd: String, env: Map<String, String>,
+            timeoutMs: Long, outputLimit: Int, onProgress: ((String) -> Unit)?,
+        ): GuestCommandOutcome {
+            if (!store.isDirectory) throw IOException("missing store")
             // The installer runs its self-test first, then the bare-bubblewrap probe.
             val probe = argv.any { it.contains("CUA_SANDBOX_PROBE") }
-            output = when {
+            val output = when {
                 probe && failProbe -> "CUA_SANDBOX_PROBE {\"status\":1,\"signal\":null,\"error\":null,\"elapsedMs\":5}\n".toByteArray()
                 probe -> "CUA_SANDBOX_PROBE {\"status\":0,\"signal\":null,\"error\":null,\"elapsedMs\":5}\n".toByteArray()
                 failSelfTest -> "self-test failed\n".toByteArray()
                 else -> selfTestOutput.toByteArray()
             }
-            offset = 0
-            return id.getAndIncrement()
+            return GuestCommandOutcome(if (failSelfTest) 1 else selfTestExit, output, 0L, false, 5L)
         }
-        override fun writeFile(store: String, path: String, data: ByteArray, mode: Int, overwrite: Boolean, uid: Int, gid: Int) {
+        override fun writeFile(store: File, path: String, data: ByteArray, mode: Int, overwrite: Boolean) {
             val target = file(store, path)
             if (!overwrite && target.exists()) throw IOException("exists")
             target.parentFile?.mkdirs()
@@ -71,33 +71,18 @@ class RootfsInstallerTest {
             writes += path
             modes[path] = mode
         }
-        override fun readFile(store: String, path: String): ByteArray? = file(store, path).takeIf(File::isFile)?.readBytes()
-        override fun write(machine: Long, console: Int, input: ByteArray, offset: Int, count: Int): Int = count
-        override fun resize(machine: Long, console: Int, rows: Int, cols: Int) {}
-        override fun closeConsole(machine: Long, console: Int) {}
-        override fun read(machine: Long, console: Int, buffer: ByteArray): Int {
-            val remaining = output.size - offset
-            if (remaining <= 0) return -1
-            val n = minOf(remaining, buffer.size)
-            System.arraycopy(output, offset, buffer, 0, n)
-            offset += n
-            return n
-        }
-        override fun waitFor(machine: Long, pid: Int): Int = if (failSelfTest) 1 else selfTestExit
-        override fun stop(machine: Long) {}
+        override fun readFile(store: File, path: String): ByteArray? = file(store, path).takeIf(File::isFile)?.readBytes()
     }
 
-    private val engine = BundledRuntime.backend
-    private val storeName = if (engine == GuestBackend.Janux) "r" else "appine-debian13-rootfs"
-    private val release = engine.image.releaseFile.removePrefix("/")
+    private val storeName = BundledRuntime.STORE_NAME
+    private val release = BundledRuntime.RELEASE_FILE.removePrefix("/")
     private val tmp: File = Files.createTempDirectory("inst-rootfs").toFile()
     private val dirs = SandboxDirs(File(tmp, "files/sandbox"), File(tmp, "lib"), JVM_GATE, SandboxTree())
     private val state = SandboxState(dirs, File(tmp, "files/sandbox-settings.json"), abis = { listOf("arm64-v8a") })
     init {
         dirs.nativeDir.mkdirs()
-        val input = if (engine == GuestBackend.Janux) File(requireNotNull(System.getProperty("deck.januxInput")))
-            else File("src/main/jniLibs/arm64-v8a/libappine.so")
-        input.copyTo(File(dirs.nativeDir, engine.library))
+        val input = File(requireNotNull(System.getProperty("deck.januxInput")))
+        input.copyTo(File(dirs.nativeDir, BundledRuntime.LIBRARY))
     }
     private val driver = FakeDriver()
     private val bytes1 = "fake-rootfs-one".toByteArray()
@@ -124,14 +109,12 @@ class RootfsInstallerTest {
         client: ByteArray? = null,
     ) = RootfsInstaller(
         dirs, state, b, abis = abis, freeBytes = { free },
-        guestRuntime = AppineRuntime(driver), clientScript = { client },
+        guestRuntime = driver, clientScript = { client },
     )
 
     @Test
-    fun alternateCompressionMustMatchItsOwnPinAndRecordTheActualDigest() = runBlocking {
-        val alternate = RuntimeRecipe.Archive(sha(bytes1), bytes1.size.toLong())
-        val primary = bundle(sha256 = "0".repeat(64), bytesDeclared = bytes1.size.toLong() - 1)
-        val bad = primary.copy(alternate = alternate.copy(bytes = alternate.bytes + 1))
+    fun archiveMustMatchItsPinAndResumeOnlyTheVerifiedDigest() = runBlocking {
+        val bad = bundle(bytesDeclared = bytes1.size.toLong() + 1)
         val marker = File(dirs.root, "runtime-installed.json")
         assertTrue(runCatching { installer(bad).install { _, _ -> } }.exceptionOrNull() is IOException)
         assertFalse(marker.exists())
@@ -139,7 +122,7 @@ class RootfsInstallerTest {
         installer(bundle(bytes = bytes2)).install { _, _ -> }
         val previous = marker.readText()
         state.markStep(InstallStep.Check)
-        val good = primary.copy(alternate = alternate)
+        val good = bundle()
         val interrupted = runCatching {
             installer(good).install { step, _ ->
                 if (step == InstallStep.Configure) throw IOException("interrupted")
@@ -148,8 +131,8 @@ class RootfsInstallerTest {
         assertEquals("interrupted", interrupted.exceptionOrNull()?.message)
         assertEquals(previous, marker.readText())
         installer(good.copy(open = { error("archive was already verified") })).install { _, _ -> }
-        assertTrue(marker.readText().contains(alternate.sha256))
-        assertFalse(marker.readText().contains(primary.sha256))
+        assertTrue(marker.readText().contains(good.sha256))
+        assertFalse(marker.readText().contains(sha(bytes2)))
     }
 
     @Test
@@ -322,7 +305,7 @@ class RootfsInstallerTest {
                 RootfsInstaller(
                     dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
                     abis = { listOf("arm64-v8a") },
-                    freeBytes = { 8L shl 30 }, guestRuntime = AppineRuntime(driver),
+                    freeBytes = { 8L shl 30 }, guestRuntime = driver,
                     migrate = { _, _ -> throw IOException("not enough space") },
                 ).install { _, _ -> }
             }
@@ -345,7 +328,7 @@ class RootfsInstallerTest {
         RootfsInstaller(
             dirs, state, bundle(bytes = bytes2, version = "v2", sha256 = sha(bytes2)),
             abis = { listOf("arm64-v8a") },
-            freeBytes = { 8L shl 30 }, guestRuntime = AppineRuntime(driver),
+            freeBytes = { 8L shl 30 }, guestRuntime = driver,
             migrate = { old, fresh ->
                 calledWith = old to fresh
                 val target = File(fresh, "opt/deck-dsh-home/profile.txt")
@@ -371,15 +354,15 @@ class RootfsInstallerTest {
     }
 
     @Test
-    fun legacyReceiptBelongsOnlyToAppineAndAnExplicitMismatchBlocksInstallation() = runBlocking {
+    fun missingOrDifferentBackendCannotOpenOrReplaceAnExistingStore() = runBlocking {
         installer().install { _, _ -> }
         val marker = File(dirs.root, "runtime-installed.json")
         val original = marker.readText()
-        val backend = "\"backend\":\"${engine.id}\""
-        val other = if (engine == GuestBackend.Janux) "appine" else "janux"
+        val backend = "\"backend\":\"janux\""
+        val other = "unknown"
         assertTrue(original.contains(backend))
         marker.writeText(original.replace("$backend,", ""))
-        assertEquals(engine == GuestBackend.Appine, BundledRuntime.compatibleReceipt(dirs.root) != null)
+        assertTrue(BundledRuntime.compatibleReceipt(dirs.root) == null)
         val imports = driver.imports.size
         marker.writeText(original.replace(backend, "\"backend\":\"$other\""))
         assertTrue(BundledRuntime.compatibleReceipt(dirs.root) == null)
@@ -391,7 +374,7 @@ class RootfsInstallerTest {
 
     @Test
     fun corruptedEngineIsRejectedBeforeImport() {
-        File(dirs.nativeDir, engine.library).writeBytes(byteArrayOf(1))
+        File(dirs.nativeDir, BundledRuntime.LIBRARY).writeBytes(byteArrayOf(1))
         assertThrows(IOException::class.java) { runBlocking { installer().install { _, _ -> } } }
         assertTrue(driver.imports.isEmpty())
     }

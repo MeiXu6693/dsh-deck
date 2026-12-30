@@ -8,8 +8,8 @@
 {"ok":false,"error":"invalid_arguments","message":"arguments: must be a JSON object","recoverable":true}
 ### invalid: required
 {"ok":false,"error":"invalid_arguments","message":"text: required","recoverable":true}
-### invalid: located ref elsewhere
-{"ok":false,"error":"ref_expired","message":"ref_expired: the screen has changed since it was located, or this located reference is unknown or expired. Locate it on the screen again.","recoverable":true,"cause":"located_stale"}
+### invalid: unsupported ref
+{"ok":false,"error":"invalid_arguments","message":"ref: must look like @e3","recoverable":true}
 ### pay via confirmation
 {"ok":false,"error":"invalid_arguments","message":"amount: required","recoverable":true}
 ### order without amount

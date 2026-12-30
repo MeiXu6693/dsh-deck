@@ -13,9 +13,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.math.roundToInt
-import com.meixu6693.dshdeck.core.screen.vision.LocateRegistry
-import com.meixu6693.dshdeck.core.screen.vision.Locator
-import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import com.meixu6693.dshdeck.core.screen.observation.InputHints
 import com.meixu6693.dshdeck.core.screen.observation.Look
 import com.meixu6693.dshdeck.core.screen.observation.ObsKind
@@ -50,9 +47,6 @@ private const val LIMIT_TEXT_MAX = 120
 /** 一次就读到空树时等这么久再重读一次:窗口刚切走、正在重绘、无障碍还没吐出节点,都会让这一屏暂时是空的。 */
 private const val BLANK_RETRY_MS = 300L
 
-/** find_visually 找到的一个点:找的是什么、给的原文、视觉模型看到的字;不可逆判定都要看。[unverified]:只靠看图、没有佐证。 */
-internal class Located(val target: String, val text: String?, val seen: String?, val unverified: Boolean = false)
-
 /**
  * 每块屏单独维护控件引用、最近的快照和界面差异链。
  */
@@ -62,7 +56,6 @@ internal class ScreenSession(
     private val recordFrames: Boolean,
     /** 最近一次读到的界面文字(几块屏共用);动作之后读到的和它一样就不再记一遍。 */
     private val lastRead: () -> String?,
-    vision: VisionService? = null,
 ) {
     /** 手机模型结果不按元素数量截断;网页仍沿用自己的输出预算。 */
     private val modelElementsLimit get() = if (surface.id == "phone") Int.MAX_VALUE else MAX_ELEMENTS
@@ -83,21 +76,11 @@ internal class ScreenSession(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>?) = size > ISSUED_MEMORY
     }
 
-    /** find_visually 在这块屏上找到的点(@vN);这块屏上任何写操作后清空。 */
-    val located = LocateRegistry()
-    val locatedInfo = mutableMapOf<String, Located>()
-    /** 上次写操作之后看过 describe:这期间的坐标点击按看图得来的点对待。 */
-    var described = false
-    val locator = vision?.let { Locator(screen, it, located, surface.family) }
-
-    fun clearLocated() { located.clear(); locatedInfo.clear(); described = false }
-
     private var accessRevision = screen.appAccess.current().revision
 
     suspend fun checkAppAccess(current: Boolean = true) {
         val state = screen.appAccess.current()
         if (state.revision != accessRevision) {
-            clearLocated()
             clearPrimed()
             lastSnapshot = null
             recentSnapshots.clear()
@@ -111,7 +94,7 @@ internal class ScreenSession(
     }
 
     /** 这个 snapshotId(读屏的,或看图找到的点的)是这块屏发出的。 */
-    fun owns(snapshotId: String): Boolean = snapshotId in issued || located.has(snapshotId)
+    fun owns(snapshotId: String): Boolean = snapshotId in issued
 
     /** 这块屏读过几次屏(登记编号的读);判效果时据此知道动作之后有没有读过。 */
     var reads = 0
@@ -433,13 +416,6 @@ internal class ScreenSession(
     /** 最近一次读屏判的树够不够用;判效果时据此说「看不出变化」还是「没点上」。 */
     private var lastTree: TreeCheck? = null
 
-    /**
-     * 这一屏的树缺了一块或不能用(只在手机上判,和读屏结果里的 treeQuality 同一口径):光看树判不准时按最近一次读屏(读过屏上文字)的判断。
-     * 按描述找输入框在树里找不到时,据此改看图找。
-     */
-    fun treeBlind(s: ScreenSnapshot): Boolean = surface.id == "phone" &&
-        (TreeAdequacy.ofTree(s).quality ?: lastTree?.quality).let { it == TreeQuality.Partial || it == TreeQuality.Unusable }
-
     private suspend fun settle(ms: Long) {
         screenAttempt { screen.waitStable(ms) }
     }
@@ -512,9 +488,7 @@ internal class ScreenSession(
     /** 树不够用时给模型的说明:屏上文字从哪来、怎么点;配了看图模型时再说没有字的图标怎么找;连字也读不到时说为什么、该怎么找。 */
     private fun treeHint(tree: TreeCheck, ocrStatus: String? = null): String? = when {
         quality(tree) == null -> null
-        ocrStatus != null && locator != null -> Feedback.format("tree_poor.no_text.visual", "ocr" to ocrStatus)
         ocrStatus != null -> Feedback.format("tree_poor.no_text", "ocr" to ocrStatus)
-        locator != null -> Feedback.format("tree_poor.visual", "tree_poor" to Feedback["tree_poor"])
         else -> Feedback["tree_poor"]
     }
 

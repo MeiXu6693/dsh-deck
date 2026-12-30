@@ -1,14 +1,12 @@
 package com.meixu6693.dshdeck.core.tool
 
 import com.meixu6693.dshdeck.core.safety.gate.ConfirmationRequest
-import com.meixu6693.dshdeck.core.screen.vision.VisionService
 import com.meixu6693.dshdeck.core.capability.CapabilityKey
 import com.meixu6693.dshdeck.core.run.RunSpec
 
 /** 本任务的工具配置。各能力自行管理端口。 */
 internal class ToolConfig(
     val recordFrames: Boolean,
-    val vision: VisionService?,
     val inlineScreen: Boolean,
     val runSpec: RunSpec? = null,
 )

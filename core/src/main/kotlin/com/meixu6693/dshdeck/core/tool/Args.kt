@@ -10,9 +10,7 @@ import kotlin.math.roundToInt
 /** 参数校验失败;message 点名字段。 */
 internal class ArgError(val field: String, msg: String) : Exception("$field: $msg")
 
-private val REF_RE = Regex("^@[ev][1-9]\\d*$")
 internal val PAGE_REF_RE = Regex("^@e[1-9]\\d*$")
-internal val LOCATED_REF = Regex("^@v[1-9]\\d*$")
 
 internal class Args(val tool: ToolDef, val o: JsonObject) {
     init {
@@ -101,14 +99,12 @@ internal class Args(val tool: ToolDef, val o: JsonObject) {
         }
     }
 
-    /** [located]:也接受 find_visually 给的 @vN(点击和往一点上打字、清空能用)。 */
-    fun ref(located: Boolean = false): Pair<String, String>? {
+    fun ref(): Pair<String, String>? {
         val r = str("ref"); val s = str("snapshotId")
         if (r == null && s == null) return null
         if (r == null) throw ArgError("ref", "required when snapshotId is given")
         if (s == null) throw ArgError("snapshotId", "required when ref is given")
-        if (!REF_RE.matches(r)) throw ArgError("ref", "must look like @e3")
-        if (!located && LOCATED_REF.matches(r)) throw ArgError("ref", "@vN from locating on screen can only be tapped or typed into; use an @eN ref from a screen read here")
+        if (!PAGE_REF_RE.matches(r)) throw ArgError("ref", "must look like @e3")
         return r to s
     }
 }

@@ -61,7 +61,7 @@ fun harnessPhoneDispatcher(
         if (phone != null) addAll(phone.tools())
     }.filter { !readOnly || it.risk == Risk.Read }
     val config = ToolConfig(
-        recordFrames = recordFrames, vision = null,
+        recordFrames = recordFrames,
         inlineScreen = inlineScreen,
         runSpec = spec,
     )

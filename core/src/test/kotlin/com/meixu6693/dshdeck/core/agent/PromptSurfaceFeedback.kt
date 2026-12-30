@@ -36,7 +36,7 @@ internal object PromptSurfaceFeedback {
         add("invalid: not json", phone, "phone_tap", "{")
         add("invalid: not an object", phone, "phone_tap", "[]")
         add("invalid: required", phone, "phone_type_text", "{}")
-        add("invalid: located ref elsewhere", phone, "phone_type_text", """{"text":"a","ref":"@v1","snapshotId":"s"}""")
+        add("invalid: unsupported ref", phone, "phone_type_text", """{"text":"a","ref":"@v1","snapshotId":"s"}""")
         add("pay via confirmation", phone, "request_confirmation", """{"action":"pay","target":"x","content":"y","app":"com.x"}""")
         add("order without amount", phone, "request_confirmation", """{"action":"order","target":"x","content":"y","app":"com.x"}""")
         add("phone_launch_app bad package", phone, "phone_launch_app", """{"package":"nope"}""")

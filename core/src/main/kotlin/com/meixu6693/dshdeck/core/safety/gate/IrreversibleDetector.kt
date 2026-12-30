@@ -11,7 +11,7 @@ import com.meixu6693.dshdeck.core.screen.uistate.UiElement
 import com.meixu6693.dshdeck.core.safety.gate.GateTarget
 import com.meixu6693.dshdeck.core.safety.gate.IrrevAction
 import com.meixu6693.dshdeck.core.screen.uistate.PressKeys
-import com.meixu6693.dshdeck.core.tool.LOCATED_REF
+import com.meixu6693.dshdeck.core.tool.PAGE_REF_RE
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -215,7 +215,7 @@ object IrreversibleDetector {
     private fun combo(args: JsonObject) = str(args, "key")?.let(CdpKeys::parseCombo)
 
     /** 打字给的是一个点(坐标,或换成坐标之前的 @vN),不是树里的元素。 */
-    private fun atPoint(args: JsonObject) = args["x"] != null || str(args, "ref")?.let(LOCATED_REF::matches) == true
+    private fun atPoint(args: JsonObject) = args["x"] != null || str(args, "ref")?.let { !PAGE_REF_RE.matches(it) } == true
 
     /**
      * 组合键按它能对焦点做什么来判:

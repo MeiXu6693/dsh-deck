@@ -21,7 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 往一点上打字、清空:树里的编号照旧,坐标和看图找到的 @vN 先点再粘贴,粘贴的核对就是点没点中的凭据。 */
+/** 往一点上打字、清空:使用控件编号或坐标。非法编号不能触发输入。 */
 class TypeAtPointTest {
     private class PointScreen(
         private val inner: LocScreen = LocScreen(listOf(uiEl("@e1", "WLAN", listOf(0, 100, 999, 160)))),
@@ -90,10 +90,10 @@ class TypeAtPointTest {
         assertEquals("clearAt 11,48", s.calls.last())
     }
 
-    @Test fun staleVisionRefIsNotTyped() = runTest {
+    @Test fun invalidControlRefIsNotTyped() = runTest {
         val s = PointScreen()
         val r = d(s).execute(call("phone_type_text", """{"text":"hi","ref":"@v9","snapshotId":"loc_x"}""")).content
-        assertEquals("ref_expired", r.s("error"))
+        assertEquals("invalid_arguments", r.s("error"))
         assertTrue(s.calls.isEmpty())
     }
 

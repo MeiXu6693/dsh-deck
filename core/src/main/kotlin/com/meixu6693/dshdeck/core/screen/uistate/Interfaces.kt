@@ -4,7 +4,6 @@ import com.meixu6693.dshdeck.core.harness.PhoneCallAdmission
 import com.meixu6693.dshdeck.core.net.UrlHost
 import com.meixu6693.dshdeck.core.prompt.Feedback
 import com.meixu6693.dshdeck.core.tool.AgentTool
-import com.meixu6693.dshdeck.core.tool.LOCATED_REF
 import com.meixu6693.dshdeck.core.tool.SurfaceLayer
 import com.meixu6693.dshdeck.core.tool.ToolContext
 import com.meixu6693.dshdeck.core.tool.ToolConfig
@@ -17,22 +16,17 @@ import com.meixu6693.dshdeck.core.tool.argStr
 import com.meixu6693.dshdeck.core.tool.fail
 import com.meixu6693.dshdeck.core.tool.failCode
 import com.meixu6693.dshdeck.core.tool.writesScreen
-import com.meixu6693.dshdeck.core.screen.vision.LocateResult
-import com.meixu6693.dshdeck.core.screen.vision.Locator
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 一次动作落在哪里,由界面一侧给出,执行入口的不可逆判定与审批只读它:
- * [args] 是判定用的参数(点看图找到的 @vN 时换成它登记的坐标与所见),[aimed] 是模型那一眼(按 snapshotId 找到的那次读屏,
- * 没给编号时是坐标换算会用的那一屏),[bySight] 表示点的是看图得来的位置,[seen] 是视觉模型复看确认过的所见文字,
+ * [args] 和 [aimed] 分别为原始操作参数与对应的控件快照。
  * [readAgeMs] 是那次读屏距今多久(不知道为 null)。[now] 此刻重新看一眼(只在要判不可逆时读;不登记编号)。
  */
 class ActionTarget internal constructor(
     val args: JsonObject,
     val aimed: ScreenSnapshot?,
-    val bySight: Boolean,
-    val seen: String?,
     val readAgeMs: Long?,
     private val look: suspend () -> ScreenSnapshot?,
 ) {
@@ -48,8 +42,6 @@ private val DESCRIBED_CONFLICTS = listOf("ref", "snapshotId", "x", "y")
 private const val DIALOG_OPEN_CODE = "dialog_open"
 /** 不止一个对得上时最多列几个。 */
 private const val DESCRIBED_LISTED = 6
-/** 看图找过、没找到或没确认的原因(其余是画面拿不到、不能看)。 */
-private val SIGHT_MISSED = setOf("not_found", "name_mismatch", "not_confirmed", "unverified_grounding", "vision_unavailable")
 
 /** 按描述找目标的结果:[Resolved] 是换成编号后的参数和找到的元素,[Failed] 是给模型的失败结果。 */
 sealed interface Described {
@@ -86,7 +78,7 @@ internal class Interfaces(
 
     val focus = SurfaceFocus(surfaces)
     val sessions: Map<String, ScreenSession> = focus.surfaces.associate { s ->
-        s.id to ScreenSession(s, stableRefs, config.recordFrames, lastRead, config.vision)
+        s.id to ScreenSession(s, stableRefs, config.recordFrames, lastRead)
     }
     private val gateView = GateView()
 
@@ -146,7 +138,6 @@ internal class Interfaces(
         // capture to an Android input response after the foreground window may have changed.
         if (tool.writesScreen && kotlinx.coroutines.currentCoroutineContext()[PhoneCallAdmission]?.androidUse == true) {
             return try { body(false) } finally {
-                session.clearLocated()
                 // A screenshot alone cannot refresh scroll container bounds after input.
                 session.movedByDeck()
             }
@@ -167,11 +158,10 @@ internal class Interfaces(
         val aimed = probe?.let { effectTarget(session, tool.verb, o, it.before) }
         val playback = if (config.recordFrames && tool.writesScreen) {
             val frame = session.playbackFrame()
-            val checked = gateView.gateArgs(session, tool.verb, o)
             val snap = gateView.snapshotFor(session, o) ?: probe?.before
             val element = aimed?.first ?: snap?.elements?.firstOrNull { it.ref == o.argStr("ref") }
             com.meixu6693.dshdeck.core.run.record.PlaybackCapture(frame, null,
-                com.meixu6693.dshdeck.core.run.record.PlaybackMark.of(tool.verb, checked, element, snap))
+                com.meixu6693.dshdeck.core.run.record.PlaybackMark.of(tool.verb, o, element, snap))
         } else null
         return Prep(session, probe, aimed, playback)
     }
@@ -201,7 +191,6 @@ internal class Interfaces(
                 if (location != null) result = result.with(record = JsonObject(result.record + location))
             }
         }
-        if (tool.writesScreen && result.content["error"] != JsonPrimitive("invalid_arguments")) session.clearLocated()
         if (config.recordFrames && tool.writesScreen && result.content["error"] != JsonPrimitive("invalid_arguments")) {
             // 重新核对当前页权限和防截屏状态；只采集这次动作所在的屏。
             result = result.with(playback = com.meixu6693.dshdeck.core.run.record.PlaybackCapture(
@@ -215,14 +204,14 @@ internal class Interfaces(
      * 画面区域是目标的范围,坐标动作(含看图找到的点)是落点周围一小块。都没有为 (null, null)。
      */
     private fun effectTarget(session: ScreenSession, verb: Verb, o: JsonObject, before: ScreenSnapshot?): Pair<UiElement?, List<Int>?> {
-        val ref = o.argStr("ref")?.takeIf { !LOCATED_REF.matches(it) }
+        val ref = o.argStr("ref")
         val el = when {
             ref != null -> gateView.snapshotFor(session, o)?.elements?.firstOrNull { it.ref == ref }
             verb == Verb.TypeText || verb == Verb.ClearText -> before?.elements?.firstOrNull { it.focused && it.editable }
             else -> null
         }
         fun num(a: JsonObject, k: String) = (a[k] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.toInt()
-        val point = gateView.gateArgs(session, verb, o).let { a -> num(a, "x")?.let { x -> num(a, "y")?.let { y -> x to y } } }
+        val point = num(o, "x")?.let { x -> num(o, "y")?.let { y -> x to y } }
         val region = el?.bounds?.takeIf { it.size == 4 } ?: point?.let { (x, y) ->
             val d = EffectTuning.POINT_REGION
             listOf((x - d).coerceAtLeast(0), (y - d).coerceAtLeast(0), (x + d).coerceAtMost(999), (y + d).coerceAtMost(999))
@@ -278,46 +267,16 @@ internal class Interfaces(
                     "${e.ref} ${e.role} 「${e.name.take(40)}」 at ${e.bounds}$near$off"
                 })))
             DescribedMatch.None -> {
-                // 打字而这一屏的树缺了一块或不能用:树里对不上不等于屏上没有,改看图找这个框
-                val locator = session.locator
-                val named = DescribedTarget.match(snap.elements, ElementQuery(text, role)) as? DescribedMatch.Found
-                val unexposedField = named?.exact == true && !named.element.role.endsWith("Button", ignoreCase = true)
-                if (verb == Verb.TypeText && locator != null && (session.treeBlind(snap) || unexposedField)) bySight(session, locator, args, shown)
-                else Described.Failed(fail("element_not_found", Feedback.format("described.none",
+                Described.Failed(fail("element_not_found", Feedback.format("described.none",
                     "text" to shown, "role" to (role?.let { " with role $it" } ?: ""), "observe" to observe)))
             }
         }
     }
 
-    /**
-     * 看图找按描述指的输入框(和 find_visually 同一套核对:红框复看,没佐证的标出来),参数换成找到的 @vN:
-     * 之后和模型自己传 @vN 一样,先核对画面没变、那一下点击过不可逆判定,粘贴后按屏上文字核对点没点中。
-     */
-    private suspend fun bySight(session: ScreenSession, locator: Locator, args: JsonObject, shown: String): Described =
-        when (val r = locator.locate(shown, null)) {
-            // 看了没找到(或看图这一下出错):换个说法或给点;画面拿不到、不能看(受保护、还没开 App)照 find_visually 的说明
-            is LocateResult.NotFound -> Described.Failed(fail("element_not_found", Feedback.format("described.not_seen",
-                "text" to shown, "reason" to r.reason,
-                "next" to if (r.reason in SIGHT_MISSED) Feedback["described.not_seen.retry"] else r.message)))
-            is LocateResult.Found -> {
-                session.locatedInfo[r.ref] = Located(shown, null, r.seen, r.unverified)
-                Described.Resolved(
-                    JsonObject(args.filterKeys { it != DESCRIBED_ELEMENT && it != DESCRIBED_ROLE } +
-                        mapOf("ref" to JsonPrimitive(r.ref), "snapshotId" to JsonPrimitive(r.snapshotId))),
-                    null,
-                    JsonObject(listOfNotNull("resolvedFrom" to JsonPrimitive(shown), "foundBySight" to JsonPrimitive(true),
-                        r.seen?.let { "seen" to JsonPrimitive(it) }).toMap()),
-                )
-            }
-        }
-
     /** 执行入口看的这一步的目标(见 [ActionTarget]);只读,不执行任何动作。 */
     fun actionTarget(tool: AgentTool?, args: JsonObject): ActionTarget {
         val session = sessionFor(tool)
-        val verb = tool?.verb
-        val checked = gateView.gateArgs(session, verb, args)
-        return ActionTarget(checked, gateView.snapshotFor(session, checked), gateView.visionSourced(session, verb, args),
-            gateView.confirmedSeen(session, verb, args), snapshotAgeMs(args.argStr("snapshotId")), ::peek)
+        return ActionTarget(args, gateView.snapshotFor(session, args), snapshotAgeMs(args.argStr("snapshotId")), ::peek)
     }
 
     /** 那次读屏距今多少毫秒;不在任何一块屏最近几次里为 null。 */

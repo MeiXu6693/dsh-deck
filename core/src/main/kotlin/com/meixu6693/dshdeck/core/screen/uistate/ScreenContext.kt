@@ -13,8 +13,6 @@ import com.meixu6693.dshdeck.core.tool.fail
 import com.meixu6693.dshdeck.core.tool.refExpired
 import com.meixu6693.dshdeck.core.tool.okObj
 import com.meixu6693.dshdeck.core.tool.switchHint
-import com.meixu6693.dshdeck.core.screen.vision.LocateRegistry
-import com.meixu6693.dshdeck.core.screen.vision.Locator
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,18 +46,6 @@ internal val ToolContext.screen: ScreenPort get() = session.screen
 /** 此刻在操作的那块屏。 */
 internal val ToolContext.surface: Surface get() = focus.current
 internal val ToolContext.lastSnapshot: ScreenSnapshot? get() = session.lastSnapshot
-
-/** 此刻那块屏上 find_visually 找到的点(@vN);那块屏上任何写操作后清空。 */
-internal val ToolContext.located: LocateRegistry get() = session.located
-internal val ToolContext.locatedInfo: MutableMap<String, Located> get() = session.locatedInfo
-
-/** 上次写操作之后看过 describe:这期间的坐标点击按看图得来的点对待。 */
-internal var ToolContext.described: Boolean
-    get() = session.described
-    set(v) { session.described = v }
-internal val ToolContext.locator: Locator? get() = session.locator
-
-internal fun ToolContext.clearLocated() = session.clearLocated()
 
 /** 端口的动作结果转成工具结果:没变化、被切到别的 App、页面没静下来都写进提示;失败按错误码给说明。 */
 internal fun ToolContext.action(r: ActionResult): ToolExecution = when (r) {

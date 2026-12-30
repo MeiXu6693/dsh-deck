@@ -72,7 +72,6 @@ class ConfirmDecision(
         }
         val policy = origin.policy
         val target = tools.gateTarget(tool)
-        // 这一步落在哪里由界面一侧给出;点看图找到的 @vN 时参数已换成它登记的坐标和找的文字
         val aim = tools.interfaces.actionTarget(tools.declared(tool), args)
         val checked = aim.args
         if (ownApp(tool, args, aim.aimed)) return Decision.OwnApp
@@ -87,12 +86,10 @@ class ConfirmDecision(
         val snap = aim.aimed
         val fresh = aim.now()
         if (ownApp(tool, args, fresh)) return Decision.OwnApp
-        // 复看确认过的所见文字(@vN 才有):读屏里没有文字时(自绘界面)付款的同意按它核对象
-        val seen = aim.seen
         val hit = IrreversibleDetector.classify(target, checked, snap, fresh)
         val risk = risks.assess(verb, hit) { fresh ?: snap }
         outwardSite = outward(hit, fresh ?: snap)
-        approve(tool, checked, origin, hit, risk, fresh ?: snap, typing, seen)?.let { return it }
+        approve(tool, checked, origin, hit, risk, fresh ?: snap, typing)?.let { return it }
         if (hit != null || !IrreversibleDetector.unresolved(target, checked, snap, fresh)) return Decision.Clear
         return if (policy.refuseUnresolved) Decision.Unresolved else Decision.Traced(unresolvedDetail(args, aim.readAgeMs, fresh != null))
     }
@@ -112,7 +109,7 @@ class ConfirmDecision(
     /** 按来源判;要花钱时核对用户的一次性同意。放行为 null。 */
     private fun approve(
         tool: String, checked: JsonObject, origin: Origin, hit: Irreversible?, risk: Risk, screen: ScreenSnapshot?,
-        typing: String?, seen: String?,
+        typing: String?,
     ): Decision? {
         val policy = origin.policy
         // 没命中不可逆判定的(工具自己声明的风险):有申报按申报记,否则按动作落在的元素记成「其他」
@@ -129,7 +126,7 @@ class ConfirmDecision(
         }
         val required = Decision.Required(asked, risk.ask)
         val gate = confirmations?.takeIf { policy.usesGrant } ?: return required.also { audit("required") }
-        val permit = risk.ask?.let { gate.permitsExactly(it, origin.step) } ?: gate.permits(asked, screen, origin.step, typing, listOfNotNull(seen))
+        val permit = risk.ask?.let { gate.permitsExactly(it, origin.step) } ?: gate.permits(asked, screen, origin.step, typing, emptyList())
         return when (val p = permit) {
             Permit.Allowed -> null.also { audit("allowed") }
             Permit.NoGrant -> required.also { audit("required") }
@@ -153,17 +150,13 @@ class ConfirmDecision(
     }
 
     companion object {
-        /**
-         * 不读屏的预判(大小模型分工用):按上一次读屏,这一步可能是不可逆的,或不知道点的是什么(看图得来、找不到元素);
-         * 这样的一步交主模型做。
-         */
         fun mayBeIrreversible(tools: ToolDispatcher, tool: String, args: JsonObject): Boolean {
             val target = tools.gateTarget(tool)
             if (!IrreversibleDetector.needsCheck(target, args)) return false
             val aim = tools.interfaces.actionTarget(tools.declared(tool), args)
             val checked = aim.args
             val snap = aim.aimed
-            return aim.bySight || IrreversibleDetector.classify(target, checked, snap) != null ||
+            return IrreversibleDetector.classify(target, checked, snap) != null ||
                 IrreversibleDetector.unresolved(target, checked, snap)
         }
     }

@@ -54,6 +54,7 @@ internal object DeckUpdateCoordinator {
         val total: Long = 0,
         val digest: String = "",
         val selection: String = "",
+        val retryCheck: Boolean = false,
     ) {
         fun snapshot(): JSONObject = JSONObject()
             .put("current", current)
@@ -70,7 +71,9 @@ internal object DeckUpdateCoordinator {
     private var originalChannel: HarnessChannel? = null
     private var apkRelease: ReleaseInfo? = null
     private var activity = WeakReference<WebShellActivity>(null)
-    private var dailyPending = false
+    private var dailyChecking = false
+    private var dailyReady = false
+    private var attemptedThisVisit: String? = null
     private var dailyAction: String? = null
 
     @Synchronized
@@ -162,7 +165,7 @@ internal object DeckUpdateCoordinator {
             withTimeoutOrNull(5_000L) { job.reply.await() } ?: run {
                 if (!synchronized(this) { job.claimed }) {
                     check(job.target.isEmpty()) { "插件请求未被接收，请先更新 Android Use 组合包" }
-                    return Row(phase = Phase.Unavailable, message = "请先在 DSH 插件页更新 Android Use 组合包并重启")
+                    return Row(phase = Phase.Unavailable, retryCheck = true, message = "请先在 DSH 插件页更新 Android Use 组合包并重启")
                 }
                 withTimeoutOrNull(timeout) { job.reply.await() } ?: error("插件请求超时，请在插件页确认结果")
             }
@@ -170,7 +173,7 @@ internal object DeckUpdateCoordinator {
             synchronized(this) { if (pluginJob === job) pluginJob = null }
         }
         if (job.target.isEmpty() && response.optBoolean("unavailable")) {
-            return Row(phase = Phase.Unavailable, message = "DSH 插件管理器尚未就绪，请稍后重新检查")
+            return Row(phase = Phase.Unavailable, retryCheck = true, message = "DSH 插件管理器尚未就绪，请稍后重新检查")
         }
         check(response.optBoolean("ok")) { pluginErrorText(response.optString("error")) }
         if (response.optBoolean("disabled")) return Row(phase = Phase.Unavailable, message = when (response.optString("reason")) {
@@ -192,41 +195,90 @@ internal object DeckUpdateCoordinator {
     }
 
     @Synchronized
+    fun dailySnapshot(settings: HarnessSettings): JSONObject {
+        val history = settings.dailyUpdate
+        return JSONObject().put("checking", dailyChecking)
+            .put("checkedAt", history.checkedAt)
+            .put("result", history.result?.name?.lowercase().orEmpty())
+    }
+
+    @Synchronized
     fun setDailyUpdates(app: DeckApp, enabled: Boolean) {
-        HarnessSettings(app).dailyUpdates = enabled
+        val settings = HarnessSettings(app)
+        settings.dailyUpdates = enabled
         if (!enabled) {
-            dailyPending = false
-            dailyAction = null
+            dailyChecking = false
+            clearReminder(settings)
         }
     }
 
-    /** The foreground Web client claims one reminder, including across reloads during a check. */
+    private fun clearReminder(settings: HarnessSettings) {
+        val history = settings.dailyUpdate
+        if (history.result?.offer == true) {
+            settings.dailyUpdate = history.copy(dismissedDay = LocalDate.now().toString())
+        }
+        dailyReady = false
+        dailyAction = null
+    }
+
+    @Synchronized
+    fun dismissDailyUpdates(host: WebShellActivity, action: String): Boolean {
+        if (activity.get() !== host || action != dailyAction) return false
+        clearReminder(HarnessSettings(host))
+        return true
+    }
+
+    /** The voice assistant can keep the WebView running even when the user cannot see it. */
     @Synchronized
     fun dailyUpdates(host: WebShellActivity): String? {
-        if (activity.get() !== host) return null
+        if (activity.get() !== host || !host.dailyUpdatesVisible) return null
         val app = host.application as DeckApp
         val settings = HarnessSettings(app)
         if (!settings.dailyUpdates) return null
         val today = LocalDate.now().toString()
-        if (settings.lastUpdateDay != today) {
-            val selected = HarnessRuntime(app).activeIdentity?.channel ?: return null
-            if (!check(app, selected)) return null
-            settings.lastUpdateDay = today
-            dailyPending = true
+        if (dailyChecking) {
+            attemptedThisVisit = today
+            return "checking"
         }
-        if (!dailyPending) return null
-        if (rows.values.any { it.phase == Phase.Checking }) return "checking"
-        dailyPending = false
-        val items = request("daily", row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)
-        if (items.isEmpty()) return null
-        dailyAction = "daily-" + java.util.UUID.randomUUID()
-        return snapshot().put("action", dailyAction).toString()
+        val step = settings.dailyUpdate.next(
+            today, attempted = attemptedThisVisit == today, ready = dailyReady, offered = dailyAction != null,
+        )
+        when (step) {
+            DailyUpdate.Step.None -> return null
+            DailyUpdate.Step.Check -> {
+                val selected = HarnessRuntime(app).activeIdentity?.channel ?: return null
+                if (!check(app, selected)) return null
+                dailyChecking = true
+                attemptedThisVisit = today
+                android.util.Log.i("DeckUpdates", "Daily check started")
+                return "checking"
+            }
+            DailyUpdate.Step.Offer -> {
+                val items = request("daily", row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)
+                if (items.isEmpty()) return null
+                dailyAction = "daily-" + java.util.UUID.randomUUID()
+                return snapshot().put("action", dailyAction).toString()
+            }
+        }
+    }
+
+    // Finish under the same lock as check() even if the WebView was hidden before the final reply.
+    @Synchronized
+    private fun saveCheck(app: DeckApp, item: Item, result: Row) {
+        rows[item] = result
+        if (!dailyChecking || rows.values.any { it.phase == Phase.Checking }) return
+        dailyChecking = false
+        val settings = HarnessSettings(app)
+        val history = settings.dailyUpdate.finished(rows.values, System.currentTimeMillis(), LocalDate.now().toString())
+        settings.dailyUpdate = history
+        dailyReady = history.result?.offer == true
+        android.util.Log.i("DeckUpdates", "Daily check finished: ${history.result}")
     }
 
     @Synchronized
     fun check(app: DeckApp, selectedChannel: HarnessChannel): Boolean {
         if (busy(row(Item.Runtime).phase, row(Item.Plugin).phase, row(Item.Apk).phase)) return false
-        dailyPending = false
+        dailyReady = false
         dailyAction = null
         val checkJob = PluginJob("").also { pluginJob = it }
         originalChannel = HarnessSettings(app).updateChannel
@@ -261,11 +313,12 @@ internal object DeckUpdateCoordinator {
                         }
                     }
                 } catch (cancelled: CancellationException) {
+                    saveCheck(app, item, Row(current = row(item).current, phase = Phase.CheckFailed))
                     throw cancelled
                 } catch (failure: Exception) {
                     Row(current = row(item).current, phase = Phase.CheckFailed, message = errorText(app, failure))
                 }
-                save(item, result)
+                saveCheck(app, item, result)
                 if (item == Item.Runtime) tryOpenInstaller(app)
             }
         }
@@ -283,14 +336,17 @@ internal object DeckUpdateCoordinator {
             row(Item.Apk).phase,
         )
         if (requested.isEmpty()) return false
-        dailyPending = false
-        dailyAction = null
         if (Item.Apk in requested && row(Item.Apk).phase.pendingInstall &&
             Item.Plugin !in requested && Item.Runtime !in requested) {
             scope.launch { tryOpenInstaller(app, userRequested = true) }
             return true
         }
         val release = if (Item.Apk in requested) apkRelease ?: return false else null
+        if (key == dailyAction) clearReminder(HarnessSettings(app))
+        else {
+            dailyReady = false
+            dailyAction = null
+        }
         val previous = row(Item.Runtime)
         val runtime = Item.Runtime in requested
         if (runtime) rows[Item.Runtime] = previous.copy(phase = Phase.Downloading, received = 0, total = 0)
@@ -470,7 +526,10 @@ internal object DeckUpdateCoordinator {
 
     @Synchronized
     fun pause(context: WebShellActivity) {
-        if (activity.get() === context) activity.clear()
+        if (activity.get() !== context) return
+        activity.clear()
+        attemptedThisVisit = null
+        dailyAction = null
     }
 
     @Synchronized

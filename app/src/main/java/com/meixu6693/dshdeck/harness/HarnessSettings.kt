@@ -62,9 +62,24 @@ internal class HarnessSettings(context: Context) {
         get() = prefs.getBoolean("daily-updates", true)
         set(value) { prefs.edit().putBoolean("daily-updates", value).apply() }
 
-    var lastUpdateDay: String?
-        get() = prefs.getString("last-update-day", null)
-        set(value) { prefs.edit().putString("last-update-day", value).apply() }
+    // The legacy last-update-day marked an attempt, even if the process died before a reply.
+    var dailyUpdate: DailyUpdate
+        get() {
+            val result = prefs.getString("daily-check-result", null)
+            return DailyUpdate(
+                checkedAt = prefs.getLong("daily-check-at", 0),
+                result = DailyUpdate.Result.entries.firstOrNull { it.name == result },
+                completedDay = prefs.getString("daily-check-completed", null),
+                dismissedDay = prefs.getString("daily-check-dismissed", null),
+            )
+        }
+        set(value) {
+            prefs.edit().putLong("daily-check-at", value.checkedAt)
+                .putString("daily-check-result", value.result?.name)
+                .putString("daily-check-completed", value.completedDay)
+                .putString("daily-check-dismissed", value.dismissedDay)
+                .remove("last-update-day").apply()
+        }
 
     /**
      * 启动时交给 DSH 的默认沙箱模式(DSH_PERMISSION_MODE)。null 表示不覆盖,

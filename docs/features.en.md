@@ -34,7 +34,7 @@ Both **Phone assistant wake-up** and **Submit voice commands automatically** are
 
 Say the wake phrase on an unlocked phone. Deck tries to dismiss the assistant and shows the floating whale over your current app. Start speaking when the listening indicator appears. Pause for about 1.4 seconds or tap **Finish** to transcribe. About eight seconds without speech cancels the recording. Cancel, go back or lock the phone to discard a recording in progress.
 
-When automatic submission is off, the whale displays the transcript and only creates a session when you tap **Send**. Enable it in advance to send recognized text straight to a new session. Nearby voices and recognition errors can also start tasks. Neither mode inserts text into a running session. Holding the whale still requires review.
+When automatic submission is off, the whale displays the transcript and only creates a session in the default workspace when you tap **Send**. Enable it in advance to send recognized text straight to a new session in that workspace. Nearby voices and recognition errors can also start tasks. Neither mode inserts text into a running session or switches to another workspace if the default is unavailable. Holding the whale still requires review.
 
 The phone assistant detects the wake phrase. Opening the same window manually or with a power button can also trigger recording. This feature requires local DSH. Forwarding pauses while locked, during calls and after explicitly quitting Deck. Some systems hide assistant windows or restrict background recording.
 

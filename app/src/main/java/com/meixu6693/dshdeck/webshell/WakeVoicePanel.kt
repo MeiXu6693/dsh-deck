@@ -7,32 +7,20 @@ import android.media.AudioManager
 import android.view.Gravity
 import android.view.ViewTreeObserver
 import android.widget.Toast
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -40,14 +28,18 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayPlacement
 import com.meixu6693.dshdeck.cap.phone.a11y.OverlayWindow
 import com.meixu6693.dshdeck.remote.RemoteActivity
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
+import com.meixu6693.dshdeck.ui.components.ButtonKind
+import com.meixu6693.dshdeck.ui.components.ButtonSize
+import com.meixu6693.dshdeck.ui.components.DeckButton
 import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
+import com.meixu6693.dshdeck.ui.theme.DeckShapes
+import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.assistant.AssistantWindow
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
@@ -55,8 +47,6 @@ import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.ui.theme.animationsOff
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** The accessibility window owns one request. No Activity or WebView is launched. */
@@ -105,7 +95,7 @@ internal class WakeVoice private constructor(val automatic: Boolean) {
             val overlays = service.overlays()
             val placement = OverlayPlacement(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, y = overlays.area().insetBottom)
             val panel = overlays.open(placement, secure = true) {
-                DeckTheme(dark = true, reduceMotion = animationsOff(context)) { WakeVoicePanel(wake) }
+                DeckTheme(reduceMotion = animationsOff(context)) { WakeVoicePanel(wake) }
             } ?: return voiceStage("panel-unavailable")
             voiceStage("panel-open")
             showing = wake
@@ -122,11 +112,6 @@ private fun WakeVoicePanel(wake: WakeVoice) {
     val cancel = { PreviewVoice.cancelWake(wake) }
     val view = LocalView.current
     val context = LocalContext.current
-    val still = animationsOff(context)
-    val reveal = remember(wake) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(reveal) {
-        if (!still) reveal.animateTo(1f, tween(240))
-    }
     DisposableEffect(view, wake) {
         val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
             if (wake.focused && !focused) cancel()
@@ -166,83 +151,69 @@ private fun WakeVoicePanel(wake: WakeVoice) {
             cancel()
         }
     }
+    val colors = DeckTheme.colors
+    val transcript = wake.transcript
+    val title = when {
+        wake.sending -> R.string.voice_review_sending
+        transcript != null -> R.string.vendor_wake_confirm
+        wake.listening -> R.string.vendor_wake_listening
+        wake.transcribing -> R.string.voice_converting
+        else -> R.string.overlay_voice_preparing
+    }
     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                .graphicsLayer {
-                    alpha = .45f + reveal.value * .55f
-                    translationY = (1f - reveal.value) * 48.dp.toPx()
-                    scaleX = .92f + reveal.value * .08f
-                }
-                .clip(RoundedCornerShape(32.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF202540), Color(0xFF101329))))
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Surface(
+            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),
+            shape = DeckShapes.Card, color = colors.surface,
+            border = BorderStroke(.5.dp, colors.edge), shadowElevation = 8.dp,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeckFloatingMark(36.dp, running = true, waiting = wake.transcript != null && !wake.sending)
-                Text(stringResource(when {
-                    wake.sending -> R.string.voice_review_sending
-                    wake.transcript != null -> R.string.vendor_wake_confirm
-                    wake.listening -> R.string.vendor_wake_listening
-                    wake.transcribing -> R.string.voice_converting
-                    else -> R.string.overlay_voice_preparing
-                }), Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = Color.White, fontSize = 17.sp)
-                if (wake.listening) Text("${wake.seconds / 60}:" + (wake.seconds % 60).toString().padStart(2, '0'),
-                    fontSize = 14.sp, color = Color(0xFFBCD2FA))
-            }
-            val transcript = wake.transcript
-            if (transcript != null) {
-                Text(transcript, Modifier.fillMaxWidth().heightIn(max = 180.dp)
-                    .verticalScroll(rememberScrollState()).padding(vertical = 14.dp), color = Color.White, fontSize = 18.sp)
-            } else {
-                VoiceRibbons(wake, still)
-                if (!wake.sending) Text(stringResource(if (wake.automatic) R.string.vendor_auto_hint
-                    else R.string.vendor_review_hint), color = Color(0xFFBCD2FA), fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            if (!wake.sending) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = cancel, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.voice_review_cancel), color = Color.White)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DeckFloatingMark(32.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(title), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = DeckType.BodyStrong, color = colors.ink)
+                        if (!wake.sending) Text(
+                            stringResource(if (wake.automatic) R.string.vendor_auto_hint else R.string.vendor_review_hint),
+                            style = DeckType.Caption, color = colors.ink2,
+                        )
+                    }
+                    if (wake.listening) {
+                        VoiceLevel(wake)
+                        Text("${wake.seconds / 60}:" + (wake.seconds % 60).toString().padStart(2, '0'),
+                            style = DeckType.Label, color = colors.ink2)
+                    }
                 }
-                if (wake.listening || transcript != null) Button(
-                    onClick = {
-                        if (transcript != null) PreviewVoice.confirmWake(wake) else PreviewVoice.finishWake(wake)
-                    }, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC3F9F3), contentColor = Color(0xFF142238)),
-                ) { Text(stringResource(if (transcript != null) R.string.voice_review_send else R.string.vendor_wake_finish)) }
+                if (transcript != null && !wake.sending) {
+                    Text(transcript, Modifier.fillMaxWidth().heightIn(max = 160.dp)
+                        .verticalScroll(rememberScrollState()), style = DeckType.Body, color = colors.ink)
+                }
+                if (!wake.sending) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DeckButton(stringResource(R.string.voice_review_cancel), cancel, Modifier.weight(1f),
+                        kind = ButtonKind.Tonal, size = ButtonSize.Medium)
+                    if (wake.listening || transcript != null) {
+                        DeckButton(
+                            stringResource(if (transcript != null) R.string.voice_review_send else R.string.vendor_wake_finish),
+                            { if (transcript != null) PreviewVoice.confirmWake(wake) else PreviewVoice.finishWake(wake) },
+                            Modifier.weight(1f), size = ButtonSize.Medium,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun VoiceRibbons(wake: WakeVoice, still: Boolean) {
-    val phase = if (still) null else rememberInfiniteTransition(label = "voice").animateFloat(
-        initialValue = 0f, targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "flow",
+private fun VoiceLevel(wake: WakeVoice) {
+    val color = DeckTheme.colors.accent
+    val level by animateFloatAsState(
+        sqrt(wake.level.coerceIn(0f, 1f)), tween(if (DeckTheme.reduceMotion) 0 else 100), label = "input",
     )
-    val energy by animateFloatAsState(if (wake.listening && !still) sqrt(wake.level) else 0f,
-        animationSpec = tween(105), label = "level")
-    val colors = remember { listOf(Color(0xFF41DFF2), Color(0xFF72FFE1), Color(0xFF89A6FF), Color(0xFFDD8CFF)) }
-    Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-        val time = phase?.value ?: 0f
-        val amplitude = size.height * (if (wake.listening) .10f + .36f * energy else .065f)
-        val brush = Brush.horizontalGradient(colors)
-        val path = Path()
-        repeat(5) { band ->
-            path.reset()
-            for (i in 0..120) {
-                val x = i / 120f
-                val envelope = sin(PI * x)
-                val wave = sin(x * 4 * PI + time + band * .75) * .70 +
-                    sin(x * 7 * PI - time * 2 + band * .48) * .30
-                val y = size.height * .5f + amplitude * (envelope * wave).toFloat()
-                if (i == 0) path.moveTo(0f, y) else path.lineTo(x * size.width, y)
-            }
-            drawPath(path, brush, alpha = .075f, style = Stroke(10.dp.toPx()))
-            drawPath(path, brush, alpha = .48f + band * .12f, style = Stroke(1.5.dp.toPx()))
+    Canvas(Modifier.size(22.dp, 18.dp)) {
+        repeat(5) { index ->
+            val x = (index + .5f) * size.width / 5
+            val height = size.height * (.04f + level * (.4f - .12f * kotlin.math.abs(index - 2)))
+            drawLine(color, Offset(x, center.y - height), Offset(x, center.y + height), 2.dp.toPx(), StrokeCap.Round)
         }
     }
 }

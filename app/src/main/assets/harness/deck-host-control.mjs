@@ -385,7 +385,23 @@ async function voiceRequest(ctx, request) {
       return { status: 'changed' }
     }
     if (voice !== run || !sameService(ctx, 'sessionController', run.sessions)) return { status: 'changed' }
-    const sessionId = target.id ?? (await run.sessions.create({})).sessionId
+    let options = {}
+    if (run.wake) {
+      // Only the registry knows the original default, including renamed phone folders.
+      // Never create a replacement directory or fall back to an unrelated workspace.
+      let workspace
+      try {
+        workspace = await ctx.workspaceRegistry.initializeDefault(() => {
+          throw new Error('Default workspace not initialized')
+        })
+      } catch {
+        return { status: 'workspace' }
+      }
+      if (!workspace?.id) return { status: 'workspace' }
+      if (voice !== run || !sameService(ctx, 'sessionController', run.sessions)) return { status: 'changed' }
+      options = { workspaceId: workspace.id }
+    }
+    const sessionId = target.id ?? (await run.sessions.create(options)).sessionId
     if (!sessionId || voice !== run || !sameService(ctx, 'sessionController', run.sessions) ||
         ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)) return { status: 'changed' }
     const result = await run.sessions.prompt({ sessionId, requestId: id, mode: 'queue',

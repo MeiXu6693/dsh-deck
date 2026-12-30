@@ -49,5 +49,9 @@ class BridgeContract(unittest.TestCase):
 
     def test_mirror_probe_uses_the_signed_recipe(self):
         source = next((ROOT / 'app/src/androidTest').rglob('MirrorProbeDeviceTest.kt')).read_text()
-        self.assertIn('RuntimeRecipe.parse', source)
+        self.assertIn('JanuxClosure(context.assets.open(BundledRuntime.ASSET)', source)
+        self.assertIn('closure.items.maxBy { it.bytes }', source)
+        self.assertIn('val mirrors = sample.sources', source)
+        self.assertIn('DownloadMirror.probe(', source)
+        self.assertIn('expectedSize = sample.bytes', source)
         self.assertNotIn('minirootfs-', source)

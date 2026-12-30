@@ -332,6 +332,7 @@ internal object PreviewVoice {
             "disabled" -> R.string.overlay_voice_install
             "unprepared" -> R.string.overlay_voice_prepare
             "signin" -> R.string.overlay_voice_signin
+            "workspace" -> R.string.vendor_wake_workspace_missing
             "closed", "changed" -> R.string.overlay_voice_closed
             "mic" -> R.string.overlay_voice_mic
             "empty" -> R.string.overlay_voice_empty

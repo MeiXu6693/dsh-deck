@@ -38,12 +38,13 @@
     <string name="vendor_wake_detail">On an unlocked phone, a wake phrase, power button or manual launch of the same assistant window can start recording. The floating whale shows when the microphone is listening. Your selected DSH recognizer transcribes the audio. Requires accessibility, microphone access and local DSH.</string>
     <string name="overlay_voice_host">Open local Deck and wait for DSH to start before recording.</string>
     <string name="overlay_voice_local">Floating voice input is available only in local Deck.</string>
-    <string name="vendor_wake_listening">Listening · Pause to finish</string>
+    <string name="vendor_wake_listening">Listening</string>
     <string name="vendor_wake_finish">Finish</string>
     <string name="vendor_auto_title">Submit voice commands automatically</string>
-    <string name="vendor_auto_detail">Send recognized text to a new session without confirmation. Nearby voices or recognition errors can also start tasks. Holding the whale still requires confirmation.</string>
-    <string name="vendor_auto_hint">Transcripts go directly to a new session</string>
-    <string name="vendor_review_hint">Review the text before sending</string>
+    <string name="vendor_auto_detail">Send recognized text to a new session in the default workspace without confirmation. Nearby voices or recognition errors can also start tasks. Holding the whale still requires confirmation.</string>
+    <string name="vendor_auto_hint">Pause to send to the default workspace</string>
+    <string name="vendor_review_hint">Review before sending to the default workspace</string>
     <string name="vendor_wake_sent">Sent to a new session</string>
-    <string name="vendor_wake_confirm">Send to a new session?</string>
+    <string name="vendor_wake_confirm">Send voice command?</string>
+    <string name="vendor_wake_workspace_missing">The default workspace is unavailable. Nothing was sent. Check your workspaces in DSH.</string>
 </resources>

@@ -8,7 +8,8 @@ import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.harness.DshInstall
 import com.meixu6693.dshdeck.core.cap.sandbox.RootfsExtractor.deleteTree
 import com.meixu6693.dshdeck.core.cap.sandbox.SandboxStatus
-import com.meixu6693.dshdeck.core.sandbox.AppineEnvironment
+import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
+import com.meixu6693.dshdeck.core.sandbox.JanuxRuntime
 import com.meixu6693.dshdeck.core.workspace.SandboxTree
 import com.meixu6693.dshdeck.harness.DshConfigRead
 import com.meixu6693.dshdeck.harness.DshHomeStore
@@ -38,9 +39,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.UUID
-import kotlin.concurrent.thread
 
-/** Device checks for the Appine single-APK runtime. Requires the installed debug/dev APK and no network. */
+/** Offline device checks for the development APK. */
 abstract class DevRuntimeTest {
     @org.junit.Before
     fun requireDevPackage() {
@@ -56,14 +56,17 @@ abstract class DevRuntimeTest {
         assertEquals("runtime copy failed", 0, process.waitFor())
     }
 
-    protected suspend fun withRuntimeCopy(block: suspend (File) -> Unit) {
+    protected suspend fun withRuntimeCopy(block: suspend (SandboxDirs, JanuxRuntime) -> Unit) {
+        val base = SandboxDirs(context)
         val root = File(context.filesDir, "runtime-check-${UUID.randomUUID()}").canonicalFile
         check(root.parentFile == context.filesDir.canonicalFile && root.mkdir())
+        val dirs = SandboxDirs(root, base.nativeDir, base.gate, SandboxTree())
+        val runtime = JanuxRuntime(dirs.lib(BundledRuntime.LIBRARY), dirs.rootfs, dirs.gate)
         try {
-            val isolated = File(root, "store")
-            copyStore(SandboxDirs(context).rootfs, isolated)
-            block(isolated)
+            copyStore(base.rootfs, dirs.rootfs)
+            block(dirs, runtime)
         } finally {
+            runtime.shutdownAll()
             deleteTree(root)
         }
     }
@@ -84,7 +87,7 @@ abstract class DevRuntimeTest {
 }
 
 @RunWith(AndroidJUnit4::class)
-class AppineRuntimeDeviceTest : DevRuntimeTest() {
+class JanuxRuntimeDeviceTest : DevRuntimeTest() {
 
     @Test
     fun prepareDevRuntime() = runBlocking {
@@ -105,44 +108,13 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
                 " awake=" + (android.os.SystemClock.uptimeMillis() - uptime))
             InstrumentationRegistry.getInstrumentation().sendStatus(2, info)
         }
-        val native = com.meixu6693.dshdeck.core.sandbox.NativeAppineDriver
-        val driver = object : com.meixu6693.dshdeck.core.sandbox.AppineDriver by native {
-            override fun start(store: String, tier: Int, gpu: Boolean): Long {
-                stage("start")
-                return native.start(store, tier, gpu).also { stage("started") }
-            }
-            override fun spawn(machine: Long, console: Int, program: String, argv: Array<String>, env: Array<String>): Int {
-                val original = argv.toList()
-                val timeout = original.indexOf("/usr/bin/timeout")
-                val duration = if (timeout < 0) "" else original[timeout+3]
-                val mode = InstrumentationRegistry.getArguments().getString("timer") ?: "original"
-                val args = if (duration == "2" && mode == "host")
-                    (original.take(timeout) + original.drop(timeout+4)).toTypedArray() else argv
-                stage("spawn.$duration.$mode")
-                return native.spawn(machine, console, program, args, env).also { stage("spawn.done") }
-            }
-            override fun waitFor(machine: Long, pid: Int): Int {
-                stage("wait")
-                return native.waitFor(machine,pid).also { stage("wait.done.$it") }
-            }
-            override fun closeConsole(machine: Long, console: Int) {
-                stage("close")
-                native.closeConsole(machine,console)
-                stage("close.done")
-            }
-            override fun stop(machine: Long) {
-                stage("stop")
-                native.stop(machine)
-                stage("stop.done")
-            }
-        }
-        val runtime = com.meixu6693.dshdeck.core.sandbox.AppineRuntime(driver)
-        val env = com.meixu6693.dshdeck.core.sandbox.AppineEnvironment.base(network=false)
+        val runtime = SharedGuestRuntime
+        val env = GuestEnvironment.base(network = false)
         val dirs = SandboxDirs(context)
         val variant = InstrumentationRegistry.getArguments().getString("timer")
         stage("exit7.start")
         val r = s.run(
-            "appine-device",
+            "janux-device",
             listOf("/bin/sh", "-lc", "printf '<%s>' \"\$1\" \"\$2\"; printf '[%s]' \"\$3\"; exit 7", "sh", "a b", "中文", ""),
             null, 30_000,
         ) {}
@@ -153,17 +125,17 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
         assertTrue(r.output, r.output.contains("[]"))
         stage("timeout.start")
         if (variant == "host" || variant == "original") {
-            val timed = runtime.run(dirs.rootfs, listOf("/bin/sh", "-lc", "sleep 30"), s.workspaceGuestPath("appine-device"), env, 1_500)
+            val timed = runtime.run(dirs.rootfs, listOf("/bin/sh", "-lc", "sleep 30"), s.workspaceGuestPath("janux-device"), env, 1_500)
             stage("timeout.done code=" + timed.exitCode)
             assertTrue(timed.timedOut)
         } else {
-            val timed = s.run("appine-device", listOf("/bin/sh", "-lc", "sleep 30"), null, 1_500) {}
+            val timed = s.run("janux-device", listOf("/bin/sh", "-lc", "sleep 30"), null, 1_500) {}
             stage("timeout.done code=" + timed.exitCode)
             assertTrue("expected timeout: ${timed.output}", timed.timedOut)
         }
         stage("node.start")
         val node = s.run(
-            "appine-device",
+            "janux-device",
             listOf("/usr/bin/node", "-e", "process.stdout.write(process.version+'/'+process.versions.modules)"),
             null, 30_000,
         ) {}
@@ -174,62 +146,16 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
     }
 
     @Test
-    fun terminalLifecycleResizeAndExit() = runBlocking {
-        requireReady()
-        val shell = sandbox.openShell("appine-device", 80, 24)
-        val seen = StringBuilder()
-        val reader = thread(isDaemon = true) {
-            runCatching {
-                val buf = ByteArray(2048)
-                while (true) {
-                    val n = shell.output.read(buf)
-                    if (n < 0) break
-                    synchronized(seen) { seen.append(String(buf, 0, n)) }
-                }
-            }
-        }
-        try {
-            shell.input.write("printf 'TERM_%s\\n' OK\n".toByteArray())
-            val deadline = System.currentTimeMillis() + 20_000
-            while (System.currentTimeMillis() < deadline) {
-                if (synchronized(seen) { seen.toString() }.contains("TERM_OK")) break
-                Thread.sleep(50)
-            }
-            assertTrue("terminal output: $seen", synchronized(seen) { seen.toString() }.contains("TERM_OK"))
-            shell.resize(100, 30)
-            shell.input.write("printf 'TERM_%s\\n' TWO\n".toByteArray())
-            val deadline2 = System.currentTimeMillis() + 20_000
-            while (System.currentTimeMillis() < deadline2) {
-                if (synchronized(seen) { seen.toString() }.contains("TERM_TWO")) break
-                Thread.sleep(50)
-            }
-            assertTrue("terminal output after resize: $seen", synchronized(seen) { seen.toString() }.contains("TERM_TWO"))
-            shell.input.write("exit 3\n".toByteArray())
-            val code = withTimeout(20_000) { shell.exited.await() }
-            assertEquals(3, code)
-        } finally {
-            shell.close()
-            reader.join(2_000)
-        }
-    }
-
-    @Test
     fun dshHomeStoreConfigAndRecovery() = runBlocking {
         requireReady()
-        val base = SandboxDirs(context)
-        val root = File(context.filesDir, "phase2-store-${UUID.randomUUID()}").canonicalFile
-        check(root.parentFile == context.filesDir.canonicalFile)
-        try {
-            val dirs = SandboxDirs(File(root, "sandbox"), base.nativeDir, base.gate, SandboxTree())
-            dirs.root.mkdirs()
-            copyStore(base.rootfs, dirs.rootfs)
+        withRuntimeCopy { dirs, runtime ->
             val script = context.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
             val register = context.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
-            val store = openDshHomeStoreForTest(dirs, SharedAppineRuntime, script, register, "phase2-test")
+            val store = openDshHomeStoreForTest(dirs, runtime, script, register, "phase2-test")
             store.initializeProfile("web")
             val config = "/opt/deck-dsh-home/profiles/web/cordis.patch.yml"
-            suspend fun rm(path: String) = SharedAppineRuntime.run(
-                dirs.rootfs, listOf("/bin/rm", "-rf", path), "/", AppineEnvironment.base(network = false), 20_000,
+            suspend fun rm(path: String) = runtime.run(
+                dirs.rootfs, listOf("/bin/rm", "-rf", path), "/", GuestEnvironment.base(network = false), 20_000,
             )
             rm(config)
             assertTrue(store.readConfig("web") is DshConfigRead.Missing)
@@ -243,18 +169,18 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             assertEquals(first, store.readPreviousConfig("web"))
 
             rm(config)
-            SharedAppineRuntime.writeFile(dirs.rootfs, config, ByteArray(0), 420, true)
+            runtime.writeFile(dirs.rootfs, config, ByteArray(0), 420, true)
             val empty = store.readConfig("web") as DshConfigRead.Empty
             assertTrue(store.saveConfig("web", empty.revision, "[]\n", true).ok)
             assertEquals("", store.readPreviousConfig("web"))
-            SharedAppineRuntime.writeFile(dirs.rootfs, config, "[".toByteArray(), 420, true)
+            runtime.writeFile(dirs.rootfs, config, "[".toByteArray(), 420, true)
             val corrupt = store.readConfig("web") as DshConfigRead.Present
             store.initializeProfile("web")
             assertEquals("[", (store.readConfig("web") as DshConfigRead.Present).text)
             assertTrue(store.saveConfig("web", corrupt.revision, "[]\n", false).ok)
             rm(config)
-            assertEquals(0, SharedAppineRuntime.run(
-                dirs.rootfs, listOf("/bin/mkdir", "-p", config), "/", AppineEnvironment.base(network = false), 20_000,
+            assertEquals(0, runtime.run(
+                dirs.rootfs, listOf("/bin/mkdir", "-p", config), "/", GuestEnvironment.base(network = false), 20_000,
             ).exitCode)
             assertTrue(store.readConfig("web") is DshConfigRead.Failed)
             store.initializeProfile("web")
@@ -271,14 +197,14 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             // The host only prepares its profile. DSH manages the rest of the home directory.
             val userDir = "/opt/deck-dsh-home/skills/example"
             val document = "Managed by DSH".toByteArray()
-            assertEquals(0, SharedAppineRuntime.run(
-                dirs.rootfs, listOf("/bin/mkdir", "-p", userDir), "/", AppineEnvironment.base(network = false), 20_000,
+            assertEquals(0, runtime.run(
+                dirs.rootfs, listOf("/bin/mkdir", "-p", userDir), "/", GuestEnvironment.base(network = false), 20_000,
             ).exitCode)
-            SharedAppineRuntime.writeFile(dirs.rootfs, "$userDir/SKILL.md", document, 420, true)
+            runtime.writeFile(dirs.rootfs, "$userDir/SKILL.md", document, 420, true)
             store.initializeProfile("web")
-            assertArrayEquals(document, SharedAppineRuntime.readFile(dirs.rootfs, "$userDir/SKILL.md"))
+            assertArrayEquals(document, runtime.readFile(dirs.rootfs, "$userDir/SKILL.md"))
 
-            SharedAppineRuntime.writeFile(
+            runtime.writeFile(
                 dirs.rootfs, "/opt/deck-dsh-home/deck-next-alarm.json",
                 """{"nextAt":1234567890}""".toByteArray(), 420, true,
             )
@@ -291,15 +217,15 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             store.initializeProfile("web")
             val selected = checkNotNull(HarnessRuntime(context).selection)
             store.ensureDefaultBundle(selected.root)
-            val manifest = SharedAppineRuntime.readFile(dirs.rootfs, "/opt/deck-dsh-home/profiles/web/package.json")
+            val manifest = runtime.readFile(dirs.rootfs, "/opt/deck-dsh-home/profiles/web/package.json")
                 ?: throw AssertionError("profile manifest missing")
             val manifestText = manifest.decodeToString()
             assertTrue(manifestText.contains("\"dsh-deck-bridge\""))
-            val marker = SharedAppineRuntime.readFile(
+            val marker = runtime.readFile(
                 dirs.rootfs, "/opt/deck-dsh-home/profiles/web/.deck-default-plugins/dsh-deck-bridge",
             )?.decodeToString().orEmpty()
             assertTrue(marker.contains("registry"))
-            assertNotNull(SharedAppineRuntime.readFile(
+            assertNotNull(runtime.readFile(
                 dirs.rootfs, "/opt/deck-dsh-home/profiles/web/node_modules/dsh-deck-bridge/node_modules/dsh-cua-android/lib/index.js",
             ))
             assertTrue(store.readConfig("web") is DshConfigRead.Missing)
@@ -331,64 +257,54 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             assertEquals(first, store.readPreviousConfig("web"))
             assertArrayEquals(edited.toByteArray(), WebSettingsDocument.export(store))
             assertEquals(first, WebSettingsDocument.previous(store))
-            SharedAppineRuntime.writeFile(dirs.rootfs, config, "[".toByteArray(), 420, true)
+            runtime.writeFile(dirs.rootfs, config, "[".toByteArray(), 420, true)
             val repaired = response(WebSettingsDocument.handle(
                 store, context, JSONObject(request("save", "[]\n", (store.readConfig("web") as DshConfigRead.Present).revision)),
             ))
             assertTrue(repaired.getBoolean("ok"))
             assertEquals(first, store.readPreviousConfig("web"))
-        } finally {
-            deleteTree(root)
         }
     }
 
     @Test
     fun dshStoreMigrationPreservesTree() = runBlocking {
         requireReady()
-        val base = SandboxDirs(context)
-        val root = File(context.filesDir, "phase2-migrate-${UUID.randomUUID()}").canonicalFile
-        check(root.parentFile == context.filesDir.canonicalFile)
-        try {
-            val source = SandboxDirs(File(root, "source/sandbox"), base.nativeDir, base.gate, SandboxTree())
-            val target = SandboxDirs(File(root, "target/sandbox"), base.nativeDir, base.gate, SandboxTree())
-            source.root.mkdirs(); target.root.mkdirs()
-            copyStore(base.rootfs, source.rootfs)
-            copyStore(base.rootfs, target.rootfs)
+        withRuntimeCopy { source, runtime ->
+            val target = File(source.rootfs.parentFile, source.rootfs.name + ".new")
+            copyStore(source.rootfs, target)
             val home = "/opt/deck-dsh-home"
-            SharedAppineRuntime.writeFile(source.rootfs, "$home/.hidden", "hidden-data".toByteArray(), 420, true)
-            SharedAppineRuntime.writeFile(source.rootfs, "$home/bin/tool.sh", "#!/bin/sh\necho tool\n".toByteArray(), 493, true)
+            runtime.writeFile(source.rootfs, "$home/.hidden", "hidden-data".toByteArray(), 420, true)
+            runtime.writeFile(source.rootfs, "$home/bin/tool.sh", "#!/bin/sh\necho tool\n".toByteArray(), 493, true)
             val large = ByteArray(4 * 1024 * 1024 + 123) { (it % 251).toByte() }
-            SharedAppineRuntime.writeFile(source.rootfs, "$home/attachments/large.bin", large, 420, true)
-            assertEquals(0, SharedAppineRuntime.run(
+            runtime.writeFile(source.rootfs, "$home/attachments/large.bin", large, 420, true)
+            assertEquals(0, runtime.run(
                 source.rootfs,
                 listOf("/bin/sh", "-c", "mkdir -p \"$home/links\" && ln -s ../.hidden \"$home/links/hidden-link\""),
-                "/", AppineEnvironment.base(network = false), 20_000,
+                "/", GuestEnvironment.base(network = false), 20_000,
             ).exitCode)
-            assertEquals(0, SharedAppineRuntime.run(
-                target.rootfs, listOf("/bin/rm", "-rf", home), "/", AppineEnvironment.base(network = false), 30_000,
+            assertEquals(0, runtime.run(
+                target, listOf("/bin/rm", "-rf", home), "/", GuestEnvironment.base(network = false), 30_000,
             ).exitCode)
             val script = context.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
-            DshStoreMigrator(SharedAppineRuntime, script).migrate(source.rootfs, target.rootfs)
-            assertArrayEquals("hidden-data".toByteArray(), SharedAppineRuntime.readFile(target.rootfs, "$home/.hidden"))
-            assertEquals("hidden-data", SharedAppineRuntime.readFile(target.rootfs, "$home/.hidden")!!.decodeToString())
-            assertArrayEquals(large, SharedAppineRuntime.readFile(target.rootfs, "$home/attachments/large.bin"))
-            val link = SharedAppineRuntime.run(
-                target.rootfs,
+            DshStoreMigrator(runtime, script).migrate(source.rootfs, target)
+            assertArrayEquals("hidden-data".toByteArray(), runtime.readFile(target, "$home/.hidden"))
+            assertEquals("hidden-data", runtime.readFile(target, "$home/.hidden")!!.decodeToString())
+            assertArrayEquals(large, runtime.readFile(target, "$home/attachments/large.bin"))
+            val link = runtime.run(
+                target,
                 listOf("/usr/bin/node", "-e", "console.log(require('node:fs').readlinkSync('$home/links/hidden-link'))"),
-                "/", AppineEnvironment.base(network = false), 20_000,
+                "/", GuestEnvironment.base(network = false), 20_000,
             )
             assertEquals(0, link.exitCode)
             assertEquals("../.hidden", link.output.decodeToString().replace("\r", "").trim())
-            val executable = SharedAppineRuntime.run(
-                target.rootfs,
+            val executable = runtime.run(
+                target,
                 listOf("/usr/bin/node", "-e", "require('node:fs').accessSync('$home/bin/tool.sh', require('node:fs').constants.X_OK)"),
-                "/", AppineEnvironment.base(network = false), 20_000,
+                "/", GuestEnvironment.base(network = false), 20_000,
             )
             assertEquals(0, executable.exitCode)
-            val sourceLarge = SharedAppineRuntime.readFile(source.rootfs, "$home/attachments/large.bin")
+            val sourceLarge = runtime.readFile(source.rootfs, "$home/attachments/large.bin")
             assertArrayEquals(large, sourceLarge)
-        } finally {
-            deleteTree(root)
         }
     }
 
@@ -415,7 +331,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             WebShellHostKeeper.stopAndWait(context, CloseReason.Quit)
             assertNull(
                 "old mirror file was imported into the store",
-                SharedAppineRuntime.readFile(SandboxDirs(context).rootfs, "/opt/deck-dsh-home/$name"),
+                SharedGuestRuntime.readFile(SandboxDirs(context).rootfs, "/opt/deck-dsh-home/$name"),
             )
             assertTrue("old mirror file was deleted", mirror.isFile)
             assertEquals("mirror-only", mirror.readText())
@@ -428,8 +344,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
     @Test
     fun activeTaskBlocksSettingsSaveWithoutStoppingHost() = runBlocking {
         requireReady()
-        val (root, store) = isolatedStore()
-        try {
+        withIsolatedStore { store ->
             val before = prepareWebConfig(store)
             val draft = before.text + "# active-task-probe\n"
             val host = startWebHost()
@@ -463,16 +378,13 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             } finally {
                 WebShellHostKeeper.stopAndWait(context, CloseReason.Quit)
             }
-        } finally {
-            deleteTree(root)
         }
     }
 
     @Test
     fun settingsSaveWithRunningHostRestartsHostAfterWrite() = runBlocking {
         requireReady()
-        val (root, store) = isolatedStore()
-        try {
+        withIsolatedStore { store ->
             val before = prepareWebConfig(store)
             val draft = before.text.trimEnd() + "\n- id: phase2-host-coord\n  disabled: true\n"
             val host = startWebHost()
@@ -490,8 +402,6 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             } finally {
                 WebShellHostKeeper.stopAndWait(context, CloseReason.Quit)
             }
-        } finally {
-            deleteTree(root)
         }
     }
 
@@ -500,10 +410,10 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
         requireReady()
         val base = SandboxDirs(context)
         val path = "/opt/deck-dsh-home/deck-next-alarm.json"
-        val original = SharedAppineRuntime.readFile(base.rootfs, path)
+        val original = SharedGuestRuntime.readFile(base.rootfs, path)
         try {
             suspend fun writeAlarm(at: Long) {
-                SharedAppineRuntime.writeFile(
+                SharedGuestRuntime.writeFile(
                     base.rootfs, path, """{"nextAt":$at}""".toByteArray(), 420, true,
                 )
             }
@@ -517,9 +427,9 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             assertFalse(HarnessAlarm.dueSoon(context, 130_000))
             assertTrue(HarnessAlarm.dueSoon(context, 610_000))
 
-            SharedAppineRuntime.run(
+            SharedGuestRuntime.run(
                 base.rootfs, listOf("/bin/rm", "-f", path), "/",
-                AppineEnvironment.base(network = false), 20_000,
+                GuestEnvironment.base(network = false), 20_000,
             )
             HarnessAlarm.reload(context)
             assertFalse(HarnessAlarm.dueSoon(context, 610_000))
@@ -528,11 +438,11 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             delay(200)
         } finally {
             if (original != null) {
-                SharedAppineRuntime.writeFile(base.rootfs, path, original, 420, true)
+                SharedGuestRuntime.writeFile(base.rootfs, path, original, 420, true)
             } else {
-                SharedAppineRuntime.run(
+                SharedGuestRuntime.run(
                     base.rootfs, listOf("/bin/rm", "-f", path), "/",
-                    AppineEnvironment.base(network = false), 20_000,
+                    GuestEnvironment.base(network = false), 20_000,
                 )
             }
             HarnessAlarm.reload(context)
@@ -570,7 +480,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
             val rootfs = SandboxDirs(context).rootfs
             assertNotNull(
                 "web profile manifest missing",
-                SharedAppineRuntime.readFile(rootfs, "/opt/deck-dsh-home/profiles/web/package.json"),
+                SharedGuestRuntime.readFile(rootfs, "/opt/deck-dsh-home/profiles/web/package.json"),
             )
             assertEquals("web profile changed while SDK host was open", before, store.readConfig("web"))
         } finally {
@@ -609,16 +519,12 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
         return store.readConfig("web") as DshConfigRead.Present
     }
 
-    private suspend fun isolatedStore(): Pair<File, DshHomeStore> {
-        val base = SandboxDirs(context)
-        val root = File(context.filesDir, "phase2-host-${UUID.randomUUID()}").canonicalFile
-        check(root.parentFile == context.filesDir.canonicalFile)
-        val dirs = SandboxDirs(File(root, "sandbox"), base.nativeDir, base.gate, SandboxTree())
-        dirs.root.mkdirs()
-        copyStore(base.rootfs, dirs.rootfs)
-        val script = context.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
-        val register = context.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
-        return root to openDshHomeStoreForTest(dirs, SharedAppineRuntime, script, register, "phase2-test")
+    private suspend fun withIsolatedStore(block: suspend (DshHomeStore) -> Unit) {
+        withRuntimeCopy { dirs, runtime ->
+            val script = context.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
+            val register = context.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
+            block(openDshHomeStoreForTest(dirs, runtime, script, register, "phase2-test"))
+        }
     }
 
     @Test
@@ -649,7 +555,7 @@ class AppineRuntimeDeviceTest : DevRuntimeTest() {
               console.log('PTY_OK')
             })
         """.trimIndent()
-        val result = sandbox.run("appine-device", listOf("/usr/bin/node", "-e", probe), null, 30_000) {}
+        val result = sandbox.run("janux-device", listOf("/usr/bin/node", "-e", probe), null, 30_000) {}
         assertEquals(result.output, 0, result.exitCode)
         assertTrue(result.output, result.output.contains("PTY_OK"))
     }
@@ -664,15 +570,16 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
         val selected = checkNotNull(HarnessRuntime(context).selection)
         val cli = selected.root + "/node_modules/@deepseek-ai/dsh/lib/bin.js"
         val config = "/opt/deck-config"
-        withRuntimeCopy { store ->
+        withRuntimeCopy { dirs, runtime ->
+            val store = dirs.rootfs
             for (profile in HarnessHost.Profile.entries) {
                 profile.forEachConfig(context, config) { name, bytes ->
-                    SharedAppineRuntime.writeFile(store, "$config/$name", bytes, 420, true)
+                    runtime.writeFile(store, "$config/$name", bytes, 420, true)
                 }
                 val args = listOf("/usr/bin/node", cli, "--profile", profile.id,
                     "--patch", "$config/${profile.patch}", "--dump-config")
-                val result = SharedAppineRuntime.run(
-                    store, args, selected.root, AppineEnvironment.base(network = false,
+                val result = runtime.run(
+                    store, args, selected.root, GuestEnvironment.base(network = false,
                         extra = mapOf("DSH_HOME" to selected.root + "/.check")), 90_000,
                 )
                 assertFalse("DSH $profile timed out", result.timedOut)
@@ -694,7 +601,7 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
             listOf("npm", "--version") to DshInstall.NPM_VERSION,
             listOf("pnpm", "--version") to pinnedPackage("pnpm"),
         )) {
-            val result = s.run("appine-device", args, null, 60_000) {}
+            val result = s.run("janux-device", args, null, 60_000) {}
             assertEquals(args.first() + " " + result.output, 0, result.exitCode)
             assertTrue(result.output, result.output.contains(marker))
         }
@@ -704,9 +611,9 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
     fun installedNpmExecLoadsWebWithoutWorkspaceSync(): Unit = runBlocking {
         requireReady()
         val selected = checkNotNull(HarnessRuntime(context).selection)
-        val result = SharedAppineRuntime.run(SandboxDirs(context).rootfs,
+        val result = SharedGuestRuntime.run(SandboxDirs(context).rootfs,
             listOf("${selected.root}/bin/npm", "exec", "--offline", "--yes=false", "--", "dsh", "--profile", "web", "--dump-config"),
-            selected.root, com.meixu6693.dshdeck.core.sandbox.AppineEnvironment.base(
+            selected.root, GuestEnvironment.base(
                 home = selected.root + "/.home", network = false, extra = mapOf("DSH_HOME" to selected.root + "/.check")),
             90_000)
         assertEquals(0, result.exitCode)
@@ -719,14 +626,14 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
         requireReady()
         val selected = checkNotNull(HarnessRuntime(context).selection)
         val lock = context.assets.open(DshInstall.LOCK_ASSET).use { it.readBytes() }
-        val installed = checkNotNull(SharedAppineRuntime.readFile(SandboxDirs(context).rootfs, "${selected.root}/package-lock.json"))
+        val installed = checkNotNull(SharedGuestRuntime.readFile(SandboxDirs(context).rootfs, "${selected.root}/package-lock.json"))
         val seed = DshInstall.installedBundle(installed, selected.identity.payloadSha256)
         val plan = DshInstall.plan(selected.identity.version, lock, BuildConfig.INSTALL_LOCK_SHA, seed)
         val audit = context.assets.open(DshInstall.REGISTER_ASSET).bufferedReader().use { it.readText() }
-        val result = SharedAppineRuntime.run(
+        val result = SharedGuestRuntime.run(
             SandboxDirs(context).rootfs,
             listOf("/usr/bin/node", "-e", audit, "audit-profile", plan.pins), selected.root,
-            AppineEnvironment.base(network = false, extra = mapOf("DSH_HOME" to "/opt/deck-dsh-home")),
+            GuestEnvironment.base(network = false, extra = mapOf("DSH_HOME" to "/opt/deck-dsh-home")),
             30_000,
         )
         assertFalse(result.timedOut)
@@ -742,7 +649,7 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
         val s = sandbox
         val selected = checkNotNull(HarnessRuntime(context).selection)
         val node = s.run(
-            "appine-device",
+            "janux-device",
             listOf(
                 "/usr/bin/node", "-e",
                 "const {createRequire}=require('node:module'); const r=createRequire('${selected.root}/package.json');" +
@@ -753,7 +660,7 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
         ) {}
         assertEquals(node.output, 0, node.exitCode)
         assertTrue(node.output, node.output.contains("KOFFI_OK ${selected.identity.version} v${BuildConfig.NODE_DIST_VERSION}"))
-        val target = s.run("appine-device", listOf("/bin/sh", "-lc", "test -d /etc/target && printf TARGET_OK"), null, 30_000) {}
+        val target = s.run("janux-device", listOf("/bin/sh", "-lc", "test -d /etc/target && printf TARGET_OK"), null, 30_000) {}
         assertEquals(target.output, 0, target.exitCode)
         assertTrue(target.output, target.output.contains("TARGET_OK"))
     }

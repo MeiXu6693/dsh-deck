@@ -6,7 +6,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.meixu6693.dshdeck.core.sandbox.GuestCommandOutcome
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import com.meixu6693.dshdeck.core.sandbox.GuestRuntime
-import com.meixu6693.dshdeck.core.sandbox.JanuxRuntime
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -69,21 +68,10 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         assertNotNull("current store has no runtime marker", markerBytes)
         val marker = JSONObject(String(markerBytes!!, Charsets.UTF_8))
         val hash = marker.getString("rootfsSha256")
-        val accepted = if (BundledRuntime.backend == GuestBackend.Appine) {
-            val manifest = JSONObject(context.assets.open(BundledRuntime.ASSET).bufferedReader().use { it.readText() })
-            val native = manifest.getJSONObject("libappine")
-            assertEquals(native.getString("file"), BundledRuntime.backend.library)
-            assertEquals(native.getString("sha256"), BundledRuntime.ENGINE_SHA256)
-            assertEquals(manifest.getString("activity"), BundledRuntime.VERSION)
-            val rootfs = manifest.getJSONObject("rootfs")
-            setOf(rootfs.getString("sha256"), rootfs.getJSONObject("swr").getString("sha256"))
-        } else {
-            assertEquals("janux", marker.getString("backend"))
-            setOf(BundledRuntime.SHA256)
-        }
-        assertTrue(hash in accepted)
+        assertEquals("janux", marker.getString("backend"))
+        assertEquals(BundledRuntime.SHA256, hash)
         assertEquals(BundledRuntime.VERSION, marker.getString("activity"))
-        val library = File(context.applicationInfo.nativeLibraryDir, BundledRuntime.backend.library)
+        val library = File(context.applicationInfo.nativeLibraryDir, BundledRuntime.LIBRARY)
         assertTrue("missing ${library.name}", library.isFile)
         assertEquals(BundledRuntime.ENGINE_SHA256, sha256(library))
         stage("manifest", "activity=${BundledRuntime.VERSION} rootfs=${hash.take(12)} ${library.name}=${sha256(library).take(12)}")
@@ -95,28 +83,21 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         val live = SandboxDirs(context).rootfs
         assertTrue("current guest store is missing", live.isDirectory)
         verifyApkInputs(live)
-        val database = if (BundledRuntime.backend == GuestBackend.Appine) "/var/lib/dpkg/status" else "/lib/apk/db/installed"
+        val database = "/lib/apk/db/installed"
         val liveWorld = SharedGuestRuntime.readFile(live, database)
         assertNotNull("current store has no $database", liveWorld)
 
-        withRuntimeCopy { isolated ->
-            probeRuntime = if (BundledRuntime.backend == GuestBackend.Janux) JanuxRuntime(
-                File(context.applicationInfo.nativeLibraryDir, BundledRuntime.backend.library),
-                isolated, AndroidFdSys.gate,
-            ) else SharedGuestRuntime.isolated()
-            try { verifyBoundaries(isolated) } finally { probeRuntime.shutdownAll() }
+        withRuntimeCopy { dirs, runtime ->
+            probeRuntime = runtime
+            verifyBoundaries(dirs.rootfs)
         }
         assertTrue("live store changed during isolated test",
             liveWorld!!.contentEquals(SharedGuestRuntime.readFile(live, database)))
     }
 
     private suspend fun verifyBoundaries(isolated: File) {
-        assertTrue("missing guest image", probeRuntime.readFile(isolated, BundledRuntime.image.releaseFile) != null)
-        val packages = if (BundledRuntime.backend == GuestBackend.Appine) {
-            "dpkg-query -W bubblewrap && dpkg-query -W libcap2"
-        } else {
-            "apk info -e libcap2 && apk info -v libcap2 && nix-store --version"
-        }
+        assertTrue("missing guest image", probeRuntime.readFile(isolated, BundledRuntime.RELEASE_FILE) != null)
+        val packages = "apk info -e libcap2 && apk info -v libcap2 && nix-store --version"
         val post = guest(
             isolated,
             listOf(
@@ -131,7 +112,7 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         stage("isolated.post", "exit=${post.exitCode} ${text(post).replace("\n", " | ").take(4000)}")
         assertFalse(post.timedOut)
         assertEquals(text(post), 0, post.exitCode)
-        val version = if (BundledRuntime.backend == GuestBackend.Appine) "bubblewrap\t" else "bubblewrap 0.12.0"
+        val version = "bubblewrap 0.12.0"
         assertTrue(text(post), text(post).contains(version))
         assertTrue(text(post), text(post).contains("libcap2"))
 

@@ -8,6 +8,12 @@ from runtime_contract import ABI, LOCK, RUNTIME_ASSETS, inputs, require
 RUNTIME_PREFIXES = tuple(f"assets/{directory}/" for directory in RUNTIME_ASSETS) + ("assets/janux/", "assets/appine/")
 NATIVE = f"lib/{ABI}/libjanux.so"
 JANUX_ASSETS = {"assets/janux/bwrap": "bwrap", "assets/janux/closure.json": "closure"}
+# The public suffix database is a compressed resource in okhttp-4.12.0.jar.
+PUBLIC_SUFFIX = "okhttp3/internal/publicsuffix/publicsuffixes.gz"
+PUBLIC_SUFFIX_PIN = {
+    "bytes": 41394,
+    "sha256": "9af43e9995ec749e7a30eec4e5a87770d7e2027847084a07cca82060eff0c791",
+}
 BLOCKED = {"node", "npm", "pnpm", "npx", "npm-cli.js", "package.json", "package-lock.json", "npm-shrinkwrap.json",
            "libappine.so", "libproot.so", "libproot_loader.so", "libnode.so", "libnodebionic.so"}
 CACHES = {"node_modules", ".npm", ".npm-cli", "_cacache", ".pnpm-store", "deck-npm"}
@@ -37,6 +43,9 @@ def verify_contents(apk, recipe, expected):
         parts = name.lower().split("/")
         require(not {"", ".", ".."}.intersection(parts) and "\\" not in name, "Ambiguous APK path")
         leaf = parts[-1]
+        if name == PUBLIC_SUFFIX:
+            verify_pin(apk, name, PUBLIC_SUFFIX_PIN)
+            continue
         if name == LOCK or name in JANUX_ASSETS:
             continue  # Already verified byte for byte.
         require(not CACHES.intersection(parts) and leaf not in BLOCKED and not leaf.startswith("rootfs.")

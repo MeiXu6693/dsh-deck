@@ -79,6 +79,12 @@ class RuntimeContractTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.check([("assets/other/data.bin", signature)])
 
+    def test_public_suffix_database_must_match_the_dependency(self):
+        with self.assertRaisesRegex(ValueError, "Wrong runtime input"):
+            self.check([(audit.PUBLIC_SUFFIX, b"x" * audit.PUBLIC_SUFFIX_PIN["bytes"])])
+        with self.assertRaises(ValueError):
+            self.check([("assets/publicsuffixes.gz", b"x")])
+
     def test_apk_copies_and_native_digest_must_match(self):
         for name in (LOCK, *audit.JANUX_ASSETS,
                      "assets/sandbox/deck", "assets/harness/deck-runtime.mjs", audit.NATIVE):

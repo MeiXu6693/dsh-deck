@@ -1,6 +1,6 @@
 package com.meixu6693.dshdeck
 
-import com.meixu6693.dshdeck.cap.sandbox.GuestBackend
+import com.meixu6693.dshdeck.cap.sandbox.JanuxHost
 import com.meixu6693.dshdeck.cap.sandbox.sessionFiles
 import com.meixu6693.dshdeck.harness.DeckLog
 
@@ -217,7 +217,7 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         // The always-bound voice service has no guest, WebView or phone helper.
         if (Application.getProcessName() == "$packageName:assistant") return
         DeckLog.init(this)
-        GuestBackend.initialize(this)
+        JanuxHost.initialize(this)
         android.webkit.WebView.setDataDirectorySuffix("janux")
         AppLanguage.applyDefaultLocale(this)
         UiText.source = ResourceTexts { AppLanguage.resources(this) }

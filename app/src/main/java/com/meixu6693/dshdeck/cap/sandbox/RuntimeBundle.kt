@@ -15,22 +15,12 @@ data class RuntimeBundle(
     val abi: String = "",
     val bytes: Long = BundledRuntime.BYTES,
     val initialize: suspend (File) -> Unit = {},
-    val alternate: RuntimeRecipe.Archive? = null,
 ) {
     companion object {
         fun bundled(context: Context): RuntimeBundle? {
             val variant = BundledRuntime.forAbis(Build.SUPPORTED_ABIS.toList()) ?: return null
             if (!hasAsset(context, variant.asset)) return null
-            when (BundledRuntime.image) {
-                GuestImage.AlpineNix -> return JanuxBootstrap(context).bundle(variant)
-                GuestImage.Debian -> if (!hasAsset(context, BundledRuntime.SCRIPT)) return null
-            }
-            val bootstrap = DebianBootstrap(context)
-            return RuntimeBundle(
-                variant.version, variant.sha256,
-                1536L shl 20, 1600,
-                bootstrap::open, variant.abi, variant.bytes, bootstrap::initialize, bootstrap.alternate,
-            )
+            return JanuxBootstrap(context).bundle(variant)
         }
 
         private fun hasAsset(context: Context, asset: String): Boolean =

@@ -13,6 +13,8 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
+internal class RuntimeDownloadFailure(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 /** Oronix's Alpine stage zero plus a headless subset of its pinned Nixpkgs. */
 internal class JanuxBootstrap(private val context: Context) {
     private val state = SandboxState.get(context)

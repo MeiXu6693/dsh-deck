@@ -93,11 +93,9 @@ internal class NativeDirectoryMounts private constructor(
     companion object {
         const val PHONE_STORAGE_ROOT = "/workspace/storage"
         private val refresh = MutableStateFlow(0L)
-        val enabled get() = GuestBackend.selected == GuestBackend.Janux
         fun hasAccess() = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
         fun retry() = refresh.update { it + 1 }
-        fun snapshot(context: Context): NativeDirectoryMounts? {
-            if (!enabled) return null
+        fun snapshot(context: Context): NativeDirectoryMounts {
             val store = DeviceDirectoryStore.get(context)
             return NativeDirectoryMounts(runCatching { store.authorizationSnapshot() }.getOrNull(), hasAccess(), refresh.value)
         }

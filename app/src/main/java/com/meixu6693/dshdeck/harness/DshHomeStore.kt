@@ -28,7 +28,7 @@ internal sealed interface DshConfigRead {
 internal data class DshConfigSave(val ok: Boolean, val error: String? = null)
 
 /**
- * Narrow Android-layer interface to the DSH user directory in the active Appine
+ * Narrow Android-layer interface to the DSH user directory in the active Janux
  * store. Callers name a profile or a rescue document, never a store path.
  */
 internal interface DshHomeStore {
@@ -57,7 +57,7 @@ internal object DshHomeStores {
             cached?.let { (key, store) -> if (key == generation) return store }
             val script = app.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
             val register = app.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
-            val store = AppineDshHomeStore(
+            val store = JanuxDshHomeStore(
                 dirs = SandboxDirs(app),
                 runtime = SharedGuestRuntime,
                 script = script,
@@ -79,9 +79,9 @@ internal fun openDshHomeStoreForTest(
     registerScript: ByteArray,
     generation: String,
     currentGeneration: () -> String? = { generation },
-): DshHomeStore = AppineDshHomeStore(dirs, runtime, script, registerScript, generation, currentGeneration)
+): DshHomeStore = JanuxDshHomeStore(dirs, runtime, script, registerScript, generation, currentGeneration)
 
-private class AppineDshHomeStore(
+private class JanuxDshHomeStore(
     private val dirs: SandboxDirs,
     private val runtime: GuestRuntime,
     script: ByteArray,

@@ -21,7 +21,7 @@ import org.json.JSONObject
 
 internal data class NpmBootstrap(val archive: ByteArray, val registries: List<String>)
 
-/** Android HTTP transport only. The caller owns the Appine store and activation. */
+/** Android HTTP transport only. The caller owns the Janux store and activation. */
 internal class DshRegistry(private val context: Context) {
     suspend fun resolveVersion(channel: HarnessChannel): String = resolveTaggedVersion(PACKUMENT, channel.tag)
 

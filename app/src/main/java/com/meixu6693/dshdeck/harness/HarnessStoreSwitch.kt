@@ -7,7 +7,7 @@ import com.meixu6693.dshdeck.webshell.WebShellHostKeeper
 import java.io.IOException
 
 /**
- * Stop all writers to the shared Appine store before a base store swap.
+ * Stop all writers to the shared Janux store before a base store swap.
  * An active SDK task or a Web host that cannot stop aborts the switch so the
  * old store stays usable.
  */

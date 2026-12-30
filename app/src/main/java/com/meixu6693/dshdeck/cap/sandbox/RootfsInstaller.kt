@@ -31,7 +31,7 @@ internal val InstallStep.label: String get() = when (this) {
 }
 
 /**
- * Installs the verified Linux store for the selected engine:
+ * Installs the verified Janux store:
  * check -> verify download digest and import to a temporary store -> configure (marker,
  * resolv.conf, client script) -> atomically switch the versioned store.
  *
@@ -50,7 +50,6 @@ class RootfsInstaller internal constructor(
     private val migrate: suspend (old: File, fresh: File) -> Unit = { _, _ -> },
     private val beforeStoreChange: suspend () -> Unit = {},
 ) {
-    private val backend = BundledRuntime.backend
     private val fresh get() = File(dirs.root, BundledRuntime.STORE_NAME + ".new")
     private val old get() = File(dirs.root, BundledRuntime.STORE_NAME + ".old")
     private val archive get() = File(dirs.root, "import-rootfs.tar.gz")
@@ -71,8 +70,7 @@ class RootfsInstaller internal constructor(
             val priorVersion = state.installedVersion
             val completed = state.completedStep()
             val priorReady = state.status.value is SandboxStatus.Ready && completed == InstallStep.Done
-            val accepted = setOfNotNull(runtime.sha256, runtime.alternate?.sha256)
-            if (priorReady && BundledRuntime.generation(dirs.root, runtime.version, accepted) != null) {
+            if (priorReady && BundledRuntime.generation(dirs.root, runtime.version, runtime.sha256) != null) {
                 runCatching { deleteReachable(old) }
                 runCatching { deleteReachable(fresh) }
                 onProgress(InstallStep.Done, 100)
@@ -131,9 +129,7 @@ class RootfsInstaller internal constructor(
         if (!Files.isRegularFile(pendingHash.toPath(), LinkOption.NOFOLLOW_LINKS) || pendingHash.length() !in 1L..4096L) return null
         val fields = pendingHash.readLines()
         if (fields.size != 3 || fields[0] != runtime.version || fields[1] != BundledRuntime.ENGINE_SHA256) return null
-        if (fields[2] == runtime.sha256) return runtime
-        val alternate = runtime.alternate?.takeIf { fields[2] == it.sha256 } ?: return null
-        return runtime.copy(sha256 = alternate.sha256, bytes = alternate.bytes)
+        return runtime.takeIf { fields[2] == it.sha256 }
     }
 
     private suspend fun run(s: InstallStep, runtime: RuntimeBundle) {
@@ -152,11 +148,11 @@ class RootfsInstaller internal constructor(
         // Importing the new store needs room while the old store and the archive copy coexist.
         val need = 2 * runtime.maxBytes
         if (free < need) throw IOException(tr(R.string.install_no_space, need shr 20, free / (1 shl 20)))
-        val library = dirs.lib(backend.library)
+        val library = dirs.lib(BundledRuntime.LIBRARY)
         if (!Files.isRegularFile(library.toPath(), LinkOption.NOFOLLOW_LINKS) ||
             library.length() != BundledRuntime.ENGINE_BYTES ||
             WorkspacePaths.sha256File(library) != BundledRuntime.ENGINE_SHA256
-        ) throw IOException(tr(R.string.install_cannot_start, backend.library + " is missing or invalid"))
+        ) throw IOException(tr(R.string.install_cannot_start, BundledRuntime.LIBRARY + " is missing or invalid"))
     }
 
     /**
@@ -166,7 +162,7 @@ class RootfsInstaller internal constructor(
     private suspend fun extractAndVerify(runtime: RuntimeBundle) {
         deleteReachable(fresh)
         val digest = MessageDigest.getInstance("SHA-256")
-        val limit = maxOf(runtime.bytes, runtime.alternate?.bytes ?: 0L)
+        val limit = runtime.bytes
         var bytes = 0L
         try {
             DigestInputStream(BufferedInputStream(runtime.open(), 1 shl 16), digest).use { input ->
@@ -188,9 +184,7 @@ class RootfsInstaller internal constructor(
             throw IOException(tr(R.string.install_unpack_failed, e.message), e)
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        val primary = bytes == runtime.bytes && actual == runtime.sha256
-        val secondary = runtime.alternate?.let { bytes == it.bytes && actual == it.sha256 } == true
-        if (!primary && !secondary) {
+        if (bytes != runtime.bytes || actual != runtime.sha256) {
             archive.delete()
             throw IOException(tr(R.string.install_checksum))
         }
@@ -213,11 +207,10 @@ class RootfsInstaller internal constructor(
 
     /** Verify the imported store using the public file interface and a guest self-test. */
     private suspend fun verifyStore(store: File) {
-        val image = backend.image
-        val version = guestRuntime.readFile(store, image.releaseFile)
+        val version = guestRuntime.readFile(store, BundledRuntime.RELEASE_FILE)
             ?: throw IOException("Missing guest release file")
-        if (!image.releasePattern.matches(version.decodeToString().trim())) {
-            throw IOException("Unexpected guest distribution, expected " + image.distro)
+        if (!BundledRuntime.releasePattern.matches(version.decodeToString().trim())) {
+            throw IOException("Unexpected guest distribution, expected " + BundledRuntime.DISTRO)
         }
         val guest = guestRuntime.isolated()
         try {
@@ -225,7 +218,7 @@ class RootfsInstaller internal constructor(
                 store,
                 listOf(
                     "/bin/sh", "-c",
-                    image.verifyRelease + " && " +
+                    BundledRuntime.VERIFY_RELEASE + " && " +
                         "test -x /usr/bin/node && test -x /bin/tar && test -d /etc/target && " +
                         "test -d /opt/deck-dsh-home && test ! -e /opt/npm && test ! -e /opt/dsh && " +
                         "test ! -e /usr/bin/npm && test ! -e /usr/bin/pnpm && " +
@@ -248,12 +241,12 @@ class RootfsInstaller internal constructor(
             if (!Regex(nodePattern).containsMatchIn(text)) {
                 throw IOException("unexpected Node runtime in rootfs: ${text.trim().take(120)}")
             }
-            val probe = AppineSandboxProbe.probe(store, guest)
+            val probe = JanuxSandboxProbe.probe(store, guest)
             if (probe.status != BwrapProbeStatus.Available) {
                 val detail = listOfNotNull("exit ${probe.exitCode}", probe.errorCode).joinToString(", ")
                 throw IOException("bubblewrap sandbox is unavailable: ${probe.status} ($detail)")
             }
-            if (backend == GuestBackend.Janux) AppineSandboxProbe.checkJanuxMounts(store, guest)
+            JanuxSandboxProbe.checkJanuxMounts(store, guest)
         } finally {
             guest.shutdownAll()
         }
@@ -264,9 +257,9 @@ class RootfsInstaller internal constructor(
             put("activity", runtime.version)
             put("rootfsSha256", runtime.sha256)
             put("rootfsBytes", runtime.bytes)
-            put("backend", backend.id)
-            put(backend.digestKey, BundledRuntime.ENGINE_SHA256)
-            put(backend.bytesKey, BundledRuntime.ENGINE_BYTES)
+            put("backend", "janux")
+            put("libjanuxSha256", BundledRuntime.ENGINE_SHA256)
+            put("libjanuxBytes", BundledRuntime.ENGINE_BYTES)
             put("node", BundledRuntime.NODE_VERSION)
             put("nodeVersion", BundledRuntime.NODE_DIST_VERSION)
             put("nodeAbi", BundledRuntime.NODE_ABI)
@@ -323,8 +316,8 @@ class RootfsInstaller internal constructor(
             put("version", runtime.version)
             put("sha256", runtime.sha256)
             put("bytes", runtime.bytes)
-            put("backend", backend.id)
-            put(backend.digestKey, BundledRuntime.ENGINE_SHA256)
+            put("backend", "janux")
+            put("libjanuxSha256", BundledRuntime.ENGINE_SHA256)
             put("node", BundledRuntime.NODE_VERSION)
             put("installedAt", System.currentTimeMillis())
         }.toString()

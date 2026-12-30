@@ -3,7 +3,7 @@ package com.meixu6693.dshdeck.cap.sandbox
 import android.util.Base64
 import java.security.KeyStore
 
-/** Bootstrap apt before Debian installs ca-certificates. Export only public system roots. */
+/** Export public Android system roots for Janux bootstrap downloads. */
 internal fun systemTrustPem(): ByteArray {
     val store = KeyStore.getInstance("AndroidCAStore").apply { load(null, null) }
     val roots = buildString {
@@ -15,6 +15,6 @@ internal fun systemTrustPem(): ByteArray {
             appendLine("-----END CERTIFICATE-----")
         }
     }
-    check(roots.isNotEmpty()) { "No Android system certificates available for Debian HTTPS" }
+    check(roots.isNotEmpty()) { "No Android system certificates available for Janux HTTPS" }
     return roots.encodeToByteArray()
 }

@@ -7,7 +7,7 @@ import java.io.File
 
 /** The device provisions the guest base on channel selection. DSH is selected only after a verified npm install. */
 internal class HarnessRuntime(private val context: Context) {
-    private val sandbox get() = BundledRuntime.backend.root(context)
+    private val sandbox get() = BundledRuntime.root(context)
     private val bundledStore get() = File(sandbox, BundledRuntime.STORE_NAME)
     private val selectionFile get() = File(sandbox, "dsh-selection.json")
 

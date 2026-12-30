@@ -26,7 +26,7 @@ internal data class BwrapProbeResult(
  * The argument list and five-second policy mirror DSH's Linux backend so installation
  * checks, diagnostics and tests cannot silently drift apart.
  */
-internal object AppineSandboxProbe {
+internal object JanuxSandboxProbe {
     const val READ_ONLY_TIMEOUT_MS = 5_000L
     private const val OUTER_TIMEOUT_SLACK_MS = 15_000L
     private const val MARKER = "CUA_SANDBOX_PROBE "
@@ -38,11 +38,10 @@ internal object AppineSandboxProbe {
 
     private fun script(timeoutMs: Long): String {
         val args = READ_ONLY_ARGS.joinToString(",", "[", "]") { "\"${it.replace("\"", "\\\"")}\"" }
-        val io = if (BundledRuntime.backend == GuestBackend.Janux) "['ignore','ignore','pipe']" else "'ignore'"
         return """
             const { spawnSync } = require('node:child_process');
             const started = Date.now();
-            const result = spawnSync('bwrap', $args, { timeout: $timeoutMs, stdio: $io });
+            const result = spawnSync('bwrap', $args, { timeout: $timeoutMs, stdio: ['ignore','ignore','pipe'] });
             // Report only static terms, never guest paths, argv or arbitrary stderr.
             let detail = null;
             if (result.status && result.stderr) {

@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Install the selected npm release using Node and npm inside the Appine store. */
+/** Install the selected npm release using Node and npm inside the Janux store. */
 internal class HarnessNpmInstaller(private val context: Context) {
     enum class Phase { Preparing, Installing, Done }
 
@@ -59,9 +59,9 @@ internal class HarnessNpmInstaller(private val context: Context) {
         val runtime = HarnessRuntime(context)
         val status = SandboxState.get(context).status.value
         if (status is SandboxStatus.Broken) error(status.reason)
-        check(status is SandboxStatus.Ready && status.network) { "Appine requires network access for npm" }
+        check(status is SandboxStatus.Ready && status.network) { "Janux requires network access for npm" }
         return dirs.tree.shared {
-            val generation = checkNotNull(runtime.generation()) { "Appine base is not ready" }
+            val generation = checkNotNull(runtime.generation()) { "Janux base is not ready" }
             val before = runtime.selection
             val settingsChannel = HarnessSettings(context).updateChannel
             val compatibility = RuntimeCompatibility(context)
@@ -81,7 +81,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
                     }
                     runtime.activate(candidate.copy(recipeSha256 = BuildConfig.INSTALL_LOCK_SHA))
                 }) { root ->
-                    val installer = AppineDshInstaller(dirs.rootfs, root, NetProxyStore.get(context).get())
+                    val installer = JanuxDshInstaller(dirs.rootfs, root, NetProxyStore.get(context).get())
                     installer.configureDns(AndroidSandbox(context, SandboxState.get(context)).harnessDns())
                     onPhase(Phase.Installing, NpmInstallProgress())
                     val inputs = npm()

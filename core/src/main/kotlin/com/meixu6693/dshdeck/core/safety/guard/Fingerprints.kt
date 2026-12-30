@@ -4,10 +4,8 @@ import com.meixu6693.dshdeck.core.tool.Verb
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** 读屏、看图、诊断屏幕一类:守卫按工具计重复,不按参数。 */
-internal val DIAGNOSTIC_VERBS = setOf(Verb.Observe, Verb.ListElements, Verb.Screenshot, Verb.Describe, Verb.Diagnose, Verb.ViewPastScreens)
-/** 只读不动的看页面一类:页面没变时反复用它们读,由 [OperationGuards.read] 管。 */
-internal val PAGE_READ_VERBS = DIAGNOSTIC_VERBS + setOf(Verb.ReadPage, Verb.EvaluateJs)
+/** 读屏守卫按工具计重复，同一页面的读取共用计数。 */
+internal val DIAGNOSTIC_VERBS = setOf(Verb.Observe, Verb.ListElements)
 
 /** 工具结果的指纹(不含每次都换的读屏编号)。 */
 internal fun resultFingerprint(content: JsonObject): Long {

@@ -14,10 +14,10 @@ class TreeBlindEffectTest {
     private val onButton = listOf(480, 80, 520, 120)
     private val offTree = listOf(480, 880, 520, 920)
 
-    @Test fun unusableTreeIsBlindForTapsAndGestures() {
+    @Test fun unusableTreeIsBlindForTaps() {
         assertTrue(ActionEffect.treeBlind(Verb.Tap, TreeQuality.Unusable, before, null, offTree))
         assertTrue(ActionEffect.treeBlind(Verb.Tap, TreeQuality.Unusable, before, button, null))
-        assertTrue(ActionEffect.treeBlind(Verb.PhoneGesture, TreeQuality.Unusable, before, null, null))
+        assertTrue(ActionEffect.treeBlind(Verb.Tap, TreeQuality.Unusable, before, null, null))
         // 返回、滑动、按键看不出变化另有说法
         assertFalse(ActionEffect.treeBlind(Verb.Back, TreeQuality.Unusable, before, null, null))
         assertFalse(ActionEffect.treeBlind(Verb.Swipe, TreeQuality.Unusable, before, null, offTree))

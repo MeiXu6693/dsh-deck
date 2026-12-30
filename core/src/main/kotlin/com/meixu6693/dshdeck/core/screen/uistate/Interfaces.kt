@@ -47,7 +47,6 @@ private const val DESCRIBED_LISTED = 6
 sealed interface Described {
     /**
      * [note]:按开头或包含对上时附进动作结果的说明(描述了什么、实际对上了谁);完全相同为 null。
-     * [element] 为 null:树里没有,看图找到的点(参数换成 @vN)。
      */
     class Resolved(val args: JsonObject, val element: UiElement?, val note: JsonObject? = null) : Described
     class Failed(val result: ToolExecution) : Described
@@ -55,7 +54,7 @@ sealed interface Described {
 
 /**
  * 一个任务里有界面的能力(手机、网页)共用的界面状态:每块屏一份读屏状态、在操作哪块屏、给执行入口看的动作目标、路线要的目标与锚点。
- * 分发器在每次调用前后经它做界面上的收尾(动作前看一眼、比出实际效果、附上动作之后的界面、清掉看图得来的点);
+ * 分发器在每次调用前后经它做界面上的收尾(动作前看一眼、比出实际效果、附上动作之后的界面);
  * 分发器和核心的循环不认识它,只经 [SurfaceLayer] 用到它。开局由 [attach] 放进工具上下文,有界面的工具从上下文里取。
  */
 internal class Interfaces(
@@ -84,7 +83,7 @@ internal class Interfaces(
 
     suspend fun checkAppAccess(tool: AgentTool?, after: Boolean = false) {
         if (tool == null || tool.offScreen || tool.capability !in sessions || tool.verb == Verb.ListApps) return
-        sessionFor(tool).checkAppAccess(current = after || tool.verb !in APP_TARGET_VERBS)
+        sessionFor(tool).checkAppAccess(current = after || tool.verb != Verb.LaunchApp)
     }
 
     /** 此刻在操作的那块屏的读屏状态。 */
@@ -143,7 +142,7 @@ internal class Interfaces(
             }
         }
         // 按目标启动可离开受限应用;此时不采集旧页面,只在启动后附上允许的页面。
-        if (tool.verb in APP_TARGET_VERBS) {
+        if (tool.verb == Verb.LaunchApp) {
             val raw = body(false)
             return finish(tool, args, Prep(session, null, null), raw, inlineScreen)
         }
@@ -183,8 +182,8 @@ internal class Interfaces(
             val typed = if (tool.verb == Verb.TypeText) o.argStr("text") else null
             result = session.withEffect(result, probe, tool.verb, readsAtAction, aimed.first, aimed.second, typed)
         }
-        // 动作前的地点用于归因，打开应用和网页则读它们各自返回的目的地。
-        if (ok && tool.verb != Verb.LaunchApp && tool.verb != Verb.Navigate) {
+        // 动作前的地点用于归因，启动应用时使用返回的目的地。
+        if (ok && tool.verb != Verb.LaunchApp) {
             probe?.before?.let { before ->
                 val location = if (before.web != null) UrlHost.of(before.web.url)?.let { "actionSite" to JsonPrimitive(it) }
                 else (before.packageName ?: before.unreadableApp)?.let { "actionApp" to JsonPrimitive(it) }
@@ -309,5 +308,3 @@ internal class Interfaces(
     /** 运行状态里写的这块屏此刻的版本(网页的手机版、电脑版);没有或读不到为 null。 */
     override suspend fun mode(): String? = focus.surfaces.firstNotNullOfOrNull { it.mode }?.invoke()
 }
-
-private val APP_TARGET_VERBS = setOf(Verb.LaunchApp, Verb.OpenLink, Verb.ShareText, Verb.SetAlarm, Verb.SetTimer, Verb.ShowAlarms, Verb.AddCalendarEvent)

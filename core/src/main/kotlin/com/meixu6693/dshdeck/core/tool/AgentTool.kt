@@ -16,20 +16,11 @@ enum class Risk { Read, Write, External }
 /** 能不能和别的调用同时做;默认一次一个。 */
 enum class Concurrency { Serial, ParallelSafe }
 
-/**
- * 工具做的是什么动作。按动作做判断的地方(守卫、裁剪、路线、批量、模型分工……)都看它,不看工具名;
- * 屏幕上的动作与读屏在几种界面上各有一个同动词的工具。
- */
+/** 正式手机工具的动作类型，供权限、执行和记录共用。 */
 enum class Verb {
-    Observe, ListElements, Query, Collect, PhoneRun, DoEach, PhoneFind, PhoneExtract, PhoneDialog, PhoneEvent, PhoneGesture, PhoneCommand, Screenshot, ViewPastScreens, ViewUserScreen, Describe, FindVisually, Diagnose,
+    Observe, ListElements, PhoneCommand,
     Tap, TypeText, ClearText, Scroll, Swipe, Back, PressKey,
-    ListApps, LaunchApp, OpenLink, ShareText, ShareAudio, ShareImage, AppAfterTask, SmsLogin,
-    SetAlarm, SetTimer, ShowAlarms, AddCalendarEvent, BulkAddCalendarEvents, SetWheel,
-    Navigate, ReadPage, EvaluateJs, Tabs, Downloads, Upload, SiteMode, Script, Interact, Capture, WaitFor, KeepOpen,
-    RunCommand, ReadFile, WriteFile, SearchFiles, ShareFile, ViewImage, ListFolderFiles,
-    ListDeviceFiles, CopyDeviceFile, SearchDeviceFiles, ListDeviceDirectoryHints, UpdateDeviceDirectoryDescription,
-    Wait, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
-    HistoryRead, WechatSendOwner,
+    ListApps, LaunchApp, RequestConfirmation, HandToUser,
 }
 
 /** 按名字查得到的工具声明。 */
@@ -84,10 +75,6 @@ internal interface AgentTool : ToolInfo {
     val gateTarget: GateTarget? get() = null
     /** 自己不动界面,里面的动作一个个经执行入口回来(页面脚本):不过锁屏关卡,也不能作为只读调用。 */
     val composite: Boolean get() = false
-    /**
-     * 撤掉也什么都不丢的调用(只是等待,或只问看图模型、不动界面):用户插话一到就撤掉,
-     * 结果报 [com.meixu6693.dshdeck.core.run.SKIPPED_FOR_NEW_MESSAGE],模型先读这句话,还要的话再调一次。
-     */
     val yieldsToSteer: Boolean get() = false
 
     override val name: String get() = def.name
@@ -105,12 +92,12 @@ internal interface AgentTool : ToolInfo {
      */
     fun aimAt(o: JsonObject): String? = capability
 
-    /** 本任务能不能调用(看配置:有没有看图模型、技能目录、网页端口……)。 */
+    /** 当前任务是否提供该工具依赖的能力。 */
     fun available(ctx: ToolContext): Boolean = true
 
     suspend fun execute(a: Args, ctx: ToolContext): ToolExecution
 
-    /** 成功后结果里带动作之后的屏幕(动作自带屏幕开着时),能看图的主模型另附一帧画面。 */
+    /** 启用动作后读屏时，成功结果是否带上当前屏幕。 */
     val showsScreenAfter: Boolean get() = false
 
     /**

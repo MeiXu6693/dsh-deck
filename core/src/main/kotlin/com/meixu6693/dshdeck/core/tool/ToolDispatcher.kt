@@ -176,11 +176,10 @@ class ToolDispatcher internal constructor(
      */
     private suspend fun screenControlAccess(name: String, args: JsonObject): ScreenControlAccess {
         val verb = verb(name)
-        val screenObservation = verb in setOf(Verb.Observe, Verb.ListElements, Verb.Screenshot)
+        val screenObservation = verb in setOf(Verb.Observe, Verb.ListElements)
         val launchRecovery = verb == Verb.LaunchApp && launchRecoveryPermitted(name, args)
         return ScreenControlAccess(
-            allowWithoutFreshObservation = screenObservation || verb == Verb.ReadPage ||
-                verb == Verb.ListApps || launchRecovery,
+            allowWithoutFreshObservation = screenObservation || verb == Verb.ListApps || launchRecovery,
             refresh = screenObservation,
         )
     }

@@ -23,12 +23,11 @@ internal fun placeOf(content: JsonObject): Place? {
     return (f(content, "currentSite") ?: f(screen, "currentSite"))?.let(Place::site)
 }
 
-/** 结果里带着站点的动作(读屏的 currentSite、打开网页与读页的网址)。 */
-private val SITE_RESULT_VERBS = setOf(Verb.Observe, Verb.ListElements, Verb.Navigate, Verb.ReadPage)
+/** 读屏未提供站点时，可从成功结果的网址提取主机名。 */
+private val SITE_RESULT_VERBS = setOf(Verb.Observe, Verb.ListElements)
 
 /**
  * 这次调用之后任务在哪;结果没说为 null(沿用之前的)。「在哪」分手机 App 与网站:换到网页、换了站点都算换了地方。
- * 打开网页、读页的结果只带网址:按网址的主机算到了哪个站点(和读屏报的 currentSite 同一算法)。
  */
 internal fun placeAfter(verb: Verb?, content: JsonObject): Place? =
     placeOf(content) ?: if (verb in SITE_RESULT_VERBS && content["ok"] == JsonPrimitive(true))

@@ -40,9 +40,8 @@ class CallJsonTest {
     @Test fun placeAfterUsesTheUrlOnlyForSuccessfulSiteVerbs() {
         val ok = buildJsonObject { put("ok", true); put("url", "https://WWW.Example.COM/a?b=1") }
         assertEquals(Place.site("example.com"), placeAfter(Verb.Observe, ok))
-        assertEquals(Place.site("example.com"), placeAfter(Verb.Navigate, ok))
-        assertEquals(Place.site("example.com"), placeAfter(Verb.ReadPage, ok))
-        assertNull(placeAfter(Verb.Wait, ok))
+        assertEquals(Place.site("example.com"), placeAfter(Verb.ListElements, ok))
+        assertNull(placeAfter(Verb.RequestConfirmation, ok))
         assertNull(placeAfter(Verb.Observe, buildJsonObject { put("ok", false); put("url", "https://example.com") }))
         assertNull(placeAfter(Verb.Observe, buildJsonObject { put("url", "https://example.com") }))
         assertNull(placeAfter(Verb.Observe, ok - "url"))

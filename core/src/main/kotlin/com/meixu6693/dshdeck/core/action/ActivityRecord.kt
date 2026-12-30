@@ -13,8 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 /** 从真实执行结果生成活动,避免由模型的进度文字猜测做了什么。 */
 internal object ActivityRecord {
     private val controls = setOf(
-        Verb.Wait, Verb.RequestConfirmation, Verb.HandToUser,
-        Verb.HandleObstacle, Verb.EndNotDone,
+        Verb.RequestConfirmation, Verb.HandToUser,
     )
     // 元素编号(ref)只对模型有意义,不当作给人看的对象
     private val targetKeys = listOf("package", "url", "path", "query")

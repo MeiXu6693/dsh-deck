@@ -149,15 +149,12 @@ data class ActionEffect(
         const val HIDDEN = "(hidden)"
         private const val READBACK_MAX = 200
 
-        /** 看不出变化也不能说没点上的动作:点和手势(只改焦点、隐藏状态时树和画面都可能不动)。 */
-        private val BLIND_VERBS = setOf(Verb.Tap, Verb.PhoneGesture)
-
         /**
          * 这一屏的树读不出这个动作作用的那一处:树不能用,或缺了一块而点(画面区域 [region] 的中心)不在任何有信息量的元素上。
          * 按树里的元素点的([target] 不为 null)只在树不能用时算。[quality] 是这一屏最近一次判的树够不够用,不知道为 null。
          */
         internal fun treeBlind(verb: Verb, quality: TreeQuality?, before: ScreenSnapshot?, target: UiElement?, region: List<Int>?): Boolean {
-            if (verb !in BLIND_VERBS) return false
+            if (verb != Verb.Tap) return false
             return when (quality) {
                 TreeQuality.Unusable -> true
                 TreeQuality.Partial -> {

@@ -2,7 +2,6 @@ package com.meixu6693.dshdeck.core.run.record
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.meixu6693.dshdeck.core.tool.Verb
@@ -24,9 +23,7 @@ object Redactor {
     /** [secretField]:端口报告这次输入的目标是密码框。 */
     /** [verb]:调用的工具做的动作(不认识的工具为 null)。 */
     fun args(verb: Verb?, argsJson: String, secretField: Boolean): String {
-        if (verb == Verb.Script) return script(argsJson)
         if (verb == Verb.PhoneCommand) return maskFields(argsJson, setOf("command"))
-        if (verb == Verb.PhoneRun) return phoneRun(argsJson)
         if (verb != Verb.TypeText || !secretField) return text(argsJson)
         val o = try {
             Json.parseToJsonElement(argsJson) as? JsonObject
@@ -35,35 +32,6 @@ object Redactor {
         } ?: return MASK // 解析不了就整段不记,宁可丢信息
         val masked = if ("text" in o) JsonObject(o + ("text" to JsonPrimitive(MASK))) else o
         return text(masked.toString())
-    }
-
-    /** 条件式手机命令里的输入内容可能是密码,整段按字段打码。 */
-    private fun phoneRun(argsJson: String): String {
-        val o = try { Json.parseToJsonElement(argsJson) as? JsonObject } catch (e: SerializationException) { null } ?: return MASK
-        val commands = o["commands"] as? JsonArray ?: return text(argsJson)
-        val hidden = JsonArray(commands.map { command ->
-            val item = command as? JsonObject ?: return@map command
-            if ("text" !in item || item["op"] != JsonPrimitive("type")) item
-            else JsonObject(item + ("text" to JsonPrimitive(MASK)))
-        })
-        return text(JsonObject(o + ("commands" to hidden)).toString())
-    }
-
-    /**
-     * web_script 的源码:脚本里要输入的字可能写成任何形式(交给 deck.type、先存进变量、拼接),
-     * 和 type_text 一样不知道是不是密码框,一律按是处理:源码里每个字符串字面量都打码,只留引号种类(模板字符串留 `${…}` 的位置)。
-     */
-    private fun script(argsJson: String): String {
-        val o = try { Json.parseToJsonElement(argsJson) as? JsonObject } catch (e: SerializationException) { null } ?: return MASK
-        val code = (o["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return text(argsJson)
-        val masked = STRING_LITERAL.replace(code) { m ->
-            val q = m.value.first()
-            val body = m.value.substring(1, m.value.length - 1)
-            if (body.isEmpty()) m.value
-            else if (q == '`') "`" + TEMPLATE_HOLE.findAll(body).joinToString("") { h -> MASK + STRING_LITERAL.replace(h.value) { "'$MASK'" } } + MASK + "`"
-            else "$q$MASK$q"
-        }
-        return text(JsonObject(o + ("code" to JsonPrimitive(masked))).toString())
     }
 
     /** 工具结果进运行记录前:不记录用户交回时写的备注。 */
@@ -81,10 +49,6 @@ object Redactor {
         } ?: return MASK
         return text(JsonObject(o.mapValues { (k, v) -> if (k in fields) JsonPrimitive(MASK) else v }).toString())
     }
-
-    private val STRING_LITERAL = Regex("""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`""")
-    /** 模板字符串里的 ${…}:表达式不是字面量,位置留着,前后的字打码。 */
-    private val TEMPLATE_HOLE = Regex("""\$\{[^}]*\}""")
 
     /** 一次性码一类的词。 */
     private val CODE_WORD = Regex("""验证|校验码|动态码|动态密码|确认码|安全码|短信|口令|(?i:\b(?:code|otp|passcode|pin|2fa)\b)""")

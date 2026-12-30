@@ -7,7 +7,6 @@ import com.meixu6693.dshdeck.core.safety.gate.TargetAppRestoreFailed
 import com.meixu6693.dshdeck.core.safety.guard.DIAGNOSTIC_VERBS
 import com.meixu6693.dshdeck.core.safety.guard.GuardVerdict
 import com.meixu6693.dshdeck.core.safety.guard.OperationGuards
-import com.meixu6693.dshdeck.core.safety.guard.PAGE_READ_VERBS
 import com.meixu6693.dshdeck.core.safety.guard.GuardScope
 import com.meixu6693.dshdeck.core.safety.guard.elementsHash
 import com.meixu6693.dshdeck.core.safety.guard.resultFingerprint
@@ -129,7 +128,7 @@ class ActionExecutor(
             null -> Unit
         }
         val policy = origin.policy
-        val readScope = reads?.takeIf { verb in PAGE_READ_VERBS }
+        val readScope = reads?.takeIf { verb in DIAGNOSTIC_VERBS }
         val before = when {
             offScreen -> emptyList()
             readScope != null -> guards.beforeAction(call.name, args, verb in DIAGNOSTIC_VERBS, readScope)
@@ -274,7 +273,7 @@ class ActionExecutor(
         elementsHash(elements)?.let { after += guards.frame("$n:${call.id}", it) }
         if (guards.progressVersion != beforeFrameProgress) after.removeAll { it.code == "no_progress" }
         if (!s.offScreen) {
-            if (s.verb in PAGE_READ_VERBS) {
+            if (s.verb in DIAGNOSTIC_VERBS) {
                 // 读到画面上次变化以来没读到过的内容(新的一屏、整页换了起点、脚本给出新结果)不算重读
                 val fp = elementsHash(elements) ?: resultFingerprint(resolved.content)
                 val beforeReadProgress = guards.progressVersion
@@ -290,7 +289,7 @@ class ActionExecutor(
         if (!s.offScreen) onScreenAction?.invoke(s.verb, s.args, exec)
 
         // 画面:模型单步交给调用方按它的顺序存;子步界面变了才当场存
-        val picture = if (recorder.savesScreens && policy.frames == Frames.Caller && s.verb != Verb.ViewPastScreens && !s.offScreen) {
+        val picture = if (recorder.savesScreens && policy.frames == Frames.Caller && !s.offScreen) {
             exec.image ?: exec.frame
         } else null
         val shotId = when (policy.frames) {

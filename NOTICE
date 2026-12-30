@@ -16,6 +16,12 @@ The original Mika code remains under the Apache License, Version 2.0.
 Deck changes include package and product renaming, runtime integration
 and remote host support.
 
+GVoice Air (https://github.com/ken-0819/GVoice-Air)
+Copyright 2026 ken-0819 (KeYanken)
+Licensed under the Apache License, Version 2.0.
+Deck includes the screen recorder guard and modified voice detection,
+window handling and audio focus code from GVoice Air v2.0.1.
+
 Third-party code and assets retain their respective licenses.
 See licenses/Apache-2.0.txt and licenses/THIRD_PARTY_NOTICES.md.
 Source and build instructions for release binaries are available at

@@ -5,6 +5,13 @@
 - [Mika](https://github.com/wangzan101/Mika/tree/v0.1.52), Copyright 2026 wangzan101, [Apache-2.0](Apache-2.0.txt).
 - Deck changes include package renaming, runtime integration and remote host support. See [NOTICE](../NOTICE).
 
+## GVoice Air
+
+- [GVoice Air v2.0.1](https://github.com/ken-0819/GVoice-Air/tree/67223422fb703459f426bd1ab1b770d7ab8a3f8c), Copyright 2026 ken-0819 (KeYanken), [Apache-2.0](Apache-2.0.txt).
+- `app/src/main/java/com/gvoice/air/service/RecorderGuard.java` is unchanged.
+- `VoiceInterceptor.java` extracts the assistant path from `VolumeKeyAccessibilityService.java`. Deck routes window events by source and ID, limits fallback lookups, verifies the assistant owner and delivers the handoff to the floating whale. The service lifecycle, settings and microphone consent belong to Deck.
+- `OemProfileRegistry.java` contains the voice package lists and the public Android brand and manufacturer checks from upstream `OemProfileRegistry.java` and `DeviceDetector.java`. See [NOTICE](../NOTICE).
+
 ## scrcpy
 
 - Project: https://github.com/Genymobile/scrcpy

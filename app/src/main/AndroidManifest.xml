@@ -80,6 +80,18 @@
         <package android:name="com.hihonor.voiceassistant" />
         <package android:name="com.hihonor.yoyo" />
         <package android:name="com.samsung.android.bixby.agent" />
+        <package android:name="com.vivo.aiengine" />
+        <package android:name="com.samsung.android.bixby.wakeup" />
+        <package android:name="com.meizu.voiceassistant" />
+        <package android:name="com.meizu.ai.assistant" />
+        <package android:name="cn.nubia.voiceassistant" />
+        <package android:name="com.zte.voiceassistant" />
+        <package android:name="com.zui.voiceassistant" />
+        <package android:name="com.lenovo.voiceassistant" />
+        <package android:name="com.motorola.motoassistant" />
+        <package android:name="com.nothing.smartcenter" />
+        <package android:name="com.transsion.aivoiceassistant" />
+        <package android:name="com.transsion.ella" />
         <package android:name="io.twoyi" />
         <package android:name="com.lbe.security.miui" />
         <intent>

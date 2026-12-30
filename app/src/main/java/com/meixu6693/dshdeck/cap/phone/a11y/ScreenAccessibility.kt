@@ -126,15 +126,15 @@ open class ScreenAccessibility : AccessibilityService() {
         // 只数主屏上的用户交互,不留文字等内容;回锁义务据此判断用户有没有接着用手机
         if (event.eventType in MAIN_INTERACTIONS && displayOf(event) == Display.DEFAULT_DISPLAY) mainInteractions.incrementAndGet()
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) windowChanges.tryEmit(Unit)
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            windowGeneration.incrementAndGet()
-        }
+        val windowEvent = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (windowEvent) windowGeneration.incrementAndGet()
         val app = application as? com.meixu6693.dshdeck.DeckApp
         if (app != null && !app.foreground.entered.value && !app.taskState.busy.value &&
             events.subscriptionCount.value == 0 && notifications.subscriptionCount.value == 0) {
             // A passive binding stays idle. Only the opt-in assistant window matcher
             // may act before an Activity has entered the app.
-            vendorWake.observe(event)
+            if (windowEvent) vendorWake.observe(event)
             return
         }
         // Do not copy local consent fields or privately filled code events to observers.
@@ -147,7 +147,7 @@ open class ScreenAccessibility : AccessibilityService() {
         // authorization: the matcher checks the actual owner at dispatch.
         val unownedWindow = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
             event.packageName.isNullOrBlank()
-        if ((!denied || unownedWindow) && app != null && !app.appAccess.sensitiveUi &&
+        if (windowEvent && (!denied || unownedWindow) && app != null && !app.appAccess.sensitiveUi &&
             !app.phone.smsLogin.privateLoginActive) vendorWake.observe(event)
         if (denied) return
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED && notifications.subscriptionCount.value > 0) {

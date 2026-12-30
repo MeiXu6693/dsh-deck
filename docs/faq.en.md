@@ -24,6 +24,6 @@ Include Android, APK, DSH and plugin versions, steps to reproduce and the expect
 
 ### Phone folder access
 
-Check the helper connection and [folder grant](features.en.md#phone-folders). Enable reading after adding a folder. If a previous grant covered only the top level, review the subfolders before granting access again. An existing nonempty folder at the mount point can block access. Inspect and back it up first.
+Run locally on Android 11 or later. Check All files access in Android and enable reading in [Phone folders](features.en.md#phone-folders). Overlapping grants or a nonempty mount point can block access. Inspect and back up your files before changing grants.
 
-After a disconnect, avoid creating a folder at the mount point. Reconnect, check permission sync and reopen the file. If a write was interrupted, inspect the original on the phone before retrying.
+Changing grants restarts the local Web host. Wait for it to start and reopen the file. After an interrupted write, inspect the original on the phone before retrying.

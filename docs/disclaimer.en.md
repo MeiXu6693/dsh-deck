@@ -11,6 +11,6 @@ Deck is in testing. A model may misread a screen or take the wrong action. Check
 | Device and voice | Accessibility and helper services may read other apps. Speech services may receive audio. Stop automation before entering credentials or working on sensitive screens. |
 | Files | Imports create copies. Writing changes back may alter originals. Revoking access cannot recall content already sent or saved. Configuration exports, backups and logs can contain sensitive information. |
 
-Back up important data and test that you can open it before uninstalling, clearing storage or switching runtimes. Redact personal content, keys, tokens, pairing codes and identifying details from reports.
+Back up important data and test that you can open it before uninstalling or clearing storage. Redact personal content, keys, tokens, pairing codes and identifying details from reports.
 
-See [LICENSE](../LICENSE) for terms and warranty information, [NOTICE](../NOTICE) and [third-party notices](../licenses/THIRD_PARTY_NOTICES.md) for attribution and the [runtime guide](../tools/appine/README.md) for component sources.
+See [LICENSE](../LICENSE) for terms and warranty information, [NOTICE](../NOTICE) and [third-party notices](../licenses/THIRD_PARTY_NOTICES.md) for attribution and the [runtime guide](../tools/janux/README.md) for component sources.

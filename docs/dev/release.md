@@ -10,7 +10,7 @@
 
 ## 准备与稳定发布
 
-1. 在 `main` 上准备版本：更新 `app/build.gradle.kts` 的 `versionCode`/`versionName` 和更新说明 `## v<version>` 段，提交并推送；`main` 的 CI 通过后再发版。若要交付 Android Use 组件变更，先按各组件的发布流程生成对应稳定版或开发版。组合包锁定组件版本。App 首装按 APK 通道获取最新组合包，单独发布插件无需更新 App。正式发布 App 时检查[构建基线](../../tools/appine/README.md)不含 Deck 开发依赖。验证已发布的组合包和首次登记结果。未发布的本地归档仅供联调。
+1. 在 `main` 上准备版本：更新 `app/build.gradle.kts` 的 `versionCode`/`versionName` 和更新说明 `## v<version>` 段，提交并推送；`main` 的 CI 通过后再发版。若要交付 Android Use 组件变更，先按各组件的发布流程生成对应稳定版或开发版。组合包锁定组件版本。App 首装按 APK 通道获取最新组合包，单独发布插件无需更新 App。正式发布 App 时检查[构建基线](../../tools/janux/README.md)不含 Deck 开发依赖。验证已发布的组合包和首次登记结果。未发布的本地归档仅供联调。
 2. 稳定版标签对应的 `package.json`/锁文件不得包含 Deck 自己插件的 `-dev` 版本。
 3. 在 `main` 上先用[发布助手](../../.dsh/skills/deck-release/scripts/release.sh)的 `--dry-run` 预检，再正式执行：脚本只检查已提交的版本和更新说明，创建并推送 `vX.Y.Z` 标签，等待工作流并核验附件。Git 使用已有认证，GitHub CLI 读取工作流状态。
 

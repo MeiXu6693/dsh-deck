@@ -36,7 +36,7 @@ Deck Dev.27 和 Android Use 0.6.14-dev.15 共同提供 DSH 弹窗。只更新一
 
 Web 的手机命令说明由 Android Use 通过 DSH 的技能目录提供。插件只在加载 `android-terminal` 正文时读取手机状态，不在每一步组装提示时查手机。界面操作继续使用上游的 `computer-use`。App 的终端模块只注册后端，SDK 和定时任务的授权不变。
 
-DSH 的持久终端插件负责工具注册、Agent 归属和关闭清理。Deck 提供 `android` 后端，沿用上游终端面板在打开和写入前读取的会话沙箱策略。Android shell 在 Appine 之外运行，无法落实 DSH 的受限文件策略，因此仅支持 `danger-full-access`。策略变化后旧终端停止接受输入。
+DSH 的持久终端插件负责工具注册、Agent 归属和关闭清理。Deck 提供 `android` 后端，沿用上游终端面板在打开和写入前读取的会话沙箱策略。Android shell 在 Janux 之外运行，无法落实 DSH 的受限文件策略，因此仅支持 `danger-full-access`。策略变化后旧终端停止接受输入。
 
 无线调试、Shizuku 和 Root 允许同时开启。优先复用当前可用助手，重新连接时优先考虑上次成功的可用通道。终端沿用助手实际身份，开启「优先使用 Root」时直接调用 su。终端可能修改工作区以外的数据，启用后无需逐次确认。用 Root 初始化助手仍要求 su 支持以 UID 2000 启动进程。当前支持行式 shell，起始目录为 `/`。尚未支持 PTY、全屏程序、侧栏接管和进程组信号。断开不能撤销已执行的命令，也不保证终止自行脱离的后台进程。见[用户验收清单](user-acceptance.md)。
 

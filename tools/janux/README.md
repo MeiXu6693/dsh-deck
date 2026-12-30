@@ -1,6 +1,6 @@
 # Janux runtime inputs
 
-Deck builds one arm64 engine per APK. The default for debug, perf, logs and release is Janux. Normal development builds retain the `.dev` ID and release builds retain the standard ID. The device keeps each engine's data in its own store. Switching from Appine requires first-time setup. Existing Appine workspaces and DSH home remain in the Appine store. Fresh installs can only use Janux. A valid Appine store and receipt in the same app enable a switch in the local location picker and before initial setup. The first switch back downloads the pinned Appine JNI library to private storage. The default APK still ships only Janux. A separate [Appine build](../appine/README.md) remains available for development.
+Deck uses Janux on arm64 for every build. The standard development package uses its own `.dev` application ID and a separate private store. The [runtime manifest](runtime.json) pins the bootstrap inputs and the npm lock digest. When changing the install baseline, run `python3 tools/janux/lock.py --write` at the repository root and review the lock and digest together. The release baseline uses published stable Deck packages.
 
 ## Build and verify
 
@@ -9,12 +9,12 @@ From the repository root with the [Android prerequisites](../../docs/dev/README.
 ```sh
 python3 tools/janux/prepare_runtime.py
 ./gradlew -PdevInstall -PunsignedDevBuild :app:assembleDebug
-python3 tools/appine/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned.apk
+python3 tools/janux/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned.apk
 ```
 
 Preparation verifies the release APK and the extracted executable against [runtime.json](runtime.json). It stages only `libjanux.so` in `artifacts/janux/`. Set `DECK_JANUX_INPUTS` to an offline directory containing that library to avoid network access. Use `--check` to verify inputs without modifying them. For the separate lab package, pass `-PjanuxLab=artifacts/janux/libjanux.so` to a versioned unsigned development perf build and use `sign-dev.sh --janux`. See [development signing](../../docs/dev/release.md).
 
-The [engine source](https://github.com/Era-Nova/oronix/tree/37aebb101d30d3eb3bad75fc04be830e75681bae/janux) matches Oronix 0.5.10. The selected ABI, library and bootstrap assets are checked at packaging. Release builds and regular development builds use the same checks. WebView inspection requires a debug build. Signed perf and release builds keep it disabled, including the lab package.
+The [engine source](https://github.com/Era-Nova/oronix/tree/37aebb101d30d3eb3bad75fc04be830e75681bae/janux) matches Oronix 0.5.10. The selected ABI, library and bootstrap assets are checked at packaging. Release builds and regular development builds use the same checks. WebView inspection is available in debug builds and the versioned Dev perf package. The lab perf package and release keep it disabled.
 
 ## Provisioning
 
@@ -22,7 +22,7 @@ The first local setup downloads Alpine 3.21 and installs signed packages. The [c
 
 For subsequent Nix commands, Janux adds the TUNA and USTC binary caches through `NIX_CONFIG`. Nix retains the upstream cache, signature checks, registry and flake inputs. This does not replace nixpkgs index downloads.
 
-Update the Nix roots in JanuxBootstrap and the closure together. Resolve every referenced path, retain each signed narinfo verbatim, check its FileHash and FileSize, sort by store path and refresh the closure digest. Keep Node, ABI and npm metadata in sync with the [shared recipe](../appine/README.md).
+Update the Nix roots in JanuxBootstrap and the closure together. Resolve every referenced path, retain each signed narinfo verbatim, check its FileHash and FileSize, sort by store path and refresh the closure digest. Keep Node, ABI and npm metadata in sync with [runtime.json](runtime.json) and [the npm lock](../harness/package-lock.json).
 
 ## Bubblewrap
 

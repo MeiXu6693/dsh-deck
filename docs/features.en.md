@@ -6,8 +6,8 @@
 
 For a single file, try [sharing](#sharing-and-voice) it with Deck. Grant folder access when you need ongoing access to files on the phone.
 
-1. Connect the [phone helper](setup-guide.en.md). Find 手机目录 in Deck settings, add the narrowest folder you need from internal shared storage and enable read access first.
-2. Open `/workspace/storage` in the DSH workspace picker and follow the phone’s folder structure. **The grant covers subfolders and applies to every session in this Deck instance.**
+1. On Android 11 or later, run locally and open 手机目录 in Deck settings. Grant All files access only for trusted tasks. This system permission covers shared storage. Add the narrowest folder you need from internal shared storage and enable read access first.
+2. Open `/workspace/storage` in the DSH workspace picker and follow the phone’s folder structure. Finish running tasks before changing grants because this restarts the local Web host. **The grant covers subfolders and applies to every session in this Deck instance.**
 3. Back up originals separately before enabling writes. Edits and deletions affect the originals directly. Workspace snapshots cannot restore them. Disable writes or revoke read access when done. Revocation leaves existing copies intact.
 
 [Troubleshoot folder access](faq.en.md#phone-folder-access)

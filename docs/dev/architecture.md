@@ -8,7 +8,7 @@ Deck 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 带
 | --- | --- | --- |
 | 上游 DSH | Web 界面、会话、模型、预设、工具调度、插件、计划任务与审批 | [上游 Web 配置](https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/bundle/web-app) |
 | Android 宿主 | 进程、权限、前后台、系统分享、可访问的目录与屏幕 | [宿主启动](../../app/src/main/java/com/meixu6693/dshdeck/harness/HarnessHost.kt) 与 [Web 接口](../../app/src/main/java/com/meixu6693/dshdeck/webshell/DeckShellBridge.kt) |
-| Linux 运行时 | 在应用私有目录中提供进程与工作区 | [运行时接口](../../appine/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/GuestRuntime.kt) 与 [工作区](../../appine/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/AppineWorkspace.kt) |
+| Linux 运行时 | 在应用私有目录中提供进程与工作区 | [运行时接口](../../janux/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/GuestRuntime.kt) 与 [工作区](../../janux/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/GuestWorkspace.kt) |
 | Android Use | 把上游 Computer Use 的应用、窗口和输入操作映射到获准的 Android 能力 | [上游协议](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/subsystems/computer-use.md) 与 [Android 提供方](https://github.com/MeiXu6693/dsh-cua-android) |
 
 优先保留上游功能和交互。App 提供 Android 能力，插件通过公开扩展点接入。能通过标准系统接口、上游配置或插件完成的功能，避免另建一套工具或界面。确需[兼容补丁](android-use-compatibility.md)时，只适配缺失的接口，不改写上游安装文件。多个版本共用已核对的规则，上游开放相应能力后移除补丁。
@@ -41,24 +41,18 @@ DSH 管理计划、投递和补投。Web 和 SDK 使用同一个 DSH 目录。�
 
 ## 隔离 Linux 运行时
 
-[后端注册](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/GuestBackends.kt)在主进程启动时确定，本次进程内保持不变。默认使用 [Janux](../../tools/janux/README.md)。显式传入 `-PdeckRuntime=appine` 可构建 [Appine](../../tools/appine/README.md)。正式版和开发版保持各自的包名、签名和插件通道。仅显式的 `-PjanuxLab` 联调包使用独立 ID `com.meixu6693.dshdeck.jx` 和 `sign-dev.sh --janux`。Janux 的沙箱与 DSH 选择记录存入应用私有目录 `no_backup/j`，根目录使用短路径 `r`，避免 Bubblewrap 查询的挂载路径被截断。Appine 继续使用 `files/sandbox`。每个 APK 只打包默认引擎。安装记录核对引擎标识、原生库摘要、镜像和版本，只有 Appine 能识别旧版未标明引擎的记录。
+[JanuxHost](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxHost.kt) 在应用启动时确定 [Janux](../../tools/janux/README.md) 的原生库和私有目录。正式版和开发版各有包名、签名和插件通道。沙箱与 DSH 选择记录存放在 `no_backup/j`，根文件系统使用短路径 `r`，避免 Bubblewrap 查询的挂载路径被截断。安装记录核对 Janux 标识、原生库摘要、镜像和版本。
 
-默认包只有在本应用存在可用的 Appine 目录和安装记录时才提供旧数据入口。首次切回按 APK 内的固定地址和摘要[下载原生库](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/LegacyAppine.kt)。沿用镜像、代理、进度和断点续传。校验后原子发布到客体目录外的应用私有只读文件，加载前再次检查类型、大小和 SHA-256。启动时若旧环境或引擎不可用则退回 Janux，不创建 Appine 环境。
+安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。
 
-切换先停止本地宿主并暂停闹钟，再由独立的重启页面等待原进程退出。历史会话、工作区、插件和 DSH 设置保留在各自的 store，WebView 数据、Android 会话索引和最近分享目标按运行时分开。系统权限、授权的手机原件和远程主机不会随之复制。
-
-仅在 Janux 内确认「永久移除 Appine」后，应用在选择运行环境的同一把锁内核对两边的安装记录，将旧目录原子移出可选位置，再按文件句柄清理，进程中断时下次启动继续收尾。安装器在本机 Web 宿主就绪后持安装锁回收自己的 npm 下载缓存，保留运行依赖、用户工作区和插件管理器的存储。重新安装依赖时可能需要重新下载。
-
-安装器、工作区与 DSH 共用 `GuestRuntime`。引擎负责导入已校验的归档、文件访问、命令与进程生命周期。安装和校验使用独立实例，结束时只回收自己启动的进程。每个引擎声明对应的系统镜像、私有目录、原生库和能力。安装时先核对镜像及发行版，再统一验证 Node 的版本、架构、ABI、glibc 和 Bubblewrap。客体交互终端与手机目录挂载按能力启用。
-
-Appine 使用 Debian 13 和 apt。Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。npm 根据 `/usr/bin/ldd` 选择原生依赖，因此 Janux 默认使用与 Node 配套的 Nix glibc 工具，保留 `ldd-musl` 供 Alpine 工具使用。激活前确认 DSH Web 加载器所需的原生绑定可用。更新 Node 时同步核对 Nix 路径与上游锁文件。
+Janux 采用 [Oronix 的 Alpine 引导和 Nix 方案](https://github.com/Era-Nova/oronix/blob/e322d1d7949f916431a029861cd6f0541f711734/app/java/today/honkai/oronix/distro/InstanceProvisioner.java)。[精简安装器](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/JanuxBootstrap.kt) 从 Alpine 的签名仓库获取工具，用 Oronix 锁定的 Nixpkgs 预编译路径获取 glibc、nix-ld 和 Node。设备直接校验并下载二进制依赖，无需展开 Nixpkgs 源码。npm 根据 `/usr/bin/ldd` 选择原生依赖，因此 Janux 默认使用与 Node 配套的 Nix glibc 工具，保留 `ldd-musl` 供 Alpine 工具使用。激活前确认 DSH Web 加载器所需的原生绑定可用。更新 Node 时同步核对 Nix 路径与上游锁文件。
 
 Janux 构建校验并打包 `tools/janux/bwrap`。用[交叉构建脚本](../../tools/janux/build-bwrap.sh)对固定版本的上游 Bubblewrap 应用[设备限制](../../tools/janux/android-devices.patch)。客体只映射 null、zero、random 和 urandom，每次为 shm 创建私有 tmpfs。构建及初始化均检查摘要。首装在原探测后再验证两次沙箱的共享内存隔离、只读根目录与显式授权的可写工作区。Janux 在进程内模拟 PID 和网络命名空间，使用范围限于可信任务。
 
 ## 把可变状态交给它的所有者
 
 - 发布一个 arm64 APK。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。
-- [环境清单](../../app/src/main/assets/appine/MANIFEST.json) 记录下载校验信息。[安装计划](../../install/src/main/kotlin/com/meixu6693/dshdeck/harness/DshInstall.kt) 从校验过的[依赖锁](../../tools/harness/package-lock.json)读取固定包。通道决定 DSH 的精确版本。匹配时复用完整依赖锁，其他版本重新解析并核对实际安装结果。
+- [环境清单](../../tools/janux/runtime.json) 记录下载校验信息。[安装计划](../../install/src/main/kotlin/com/meixu6693/dshdeck/harness/DshInstall.kt) 从校验过的[依赖锁](../../tools/harness/package-lock.json)读取固定包。通道决定 DSH 的精确版本。匹配时复用完整依赖锁，其他版本重新解析并核对实际安装结果。
 - 在新目录完成下载、原生模块和 Web 配置自检，再原子切换选择记录。取消或失败时保留已选版本。升级运行环境与清空用户数据必须是两个独立操作。
 - 首装时[按 APK 渠道解析组合包](../../app/src/main/java/com/meixu6693/dshdeck/harness/DshRegistry.kt)，与用户选择的 DSH 通道分开。[安装器](../../app/src/main/java/com/meixu6693/dshdeck/harness/HarnessNpmInstaller.kt)切换 DSH 时沿用已验证的初始组合包。仓库依赖锁用于构建基线和 CI。
 - DSH 在 `DSH_HOME` 中维护用户配置、会话和插件。首次[登记组合包](../../app/src/main/assets/harness/deck-register-bundle.cjs)后，尊重用户删除、禁用和更换来源的决定。应用更新不能覆盖插件页里的选择。
@@ -66,13 +60,9 @@ Janux 构建校验并打包 `tools/janux/bwrap`。用[交叉构建脚本](../../
 
 ### 手机存储
 
-[手机目录](../features.md#手机目录)在工作区中直接访问原件。工作区快照跳过挂载内容。保留 FUSE 与 Android 助手之间的授权检查，评估替代方案时同时比较目录遍历、小文件和大文件读写，以及撤权与断连行为。
+[手机目录](../features.md#手机目录)在工作区中直接访问原件。工作区快照跳过挂载内容。[挂载实现](../../app/src/main/java/com/meixu6693/dshdeck/cap/sandbox/NativeDirectoryMounts.kt)在启动前核对系统权限、目录授权版本和挂载位置。
 
 Janux 在 Android 11 及以上可选择授予管理所有文件权限。系统权限覆盖共享存储，超出 Deck 中的目录清单，只适用于可信内容。只有本地 Web 宿主接收已授权子目录的路径映射。保留路径层级的只读目录树放在工作区外，原件读写由 Janux 处理。授权重叠或挂载点非空时拒绝挂载。变更授权会重新启动 Web 宿主，中断运行中的任务。
-
-- [客体文件系统](../../app/src/main/assets/harness/deck-storage.py)按需读取内容和属性。[目录缓存](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceDirectories.kt)只用于加速枚举。目录身份、修改、策略或会话变化时失效，命中缓存仍需校验访问权。
-- [助手连接](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/HelperHub.kt)在操作前后核对会话和授权版本。只有实际授权集合或权限变化才推进版本，编辑目录名称或简介不打断文件访问。释放、断连、重绑、助手切换或同步失败都会使同步确认失效。旧会话的延迟释放不能清除新会话的策略。只有助手明确报告策略未同步且请求未执行时，才可复核后同步并重试一次。权限拒绝、超时和结果不明时不重放。
-- [文件操作](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceFiles.kt)固定文件身份，以校验长度的二进制分块传输。[句柄](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceHandles.kt)绑定会话、授权和访问模式。[挂载端编号](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/WorkspaceBindings.kt)与助手内部编号分开，旧编号不得操作或关闭新助手的文件。文件被替换后，已有句柄的读写和文件同步仍指向原文件，新打开时重新解析路径。撤权、释放、断连或策略变化会关闭句柄。旧助手不支持句柄时回退到按路径读写，客体不持有真实文件描述符。
 
 ## 逐次验证权限
 

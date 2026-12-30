@@ -241,13 +241,16 @@ android {
             if (providers.gradleProperty("devInstall").isPresent) {
                 applicationIdSuffix = ".dev"
                 if (providers.gradleProperty("unsignedDevBuild").isPresent) signingConfig = null
-                resValue("string", "app_name", "DSH Deck Dev")
+                resValue("string", "app_name", if (januxLab == null) "DSH Deck Dev" else "Deck Janux")
             }
             if (devVersionSuffix != null) versionNameSuffix = devVersionSuffix
         }
         // 本地日志检查包：并排安装，允许 adb run-as，首次启动即记录详细 Trace。
         create("logs") {
-            initWith(getByName("perf"))
+            initWith(getByName("release"))
+            signingConfig = if (providers.gradleProperty("unsignedDevBuild").isPresent) null else signingConfigs.getByName("debug")
+            isShrinkResources = false
+            isMinifyEnabled = false
             applicationIdSuffix = ".logs"
             versionNameSuffix = "-logs"
             isDebuggable = true
@@ -262,7 +265,6 @@ android {
             ) { "Janux requires a versioned unsigned development build" }
             getByName("perf") {
                 applicationIdSuffix = ".jx"
-                resValue("string", "app_name", "Deck Janux")
             }
         }
     }

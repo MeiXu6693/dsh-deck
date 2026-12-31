@@ -494,6 +494,7 @@ internal class RemoteConnection private constructor(context: Context, private va
                 .put("manage", entry.getStringExtra(MANAGE)?.let { JSONObject(it) })
                 .put("fromSetup", entry.getBooleanExtra(FROM_SETUP, false))
                 .put("picker", false)
+                .put("browserOnly", !integrated)
                 .put("disconnected", !integrated || !prefs.getBoolean("restoreRemote", true))
         }
         "connected" -> announce(msg.getString("name"))

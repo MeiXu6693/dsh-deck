@@ -445,7 +445,7 @@ test('a paired host and a live official Web session survive a separate Remote ac
 test('a temporary browser visit returns to the directory without phone activation or a retry', async t => {
   t.after(() => { directHarness = undefined; delete globalThis.window })
   globalThis.window = { addEventListener() {} }
-  for (const official of [true, false]) for (const result of ['closed', 'cancel']) {
+  for (const official of [true, false]) for (const result of ['closed', 'cancel', 'network']) {
     const client = new URL('./client.js?browser=' + official + result, import.meta.url).href
     const site = { deviceId: 'web-00000000-0000-0000-0000-000000000001', name: 'work',
       official: true, root: 'https://work.invalid/', membershipId: 'https://work.invalid/' }
@@ -454,7 +454,8 @@ test('a temporary browser visit returns to the directory without phone activatio
       last: items[0], pins: { A: items[0].identityKey },
     }
     let stored = { ...initial, phoneSetupDone: true }
-    const events = []
+    const events = [], writes = [], choices = []
+    let problem
     const hooks = registerHooks({ resolve(id, ctx, next) {
       if (ctx.parentURL !== client || id === './policy.js') return next(id, ctx)
       return { url: import.meta.url, shortCircuit: true }
@@ -464,11 +465,14 @@ test('a temporary browser visit returns to the directory without phone activatio
     directHarness = async (op, data) => {
       events.push(op === 'setup' ? data.kind : op)
       switch (op) {
-        case 'load': return { state: JSON.stringify(stored) }
-        case 'setup': if (data.kind === 'hosts') return new Promise(() => {}); return
-        case 'connect': case 'web.supported': return true
+        case 'load': return { state: JSON.stringify(stored), browserOnly: true, target: initial.last.deviceId }
+        case 'setup':
+          if (data.kind === 'hosts') { problem = data.problem; return new Promise(() => {}) }
+          return
+        case 'connect': choices.push(data.automatic); return true
+        case 'web.supported': return true
         case 'web.open': return result
-        case 'store': stored = JSON.parse(data.value); return
+        case 'store': stored = JSON.parse(data.value); writes.push(stored.last); return
         case 'retry': return new Promise(() => {})
       }
     }
@@ -481,6 +485,9 @@ test('a temporary browser visit returns to the directory without phone activatio
     }
     assert.equal(events.filter(op => op === 'web.open').length, 1)
     assert.equal(events.at(-1), 'hosts')
+    assert.deepEqual(choices, [false])
+    assert.equal(problem, result === 'network' ? (official ? 'directNetwork' : 'web') : '')
+    assert.ok(writes.every(last => last === undefined))
     assert.equal(events.filter(op => op === 'web.close').length, 1)
     assert.equal(closedGrants - grants, official ? 0 : 1)
     assert(events.includes('web.close') && events.includes('disconnect') && events.includes('selection.clear'))

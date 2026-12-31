@@ -220,7 +220,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     fun voiceAutoSubmit(): Boolean = prefs.getBoolean(VOICE_AUTO_SUBMIT, false)
     fun setVoiceAutoSubmit(on: Boolean) { prefs.edit().putBoolean(VOICE_AUTO_SUBMIT, on).apply() }
 
-    fun lockedWake(): Boolean = prefs.getBoolean(LOCKED_WAKE, false)
+    fun lockedWake(): Boolean = prefs.getBoolean(LOCKED_WAKE, true)
     fun setLockedWake(on: Boolean) { prefs.edit().putBoolean(LOCKED_WAKE, on).apply() }
 
     fun vendorWake(): Boolean = prefs.getBoolean(VENDOR_WAKE, false)

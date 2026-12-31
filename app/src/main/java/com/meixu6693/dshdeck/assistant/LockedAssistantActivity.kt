@@ -45,11 +45,6 @@ class LockedAssistantActivity : ComponentActivity() {
         }
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) capture?.let { PreviewVoice.afterUnlock(it) }
-    }
-
     override fun onStop() {
         capture?.let { if (!it.waitingForUnlock) PreviewVoice.cancelWake(it) }
         super.onStop()

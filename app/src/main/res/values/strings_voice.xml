@@ -35,7 +35,7 @@
     <string name="overlay_voice_unreachable">Voice connection timed out. Tap to open Deck.</string>
     <string name="vendor_wake_enable">Enable</string>
     <string name="vendor_wake">Phone assistant wake-up</string>
-    <string name="vendor_wake_detail">On an unlocked phone, a wake phrase, power button or manual launch of the same assistant window can start recording. The floating whale shows when the microphone is listening. Your selected DSH recognizer transcribes the audio. Requires accessibility, microphone access and local DSH.</string>
+    <string name="vendor_wake_detail">A wake phrase, power button or manual assistant launch can start recording. Wake while locked is on by default. Your speech service can transcribe while locked. Automatic submission sends the command upon unlock, even if someone else spoke. Requires accessibility, microphone access and local DSH.</string>
     <string name="overlay_voice_host">Open local Deck and wait for DSH to start before recording.</string>
     <string name="overlay_voice_local">Floating voice input is available only in local Deck.</string>
     <string name="vendor_wake_listening">Listening</string>

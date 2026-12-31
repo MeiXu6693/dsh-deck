@@ -176,7 +176,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         }
         page?.deviceSettings?.refresh()
         if (connected && setup == null) activity.askNotification()
-        if (connected || selectedBinding != null || setup?.kind == "retry") WebShellKeepAliveService.start(this)
+        if (WebShellKeepAliveService.hosting) WebShellKeepAliveService.refreshNotification(this)
+        else if (connected || selectedBinding != null || setup?.kind == "retry") WebShellKeepAliveService.start(this)
         page?.resumeVisible()
         maybePickLocation()
     }

@@ -104,7 +104,6 @@ class RemoteActivity : ComponentActivity() {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
                 connection.resume(this@RemoteActivity)
-                WebShellKeepAliveService.refreshNotification(this@RemoteActivity)
             }
         })
         setContent {

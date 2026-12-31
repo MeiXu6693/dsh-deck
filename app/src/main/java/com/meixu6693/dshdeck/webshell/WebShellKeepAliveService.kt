@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.settings.DeckPermissions
 import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.settings.NotificationPermission
 import com.meixu6693.dshdeck.ui.MainActivity
@@ -169,7 +170,7 @@ class WebShellKeepAliveService : Service() {
         // Permission changes do not emit host state. Repost the same id even
         // when the service was running with its notification suppressed.
         internal fun refreshNotification(context: Context) {
-            if (!com.meixu6693.dshdeck.settings.DeckPermissions.notificationsAllowed(context)) return
+            if (!DeckPermissions.notificationsAllowed(context)) return
             if (hosting) refresh.update { it + 1 }
             else if (remote.value != null || WebShellHostKeeper.state.value is HostState.Ready) start(context)
         }

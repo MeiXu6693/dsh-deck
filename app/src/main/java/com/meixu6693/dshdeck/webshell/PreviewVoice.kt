@@ -11,13 +11,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import com.meixu6693.dshdeck.assistant.AssistantWindow
 import android.util.Base64
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.meixu6693.dshdeck.assistant.AssistantWindow
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.harness.HarnessHostControl
@@ -47,6 +47,7 @@ internal fun voiceStage(stage: String) {
 /** One request per capture. Only a pre-authorized wake can bypass review. */
 internal object PreviewVoice {
     private const val MAX_MS = 60_000
+    private const val REVIEW_MS = 85_000L
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -71,7 +72,7 @@ internal object PreviewVoice {
         val mic = PcmRecorder(maxMs = MAX_MS)
         var cancelOnDrop = false
         var live = false
-        val screenOff = object : BroadcastReceiver() {
+        val screenEvents = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (current !== this@Capture || gate.sending) return
                 if (intent.action == Intent.ACTION_USER_PRESENT) wake?.let { afterUnlock(it) }
@@ -138,10 +139,9 @@ internal object PreviewVoice {
         val control = WebShellHostKeeper.current()?.localControl ?: return hint(app, R.string.overlay_voice_host)
         val capture = Capture(app, control, x, y, wake)
         if (!capture.valid()) return
-        ContextCompat.registerReceiver(app, capture.screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+        ContextCompat.registerReceiver(app, capture.screenEvents, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             if (wake?.fromLockScreen == true) addAction(Intent.ACTION_USER_PRESENT)
-        },
-            ContextCompat.RECEIVER_NOT_EXPORTED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         current = capture
         fromCapsule = wake == null
         recording = true
@@ -295,7 +295,7 @@ internal object PreviewVoice {
             }
         }
         main.removeCallbacks(expired)
-        main.postDelayed(expired, 85_000)
+        main.postDelayed(expired, REVIEW_MS)
         label = null
         capture.stage("preview")
         capture.wake?.let { wake ->
@@ -306,7 +306,7 @@ internal object PreviewVoice {
             wake.transcribing = false
             if (wake.fromLockScreen) {
                 capture.pendingText = text
-                capture.unlockDeadline = SystemClock.elapsedRealtime() + 85_000
+                capture.unlockDeadline = SystemClock.elapsedRealtime() + REVIEW_MS
                 wake.waitForUnlock()
                 afterUnlock(wake)
             } else deliver(capture, wake, text)
@@ -384,7 +384,7 @@ internal object PreviewVoice {
         current = null
         capture.wake?.close()
         capture.silenceWatch?.cancel()
-        capture.app.unregisterReceiver(capture.screenOff)
+        capture.app.unregisterReceiver(capture.screenEvents)
         capture.gate.cancel()
         fromCapsule = false
         recording = false

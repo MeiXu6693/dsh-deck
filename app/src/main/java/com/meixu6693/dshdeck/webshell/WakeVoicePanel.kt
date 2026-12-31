@@ -62,6 +62,7 @@ internal class WakeVoice private constructor(val automatic: Boolean, private val
         val activity = lockWindow ?: return
         waitingForUnlock = true
         // Yield the screen to Android without asking it to dismiss the keyguard.
+        activity.setTurnScreenOn(false)
         activity.setShowWhenLocked(false)
         Toast.makeText(activity, R.string.locked_wake_ready, Toast.LENGTH_LONG).show()
     }
@@ -92,7 +93,7 @@ internal class WakeVoice private constructor(val automatic: Boolean, private val
 
     fun canListen(context: Context) = focused && !closed &&
         (lockWindow?.let { !it.isFinishing && !it.isDestroyed } ?: (window?.isOpen == true)) &&
-        permitted(context, fromLockScreen)
+        context.getSystemService(PowerManager::class.java).isInteractive && permitted(context, fromLockScreen)
 
     companion object {
         private var showing: WakeVoice? = null
@@ -101,7 +102,7 @@ internal class WakeVoice private constructor(val automatic: Boolean, private val
             val app = context.applicationContext as DeckApp
             val flags = FeatureFlags.get(app)
             val screenAllowed = if (locked) {
-                flags.lockedWake() && app.getSystemService(PowerManager::class.java).isInteractive
+                flags.lockedWake()
             } else AssistantWindow.primaryUnlocked(app)
             return screenAllowed && flags.vendorWake() && !flags.quitRequested() && !RemoteActivity.preferred(app) &&
                 !app.appAccess.sensitiveUi && !app.phone.smsLogin.privateLoginActive &&
@@ -167,7 +168,8 @@ internal fun WakeVoicePanel(wake: WakeVoice) {
         (context.applicationContext as DeckApp).prepareForWork()
         if (WebShellHostKeeper.current() == null) WebShellHostKeeper.startForEntry(context)
         val ready = withTimeoutOrNull(8_000) {
-            while (!wake.focused || WebShellHostKeeper.current()?.localControl == null) {
+            while (!wake.focused || !context.getSystemService(PowerManager::class.java).isInteractive ||
+                WebShellHostKeeper.current()?.localControl == null) {
                 if (wake.closed || WebShellHostKeeper.state.value is HostState.Failed) return@withTimeoutOrNull false
                 delay(60)
             }

@@ -34,7 +34,7 @@
     <string name="overlay_voice_unreachable">语音连接超时，点此返回 Deck</string>
     <string name="vendor_wake_enable">开启</string>
     <string name="vendor_wake">厂商语音唤醒</string>
-    <string name="vendor_wake_detail">解锁时，语音、电源键或手动打开同一助手窗口都可能触发录音。鲸鱼浮窗会显示聆听状态，录音由所选 DSH 服务转写。需要无障碍和麦克风权限，仅用于本机 DSH。</string>
+    <string name="vendor_wake_detail">语音、电源键或手动打开同一助手窗口都可能触发录音。锁屏语音唤醒默认开启，锁屏时也会交给所选服务转写，解锁后才会发送。若开启自动输入，旁人也可能留下指令。需要无障碍和麦克风权限，仅用于本机 DSH。</string>
     <string name="overlay_voice_host">请打开本机 Deck，等待 DSH 启动后再长按。</string>
     <string name="overlay_voice_local">悬浮语音仅适用于本机 Deck，请先切回本机。</string>
     <string name="vendor_wake_listening">正在聆听</string>

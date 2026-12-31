@@ -20,7 +20,9 @@ Check the selected conversation, file status and draft in the import flow. Send 
 
 **How do I report a problem?**
 
-Include Android, APK, DSH and plugin versions, steps to reproduce and the expected and actual results. Redact sensitive content using the [reporting guide](../.github/CONTRIBUTING.md#reporting-issues).
+Use Deck settings → Diagnostics and About → Feedback. For a blank Models page, report before reloading. Review the default selections before submitting. App diagnostics include WebView version and recent error categories and script positions. You can turn them off. The most recent regular session is selected when available. Choose 更换会话 → 不附会话 to omit its unredacted log.
+
+The DSH configuration summary includes the local Web profile’s complete `cordis.patch.yml` or, for a remote connection, the user settings returned by that host. **Logs and configuration can contain credentials and private addresses.** Choose 取消附加 to remove both the summary and configuration. The developer receives the report only on submission. Private feedback expires after 30 days. Redact sensitive content when using the [public reporting guide](../.github/CONTRIBUTING.md#reporting-issues).
 
 ### Phone folder access
 

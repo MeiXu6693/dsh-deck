@@ -6,9 +6,13 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -60,6 +64,34 @@ class FeedbackArchiveTest {
             assertEquals(listOf("feedback.json", "app/diagnostics.log"), zip.entries().asSequence().map { it.name }.toList())
             assertArrayEquals(logs.encodeToByteArray(), zip.getInputStream(zip.getEntry("app/diagnostics.log")).readBytes())
         }
+    }
+
+    @Test fun configFollowsSummaryWithoutAnotherAttachmentOrLog() {
+        val message = "描述\n\nDSH 配置摘要\nfixture"
+        val config = "# preserve comments\r\n- id: fixture\r\n  note: " + "字".repeat(12001) + "\r\n"
+        for (remote in listOf(false, true)) for (included in listOf(false, true)) {
+            val target = temp.newFile()
+            val source = if (remote) """[{"ns":"example","user":{"enabled":false}}]""" else config
+            FeedbackArchive.write(target, message, "test", remote, null, emptyList(), configText = source.takeIf { included })
+            ZipFile(target).use { zip ->
+                assertEquals(1, zip.size())
+                val report = zip.getInputStream(zip.getEntry("feedback.json")).bufferedReader().use { it.readText() }
+                val body = Json.parseToJsonElement(report).jsonObject.getValue("message").jsonPrimitive.content
+                if (included) {
+                    assertTrue(body.startsWith(message + "\n\n"))
+                    assertTrue(body.endsWith(source))
+                    assertEquals(!remote, body.contains("cordis.patch.yml"))
+                } else assertEquals(message, body)
+            }
+        }
+    }
+
+    @Test fun scriptFramesAcceptOnlyDiagnosticCategoriesAndCoordinates() {
+        val frame = "promise models TypeError property models:12:13>asset:5:6"
+        assertEquals("web +42ms $frame", FeedbackArchive.webEvent(42, frame))
+        assertEquals(null, FeedbackArchive.webEvent(-1, frame))
+        assertEquals(null, FeedbackArchive.webEvent(1, "$frame\nprivate"))
+        assertEquals(null, FeedbackArchive.webEvent(1, "script models Error unknown https://example.invalid:1:2"))
     }
 
     @Test fun brokenOrUnrelatedExportsFailAsAWhole() {

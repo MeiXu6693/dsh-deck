@@ -47,7 +47,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
     private var script: ScriptHandler? = null
     private var choosing: CompletableDeferred<List<Uri>>? = null
 
-    private data class Draft(val message: String, val session: String, val ids: List<String>, val appLogs: Boolean, val key: UUID)
+    private data class Draft(val message: String, val session: String, val ids: List<String>, val appLogs: Boolean, val configHash: String?, val key: UUID)
     private data class Attachment(val uri: Uri, val name: String, val size: Long?)
     private class Request(
         val id: Int,
@@ -94,7 +94,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
         owner?.let(::revoke)
         if (owner === view) script?.remove()
         owner = view
-        script = installPort(view, origin, { this }, active)
+        script = installPort(view, origin, { this }, local = !remote, active = active)
     }
 
     fun bind(view: WebView) {
@@ -107,7 +107,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
     companion object {
         // A process-owned remote document retains the port, never the Activity
         // that happened to be attached when the document was created.
-        fun installPort(view: WebView, origin: String, resolve: () -> DeckDevicePanel?, active: () -> Boolean): ScriptHandler {
+        fun installPort(view: WebView, origin: String, resolve: () -> DeckDevicePanel?, local: Boolean = false, active: () -> Boolean): ScriptHandler {
             val name = "DeckDevicePanelPort"
             val key = UUID.randomUUID().toString()
             WebViewCompat.removeWebMessageListener(view, name)
@@ -123,7 +123,9 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
                 panel.handle(view, request, reply, active)
             }
             val js = view.context.assets.open("webshell/device-panel.js").bufferedReader().use { it.readText() }
-            return WebViewCompat.addDocumentStartJavaScript(view, js.replace("__DECK_PANEL_KEY__", key), setOf(origin))
+            val source = if (local) "local" else "remote"
+            val script = js.replace("__DECK_PANEL_KEY__", key).replace("__DECK_CONFIG_SOURCE__", source)
+            return WebViewCompat.addDocumentStartJavaScript(view, script, setOf(origin))
         }
 
     }
@@ -290,15 +292,41 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
         }
         // Old plugins have no disclosure or switch. Only a checked control includes diagnostics.
         val appLogs = data.opt("appLogs") == true
+        // An older plugin has no disclosure. A remote page cannot request the local profile.
+        val source = data.optString("configSource")
+        val config = when {
+            source.isEmpty() -> null
+            source == "local" && !remote -> try {
+                withContext(Dispatchers.IO) { WebSettingsDocument.export(activity.applicationContext).decodeToString() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                throw FeedbackError("无法读取 cordis.patch.yml，请重试或取消附加 DSH 配置摘要。")
+            }
+            source == "remote" && remote -> data.getString("remoteConfig")
+            else -> throw FeedbackError("配置来源已变化，请重新打开反馈。")
+        }
+        if (request !== current || !request.active()) throw CancellationException()
+        val configHash = config?.let {
+            Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()), Base64.NO_WRAP)
+        }
         val input = draft?.takeIf {
-            it.message == message && it.session == session && it.ids == ids && it.appLogs == appLogs
-        } ?: Draft(message, session, ids, appLogs, UUID.randomUUID()).also { draft = it }
+            it.message == message && it.session == session && it.ids == ids &&
+                it.appLogs == appLogs && it.configHash == configHash
+        } ?: Draft(message, session, ids, appLogs, configHash, UUID.randomUUID()).also { draft = it }
         val output = File.createTempFile("deck-report-", ".zip", activity.cacheDir)
         try {
             val stream = if (session.isNotEmpty()) ExportStream(request) else null
             runInterruptible(Dispatchers.IO) {
-                val diagnostics = if (appLogs) DeckLog.feedback(activity.applicationContext) else null
-                FeedbackArchive.write(output, message, BuildConfig.VERSION_NAME, remote, stream, files, session, diagnostics)
+                val diagnostics = if (appLogs) buildString {
+                    append(DeckLog.feedback(activity.applicationContext))
+                    val errors = data.optJSONArray("webErrors") ?: return@buildString
+                    for (index in 0 until minOf(errors.length(), 24)) {
+                        val row = errors.optJSONObject(index) ?: continue
+                        FeedbackArchive.webEvent(row.optLong("ms", -1), row.optString("entry"))?.let { appendLine(it) }
+                    }
+                } else null
+                FeedbackArchive.write(output, message, BuildConfig.VERSION_NAME, remote, stream, files, session, diagnostics, config)
             }
             if (request !== current || !request.active()) throw CancellationException()
             request.reply(JSONObject().put("packed", true))

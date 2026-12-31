@@ -97,6 +97,7 @@ import com.meixu6693.dshdeck.ui.theme.DeckSpace
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import android.content.res.Configuration
 import android.webkit.ConsoleMessage
+import com.meixu6693.dshdeck.harness.DeckLog
 import androidx.core.content.FileProvider
 import java.io.File
 import com.meixu6693.dshdeck.settings.FeatureFlags
@@ -1231,6 +1232,7 @@ class WebShellActivity : ComponentActivity() {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             super.onReceivedError(view, request, error)
             if (!request.isForMainFrame) return
+            DeckLog.event("local main network ${error.errorCode}")
             revokePageAccess()
             showLoadNotice("页面加载失败（" + (error.description ?: error.errorCode) + "）")
         }
@@ -1242,11 +1244,13 @@ class WebShellActivity : ComponentActivity() {
         ) {
             super.onReceivedHttpError(view, request, errorResponse)
             if (!request.isForMainFrame) return
+            DeckLog.event("local main http ${errorResponse.statusCode}")
             if (errorResponse.statusCode >= 400) revokePageAccess()
             if (errorResponse.statusCode >= 400) showLoadNotice("页面返回 HTTP " + errorResponse.statusCode)
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            DeckLog.event("local renderer gone crash=${detail.didCrash()}")
             revokePageAccess()
             rendererGone = true
             releaseWebView(view)

@@ -476,6 +476,7 @@ internal class RemoteDshWeb(
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                DeckLog.event("remote renderer gone crash=${detail.didCrash()}")
                 fail("renderer")
                 return true
             }

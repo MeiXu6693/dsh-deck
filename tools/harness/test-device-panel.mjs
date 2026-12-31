@@ -9,20 +9,21 @@ import vm from 'node:vm'
 const script = await readFile(new URL('../../app/src/main/assets/webshell/device-panel.js', import.meta.url), 'utf8')
 const key = '__DECK_PANEL_KEY__'
 function setup(fetch, main = true) {
-  let click
+  const listeners = {}
   const sent = []
   const port = { postMessage(raw) {
     assert.ok(raw.startsWith(key))
     sent.push(JSON.parse(raw.slice(key.length)))
   } }
   const window = { DeckDevicePanelPort: port,
-    addEventListener(event, fn) { if (event === 'click') click = fn },
+    addEventListener(event, fn) { listeners[event] = fn },
   }
   window.top = main ? window : {}
   vm.runInNewContext(script, { window, fetch, btoa, performance, AbortController })
   return {
     panel: window.DeckDevicePanel, sent,
-    click: isTrusted => click({ isTrusted }),
+    click: isTrusted => listeners.click({ isTrusted }),
+    window, listeners,
     respond: result => port.onmessage({ data: JSON.stringify(result) }),
   }
 }
@@ -92,4 +93,34 @@ test('a missing export fails without sending a partial report', async () => {
   assert.equal(page.sent.at(-1).data, '!')
   await page.respond({ id: 1, error: '无法导出' })
   await assert.rejects(submit, /无法导出/)
+})
+
+test('script errors are bounded, omit messages and URLs, and require app logs at submission', async () => {
+  const page = setup()
+  const error = { name: 'TypeError', message: 'Cannot read properties of private',
+    stack: 'TypeError: private\n at fn (https://private/plugins/ui-settings-models.js?private:12:13)' }
+  page.listeners.error({ target: page.window, error })
+  page.listeners.unhandledrejection({ reason: error })
+  page.listeners.error({ target: { tagName: 'SCRIPT', src: 'https://private/assets/secret.js' } })
+  assert.equal(page.sent.length, 0)
+  for (const appLogs of [false, true]) {
+    page.click(true)
+    const wait = page.panel.request('submit', { appLogs })
+    const row = page.sent.at(-1)
+    const entries = row.data.webErrors
+    if (!appLogs) assert.equal(entries, undefined)
+    else {
+      assert.deepEqual(entries.map(e => e.entry), ['script models TypeError property models:12:13',
+        'promise models TypeError property models:12:13', 'resource other Error unknown asset:0:0'])
+      assert.doesNotMatch(JSON.stringify(entries), /private|https|secret/)
+    }
+    await page.respond({ id: row.id, value: {} })
+    await wait
+  }
+  for (let lineno = 1; lineno <= 30; lineno++) page.listeners.error({ target: page.window, lineno })
+  page.click(true)
+  const wait = page.panel.request('submit', { appLogs: true })
+  assert.equal(page.sent.at(-1).data.webErrors.length, 24)
+  await page.respond({ id: page.sent.at(-1).id, value: {} })
+  await wait
 })

@@ -27,6 +27,18 @@ internal object FeedbackArchive {
     private const val LOG_ERROR = "无法读取所选会话的完整日志，请重试或不附会话。"
     private const val TOO_LARGE = "反馈压缩后超过 25 MiB，请减少附件或不附会话。"
 
+    private const val FRAME = "(?:models|deck|plugin|asset|unknown):[0-9]{1,7}:[0-9]{1,7}"
+    private val webEntry = Regex(
+        "(?:script|resource|promise|console|boundary|blank) (?:models|settings|deck|other) " +
+            "(?:Error|TypeError|RangeError|ReferenceError|SyntaxError|URIError|EvalError|AggregateError|DOMException) " +
+            "(?:react-[0-9]{1,4}|property|call|iterate|undefined|recursion|hooks|parse|unknown) $FRAME(?:>$FRAME){0,3}"
+    )
+
+    // The document never supplies free-form log lines, including on remote connections.
+    fun webEvent(ms: Long, entry: String): String? =
+        if (ms in 0..Int.MAX_VALUE.toLong() && entry.length <= 160 && webEntry.matches(entry))
+            "web +${ms}ms $entry" else null
+
     internal fun filename(name: String) = name.replace(unsafe, "_")
         .trim(' ', '.').take(180).ifBlank { "attachment" }
 
@@ -39,10 +51,17 @@ internal object FeedbackArchive {
         files: List<FeedbackFile>,
         sessionId: String = "",
         diagnostics: String? = null,
+        configText: String? = null,
     ) {
         require((session == null) == sessionId.isEmpty())
         val report = buildJsonObject {
-            put("message", message)
+            // The inbox already presents the summary as part of the message.
+            // Append after the description length check, preserving YAML whitespace and comments.
+            put("message", if (configText == null) message else buildString {
+                append(message).append("\n\n")
+                appendLine(if (remote) "远程 DSH 用户配置（主机已遮盖声明的敏感字段）" else "本机 DSH 配置原文（cordis.patch.yml）")
+                append(configText.ifEmpty { "（配置为空或尚未创建）" })
+            })
             put("deck", version)
             put("mode", if (remote) "remote" else "local")
             put("session", session != null)

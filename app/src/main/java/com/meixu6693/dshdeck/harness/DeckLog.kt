@@ -43,6 +43,8 @@ object DeckLog {
 
     internal fun feedback(context: Context): String = buildString {
         appendLine("Deck ${BuildConfig.VERSION_NAME} commit=${BuildConfig.GIT_HASH} Android API=${Build.VERSION.SDK_INT}")
+        val webViewVersion = runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.versionName }.getOrNull()
+        appendLine("WebView=" + (webViewVersion?.takeIf { it.matches(Regex("[0-9.]{1,48}")) } ?: "unknown"))
         if (Build.VERSION.SDK_INT >= 30) {
             // Numeric exit reasons survive a process death. No process names, traces or descriptions.
             runCatching {

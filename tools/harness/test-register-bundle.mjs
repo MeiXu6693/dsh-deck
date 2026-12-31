@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { bundleScript } from './fixtures/bundle-script.mjs'
 
-const script = fileURLToPath(new URL('../../app/src/main/assets/harness/deck-register-bundle.cjs', import.meta.url))
+const script = bundleScript('deck-register-bundle.cjs')
 const name = 'dsh-deck-bridge'
 const roots = []
 
@@ -50,7 +50,7 @@ function fixture() {
   const manifest = join(profile, 'package.json')
   const marker = join(profile, '.deck-default-plugins', name)
   const pending = marker + '.pending'
-  const run = (...args) => execFileSync(process.execPath, ['-e', fs.readFileSync(script, 'utf8'), ...args], {
+  const run = (...args) => execFileSync(process.execPath, ['-e', script, ...args], {
     cwd: root, stdio: 'pipe',
     env: { DSH_HOME: join(root, 'home'), NODE_PATH: join(process.env.DECK_HARNESS_RUNTIME ?? import.meta.dirname, 'node_modules') },
   })
@@ -88,6 +88,39 @@ try {
       assert.equal(fs.readFileSync(join(f.target, 'cordis.patch.yml'), 'utf8'), originalPatch)
       assert.ok(markerHas(f, 'registry'))
     } else assert.throws(f.run)
+  }
+
+  // New providers mount with the host switch and only inject the bridge up front.
+  // An old provider at the root must not be accepted by changing the bundle alone.
+  {
+    const f = fixture()
+    const provider = 'dsh-cua-android'
+    const version = '1.0.0-dev.1'
+    writeBundle(f.source, version, [provider, 'other'])
+    fs.writeFileSync(join(f.root, 'package.json'), JSON.stringify({ dependencies: { [name]: version } }))
+    const row = { name: provider, id: provider, inject: ['deckPhoneBridge'] }
+    const child = join(f.source, 'node_modules', provider)
+    fs.writeFileSync(join(f.source, 'cordis.patch.yml'), JSON.stringify([
+      { insert: [{ id: name, name }, row, { id: 'other', name: 'other' }] },
+      { id: 'ui-cua', name: '@deepseek-ai/dsh-cua', disabled: false },
+    ]))
+    assert.throws(f.run)
+    fs.writeFileSync(join(child, 'package.json'), JSON.stringify({
+      name: provider, version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    const patch = join(child, 'cordis.patch.yml')
+    fs.writeFileSync(patch, JSON.stringify([{ insert: [{ ...row, inject: ['computerUse', 'cuaEnabled', 'deckPhoneBridge'] }] }]))
+    assert.throws(f.run)
+    assert.ok(fs.existsSync(f.source) && !fs.existsSync(f.profile))
+    fs.writeFileSync(patch, JSON.stringify([{ insert: [row] }]))
+    f.run()
+    assert.equal(readJson(f.manifest).dependencies[name], 'dev')
+    const pins = { dependencies: { [name]: version }, children: { [provider]: '1.0.0' } }
+    const audit = () => f.run('audit-profile', JSON.stringify(pins)).toString().trim()
+    assert.equal(audit(), 'DECK_BUNDLE_OK ' + version)
+    fs.unlinkSync(join(f.target, 'node_modules', provider, 'cordis.patch.yml'))
+    assert.throws(audit)
+    assert.ok(markerHas(f, 'registry'))
   }
 
   // Audit the freshly installed profile with the same node -e entry as the device test.
@@ -178,6 +211,8 @@ try {
   for (const [before, after] of [
     ['name: dsh-cua-android', 'name: dsh-cua-android\n      disabled: true'],
     ['name: dsh-deck-bridge', 'name: dsh-deck-bridge\n      disabled: true'],
+    ['id: cua-runtime', 'id: cua-runtime\n  remove: true'],
+    ['name: dsh-cua-android', 'name: dsh-cua-android\n      config: { enabled: false }'],
     ['inject: [cuaEnabled, deckPhoneBridge, computerUse]', 'inject: [deckPhoneBridge]'],
     ['id: cua-runtime', 'id: other'],
     ['disabled: false', 'disabled: true'],

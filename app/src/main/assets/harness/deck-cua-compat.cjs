@@ -1,33 +1,14 @@
-'use strict'
+// Runs after deck-bundle-layout.cjs.
 // Synchronous Web preload. Nothing is written to the DSH runtime or profile.
-const fs = require('node:fs')
-const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { createRequire, registerHooks, enableCompileCache, flushCompileCache, constants } = require('node:module')
 const { pathToFileURL } = require('node:url')
 const { isMainThread } = require('node:worker_threads')
 
-const bridge = 'dsh-deck-bridge'
-const provider = 'dsh-cua-android'
-const target = '@deepseek-ai/dsh-cua'
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const url = file => pathToFileURL(file).href
 const inside = (root, file) => file.startsWith(root + path.sep)
-function requireThat(condition, reason) {
-  if (!condition) throw Error(reason)
-}
-function regular(dir, relative) {
-  const file = path.join(dir, relative)
-  requireThat(fs.realpathSync(file) === file && fs.lstatSync(file).isFile(), 'unsafe path')
-  return file
-}
 const json = (dir, relative = 'package.json') => JSON.parse(fs.readFileSync(regular(dir, relative), 'utf8'))
-
-function hasProvider(bundle) {
-  return Array.isArray(bundle.bundleDependencies) &&
-    bundle.bundleDependencies.filter(id => id === provider).length === 1 &&
-    bundle.dsh?.bundle?.patch === './cordis.patch.yml'
-}
 
 function verifyProvider(bundle, android, reason) {
   requireThat(android?.name === provider && android.version &&
@@ -63,23 +44,7 @@ function declaration(profile, runtime, candidate) {
     'untrusted bundle')
   const android = json(child)
   verifyProvider(bundle, android, 'unexpected provider')
-  const patchText = fs.readFileSync(regular(dir, 'cordis.patch.yml'), 'utf8')
-  const patch = yaml.parse(patchText)
-  // The signed APK can change before the installed bundle. Only the reviewed
-  // flat patch shipped through 0.6.16 may resolve the provider at the root.
-  const flat = /^0\.6\.(?:\d|1[0-6])(?:-dev\.\d+)?$/.test(bundle.version) &&
-    sha(patchText) === 'bd192f08c59bfa9e905170cf63c40405c67b8c4d7b173dcdf495b64925670836'
-  requireThat(Array.isArray(patch), 'invalid bundle layout')
-  for (const id of [bridge, provider]) {
-    const matches = patch.flatMap(layer => Array.isArray(layer?.insert)
-      ? layer.insert.filter(row => row?.id === id || row?.name === id).map(row => ({ layer, row }))
-      : [])
-    const expectedGroup = id === provider && !flat ? 'cua-runtime' : null
-    requireThat(matches.length === 1, 'invalid bundle layout')
-    const { layer, row } = matches[0]
-    requireThat((layer.id ?? null) === expectedGroup && !layer.disabled, 'invalid bundle layout')
-    requireThat(row.id === id && row.name === id && !row.disabled, 'disabled bundle member')
-  }
+  verifyInstalledLayout(dir, bundle, android, yaml)
   // A registry spec alone is not provenance. The initial seed comes from
   // the integrity-checked runtime. DSH saves subsequent updates with pnpm.
   const declarationPath = 'lib/deck-compat.json'
@@ -103,7 +68,7 @@ function declaration(profile, runtime, candidate) {
   if (candidate) return { ...candidate, child, installed: bundle.version }
   requireThat(fs.existsSync(path.join(child, declarationPath)), 'unsupported manifest')
   const manifest = json(child, declarationPath)
-  requireThat(manifest.schema === 1 && manifest.target === target, 'unsupported manifest')
+  requireThat(manifest.schema === 1 && manifest.target === cua, 'unsupported manifest')
   return { manifest, child, bundle, android }
 }
 
@@ -249,6 +214,7 @@ function inspect(runtime, request, activate) {
     requireThat(bundle.name === bridge && hasProvider(bundle), 'untrusted bundle')
     const android = json(child)
     verifyProvider(bundle, android, 'unexpected provider')
+    verifyInstalledLayout(seed, bundle, android, load('yaml'))
     selected = { child, bundle, android, manifest: json(child, 'lib/deck-compat.json') }
   }
   if (!selected) {
@@ -261,7 +227,7 @@ function inspect(runtime, request, activate) {
   engine(bundle)
   engine(android)
   const support = manifest?.runtime?.dsh
-  requireThat(manifest?.schema === 1 && manifest.target === target && support, 'unsupported manifest')
+  requireThat(manifest?.schema === 1 && manifest.target === cua && support, 'unsupported manifest')
   const exact = Object.hasOwn(support, version)
   const baseline = exact ? version : equivalentBaseline(support, version, load)
   const rule = support[baseline]
@@ -284,12 +250,12 @@ function inspect(runtime, request, activate) {
   const readers = new Set()
   for (const root of roots) {
     const modules = path.join(root, 'node_modules')
-    for (const name of [target, '@deepseek-ai/dsh-client-modules']) {
+    for (const name of [cua, '@deepseek-ai/dsh-client-modules']) {
       const candidate = path.join(modules, name)
       if (!fs.existsSync(candidate)) continue
       const dir = fs.realpathSync(candidate)
       requireThat((inside(runtime, dir) || inside(profile, dir)) && json(dir).name === name, 'invalid package path')
-      if (name === target) dirs.add(dir)
+      if (name === cua) dirs.add(dir)
       else readers.add(url(regular(dir, 'lib/index.js')))
     }
   }
@@ -330,7 +296,8 @@ function readCandidate(runtime, request) {
   const load = createRequire(path.join(runtime, 'package.json'))
   const prefix = 'package/node_modules/' + provider + '/'
   const files = new Map()
-  const wanted = ['package/package.json', prefix + 'package.json', prefix + 'lib/deck-compat.json']
+  const manifests = ['package/package.json', prefix + 'package.json', prefix + 'lib/deck-compat.json']
+  const wanted = [...manifests, 'package/' + patchFile, 'package/' + providerPatch]
   const bytes = fs.readFileSync(request.archive)
   requireThat(createHash('sha512').update(bytes).digest('base64') === request.digest, 'artifact changed')
   const tar = load('tar')
@@ -343,11 +310,15 @@ function readCandidate(runtime, request) {
     entry.resume()
   } })
   parser.end(require('node:zlib').gunzipSync(bytes, { maxOutputLength: 16 * 1024 * 1024 }))
-  const [bundle, android, manifest] = wanted.map(key =>
-    files.has(key) ? JSON.parse(Buffer.concat(files.get(key)).toString('utf8')) : null)
+  function read(key) {
+    requireThat(files.has(key), 'invalid archive')
+    return Buffer.concat(files.get(key)).toString('utf8')
+  }
+  const [bundle, android, manifest] = manifests.map(key => files.has(key) ? JSON.parse(read(key)) : null)
   requireThat(bundle?.name === bridge && bundle.version === request.target &&
     hasProvider(bundle), 'invalid archive')
   verifyProvider(bundle, android, 'invalid archive')
+  verifyBundleLayout(bundle, android, load('yaml'), file => read('package/' + file))
   return { from: request.from, bundle, android, manifest }
 }
 
@@ -364,7 +335,7 @@ if (process.argv[1] === 'deck-check-runtime' && process.execArgv[0] === '-e') {
       'unsupported manifest': 'pending', 'unsupported CUA version': 'pending', 'unknown patch': 'pending',
       'unverified seed': 'seed', 'unverified registry installation': 'registry', 'non-registry path': 'registry',
       'untrusted bundle': 'registry', 'unexpected provider': 'registry', 'contract changed': 'pending',
-      'invalid bundle layout': 'layout', 'disabled bundle member': 'layout',
+      'invalid bundle layout': 'layout',
       'missing CUA': 'module', 'unsupported CUA exports': 'module', 'missing client resource reader': 'reader',
       'unsupported resource reader': 'reader', 'unexpected original index': 'patch', 'unexpected original client': 'patch',
       'invalid result index': 'patch', 'invalid result client': 'patch', 'non-unique edit index': 'patch',

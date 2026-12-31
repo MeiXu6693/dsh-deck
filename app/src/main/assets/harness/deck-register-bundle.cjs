@@ -1,10 +1,8 @@
 // Seed the downloaded bundle once; DSH owns later edits, removal and updates.
-'use strict'
-const fs = require('node:fs')
-const path = require('node:path')
+// Runs after deck-bundle-layout.cjs.
 const crypto = require('node:crypto')
 
-const name = 'dsh-deck-bridge'
+const name = bridge
 // A registry spec keeps the bundle updatable from DSH's plugin page. The
 // installed copy stays local until DSH replaces it through pnpm.
 const runtime = process.cwd()
@@ -29,7 +27,6 @@ const write = (file, text) => {
 }
 
 const load = require('node:module').createRequire(path.join(runtime, 'package.json'))
-const provider = 'dsh-cua-android'
 
 function entry(dir, expected, version) {
   const pkg = read(path.join(dir, 'package.json'))
@@ -43,43 +40,12 @@ function entry(dir, expected, version) {
 // The same check runs before activation, before copying, and on the final profile copy.
 function validatePackagedBundle(dir, pins) {
   const pkg = entry(dir, name, pins?.dependencies[name])
-  const children = pkg.bundleDependencies
   const version = pkg.dependencies?.[provider]
-  if (pkg.dsh?.bundle?.patch !== './cordis.patch.yml' || !Array.isArray(children) ||
-      children.filter(id => id === provider).length !== 1 || !version ||
-      (pins && pins.children?.[provider] !== version)) throw Error('Invalid Deck bundle')
-  entry(path.join(dir, 'node_modules', provider), provider, version)
-
-  const patchText = fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8')
-  const patch = load('yaml').parse(patchText)
-  // Rebuilding a user's DSH runtime retains its pinned seed, even if the
-  // active profile has already upgraded to a grouped bundle.
-  const flat = /^0\.6\.(?:\d|1[0-6])(?:-dev\.\d+)?$/.test(pkg.version) &&
-    crypto.createHash('sha256').update(patchText).digest('hex') ===
-      'bd192f08c59bfa9e905170cf63c40405c67b8c4d7b173dcdf495b64925670836'
-  // Bridge owns the other plugins and their placement. Check only the host connection.
-  if (!Array.isArray(patch)) throw Error('Invalid Deck patch')
-  if (!flat) {
-    const ui = patch.filter(layer => layer?.id === 'ui-cua')
-    if (ui.length !== 1 || ui[0].name !== '@deepseek-ai/dsh-cua' || ui[0].disabled !== false) {
-      throw Error('Invalid Deck patch')
-    }
+  if (!hasProvider(pkg) || !version || (pins && pins.children?.[provider] !== version)) {
+    throw Error('Invalid Deck bundle')
   }
-  for (const id of [name, provider]) {
-    const matches = patch.flatMap(layer => Array.isArray(layer?.insert)
-      ? layer.insert.filter(row => row?.id === id || row?.name === id).map(row => ({ layer, row }))
-      : [])
-    const expectedGroup = id === provider && !flat ? 'cua-runtime' : null
-    if (matches.length !== 1) throw Error('Invalid Deck plugin row ' + id)
-    const { layer, row } = matches[0]
-    if ((layer.id ?? null) !== expectedGroup || layer.disabled || row.name !== id || row.id !== id || row.disabled) {
-      throw Error('Invalid Deck plugin row ' + id)
-    }
-    if (id === provider && (!Array.isArray(row.inject) ||
-        !row.inject.includes('computerUse') || !row.inject.includes('cuaEnabled') || !row.inject.includes('deckPhoneBridge'))) {
-      throw Error('Missing Android Use dependencies')
-    }
-  }
+  const android = entry(path.join(dir, 'node_modules', provider), provider, version)
+  verifyInstalledLayout(dir, pkg, android, load('yaml'))
   return pkg.version
 }
 

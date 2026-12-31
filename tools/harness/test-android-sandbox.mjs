@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { bundleScript } from './fixtures/bundle-script.mjs'
 
 const runtime = resolve(process.env.DECK_HARNESS_RUNTIME ?? import.meta.dirname)
 const runner = join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
@@ -47,7 +48,8 @@ try {
   await mkdir(config)
   await mkdir(join(tmp, 'scratch'))
   for (const name of await readdir(assets)) {
-    if (/\.[cm]js$/.test(name)) await copyFile(join(assets, name), join(config, name))
+    if (name === 'deck-cua-compat.cjs') await writeFile(join(config, name), bundleScript(name))
+    else if (/\.[cm]js$/.test(name)) await copyFile(join(assets, name), join(config, name))
   }
   const fixture = join(import.meta.dirname, 'fixtures/android-host.mjs')
   const patch = join(config, 'deck-web.yml')
@@ -59,7 +61,7 @@ try {
   if (bundle) {
     const release = join(tmp, 'release')
     await cp(bundle, join(release, 'node_modules', 'dsh-deck-bridge'), { recursive: true })
-    execFileSync(process.execPath, ['-e', await readFile(join(config, 'deck-register-bundle.cjs'), 'utf8')], {
+    execFileSync(process.execPath, ['-e', bundleScript('deck-register-bundle.cjs')], {
       cwd: release, env: { DSH_HOME: home, NODE_PATH: join(runtime, 'node_modules') },
     })
     server.listen(0, '127.0.0.1')

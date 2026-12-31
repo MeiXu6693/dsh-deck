@@ -17,6 +17,7 @@ import com.meixu6693.dshdeck.harness.DshHomeStores
 import com.meixu6693.dshdeck.harness.HarnessAlarm
 import com.meixu6693.dshdeck.harness.HarnessHost
 import com.meixu6693.dshdeck.harness.HarnessRuntime
+import com.meixu6693.dshdeck.harness.bundleScript
 import com.meixu6693.dshdeck.harness.openDshHomeStoreForTest
 import com.meixu6693.dshdeck.setup.BootRestoreReceiver
 import com.meixu6693.dshdeck.webshell.WebSettingsDocument
@@ -150,7 +151,7 @@ class JanuxRuntimeDeviceTest : DevRuntimeTest() {
         requireReady()
         withRuntimeCopy { dirs, runtime ->
             val script = context.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
-            val register = context.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
+            val register = context.assets.bundleScript(DshInstall.REGISTER_ASSET)
             val store = openDshHomeStoreForTest(dirs, runtime, script, register, "phase2-test")
             store.initializeProfile("web")
             val config = "/opt/deck-dsh-home/profiles/web/cordis.patch.yml"
@@ -522,7 +523,7 @@ class JanuxRuntimeDeviceTest : DevRuntimeTest() {
     private suspend fun withIsolatedStore(block: suspend (DshHomeStore) -> Unit) {
         withRuntimeCopy { dirs, runtime ->
             val script = context.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
-            val register = context.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
+            val register = context.assets.bundleScript(DshInstall.REGISTER_ASSET)
             block(openDshHomeStoreForTest(dirs, runtime, script, register, "phase2-test"))
         }
     }
@@ -629,7 +630,7 @@ class InstalledRuntimeDeviceTest : DevRuntimeTest() {
         val installed = checkNotNull(SharedGuestRuntime.readFile(SandboxDirs(context).rootfs, "${selected.root}/package-lock.json"))
         val seed = DshInstall.installedBundle(installed, selected.identity.payloadSha256)
         val plan = DshInstall.plan(selected.identity.version, lock, BuildConfig.INSTALL_LOCK_SHA, seed)
-        val audit = context.assets.open(DshInstall.REGISTER_ASSET).bufferedReader().use { it.readText() }
+        val audit = context.assets.bundleScript(DshInstall.REGISTER_ASSET).decodeToString()
         val result = SharedGuestRuntime.run(
             SandboxDirs(context).rootfs,
             listOf("/usr/bin/node", "-e", audit, "audit-profile", plan.pins), selected.root,

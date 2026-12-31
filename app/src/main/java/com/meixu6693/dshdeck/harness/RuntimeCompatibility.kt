@@ -1,11 +1,20 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
+import android.content.res.AssetManager
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import java.util.UUID
 import org.json.JSONObject
+
+internal const val CUA_PRELOAD = "deck-cua-compat.cjs"
+
+// node -e has no adjacent module directory. Give it and the Web preload the
+// same self-contained script without resolving code from the user's profile.
+internal fun AssetManager.bundleScript(entry: String): ByteArray =
+    open("harness/deck-bundle-layout.cjs").use { it.readBytes() } + '\n'.code.toByte() +
+        open(entry).use { it.readBytes() }
 
 /** Run the Web preloader's read-only checks without entering the Web app or applying hooks. */
 internal class RuntimeCompatibility(private val context: Context) {
@@ -26,7 +35,7 @@ internal class RuntimeCompatibility(private val context: Context) {
         artifact: DshRegistry.Artifact? = null,
     ): Verdict = SandboxDirs(context).tree.shared {
         val store = SandboxDirs(context).rootfs
-        val script = context.assets.open("harness/deck-cua-compat.cjs").bufferedReader().use { it.readText() }
+        val script = context.assets.bundleScript("harness/$CUA_PRELOAD").decodeToString()
         val request = JSONObject().put("version", version).put("preview", preview).put("integrity", integrity)
             .put("staged", staged)
         if (artifact != null && target != null) {

@@ -171,7 +171,7 @@ internal class HarnessHost(
             val config = AndroidSandbox.HARNESS_CONFIG
             add("/usr/bin/node")
             add("--require")
-            add("$config/deck-cua-compat.cjs")
+            add("$config/$CUA_PRELOAD")
             add("--require")
             add("$config/android-session-publish.cjs")
             add("$root/node_modules/@deepseek-ai/dsh/lib/bin.js")
@@ -188,13 +188,13 @@ internal class HarnessHost(
                     patch, "android-session-publish.cjs", "ca-certificates.pem", "deck-runtime.mjs",
                     "deck-host-control.mjs", "deck-settings-sessions.mjs",
                     "deck-phone-channel.cjs",
-                    "deck-cua-compat.cjs",
                 ))
                 if (this@Profile == Web) {
                     add("deck-sandbox-context.mjs")
                     add("deck-android-terminal.mjs")
                 }
             }
+            write(CUA_PRELOAD, context.assets.bundleScript("harness/$CUA_PRELOAD"))
             for (name in assets) {
                 context.assets.open("harness/$name").use { input ->
                     val bytes = if (name == patch || name.endsWith(".mjs")) {

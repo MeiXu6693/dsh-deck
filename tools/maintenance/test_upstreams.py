@@ -102,6 +102,23 @@ class UpstreamComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing upstream paths"):
             upstreams.compare(project, self.repo, "HEAD")
 
+    def test_janux_includes_the_release_build_and_new_embedded_policy(self):
+        project = upstreams.inventory()[3]["janux"]
+        for name in ("janux/engine.c", "Makefile", ".github/workflows/release.yml"):
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("v1")
+        project = project._replace(base=self.commit())
+        policy = self.repo / "app/jni/janux/policy.c"
+        policy.parent.mkdir(parents=True)
+        policy.write_text("new")
+        (self.repo / "Makefile").write_text("v2")
+        (self.repo / ".github/workflows/release.yml").write_text("v2")
+        (self.repo / "app/other.java").write_text("unrelated")
+        changes = upstreams.compare(project, self.repo, self.commit())[2]
+        self.assertEqual(["M\t.github/workflows/release.yml", "M\tMakefile",
+                          "A\tapp/jni/janux/policy.c"], changes.splitlines())
+
     def test_unchanged_file_must_match_local_digest_and_git_object(self):
         guard = self.repo / upstreams.GUARD
         guard.parent.mkdir(parents=True)

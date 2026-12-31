@@ -38,7 +38,6 @@ __pycache__/
 
 # 本地参考源码:只在本机对照阅读,不入库
 dsh-go/
-Mika/
 
 # 与 Deck 分仓维护的三个插件
 dsh-deck-bridge/

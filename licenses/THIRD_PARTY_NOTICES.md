@@ -1,9 +1,9 @@
 # Third-party notices
 
-## Mika
+## 交互设计参考
 
-- [Mika v0.1.52](https://github.com/wangzan101/Mika/tree/f7056491cd4aab979fd0e3837710d3d11613b444), Copyright 2026 wangzan101, [Apache-2.0](Apache-2.0.txt).
-- Deck changes include package renaming, runtime integration and remote host support. See [NOTICE](../NOTICE).
+- Deck 仅在悬浮窗、副屏、手机预览和智慧助手的交互设计上参考了 [Mika](https://github.com/wangzan101/Mika)。这些功能由 Deck 独立维护。
+- 原项目署名为 Copyright 2026 wangzan101，许可为 [Apache-2.0](Apache-2.0.txt)。参见 [NOTICE](../NOTICE)。
 
 ## GVoice Air
 

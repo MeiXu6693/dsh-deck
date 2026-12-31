@@ -15,7 +15,6 @@ from runtime_contract import BUNDLE, LOCK, ROOT, inputs, require
 
 JAVA = "app/src/main/java/com/"
 APP = JAVA + "meixu6693/dshdeck/"
-MIKA = JAVA + "wangzan101/mika/"
 VOICE = "src/com/gvoice/air/"
 GUARD = VOICE + "service/RecorderGuard.java"
 NOTICES = "licenses/THIRD_PARTY_NOTICES.md"
@@ -58,9 +57,6 @@ def sources(recipe):
     voice = "ken-0819/GVoice-Air"
     reference = "Moderpach/Extinguish"
     return {
-        "mika": Source("wangzan101/Mika", pin("wangzan101/Mika"), "fork", {
-            MIKA + area: APP + area for area in ("capsule", "cap/phone/a11y", "cap/phone/display", "cap/phone/shell")
-        }),
         "gvoice": Source(voice, pin(voice), "selected source", {
             GUARD: JAVA + "gvoice/air/service/RecorderGuard.java",
             VOICE + "service/VolumeKeyAccessibilityService.java": JAVA + "gvoice/air/service/VoiceInterceptor.java",

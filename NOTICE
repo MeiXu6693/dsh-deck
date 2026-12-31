@@ -9,12 +9,13 @@ This notice covers Deck's own code and modifications unless otherwise
 specified. Previously published versions retain their original terms.
 The license for a release is recorded in its source revision.
 
-Mika
+Design acknowledgement
+The floating window, secondary display, phone preview and smart assistant
+interactions draw on design ideas from Mika (https://github.com/wangzan101/Mika).
+
+Original contributions
 Copyright 2026 wangzan101
-Deck includes modified software from https://github.com/wangzan101/Mika.
-The original Mika code remains under the Apache License, Version 2.0.
-Deck changes include package and product renaming, runtime integration
-and remote host support.
+Licensed under the Apache License, Version 2.0.
 
 GVoice Air (https://github.com/ken-0819/GVoice-Air)
 Copyright 2026 ken-0819 (KeYanken)

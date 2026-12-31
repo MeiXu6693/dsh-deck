@@ -20,6 +20,9 @@ test('Deck uses the installed DSH presets and appends only host services', t => 
   cpSync(assets, config, { recursive: true })
   const patch = join(config, 'deck-web.yml')
   writeFileSync(patch, readFileSync(patch, 'utf8').replaceAll('__DECK_CONFIG__', config))
+  const overlay = parse(readFileSync(patch, 'utf8'))
+  assert.equal(overlay.some(row => row.id === 'dsh-cua-android' && 'inject' in row), false,
+    'Deck must preserve the installed provider injection contract')
   const dump = (...args) => {
     const output = execFileSync(process.execPath, [runner, '--profile', 'web', '--dump-config', ...args], {
       env: { PATH: process.env.PATH, HOME: temp, DSH_HOME: join(temp, 'home'), DECK_HARNESS_RUNTIME: runtime },

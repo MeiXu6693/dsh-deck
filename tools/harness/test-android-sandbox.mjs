@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { bundleScript } from './fixtures/bundle-script.mjs'
 
@@ -59,10 +59,9 @@ try {
   const nativeCua = bundle ? '\n- id: dsh-cua-android\n  config:\n    cua:\n      agentPreset: false\n' : ''
   await writeFile(patch, base + nativeCua + `\n- insert:\n    - id: deck-sandbox-fixture\n      name: ${JSON.stringify(fixture)}\n`)
   if (bundle) {
-    const release = join(tmp, 'release')
-    await cp(bundle, join(release, 'node_modules', 'dsh-deck-bridge'), { recursive: true })
+    assert.equal(resolve(bundle), join(runtime, 'node_modules', '.deck-profile-seed-dsh-deck-bridge'))
     execFileSync(process.execPath, ['-e', bundleScript('deck-register-bundle.cjs')], {
-      cwd: release, env: { DSH_HOME: home, NODE_PATH: join(runtime, 'node_modules') },
+      cwd: runtime, env: { DSH_HOME: home },
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
@@ -71,7 +70,8 @@ try {
       hostId: randomBytes(16).toString('hex'),
       control: { url: '@deck-control-' + randomBytes(16).toString('hex'), authorization: randomBytes(32).toString('hex') },
     }), { mode: 0o600 })
-    preloads.push('--require', join(import.meta.dirname, 'fixtures/phone-host.cjs'))
+    preloads.push('--require', join(config, 'deck-cua-compat.cjs'),
+      '--require', join(import.meta.dirname, 'fixtures/phone-host.cjs'))
   }
   const child = spawn(process.execPath, [...preloads, runner, '--profile', 'web', '--patch', patch,
     '--host', '127.0.0.1', '--port', '0', '--no-open'], {

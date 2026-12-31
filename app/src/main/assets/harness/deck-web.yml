@@ -40,6 +40,4 @@
   disabled: true
 - id: cua-animations
   disabled: true
-# The provider starts only after both the DSH registry and Deck's private transport exist.
-- id: dsh-cua-android
-  inject: [cuaEnabled, deckPhoneBridge, computerUse]
+# The installed Bridge bundle owns the Android provider's placement and injection.

@@ -575,6 +575,13 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
       resume: login.resume?.[host.deviceId]?.membershipId === host.root ? login.resume[host.deviceId].session : undefined,
     })
     if (!current(n) || link !== l) return
+    // The isolated browser owns the entire foreground visit. Only a verified
+    // site can finish as 'closed'. Never start a phone or plugin session here.
+    if (opened === 'closed') {
+      if (fresh) login.sites = [...(login.sites || []), host]
+      login.phoneSetupDone = true
+      return leave(false)
+    }
     if (opened !== true) throw Error(opened || 'network')
     if (fresh) login.sites = [...(login.sites || []), host]
     login.last = last
@@ -691,12 +698,16 @@ async function connect(host, options = {}) {
     const grant = dshWebGrantSchema.parse(await core.rpc('dsh.web.open', {}, signal, { timeoutMs: 45000 }))
     signal.throwIfAborted()
     stage = 'web'
-    if (grant.expiresAt <= Date.now() || !await native('web.open', {
+    if (grant.expiresAt <= Date.now()) throw Error('web')
+    const opened = await native('web.open', {
       ...grant, name: host.name, controls: l.canControl,
       resume: login.resume?.[host.deviceId]?.membershipId === host.membershipId ?
         login.resume[host.deviceId].session : undefined,
-    })) throw Error('web')
+    })
     signal.throwIfAborted()
+    if (!current(n) || link !== l) return
+    if (opened === 'closed' || opened === 'cancel') return leave(false)
+    if (opened !== true) throw Error(opened === 'profile' ? 'profile' : 'web')
     await activate(l)
   } catch (error) {
     if (!current(n)) return

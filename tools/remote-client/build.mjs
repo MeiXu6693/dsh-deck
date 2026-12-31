@@ -17,7 +17,7 @@ await mkdir(output, { recursive: true })
 const result = await build({
   entryPoints: ['client.js'], outfile: resolve(output, 'app.js'), minify: true,
   tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
-  bundle: true, format: 'iife', target: 'chrome110', platform: 'browser',
+  bundle: true, format: 'iife', target: 'chrome80', platform: 'browser',
   legalComments: 'inline', metafile: true, nodePaths: [resolve('node_modules')],
   alias: {
     '@source': source,

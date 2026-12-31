@@ -25,7 +25,7 @@ export class RemoteServerApi {
 export const identityFingerprint = key => key
 export { forget, hostsOf, readHosts, signOut, sourceFor, summaries } from './hosts.js'
 export { OfficialConnection, officialAddress, siteFor } from './official.js'
-let directHarness, activePhone
+let directHarness, activePhone, closedGrants = 0
 export async function native(op, data) {
   if (directHarness) return directHarness(op, data)
   if (op === 'bundle' && data.job) {
@@ -79,6 +79,7 @@ export class RemoteClientCore {
     if (method === 'harness.transport.describe') return { capabilities: [DSH_WEB_CAPABILITY, 'plugin.stream.v1'] }
     if (method === 'dsh.web.open') return { expiresAt: Date.now() + 60000 }
     if (method !== 'dsh.web.close') throw Error(method)
+    closedGrants++
   }
 }
 export class RemoteTypertGateway {
@@ -276,6 +277,17 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.equal(current.kind, 'login')
   assert.equal(current.problem, 'used')
   assert.equal(JSON.parse(storage).sites, undefined)
+  for (const visit of ['cancel', 'closed']) {
+    storage = undefined
+    replies.push(visit)
+    await run('first-browser-' + visit, { fromSetup: true })
+    await respond({ action: 'scan', code: url + '?login=qr#' + invitation })
+    const state = JSON.parse(storage)
+    assert.equal(state.last, undefined)
+    assert.equal(state.sites?.[0]?.root, visit === 'closed' ? url : undefined)
+    assert.equal(current.kind, visit === 'closed' ? 'hosts' : 'login')
+    assert.deepEqual(inventory, [])
+  }
   storage = undefined
   openings.length = sheets.length = 0
   steps.length = 0
@@ -428,4 +440,54 @@ test('a paired host and a live official Web session survive a separate Remote ac
   assert.equal(page.kind, 'web')
   assert.equal(closed, 0)
   assert.deepEqual(failures, [])
+})
+
+test('a temporary browser visit returns to the directory without phone activation or a retry', async t => {
+  t.after(() => { directHarness = undefined; delete globalThis.window })
+  globalThis.window = { addEventListener() {} }
+  for (const official of [true, false]) for (const result of ['closed', 'cancel']) {
+    const client = new URL('./client.js?browser=' + official + result, import.meta.url).href
+    const site = { deviceId: 'web-00000000-0000-0000-0000-000000000001', name: 'work',
+      official: true, root: 'https://work.invalid/', membershipId: 'https://work.invalid/' }
+    const initial = official ? { sites: [site], pins: {}, last: site } : {
+      identity: { deviceId: 'mobile' }, credentials: { accessTokenExpiresAt: Date.now() + 60000 },
+      last: items[0], pins: { A: items[0].identityKey },
+    }
+    let stored = { ...initial, phoneSetupDone: true }
+    const events = []
+    const hooks = registerHooks({ resolve(id, ctx, next) {
+      if (ctx.parentURL !== client || id === './policy.js') return next(id, ctx)
+      return { url: import.meta.url, shortCircuit: true }
+    } })
+    const before = calls.length
+    const grants = closedGrants
+    directHarness = async (op, data) => {
+      events.push(op === 'setup' ? data.kind : op)
+      switch (op) {
+        case 'load': return { state: JSON.stringify(stored) }
+        case 'setup': if (data.kind === 'hosts') return new Promise(() => {}); return
+        case 'connect': case 'web.supported': return true
+        case 'web.open': return result
+        case 'store': stored = JSON.parse(data.value); return
+        case 'retry': return new Promise(() => {})
+      }
+    }
+    try {
+      await import(client)
+      await flush()
+      await flush()
+    } finally {
+      hooks.deregister()
+    }
+    assert.equal(events.filter(op => op === 'web.open').length, 1)
+    assert.equal(events.at(-1), 'hosts')
+    assert.equal(events.filter(op => op === 'web.close').length, 1)
+    assert.equal(closedGrants - grants, official ? 0 : 1)
+    assert(events.includes('web.close') && events.includes('disconnect') && events.includes('selection.clear'))
+    assert(!events.some(op => ['web', 'connected', 'retry', 'phone.open', 'bundle', 'official.request'].includes(op)))
+    assert(!calls.slice(before).some(op => typeof op === 'string' && op.startsWith('pluginManager/')))
+    assert.equal(stored.last, undefined)
+    if (official) assert.equal(stored.sites[0].root, site.root)
+    else assert.equal(stored.pins.A, items[0].identityKey)
+  }
 })

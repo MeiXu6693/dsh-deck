@@ -1,9 +1,5 @@
 package com.meixu6693.dshdeck.remote
 
-import android.annotation.SuppressLint
-import android.graphics.Bitmap
-import android.net.http.SslError
-import android.webkit.SslErrorHandler
 import android.content.MutableContextWrapper
 import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.webshell.DeckDevicePanel
@@ -13,24 +9,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import android.net.Uri
 import android.view.ViewGroup
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.util.Log
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.ShellPage
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import java.io.ByteArrayInputStream
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /**
@@ -50,19 +38,16 @@ internal class RemoteDshWeb(
     private val picker: () -> Unit,
     private val settings: () -> Unit,
 ) {
-    private val root = official?.address?.root ?: requireNotNull(url.toHttpUrlOrNull()).also {
-        require(it.isHttps && it.encodedPath == "/" && it.query == null && it.fragment == null &&
-            it.username.isEmpty() && it.password.isEmpty() && it.toString() == url && it.host != "remote.deck.invalid")
-    }
-    private val origin = official?.address?.origin ?: root.toString().removeSuffix("/")
-    private val bootstrap = "$origin/__remote/session-bootstrap"
-    private val redeem = "$origin/__remote/session"
+    private val client = RemoteNavigation(url, official, connection.scope,
+        active = { !closed && !broken }, started = ::started, login = { connection.showLogin(this) },
+        committed = ::committed, fail = ::fail, external = { target ->
+            connection.ui?.takeIf { connection.foreground }?.files?.external(this, target)
+        })
+    private val origin = client.origin
+    private val root = client.root
     private val profile = official?.address?.profile ?: ("deck-remote-" + UUID.randomUUID())
     private var handoffWatch: Job? = null
-    private var navigation = 0
     private var pageCommitted = false
-    private var checkedNavigation = -1
-    private var loginPage = false
     private val context = MutableContextWrapper(connection.applicationContext)
     val view = WebView(context)
     private var parked: RemoteKeepAliveHost? = null
@@ -111,16 +96,36 @@ internal class RemoteDshWeb(
     var hostPhone = false
         private set
 
-    companion object {
-        fun supported() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    private fun started() {
+        pageCommitted = false
+        holder?.shellInsets?.reset()
+        connection.ui?.devicePanel?.revoke(view)
+        connection.ui?.files?.cancel(this)
+        resetUpdater()
+        clearInteractions()
+        state.reset()
+        visibleComposer = null
+        if (ready.isCompleted) awaitingResume = resume.isNotEmpty() || !connection.foreground
+        if (hostPhone) {
+            hostPhone = false
+            session = null
+            changed(null)
+        } else select(null)
     }
 
-    private fun allowed(value: String): Boolean {
-        official?.let { return it.address.allows(value) }
-        val target = value.toHttpUrlOrNull() ?: return false
-        return target.isHttps && target.host == root.host && target.port == root.port &&
-            target.username.isEmpty() && target.password.isEmpty()
+    private fun committed() {
+        val reloaded = ready.isCompleted
+        pageCommitted = true
+        holder?.shellInsets?.committed(view)
+        if (ready.complete(true) || official != null) {
+            DeckLog.event("remote ready")
+            view.clearHistory()
+            view.requestFocus()
+        }
+        if (official == null) return
+        if (reloaded && connection.activeWeb(this)) connection.pluginReady()
+        deviceSettings.refresh()
+        if ((hostPhone || session != null) && connection.activeWeb(this)) connection.refreshPhone()
     }
 
     // The page can briefly show a default composer while the workspace loads.
@@ -266,9 +271,9 @@ internal class RemoteDshWeb(
         val live = WebPhoneTurns.awaitingHandoff.value ?: return false
         if (live.callId != id || live.session.substringAfter('.') != sessionId ||
             !connection.ownsHandoff(this, live.session, id)) return false
-        val current = navigation
+        val current = client.navigation
         return WebApprovals.showHandoff(activity, indicatorOwner, live) {
-            !closed && !broken && navigation == current && connection.ui === activity &&
+            !closed && !broken && client.navigation == current && connection.ui === activity &&
                 connection.ownsHandoff(this, live.session, id)
         }
     }
@@ -296,190 +301,15 @@ internal class RemoteDshWeb(
         if (!ready.complete(false)) android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) failed(this) }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     fun open(grant: String, expiresAt: Long, ticket: String = "", token: String = "") {
-        if (official == null) require(grant.matches(Regex("[A-Za-z0-9_-]{43}")) && expiresAt > System.currentTimeMillis())
-        require(supported())
+        require(RemoteWebSupport.integrated())
         WebViewCompat.setProfile(view, profile)
         isolated = true
         official?.attach(view)
-        view.isSaveEnabled = false
-        ShellPage.configure(view, allowContent = false)
-        view.settings.apply {
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            setGeolocationEnabled(false)
-        }
+        RemoteNavigation.configure(view)
         RemoteFiles.attach(this, origin) { connection.ui?.takeIf { connection.foreground }?.files }
         DeckDevicePanel.installPort(view, origin, { connection.ui?.devicePanel }) {
             !closed && !broken && connection.foreground && connection.ownsWeb(this)
-        }
-        // A native postUrl may send an opaque Origin. Use the upstream same-origin
-        // POST + 303 handoff. Only the validated, single-use field enters the form.
-        val form = """<!doctype html><meta name="referrer" content="same-origin">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'">
-            <form method="post" action="/__remote/session"><input type="hidden" name="browserGrant" value="$grant"></form>
-            <script>document.forms[0].submit()</script>"""
-        // Serve the form once at an actual HTTPS document URL so Chromium
-        // attaches same-origin navigation metadata to the POST and its 303.
-        val handoff = java.util.concurrent.atomic.AtomicReference(if (official == null) form.toByteArray() else null)
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (closed || broken) return true
-                val url = request.url.toString()
-                if (allowed(url)) return false
-                // During a sign-in, an external HTTPS identity provider may need to
-                // navigate the top document. It gets no Deck message listeners.
-                if (official != null && !official.authenticated && validSignInUrl(url)) return false
-                if (request.isForMainFrame && request.hasGesture() && !request.isRedirect) {
-                    connection.ui?.takeIf { connection.foreground }?.files?.external(this@RemoteDshWeb, url)
-                }
-                return true
-            }
-
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val target = request.url.toString()
-                if (official != null && (allowed(target) || !official.authenticated && validSignInUrl(target))) return null
-                if (target == bootstrap && request.isForMainFrame && request.method == "GET") {
-                    handoff.getAndSet(null)?.let {
-                        return WebResourceResponse("text/html", "UTF-8", 200, "OK",
-                            mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(it))
-                    }
-                }
-                if (target != bootstrap && allowed(target)) return null
-                return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden",
-                    emptyMap(), ByteArrayInputStream(ByteArray(0)))
-            }
-
-            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                navigation++
-                pageCommitted = false
-                holder?.shellInsets?.reset()
-                loginPage = false
-                if (!allowed(url) && !(official != null && !official.authenticated && validSignInUrl(url))) {
-                    view.stopLoading()
-                    fail("navigation")
-                    return
-                }
-                official?.navigating()
-                connection.ui?.devicePanel?.revoke(view)
-                connection.ui?.files?.cancel(this@RemoteDshWeb)
-                resetUpdater()
-                clearInteractions()
-                state.reset()
-                visibleComposer = null
-                if (ready.isCompleted) awaitingResume = resume.isNotEmpty() || !connection.foreground
-                if (hostPhone) {
-                    hostPhone = false
-                    session = null
-                    changed(null)
-                } else select(null)
-            }
-
-            override fun onPageCommitVisible(view: WebView, url: String) {
-                if (official == null) loaded(view, url)
-                else if (!closed && !broken && !allowed(url)) connection.showLogin(this@RemoteDshWeb)
-            }
-
-            // A hidden WebView may finish navigation without a visible frame.
-            // Do not confuse bootstrap, a redirect, or an HTTP error with the app.
-            override fun onPageFinished(view: WebView, url: String) {
-                if (view.url?.substringBefore('#') == root.toString()) loaded(view, url)
-                else if (official != null && !closed && !broken && view.url == url) connection.showLogin(this@RemoteDshWeb)
-            }
-
-            private fun loaded(view: WebView, url: String) {
-                if (closed || broken || handoff.get() != null || url.substringBefore('#') != root.toString()) return
-                val site = official
-                if (site == null) { commit(); return }
-                val index = navigation
-                if (checkedNavigation == index) return
-                checkedNavigation = index
-                connection.scope.launch {
-                    val answer = site.verify(view, loginPage)
-                    if (closed || broken || index != navigation) return@launch
-                    when (answer) {
-                        null -> {
-                            val reloaded = ready.isCompleted
-                            site.verified(view)
-                            commit()
-                            if (reloaded && connection.activeWeb(this@RemoteDshWeb)) connection.pluginReady()
-                            deviceSettings.refresh()
-                            if ((hostPhone || session != null) && connection.activeWeb(this@RemoteDshWeb)) connection.refreshPhone()
-                        }
-                        "login" -> {
-                            val outcome = site.resumeLogin()
-                            if (closed || broken || index != navigation) return@launch
-                            when (outcome) {
-                                null -> connection.showLogin(this@RemoteDshWeb)
-                                "reload" -> view.loadUrl(root.toString())
-                                else -> { site.problem = outcome; fail("login") }
-                            }
-                        }
-                        else -> { site.problem = answer; fail("DSH check: $answer") }
-                    }
-                }
-            }
-
-            private fun commit() {
-                pageCommitted = true
-                holder?.shellInsets?.committed(view)
-                if (ready.complete(true) || official != null) {
-                    DeckLog.event("remote ready")
-                    view.clearHistory()
-                    view.requestFocus()
-                }
-            }
-
-            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-                handler.cancel()
-                official?.problem = "certificate"
-                fail("certificate")
-            }
-
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) fail("network ${error.errorCode}")
-            }
-
-            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (closed || broken) return
-                val target = request.url.toString()
-                if (official != null) {
-                    // The official root deliberately serves its pairing page with 401.
-                    if (request.isForMainFrame && response.statusCode == 401 && allowed(target)) {
-                        loginPage = true
-                        return
-                    }
-                    if (!request.isForMainFrame) {
-                        if (official.authenticated && response.statusCode == 401 && target.startsWith(root.toString() + "api/"))
-                            official.loginExpired()
-                        return
-                    }
-                    official.problem = when (response.statusCode) {
-                        403 -> "denied"
-                        404 -> "address"
-                        else -> "network"
-                    }
-                }
-                if (!request.isForMainFrame && target != redeem &&
-                    !(allowed(target) && response.statusCode == 401 && request.url.path?.startsWith("/api/") == true)) return
-                val stage = when (target) {
-                    bootstrap -> "start"
-                    redeem -> "exchange"
-                    root.toString() -> "root"
-                    else -> if (allowed(target)) "resource" else "external"
-                }
-                val challenge = response.responseHeaders?.any {
-                    it.key.equals("cf-mitigated", true) && it.value == "challenge"
-                } == true
-                fail("http ${response.statusCode} stage=$stage challenge=$challenge")
-            }
-
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                DeckLog.event("remote renderer gone crash=${detail.didCrash()}")
-                fail("renderer")
-                return true
-            }
         }
         WebViewCompat.addWebMessageListener(view, "DeckPageGesture", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main)) captured = runCatching { message.data }.getOrNull() == "capture"
@@ -600,13 +430,13 @@ internal class RemoteDshWeb(
                 return@addWebMessageListener
             }
             if (data.opt("watchHandoff") is Boolean && raw.length < 64) {
-                val current = navigation
+                val current = client.navigation
                 handoffWatch?.cancel()
                 handoffWatch = if (!controls || !data.optBoolean("watchHandoff")) null else
                     WebPhoneTurns.watchHandoff(connection.scope, { wire, id ->
                         connection.ownsHandoff(this, wire, id)
                     }) { state ->
-                        check(navigation == current && accept(source, from, main))
+                        check(client.navigation == current && accept(source, from, main))
                         reply.postMessage(state)
                     }
                 return@addWebMessageListener
@@ -619,9 +449,9 @@ internal class RemoteDshWeb(
                 return@addWebMessageListener
             }
             if (data.opt("waiting") is Boolean) {
-                val current = navigation
+                val current = client.navigation
                 WebApprovals.update(indicatorOwner, root.host, data) { answer ->
-                    check(navigation == current && accept(source, from, main))
+                    check(client.navigation == current && accept(source, from, main))
                     reply.postMessage(answer)
                 }
                 return@addWebMessageListener
@@ -675,16 +505,8 @@ internal class RemoteDshWeb(
                 }
             }
         }
-        if (official == null) view.loadUrl(bootstrap)
-        else {
-            official.prepareLogin(ticket, token)
-            view.loadUrl(root.toString())
-        }
+        client.open(view, grant, expiresAt, ticket, token)
     }
-
-    private fun validSignInUrl(url: String) = url.toHttpUrlOrNull()?.let {
-        it.isHttps && it.username.isEmpty() && it.password.isEmpty() && it.host != "remote.deck.invalid"
-    } == true
 
     fun cancelLogin() {
         official?.problem = "cancel"

@@ -5,7 +5,7 @@
     <string name="remote_risk">Host fingerprint  %1$s\n\nThe upstream Worker relays DSH Web over encrypted connections. The host and Worker can read messages and files.\n\nConversations on this host can use Android Use to list apps and operate apps you approved in DSH. If Android terminal is on, it can also run commands with the configured permissions. Only connect to a trusted host.</string>
     <string name="remote_forget">Sign out of DS Harness Remote?</string>
     <string name="remote_forget_detail">Your paired and direct DSH hosts will stay on this phone.</string>
-    <string name="remote_unsupported">Update Android System WebView to use Remote.</string>
+    <string name="remote_unsupported">The remote connection screen could not start. Retry or return to this phone.</string>
 
     <string name="remote_locations">Switch location</string>
     <string name="remote_quit">Quit completely</string>
@@ -97,7 +97,10 @@
     <string name="remote_web_service">The Remote service could not start DSH Web. Check the host web service and server support, then select the host to retry.</string>
     <string name="remote_web_failure">DSH Web could not load or authorization expired. Select the host to reconnect with a new authorization.</string>
     <string name="remote_web_limit">The upstream DSH Web service cannot start another session right now. Try again later.</string>
-    <string name="remote_web_profile">Update Android System WebView to open DSH Web in an isolated profile.</string>
+    <string name="remote_web_profile">Deck could not open a separate browser session for this host. Please reconnect.</string>
+    <string name="remote_browser_official">%1$s\n\nConnected over HTTPS. The host and any proxy terminating HTTPS can read messages and files.</string>
+    <string name="remote_browser_relay">Host fingerprint  %1$s\n\nThe upstream Worker relays DSH Web over encrypted connections. The host and Worker can read messages and files.</string>
+    <string name="remote_browser_limits">This device will open a separate browser window for chat. Phone control through Deck is unavailable. Going back disconnects you. You may need to sign in again next time. Only connect to a host you trust.</string>
     <string name="remote_plugin_install">Install Android Use (dsh-deck-bridge) on the remote host from the DSH Plugins page.</string>
     <string name="remote_plugin_enable">Android Use is disabled on the host. Enable it in DSH Plugins.</string>
     <string name="remote_plugin_manual">This installation source does not support one-click updates. Update Android Use in DSH Plugins on the host.</string>

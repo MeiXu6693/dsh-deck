@@ -106,12 +106,13 @@ test('only the original DSH document binds the browser request port, with or wit
     .split('return """')[1].split('""".trimIndent()')[0]
   const code = template
     .replace('${JSONObject.quote(root.toString())}', JSON.stringify(base))
+    .replace('$source', 'window.DeckSiteReply')
     .replaceAll('$topGuard', "window !== window.top || location.href.split('#')[0] !== base")
     .replaceAll('$handlerGuard', "location.href.split('#')[0] !== base || lifetime.signal.aborted")
     .replaceAll('$MAX_REPLY', '4194304')
     .replaceAll('$hello', "send(document.querySelector('dsh-device-pairing, #token-form, #qr-notice') ? 'login' : 'page');")
   const ticket = temp()
-  const document = (href, login, frame = false) => {
+  const document = (href, login, frame = false, redirect = false) => {
     const messages = [], calls = []
     const location = { href }
     const port = { postMessage: value => messages.push(value) }
@@ -122,6 +123,7 @@ test('only the original DSH document binds the browser request port, with or wit
       calls.push({ url, init })
       if (url.endsWith('?login=qr')) return new Response(null, { status: 204 })
       if (url.includes('?token=')) return new Response('<html></html>')
+      if (redirect) return { type: 'opaqueredirect', status: 0 }
       return Response.json({ ok: true })
     }
     runInNewContext(code, { window, location, document: { querySelector: () => login }, AbortController,
@@ -155,10 +157,72 @@ test('only the original DSH document binds the browser request port, with or wit
   assert.equal(url, base + 'api/remoteConnection/status')
   assert.equal(init.credentials, 'same-origin')
   assert.equal(init.mode, 'same-origin')
-  assert.equal(init.redirect, 'error')
+  assert.equal(init.redirect, 'manual')
   assert.equal(init.referrerPolicy, 'no-referrer')
   assert.equal(JSON.parse(app.messages.at(-1)).reply.ok, true)
   app.window.dispatchEvent(new Event('pagehide'))
   await app.send('api/pluginManager/listBundles', {})
   assert.equal(app.calls.length, 1)
+  const redirected = document(base, false, false, true)
+  await redirected.send('api/pluginManager/listBundles', { args: {} })
+  assert.equal(redirected.calls.length, 1)
+  assert.equal(redirected.calls[0].url, base + 'api/pluginManager/listBundles')
+  assert.equal(redirected.calls[0].init.redirect, 'manual')
+  const failed = JSON.parse(redirected.messages.at(-1))
+  assert.equal(failed.status, 401)
+  assert.equal(failed.reply, undefined)
+
+  // In the isolated browser the receiver is installed on the clean mount only.
+  // No URL or site script controls which native port the browser receives.
+  const offer = randomUUID()
+  const portCode = source.split('private fun bindLoginPort(')[1]
+    .split('val listener = """')[1].split('""".trimIndent()')[0]
+    .replace('${JSONObject.quote(root.toString())}', JSON.stringify(base))
+    .replace('${JSONObject.quote(offer)}', JSON.stringify(offer))
+    .replace('$script', () => code.replace('window.DeckSiteReply', 'event.ports[0]'))
+  const listen = (href, frame = false) => {
+    const callbacks = new Map(), sent = [], requests = []
+    const window = {
+      addEventListener: (type, cb) => callbacks.set(type, cb),
+      removeEventListener: type => callbacks.delete(type),
+      fetch: async (url, init) => { requests.push({ url, init }); return new Response(null, { status: 204 }) },
+    }
+    window.top = frame ? {} : window
+    const location = { href }
+    const port = { postMessage: data => sent.push(data) }
+    const installed = runInNewContext(portCode, { window, location,
+      document: { querySelector: () => true }, AbortController, setTimeout, clearTimeout })
+    const deliver = values => callbacks.get('message')?.({
+      data: offer, isTrusted: true, ports: [port], ...values,
+    })
+    return { installed, port, deliver, sent, location, requests, callbacks }
+  }
+  for (const target of [listen(base, true), listen('https://auth.invalid/'), listen(base + 'extra/'),
+    listen(base + '?token=test')]) {
+    assert.equal(target.installed, false)
+    target.deliver()
+    assert.deepEqual(target.sent, [])
+  }
+  const moved = listen(base)
+  moved.location.href = origin + '/elsewhere/'
+  moved.deliver()
+  assert.deepEqual(moved.sent, [])
+  const clean = listen(base + '#session')
+  assert.equal(clean.installed, true)
+  for (const event of [{ isTrusted: false }, { data: 'DeckRemote' }, { data: 'DeckSiteReply' },
+    { data: randomUUID() }, { ports: [] }]) clean.deliver(event)
+  assert.deepEqual(clean.sent, [])
+  clean.deliver()
+  clean.deliver()
+  assert.deepEqual(clean.sent, ['login'])
+  const pay = () => clean.port.onmessage({
+    data: JSON.stringify({ id: randomUUID(), path: '?login=qr', body: ticket, timeout: 1000 }),
+  })
+  await pay()
+  assert.equal(clean.requests[0].init.redirect, 'error')
+  assert.equal(clean.requests[0].init.mode, 'same-origin')
+  assert.equal(clean.requests[0].init.body, ticket)
+  clean.callbacks.get('pagehide')()
+  await pay()
+  assert.equal(clean.requests.length, 1)
 })

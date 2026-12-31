@@ -214,6 +214,10 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         super.onCreate()
         // The always-bound voice service has no guest, WebView or phone helper.
         if (Application.getProcessName() == "$packageName:assistant") return
+        if (Application.getProcessName() == packageName + com.meixu6693.dshdeck.remote.RemoteBrowserSession.PROCESS) {
+            com.meixu6693.dshdeck.remote.RemoteBrowserActivity.isolate()
+            return
+        }
         DeckLog.init(this)
         JanuxHost.initialize(this)
         android.webkit.WebView.setDataDirectorySuffix("janux")

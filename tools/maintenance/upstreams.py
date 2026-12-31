@@ -25,7 +25,6 @@ class Source(NamedTuple):
     base: str
     kind: str
     paths: dict[str, str]  # upstream path -> Deck review starting point
-    watch: tuple[str, ...] = ()  # additional paths that can first appear in a candidate
 
 
 def read(path):
@@ -70,9 +69,10 @@ def sources(recipe):
         }),
         "janux": Source(oronix, engine, "release binary", {
             "janux": "janux/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/JanuxRuntime.kt",
+            "app/jni/janux": "tools/janux/runtime.json",
             "Makefile": "tools/janux/runtime.json",
             ".github/workflows/release.yml": "tools/janux/prepare_runtime.py",
-        }, watch=("app/jni/janux",)),
+        }),
         "bubblewrap": Source(bwrap, bubble, "Janux sandbox patch", {".": "tools/janux/android-devices.patch"}),
         "remote": Source(remote, revision, "built client", {
             **{f"packages/{name}/src": "tools/remote-client/client.js"
@@ -138,7 +138,7 @@ def compare(source, repo, ref):
                 git("hash-object", "--no-filters", str(ROOT / source.paths[GUARD])),
                 "RecorderGuard.java does not match the selected upstream commit")
     changes = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status",
-                  base, candidate, "--", *paths, *source.watch, "LICENSE*", "COPYING*", "NOTICE*")
+                  base, candidate, "--", *paths, "LICENSE*", "COPYING*", "NOTICE*")
     return base, candidate, changes
 
 
@@ -158,8 +158,6 @@ def main():
             print(source.project, f"({source.kind})", base, "->", candidate)
             for path, local in source.paths.items():
                 print(f"  {path} -> {local}")
-            for path in source.watch:
-                print(f"  {path} (also check for additions)")
             print(changes or "No changes in the reviewed paths.")
         else:
             print("Deck feature upstreams (repository baselines)")

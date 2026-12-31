@@ -190,13 +190,14 @@ class JanuxRuntime(
         require(env.keys.none {
             it.startsWith("ORONIX_") || it.startsWith("JANUX_") || it.startsWith("LD_") || it.startsWith("DECK_JX_")
         }) { "Reserved Janux environment variable" }
-        // Janux replaces HOME, PATH and TMPDIR. Restore only the caller's guest values after entry.
-        val script = "export HOME=\"\$DECK_JX_HOME\" PATH=\"\$DECK_JX_PATH\" TMPDIR=\"\$DECK_JX_TMP\"; " +
-            "unset DECK_JX_HOME DECK_JX_PATH DECK_JX_TMP; cd \"\$1\" || exit 125; shift; exec \"\$@\""
+        // --try-cwd falls back to /. A workspace command must fail if its directory is gone.
+        val script = "cd \"\$1\" || exit 125; shift; exec \"\$@\""
         val seconds = if (timeoutMs > 0) ((timeoutMs - 1) / 1000 + 1).toString() else "0"
         // A zero deadline keeps GNU timeout's process group and TERM forwarding for long-lived hosts.
         val args = buildList {
             add(executable.absolutePath)
+            // Janux 0.7.1 defaults to the caller's UID. Keep the guest's virtual root account.
+            add("--fake-root")
             for (directory in directories) {
                 val source = directory.source.path
                 val target = directory.target
@@ -219,11 +220,22 @@ class JanuxRuntime(
         }
         return ProcessBuilder(args).directory(store).apply {
             environment().apply {
+                // Janux now forwards its environment verbatim. Preserve the old guest defaults
+                // and keep Android paths and host Nix settings out of the initial process.
                 clear()
-                putAll(env)
-                put("DECK_JX_HOME", env["HOME"] ?: "/root")
-                put("DECK_JX_PATH", env["PATH"] ?: GuestEnvironment.PATH)
-                put("DECK_JX_TMP", env["TMPDIR"] ?: "/tmp")
+                put("HOME", "/root")
+                put("PATH", GuestEnvironment.PATH)
+                put("TMPDIR", "/tmp")
+                put("USER", "root")
+                put("TERM", "xterm-256color")
+                for ((name, value) in env) {
+                    if (name.startsWith("ANDROID_") || name.startsWith("NIX_")) continue
+                    when (name) {
+                        "TEMP", "TMP", "BOOTCLASSPATH", "DEX2OATBOOTCLASSPATH",
+                        "SYSTEMSERVERCLASSPATH", "STANDALONE_SYSTEMSERVER_JARS" -> continue
+                        else -> put(name, value)
+                    }
+                }
             }
         }
     }

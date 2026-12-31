@@ -14,8 +14,9 @@ python3 tools/janux/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned
 
 Preparation verifies the release APK and the extracted executable against [runtime.json](runtime.json). It stages only `libjanux.so` in `artifacts/janux/`. Set `DECK_JANUX_INPUTS` to an offline directory containing that library to avoid network access. Use `--check` to verify inputs without modifying them. For the separate lab package, pass `-PjanuxLab=artifacts/janux/libjanux.so` to a versioned unsigned development perf build and use `sign-dev.sh --janux`. See [development signing](../../docs/dev/release.md).
 
-The [engine source](https://github.com/Era-Nova/oronix/tree/1d89abd96c4bd931348b448226e7b8740b982e3c/janux) matches Oronix 0.7.0. The selected ABI, library and bootstrap assets are checked at packaging. Release builds and regular development builds use the same checks. WebView inspection is available in debug builds and the versioned Dev perf package. The lab perf package and release keep it disabled.
+The [engine source](https://github.com/Era-Nova/oronix/tree/3d300c51b19eaae5e7b8c0e9148001d78add10c5/janux) matches Oronix 0.7.1. The selected ABI, library and bootstrap assets are checked at packaging. Release builds and regular development builds use the same checks. WebView inspection is available in debug builds and the versioned Dev perf package. The lab perf package and release keep it disabled.
 
+Janux 0.7.1 uses the caller’s UID and environment by default. [JanuxRuntime](../../janux/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/JanuxRuntime.kt) passes `--fake-root` for the existing virtual root account and supplies only the guest environment. A failed change of working directory still aborts the command. Check the [Oronix build rules](https://github.com/Era-Nova/oronix/blob/3d300c51b19eaae5e7b8c0e9148001d78add10c5/Makefile) and [embedded execution policy](https://github.com/Era-Nova/oronix/blob/3d300c51b19eaae5e7b8c0e9148001d78add10c5/app/jni/janux/oronix_exec_policy.c) along with the engine.
 
 ## Engine upgrades
 
@@ -31,7 +32,7 @@ One writer streams each archive to a temporary file and checks its length and SH
 
 ### Nix configuration
 
-Janux filters inherited `NIX_*` variables at startup. Deck follows [Oronix](https://github.com/Era-Nova/oronix/blob/1d89abd96c4bd931348b448226e7b8740b982e3c/app/java/today/honkai/oronix/core/MirrorLogic.java#L576-L607) and keeps [Nix settings](../../janux/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/JanuxNixConfig.kt) in `/etc/nix/nix.conf` inside Linux. Bootstrap uses only the verified local cache. Once the tools pass their checks, Deck enables nix-command and flakes, adds TUNA and USTC alongside the official binary cache, and sets download timeouts and retries. Signature checks remain enabled. The registry, flake inputs and nixpkgs index sources stay unchanged.
+Deck excludes `NIX_*` variables from the initial guest environment. Deck follows [Oronix](https://github.com/Era-Nova/oronix/blob/3d300c51b19eaae5e7b8c0e9148001d78add10c5/app/java/today/honkai/oronix/core/MirrorLogic.java#L576-L607) and keeps [Nix settings](../../janux/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/JanuxNixConfig.kt) in `/etc/nix/nix.conf` inside Linux. Bootstrap uses only the verified local cache. Once the tools pass their checks, Deck enables nix-command and flakes, adds TUNA and USTC alongside the official binary cache, and sets download timeouts and retries. Signature checks remain enabled. The registry, flake inputs and nixpkgs index sources stay unchanged.
 
 Put local overrides in `/etc/nix/nix.local.conf`. Deck's default configuration includes this optional file last. On the first launch of an existing store, Deck upgrades only its original, unmodified 0644 configuration. A missing, linked or customized system file stays as the user left it. Users managing their own system file control which files it includes.
 

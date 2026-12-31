@@ -107,8 +107,21 @@ class JanuxRuntimeTest {
     // Only tests the CLI adapter with a local stand-in. No Janux binary or Android device required.
     private fun stub() {
         assumeTrue(File("/usr/bin/timeout").canExecute() && File("/bin/sh").canExecute())
-        launcher.writeText("#!/bin/sh\nshift\nexec \"\$@\"\n")
+        launcher.writeText("#!/bin/sh\n[ \"\$1\" = --fake-root ] || exit 2\nshift 2\nexec \"\$@\"\n")
         assumeTrue(launcher.setExecutable(true))
+    }
+
+    @Test fun entryKeepsGuestDefaultsAndRequiresTheRequestedDirectory() = runBlocking {
+        stub()
+        val env = mapOf("NIX_CONFIG" to "host", "ANDROID_ROOT" to "/system", "TMP" to "/host",
+            "BOOTCLASSPATH" to "host", "DSH_HOME" to "/opt/dsh")
+        val shell = listOf("/bin/sh", "-c",
+            "echo \"\$USER|\$HOME|\$TMPDIR|\$TERM|\$DSH_HOME|\$NIX_CONFIG\$ANDROID_ROOT\$TMP\$BOOTCLASSPATH\"")
+        val result = runtime.run(store, shell, store.path, env, 5000)
+        assertEquals(0, result.exitCode)
+        assertEquals("root|/root|/tmp|xterm-256color|/opt/dsh|", result.output.decodeToString().trim())
+        val missing = runtime.run(store, listOf("true"), File(store, "gone").path, env, 5000)
+        assertEquals(125, missing.exitCode)
     }
 
     @Test fun onlyLiveStoresUpgradeNixDefaultsAndNeitherProcessNeedsHostConfig() = runBlocking {
@@ -169,10 +182,11 @@ class JanuxRuntimeTest {
         val args = listOf("true")
         runtime.openWithDirectories(store, args, "/", emptyMap(), mounts).use { process ->
             val actual = process.stdout.bufferedReader().readLines()
-            assertEquals(listOf("-b", "$first:/workspace/one:ro", "-b", "$second:/workspace/two:rw", store.path), actual.take(5))
+            assertEquals(listOf("--fake-root", "-b", "$first:/workspace/one:ro", "-b", "$second:/workspace/two:rw",
+                store.path), actual.take(6))
         }
         runtime.openProcess(store, args, "/", emptyMap()).use { process ->
-            assertEquals(store.path, process.stdout.bufferedReader().readLines().first())
+            assertEquals(listOf("--fake-root", store.path), process.stdout.bufferedReader().readLines().take(2))
         }
         Unit
     }

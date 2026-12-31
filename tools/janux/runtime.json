@@ -9,19 +9,20 @@
     "version": "26.15.0"
   },
   "oronix": {
-    "version": "0.7.0",
-    "commit": "1d89abd96c4bd931348b448226e7b8740b982e3c",
-    "url": "https://github.com/Era-Nova/oronix/releases/download/v0.7.0/oronix-v0.7.0.apk",
-    "bytes": 1391534,
-    "sha256": "a9f40ad3fc97713e6dff428706fcfbf97a6d59b50586e46de63226ee2cd883fa"
+    "version": "0.7.1",
+    "commit": "3d300c51b19eaae5e7b8c0e9148001d78add10c5",
+    "url": "https://github.com/Era-Nova/oronix/releases/download/v0.7.1/oronix-v0.7.1.apk",
+    "bytes": 1440686,
+    "sha256": "3bfcf039914361f6bb67b0b7efbb71c634ab2ac3ace805ad2a25e1a4055a4ad9"
   },
   "libjanux": {
-    "bytes": 278912,
-    "sha256": "395e5743745b8f530153d77dc7b0603eaacd7db20c10a7758a1b0a1530cdabbe"
+    "bytes": 276392,
+    "sha256": "39a3073e5729f3913410cef931865a2c40f27fbb65ea9ca24de4804cde1c13ce"
   },
   "previousStoreWriters": [
     "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5",
-    "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632"
+    "bd2e95e439f7fcf5dd4af476ee9e9464aa9ecf363d228b0fbb58ddf9a53a5632",
+    "395e5743745b8f530153d77dc7b0603eaacd7db20c10a7758a1b0a1530cdabbe"
   ],
   "bwrap": {
     "bytes": 83800,

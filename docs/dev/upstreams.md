@@ -35,7 +35,7 @@ Janux 使用 Oronix 仓库。另可指定 `extinguish`、`remote`，或在复核
 
 - **做法参考**。Extinguish 的参考链接只在重新比对后推进，复查[息屏规则](../../app/src/test/java/com/meixu6693/dshdeck/cap/phone/a11y/VolumeKeyDarkScreenRulesTest.kt)。需要引入代码时先单独复核来源和许可。
 - **选取源码**。更新 GVoice 时先对比原件和改编来源，再从候选提交取原件、复核摘要。更新改编文件头、[声明](../../licenses/THIRD_PARTY_NOTICES.md)、NOTICE 与[应用内许可](../../app/src/main/java/com/meixu6693/dshdeck/about/ui/LicensesScreen.kt)。若开始修改原样文件，须将它改列为改编并调整对应校验。重跑比较并复测[语音与取消](user-acceptance.md#语音输入和唤醒确认)。
-- **原生引擎**。从 Oronix 发布工作流追到根目录 `Makefile` 中构建 `libjanux.so` 的命令。除 `janux/` 外，还要核对编译参数及其引入的代码，例如 Oronix 在[引擎目录之外引入的执行策略](https://github.com/Era-Nova/oronix/blob/3210ec658707467058457829039cd8b620c34a86/app/jni/janux/oronix_exec_policy.c)。按 [Janux 升级约定](../../tools/janux/README.md#engine-upgrades) 同步发布物、引擎和源码链接。
+- **原生引擎**。从 Oronix 发布工作流追到根目录 `Makefile` 中构建 `libjanux.so` 的命令。除 `janux/` 外，还要核对编译参数及其引入的代码，例如 Oronix 在[引擎目录之外引入的执行策略](https://github.com/Era-Nova/oronix/blob/3d300c51b19eaae5e7b8c0e9148001d78add10c5/app/jni/janux/oronix_exec_policy.c)。按 [Janux 升级约定](../../tools/janux/README.md#engine-upgrades) 同步发布物、引擎和源码链接。
 - **引擎升级与回退**。旧摘要仅在确认存储兼容后加到 `previousStoreWriters`，未知来源或有待恢复工作区时停止替换。升级后验证旧会话、工具和目录可用。回退也要确认旧引擎能读新写入的数据，禁止用清数据模拟升级成功。
 
 每次只提交同一上游变更及其适配、声明和测试。审查后再次运行检查器。源码移植或客户端重建出错时一起回退这笔提交，保留用户配置和授权。

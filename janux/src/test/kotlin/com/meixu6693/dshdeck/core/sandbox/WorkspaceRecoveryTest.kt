@@ -34,7 +34,8 @@ class WorkspaceRecoveryTest {
         tmp.newFile("list").apply {
             writeText("""#!/bin/sh
                 |set -e
-                |cd "${'$'}1/workspace"
+                |test "${'$'}1" = --fake-root
+                |cd "${'$'}2/workspace"
                 |printf 'ENTRIES\000'
                 |for f in ./*; do
                 |  if [ -f "${'$'}f" ]; then printf 'f%s\000' "${'$'}f"; fi

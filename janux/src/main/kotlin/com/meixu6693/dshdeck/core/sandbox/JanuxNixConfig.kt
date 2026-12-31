@@ -4,7 +4,7 @@ import com.meixu6693.dshdeck.core.net.DownloadMirror
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import java.io.File
 
-/** Janux drops NIX_* at entry. Nix reads this file inside the Linux store instead. */
+/** The launcher excludes host NIX_* settings. Nix reads this file inside the Linux store. */
 object JanuxNixConfig {
     private const val PATH = "/etc/nix/nix.conf"
     private const val MODE = 420 // 0644

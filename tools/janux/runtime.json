@@ -3,7 +3,7 @@
   "node": "26",
   "nodeAbi": 147,
   "installLock": {
-    "sha256": "bd8f48836618a175b4574e7865fef99a6da78bd4204f6e001788be433c2f10c4"
+    "sha256": "66f6a8dd157041c687c77f360e225a02ade30c6026d960c3e682d2353805a7b9"
   },
   "nodeDist": {
     "version": "26.15.0"

@@ -192,6 +192,14 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".remote.RemoteBrowserActivity"
+            android:exported="false"
+            android:process=":remoteBrowser"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
+            android:theme="@style/Theme.Deck"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".setup.ui.SetupPermissionsActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"

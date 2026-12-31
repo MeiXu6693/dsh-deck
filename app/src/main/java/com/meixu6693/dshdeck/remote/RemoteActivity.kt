@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.remote
 
-import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -40,7 +39,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
-import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.i18n.AppLanguage
@@ -82,17 +80,15 @@ class RemoteActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            AlertDialog.Builder(this).setMessage(R.string.remote_unsupported)
-                .setPositiveButton(R.string.remote_local) { _, _ -> returnLocal(false) }
-                .setOnCancelListener { finish() }.show()
+        val connection = try {
+            RemoteConnection.obtain(this, if (savedInstanceState == null) intent else Intent())
+        } catch (_: Exception) {
+            controllerUnavailable()
             return
         }
-        val connection = RemoteConnection.obtain(this, if (savedInstanceState == null) intent else Intent())
         client = connection
         connection.attach(this)
         if (intent.action == WebShellKeepAliveService.PICK_LOCATION) {
@@ -186,6 +182,14 @@ class RemoteActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    internal fun controllerUnavailable() {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this).setMessage(R.string.remote_unsupported)
+            .setPositiveButton(R.string.remote_retry_now) { _, _ -> recreate() }
+            .setNegativeButton(R.string.remote_local) { _, _ -> returnLocal(false) }
+            .setOnCancelListener { finish() }.show()
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {

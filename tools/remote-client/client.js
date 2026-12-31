@@ -16,7 +16,7 @@ import { dshWebGrantSchema, DSH_WEB_CAPABILITY } from '@ds-harness-remote/protoc
 
 const api = token => new RemoteServerApi(server, token, request, 20000)
 const notice = text => native('notice', { text }).catch(() => {})
-let login, epoch = 0, link, phone, managingLocal = false
+let login, epoch = 0, link, phone, managingLocal = false, browserOnly = false
 const refreshes = new WeakMap()
 const current = n => n === epoch
 let saving = Promise.resolve()
@@ -64,25 +64,29 @@ async function loginPage(problem = '', account = false) {
     if (choice.action === 'account') return loginPage('', true)
     return
   }
-  let providers = []
-  let challenge
-  const ask = (loading = false) => show('login', {
-    providers: providers.map(p => p.displayName), verification: Boolean(challenge), problem, loading,
-  })
-  // Password login remains available while the server lists enabled providers.
-  const listing = api().oauthProviders().then(items => orderedQrProviders(items, 'zhihu')).catch(() => [])
-  const pending = ask(true)
-  const first = await Promise.race([pending, listing])
-  if (!current(n)) return
-  if (Array.isArray(first)) {
-    providers = first
-    if (!providers.length && !problem) problem = 'providers'
-  }
-  let action = Array.isArray(first) ? await ask() : first
-  while (current(n) && action) {
+  let providers, challenge, failed = false
+  // An account-only server can return an empty list. Only a failed lookup needs a retry.
+  const listing = api().oauthProviders().then(items => orderedQrProviders(items, 'zhihu'))
+    .catch(() => { failed = true; return [] })
+  while (current(n)) {
+    const loading = !providers && !challenge
+    const retryMethods = failed && !loading && !challenge
+    const pending = show('login', {
+      providers: (providers || []).map(p => p.displayName), verification: Boolean(challenge),
+      problem: problem || (retryMethods ? 'providers' : ''), loading, retryMethods,
+    })
+    // Discovery may update the account form, but must never delay a password error or a challenge.
+    const action = loading ? await Promise.race([pending, listing]) : await pending
+    if (!current(n) || !action) return
+    if (Array.isArray(action)) {
+      providers = action
+      continue
+    }
     if (action.action === 'scan') return scan(action.code, undefined, action.manual)
     if (action.action === 'back') return loginPage()
-    if (action.action === 'provider') return oauth(providers[action.index])
+    if (action.action === 'retryMethods' && retryMethods) return loginPage('', true)
+    if (action.action === 'provider' && providers?.[action.index]) return oauth(providers[action.index])
+    if (action.action !== 'submit') return
     await show('auth')
     if (!current(n)) return
     try {
@@ -95,8 +99,6 @@ async function loginPage(problem = '', account = false) {
         challenge = error.challenge
         problem = ''
       } else problem = 'login'
-      providers = await listing
-      if (current(n)) action = await ask()
     }
   }
 }
@@ -566,7 +568,7 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
     selected = true
     login ??= { pins: {} }
     const last = { deviceId: host.deviceId, membershipId: host.root, name: host.name }
-    if (!fresh) { login.last = last; await save(login) }
+    if (!fresh && !browserOnly) { login.last = last; await save(login) }
     if (!current(n)) return
     link = l
     const opened = await native('web.open', {
@@ -575,6 +577,13 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
       resume: login.resume?.[host.deviceId]?.membershipId === host.root ? login.resume[host.deviceId].session : undefined,
     })
     if (!current(n) || link !== l) return
+    // The isolated browser owns the entire foreground visit. Only a verified
+    // site can finish as 'closed'. Never start a phone or plugin session here.
+    if (opened === 'closed') {
+      if (fresh) login.sites = [...(login.sites || []), host]
+      login.phoneSetupDone = true
+      return leave(false)
+    }
     if (opened !== true) throw Error(opened || 'network')
     if (fresh) login.sites = [...(login.sites || []), host]
     login.last = last
@@ -592,7 +601,7 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
     const problem = ['used', 'profile', 'cancel', 'denied', 'invalid', 'certificate', 'address'].includes(error.message)
       ? error.message : 'network'
     if (recovering && problem === 'network') return { problem }
-    if (selected && !fresh && problem === 'network') return void recover(null, problem)
+    if (selected && !fresh && !browserOnly && problem === 'network') return void recover(null, problem)
     recovery = undefined
     if (selected) {
       if (login.last?.deviceId === host.deviceId) delete login.last
@@ -648,7 +657,7 @@ async function connect(host, options = {}) {
     if (!current(n)) return
     await native('select', { binding, name: host.name })
     selected = true
-    login.last = { deviceId: host.deviceId, membershipId: host.membershipId, name: host.name }
+    if (!browserOnly) login.last = { deviceId: host.deviceId, membershipId: host.membershipId, name: host.name }
     login.pins[host.deviceId] = host.identityKey
     await save(login)
     if (!current(n)) return
@@ -691,12 +700,16 @@ async function connect(host, options = {}) {
     const grant = dshWebGrantSchema.parse(await core.rpc('dsh.web.open', {}, signal, { timeoutMs: 45000 }))
     signal.throwIfAborted()
     stage = 'web'
-    if (grant.expiresAt <= Date.now() || !await native('web.open', {
+    if (grant.expiresAt <= Date.now()) throw Error('web')
+    const opened = await native('web.open', {
       ...grant, name: host.name, controls: l.canControl,
       resume: login.resume?.[host.deviceId]?.membershipId === host.membershipId ?
         login.resume[host.deviceId].session : undefined,
-    })) throw Error('web')
+    })
     signal.throwIfAborted()
+    if (!current(n) || link !== l) return
+    if (opened === 'closed' || opened === 'cancel') return leave(false)
+    if (opened !== true) throw Error(opened === 'profile' ? 'profile' : 'web')
     await activate(l)
   } catch (error) {
     if (!current(n)) return
@@ -707,7 +720,8 @@ async function connect(host, options = {}) {
     if (l.failure?.code === 'TOKEN_EXPIRED' || error.code === 'TOKEN_EXPIRED') source.credentials.accessTokenExpiresAt = 0
     const problem = terminal || (error.message === 'offline' ? 'offline' : stage)
     if (recovering) return { problem, terminal }
-    if ((selected || automatic) && login.last) return void recover(null, problem, terminal)
+    if (browserOnly && selected) await native('selection.clear')
+    else if ((selected || automatic) && login.last) return void recover(null, problem, terminal)
     await directory(undefined, problem)
   } finally {
     finishSwitch(l)
@@ -1006,7 +1020,10 @@ async function start() {
   managingLocal = Boolean(entry.fromLocal && entry.manage?.action === 'manage')
   const { pendingPair, ...saved } = entry.state ? JSON.parse(entry.state) : {}
   login = saved.credentials || saved.sites?.length || saved.pairs?.length ? saved : undefined
-  if (entry.disconnected) delete saved.last
+  // A temporary visit always needs a new, explicit confirmation, including
+  // retries after a network failure before the page could be verified.
+  browserOnly = entry.browserOnly === true
+  if (entry.disconnected || browserOnly) delete saved.last
   if (pendingPair && !entry.background) return scan(undefined, pendingPair)
   if (!login) return loginPage()
   if (entry.background && (!login.last || !login.phoneSetupDone)) return showHosts(allHosts())

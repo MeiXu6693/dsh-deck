@@ -11,11 +11,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.meixu6693.dshdeck.webshell.configureWebViewDebugging
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -26,6 +27,7 @@ import android.net.Network
 import android.view.ViewGroup
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
+import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.remote.RemoteActivity.Companion.FROM_LOCAL
 import com.meixu6693.dshdeck.remote.RemoteActivity.Companion.FROM_SETUP
@@ -61,6 +63,8 @@ internal class RemoteConnection private constructor(context: Context, private va
     }
     var page by mutableStateOf<RemoteDshWeb?>(null)
         private set
+    private val integrated by lazy { controller?.listenerInstalled == true && RemoteWebSupport.integrated() }
+    private var browser: RemoteBrowserSession? = null
     val connected get() = network.connected || page?.official?.authenticated == true
     private val developerChannel get() = packageName == com.meixu6693.dshdeck.about.AppUpdateChannelRule.DEV_PACKAGE
     var settingsOpen by mutableStateOf(false)
@@ -77,6 +81,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         private set
     var web: WebView? = null
         private set
+    private var controller: ControllerRegistration? = null
+    private var startup: Job? = null
     private var keepHost: RemoteKeepAliveHost? = null
     var controllerHosted = false
         private set
@@ -93,8 +99,13 @@ internal class RemoteConnection private constructor(context: Context, private va
         configureWebViewDebugging()
         val view = WebView(applicationContext)
         web = view
-        configureController(view, gone = { lostController() }) { raw, reply ->
+        controller = configureController(view, gone = { lostController() }) { raw, reply ->
             if (!leaving && web === view) receive(raw, reply)
+        }
+        if (!integrated) {
+            DeckLog.event("remote browser listener=${controller?.listenerInstalled} " +
+                "profile=${RemoteWebSupport.has(WebViewFeature.MULTI_PROFILE)} " +
+                "documentStart=${RemoteWebSupport.has(WebViewFeature.DOCUMENT_START_SCRIPT)}")
         }
         val host = runCatching { RemoteKeepAliveHost(applicationContext) }
             .onFailure { Log.w("DeckRemote", "remote keepalive display unavailable", it) }
@@ -125,6 +136,12 @@ internal class RemoteConnection private constructor(context: Context, private va
                     page?.deviceSettings?.refresh()
                 }
             }
+        }
+        // The first request is local. Do not leave the spinner up indefinitely
+        // if this provider cannot start the bundled client at all.
+        startup = scope.launch {
+            delay(15_000L)
+            if (!leaving && web === view) lostController()
         }
         view.loadUrl(CONTROLLER_PAGE)
     }
@@ -253,6 +270,9 @@ internal class RemoteConnection private constructor(context: Context, private va
     }
 
     private fun dropWeb() {
+        val visit = browser
+        browser = null
+        visit?.close()
         val old = page
         page = null
         guide = null
@@ -262,17 +282,34 @@ internal class RemoteConnection private constructor(context: Context, private va
     }
 
     private suspend fun openWeb(msg: JSONObject): Any {
-        require(!leaving && page == null)
-        if (!RemoteDshWeb.supported()) return false
+        require(!leaving && page == null && browser == null)
         val url = msg.getString("url")
-        val direct = if (msg.optBoolean("official")) {
+        val address = if (msg.optBoolean("official")) {
             val address = OfficialAddress(msg.getString("deviceId"), url)
             val binding = msg.getString("binding")
             val fields = JSONArray(binding)
             require(!network.connected && binding == selectedBinding && fields.length() == 3 &&
                 fields.getString(0) == "web" && fields.getString(1) == address.id && fields.getString(2) == url)
-            OfficialDsh(address, binding, msg.optBoolean("fresh"), developerChannel, keepHost)
+            address
         } else { require(network.connected); null }
+        if (!integrated) {
+            val window = ui?.takeIf { foreground } ?: return "cancel"
+            val visit = RemoteBrowserSession {
+                WebShellKeepAliveService.connected(this, sessionOwner, selectedName)
+            }
+            browser = visit
+            return try {
+                visit.open(window, msg, address)
+            } catch (_: android.content.ActivityNotFoundException) {
+                "profile"
+            } finally {
+                if (browser === visit) browser = null
+            }
+        }
+        val direct = address?.let {
+            if (it.id in pendingDeletes()) forgetProfile(it.id)
+            OfficialDsh(it, msg.getString("binding"), msg.optBoolean("fresh"), developerChannel, keepHost)
+        }
         val next = RemoteDshWeb(this, url, label(msg.getString("name")),
             msg.optBoolean("controls"), direct, msg.optString("resume"), confirmedAutomatic, failed = {
                 if (page === it) {
@@ -333,13 +370,17 @@ internal class RemoteConnection private constructor(context: Context, private va
         ui?.askNotification()
     }
 
-    private fun receive(raw: String, reply: JavaScriptReplyProxy) {
+    private fun receive(raw: String, reply: (String) -> Unit) {
         val msg = runCatching { JSONObject(raw) }.getOrNull() ?: return
         val id = msg.optLong("id", -1)
         if (id < 1) return
         val op = msg.optString("op")
+        if (op == "load") {
+            startup?.cancel()
+            startup = null
+        }
         fun emit(data: JSONObject) {
-            if (web != null && !leaving) runCatching { reply.postMessage(data.toString()) }
+            if (web != null && !leaving) runCatching { reply(data.toString()) }
                 .onFailure { lostController() }
         }
         if (op.startsWith("socket.")) {
@@ -408,6 +449,19 @@ internal class RemoteConnection private constructor(context: Context, private va
         WebShellKeepAliveService.disconnected(sessionOwner)
     }
 
+    private fun pendingDeletes() = prefs.getStringSet("forgottenProfiles", emptySet()).orEmpty()
+
+    // A change of provider can make a previously saved profile inaccessible.
+    // Remember the opaque ID only. Never reopen that profile before clearing it.
+    private suspend fun forgetProfile(id: String) {
+        OfficialAddress.profileFor(id)
+        check(prefs.edit().putStringSet("forgottenProfiles", pendingDeletes() + id).commit())
+        if (RemoteWebSupport.has(WebViewFeature.MULTI_PROFILE)) {
+            OfficialDsh.forget(id)
+            prefs.edit().putStringSet("forgottenProfiles", pendingDeletes() - id).apply()
+        }
+    }
+
     private suspend fun dispatch(op: String, msg: JSONObject): Any? = when (op) {
         "api" -> network.api(msg)
         "online" -> connected && page != null
@@ -431,13 +485,17 @@ internal class RemoteConnection private constructor(context: Context, private va
         "signedIn" -> if (!entry.getBooleanExtra(FROM_LOCAL, false)) rememberMode(this, true) else Unit
         "load" -> {
             val state = withContext(Dispatchers.IO) { store.load() }
+            if (integrated) {
+                for (id in pendingDeletes()) runCatching { forgetProfile(id) }
+            }
             JSONObject().put("state", state)
                 .put("background", ui == null).put("target", entry.getStringExtra(TARGET))
                 .put("fromLocal", entry.getBooleanExtra(FROM_LOCAL, false))
                 .put("manage", entry.getStringExtra(MANAGE)?.let { JSONObject(it) })
                 .put("fromSetup", entry.getBooleanExtra(FROM_SETUP, false))
                 .put("picker", false)
-                .put("disconnected", !prefs.getBoolean("restoreRemote", true))
+                .put("browserOnly", !integrated)
+                .put("disconnected", !integrated || !prefs.getBoolean("restoreRemote", true))
         }
         "connected" -> announce(msg.getString("name"))
         "rename" -> {
@@ -474,7 +532,7 @@ internal class RemoteConnection private constructor(context: Context, private va
             val snapshot = msg.getString("value")
             val selection = selectedBinding
             withContext(Dispatchers.IO) { store.save(snapshot) }
-            if (selection != null && selectedBinding == selection && !leaving && !prefs.getBoolean("restoreRemote", false)) {
+            if (integrated && selection != null && selectedBinding == selection && !leaving && !prefs.getBoolean("restoreRemote", false)) {
                 val last = JSONObject(snapshot).optJSONObject("last")
                 val fields = JSONArray(selection)
                 val id = fields.getString(if (fields.getString(0) == "web") 1 else 0)
@@ -486,16 +544,18 @@ internal class RemoteConnection private constructor(context: Context, private va
         "connect" -> {
             val binding = msg.getString("binding")
             // Accept automatic recovery only for the exact saved membership and pin.
-            val continuing = msg.optBoolean("automatic") && (selectedBinding == binding ||
+            val continuing = integrated && msg.optBoolean("automatic") && (selectedBinding == binding ||
                 selectedBinding == null && withContext(Dispatchers.IO) { store.matches(binding) })
             val detail = if (msg.has("address")) {
                 val fields = JSONArray(binding)
                 val mount = OfficialAddress(fields.getString(1), msg.getString("address"))
                 require(fields.getString(0) == "web" && fields.getString(2) == mount.root.toString())
-                getString(R.string.remote_official_risk, mount.root.toString())
-            } else getString(R.string.remote_risk, msg.getString("fingerprint"))
+                getString(if (integrated) R.string.remote_official_risk else R.string.remote_browser_official,
+                    mount.root.toString())
+            } else getString(if (integrated) R.string.remote_risk else R.string.remote_browser_relay,
+                msg.getString("fingerprint"))
             val ok = continuing || confirm(getString(R.string.remote_connect, label(msg.getString("host"))),
-                detail,
+                if (integrated) detail else detail + "\n\n" + getString(R.string.remote_browser_limits),
                 connect = true)
             confirmedAutomatic = continuing
             confirmedBinding = if (ok) binding else null
@@ -507,7 +567,7 @@ internal class RemoteConnection private constructor(context: Context, private va
             require(binding == confirmedBinding)
             confirmedBinding = null
             if (binding != selectedBinding) revokePhone()
-            if (selectedBinding != binding && !confirmedAutomatic) {
+            if (!integrated || selectedBinding != binding && !confirmedAutomatic) {
                 prefs.edit().putBoolean("restoreRemote", false).apply()
             }
             rememberMode(this, true)
@@ -519,13 +579,13 @@ internal class RemoteConnection private constructor(context: Context, private va
             require(selectedBinding == msg.getString("binding"))
             network.authorize(msg.getString("gateway"))
         }
-        "web.supported" -> RemoteDshWeb.supported()
+        "web.supported" -> integrated || RemoteBrowserSession.available(this)
         "web.open" -> openWeb(msg)
         "web.close" -> dropWeb()
         "official.forget" -> {
             val id = msg.getString("siteId")
             require(page?.official?.address?.id != id)
-            OfficialDsh.forget(id)
+            forgetProfile(id)
         }
         "official.dev" -> developerChannel
         "official.request" -> {
@@ -640,8 +700,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         val recover = prefs.getBoolean("restoreRemote", false)
         close()
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastLoss < 30_000L) {
-            window?.finish()
+        if (startup != null || now - lastLoss < 30_000L) {
+            window?.controllerUnavailable()
             return
         }
         lastLoss = now
@@ -653,6 +713,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         if (leaving) return
         leaving = true
         if (instance === this) instance = null
+        controller?.close()
+        controller = null
         scope.cancel()
         setup?.result?.complete(null)
         prompt?.dismiss()
@@ -688,7 +750,7 @@ internal class RemoteConnection private constructor(context: Context, private va
         fun restore(context: Context) {
             if (!com.meixu6693.dshdeck.webshell.DeckRecovery.eligible(context) ||
                 instance != null || !RemoteActivity.preferred(context) ||
-                !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+                !RemoteWebSupport.integrated()) return
             runCatching {
                 val client = obtain(context, Intent())
                 WebShellKeepAliveService.reconnecting(context, client.sessionOwner,

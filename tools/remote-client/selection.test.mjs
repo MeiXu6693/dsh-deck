@@ -25,7 +25,7 @@ export class RemoteServerApi {
 export const identityFingerprint = key => key
 export { forget, hostsOf, readHosts, signOut, sourceFor, summaries } from './hosts.js'
 export { OfficialConnection, officialAddress, siteFor } from './official.js'
-let directHarness, activePhone
+let directHarness, activePhone, closedGrants = 0
 export async function native(op, data) {
   if (directHarness) return directHarness(op, data)
   if (op === 'bundle' && data.job) {
@@ -59,10 +59,8 @@ export async function native(op, data) {
 }
 
 const unused = () => { throw Error('unexpected transport or login') }
-export {
-  unused as default, unused as request, unused as server, unused as pairComputer,
-  unused as AccountTwoFactorRequired,
-}
+export { unused as default, unused as request, unused as server, unused as pairComputer }
+export class AccountTwoFactorRequired extends Error { challenge = 'pending' }
 export const orderedQrProviders = rows => rows
 export const uuidV7 = () => 'new-account-device'
 export const generateKeyPair = () => ({})
@@ -79,6 +77,7 @@ export class RemoteClientCore {
     if (method === 'harness.transport.describe') return { capabilities: [DSH_WEB_CAPABILITY, 'plugin.stream.v1'] }
     if (method === 'dsh.web.open') return { expiresAt: Date.now() + 60000 }
     if (method !== 'dsh.web.close') throw Error(method)
+    closedGrants++
   }
 }
 export class RemoteTypertGateway {
@@ -276,6 +275,17 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.equal(current.kind, 'login')
   assert.equal(current.problem, 'used')
   assert.equal(JSON.parse(storage).sites, undefined)
+  for (const visit of ['cancel', 'closed']) {
+    storage = undefined
+    replies.push(visit)
+    await run('first-browser-' + visit, { fromSetup: true })
+    await respond({ action: 'scan', code: url + '?login=qr#' + invitation })
+    const state = JSON.parse(storage)
+    assert.equal(state.last, undefined)
+    assert.equal(state.sites?.[0]?.root, visit === 'closed' ? url : undefined)
+    assert.equal(current.kind, visit === 'closed' ? 'hosts' : 'login')
+    assert.deepEqual(inventory, [])
+  }
   storage = undefined
   openings.length = sheets.length = 0
   steps.length = 0
@@ -358,6 +368,91 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.deepEqual(errors, [])
 })
 
+async function signInScreen(t) {
+  const client = new URL('./client.js?' + encodeURIComponent(t.name), import.meta.url).href
+  const hooks = registerHooks({ resolve(source, context, next) {
+    if (context.parentURL !== client || source === './policy.js') return next(source, context)
+    return { url: import.meta.url, shortCircuit: true }
+  } })
+  t.after(() => { directHarness = undefined; delete globalThis.window })
+  globalThis.window = { addEventListener() {} }
+  const lookups = [], screens = []
+  t.mock.method(RemoteServerApi.prototype, 'oauthProviders', () => {
+    const next = Promise.withResolvers()
+    lookups.push(next)
+    return next.promise
+  })
+  let input
+  directHarness = async (op, data) => {
+    if (op === 'load') return {}
+    assert.equal(op, 'setup')
+    screens.push(data)
+    input?.resolve(null)
+    if (data.kind === 'login') {
+      input = Promise.withResolvers()
+      return input.promise
+    }
+  }
+  try { await import(client); await flush() } finally { hooks.deregister() }
+  const choose = async action => { input.resolve({ action }); await flush() }
+  await choose('account')
+  return { lookups, screens, choose, page: () => screens.at(-1) }
+}
+
+test('sign-in methods retry in place and an empty provider list still allows password login', async t => {
+  const { lookups, screens, choose, page } = await signInScreen(t)
+  assert.equal(page().loading, true)
+  lookups[0].reject(Error('offline'))
+  await flush()
+  assert.equal(page().problem, 'providers')
+  assert.equal(page().retryMethods, true)
+  await choose('retryMethods')
+  assert.equal(lookups.length, 2)
+  assert.equal(page().loading, true)
+  assert.equal(page().problem, '')
+  assert.equal(page().retryMethods, false)
+  lookups[1].resolve([{ displayName: 'Sample' }])
+  await flush()
+  assert.deepEqual(page().providers, ['Sample'])
+  assert.ok(screens.slice(1).every(p => p.kind === 'login' && !p.compact))
+  await choose('back')
+  assert.equal(page().compact, true)
+  await choose('account')
+  lookups[2].resolve([])
+  await flush()
+  assert.deepEqual(page().providers, [])
+  assert.equal(page().loading, false)
+  assert.equal(page().problem, '')
+  assert.equal(page().retryMethods, false)
+})
+
+test('leaving a pending provider request ignores its late reply', async t => {
+  const { lookups, choose, page } = await signInScreen(t)
+  await choose('back')
+  const entry = page()
+  assert.equal(entry.compact, true)
+  lookups[0].resolve([{ displayName: 'Late' }])
+  await flush()
+  assert.equal(page(), entry)
+})
+
+test('password errors and two-factor verification never wait for or yield to provider discovery', async t => {
+  const { lookups, choose, page } = await signInScreen(t)
+  const login = t.mock.method(RemoteServerApi.prototype, 'loginAccount', async () => {
+    throw new AccountTwoFactorRequired()
+  })
+  login.mock.mockImplementationOnce(async () => { throw Error('rejected') })
+  await choose('submit')
+  assert.equal(page().problem, 'login')
+  await choose('submit')
+  const verification = page()
+  assert.equal(verification.verification, true)
+  assert.equal(verification.problem, '')
+  lookups[0].reject(Error('offline'))
+  await flush()
+  assert.equal(page(), verification)
+})
+
 test('a paired host and a live official Web session survive a separate Remote account login and logout', async t => {
   const site = { deviceId: 'official', name: 'Web', root: 'https://web.invalid/', official: true }
   const pair = { ...items[1], identity: { deviceId: 'mobile-b' },
@@ -407,7 +502,7 @@ test('a paired host and a live official Web session survive a separate Remote ac
   assert.equal(page.hosts.find(row => row.deviceId === 'B').paired, true)
   await choose('account')
   assert.deepEqual(page.providers, ['Sample'])
-  await choose('login')
+  await choose('submit')
   assert.equal(page.account, true)
   assert.equal(saved.identity.deviceId, 'new-account-device')
   assert.deepEqual(page.hosts.map(row => row.deviceId), ['official','A','B'])
@@ -428,4 +523,61 @@ test('a paired host and a live official Web session survive a separate Remote ac
   assert.equal(page.kind, 'web')
   assert.equal(closed, 0)
   assert.deepEqual(failures, [])
+})
+
+test('a temporary browser visit returns to the directory without phone activation or a retry', async t => {
+  t.after(() => { directHarness = undefined; delete globalThis.window })
+  globalThis.window = { addEventListener() {} }
+  for (const official of [true, false]) for (const result of ['closed', 'cancel', 'network']) {
+    const client = new URL('./client.js?browser=' + official + result, import.meta.url).href
+    const site = { deviceId: 'web-00000000-0000-0000-0000-000000000001', name: 'work',
+      official: true, root: 'https://work.invalid/', membershipId: 'https://work.invalid/' }
+    const initial = official ? { sites: [site], pins: {}, last: site } : {
+      identity: { deviceId: 'mobile' }, credentials: { accessTokenExpiresAt: Date.now() + 60000 },
+      last: items[0], pins: { A: items[0].identityKey },
+    }
+    let stored = { ...initial, phoneSetupDone: true }
+    const events = [], writes = [], choices = []
+    let problem
+    const hooks = registerHooks({ resolve(id, ctx, next) {
+      if (ctx.parentURL !== client || id === './policy.js') return next(id, ctx)
+      return { url: import.meta.url, shortCircuit: true }
+    } })
+    const before = calls.length
+    const grants = closedGrants
+    directHarness = async (op, data) => {
+      events.push(op === 'setup' ? data.kind : op)
+      switch (op) {
+        case 'load': return { state: JSON.stringify(stored), browserOnly: true, target: initial.last.deviceId }
+        case 'setup':
+          if (data.kind === 'hosts') { problem = data.problem; return new Promise(() => {}) }
+          return
+        case 'connect': choices.push(data.automatic); return true
+        case 'web.supported': return true
+        case 'web.open': return result
+        case 'store': stored = JSON.parse(data.value); writes.push(stored.last); return
+        case 'retry': return new Promise(() => {})
+      }
+    }
+    try {
+      await import(client)
+      await flush()
+      await flush()
+    } finally {
+      hooks.deregister()
+    }
+    assert.equal(events.filter(op => op === 'web.open').length, 1)
+    assert.equal(events.at(-1), 'hosts')
+    assert.deepEqual(choices, [false])
+    assert.equal(problem, result === 'network' ? (official ? 'directNetwork' : 'web') : '')
+    assert.ok(writes.every(last => last === undefined))
+    assert.equal(events.filter(op => op === 'web.close').length, 1)
+    assert.equal(closedGrants - grants, official ? 0 : 1)
+    assert(events.includes('web.close') && events.includes('disconnect') && events.includes('selection.clear'))
+    assert(!events.some(op => ['web', 'connected', 'retry', 'phone.open', 'bundle', 'official.request'].includes(op)))
+    assert(!calls.slice(before).some(op => typeof op === 'string' && op.startsWith('pluginManager/')))
+    assert.equal(stored.last, undefined)
+    if (official) assert.equal(stored.sites[0].root, site.root)
+    else assert.equal(stored.pins.A, items[0].identityKey)
+  }
 })

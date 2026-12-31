@@ -4,6 +4,14 @@
 
 从运行通知打开列表时，「切换位置」上方还会显示「完全退出」。取消确认会回到列表。确认后本机任务停止，手机断开远程连接，保留定时计划，暂停本机定时唤醒。远端主机自己的任务由主机继续管理。退出后通知显示「DSH已暂停运行」。点这条通知、从桌面打开 Deck 或主动调用默认数字助理，可按原位置重新进入。仅清理最近任务不会触发完全退出。
 
+### 设备兼容性
+
+选择「远程连接」后，Deck 先打开随应用提供的连接页。如果系统 WebView 缺少 AndroidX 消息监听接口，连接页会改用 Android 自带的消息通道。连接页启动失败时可以点「立即重试」，也可以返回本机。
+
+支持独立浏览配置、文档启动脚本和消息监听的设备使用完整模式。缺少其中一项时，连接前会提示使用独立的网页窗口。官方直连和 DS Harness Remote 都能在这个窗口中打开主机网页。网页功能取决于主机和系统 WebView 的兼容性。
+
+独立窗口每次使用单独的临时浏览环境。可在网页中登录和聊天，Deck 的手机控制、原生文件选择、插件管理和后台恢复在此窗口中不可用。按返回键退出窗口会断开连接，已验证的主机保留在列表里，下次连接可能需要重新登录。以下涉及浏览登录保留、插件、手机操作及自动重连的说明适用于完整模式。
+
 ### DSH 官方连接
 
 点「DSH 官方连接 → 扫描登录二维码」，可扫描 DSH 登录码或 DS Harness Remote 配对码。也可在同组点「输入 DSH 地址」，无需相机权限，粘贴 HTTPS 登录链接，或输入站点地址后在原版 DSH 页面申请配对，按两端提示确认。普通站点直接进入 DSH。若有 authentik 等前置认证，登录页会在当前窗口显示。认证完成后站点自动跳回 DSH。首次访问只带站点地址，登录码暂存在内存中，到达主机登录页后才兑换。若等待期间过期，请重新生成，或用地址申请配对。请勿分享二维码、登录链接和验证码。
@@ -30,7 +38,7 @@
 
 通过官方直连使用手机功能时，Android Use 从 `0.6.16-dev.1` 起提供手机通道。Deck Dev 首次安装会选开发版。已装 `0.6.15` 的主机仍可聊天，试用手机功能时，到主机「插件 → 我的 → Android Use → 版本信息」展开版本列表，勾选「显示预发布版本」后更新。
 
-**DS Harness Remote** 在主机 DSH 安装并登录 ds-harness-remote，启用 Host 和 Harness v3。主机需要运行 DSH Web，Remote 插件和服务端需要支持[原版网页接入](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/docs/dsh-web-client.zh.md)及 `dsh.web.v1`。手机需要支持多配置文件的系统 WebView。需要操作手机时，还要在主机 DSH 插件页安装 Android Use 组合包 dsh-deck-bridge，开启 Computer Use，并在 Remote 的「第三方插件授权」中仅允许该包的 `stream dsh-deck-bridge/phone`。需要支持 [plugin.stream.v1](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/docs/plugin-integration.md) 的上游版本。缺少手机控制插件或授权时仍可使用主机的 DSH Web。
+**DS Harness Remote** 在主机 DSH 安装并登录 ds-harness-remote，启用 Host 和 Harness v3。主机需要运行 DSH Web，Remote 插件和服务端需要支持[原版网页接入](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/docs/dsh-web-client.zh.md)及 `dsh.web.v1`。需要操作手机时，还要在主机 DSH 插件页安装 Android Use 组合包 dsh-deck-bridge，开启 Computer Use，并在 Remote 的「第三方插件授权」中仅允许该包的 `stream dsh-deck-bridge/phone`。需要支持 [plugin.stream.v1](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/docs/plugin-integration.md) 的上游版本。缺少手机控制插件或授权时仍可使用主机的 DSH Web。
 
 通过 Remote 首次连接成功会查询主机插件清单。Remote 网关没有提供首次安装接口，缺失时 Deck 提示在主机的插件页安装并启用。Android Use 组合包内含手势。手机控制需要支持就绪确认的组合包（开发版从 `0.6.14-dev.9` 起，稳定系列从 `0.6.14` 起）。Deck 按实际协商结果判断主机是否支持手机流，上游仍未发布新版时可以照常使用已支持的网页功能。已单独安装手势插件的主机，需先移除独立安装的 dsh-deck-touch，避免同名插件重复加载。点「重新检查」核对是否已加载。Linux 主机首次安装时会尝试启用自动电脑操作。曾主动关闭的用户如需操作手机，请在当前 Web 配置中重新启用。已提示过且结果未变化时不重复弹窗，旧版插件未提供统一更新入口时，可在主机 DSH 的插件页升级。
 

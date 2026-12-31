@@ -14,7 +14,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import java.io.ByteArrayInputStream
@@ -32,13 +31,15 @@ import org.json.JSONObject
  */
 internal class OfficialDsh(
     val address: OfficialAddress, val binding: String, private val fresh: Boolean, private val dev: Boolean,
-    private val keepHost: RemoteKeepAliveHost?,
+    private val keepHost: RemoteKeepAliveHost?, private val browserOnly: Boolean = false,
 ) {
+    private class Reply(val source: Any, val postMessage: (String) -> Unit)
     private val root = address.root
     private val bridgePage = root.newBuilder().addPathSegment("__deck_keepalive__").build().toString()
-    private var document: JavaScriptReplyProxy? = null
+    private var document: Reply? = null
+    private var loginPort: RemotePort? = null
     private var bridgeView: WebView? = null
-    private var bridgePort: JavaScriptReplyProxy? = null
+    private var bridgePort: Reply? = null
     private var bridgeContext: Context? = null
     private var siteView: WebView? = null
     private var background = false
@@ -62,27 +63,33 @@ internal class OfficialDsh(
     // Keep the site's own network path and cookies. A Web document can only
     // answer a pending call. It cannot grant itself access to a phone or address.
     fun attach(view: WebView) {
+        check(!browserOnly)
         WebViewCompat.addWebMessageListener(view, "DeckSiteReply", setOf(address.origin)) { source, msg, origin, main, reply ->
             if (closed || !main || source !== view || origin.toString().trimEnd('/') != address.origin ||
                 view.url?.substringBefore('#') != root.toString()) return@addWebMessageListener
             val raw = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
-            if (raw == "login" || raw == "page") {
-                val ready = opening ?: return@addWebMessageListener
-                if (!ready.isCompleted) {
-                    document = reply
-                    loginForm = raw == "login"
-                    ready.complete(true)
-                }
-                return@addWebMessageListener
-            }
-            if (reply !== document || raw.length > MAX_REPLY) return@addWebMessageListener
-            val result = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
-            requests[result.optString("id")]?.complete(result)
+            receive(raw, reply, reply::postMessage)
         }
+    }
+
+    private fun receive(raw: String, source: Any, send: (String) -> Unit) {
+        if (raw == "login" || raw == "page") {
+            val ready = opening ?: return
+            if (!ready.isCompleted) {
+                document = Reply(source, send)
+                loginForm = raw == "login"
+                ready.complete(true)
+            }
+            return
+        }
+        if (source !== document?.source || raw.length > MAX_REPLY) return
+        val result = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        requests[result.optString("id")]?.complete(result)
     }
 
     /** Same fetch bridge for the signed-in page and the background private-display page. */
     private fun bridgeScript(hello: String, requirePageUrl: Boolean): String {
+        val source = if (browserOnly) "event.ports[0]" else "window.DeckSiteReply"
         val topGuard = if (requirePageUrl) "window !== window.top || location.href.split('#')[0] !== base"
             else "window !== window.top"
         val handlerGuard = if (requirePageUrl) "location.href.split('#')[0] !== base || lifetime.signal.aborted"
@@ -91,7 +98,7 @@ internal class OfficialDsh(
             (() => {
               const base = ${JSONObject.quote(root.toString())};
               if ($topGuard) return;
-              const port = window.DeckSiteReply;
+              const port = $source;
               const send = port.postMessage.bind(port);
               const request = window.fetch.bind(window);
               const lifetime = new AbortController();
@@ -145,15 +152,48 @@ internal class OfficialDsh(
         """.trimIndent()
     }
 
+    // The temporary browser needs just the fixed sign-in exchange and status check.
+    // Install nothing in redirects, frames or other paths on this origin.
+    private fun bindLoginPort(view: WebView, ready: CompletableDeferred<Boolean>, script: String) {
+        // Browser-generated postMessage events from child frames are trusted too.
+        // Bind only the framework transfer prepared for this document.
+        val offer = UUID.randomUUID().toString()
+        val listener = """
+            (() => {
+              if (window !== window.top || location.href.split('#')[0] !== ${JSONObject.quote(root.toString())}) return false;
+              window.addEventListener('message', function connect(event) {
+                if (!event.isTrusted || event.data !== ${JSONObject.quote(offer)} || event.ports.length !== 1) return;
+                window.removeEventListener('message', connect);
+                $script
+              });
+              return true;
+            })()
+        """.trimIndent()
+        view.evaluateJavascript(listener) { installed ->
+            if (closed || opening !== ready || ready.isCompleted) return@evaluateJavascript
+            if (installed != "true" || view.url?.substringBefore('#') != root.toString()) {
+                ready.complete(false)
+                return@evaluateJavascript
+            }
+            lateinit var port: RemotePort
+            port = RemotePort(view, root.toString(), MAX_REPLY) {
+                if (!closed && loginPort === port) receive(it, port, port::send)
+            }
+            loginPort = port
+            runCatching { port.connect(address.origin, offer) }.onFailure { ready.complete(false) }
+        }
+    }
+
     private suspend fun bind(view: WebView): Boolean {
         val ready = CompletableDeferred<Boolean>()
         opening = ready
         try {
             // This script runs at the clean mount only. No credentials are interpolated.
-            view.evaluateJavascript(bridgeScript(
+            val script = bridgeScript(
                 hello = "send(document.querySelector('dsh-device-pairing, #token-form, #qr-notice') ? 'login' : 'page');",
                 requirePageUrl = true,
-            ), null)
+            )
+            if (browserOnly) bindLoginPort(view, ready, script) else view.evaluateJavascript(script, null)
             return withTimeoutOrNull(5000L) { ready.await() } == true
         } finally {
             if (opening === ready) opening = null
@@ -240,12 +280,12 @@ internal class OfficialDsh(
             val raw = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
             if (raw == "page") {
                 if (bridgeView === view && view.url == bridgePage) {
-                    bridgePort = reply
+                    bridgePort = Reply(reply, reply::postMessage)
                     clearBridgeTimeout()
                 }
                 return@addWebMessageListener
             }
-            if (bridgeView !== view || reply !== bridgePort || raw.length > MAX_REPLY) {
+            if (bridgeView !== view || reply !== bridgePort?.source || raw.length > MAX_REPLY) {
                 return@addWebMessageListener
             }
             val result = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
@@ -317,7 +357,7 @@ internal class OfficialDsh(
         if (value && bridgeView == null) startBridge()
     }
 
-    private suspend fun awaitBridge(maxWaitMs: Long): JavaScriptReplyProxy? {
+    private suspend fun awaitBridge(maxWaitMs: Long): Reply? {
         if (bridgePort == null && bridgeView != null) {
             withTimeoutOrNull(maxWaitMs) {
                 while (bridgePort == null && bridgeView != null) delay(25)
@@ -326,7 +366,7 @@ internal class OfficialDsh(
         return bridgePort
     }
 
-    private suspend fun bridgeFor(path: String): JavaScriptReplyProxy? {
+    private suspend fun bridgeFor(path: String): Reply? {
         // The phone read is a long poll. Keep it on the always-running bridge even
         // in foreground so entering background cannot strand it on the hidden page.
         // Other foreground requests stay on the real page and only move to the
@@ -423,6 +463,8 @@ internal class OfficialDsh(
 
     fun navigating() {
         authenticated = false
+        loginPort?.close()
+        loginPort = null
         document = null
         loginForm = false
         opening?.complete(false)
@@ -454,6 +496,11 @@ internal class OfficialDsh(
         waiting = false
         saved = true
         siteView = view
+        if (browserOnly) {
+            loginPort?.close()
+            loginPort = null
+            return
+        }
         bridgeContext = view.context.applicationContext
         resetBridgeFailures()
         WebViewCompat.getProfile(view).cookieManager.flush()
@@ -466,7 +513,7 @@ internal class OfficialDsh(
         navigating()
         bridgeContext = null
         siteView = null
-        if (!saved) runCatching { clearProfile(address.id) }
+        if (!saved && !browserOnly) runCatching { clearProfile(address.id) }
     }
 
     private suspend fun rpc(
@@ -492,7 +539,7 @@ internal class OfficialDsh(
     }
 
     suspend fun dispatch(msg: JSONObject): JSONObject {
-        require(authenticated && binding == msg.getString("binding"))
+        require(!browserOnly && authenticated && binding == msg.getString("binding"))
         val method = msg.getString("method")
         val args = msg.getJSONObject("args")
         if (method == "phone") {

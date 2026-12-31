@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.remote
 
+import android.graphics.Bitmap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -8,10 +9,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
+import java.io.Closeable
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -27,11 +28,16 @@ import org.json.JSONObject
 
 private const val ORIGIN = "https://remote.deck.invalid"
 internal const val CONTROLLER_PAGE = "$ORIGIN/index.html"
+private const val MAX_CONTROLLER_MESSAGE = 5 * 1024 * 1024
+
+internal class ControllerRegistration(val listenerInstalled: Boolean, handle: Closeable) : Closeable by handle
 
 /** A single immutable, app-owned controller for both Web login and local directory reads. */
 internal fun configureController(
-    view: WebView, gone: () -> Unit, receive: (String, JavaScriptReplyProxy) -> Unit,
-) {
+    view: WebView, gone: () -> Unit,
+    listener: Boolean = RemoteWebSupport.has(WebViewFeature.WEB_MESSAGE_LISTENER),
+    receive: (String, (String) -> Unit) -> Unit,
+): ControllerRegistration {
     view.settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = false
@@ -42,12 +48,21 @@ internal fun configureController(
         javaScriptCanOpenWindowsAutomatically = false
     }
     view.isSaveEnabled = false
+    var closed = false
+    var listenerInstalled = false
+    var channel: RemotePort? = null
+    val controller = Closeable {
+        closed = true
+        channel?.close()
+        channel = null
+    }
     view.webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val path = request.url.toString()
             val name = when (path) {
                 CONTROLLER_PAGE -> "index.html"
+                "$ORIGIN/controller.js" -> "controller.js"
                 "$ORIGIN/app.js" -> "app.js"
                 else -> return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden",
                     emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -56,16 +71,37 @@ internal fun configureController(
                 "UTF-8", 200, "OK", mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),
                 view.context.assets.open("remote/$name"))
         }
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            channel?.close()
+            channel = null
+        }
+        override fun onPageFinished(view: WebView, url: String) {
+            if (closed || listenerInstalled || channel != null || url != CONTROLLER_PAGE || view.url != url) return
+            lateinit var port: RemotePort
+            port = RemotePort(view, CONTROLLER_PAGE, MAX_CONTROLLER_MESSAGE) { receive(it, port::send) }
+            channel = port
+            runCatching { port.connect(ORIGIN, "DeckRemote") }.onFailure { gone() }
+        }
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            controller.close()
             gone()
             return true
         }
     }
-    WebViewCompat.addWebMessageListener(view, "DeckRemote", setOf(ORIGIN)) { source, message, origin, main, reply ->
-        if (source !== view || !main || origin.toString().trimEnd('/') != ORIGIN) return@addWebMessageListener
-        val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
-        if (raw.length <= 5 * 1024 * 1024) receive(raw, reply)
+    if (listener) {
+        try {
+            WebViewCompat.addWebMessageListener(view, "DeckRemote", setOf(ORIGIN)) { source, message, origin, main, reply ->
+                if (closed || source !== view || !main || origin.toString().trimEnd('/') != ORIGIN ||
+                    view.url != CONTROLLER_PAGE) return@addWebMessageListener
+                val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
+                if (raw.length <= MAX_CONTROLLER_MESSAGE) receive(raw, reply::postMessage)
+            }
+            listenerInstalled = true
+        } catch (_: UnsupportedOperationException) {
+            // Some providers advertise a feature but cannot install it. Use the framework port.
+        }
     }
+    return ControllerRegistration(listenerInstalled, controller)
 }
 
 internal fun savedHostRows(state: JSONObject?): JSONArray {
@@ -137,12 +173,12 @@ internal class RemoteHosts(private val requestId: String = UUID.randomUUID().toS
     // In local mode there is no remote Activity. Reuse the packaged SDK in
     // read-only directory mode, including its normal device-token refresh.
     private suspend fun localDirectory(activity: ComponentActivity, saved: JSONObject) = coroutineScope {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return@coroutineScope
+        val view = runCatching { WebView(activity) }.getOrNull() ?: return@coroutineScope
         val api = RemoteNetwork {}
         val store = RemoteStore(activity.applicationContext)
-        val view = WebView(activity)
+        var controller: Closeable? = null
         try {
-            configureController(view, { done.complete(Unit) }) { raw, reply ->
+            controller = configureController(view, { done.complete(Unit) }) { raw, reply ->
                 if (!done.isCompleted) launch {
                     val message = runCatching { JSONObject(raw) }.getOrNull() ?: return@launch
                     val result = JSONObject().put("id", message.getLong("id"))
@@ -156,7 +192,7 @@ internal class RemoteHosts(private val requestId: String = UUID.randomUUID().toS
                         }
                         result.put("value", if (value == null || value === Unit) JSONObject.NULL else value)
                     } catch (_: Exception) { result.put("error", true) }
-                    if (!done.isCompleted) runCatching { reply.postMessage(result.toString()) }
+                    if (!done.isCompleted) runCatching { reply(result.toString()) }
                 }
             }
             view.loadUrl(CONTROLLER_PAGE)
@@ -164,6 +200,7 @@ internal class RemoteHosts(private val requestId: String = UUID.randomUUID().toS
         } finally {
             done.complete(Unit)
             api.destroy()
+            controller?.close()
             view.destroy()
         }
     }

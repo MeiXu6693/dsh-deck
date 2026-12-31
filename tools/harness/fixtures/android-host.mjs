@@ -120,6 +120,8 @@ async function test(ctx) {
   let answer = 'rejected'
   let number = 0
   const approval = agent.ctx.get('approval')
+  assert.equal(typeof approval?.request, 'function', 'DSH approval must be available')
+  assert.ok(agent.ctx.get('permissionPresets'), 'DSH permission presets must be available')
   const original = approval.request
   const policy = () => ctx.sandboxPolicy.resolve({ session: agent.session })
   const outside = join(other, id + '.txt')

@@ -38,6 +38,8 @@ Janux 使用 Oronix 仓库。也可指定 `extinguish`、`bubblewrap` 或 `remot
 
 ## 更新 DSH 和组合包
 
+DSH 0.4.1-alpha.1 的审批服务在启动时使用 `systemPrompt`，干净配置下可能先于它启动，连带使权限预设不可用。Web、SDK 和 ACP 的宿主补丁只为 `approval` 补充这一依赖。更新时比较三种模式应用补丁前后的 `--dump-config`，确认审批策略和权限预设不变。待所有支持版本在没有该依赖补丁时都能启动 `approval` 和 `permissionPresets`，并通过授权、拒绝及撤销回归后，一起移除三处声明并更新断言。
+
 1. 分别记录本地 DSH 的 `latest` 或 `alpha`、APK 首装 Bridge 的 `latest` 或 `dev` 解析到的精确版本及摘要。已有用户查实际 Web profile 的来源、开关和版本，保留卸载、停用和自定义来源。远程按该主机的实装与能力核对。
 2. 按 [DSH 升级检查](../../.dsh/skills/deck-dsh-upgrade/SKILL.md) 核对 npm 发布物、共享服务、导出和补丁。先查上游公开扩展点。能由上游接管的能力，在已支持的旧版仍可用的前提下移除对应补丁。不得仅凭 peer 范围或版本号放行。
 3. 调整提供方时先更新其兼容声明及测试，再由 Bridge 锁定并打包。用真实归档复查成员、注册、总开关装卸和[兼容检查](android-use-compatibility.md#运行环境兼容性)。布局或所需能力改变时，先验证老组合包和新组合包，再交付能识别它们的宿主。额外成员不应变成 Deck 的第二份固定清单。

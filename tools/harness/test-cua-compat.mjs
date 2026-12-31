@@ -2,9 +2,10 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import test from 'node:test'
+import { createRequire } from 'node:module'
 
 const runtime = resolve(process.env.DECK_HARNESS_RUNTIME ?? import.meta.dirname)
 const preload = resolve(import.meta.dirname, '../../app/src/main/assets/harness/deck-cua-compat.cjs')
@@ -76,19 +77,50 @@ test('preload presents both CUA copies and both client read paths together witho
   }
   run(2)
   run(2)
-  function check(version) {
+  function check(version, options = {}) {
     const output = execFileSync(process.execPath, ['-e', readFileSync(preload, 'utf8'), 'deck-check-runtime',
-      JSON.stringify({ version, preview: true })], { cwd: root, env: { ...process.env, DSH_HOME: root }, encoding: 'utf8' })
+      JSON.stringify({ version, preview: true, ...options })], { cwd: root, env: { ...process.env, DSH_HOME: root }, encoding: 'utf8' })
     return JSON.parse(output.trim().replace(/^DECK_CHECK /, '')).status
   }
   assert.equal(check('1.0.0'), 'ready')
   assert.equal(check('2.0.0'), 'pending')
-  for (const bundleDependencies of [[provider], [provider, provider], [provider, touch, 'extra-provider']]) {
+  for (const bundleDependencies of [[touch], [provider, provider]]) {
     write(join(bridge, 'package.json'), { ...bundle, bundleDependencies })
     assert.equal(check('1.0.0'), 'registry')
     run(1)
   }
   write(join(bridge, 'package.json'), bundle)
+  const patchFile = join(bridge, 'cordis.patch.yml')
+  const layers = JSON.parse(readFileSync(patchFile, 'utf8'))
+  const extra = 'extra-provider'
+  const extended = { ...bundle, dependencies: { ...bundle.dependencies, [extra]: '2' },
+    bundleDependencies: [provider, extra, touch] }
+  write(join(bridge, 'package.json'), extended)
+  write(patchFile, [{ insert: [{ id: extra, name: extra, disabled: true }] }, ...layers])
+  assert.equal(check('1.0.0'), 'ready')
+  run(2)
+  write(patchFile, [...layers, { insert: [{ id: provider, name: provider }] }])
+  assert.equal(check('1.0.0'), 'layout')
+  run(1)
+  write(patchFile, layers)
+  write(join(bridge, 'package.json'), bundle)
+
+  // An update can remove Touch without changing the provider or the installed profile.
+  const candidate = join(root, 'package')
+  const archive = join(root, 'update.tgz')
+  symlinkSync(join(runtime, 'node_modules/tar'), join(modules, 'tar'), 'dir')
+  const tar = createRequire(join(root, 'package.json'))('tar')
+  write(join(candidate, 'package.json'), { ...bundle, version: '1.1.0',
+    dependencies: { [provider]: '1' }, bundleDependencies: [provider] })
+  write(join(candidate, declaration), manifest)
+  for (const version of ['1', '2']) {
+    write(join(candidate, 'node_modules', provider, 'package.json'), { name: provider, version })
+    tar.c({ cwd: root, file: archive, sync: true, gzip: true }, ['package'])
+    const digest = createHash('sha512').update(readFileSync(archive)).digest('base64')
+    const options = { archive, digest, from: '1.0.0', target: '1.1.0' }
+    assert.equal(check('1.0.0', options), version === '1' ? 'ready' : 'archive')
+    assert.equal(check('1.0.0', { ...options, digest: 'wrong' }), 'changed')
+  }
   // APK updates leave the active profile and hidden seed at their installed versions.
   const oldPatch = `- insert:
     - id: dsh-deck-bridge

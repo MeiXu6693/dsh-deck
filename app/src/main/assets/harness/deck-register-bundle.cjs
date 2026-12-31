@@ -29,7 +29,7 @@ const write = (file, text) => {
 }
 
 const load = require('node:module').createRequire(path.join(runtime, 'package.json'))
-const required = ['dsh-cua-android', 'dsh-deck-touch']
+const provider = 'dsh-cua-android'
 
 function entry(dir, expected, version) {
   const pkg = read(path.join(dir, 'package.json'))
@@ -44,12 +44,11 @@ function entry(dir, expected, version) {
 function validatePackagedBundle(dir, pins) {
   const pkg = entry(dir, name, pins?.dependencies[name])
   const children = pkg.bundleDependencies
+  const version = pkg.dependencies?.[provider]
   if (pkg.dsh?.bundle?.patch !== './cordis.patch.yml' || !Array.isArray(children) ||
-      children.length !== required.length || Object.keys(pkg.dependencies ?? {}).length !== required.length ||
-      !required.every(child => children.includes(child) && pkg.dependencies[child]) ||
-      (pins && (Object.keys(pins.children).length !== required.length ||
-        required.some(child => pins.children[child] !== pkg.dependencies[child])))) throw Error('Invalid Deck bundle')
-  for (const child of required) entry(path.join(dir, 'node_modules', child), child, pkg.dependencies[child])
+      children.filter(id => id === provider).length !== 1 || !version ||
+      (pins && pins.children?.[provider] !== version)) throw Error('Invalid Deck bundle')
+  entry(path.join(dir, 'node_modules', provider), provider, version)
 
   const patchText = fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8')
   const patch = load('yaml').parse(patchText)
@@ -58,22 +57,25 @@ function validatePackagedBundle(dir, pins) {
   const flat = /^0\.6\.(?:\d|1[0-6])(?:-dev\.\d+)?$/.test(pkg.version) &&
     crypto.createHash('sha256').update(patchText).digest('hex') ===
       'bd192f08c59bfa9e905170cf63c40405c67b8c4d7b173dcdf495b64925670836'
-  const [base, ui, runtime] = Array.isArray(patch) ? patch : []
-  if (!flat && (patch?.length !== 3 || !Array.isArray(base?.insert) || base.id != null ||
-      base.insert.length !== children.length || ui?.id !== 'ui-cua' ||
-      ui.name !== '@deepseek-ai/dsh-cua' || ui.disabled !== false || Object.keys(ui).length !== 3 ||
-      runtime?.id !== 'cua-runtime' || !Array.isArray(runtime.insert) ||
-      runtime.insert.length !== 1 || runtime.insert[0]?.id !== 'dsh-cua-android')) {
-    throw Error('Invalid Deck patch')
+  // Bridge owns the other plugins and their placement. Check only the host connection.
+  if (!Array.isArray(patch)) throw Error('Invalid Deck patch')
+  if (!flat) {
+    const ui = patch.filter(layer => layer?.id === 'ui-cua')
+    if (ui.length !== 1 || ui[0].name !== '@deepseek-ai/dsh-cua' || ui[0].disabled !== false) {
+      throw Error('Invalid Deck patch')
+    }
   }
-  const rows = flat ? base.insert : [...base.insert, ...runtime.insert]
-  if (rows.length !== children.length + 1) throw Error('Invalid Deck patch')
-  for (const id of [name, ...children]) {
-    const row = rows.find(item => item?.name === id && item.id === id)
-    if (!row || (row.disabled ?? false) !== false) {
+  for (const id of [name, provider]) {
+    const matches = patch.flatMap(layer => Array.isArray(layer?.insert)
+      ? layer.insert.filter(row => row?.id === id || row?.name === id).map(row => ({ layer, row }))
+      : [])
+    const expectedGroup = id === provider && !flat ? 'cua-runtime' : null
+    if (matches.length !== 1) throw Error('Invalid Deck plugin row ' + id)
+    const { layer, row } = matches[0]
+    if ((layer.id ?? null) !== expectedGroup || layer.disabled || row.name !== id || row.id !== id || row.disabled) {
       throw Error('Invalid Deck plugin row ' + id)
     }
-    if (id === 'dsh-cua-android' && (!Array.isArray(row.inject) ||
+    if (id === provider && (!Array.isArray(row.inject) ||
         !row.inject.includes('computerUse') || !row.inject.includes('cuaEnabled') || !row.inject.includes('deckPhoneBridge'))) {
       throw Error('Missing Android Use dependencies')
     }

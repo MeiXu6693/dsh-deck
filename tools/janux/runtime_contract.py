@@ -19,7 +19,7 @@ RUNTIME_ASSETS = {
     "harness/rescue": {"client.js", "host.mjs", "manifest.json"},
 }
 BUNDLE = "dsh-deck-bridge"
-CHILDREN = {"dsh-cua-android", "dsh-deck-touch"}
+CUA_PROVIDER = "dsh-cua-android"
 PACKAGE = r"(?:@[\w.-]+/)?[\w.-]+"
 LOCK_FIELDS = set("""name version license resolved integrity dependencies peerDependencies engines
     funding optional os cpu peerDependenciesMeta libc peer optionalDependencies bin hasInstallScript
@@ -66,13 +66,15 @@ def validate_lock(data):
     parent = "node_modules/" + BUNDLE
     children = packages[parent]["bundleDependencies"]
     dependencies = packages[parent].get("dependencies")
-    require(isinstance(children, list) and len(children) == len(CHILDREN) and set(children) == CHILDREN
-            and isinstance(dependencies, dict) and dependencies.keys() == CHILDREN, "Unexpected plugins")
+    # Only the provider is host-facing. Derive tarball coverage from the lock, not a plugin list.
+    require(isinstance(children, list) and isinstance(dependencies, dict)
+            and all(isinstance(c, str) and re.fullmatch(PACKAGE, c, re.ASCII) for c in children)
+            and len(set(children)) == len(children) and CUA_PROVIDER in children
+            and set(children) <= dependencies.keys(), "Invalid bundle declaration")
     bundled = {parent + "/node_modules/" + child for child in children}
     require(bundled <= packages.keys(), "Incomplete plugin group")
-    for child in children:
-        require(packages[parent + "/node_modules/" + child]["version"] == dependencies[child],
-                "Bundled plugin version mismatch")
+    require(packages[parent + "/node_modules/" + CUA_PROVIDER]["version"] == dependencies[CUA_PROVIDER],
+            "Android CUA version mismatch")
     for path, entry in packages.items():
         if not path:
             continue
@@ -80,7 +82,8 @@ def validate_lock(data):
                 and not {".", ".."}.intersection(path.split("/")), "Invalid package path")
         require(not (entry.keys() - LOCK_FIELDS) and re.fullmatch(r"[0-9][a-zA-Z0-9.+~-]*", entry["version"]),
                 "Invalid package metadata")
-        if path in bundled:
+        if path in bundled or (entry.get("inBundle") is True and
+                               any(path.startswith(root + "/node_modules/") for root in bundled)):
             require(entry.get("inBundle") is True and "resolved" not in entry and "integrity" not in entry,
                     "Bundled plugin must be covered by the bridge tarball")
             continue

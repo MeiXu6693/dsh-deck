@@ -36,7 +36,7 @@ DSH CUA 负责应用选择、审批和按需启动。Android Use 将应用句柄
 
 ## 运行环境兼容性
 
-Bridge 组合包只包含 Android Use（`dsh-cua-android`）和 Touch（`dsh-deck-touch`）。首次安装、启动和更新检查都要求这两个成员各声明一次，额外成员即使默认停用也不接受。用户仍可在 DSH 中停用或移除插件。
+Bridge 维护组合包成员、版本和注册方式。Deck 首次登记默认组合包，之后由 DSH 管理安装、更新、停用和移除。Deck 核验安装来源与完整性，并为手机通道核对 Bridge 和唯一的 Android 提供方（`dsh-cua-android`）。其他成员的增删、顺序和启停由 Bridge 与 DSH 管理，不影响手机通道的兼容性判断。
 
 组合包在 Android Use 的 `lib/deck-compat.json` 中维护唯一的适配声明。`runtime.dsh` 以 DSH 精确版本为键。每项的 `requires` 数组列出需要的宿主能力。当前加载器提供 `phoneBridge` 和 `clientAssets`，分别对应手机控制通道和进程内客户端资源适配。宿主能力不代表已获控制授权。Node.js 约束读取包的 `engines.node`。
 
@@ -69,6 +69,6 @@ Deck 更新页和 Web 启动共用[兼容检查](../../app/src/main/assets/harne
 - 插件更新由 Bridge 调用上游 pluginManager 列出版本。Deck 读取精确版本的 npm 归档，核对完整性后只解析清单，提交前再次核对。由上游管理器负责安装，重启时复核实际结果。若失去回执，先重新检查当前版本。
 - 两项均可单独更新时，先选一项，重启后再检查另一项。上游更新会直接修改活动配置，暂不提供联合激活。外部插件页操作的限制见 [Development Status](development-status.md)。
 
-发布时先提供带声明的 Android Use，再由 Bridge 固定对应依赖并打包，最后更新 Deck 安装锁。只升级 APK 不会替换已有用户的插件。外部开发者可用 Bridge 的 tools/pack-local.sh 组合相邻仓库。未发布的临时测试构建与正式安装锁分开。
+更新 Android 提供方时，先发布带声明的 Android Use，再由 Bridge 固定对应依赖并打包。Deck 发布时更新引导安装锁。仅调整其他子插件且未引入新的宿主能力时，已支持此契约的 Deck 可直接通过 DSH 更新组合包。只升级 APK 不会替换已有用户的插件。外部开发者可用 Bridge 的 tools/pack-local.sh 组合相邻仓库。未发布的临时测试构建与正式安装锁分开。
 
 [验收步骤](user-acceptance.md)由用户执行。检查新版本时要同时看宿主首次加载、客户端首次加载和刷新。单独的 CLI 配置输出无法证明页面已使用新资源。

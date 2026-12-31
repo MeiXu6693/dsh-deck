@@ -109,7 +109,8 @@ internal class DshRegistry(private val context: Context) {
             check(if (dev) AppUpdateChannelRule.isDevVersion(release)
                 else DshInstall.version.matches(release) && '-' !in release) { "Android Use 版本与通道不符" }
             val deps = pkg.getJSONObject("dependencies")
-            DshInstall.Bundle(release, dist.getString("integrity"), deps.keys().asSequence().associateWith { deps.getString(it) })
+            DshInstall.Bundle(release, dist.getString("integrity"),
+                mapOf(DshInstall.CUA_PROVIDER to deps.getString(DshInstall.CUA_PROVIDER)))
         }
     }
 

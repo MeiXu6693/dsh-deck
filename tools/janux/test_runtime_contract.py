@@ -111,16 +111,43 @@ class RuntimeContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Symlink"):
             self.check([(link, b"target")])
 
-    def test_bridge_requires_exactly_the_two_declared_plugins(self):
-        for children in (["dsh-cua-android"], ["dsh-cua-android", "dsh-cua-android"],
-                         ["dsh-cua-android", "dsh-deck-touch", "extra-provider"]):
+    def test_bridge_owns_members_but_lock_still_covers_bundled_files(self):
+        lock = json.loads(self.files[LOCK])
+        packages = lock["packages"]
+        parent = "node_modules/dsh-deck-bridge"
+        bridge = packages[parent]
+        provider = "dsh-cua-android"
+        for child in list(bridge["bundleDependencies"]):
+            if child != provider:
+                bridge["bundleDependencies"].remove(child)
+                del bridge["dependencies"][child], packages[parent + "/node_modules/" + child]
+        validate_lock(json.dumps(lock).encode())
+        bridge["bundleDependencies"].append("extra-provider")
+        bridge["dependencies"]["extra-provider"] = "1.0.0"
+        with self.assertRaisesRegex(ValueError, "Incomplete plugin group"):
+            validate_lock(json.dumps(lock).encode())
+        extra_path = parent + "/node_modules/extra-provider"
+        extra = packages[extra_path] = {"version": "1.0.0", "inBundle": True}
+        nested = packages[extra_path + "/node_modules/helper"] = {"version": "1.0.0", "inBundle": True}
+        validate_lock(json.dumps(lock).encode())
+        nested["integrity"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "bridge tarball"):
+            validate_lock(json.dumps(lock).encode())
+        del nested["integrity"]
+        extra["resolved"] = "file:/tmp/pkg"
+        with self.assertRaisesRegex(ValueError, "bridge tarball"):
+            validate_lock(json.dumps(lock).encode())
+
+    def test_android_provider_must_be_unique_and_match_lock(self):
+        parent = "node_modules/dsh-deck-bridge"
+        for children in ([], ["extra-provider"], ["dsh-cua-android", "dsh-cua-android"]):
             lock = json.loads(self.files[LOCK])
-            lock["packages"]["node_modules/dsh-deck-bridge"]["bundleDependencies"] = children
-            with self.subTest(children=children), self.assertRaisesRegex(ValueError, "Unexpected plugins"):
+            lock["packages"][parent]["bundleDependencies"] = children
+            with self.subTest(children=children), self.assertRaisesRegex(ValueError, "Invalid bundle declaration"):
                 validate_lock(json.dumps(lock).encode())
         lock = json.loads(self.files[LOCK])
-        lock["packages"]["node_modules/dsh-deck-bridge"]["dependencies"]["dsh-deck-touch"] = "0.0.0"
-        with self.assertRaisesRegex(ValueError, "Bundled plugin version mismatch"):
+        lock["packages"][parent]["dependencies"]["dsh-cua-android"] = "0.0.0"
+        with self.assertRaisesRegex(ValueError, "Android CUA version mismatch"):
             validate_lock(json.dumps(lock).encode())
 
     def test_even_rehashed_lock_requires_registry_metadata(self):

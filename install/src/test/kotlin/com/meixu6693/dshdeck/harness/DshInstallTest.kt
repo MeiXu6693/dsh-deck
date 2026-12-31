@@ -59,12 +59,10 @@ class DshInstallTest {
             assertEquals(deps, pins.getValue("dependencies"))
             assertEquals(deps.keys - dsh, pins.getValue("integrity").jsonObject.keys)
             val children = pins.getValue("children").jsonObject
-            assertEquals(setOf("dsh-cua-android", "dsh-deck-touch"), children.keys)
             val packages = Json.parseToJsonElement(bytes.decodeToString()).jsonObject.getValue("packages").jsonObject
-            for (child in listOf("dsh-cua-android", "dsh-deck-touch")) {
-                val entry = packages.getValue("node_modules/dsh-deck-bridge/node_modules/$child").jsonObject
-                assertEquals(entry.getValue("version"), children.getValue(child))
-            }
+            val provider = packages.getValue("node_modules/dsh-deck-bridge/node_modules/dsh-cua-android").jsonObject
+            assertEquals(setOf("dsh-cua-android"), children.keys)
+            assertEquals(provider.getValue("version"), children.getValue("dsh-cua-android"))
         }
         for (bad in listOf("", "latest", "../dsh", "file:/tmp/p", "1.0.1 x", "https://invalid")) {
             assertThrows(IllegalArgumentException::class.java) { DshInstall.plan(bad, bytes, pin) }
@@ -84,10 +82,12 @@ class DshInstallTest {
         }
         assertThrows(IllegalArgumentException::class.java) { original.copy(integrity = "") }
         assertThrows(IllegalArgumentException::class.java) { original.copy(children = emptyMap()) }
-        assertThrows(IllegalArgumentException::class.java) { original.copy(children = original.children - "dsh-deck-touch") }
         assertThrows(IllegalArgumentException::class.java) {
-            original.copy(children = original.children + ("extra-provider" to "1.0.0"))
+            original.copy(children = mapOf("dsh-cua-android" to "latest"))
         }
+        val extended = original.copy(children = original.children + ("extra-provider" to "1.0.0"))
+        val pins = Json.parseToJsonElement(DshInstall.plan(dsh, bytes, pin, extended).pins).jsonObject
+        assertEquals(setOf("dsh-cua-android"), pins.getValue("children").jsonObject.keys)
     }
 
     @Test fun selectionRequiresSuccessfulInstallForThisStore() {

@@ -19,8 +19,8 @@ function writeBundle(dir, version, bundleDependencies = ['dsh-cua-android', 'dsh
     '- insert:',
     '    - id: dsh-deck-bridge',
     '      name: dsh-deck-bridge',
-    '    - id: dsh-deck-touch',
-    '      name: dsh-deck-touch',
+    ...bundleDependencies.filter(id => id !== 'dsh-cua-android').flatMap(id =>
+      ['    - id: ' + id, '      name: ' + id]),
     '- id: ui-cua',
     "  name: '@deepseek-ai/dsh-cua'",
     '  disabled: false',
@@ -95,16 +95,16 @@ try {
     const f = fixture()
     writeBundle(f.source, '0.5.0')
     const pins = { dependencies: { [name]: '0.5.0' }, children: {
-      'dsh-cua-android': '1.0.0', 'dsh-deck-touch': '1.0.0',
+      'dsh-cua-android': '1.0.0',
     } }
     const audit = () => f.run('audit-profile', JSON.stringify(pins)).toString().trim()
     assert.throws(audit)
     assert.ok(fs.existsSync(f.source) && !fs.existsSync(f.profile))
     f.run()
     assert.equal(audit(), 'DECK_BUNDLE_OK 0.5.0')
-    pins.children['dsh-deck-touch'] = '1.1.0'
+    pins.children['dsh-cua-android'] = '1.1.0'
     assert.throws(audit)
-    pins.children['dsh-deck-touch'] = '1.0.0'
+    pins.children['dsh-cua-android'] = '1.0.0'
     fs.writeFileSync(f.pending, 'pending')
     assert.throws(audit)
     assert.ok(fs.existsSync(f.pending))
@@ -155,20 +155,29 @@ try {
     assert.deepEqual(readJson(f.manifest), { dependencies: {} })
   }
 
-  // Reject unsupported plugin groups before moving the seed or changing the profile.
-  for (const children of [
-    ['dsh-cua-android'],
-    ['dsh-cua-android', 'dsh-cua-android'],
-    ['dsh-cua-android', 'dsh-deck-touch', 'dsh-deck-phone'],
-  ]) {
+  // The host only needs Bridge and the provider, regardless of other rows or their entry points.
+  for (const children of [['dsh-cua-android'], ['extra-provider', 'dsh-cua-android', 'dsh-deck-touch']]) {
+    const f = fixture()
+    writeBundle(f.source, '1.0.0', children)
+    const patch = join(f.source, 'cordis.patch.yml')
+    fs.writeFileSync(patch, '- id: unrelated\n  disabled: true\n' +
+      fs.readFileSync(patch, 'utf8').replace('name: extra-provider', 'name: extra-provider\n      disabled: true'))
+    if (children.includes('extra-provider')) {
+      fs.renameSync(join(f.source, 'node_modules/extra-provider/lib/index.js'), join(f.source, 'node_modules/extra-provider/main.js'))
+    }
+    f.run()
+    assert.deepEqual(readJson(join(f.target, 'package.json')).bundleDependencies, children)
+    assert.ok(markerHas(f, 'registry'))
+  }
+  for (const children of [['dsh-deck-touch'], ['dsh-cua-android', 'dsh-cua-android']]) {
     const f = fixture()
     writeBundle(f.source, '1.0.0', children)
     assert.throws(f.run, error => error.stderr.toString().includes('Error: Invalid Deck bundle'))
     assert.ok(fs.existsSync(f.source) && !fs.existsSync(f.profile))
   }
   for (const [before, after] of [
-    ['name: dsh-deck-touch', 'name: dsh-deck-touch\n      disabled: true'],
-    ['- id: ui-cua', '    - id: extra\n      name: extra\n      disabled: true\n- id: ui-cua'],
+    ['name: dsh-cua-android', 'name: dsh-cua-android\n      disabled: true'],
+    ['name: dsh-deck-bridge', 'name: dsh-deck-bridge\n      disabled: true'],
     ['inject: [cuaEnabled, deckPhoneBridge, computerUse]', 'inject: [deckPhoneBridge]'],
     ['id: cua-runtime', 'id: other'],
     ['disabled: false', 'disabled: true'],
@@ -243,7 +252,7 @@ try {
     const f = fixture()
     writeBundle(f.source, '1.0.0')
     writeBundle(f.target, '1.0.0')
-    fs.rmSync(join(f.target, 'node_modules', 'dsh-deck-touch', 'lib/index.js'))
+    fs.rmSync(join(f.target, 'node_modules', 'dsh-cua-android', 'lib/index.js'))
     fs.mkdirSync(join(f.profile, '.deck-default-plugins'), { recursive: true })
     fs.writeFileSync(f.pending, 'pending\n')
     if (afterManifest) fs.writeFileSync(f.manifest, JSON.stringify({

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.put
 /** Package versions and guest commands. No Android I/O or activation. */
 object DshInstall {
     const val BUNDLE_NAME = "dsh-deck-bridge"
-    private val bundleChildren = setOf("dsh-cua-android", "dsh-deck-touch")
+    const val CUA_PROVIDER = "dsh-cua-android"
     private const val DSH = "@deepseek-ai/dsh"
     const val LOCK_ASSET = "harness/package-lock.json"
     const val REGISTER_ASSET = "harness/deck-register-bundle.cjs"
@@ -24,8 +24,7 @@ object DshInstall {
     data class Bundle(val release: String, val integrity: String, val children: Map<String, String>) {
         init {
             require(version.matches(release) && integrity.matches(Regex("sha512-[A-Za-z0-9+/]{86}==")))
-            require(children.keys == bundleChildren) { "Unexpected Android Use components" }
-            require(children.values.all(version::matches)) { "Android Use must declare exact component versions" }
+            require(version.matches(children[CUA_PROVIDER].orEmpty())) { "Missing exact Android CUA version" }
         }
     }
 
@@ -44,16 +43,12 @@ object DshInstall {
     private fun bundle(packages: JsonObject): Bundle {
         val path = "node_modules/$BUNDLE_NAME"
         val pkg = packages.getValue(path).jsonObject
-        val children = pkg.getValue("bundleDependencies").jsonArray.map { it.jsonPrimitive.content }
-        val dependencies = pkg.getValue("dependencies").jsonObject
-        require(children.size == bundleChildren.size && children.toSet() == bundleChildren &&
-            dependencies.keys == bundleChildren) { "Unexpected Android Use components" }
+        // Only the Android provider supplies a compatibility manifest consumed by the host.
+        require(pkg.getValue("bundleDependencies").jsonArray.count { it.jsonPrimitive.content == CUA_PROVIDER } == 1)
+        val installed = packages.getValue("$path/node_modules/$CUA_PROVIDER").jsonObject.getValue("version")
+        require(installed == pkg.getValue("dependencies").jsonObject[CUA_PROVIDER]) { "Android CUA version mismatch" }
         return Bundle(pkg.getValue("version").jsonPrimitive.content, pkg.getValue("integrity").jsonPrimitive.content,
-            children.associateWith { child ->
-                val installed = packages.getValue("$path/node_modules/$child").jsonObject.getValue("version")
-                require(installed == dependencies.getValue(child)) { "Android Use component version mismatch" }
-                installed.jsonPrimitive.content
-            })
+            mapOf(CUA_PROVIDER to installed.jsonPrimitive.content))
     }
 
     /** The build lock is a baseline. The installer supplies a registry or previously verified seed. */
@@ -77,7 +72,7 @@ object DshInstall {
             }
         }
         val children = buildJsonObject {
-            chosen.children.forEach { (name, release) -> put(name, release) }
+            put(CUA_PROVIDER, chosen.children.getValue(CUA_PROVIDER))
         }
         val manifest = buildJsonObject {
             put("name", "deck-runtime")

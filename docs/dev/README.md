@@ -8,6 +8,8 @@
 
 ## 验证入口
 
+升级 DSH、Janux 等功能组件或移植修复时，先查[上游维护关系](upstreams.md)，核对基线，按来源比较差异。
+
 在仓库根目录运行 `bash tools/maintenance/verify.sh`。按需传入目标，例如 `bash tools/maintenance/verify.sh docs host`。环境要求和实际调用见 [CI](../../.github/workflows/ci.yml)，目标、默认范围和步骤见[验证脚本](../../tools/maintenance/verify.sh)。原生输入与缓存见 [Janux](../../tools/janux/README.md)。
 
 联调本地插件时，在各插件仓库按其说明验证并打包，将组合包归档的路径通过 `DECK_LOCAL_BUNDLE` 传给 host 目标。使用隔离的 Web 环境，保留设备上的插件选择。

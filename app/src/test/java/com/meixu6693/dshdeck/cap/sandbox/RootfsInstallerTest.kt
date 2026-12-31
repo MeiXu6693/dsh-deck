@@ -393,7 +393,8 @@ class RootfsInstallerTest {
         val marker = File(dirs.root, "runtime-installed.json")
         val generation = requireNotNull(BundledRuntime.generation(dirs.root, "v1", sha(bytes1)))
         val janux0510 = "40a4169aea81201a5a8b4e1bca098b3c3a14b6c774cf95e54f31ed1c15e99db5"
-        val previous = marker.readText().replace(BundledRuntime.ENGINE_SHA256, janux0510)
+        val janux070 = "395e5743745b8f530153d77dc7b0603eaacd7db20c10a7758a1b0a1530cdabbe"
+        val receipt = marker.readText()
         val existing = mapOf(
             "opt/deck-dsh-home/profile.txt" to "existing profile",
             "usr/local/bin/user-tool" to "custom tool",
@@ -404,15 +405,18 @@ class RootfsInstallerTest {
             file.parentFile!!.mkdirs()
             file.writeText(text)
         }
-        marker.writeText(previous)
-        state.refresh()
-        assertTrue(state.status.value is SandboxStatus.Ready)
         val imports = driver.imports.size
-        installer().install { step, _ -> assertEquals(InstallStep.Done, step) }
-        assertEquals(imports, driver.imports.size)
-        existing.forEach { (path, text) -> assertEquals(text, File(dirs.rootfs, path).readText()) }
-        assertEquals(previous, marker.readText())
-        assertEquals(generation, BundledRuntime.generation(dirs.root, "v1", sha(bytes1)))
+        for (writer in listOf(janux0510, janux070)) {
+            val previous = receipt.replace(BundledRuntime.ENGINE_SHA256, writer)
+            marker.writeText(previous)
+            state.refresh()
+            assertTrue(state.status.value is SandboxStatus.Ready)
+            installer().install { step, _ -> assertEquals(InstallStep.Done, step) }
+            assertEquals(imports, driver.imports.size)
+            existing.forEach { (path, text) -> assertEquals(text, File(dirs.rootfs, path).readText()) }
+            assertEquals(previous, marker.readText())
+            assertEquals(generation, BundledRuntime.generation(dirs.root, "v1", sha(bytes1)))
+        }
     }
 
     @Test

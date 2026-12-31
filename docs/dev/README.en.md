@@ -8,6 +8,8 @@ The user runs all non-performance tests and decides acceptance. For testing, DSH
 
 ## Build and check
 
+Before upgrading DSH, Janux or another feature component, use the [upstream maintenance guide](upstreams.md) to identify the baseline and compare the affected sources.
+
 Run `bash tools/maintenance/verify.sh` from the repository root. See [CI](../../.github/workflows/ci.yml) for the environment, the [script](../../tools/maintenance/verify.sh) for targets and defaults, and [Janux](../../tools/janux/README.md) for native inputs. To check a local plugin bundle in an isolated Web profile, pass its archive path via `DECK_LOCAL_BUNDLE` to the host target.
 
 ## Find a feature

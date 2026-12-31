@@ -1,4 +1,4 @@
-ds-harness-remote a3f2a262342fc2773c0026d7d2f78265effb84fc
+ds-harness-remote 032dc17a8bdc41b756336889d58d7ee200c8862a
 MIT License
 
 Copyright (c) 2026 DSH Remote contributors

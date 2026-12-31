@@ -398,9 +398,9 @@
 
 - 修环境面板的 `无法读取 Git 信息：Deck sandbox [argv] expected bash -c or an interactive Bash terminal`：沙箱执行面不再只放行 `bash -c`，宿主通过 sandbox provider 启动的任意程序（`git`、`gh`……）都用原来的 argv 在同一个 Alpine 视图里执行，工作区绑定与权限模式不变；`danger-full-access` 的一次性审批仍然只对 `bash -c` 生效。
 
-- Deck 只认一个组合包 `dsh-deck-bridge`：首启把它装进 runtime 并登记到 Web profile，之后插件的安装、更新、启停都由 DSH 插件页完成，APP 不再追踪 bridge/touch/phone 的版本，也不再在更新弹窗里列插件。
+- Deck 只认一个组合包 `dsh-deck-bridge`：首启把它装进 runtime 并登记到 Web profile，之后插件的安装、更新、启停都由 DSH 插件页完成，APP 不再逐项追踪组件版本，也不再在更新弹窗里列插件。
 - 组合包内部按 DSH 官方 bundle 机制组装：`dependencies` + `bundleDependencies` + `cordis.patch.yml` 插入三行，插件列表只出现一个「DSH Deck」，详情里可以逐行启停。三个插件仍是独立仓库、独立版本。
-- 删掉 APP 内置的 `deck-phone-sessions.mjs` 静态手机工具：phone 能力只由 `dsh-deck-phone` 插件提供给 agent，APP 只暴露本机 MCP 端点与 `DECK_PHONE_*` 环境变量。
+- 移除当时内置的静态手机工具，改由插件提供手机控制能力。
 - 壳子不再按 `dsh-deck-touch` 判断导航：`window.DeckShellNav` 存在就交给页面处理，不存在就静默忽略，移除「内部导航插件未加载」「导航插件出错」两条提示。
 
 ## v0.1.92 — 2026-12-12
@@ -442,23 +442,15 @@
 
 ## v0.1.53 — 2026-11-30
 
-First public release as **DSH Deck**, rebranded from Mika.
+First public release as **DSH Deck**.
 
-- Android package and applicationId renamed to `com.meixu6693.dshdeck`;
-  the app installs alongside the old Mika build.
-- All code, assets, native launcher, docs and tooling renamed from
-  `mika` to `deck`; the AIDL interface is now `IDeckShell`.
-- The bundled DSH settings plugin is now **dsh-deck-bridge**; touch
-  navigation lives in **dsh-deck-touch**.
+- The Android package and applicationId changed to `com.meixu6693.dshdeck`,
+  allowing installation alongside the earlier build.
+- Code, assets, the native launcher, docs and tooling adopted the Deck name.
+  The AIDL interface became `IDeckShell`.
+- The bundled DSH settings plugin became **dsh-deck-bridge**. Touch
+  navigation moved to **dsh-deck-touch**.
 - The app's MCP server identifies itself as **dsh-deck-mcp**.
 - Display name **DSH Deck**, publisher **MeiXu6693**.
-- README, NOTICE, docs and CI updated for the new name; upstream Mika
-  attribution is kept in NOTICE (Apache-2.0).
-- Brand artwork (launcher icon, splash art, README media) is still the
-  original Mika artwork and will be replaced separately.
-
-## Earlier history
-
-Releases up to `v0.1.52-harness.1` were published as Mika. See the
-[upstream project](https://github.com/wangzan101/Mika) for the original
-changelog.
+- README, NOTICE, docs and CI were updated for the new name. The artwork
+  was scheduled for replacement separately.

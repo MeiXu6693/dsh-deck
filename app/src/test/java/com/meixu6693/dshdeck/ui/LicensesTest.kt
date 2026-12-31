@@ -23,7 +23,11 @@ class LicensesTest {
     fun gplSourceOfferPresent() {
         val byName = Licenses.ENTRIES.associateBy { it.name }
         assertEquals("MPL-2.0", byName.getValue("Deck").license)
-        assertEquals("Apache-2.0", byName.getValue("Mika").license)
+        val design = byName.getValue("交互设计参考")
+        assertEquals("Apache-2.0", design.license)
+        for (feature in listOf("悬浮窗", "副屏", "手机预览", "智慧助手")) {
+            assertTrue(feature, design.note.contains(feature))
+        }
         assertEquals("GPL-3.0", byName.getValue("Janux").license)
         val projectLicense = File("../LICENSE").takeIf { it.isFile } ?: File("LICENSE")
         assertEquals(projectLicense.readText(), File("src/main/assets/licenses/MPL-2.0.txt").readText())

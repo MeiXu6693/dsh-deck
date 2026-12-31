@@ -29,56 +29,26 @@ const write = (file, text) => {
 }
 
 const load = require('node:module').createRequire(path.join(runtime, 'package.json'))
-const provider = 'dsh-cua-android'
 
 function entry(dir, expected, version) {
-  const pkg = read(path.join(dir, 'package.json'))
-  if (pkg.name !== expected || !pkg.version || (version && pkg.version !== version)) {
+  const file = path.join(dir, 'package.json')
+  if (fs.realpathSync(file) !== file || !fs.lstatSync(file).isFile()) throw Error('Unsafe package ' + expected)
+  const pkg = read(file)
+  if (pkg.name !== expected || typeof pkg.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(pkg.version) ||
+      (version !== undefined && pkg.version !== version)) {
     throw Error('Unexpected package ' + expected)
   }
-  fs.accessSync(path.join(dir, 'lib/index.js'))
   return pkg
 }
 
-// The same check runs before activation, before copying, and on the final profile copy.
-function validatePackagedBundle(dir, pins) {
+// Registration only needs the bundle identity. Installation and audit also
+// verify the explicit version pins from the host's install plan.
+function bundleVersion(dir, pins) {
   const pkg = entry(dir, name, pins?.dependencies[name])
-  const children = pkg.bundleDependencies
-  const version = pkg.dependencies?.[provider]
-  if (pkg.dsh?.bundle?.patch !== './cordis.patch.yml' || !Array.isArray(children) ||
-      children.filter(id => id === provider).length !== 1 || !version ||
-      (pins && pins.children?.[provider] !== version)) throw Error('Invalid Deck bundle')
-  entry(path.join(dir, 'node_modules', provider), provider, version)
-
-  const patchText = fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8')
-  const patch = load('yaml').parse(patchText)
-  // Rebuilding a user's DSH runtime retains its pinned seed, even if the
-  // active profile has already upgraded to a grouped bundle.
-  const flat = /^0\.6\.(?:\d|1[0-6])(?:-dev\.\d+)?$/.test(pkg.version) &&
-    crypto.createHash('sha256').update(patchText).digest('hex') ===
-      'bd192f08c59bfa9e905170cf63c40405c67b8c4d7b173dcdf495b64925670836'
-  // Bridge owns the other plugins and their placement. Check only the host connection.
-  if (!Array.isArray(patch)) throw Error('Invalid Deck patch')
-  if (!flat) {
-    const ui = patch.filter(layer => layer?.id === 'ui-cua')
-    if (ui.length !== 1 || ui[0].name !== '@deepseek-ai/dsh-cua' || ui[0].disabled !== false) {
-      throw Error('Invalid Deck patch')
-    }
-  }
-  for (const id of [name, provider]) {
-    const matches = patch.flatMap(layer => Array.isArray(layer?.insert)
-      ? layer.insert.filter(row => row?.id === id || row?.name === id).map(row => ({ layer, row }))
-      : [])
-    const expectedGroup = id === provider && !flat ? 'cua-runtime' : null
-    if (matches.length !== 1) throw Error('Invalid Deck plugin row ' + id)
-    const { layer, row } = matches[0]
-    if ((layer.id ?? null) !== expectedGroup || layer.disabled || row.name !== id || row.id !== id || row.disabled) {
-      throw Error('Invalid Deck plugin row ' + id)
-    }
-    if (id === provider && (!Array.isArray(row.inject) ||
-        !row.inject.includes('computerUse') || !row.inject.includes('cuaEnabled') || !row.inject.includes('deckPhoneBridge'))) {
-      throw Error('Missing Android Use dependencies')
-    }
+  for (const [id, version] of Object.entries(pins?.children ?? {})) {
+    if (!Array.isArray(pkg.bundleDependencies) || pkg.bundleDependencies.filter(child => child === id).length !== 1 ||
+        pkg.dependencies?.[id] !== version) throw Error('Install mismatch for ' + id)
+    entry(path.join(dir, 'node_modules', id), id, version)
   }
   return pkg.version
 }
@@ -93,7 +63,7 @@ if (process.argv[1] === 'verify-install') {
     if (installed.name !== dep || installed.version !== version || locked.version !== version ||
         (pins.integrity[dep] && locked.integrity !== pins.integrity[dep])) throw Error('Install mismatch for ' + dep)
   }
-  validatePackagedBundle(source, pins)
+  bundleVersion(source, pins)
   fs.accessSync('node_modules/@deepseek-ai/dsh/lib/bin.js')
   fs.accessSync('node_modules/.bin/pnpm', fs.constants.X_OK)
   if (load('koffi').version !== pins.dependencies.koffi ||
@@ -117,17 +87,17 @@ if (process.argv[1] === 'audit-profile') {
 // DSH resolves the runtime before the profile. Move the seed out of the lookup
 // path even if the user removed the bundle or installed a different source.
 if (exists(source)) {
-  validatePackagedBundle(source)
+  bundleVersion(source)
   fs.renameSync(source, seed)
 }
 
 function copySeed() {
-  validatePackagedBundle(seed)
+  bundleVersion(seed)
   fs.mkdirSync(path.dirname(target), { recursive: true })
   const stage = temp(target)
   try {
     fs.cpSync(seed, stage, { recursive: true, errorOnExist: true, force: false })
-    validatePackagedBundle(stage)
+    bundleVersion(stage)
     fs.renameSync(stage, target)
   } finally {
     fs.rmSync(stage, { recursive: true, force: true })
@@ -139,7 +109,7 @@ function verifyRegistration(pins) {
   const list = installed.dsh?.profile?.bundles
   if (installed.dependencies?.[name] !== registrySpec ||
       !Array.isArray(list) || list.filter(id => id === name).length !== 1) throw Error('Invalid Web profile')
-  return validatePackagedBundle(target, pins)
+  return bundleVersion(target, pins)
 }
 
 function finishRegistration() {
@@ -172,7 +142,7 @@ if (exists(marker)) {
   if (!Array.isArray(bundles) || bundles.filter(id => id === name).length > 1) throw Error('Invalid DSH Web bundle list')
   if (!bundles.includes(name)) bundles.push(name)
   write(pending, 'pending\n')
-  if (exists(target)) validatePackagedBundle(target)
+  if (exists(target)) bundleVersion(target)
   else copySeed()
   write(manifest, JSON.stringify(pkg, null, 2) + '\n')
   finishRegistration()

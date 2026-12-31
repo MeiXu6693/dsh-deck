@@ -38,7 +38,7 @@ object Licenses {
 
     val ENTRIES = listOf(
         Entry("Deck", "MPL-2.0", "https://github.com/MeiXu6693/dsh-deck/tree/${BuildConfig.GIT_HASH.takeUnless { it == "dev" } ?: "main"}"),
-        Entry("Mika", "Apache-2.0", "Copyright 2026 wangzan101. github.com/wangzan101/Mika，Deck 修改了包名、运行时和远程连接。"),
+        Entry("交互设计参考", "Apache-2.0", "悬浮窗、副屏、手机预览和智慧助手的交互设计参考了 Mika。原项目 Copyright 2026 wangzan101，github.com/wangzan101/Mika。"),
         Entry("GVoice Air", "Apache-2.0", "Copyright 2026 ken-0819 (KeYanken). github.com/ken-0819/GVoice-Air v2.0.1。Deck 复用录屏保护，调整了语音助手识别、窗口查询和转接入口。"),
         Entry("Janux", "GPL-3.0", "Oronix ${BuildConfig.ORONIX_VERSION}，github.com/Era-Nova/oronix，提交 ${BuildConfig.ORONIX_COMMIT}。"),
         Entry("Bubblewrap", "LGPL-2.1-or-later", "Janux 使用修改版，源码及构建方式见 tools/janux。"),

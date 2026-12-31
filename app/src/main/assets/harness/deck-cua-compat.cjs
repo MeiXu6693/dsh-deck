@@ -25,8 +25,7 @@ const json = (dir, relative = 'package.json') => JSON.parse(fs.readFileSync(regu
 
 function hasProvider(bundle) {
   return Array.isArray(bundle.bundleDependencies) &&
-    bundle.bundleDependencies.filter(id => id === provider).length === 1 &&
-    bundle.dsh?.bundle?.patch === './cordis.patch.yml'
+    bundle.bundleDependencies.filter(id => id === provider).length === 1
 }
 
 function verifyProvider(bundle, android, reason) {
@@ -39,6 +38,7 @@ function declaration(profile, runtime, candidate) {
   const bundles = pkg.dsh?.profile?.bundles
   if (!Array.isArray(bundles) || !bundles.includes(bridge)) return
   const yaml = createRequire(path.join(runtime, 'package.json'))('yaml')
+  // Honor the user's profile overrides. Only DSH interprets plugin-owned patches.
   const overrides = path.join(profile, 'cordis.patch.yml')
   const rules = fs.existsSync(overrides) ? yaml.parse(fs.readFileSync(regular(profile, 'cordis.patch.yml'), 'utf8')) : []
   requireThat(Array.isArray(rules ?? []), 'invalid profile overrides')
@@ -63,23 +63,6 @@ function declaration(profile, runtime, candidate) {
     'untrusted bundle')
   const android = json(child)
   verifyProvider(bundle, android, 'unexpected provider')
-  const patchText = fs.readFileSync(regular(dir, 'cordis.patch.yml'), 'utf8')
-  const patch = yaml.parse(patchText)
-  // The signed APK can change before the installed bundle. Only the reviewed
-  // flat patch shipped through 0.6.16 may resolve the provider at the root.
-  const flat = /^0\.6\.(?:\d|1[0-6])(?:-dev\.\d+)?$/.test(bundle.version) &&
-    sha(patchText) === 'bd192f08c59bfa9e905170cf63c40405c67b8c4d7b173dcdf495b64925670836'
-  requireThat(Array.isArray(patch), 'invalid bundle layout')
-  for (const id of [bridge, provider]) {
-    const matches = patch.flatMap(layer => Array.isArray(layer?.insert)
-      ? layer.insert.filter(row => row?.id === id || row?.name === id).map(row => ({ layer, row }))
-      : [])
-    const expectedGroup = id === provider && !flat ? 'cua-runtime' : null
-    requireThat(matches.length === 1, 'invalid bundle layout')
-    const { layer, row } = matches[0]
-    requireThat((layer.id ?? null) === expectedGroup && !layer.disabled, 'invalid bundle layout')
-    requireThat(row.id === id && row.name === id && !row.disabled, 'disabled bundle member')
-  }
   // A registry spec alone is not provenance. The initial seed comes from
   // the integrity-checked runtime. DSH saves subsequent updates with pnpm.
   const declarationPath = 'lib/deck-compat.json'
@@ -364,7 +347,6 @@ if (process.argv[1] === 'deck-check-runtime' && process.execArgv[0] === '-e') {
       'unsupported manifest': 'pending', 'unsupported CUA version': 'pending', 'unknown patch': 'pending',
       'unverified seed': 'seed', 'unverified registry installation': 'registry', 'non-registry path': 'registry',
       'untrusted bundle': 'registry', 'unexpected provider': 'registry', 'contract changed': 'pending',
-      'invalid bundle layout': 'layout', 'disabled bundle member': 'layout',
       'missing CUA': 'module', 'unsupported CUA exports': 'module', 'missing client resource reader': 'reader',
       'unsupported resource reader': 'reader', 'unexpected original index': 'patch', 'unexpected original client': 'patch',
       'invalid result index': 'patch', 'invalid result client': 'patch', 'non-unique edit index': 'patch',

@@ -13,23 +13,46 @@ const { parse } = createRequire(join(runtime, 'package.json'))('yaml')
 const runner = join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
 const assets = fileURLToPath(new URL('../../app/src/main/assets/harness', import.meta.url))
 
-test('Deck uses the installed DSH presets and appends only host services', t => {
+function resolveProfile(t, profile) {
   const temp = mkdtempSync(join(tmpdir(), 'deck-profile-'))
   t.after(() => rmSync(temp, { recursive: true, force: true }))
   const config = join(temp, 'config')
   cpSync(assets, config, { recursive: true })
-  const patch = join(config, 'deck-web.yml')
+  const patch = join(config, 'deck-' + profile + '.yml')
   writeFileSync(patch, readFileSync(patch, 'utf8').replaceAll('__DECK_CONFIG__', config))
+  const overlay = parse(readFileSync(patch, 'utf8'), { logLevel: 'error' })
   const dump = (...args) => {
-    const output = execFileSync(process.execPath, [runner, '--profile', 'web', '--dump-config', ...args], {
+    const output = execFileSync(process.execPath, [runner, '--profile', profile, '--dump-config', ...args], {
       env: { PATH: process.env.PATH, HOME: temp, DSH_HOME: join(temp, 'home'), DECK_HARNESS_RUNTIME: runtime },
       cwd: temp, encoding: 'utf8', timeout: 40000,
     })
     // Treat !!js as data. The DSH CLI has already applied profile precedence.
     return parse(output, { logLevel: 'error' })
   }
-  const upstream = dump()
-  const deck = dump('--patch', patch)
+  return { upstream: dump(), deck: dump('--patch', patch), overlay }
+}
+
+function checkPermissions({ upstream, deck }) {
+  for (const id of ['approval', 'permission']) {
+    const before = upstream.filter(row => row.id === id)
+    assert.equal(before.length, 1, id)
+    if (id === 'approval') assert.equal(before[0].inject, undefined, 'Review upstream approval dependencies')
+    const expected = id === 'approval' ? { ...before[0], inject: ['systemPrompt'] } : before[0]
+    assert.deepEqual(deck.filter(row => row.id === id), [expected], id)
+  }
+}
+
+for (const profile of ['sdk', 'acp']) {
+  test(profile + ' orders approval without changing the installed permission policy', t => {
+    checkPermissions(resolveProfile(t, profile))
+  })
+}
+
+test('Deck uses the installed DSH presets and appends only host services', t => {
+  const { upstream, deck, overlay } = resolveProfile(t, 'web')
+  checkPermissions({ upstream, deck })
+  assert.equal(overlay.some(row => row.id === 'dsh-cua-android' && 'inject' in row), false,
+    'Deck must preserve the installed provider injection contract')
   const presets = rows => rows.filter(row => row.name === '@deepseek-ai/dsh-agent-preset')
   assert.ok(presets(upstream).some(p => p.config.id === 'standard'))
   for (const preset of presets(upstream)) {

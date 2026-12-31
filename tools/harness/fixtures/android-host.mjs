@@ -92,8 +92,10 @@ async function test(ctx) {
   }
   const root = await realpath(process.env.DECK_WORK_ROOT)
   const registry = ctx.get('workspaceRegistry')
-  const workspace = registry?.list().find(row => row.path === root)
+  // The registry resolves both directory-based and environment-based workspaces.
+  const workspace = await registry.resolveByPath(root)
   assert.ok(workspace, 'Deck must register the shared work root as a Workspace')
+  assert.ok(registry.list().some(row => row.id === workspace.id))
   assert.equal(workspace.title, 'default-workspace')
   const selected = await registry.initializeDefault(() => assert.fail('default workspace must already exist'))
   assert.ok(selected?.id)
@@ -118,6 +120,8 @@ async function test(ctx) {
   let answer = 'rejected'
   let number = 0
   const approval = agent.ctx.get('approval')
+  assert.equal(typeof approval?.request, 'function', 'DSH approval must be available')
+  assert.ok(agent.ctx.get('permissionPresets'), 'DSH permission presets must be available')
   const original = approval.request
   const policy = () => ctx.sandboxPolicy.resolve({ session: agent.session })
   const outside = join(other, id + '.txt')

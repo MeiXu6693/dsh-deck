@@ -1,11 +1,11 @@
 --- a/bubblewrap.c
 +++ b/bubblewrap.c
-@@ -1437 +1437,3 @@
+@@ -1439 +1439,3 @@
 -            static const char *const devnodes[] = { "null", "zero", "full", "random", "urandom", "tty" };
 +            /* Deck's headless Android guest only needs these four devices.
 +             * Do not request the host full device or a controlling terminal. */
 +            static const char *const devnodes[] = { "null", "zero", "random", "urandom" };
-@@ -1463,2 +1465,14 @@
+@@ -1465,2 +1467,14 @@
 -            if (mkdirat (dest_fd, "shm", 0755) == -1)
 -              die_with_error ("Can't create %s/shm", op->dest);
 +            /* Janux can retain a directory at the nested shm mountpoint.

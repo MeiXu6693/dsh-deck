@@ -1,14 +1,14 @@
 # Third-party notices
 
-## Mika
+## 交互设计参考
 
-- [Mika](https://github.com/wangzan101/Mika/tree/v0.1.52), Copyright 2026 wangzan101, [Apache-2.0](Apache-2.0.txt).
-- Deck changes include package renaming, runtime integration and remote host support. See [NOTICE](../NOTICE).
+- Deck 仅在悬浮窗、副屏、手机预览和智慧助手的交互设计上参考了 [Mika](https://github.com/wangzan101/Mika)。这些功能由 Deck 独立维护。
+- 原项目署名为 Copyright 2026 wangzan101，许可为 [Apache-2.0](Apache-2.0.txt)。参见 [NOTICE](../NOTICE)。
 
 ## GVoice Air
 
 - [GVoice Air v2.0.1](https://github.com/ken-0819/GVoice-Air/tree/67223422fb703459f426bd1ab1b770d7ab8a3f8c), Copyright 2026 ken-0819 (KeYanken), [Apache-2.0](Apache-2.0.txt).
-- `app/src/main/java/com/gvoice/air/service/RecorderGuard.java` is unchanged.
+- `app/src/main/java/com/gvoice/air/service/RecorderGuard.java` is unchanged from `src/com/gvoice/air/service/RecorderGuard.java` (SHA-256 `63052d1a1b0e460dfd7b0d1737e5b03dd7d7b7b82541f82381282371900fb2e4`).
 - `VoiceInterceptor.java` extracts the assistant path from `VolumeKeyAccessibilityService.java`. Deck routes window events by source and ID, limits fallback lookups, verifies the assistant owner and delivers the handoff to the floating whale. The service lifecycle, settings and microphone consent belong to Deck.
 - `OemProfileRegistry.java` contains the voice package lists and the public Android brand and manufacturer checks from upstream `OemProfileRegistry.java` and `DeviceDetector.java`. See [NOTICE](../NOTICE).
 
@@ -314,9 +314,9 @@ and license notices of their dependencies.
 
 ## Janux
 
-- [Oronix source and build files](https://github.com/Era-Nova/oronix/tree/1d89abd96c4bd931348b448226e7b8740b982e3c/janux). Unmodified arm64 Janux executable from Oronix 0.7.0. See the upstream [GPL v3 license](https://github.com/Era-Nova/oronix/blob/1d89abd96c4bd931348b448226e7b8740b982e3c/LICENSE) and [input verification](../tools/janux/README.md).
+- [Janux source](https://github.com/Era-Nova/oronix/tree/3d300c51b19eaae5e7b8c0e9148001d78add10c5/janux), [embedded execution policy](https://github.com/Era-Nova/oronix/blob/3d300c51b19eaae5e7b8c0e9148001d78add10c5/app/jni/janux/oronix_exec_policy.c) and [build rules](https://github.com/Era-Nova/oronix/blob/3d300c51b19eaae5e7b8c0e9148001d78add10c5/Makefile). Unmodified arm64 Janux executable from Oronix 0.7.1. See the upstream [GPL v3 license](https://github.com/Era-Nova/oronix/blob/3d300c51b19eaae5e7b8c0e9148001d78add10c5/LICENSE) and [input verification](../tools/janux/README.md).
 - The Janux installer uses Alpine 3.21 packages and a pinned Nix closure. Inspect installed versions with `apk info -v` and `nix-store -qR`. Sources are available from [Alpine aports](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.21-stable) and [Nixpkgs](https://github.com/NixOS/nixpkgs/tree/39b5f66b5e5b20ccd09f8bb68dfb44126068fe94).
 
 ## Bubblewrap
 
-- [Bubblewrap source](https://github.com/containers/bubblewrap/tree/2a76602a8c71f36c1527cf9fc3417d9149822e0c), LGPL-2.1-or-later. Deck limits device mappings and uses a private tmpfs for shared memory in the Janux build. See the [patch](../tools/janux/android-devices.patch), [build script](../tools/janux/build-bwrap.sh) and [license](../app/src/main/assets/licenses/LGPL-2.1.txt).
+- [Bubblewrap source](https://github.com/containers/bubblewrap/tree/362936aea0d5c6e70f7af75d2d44b5a914cb4ba2), LGPL-2.1-or-later. Deck limits device mappings and uses a private tmpfs for shared memory in the Janux build. See the [patch](../tools/janux/android-devices.patch), [build script](../tools/janux/build-bwrap.sh) and [license](../app/src/main/assets/licenses/LGPL-2.1.txt).

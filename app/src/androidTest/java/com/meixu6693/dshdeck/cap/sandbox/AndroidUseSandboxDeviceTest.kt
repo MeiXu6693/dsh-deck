@@ -112,7 +112,7 @@ class AndroidUseSandboxDeviceTest : DevRuntimeTest() {
         stage("isolated.post", "exit=${post.exitCode} ${text(post).replace("\n", " | ").take(4000)}")
         assertFalse(post.timedOut)
         assertEquals(text(post), 0, post.exitCode)
-        val version = "bubblewrap 0.12.0"
+        val version = "bubblewrap 0.13.1"
         assertTrue(text(post), text(post).contains(version))
         assertTrue(text(post), text(post).contains("libcap2"))
 

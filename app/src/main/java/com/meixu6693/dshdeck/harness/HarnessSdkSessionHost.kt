@@ -642,7 +642,7 @@ internal class HarnessSdkSessionHost private constructor(private val context: Co
         private const val STDERR_ROTATE_BYTES = 256L * 1024
         private const val STDERR_MIRROR_LIMIT = 200
         private const val STDERR_MIRROR_LENGTH = 400
-        private val STDERR_MIRROR = Regex("(?i)sandbox|abwrap|deckrun|deck-android|uncaught|unhandled")
+        private val STDERR_MIRROR = Regex("(?i)sandbox|abwrap|deck-android|uncaught|unhandled")
         private val SESSION_IDENTIFIER = Regex("[a-zA-Z0-9_-]{1,128}")
         @Volatile private var instance: HarnessSdkSessionHost? = null
         private val tracked = setOf("turn/start", "user/message", "assistant/message", "turn/end")

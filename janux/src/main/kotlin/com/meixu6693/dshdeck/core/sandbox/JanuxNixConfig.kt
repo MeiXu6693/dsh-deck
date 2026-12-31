@@ -1,12 +1,10 @@
 package com.meixu6693.dshdeck.core.sandbox
 
 import com.meixu6693.dshdeck.core.net.DownloadMirror
-import com.meixu6693.dshdeck.core.workspace.SandboxError
 import com.meixu6693.dshdeck.core.workspace.WorkspaceFileGate
 import java.io.File
-import java.io.IOException
 
-/** Janux drops NIX_* at entry. Nix reads this file inside the Linux store instead. */
+/** The launcher excludes host NIX_* settings. Nix reads this file inside the Linux store. */
 object JanuxNixConfig {
     private const val PATH = "/etc/nix/nix.conf"
     private const val MODE = 420 // 0644
@@ -32,29 +30,8 @@ object JanuxNixConfig {
         guest.writeFile(store, PATH, installed, MODE)
     }
 
-    /** Only replace the old Deck default. Return false when a later launch should retry. */
-    @Synchronized
-    internal fun upgradeLegacy(store: File, files: WorkspaceFileGate): Boolean {
-        val rel = PATH.drop(1)
-        fun original() = files.openRead(store, rel, under = "etc/nix").use { file ->
-            if (file.size == legacy.size.toLong() && (file.stat.mode and 0xfff) == MODE &&
-                file.read(0, legacy.size + 1).contentEquals(legacy)
-            ) file.stat else null
+    internal fun upgradeLegacy(store: File, files: WorkspaceFileGate): Boolean =
+        upgradeJanuxDefault(store, files, PATH, MODE, legacy.size) { bytes ->
+            if (bytes.contentEquals(legacy)) installed else null
         }
-        return try {
-            val before = original() ?: return true
-            files.replaceFrom(store, rel, MODE, preserveLinks = true) { out ->
-                out.write(installed)
-                // Recheck both the contents and file identity before the atomic rename.
-                if (original() != before) throw IOException("Nix configuration changed during upgrade")
-            }
-            true
-        } catch (_: SandboxError) {
-            // Missing, linked or otherwise unsafe paths are never repaired through a guest link.
-            true
-        } catch (_: IOException) {
-            // Keep the previous file usable and retry on a later launch, even after a full disk.
-            false
-        }
-    }
 }

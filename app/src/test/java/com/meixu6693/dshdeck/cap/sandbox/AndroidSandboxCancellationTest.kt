@@ -40,7 +40,8 @@ class AndroidSandboxCancellationTest {
         launcher.writeText("""
             #!/bin/sh
             set -eu
-            cd "${'$'}1/workspace"
+            test "${'$'}1" = --fake-root
+            cd "${'$'}2/workspace"
             for arg do :; done
             case "${'$'}arg" in
                 edit)

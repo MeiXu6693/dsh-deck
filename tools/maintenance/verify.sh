@@ -7,6 +7,7 @@ gradle=(./gradlew --stacktrace --no-parallel --max-workers=1)
 check_host() (
     python3 -m unittest discover -s tools/janux -v
     python3 tools/janux/lock.py
+    node --test --test-concurrency=1 tools/remote-client/*.test.mjs
     local src="$PWD/tools/harness" temp
     temp=$(mktemp -d)
     trap 'rm -rf "$temp"' EXIT
@@ -15,14 +16,18 @@ check_host() (
         cd "$temp"
         # The integration host must run on this machine's native platform.
         npm ci --ignore-scripts --no-audit --no-fund --include=optional
-        mv node_modules/dsh-deck-bridge released
     )
-    export DECK_HARNESS_RUNTIME="$temp" DECK_TEST_BUNDLE="$temp/released"
+    # Mirror the verified seed location used by the Web preload. Only the disposable
+    # npm installation is changed, including when testing a local candidate.
+    export DECK_HARNESS_RUNTIME="$temp" DECK_TEST_BUNDLE="$temp/node_modules/.deck-profile-seed-dsh-deck-bridge"
+    mv "$temp/node_modules/dsh-deck-bridge" "$DECK_TEST_BUNDLE"
     node --test --test-concurrency=1 "$src"/test-*.mjs
     if [[ -n "${DECK_LOCAL_BUNDLE:-}" ]]; then
         mkdir "$temp/candidate"
         tar -xzf "$DECK_LOCAL_BUNDLE" -C "$temp/candidate"
-        DECK_TEST_BUNDLE="$temp/candidate/package" node "$src/test-android-sandbox.mjs"
+        mv "$DECK_TEST_BUNDLE" "$temp/released"
+        mv "$temp/candidate/package" "$DECK_TEST_BUNDLE"
+        node "$src/test-android-sandbox.mjs"
     fi
 )
 

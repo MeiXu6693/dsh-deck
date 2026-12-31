@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
 process.chdir(dirname(fileURLToPath(import.meta.url)))
-const revision = 'a3f2a262342fc2773c0026d7d2f78265effb84fc'
+const revision = '032dc17a8bdc41b756336889d58d7ee200c8862a'
 const root = resolve(process.env.REMOTE_SOURCE || '../../../upstream')
 const source = resolve(root, 'packages')
 const output = resolve('../../app/src/main/assets/remote')

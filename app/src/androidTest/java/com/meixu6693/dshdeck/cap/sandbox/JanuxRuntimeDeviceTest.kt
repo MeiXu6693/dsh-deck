@@ -97,6 +97,18 @@ class JanuxRuntimeDeviceTest : DevRuntimeTest() {
     }
 
     @Test
+    fun guestIdentityAndEnvironment() = runBlocking {
+        requireReady()
+        val env = GuestEnvironment.base(home = "/tmp/guest home", network = false,
+            extra = mapOf("NIX_CONFIG" to "host", "ANDROID_ROOT" to "/system"))
+        val result = SharedGuestRuntime.run(SandboxDirs(context).rootfs,
+            listOf("/bin/sh", "-c", "echo \"$(id -u):$(id -g):\$USER:\$HOME:\$PWD:\$NIX_CONFIG\$ANDROID_ROOT\""),
+            "/tmp", env, 15_000)
+        assertEquals(0, result.exitCode)
+        assertEquals("0:0:root:/tmp/guest home:/tmp:", result.output.decodeToString().trim())
+    }
+
+    @Test
     fun argvExitStatusAndTimeout() = runBlocking {
         requireReady()
         val s = sandbox

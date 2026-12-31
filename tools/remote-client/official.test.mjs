@@ -128,8 +128,8 @@ test('only the original DSH document binds the browser request port, with or wit
     }
     runInNewContext(code, { window, location, document: { querySelector: () => login }, AbortController,
       setTimeout, clearTimeout })
-    const send = (path, body) => port.onmessage({
-      data: JSON.stringify({ id: randomUUID(), path, body, timeout: 1000 }),
+    const send = (path, body, id = randomUUID()) => port.onmessage({
+      data: JSON.stringify({ id, path, body, timeout: 1000 }),
     })
     return { window, port, location, messages, calls, send }
   }
@@ -171,6 +171,17 @@ test('only the original DSH document binds the browser request port, with or wit
   const failed = JSON.parse(redirected.messages.at(-1))
   assert.equal(failed.status, 401)
   assert.equal(failed.reply, undefined)
+
+  // Forward-auth expired. Never forward or replay the write, even to the same origin.
+  const expired = document(base, false, false, true)
+  const id = randomUUID()
+  await expired.send('api/pluginManager/updateBundle', { args: { name: 'dsh-deck-bridge' } }, id)
+  assert.equal(expired.calls.length, 1)
+  assert.equal(expired.calls[0].url, base + 'api/pluginManager/updateBundle')
+  assert.equal(expired.calls[0].init.method, 'POST')
+  assert.equal(expired.calls[0].init.redirect, 'manual')
+  assert.equal(expired.messages.length, 2)
+  assert.deepEqual(JSON.parse(expired.messages[1]), { id, status: 401 })
 
   // In the isolated browser the receiver is installed on the clean mount only.
   // No URL or site script controls which native port the browser receives.

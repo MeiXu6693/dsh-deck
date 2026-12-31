@@ -99,9 +99,6 @@ test('preload presents both CUA copies and both client read paths together witho
   write(patchFile, [{ insert: [{ id: extra, name: extra, disabled: true }] }, ...layers])
   assert.equal(check('1.0.0'), 'ready')
   run(2)
-  write(patchFile, [...layers, { insert: [{ id: provider, name: provider }] }])
-  assert.equal(check('1.0.0'), 'layout')
-  run(1)
   write(patchFile, layers)
   write(join(bridge, 'package.json'), bundle)
 
@@ -113,43 +110,46 @@ test('preload presents both CUA copies and both client read paths together witho
   write(join(candidate, 'package.json'), { ...bundle, version: '1.1.0',
     dependencies: { [provider]: '1' }, bundleDependencies: [provider] })
   write(join(candidate, declaration), manifest)
-  for (const version of ['1', '2']) {
-    write(join(candidate, 'node_modules', provider, 'package.json'), { name: provider, version })
+  function update() {
     tar.c({ cwd: root, file: archive, sync: true, gzip: true }, ['package'])
     const digest = createHash('sha512').update(readFileSync(archive)).digest('base64')
-    const options = { archive, digest, from: '1.0.0', target: '1.1.0' }
+    return { archive, digest, from: '1.0.0', target: '1.1.0' }
+  }
+  const child = join('node_modules', provider)
+  write(join(candidate, child, 'main.cjs'), 'throw Error("do not run during preview")')
+  for (const version of ['1', '2']) {
+    write(join(candidate, child, 'package.json'), { name: provider, version, main: 'main.cjs' })
+    const options = update()
     assert.equal(check('1.0.0', options), version === '1' ? 'ready' : 'archive')
     assert.equal(check('1.0.0', { ...options, digest: 'wrong' }), 'changed')
   }
-  // APK updates leave the active profile and hidden seed at their installed versions.
-  const oldPatch = `- insert:
-    - id: dsh-deck-bridge
-      name: dsh-deck-bridge
-    - id: dsh-deck-touch
-      name: dsh-deck-touch
-    - id: dsh-cua-android
-      name: dsh-cua-android
-      inject: [cuaEnabled, deckPhoneBridge, computerUse]
-`
-  const bundlePath = join(bridge, 'package.json')
-  const patchPath = join(bridge, 'cordis.patch.yml')
-  const current = JSON.parse(readFileSync(bundlePath, 'utf8'))
-  const grouped = readFileSync(patchPath, 'utf8')
-  for (const dir of [bridge, seed]) {
-    write(join(dir, 'package.json'), { ...current, version: '0.6.16' })
-    write(join(dir, 'cordis.patch.yml'), oldPatch)
+  write(join(candidate, child, 'package.json'), { name: provider, version: '1', main: 'main.cjs' })
+  rmSync(join(candidate, declaration))
+  symlinkSync('../package.json', join(candidate, declaration))
+  assert.equal(check('1.0.0', update()), 'archive')
+  rmSync(join(candidate, declaration))
+  write(join(candidate, declaration), manifest)
+
+  // DSH resolves the package patch. Preview needs only the public compatibility data.
+  const staged = () => check('1.0.0', { staged: true, preview: false }, join(root, 'fresh'))
+  for (const version of ['0.6.16', '0.6.20-dev.9', '0.6.20-dev.10', '1.0.0']) {
+    const patch = version === '1.0.0' ? 'new-config.yml' : 'cordis.patch.yml'
+    const pkg = { ...bundle, version, dsh: { bundle: { patch: './' + patch } } }
+    for (const dir of [candidate, seed, bridge]) {
+      write(join(dir, 'package.json'), pkg)
+      rmSync(join(dir, 'cordis.patch.yml'), { force: true })
+      write(join(dir, patch), [{ insert: [{ id: name, name }, { id: provider, name: provider, inject: ['deckPhoneBridge'] }] }])
+    }
+    assert.equal(staged(), 'ready')
+    assert.equal(check('1.0.0'), 'ready')
+    assert.equal(check('2.0.0'), 'pending')
+    assert.equal(check('1.0.0', { ...update(), from: version, target: version }), 'ready')
+    run(2)
   }
-  assert.equal(check('1.0.0'), 'ready')
-  assert.equal(check('2.0.0'), 'pending')
-  run(2)
-  write(patchPath, oldPatch.replace('computerUse', 'other'))
-  assert.equal(check('1.0.0'), 'layout')
-  write(patchPath, oldPatch)
-  write(bundlePath, current)
-  assert.equal(check('1.0.0'), 'layout')
+  assert.throws(() => readFileSync(join(root, 'fresh/profiles/web/package.json')), { code: 'ENOENT' })
   for (const dir of [bridge, seed]) {
-    write(join(dir, 'package.json'), current)
-    write(join(dir, 'cordis.patch.yml'), grouped)
+    write(join(dir, 'package.json'), bundle)
+    write(join(dir, 'cordis.patch.yml'), layers)
   }
 
   const files = {
@@ -193,8 +193,12 @@ test('preload presents both CUA copies and both client read paths together witho
   run(1)
   manifest.versions.b = 'fix'
   for (const dir of [bridge, seed]) write(join(dir, declaration), manifest)
-  write(join(profile, 'cordis.patch.yml'), [{ id: provider, disabled: true }])
-  run(1)
+  for (const override of [{ id: provider, disabled: true }, { id: name, remove: true },
+    { id: provider, config: { enabled: false } }]) {
+    write(join(profile, 'cordis.patch.yml'), [override])
+    assert.equal(check('1.0.0'), 'disabled')
+    run(1)
+  }
   write(join(profile, 'cordis.patch.yml'), [])
   manifest.patches.fix.client = { ...rule, after: sha('wrong') }
   for (const dir of [bridge, seed]) write(join(dir, declaration), manifest)

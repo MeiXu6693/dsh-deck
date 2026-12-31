@@ -1,7 +1,6 @@
 package com.meixu6693.dshdeck.cap.sandbox
 
 import android.content.Context
-import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.core.net.NetProxy
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import com.meixu6693.dshdeck.core.sandbox.JanuxNixConfig
@@ -9,7 +8,6 @@ import com.meixu6693.dshdeck.harness.DshInstall
 import com.meixu6693.dshdeck.settings.NetProxyStore
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
@@ -111,13 +109,11 @@ internal class JanuxBootstrap(private val context: Context) {
                     if (mirror == MIRRORS.last()) throw failure
                 }
             }
+            // Janux retains this nested mountpoint when Bubblewrap makes the root recursively
+            // read-only. Prepare the directory in the private candidate before the first --dev.
+            dirs.gate.mkdirs(store, "dev/shm")
             // This headless profile belongs only to Janux. Never overwrite an apk-owned binary.
-            val bwrap = context.assets.open("janux/bwrap").use { it.readBytes() }
-            val hash = MessageDigest.getInstance("SHA-256").digest(bwrap).joinToString("") { "%02x".format(it) }
-            if (bwrap.size.toLong() != BuildConfig.JANUX_BWRAP_BYTES || hash != BuildConfig.JANUX_BWRAP_SHA) {
-                throw IOException("Janux Bubblewrap integrity check failed")
-            }
-            guest.writeFile(store, "/usr/bin/bwrap", bwrap, 493)
+            guest.writeFile(store, "/usr/bin/bwrap", JanuxHost.bubblewrap(), 493)
             phase("Nix cache directory", "mkdir /tmp/deck-cache && mkdir /tmp/deck-cache/nar")
             closure.stage(dirs.root, store, guest, downloadClient()) { check(state.networkAllowed) }
             phase("Nix binary cache", NIX_INIT, nix = true)

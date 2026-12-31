@@ -36,11 +36,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.material3.TextButton
 import com.meixu6693.dshdeck.ui.components.DeckDialog
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.ui.components.DialogButton
 import com.meixu6693.dshdeck.i18n.tr
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 import com.meixu6693.dshdeck.ui.components.ButtonKind
@@ -226,7 +226,7 @@ internal fun RemoteSetupScreen(
                             DeckButton(tr(R.string.remote_retry_now), { retryAction("again") },
                                 Modifier.padding(top = 18.dp).fillMaxWidth())
                             DeckButton(tr(R.string.remote_locations), { retryAction("manage") },
-                                Modifier.fillMaxWidth(), ButtonKind.Secondary)
+                                Modifier.padding(top = 8.dp).fillMaxWidth(), ButtonKind.Secondary)
                             DeckButton(tr(R.string.remote_disconnect), { retryAction("disconnect") },
                                 Modifier.fillMaxWidth(), ButtonKind.Text)
                         }
@@ -326,9 +326,9 @@ private fun AddressEntry(cancel: () -> Unit, submit: (String) -> Unit) {
                 visualTransformation = if ('?' in value || '#' in value) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         },
-        dismissButton = { TextButton(cancel) { Text(tr(android.R.string.cancel)) } },
+        dismissButton = { DialogButton(tr(android.R.string.cancel), cancel, kind = ButtonKind.Secondary) },
         confirmButton = {
-            TextButton({ submit(value.trim()) }, enabled = value.isNotBlank()) { Text(tr(R.string.remote_connect_now)) }
+            DialogButton(tr(R.string.remote_connect_now), { submit(value.trim()) }, enabled = value.isNotBlank())
         },
     )
 }

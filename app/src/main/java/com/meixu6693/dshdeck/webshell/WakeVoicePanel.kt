@@ -10,13 +10,14 @@ import android.media.AudioManager
 import android.view.Gravity
 import android.view.ViewTreeObserver
 import android.widget.Toast
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -38,9 +40,10 @@ import com.meixu6693.dshdeck.cap.phone.a11y.OverlayWindow
 import com.meixu6693.dshdeck.remote.RemoteActivity
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 import com.meixu6693.dshdeck.ui.components.ButtonKind
-import com.meixu6693.dshdeck.ui.components.ButtonSize
-import com.meixu6693.dshdeck.ui.components.DeckButton
-import com.meixu6693.dshdeck.ui.components.DeckFloatingMark
+import com.meixu6693.dshdeck.ui.components.DeckLogo
+import com.meixu6693.dshdeck.ui.components.DialogActions
+import com.meixu6693.dshdeck.ui.components.DialogButton
+import com.meixu6693.dshdeck.ui.theme.DeckIcons
 import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
@@ -197,44 +200,60 @@ internal fun WakeVoicePanel(wake: WakeVoice) {
     }
     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
         Surface(
-            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),
-            shape = DeckShapes.Card, color = colors.surface,
-            border = BorderStroke(.5.dp, colors.edge), shadowElevation = 8.dp,
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+            shape = DeckShapes.Composer, color = colors.surface, contentColor = colors.ink,
+            border = BorderStroke(0.5.dp, colors.hair), shadowElevation = 6.dp,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DeckFloatingMark(32.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(title), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            style = DeckType.BodyStrong, color = colors.ink)
-                        if (!wake.sending) Text(
-                            stringResource(when {
-                                wake.fromLockScreen && transcript == null -> R.string.locked_wake_hint
-                                wake.automatic -> R.string.vendor_auto_hint
-                                else -> R.string.vendor_review_hint
-                            }),
-                            style = DeckType.Caption, color = colors.ink2,
-                        )
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                // Keep the controls visible even with large text or a long transcription in landscape.
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DeckLogo(32.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (wake.listening || transcript != null || wake.sending) {
+                                Text(stringResource(title), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = DeckType.DialogTitle)
+                            } else {
+                                Text("DSH", style = DeckType.DialogTitle)
+                            }
+                            if (!wake.sending) Text(
+                                stringResource(when {
+                                    wake.fromLockScreen && transcript == null -> R.string.locked_wake_hint
+                                    wake.automatic -> R.string.vendor_auto_hint
+                                    else -> R.string.vendor_review_hint
+                                }),
+                                style = DeckType.Caption, color = colors.ink2,
+                            )
+                        }
+                        if (wake.listening) {
+                            Text("${wake.seconds / 60}:" + (wake.seconds % 60).toString().padStart(2, '0'),
+                                style = DeckType.Label.copy(fontFeatureSettings = "tnum"), color = colors.ink2)
+                        }
                     }
-                    if (wake.listening) {
-                        VoiceLevel(wake)
-                        Text("${wake.seconds / 60}:" + (wake.seconds % 60).toString().padStart(2, '0'),
-                            style = DeckType.Label, color = colors.ink2)
+                    if (transcript != null && !wake.sending) {
+                        Text(transcript, Modifier.fillMaxWidth().heightIn(max = 160.dp)
+                            .verticalScroll(rememberScrollState()), style = DeckType.Body)
                     }
                 }
-                if (transcript != null && !wake.sending) {
-                    Text(transcript, Modifier.fillMaxWidth().heightIn(max = 160.dp)
-                        .verticalScroll(rememberScrollState()), style = DeckType.Body, color = colors.ink)
-                }
-                if (!wake.sending) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DeckButton(stringResource(R.string.voice_review_cancel), cancel, Modifier.weight(1f),
-                        kind = ButtonKind.Tonal, size = ButtonSize.Medium)
-                    if (wake.listening || transcript != null) {
-                        DeckButton(
-                            stringResource(if (transcript != null) R.string.voice_review_send else R.string.vendor_wake_finish),
-                            { if (transcript != null) PreviewVoice.confirmWake(wake) else PreviewVoice.finishWake(wake) },
-                            Modifier.weight(1f), size = ButtonSize.Medium,
-                        )
+                if (!wake.sending && transcript == null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        VoiceAction(DeckIcons.Close, R.string.voice_review_cancel, cancel)
+                        if (wake.listening) {
+                            VoiceLevel(wake, Modifier.weight(1f).height(24.dp).padding(horizontal = 4.dp))
+                            VoiceAction(DeckIcons.Stop, R.string.vendor_wake_finish) { PreviewVoice.finishWake(wake) }
+                        } else {
+                            Text(stringResource(title), Modifier.padding(start = 4.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite }, style = DeckType.Caption, color = colors.ink2)
+                        }
+                    }
+                } else if (!wake.sending) {
+                    DialogActions(Modifier.padding(horizontal = 8.dp)) {
+                        DialogButton(stringResource(R.string.voice_review_cancel), cancel, kind = ButtonKind.Secondary)
+                        DialogButton(stringResource(R.string.voice_review_send), { PreviewVoice.confirmWake(wake) })
                     }
                 }
             }
@@ -243,16 +262,43 @@ internal fun WakeVoicePanel(wake: WakeVoice) {
 }
 
 @Composable
-private fun VoiceLevel(wake: WakeVoice) {
-    val color = DeckTheme.colors.accent
-    val level by animateFloatAsState(
-        sqrt(wake.level.coerceIn(0f, 1f)), tween(if (DeckTheme.reduceMotion) 0 else 100), label = "input",
-    )
-    Canvas(Modifier.size(22.dp, 18.dp)) {
-        repeat(5) { index ->
-            val x = (index + .5f) * size.width / 5
-            val height = size.height * (.04f + level * (.4f - .12f * kotlin.math.abs(index - 2)))
-            drawLine(color, Offset(x, center.y - height), Offset(x, center.y + height), 2.dp.toPx(), StrokeCap.Round)
+private fun VoiceAction(icon: ImageVector, label: Int, onClick: () -> Unit) {
+    val c = DeckTheme.colors
+    IconButton(onClick, Modifier.size(48.dp)) {
+        Box(Modifier.size(32.dp).background(c.selector, DeckShapes.Pill), contentAlignment = Alignment.Center) {
+            Icon(icon, stringResource(label), Modifier.size(22.dp), tint = c.ink)
+        }
+    }
+}
+
+@Composable
+private fun VoiceLevel(wake: WakeVoice, modifier: Modifier) {
+    val color = DeckTheme.colors.ink2
+    val reduceMotion = DeckTheme.reduceMotion
+    // DSH samples the last four seconds at 50 ms. Only amplitudes are held while listening.
+    val levels = remember(wake) { FloatArray(80) }
+    var next by remember(wake) { mutableIntStateOf(0) }
+    LaunchedEffect(wake, reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
+        while (true) {
+            levels[next] = wake.level
+            next = (next + 1) % levels.size
+            delay(50)
+        }
+    }
+    Canvas(modifier) {
+        if (reduceMotion) {
+            drawLine(color.copy(alpha = .25f), Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx())
+            drawLine(color, Offset(0f, center.y), Offset(size.width * sqrt(wake.level.coerceIn(0f, 1f)), center.y), 2.dp.toPx())
+        } else {
+            val step = size.width / levels.size
+            repeat(levels.size) { index ->
+                val level = levels[(next + index) % levels.size]
+                val x = (index + .5f) * step
+                val height = size.height * (.025f + .425f * (level * 5f).coerceIn(0f, 1f))
+                drawLine(color.copy(alpha = .25f + index / 120f), Offset(x, center.y - height),
+                    Offset(x, center.y + height), step * .375f, StrokeCap.Round)
+            }
         }
     }
 }

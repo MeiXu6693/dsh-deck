@@ -52,10 +52,10 @@ import com.meixu6693.dshdeck.ui.theme.DeckSize
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 
-/** 分组小标题:13 / 500,辅助文字色。 */
+/** 分组小标题与 DSH 设置页使用相同的字重和正文色。 */
 @Composable
 fun GroupLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(top = 8.dp, bottom = 8.dp), style = DeckType.Label, color = DeckTheme.colors.ink3)
+    Text(text, modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), style = DeckType.Label, color = DeckTheme.colors.ink)
 }
 
 /** 分组下面的说明,和卡片里的文字对齐。 */
@@ -115,10 +115,10 @@ enum class TileTone {
 @Composable
 fun IconTile(icon: ImageVector, tone: TileTone = TileTone.Neutral, brandTile: Color? = null) {
     val (bg, fg) = if (brandTile != null) (brandTile to Color.Unspecified) else tone.colors(DeckTheme.colors)
-    // 简约列表:图标直接画,不垫底块;占位宽度不变,分隔线和文字仍对齐
-    if (brandTile == null && LocalPlainList.current) {
+    // 普通行用线性图标，保留状态和品牌图标自己的样式。
+    if (brandTile == null && (tone == TileTone.Neutral || LocalPlainList.current)) {
         Box(Modifier.size(DeckSize.Tile), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(22.dp), tint = if (tone == TileTone.Neutral || tone == TileTone.Ok) DeckTheme.colors.ink else fg)
+            Icon(icon, null, Modifier.size(20.dp), tint = if (tone == TileTone.Neutral || tone == TileTone.Ok) DeckTheme.colors.ink2 else fg)
         }
         return
     }
@@ -127,12 +127,16 @@ fun IconTile(icon: ImageVector, tone: TileTone = TileTone.Neutral, brandTile: Co
     }
 }
 
-/** 行与行之间的分隔线,从 [start] 画到右边;分组首行([first])不画。 */
+/** 分隔线与两端内容对齐，分组首行不画。 */
 private fun Modifier.topHairline(first: Boolean, start: Dp, color: Color): Modifier =
     if (first) this
     else drawBehind {
         val y = 0.25.dp.toPx()
-        drawLine(color, Offset(start.toPx(), y), Offset(size.width, y), strokeWidth = 0.5.dp.toPx())
+        val inset = 16.dp.toPx()
+        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val left = if (rtl) inset else start.toPx()
+        val right = size.width - if (rtl) start.toPx() else inset
+        drawLine(color, Offset(left, y), Offset(right, y), strokeWidth = 0.5.dp.toPx())
     }
 
 /** 有图标块时文字从这里开始:左边距 16 + 图标块 30 + 间距 14。 */
@@ -177,10 +181,10 @@ fun ListRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (icon != null) IconTile(icon, tone, brandTile)
-        Column(Modifier.weight(1f).padding(vertical = 11.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
             Text(title, style = DeckType.Body, color = titleColor.takeOrElse { c.ink },
                 maxLines = titleMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (!sub.isNullOrEmpty()) Text(sub, Modifier.padding(top = 2.dp), style = DeckType.Caption, color = c.ink3)
+            if (!sub.isNullOrEmpty()) Text(sub, Modifier.padding(top = 4.dp), style = DeckType.Caption, color = c.ink2)
             if (!detail.isNullOrEmpty()) Text(detail, Modifier.padding(top = 2.dp), style = DeckType.Hint, color = detailColor.takeOrElse { c.ink3 })
         }
         trailing()
@@ -214,7 +218,7 @@ fun RowChevron() {
     DirectionalIcon(DeckIcons.Chevron, null, Modifier.size(DeckSize.SmallIcon), tint = DeckTheme.colors.ink3)
 }
 
-/** 单选行:左边圆圈,选中时实心强调色。分隔线从文字处开始。 */
+/** 单选行:左边圆圈,选中时实心品牌色。分隔线从文字处开始。 */
 @Composable
 fun RadioRow(
     title: String,
@@ -246,7 +250,7 @@ fun RadioRow(
         RadioMark(selected, enabled)
         Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
             Text(title, style = titleStyle, color = if (enabled) c.ink else c.ink3)
-            if (!sub.isNullOrEmpty()) Text(sub, Modifier.padding(top = 2.dp), style = DeckType.Caption, color = c.ink3)
+            if (!sub.isNullOrEmpty()) Text(sub, Modifier.padding(top = 4.dp), style = DeckType.Caption, color = c.ink2)
             if (below != null) Box(Modifier.padding(top = 4.dp)) { below() }
         }
         trailing()
@@ -257,10 +261,8 @@ fun RadioRow(
 private fun RadioMark(selected: Boolean, enabled: Boolean = true) {
     val c = DeckTheme.colors
     if (selected && enabled) {
-        // 简约列表里选中用正文色(和黑色开关一致),别处用强调色
-        val fill = if (LocalPlainList.current) c.ink else c.accent
-        Box(Modifier.size(22.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(10.dp).background(if (LocalPlainList.current) c.surface else c.onAccent, CircleShape))
+        Box(Modifier.size(22.dp).background(c.ink, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(10.dp).background(c.onBrand, CircleShape))
         }
     } else {
         Box(Modifier.size(22.dp).border(1.6.dp, c.hair, CircleShape))

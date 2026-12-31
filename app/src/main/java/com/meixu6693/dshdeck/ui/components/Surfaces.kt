@@ -99,12 +99,9 @@ fun Modifier.pageBackground(color: Color, fade: Brush? = null): Modifier = compo
     }
 }
 
-/** 卡片的底:白底 + 黑 5% 描边 + 极淡阴影;深色下只有描边。 */
+/** 对齐 DSH 设置分组的二层底色和四级细描边。 */
 fun Modifier.cardSurface(colors: DeckColors, shape: Shape = DeckShapes.Card): Modifier =
-    (if (colors.cardShadow.alpha > 0f) {
-        shadow(6.dp, shape, clip = false, ambientColor = colors.cardShadow.copy(alpha = 0.45f), spotColor = colors.cardShadow.copy(alpha = 0.16f))
-    } else this)
-        .background(colors.surface, shape)
+    background(colors.surface, shape)
         .border(0.5.dp, colors.edge, shape)
 
 /** 悬浮元素的阴影(输入栏、浮在内容上的按钮)。 */
@@ -113,7 +110,7 @@ fun Modifier.floatShadow(colors: DeckColors, shape: Shape): Modifier =
 
 /** 一张卡片,内容裁在圆角里(行的按压效果不出角)。 */
 @Composable
-fun DeckCard(modifier: Modifier = Modifier, shape: Shape = if (LocalPlainList.current) PlainCardShape else DeckShapes.Card, content: @Composable ColumnScope.() -> Unit) {
+fun DeckCard(modifier: Modifier = Modifier, shape: Shape = DeckShapes.Card, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().cardSurface(DeckTheme.colors, shape).clip(shape), content = content)
 }
 
@@ -315,11 +312,11 @@ fun GlassSurface(
     }
 }
 
-/** 简约列表风格开着:分组是大圆角纯白卡片,图标不垫底块,状态胶囊写成灰字。 */
+/** 简约列表收起重复的图标和说明，状态胶囊写成灰字。 */
 val LocalPlainList = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** 简约列表里分组卡片的圆角。 */
-val PlainCardShape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+val PlainCardShape = DeckShapes.Card
 
 /** 设置、AI 电话这类列表页:换成简约列表的配色和样式。 */
 @Composable

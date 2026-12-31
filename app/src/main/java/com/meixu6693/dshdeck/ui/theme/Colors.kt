@@ -8,7 +8,7 @@ import com.meixu6693.dshdeck.settings.ThemeAccent
 
 /**
  * 界面用到的全部颜色。页面一律从 [DeckTheme.colors] 取,不写死色值。
- * 实色只用在强调(主按钮、选中、开关、用户消息)和状态(成功、需要你、出错);图标块一律中性。
+ * 颜色角色对应 DSH Web 的 design-platform.css。主操作用品牌黑白，链接与焦点用强调色。
  */
 @Immutable
 class DeckColors(
@@ -44,12 +44,12 @@ class DeckColors(
     val neutralSoft: Color,
     /** Deck 回答的底:比页面背景深一点点的灰,和用户的蓝色气泡区分开。 */
     val answer: Color,
-    /** 灰色胶囊、关着的开关。 */
+    /** DSH 三级描边、关着的开关。 */
     val greySoft: Color,
     /** 悬浮玻璃(输入栏、浮在内容上的按钮)的底和描边。 */
     val glass: Color,
     val glassEdge: Color,
-    /** 卡片阴影;深色下卡片只靠描边,为透明。 */
+    /** 普通分组不投影，仅保留描边。 */
     val cardShadow: Color,
     /** 悬浮元素的阴影。 */
     val floatShadow: Color,
@@ -65,6 +65,12 @@ class DeckColors(
     val grid: Color,
     val isDark: Boolean,
 ) {
+    // DSH 的品牌色与一级文字相同，按钮前景在深色模式下仍使用品牌黑。
+    val onBrand: Color get() = if (isDark) LightColors.ink else Color.White
+    val input: Color get() = if (isDark) Color(0xFF232324) else Color.White
+    val selector: Color get() = if (isDark) Color(0xFF353638) else Color(0xFFF5F6F7)
+    val mask: Color get() = Color.Black.copy(alpha = if (isDark) .5f else .24f)
+
     /** 换一种强调色,其余不变;淡底的透明度和原来一样(浅色 10%、深色 16%)。 */
     fun withAccent(accent: Color, onAccent: Color) = DeckColors(
         bg = bg, surface = surface, fill = fill, ink = ink, ink2 = ink2, ink3 = ink3, inkSoft = inkSoft, hair = hair, edge = edge,
@@ -85,28 +91,15 @@ class DeckColors(
             bg = page, surface = surface, fill = fill, ink = ink, ink2 = ink2, ink3 = ink3, inkSoft = inkSoft, hair = hair, edge = edge,
             accent = accent, accentSoft = accentSoft, onAccent = onAccent,
             ok = ok, okSoft = okSoft, warn = warn, warnSolid = warnSolid, warnSoft = warnSoft, bad = bad, badSoft = badSoft,
-            neutralSoft = neutralSoft, answer = if (isDark) Color(0xFF1C1C1F) else Color(0xFFF4F5F7), greySoft = greySoft,
+            neutralSoft = neutralSoft, answer = selector, greySoft = greySoft,
             glass = if (isDark) glass else Color(0xF5FFFFFF), glassEdge = glassEdge,
             cardShadow = cardShadow, floatShadow = floatShadow, thumb = thumb, series = series, seriesOther = seriesOther,
             grid = grid, isDark = isDark,
         )
     }
 
-    /**
-     * 简约列表页(设置、AI 电话)的配色:浅灰页面上放纯白分组,分组不描边不投影。
-     * 深色下页面纯黑,分组深灰。
-     */
-    fun forPlainList(): DeckColors = DeckColors(
-        bg = if (isDark) Color(0xFF000000) else Color(0xFFF2F2F4),
-        surface = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
-        fill = fill, ink = ink, ink2 = ink2, ink3 = ink3, inkSoft = inkSoft, hair = hair,
-        edge = Color.Transparent,
-        accent = accent, accentSoft = accentSoft, onAccent = onAccent,
-        ok = ok, okSoft = okSoft, warn = warn, warnSolid = warnSolid, warnSoft = warnSoft, bad = bad, badSoft = badSoft,
-        neutralSoft = neutralSoft, answer = answer, greySoft = greySoft, glass = glass, glassEdge = glassEdge,
-        cardShadow = Color.Transparent, floatShadow = floatShadow, thumb = thumb, series = series, seriesOther = seriesOther,
-        grid = grid, isDark = isDark,
-    )
+    /** 简约列表与普通设置页使用同一套 DSH 表面和描边。 */
+    fun forPlainList(): DeckColors = this
 
     /** 用户气泡的底:淡强调色压成实色。 */
     val userBubble: Color
@@ -114,31 +107,31 @@ class DeckColors(
 }
 
 val LightColors = DeckColors(
-    bg = Color(0xFFF7F7F8),
+    bg = Color(0xFFFFFFFF),
     surface = Color(0xFFFFFFFF),
-    fill = Color(0x0A000000),
-    ink = Color(0xFF1C1C1E),
-    ink2 = Color(0xFF5F6068),
-    ink3 = Color(0xFF9A9BA3),
-    inkSoft = Color(0xFF4A4A50),
-    hair = Color(0x12000000),
-    edge = Color(0x0D000000),
-    accent = Color(0xFF0A7CFF),
-    accentSoft = Color(0x1A0A7CFF),
+    fill = Color(0x0F263148),
+    ink = Color(0xFF0F1115),
+    ink2 = Color(0xFF61666B),
+    ink3 = Color(0xFF81858C),
+    inkSoft = Color(0xFF43454A),
+    hair = Color(0x1A000000),
+    edge = Color(0x29000000),
+    accent = Color(0xFF4176E6),
+    accentSoft = Color(0x1A4176E6),
     onAccent = Color(0xFFFFFFFF),
     ok = Color(0xFF1F9D55),
     okSoft = Color(0x1F1F9D55),
     warn = Color(0xFFB86E00),
-    warnSolid = Color(0xFFFF9F0A),
+    warnSolid = Color(0xFFF59E0B),
     warnSoft = Color(0x1FFF9F0A),
-    bad = Color(0xFFE5483D),
-    badSoft = Color(0x1AE5483D),
-    neutralSoft = Color(0x0B000000),
+    bad = Color(0xFFEC1313),
+    badSoft = Color(0x1AEC1313),
+    neutralSoft = Color(0x0F263148),
     answer = Color(0x09000000),
-    greySoft = Color(0x1F767680),
+    greySoft = Color(0x1F000000),
     glass = Color(0xB8FFFFFF),
     glassEdge = Color(0x0F000000),
-    cardShadow = Color(0xFF000000),
+    cardShadow = Color.Transparent,
     floatShadow = Color(0xFF000000),
     thumb = Color(0xFFFFFFFF),
     series = listOf(Color(0xFF2A78D6), Color(0xFFEB6834), Color(0xFF1BAF7A)),
@@ -148,33 +141,33 @@ val LightColors = DeckColors(
 )
 
 val DarkColors = DeckColors(
-    bg = Color(0xFF0E0E10),
-    surface = Color(0xFF1A1A1D),
-    fill = Color(0x0FFFFFFF),
-    ink = Color(0xFFF2F2F4),
-    ink2 = Color(0xFFA4A5AD),
-    ink3 = Color(0xFF6C6D75),
-    inkSoft = Color(0xFFC6C6CD),
-    hair = Color(0x14FFFFFF),
-    edge = Color(0x0FFFFFFF),
-    accent = Color(0xFF3D97FF),
-    accentSoft = Color(0x293D97FF),
+    bg = Color(0xFF151517),
+    surface = Color(0xFF2C2C2E),
+    fill = Color(0x14FFFFFF),
+    ink = Color(0xFFF9FAFB),
+    ink2 = Color(0xFFCFD3D6),
+    ink3 = Color(0xFFADB2B8),
+    inkSoft = Color(0xFFEBEEF2),
+    hair = Color(0x1FFFFFFF),
+    edge = Color(0x33FFFFFF),
+    accent = Color(0xFF7AAAFF),
+    accentSoft = Color(0x297AAAFF),
     onAccent = Color(0xFFFFFFFF),
     ok = Color(0xFF3CCF7A),
     okSoft = Color(0x243CCF7A),
     warn = Color(0xFFFFB340),
-    warnSolid = Color(0xFFFF9F0A),
+    warnSolid = Color(0xFFF59E0B),
     warnSoft = Color(0x29FF9F0A),
-    bad = Color(0xFFFF6961),
-    badSoft = Color(0x24FF6961),
+    bad = Color(0xFFF25A5A),
+    badSoft = Color(0x24F25A5A),
     neutralSoft = Color(0x12FFFFFF),
     answer = Color(0x0DFFFFFF),
-    greySoft = Color(0x38767680),
-    glass = Color(0xB81A1A1D),
+    greySoft = Color(0x29FFFFFF),
+    glass = Color(0xB82C2C2E),
     glassEdge = Color(0x14FFFFFF),
     cardShadow = Color.Transparent,
     floatShadow = Color(0xFF000000),
-    thumb = Color(0xFFFFFFFF),
+    thumb = Color(0xFFADB2B8),
     series = listOf(Color(0xFF3987E5), Color(0xFFD95926), Color(0xFF199E70)),
     seriesOther = Color(0xFF5A5B62),
     grid = Color(0x12FFFFFF),
@@ -198,9 +191,9 @@ fun accentTone(accent: ThemeAccent, dark: Boolean): Pair<Color, Color> = when (a
     ThemeAccent.Indigo -> Color(if (dark) 0xFF7D7AFF else 0xFF5856D6) to Color.White
     ThemeAccent.Purple -> Color(if (dark) 0xFFBF5AF2 else 0xFF9B3FD9) to Color.White
     ThemeAccent.Pink -> Color(if (dark) 0xFFFF4F80 else 0xFFE0306A) to Color.White
-    ThemeAccent.Teal -> Color(if (dark) 0xFF1E9E97 else 0xFF0A8F8A) to Color.White
+    ThemeAccent.Teal -> Color(if (dark) 0xFF1E9E97 else 0xFF07817C) to Color.White
     // 深色下的石墨是浅灰,上面配深色字
-    ThemeAccent.Graphite -> if (dark) Color(0xFFE5E5EA) to Color(0xFF1C1C1E) else Color(0xFF3A3A3C) to Color.White
+    ThemeAccent.Graphite -> if (dark) Color(0xFFE5E5EA) to Color(0xFF0F1115) else Color(0xFF3A3A3C) to Color.White
 }
 
 /** 没有包在 [DeckTheme] 里时(比如界面测试)按浅色。 */

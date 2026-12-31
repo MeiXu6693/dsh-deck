@@ -33,16 +33,15 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/** The DSH mark on a tile, sized for the surface that displays it. */
+/** Use the page foreground so the DSH mark has no separate tile on dark surfaces. */
 @Composable
 fun DeckLogo(size: Dp, modifier: Modifier = Modifier, corner: Dp = size * 0.28f) {
-    val dark = DeckTheme.colors.isDark
     Image(
         painterResource(R.drawable.dsh_brand_mark), contentDescription = null,
         modifier.size(size).clip(RoundedCornerShape(corner))
-            .background(if (dark) Color.Black else Color.White).padding(size * 0.10f),
+            .padding(size * 0.10f),
         contentScale = ContentScale.Fit,
-        colorFilter = ColorFilter.tint(if (dark) Color.White else Color.Black),
+        colorFilter = ColorFilter.tint(DeckTheme.colors.ink),
     )
 }
 

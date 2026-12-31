@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import android.text.format.Formatter
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +64,7 @@ import com.meixu6693.dshdeck.ui.components.Hairline
 import com.meixu6693.dshdeck.ui.components.PageBackground
 import com.meixu6693.dshdeck.ui.components.TopBar
 import com.meixu6693.dshdeck.ui.theme.DeckIcons
-import com.meixu6693.dshdeck.ui.theme.DeckRadius
+import com.meixu6693.dshdeck.ui.theme.DeckShapes
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 import kotlinx.coroutines.CancellationException
@@ -241,10 +239,7 @@ fun ChannelSetupScreen(onEnter: () -> Unit, onRemote: () -> Unit, returnToRemote
                     Modifier.fillMaxWidth().padding(top = if (canGoBack) 12.dp else 32.dp, start = 8.dp, end = 8.dp, bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    DeckLogo(
-                        68.dp, Modifier.shadow(14.dp, LogoShape, clip = false),
-                        corner = DeckRadius.Bubble,
-                    )
+                    DeckLogo(60.dp)
                     Text(
                         tr(R.string.channel_setup_title), Modifier.padding(top = 16.dp),
                         style = DeckType.LargeTitle, color = DeckTheme.colors.ink, textAlign = TextAlign.Center,
@@ -354,18 +349,18 @@ private fun ChannelOption(
         ) {
             Box(
                 Modifier.size(20.dp)
-                    .border(1.5.dp, if (selected) c.accent else c.hair, CircleShape)
+                    .border(1.5.dp, if (selected) c.ink else c.edge, CircleShape)
                     .padding(3.5.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (selected) Box(Modifier.fillMaxSize().clip(CircleShape).background(c.accent))
+                if (selected) Box(Modifier.fillMaxSize().clip(CircleShape).background(c.ink))
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, style = DeckType.BodyStrong, color = c.ink)
                     if (badge != null) Text(
                         badge,
-                        Modifier.clip(RoundedCornerShape(50)).background(c.accent.copy(alpha = 0.12f))
+                        Modifier.background(c.accentSoft, DeckShapes.Tile)
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         style = DeckType.Hint, color = c.accent,
                     )
@@ -499,5 +494,3 @@ private fun retryReasonLabel(reason: String?): String? = when (reason) {
     "disk" -> tr(R.string.channel_setup_reason_disk)
     else -> reason
 }
-
-private val LogoShape = RoundedCornerShape(DeckRadius.Bubble)

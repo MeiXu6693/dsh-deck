@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import com.meixu6693.dshdeck.DeckQuit
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.ui.components.ButtonKind
+import com.meixu6693.dshdeck.ui.components.DialogButton
 import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 import com.meixu6693.dshdeck.ui.components.DeckDialog
 import com.meixu6693.dshdeck.ui.components.DeckTextField
@@ -57,15 +59,11 @@ internal fun PromptSheet(prompt: RemotePrompt) {
         title = { Text(prompt.title) },
         text = { Text(prompt.detail) },
         dismissButton = {
-            TextButton(prompt::dismiss) { Text(stringResource(android.R.string.cancel)) }
+            DialogButton(stringResource(android.R.string.cancel), prompt::dismiss, kind = ButtonKind.Secondary)
         },
         confirmButton = {
-            TextButton({ prompt.answer.complete(true) }) {
-                Text(when {
-                    prompt.connect -> stringResource(R.string.remote_connect_now)
-                    else -> stringResource(android.R.string.ok)
-                })
-            }
+            DialogButton(stringResource(if (prompt.connect) R.string.remote_connect_now else android.R.string.ok),
+                { prompt.answer.complete(true) })
         },
     )
 }
@@ -134,7 +132,7 @@ private fun LocationSheet(
             onDismissRequest = { confirmingQuit = false },
             title = { Text(stringResource(R.string.remote_quit)) },
             text = { Text(stringResource(R.string.remote_quit_warning)) },
-            dismissButton = { TextButton({ confirmingQuit = false }) { Text(stringResource(android.R.string.cancel)) } },
+            dismissButton = { DialogButton(stringResource(android.R.string.cancel), { confirmingQuit = false }, kind = ButtonKind.Secondary) },
             confirmButton = { TextButton(quit) { Text(stringResource(R.string.quit_confirm_action), color = c.bad) } },
         )
         return
@@ -150,6 +148,7 @@ private fun LocationSheet(
         onDismissRequest = { finish(null) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.surface,
+        scrimColor = c.mask,
         shape = DeckShapes.SheetTop,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(scroll).padding(bottom = 8.dp)) {
@@ -158,7 +157,7 @@ private fun LocationSheet(
                     onClick = { confirmingQuit = true })
             }
             Text(stringResource(R.string.remote_locations), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = DeckType.Caption, color = c.ink3)
+                style = DeckType.Label, color = c.ink)
             ListRow(DeckIcons.Phone, stringResource(R.string.remote_this_phone), first = true,
                 detail = when {
                     current == "local" -> stringResource(R.string.remote_current_host)
@@ -210,9 +209,9 @@ internal fun EditHost(host: HostRow, close: () -> Unit, finish: (JSONObject) -> 
                 host.address != null -> R.string.remote_reset_site_help
                 else -> R.string.remote_forget_host_help
             })) },
-            dismissButton = { TextButton({ confirmation = null }) { Text(stringResource(android.R.string.cancel)) } },
+            dismissButton = { DialogButton(stringResource(android.R.string.cancel), { confirmation = null }, kind = ButtonKind.Secondary) },
             confirmButton = { TextButton({ finish(JSONObject().put("action", action).put("id", host.id)) }) {
-                Text(stringResource(android.R.string.ok))
+                Text(stringResource(android.R.string.ok), color = c.bad)
             } },
         )
         return
@@ -234,17 +233,15 @@ internal fun EditHost(host: HostRow, close: () -> Unit, finish: (JSONObject) -> 
                     }
                 } else {
                     Text(stringResource(R.string.remote_account_host_info),
-                        style = DeckType.Caption, color = c.ink3)
+                        style = DeckType.Caption, color = c.ink2)
                 }
             }
         },
-        dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } },
+        dismissButton = { DialogButton(stringResource(android.R.string.cancel), close, kind = ButtonKind.Secondary) },
         confirmButton = {
-            TextButton({
+            DialogButton(stringResource(R.string.remote_save_name), {
                 finish(JSONObject().put("action", "rename").put("id", host.id).put("name", name.trim()))
-            }, enabled = name.isNotBlank() && name.trim() != host.name) {
-                Text(stringResource(R.string.remote_save_name))
-            }
+            }, enabled = name.isNotBlank() && name.trim() != host.name)
         },
     )
 }
@@ -281,7 +278,7 @@ internal fun PluginGuide(step: String, later: () -> Unit, proceed: (String) -> U
         onDismissRequest = later,
         title = { Text(stringResource(title)) },
         text = { Text(stringResource(detail)) },
-        dismissButton = { TextButton(later) { Text(stringResource(R.string.remote_guide_later)) } },
-        confirmButton = { TextButton({ proceed(command) }) { Text(stringResource(label)) } },
+        dismissButton = { DialogButton(stringResource(R.string.remote_guide_later), later, kind = ButtonKind.Secondary) },
+        confirmButton = { DialogButton(stringResource(label), { proceed(command) }) },
     )
 }

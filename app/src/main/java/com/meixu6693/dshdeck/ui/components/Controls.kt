@@ -4,6 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +61,7 @@ import androidx.compose.runtime.getValue
 // ---------- 开关 ----------
 
 /**
- * 开关:44×26,打开时强调蓝。动画 200ms 减速,系统关了动画时直接到位。
+ * 开关:36×20,打开时使用品牌色。动画 120ms 减速,系统关了动画时直接到位。
  * [onCheckedChange] 为空时只显示(整行可点时用)。
  */
 @Composable
@@ -72,12 +74,8 @@ fun DeckSwitch(
     val c = DeckTheme.colors
     val reduce = DeckTheme.reduceMotion
     val position by animateFloatAsState(if (checked) 1f else 0f, DeckMotion.switch(reduce), label = "switch")
-    // 简约列表里打开是黑色(深色下反过来:浅色底、深色圆钮),不用强调色
-    val plain = LocalPlainList.current
-    val on = if (plain) c.ink else c.accent
-    val track by animateColorAsState(if (checked) on else c.greySoft, DeckMotion.switch(reduce), label = "switch-track")
-    val thumb = if (plain && c.isDark && checked) c.surface else c.thumb
-    val ring = c.floatShadow.copy(alpha = 0.12f)
+    val track by animateColorAsState(if (checked) c.ink else c.greySoft, DeckMotion.switch(reduce), label = "switch-track")
+    val thumb = if (checked) c.onBrand else c.thumb
     Box(
         modifier
             .then(
@@ -85,15 +83,14 @@ fun DeckSwitch(
                     .toggleable(checked, enabled = enabled, role = Role.Switch, interactionSource = null, indication = null, onValueChange = onCheckedChange)
                 else Modifier,
             )
-            .size(44.dp, 26.dp)
+            .size(36.dp, 20.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .drawBehind {
                 drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
-                val r = 11.dp.toPx()
+                val r = 8.dp.toPx()
                 val inset = 2.dp.toPx()
                 val cx = inset + r + (size.width - 2 * (inset + r)) * position
                 val center = Offset(cx, size.height / 2)
-                drawCircle(ring, r + 0.6.dp.toPx(), center.copy(y = center.y + 0.5.dp.toPx()))
                 drawCircle(thumb, r, center)
             },
     )
@@ -128,14 +125,14 @@ private val PillText = DeckType.Hint.copy(fontWeight = FontWeight.SemiBold)
 
 // ---------- 按钮 ----------
 
-/** 主按钮(强调蓝实底)、浅色次按钮(白底蓝字)、浅填充按钮、文字按钮。 */
+/** 品牌实底主按钮、描边次按钮、浅填充按钮、文字按钮。 */
 enum class ButtonKind { Primary, Secondary, Tonal, Text }
 
-/** 大:页面底部 52;中:卡片里并排 42;小:行内 32 的胶囊。 */
+/** 页面操作保留 48dp 高度，浮层和行内操作使用 DSH 的中、小尺寸。 */
 enum class ButtonSize(val height: Dp, val shape: RoundedCornerShape, val text: TextStyle, val padding: Dp) {
     Large(DeckSize.Button, DeckShapes.Button, DeckType.BodyStrong, 20.dp),
-    Medium(42.dp, DeckShapes.Chip, DeckType.Body.copy(fontWeight = FontWeight.SemiBold), 14.dp),
-    Small(32.dp, DeckShapes.Card, DeckType.Caption.copy(fontWeight = FontWeight.SemiBold), 14.dp),
+    Medium(36.dp, DeckShapes.Button, DeckType.Body, 14.dp),
+    Small(28.dp, DeckShapes.Tile, DeckType.Caption, 10.dp),
 }
 
 /** 按钮。宽度由 [modifier] 定(铺满、按权重分或包住文字)。 */
@@ -151,18 +148,18 @@ fun DeckButton(
     val c = DeckTheme.colors
     val shape = size.shape
     val (bg, fg) = when (kind) {
-        ButtonKind.Primary -> c.accent to c.onAccent
-        ButtonKind.Secondary -> c.surface to c.accent
+        ButtonKind.Primary -> c.ink to c.onBrand
+        ButtonKind.Secondary -> Color.Transparent to c.ink
         ButtonKind.Tonal -> c.fill to c.ink
         ButtonKind.Text -> Color.Transparent to c.accent
     }
     Box(
         modifier
-            .then(if (kind == ButtonKind.Secondary) Modifier.cardSurface(c, shape) else Modifier.background(bg, shape))
+            .alpha(if (enabled) 1f else 0.4f)
+            .then(if (kind == ButtonKind.Secondary) Modifier.border(0.5.dp, c.greySoft, shape) else Modifier.background(bg, shape))
             .clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.45f)
-            .height(size.height)
+            .heightIn(min = size.height)
             .padding(horizontal = size.padding),
         contentAlignment = Alignment.Center,
     ) {
@@ -249,7 +246,7 @@ fun BarIconButton(
 }
 
 /**
- * 顶栏:56 高,左右各一个图标按钮位,标题居中,可带一行副标题。
+ * 顶栏:56 高,左右各一个图标按钮位,标题靠起始侧对齐,可带一行副标题。
  * 底色默认是页面底色,内容在它下面滚动时不透字。
  */
 @Composable
@@ -273,8 +270,8 @@ fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (left != null) BarIconButton(left, leftLabel, onLeft, badge = leftBadge) else Spacer(Modifier.size(DeckSize.IconButton))
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp).then(titleModifier), horizontalAlignment = Alignment.CenterHorizontally,
+            if (left != null) BarIconButton(left, leftLabel, onLeft, badge = leftBadge) else Spacer(Modifier.size(4.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp).then(titleModifier), horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.Center) {
                 Text(title, style = DeckType.Title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!subtitle.isNullOrEmpty()) {
@@ -285,7 +282,6 @@ fun TopBar(
                 }
             }
             if (right != null) Row(verticalAlignment = Alignment.CenterVertically, content = right)
-            else Spacer(Modifier.size(DeckSize.IconButton))
         }
     }
 }

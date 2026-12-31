@@ -1,6 +1,7 @@
 package com.meixu6693.dshdeck.settings.ui
 
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.ui.components.DialogButton
 import androidx.compose.ui.res.stringResource
 import com.meixu6693.dshdeck.ui.components.keepsKeyboard
 import com.meixu6693.dshdeck.about.Diagnostics
@@ -678,7 +679,7 @@ fun PhoneHelperSection(status: BuiltinShellStatus, onRepair: () -> Unit, onUnpai
             title = { Text(PhoneSetupCopy.UNPAIR_TITLE) },
             text = { Text(PhoneSetupCopy.UNPAIR_BODY) },
             confirmButton = { TextButton({ confirming = false; onUnpair() }) { Text(PhoneSetupCopy.UNPAIR_CONFIRM, color = DeckTheme.colors.bad) } },
-            dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { DialogButton(stringResource(R.string.cancel), { confirming = false }, kind = ButtonKind.Secondary) },
         )
     }
 }

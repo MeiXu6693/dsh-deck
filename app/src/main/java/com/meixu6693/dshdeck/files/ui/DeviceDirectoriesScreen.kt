@@ -193,10 +193,10 @@ fun DeviceDirectoriesScreen(store: DeviceDirectoryStore, onBack: () -> Unit, acc
                 }) { Text(stringResource(R.string.device_dirs_delete)) }
             }
         }, confirmButton = {
-            TextButton(enabled = !saving && name.isNotBlank(), onClick = {
+            DialogButton(stringResource(R.string.device_dirs_save), enabled = !saving && name.isNotBlank(), onClick = {
                 val edited = original.copy(name = name, description = description)
                 persist(::close) { store.save(edited, original.path) }
-            }) { Text(stringResource(R.string.device_dirs_save)) }
-        }, dismissButton = { TextButton(onClick = ::close) { Text(stringResource(R.string.device_dirs_cancel)) } })
+            })
+        }, dismissButton = { DialogButton(stringResource(R.string.device_dirs_cancel), ::close, kind = ButtonKind.Secondary) })
     }
 }

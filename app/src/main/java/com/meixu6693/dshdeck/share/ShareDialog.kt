@@ -22,6 +22,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.ui.components.DeckDialog
+import com.meixu6693.dshdeck.ui.components.ButtonKind
+import com.meixu6693.dshdeck.ui.components.DialogButton
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,7 +39,7 @@ internal fun ShareDialog(
     var selected by rememberSaveable { mutableStateOf("new") }
     val choices = mapOf("new" to stringResource(R.string.harness_share_new_session)) + targets
     val available = batch != null && (batch.text.isNotBlank() || batch.attachments.isNotEmpty())
-    AlertDialog(
+    DeckDialog(
         onDismissRequest = cancel,
         title = { Text(stringResource(R.string.harness_share_title)) },
         text = {
@@ -74,11 +77,10 @@ internal fun ShareDialog(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { DialogButton(stringResource(R.string.cancel), cancel, kind = ButtonKind.Secondary) },
         confirmButton = {
-            Button(enabled = available && selected in choices, onClick = { batch?.let { confirm(it, selected) } }) {
-                Text(stringResource(R.string.harness_share_add))
-            }
+            DialogButton(stringResource(R.string.harness_share_add), { batch?.let { confirm(it, selected) } },
+                enabled = available && selected in choices)
         },
     )
 }

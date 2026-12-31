@@ -4,5 +4,5 @@
     <style name="Theme.Deck" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/deck_bg</item>
     </style>
-    <color name="deck_bg">#F7F7F8</color>
+    <color name="deck_bg">#FFFFFF</color>
 </resources>

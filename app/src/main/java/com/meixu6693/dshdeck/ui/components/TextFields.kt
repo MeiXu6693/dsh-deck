@@ -1,6 +1,10 @@
 package com.meixu6693.dshdeck.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +35,7 @@ import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.ui.theme.DeckType
 
 /**
- * App 内统一的输入框:浅灰底、圆角、不描边;标签在框上方,说明和出错提示在框下方。
+ * App 内统一的输入框:一层底色、圆角、细描边，聚焦时强调;标签在框上方,说明和出错提示在框下方。
  * 参数和顺序照 Material 的 OutlinedTextField,调用方直接换名字即可。
  */
 @Composable
@@ -89,6 +93,13 @@ fun DeckTextField(
     minLines: Int = 1,
 ) {
     val c = DeckTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val outline = when {
+        isError -> c.bad
+        focused -> c.accent
+        else -> c.edge
+    }
     val base = DeckType.Body.merge(textStyle).let { it.copy(color = it.color.takeOrElse { c.ink }) }
     Column(Modifier.alpha(if (enabled) 1f else 0.5f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null) {
@@ -97,7 +108,7 @@ fun DeckTextField(
             }
         }
         BasicTextField(
-            value, onValueChange, modifier.fillMaxWidth(),
+            value, onValueChange, modifier.fillMaxWidth(), interactionSource = interaction,
             enabled = enabled, readOnly = readOnly, textStyle = base,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             singleLine = singleLine, maxLines = maxLines, minLines = minLines,
@@ -105,8 +116,9 @@ fun DeckTextField(
             decorationBox = { inner ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .background(if (isError) c.badSoft else c.fill, DeckShapes.Button)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .background(c.input, DeckShapes.Button)
+                        .border(if (focused || isError) 1.dp else 0.5.dp, outline, DeckShapes.Button)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

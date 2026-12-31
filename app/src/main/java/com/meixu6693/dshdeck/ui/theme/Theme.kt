@@ -12,6 +12,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -35,7 +37,7 @@ import com.meixu6693.dshdeck.settings.ThemeMode
 /** 动效:时长和曲线。系统关了动画时([DeckTheme.reduceMotion])直接到位。 */
 object DeckMotion {
     const val PAGE_MS = 220
-    const val SWITCH_MS = 200
+    const val SWITCH_MS = 120
     /** 减速曲线:起步快、落地慢。 */
     val Decelerate: Easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
@@ -122,22 +124,33 @@ fun DeckTheme(
         LocalDeckColors provides colors,
         LocalReduceMotion provides reduceMotion,
     ) {
-        MaterialTheme(colorScheme = materialColors) {
+        MaterialTheme(colorScheme = materialColors, typography = materialType, shapes = materialShapes) {
             CompositionLocalProvider(LocalContentColor provides colors.ink, content = content)
         }
     }
 }
 
+private val materialType = Typography(
+    headlineSmall = DeckType.DialogTitle, titleLarge = DeckType.Title, titleMedium = DeckType.DialogTitle,
+    bodyLarge = DeckType.Body, bodyMedium = DeckType.Body, bodySmall = DeckType.Caption,
+    labelLarge = DeckType.Body, labelMedium = DeckType.Label, labelSmall = DeckType.Hint,
+)
+
+private val materialShapes = Shapes(
+    extraSmall = DeckShapes.Micro, small = DeckShapes.Tile, medium = DeckShapes.Button,
+    large = DeckShapes.Card, extraLarge = DeckShapes.Sheet,
+)
+
 private fun scheme(c: DeckColors): ColorScheme {
     val base = if (c.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = c.accent, onPrimary = c.onAccent, primaryContainer = c.accentSoft, onPrimaryContainer = c.accent,
+        primary = c.ink, onPrimary = c.onBrand, primaryContainer = c.accentSoft, onPrimaryContainer = c.accent,
         secondary = c.accent, onSecondary = c.onAccent,
         background = c.bg, onBackground = c.ink,
         surface = c.surface, onSurface = c.ink, surfaceVariant = c.fill, onSurfaceVariant = c.ink2,
         surfaceContainerLowest = c.surface, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
         surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surface, surfaceTint = c.surface,
-        outline = c.ink3, outlineVariant = c.hair,
+        outline = c.edge, outlineVariant = c.hair,
         // 出错色上的字不跟着强调色变(深色石墨的强调色上是深色字)
         error = c.bad, onError = Color.White,
     )

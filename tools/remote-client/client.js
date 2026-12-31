@@ -64,25 +64,29 @@ async function loginPage(problem = '', account = false) {
     if (choice.action === 'account') return loginPage('', true)
     return
   }
-  let providers = []
-  let challenge
-  const ask = (loading = false) => show('login', {
-    providers: providers.map(p => p.displayName), verification: Boolean(challenge), problem, loading,
-  })
-  // Password login remains available while the server lists enabled providers.
-  const listing = api().oauthProviders().then(items => orderedQrProviders(items, 'zhihu')).catch(() => [])
-  const pending = ask(true)
-  const first = await Promise.race([pending, listing])
-  if (!current(n)) return
-  if (Array.isArray(first)) {
-    providers = first
-    if (!providers.length && !problem) problem = 'providers'
-  }
-  let action = Array.isArray(first) ? await ask() : first
-  while (current(n) && action) {
+  let providers, challenge, failed = false
+  // An account-only server can return an empty list. Only a failed lookup needs a retry.
+  const listing = api().oauthProviders().then(items => orderedQrProviders(items, 'zhihu'))
+    .catch(() => { failed = true; return [] })
+  while (current(n)) {
+    const loading = !providers && !challenge
+    const retryMethods = failed && !loading && !challenge
+    const pending = show('login', {
+      providers: (providers || []).map(p => p.displayName), verification: Boolean(challenge),
+      problem: problem || (retryMethods ? 'providers' : ''), loading, retryMethods,
+    })
+    // Discovery may update the account form, but must never delay a password error or a challenge.
+    const action = loading ? await Promise.race([pending, listing]) : await pending
+    if (!current(n) || !action) return
+    if (Array.isArray(action)) {
+      providers = action
+      continue
+    }
     if (action.action === 'scan') return scan(action.code, undefined, action.manual)
     if (action.action === 'back') return loginPage()
-    if (action.action === 'provider') return oauth(providers[action.index])
+    if (action.action === 'retryMethods' && retryMethods) return loginPage('', true)
+    if (action.action === 'provider' && providers?.[action.index]) return oauth(providers[action.index])
+    if (action.action !== 'submit') return
     await show('auth')
     if (!current(n)) return
     try {
@@ -95,8 +99,6 @@ async function loginPage(problem = '', account = false) {
         challenge = error.challenge
         problem = ''
       } else problem = 'login'
-      providers = await listing
-      if (current(n)) action = await ask()
     }
   }
 }

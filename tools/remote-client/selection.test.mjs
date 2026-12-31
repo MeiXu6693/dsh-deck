@@ -59,10 +59,8 @@ export async function native(op, data) {
 }
 
 const unused = () => { throw Error('unexpected transport or login') }
-export {
-  unused as default, unused as request, unused as server, unused as pairComputer,
-  unused as AccountTwoFactorRequired,
-}
+export { unused as default, unused as request, unused as server, unused as pairComputer }
+export class AccountTwoFactorRequired extends Error { challenge = 'pending' }
 export const orderedQrProviders = rows => rows
 export const uuidV7 = () => 'new-account-device'
 export const generateKeyPair = () => ({})
@@ -370,6 +368,91 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   assert.deepEqual(errors, [])
 })
 
+async function signInScreen(t) {
+  const client = new URL('./client.js?' + encodeURIComponent(t.name), import.meta.url).href
+  const hooks = registerHooks({ resolve(source, context, next) {
+    if (context.parentURL !== client || source === './policy.js') return next(source, context)
+    return { url: import.meta.url, shortCircuit: true }
+  } })
+  t.after(() => { directHarness = undefined; delete globalThis.window })
+  globalThis.window = { addEventListener() {} }
+  const lookups = [], screens = []
+  t.mock.method(RemoteServerApi.prototype, 'oauthProviders', () => {
+    const next = Promise.withResolvers()
+    lookups.push(next)
+    return next.promise
+  })
+  let input
+  directHarness = async (op, data) => {
+    if (op === 'load') return {}
+    assert.equal(op, 'setup')
+    screens.push(data)
+    input?.resolve(null)
+    if (data.kind === 'login') {
+      input = Promise.withResolvers()
+      return input.promise
+    }
+  }
+  try { await import(client); await flush() } finally { hooks.deregister() }
+  const choose = async action => { input.resolve({ action }); await flush() }
+  await choose('account')
+  return { lookups, screens, choose, page: () => screens.at(-1) }
+}
+
+test('sign-in methods retry in place and an empty provider list still allows password login', async t => {
+  const { lookups, screens, choose, page } = await signInScreen(t)
+  assert.equal(page().loading, true)
+  lookups[0].reject(Error('offline'))
+  await flush()
+  assert.equal(page().problem, 'providers')
+  assert.equal(page().retryMethods, true)
+  await choose('retryMethods')
+  assert.equal(lookups.length, 2)
+  assert.equal(page().loading, true)
+  assert.equal(page().problem, '')
+  assert.equal(page().retryMethods, false)
+  lookups[1].resolve([{ displayName: 'Sample' }])
+  await flush()
+  assert.deepEqual(page().providers, ['Sample'])
+  assert.ok(screens.slice(1).every(p => p.kind === 'login' && !p.compact))
+  await choose('back')
+  assert.equal(page().compact, true)
+  await choose('account')
+  lookups[2].resolve([])
+  await flush()
+  assert.deepEqual(page().providers, [])
+  assert.equal(page().loading, false)
+  assert.equal(page().problem, '')
+  assert.equal(page().retryMethods, false)
+})
+
+test('leaving a pending provider request ignores its late reply', async t => {
+  const { lookups, choose, page } = await signInScreen(t)
+  await choose('back')
+  const entry = page()
+  assert.equal(entry.compact, true)
+  lookups[0].resolve([{ displayName: 'Late' }])
+  await flush()
+  assert.equal(page(), entry)
+})
+
+test('password errors and two-factor verification never wait for or yield to provider discovery', async t => {
+  const { lookups, choose, page } = await signInScreen(t)
+  const login = t.mock.method(RemoteServerApi.prototype, 'loginAccount', async () => {
+    throw new AccountTwoFactorRequired()
+  })
+  login.mock.mockImplementationOnce(async () => { throw Error('rejected') })
+  await choose('submit')
+  assert.equal(page().problem, 'login')
+  await choose('submit')
+  const verification = page()
+  assert.equal(verification.verification, true)
+  assert.equal(verification.problem, '')
+  lookups[0].reject(Error('offline'))
+  await flush()
+  assert.equal(page(), verification)
+})
+
 test('a paired host and a live official Web session survive a separate Remote account login and logout', async t => {
   const site = { deviceId: 'official', name: 'Web', root: 'https://web.invalid/', official: true }
   const pair = { ...items[1], identity: { deviceId: 'mobile-b' },
@@ -419,7 +502,7 @@ test('a paired host and a live official Web session survive a separate Remote ac
   assert.equal(page.hosts.find(row => row.deviceId === 'B').paired, true)
   await choose('account')
   assert.deepEqual(page.providers, ['Sample'])
-  await choose('login')
+  await choose('submit')
   assert.equal(page.account, true)
   assert.equal(saved.identity.deviceId, 'new-account-device')
   assert.deepEqual(page.hosts.map(row => row.deviceId), ['official','A','B'])

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,9 +32,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -190,7 +195,8 @@ internal fun RemoteSetupScreen(
         }
         else -> null
     }
-    fun back() {
+    // A local function reference can compare equal across pages and leave BackHandler on the old page.
+    val back: () -> Unit = {
         when {
             page.kind == "retry" -> retryAction("manage")
             pairing -> page.choose("cancel")
@@ -199,11 +205,11 @@ internal fun RemoteSetupScreen(
             else -> leave()
         }
     }
-    BackHandler(onBack = ::back)
+    BackHandler(onBack = back)
     val colors = DeckTheme.colors
     PageBackground {
         Column(Modifier.fillMaxSize()) {
-            TopBar("", left = DeckIcons.Back, onLeft = ::back, leftLabel = tr(R.string.back))
+            TopBar("", left = DeckIcons.Back, onLeft = back, leftLabel = tr(R.string.back))
             Column(Modifier.weight(1f).windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -317,18 +323,35 @@ internal fun RemoteSetupScreen(
 @Composable
 private fun AddressEntry(cancel: () -> Unit, submit: (String) -> Unit) {
     var value by remember { mutableStateOf("") }
+    var needsHttps by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    fun connect() {
+        val address = value.trim()
+        if (address.isEmpty()) return
+        // Keep common scheme mistakes editable. The packaged client still validates the full link.
+        needsHttps = !address.startsWith("https://", ignoreCase = true)
+        if (!needsHttps) submit(address)
+    }
     DeckDialog(
         onDismissRequest = cancel,
         title = { Text(tr(R.string.remote_address)) },
         text = {
-            DeckTextField(value, { if (it.length <= 2400) value = it }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text("https://") }, supportingText = { Text(tr(R.string.remote_address_help)) },
+            DeckTextField(value, {
+                if (it.length <= 2400) {
+                    value = it
+                    needsHttps = false
+                }
+            }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                placeholder = { Text("https://") }, isError = needsHttps,
+                supportingText = { Text(tr(if (needsHttps) R.string.remote_https_required else R.string.remote_address_help)) },
                 visualTransformation = if ('?' in value || '#' in value) PasswordVisualTransformation() else VisualTransformation.None,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { connect() }))
+            LaunchedEffect(focus) { focus.requestFocus() }
         },
         dismissButton = { DialogButton(tr(android.R.string.cancel), cancel, kind = ButtonKind.Secondary) },
         confirmButton = {
-            DialogButton(tr(R.string.remote_connect_now), { submit(value.trim()) }, enabled = value.isNotBlank())
+            DialogButton(tr(R.string.remote_connect_now), { connect() }, enabled = value.isNotBlank())
         },
     )
 }
@@ -370,8 +393,14 @@ private fun PairingDetails(page: RemoteSetup) {
 @Composable
 private fun SignIn(page: RemoteSetup, verification: Boolean) {
     val providers = page.data.optJSONArray("providers")
-    var email by remember { mutableStateOf("") }
-    var secret by remember { mutableStateOf("") }
+    var email by remember(verification) { mutableStateOf("") }
+    var secret by remember(verification) { mutableStateOf("") }
+    val ready = secret.isNotEmpty() && (verification || email.isNotBlank())
+    fun submit() {
+        if (!ready) return
+        val choice = JSONObject().put("action", "submit").put("email", email.trim()).put("secret", secret)
+        if (page.result.complete(choice)) secret = ""
+    }
     if (!verification) {
         if (providers != null && providers.length() > 0) {
             GroupLabel(tr(R.string.remote_login_method), Modifier.padding(top = 12.dp))
@@ -381,8 +410,8 @@ private fun SignIn(page: RemoteSetup, verification: Boolean) {
                         onClick = { page.choose("provider", i) }) { RowChevron() }
                 }
             }
-        } else if (!page.data.optBoolean("loading")) {
-            DeckButton(tr(R.string.remote_retry_methods), { page.choose("back") },
+        } else if (page.data.optBoolean("retryMethods")) {
+            DeckButton(tr(R.string.remote_retry_methods), { page.choose("retryMethods") },
                 Modifier.fillMaxWidth(), ButtonKind.Text)
         }
         GroupLabel(tr(R.string.remote_login_account), Modifier.padding(top = 12.dp))
@@ -391,16 +420,18 @@ private fun SignIn(page: RemoteSetup, verification: Boolean) {
         Column(Modifier.padding(16.dp)) {
             if (!verification) DeckTextField(email, { email = it }, singleLine = true,
                 placeholder = { Text(tr(R.string.remote_email)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
             DeckTextField(secret, { secret = it }, singleLine = true,
                 modifier = Modifier.padding(top = if (verification) 0.dp else 10.dp),
                 placeholder = { Text(tr(if (verification) R.string.remote_otp else R.string.remote_password)) },
-                keyboardOptions = KeyboardOptions(keyboardType = if (verification) KeyboardType.NumberPassword else KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (verification) KeyboardType.NumberPassword else KeyboardType.Password,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
                 visualTransformation = PasswordVisualTransformation())
-            DeckButton(tr(if (verification) R.string.remote_verify else R.string.remote_login_button), {
-                page.result.complete(JSONObject().put("action", "submit").put("email", email.trim()).put("secret", secret))
-                secret = ""
-            }, Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = secret.isNotEmpty() && (verification || email.isNotBlank()))
+            DeckButton(tr(if (verification) R.string.remote_verify else R.string.remote_login_button), { submit() },
+                Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = ready)
         }
     }
     if (verification) DeckButton(tr(R.string.remote_back_login), { page.choose("back") },

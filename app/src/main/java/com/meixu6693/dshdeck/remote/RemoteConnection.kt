@@ -446,9 +446,10 @@ internal class RemoteConnection private constructor(context: Context, private va
         }
         val registered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
         try {
-            // No network means a timed retry cannot help. Register first so
-            // the transition back online cannot fall between check and wait.
-            if (registered && connectivity.activeNetwork == null) {
+            // Wait indefinitely only if both snapshots are offline. A default
+            // lost before registration can return with the same Network and
+            // look exactly like the initial callback. Keep the timer in that case.
+            if (registered && before == null && connectivity.activeNetwork == null) {
                 wake.await()
             } else {
                 val delayMs = if (msg.optBoolean("fast")) kotlin.random.Random.nextLong(250L, 501L)

@@ -7,6 +7,7 @@ gradle=(./gradlew --stacktrace --no-parallel --max-workers=1)
 check_host() (
     python3 -m unittest discover -s tools/janux -v
     python3 tools/janux/lock.py
+    node --test --test-concurrency=1 tools/remote-client/*.test.mjs
     local src="$PWD/tools/harness" temp
     temp=$(mktemp -d)
     trap 'rm -rf "$temp"' EXIT

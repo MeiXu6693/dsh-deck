@@ -122,12 +122,13 @@ test('only the original DSH document binds the browser request port, with or wit
       calls.push({ url, init })
       if (url.endsWith('?login=qr')) return new Response(null, { status: 204 })
       if (url.includes('?token=')) return new Response('<html></html>')
+      if (url.endsWith('api/pluginManager/updateBundle')) return { type: 'opaqueredirect', status: 0 }
       return Response.json({ ok: true })
     }
     runInNewContext(code, { window, location, document: { querySelector: () => login }, AbortController,
       setTimeout, clearTimeout })
-    const send = (path, body) => port.onmessage({
-      data: JSON.stringify({ id: randomUUID(), path, body, timeout: 1000 }),
+    const send = (path, body, id = randomUUID()) => port.onmessage({
+      data: JSON.stringify({ id, path, body, timeout: 1000 }),
     })
     return { window, port, location, messages, calls, send }
   }
@@ -155,10 +156,21 @@ test('only the original DSH document binds the browser request port, with or wit
   assert.equal(url, base + 'api/remoteConnection/status')
   assert.equal(init.credentials, 'same-origin')
   assert.equal(init.mode, 'same-origin')
-  assert.equal(init.redirect, 'error')
+  assert.equal(init.redirect, 'manual')
   assert.equal(init.referrerPolicy, 'no-referrer')
   assert.equal(JSON.parse(app.messages.at(-1)).reply.ok, true)
   app.window.dispatchEvent(new Event('pagehide'))
   await app.send('api/pluginManager/listBundles', {})
   assert.equal(app.calls.length, 1)
+
+  // Forward-auth expired. Never forward or replay the write, even to the same origin.
+  const expired = document(base, false)
+  const id = randomUUID()
+  await expired.send('api/pluginManager/updateBundle', { args: { name: 'dsh-deck-bridge' } }, id)
+  assert.equal(expired.calls.length, 1)
+  assert.equal(expired.calls[0].url, base + 'api/pluginManager/updateBundle')
+  assert.equal(expired.calls[0].init.method, 'POST')
+  assert.equal(expired.calls[0].init.redirect, 'manual')
+  assert.equal(expired.messages.length, 2)
+  assert.deepEqual(JSON.parse(expired.messages[1]), { id, status: 401 })
 })

@@ -22,7 +22,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.Response
 
 internal class FeedbackUploader(
-    private val endpoint: String = "https://dsh-deck-feedback.meixu6693.workers.dev/v1/reports",
+    private val endpoint: String = "https://deck.meix.top/v1/reports",
     private val client: OkHttpClient = shared,
 ) {
     companion object {

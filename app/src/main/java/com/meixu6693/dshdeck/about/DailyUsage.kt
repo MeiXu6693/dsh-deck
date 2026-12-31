@@ -26,7 +26,7 @@ import org.json.JSONObject
 
 /** Called serially by the foreground collector on Dispatchers.IO. The Worker deduplicates by UTC day. */
 internal object DailyUsage {
-    private const val ENDPOINT = "https://dsh-deck-stats.meixu6693.workers.dev/v1/heartbeat"
+    private const val ENDPOINT = "https://deck.meix.top/v1/heartbeat"
     private val client by lazy {
         NetProxy.shared.client(OkHttpClient.Builder()
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)

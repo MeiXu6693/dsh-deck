@@ -39,7 +39,9 @@ DSH 管理计划、投递和补投。Web 和 SDK 使用同一个 DSH 目录。�
 
 [Android Use](https://github.com/MeiXu6693/dsh-deck-bridge) 在 DSH 设置中显示当前主机的会话。只有提交时才从当前网页同源读取上游 `session.export`，指定单份会话并关闭子会话导出。Android 按需拉取分块，核对首个根 JSONL 的会话 ID 并原样复制，停止读取其余 ZIP 条目。另选的文件由系统选择器交给 Android，网页只持有临时编号、名称和大小。离开页面取消读取、清空选择。
 
-[反馈打包](../../app/src/main/java/com/meixu6693/dshdeck/webshell/FeedbackArchive.kt)在应用私有缓存中生成单个 ZIP。通过 HTTPS 写入专用 Cloudflare Worker，服务端写入私有 KV 后才返回反馈编号。重试沿用同一个草稿键，公开入口不提供检索和下载。收件箱保留 30 天，不写入公开 Issue。
+[反馈打包](../../app/src/main/java/com/meixu6693/dshdeck/webshell/FeedbackArchive.kt)在应用私有缓存中生成单个 ZIP。提交到 `https://deck.meix.top/v1/reports`。Cloudflare Pages 通过服务绑定将请求交给反馈 Worker，写入私有 KV 后才返回反馈编号。重试沿用同一个草稿键，公开入口不提供检索和下载。收件箱保留 30 天，不写入公开 Issue。
+
+匿名统计使用独立路径 `https://deck.meix.top/v1/heartbeat`，由统计 Worker 处理。该域名不提供统计查询、后台页面或反馈下载。
 
 ## 隔离 Linux 运行时
 

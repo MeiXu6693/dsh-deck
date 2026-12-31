@@ -120,12 +120,25 @@
   function resize() {
     for (const panel of panels) fitPanel(panel);
   }
+  // At fractional densities a fling can stop one physical pixel short of the
+  // navigation's end. DSH's scroll-state query then keeps the nested list hidden
+  // to touch. Let the browser clamp the last fraction, only after scrolling ends.
+  function finishSidebarScroll({ target: port }) {
+    if (!port.matches?.('[data-sidebar-scrollport]') || port.scrollTop <= 0 ||
+        port.scrollHeight - port.clientHeight - port.scrollTop > 1) return;
+    const list = port.querySelector('[data-sidebar-list-area]');
+    if (list && list.scrollHeight > list.clientHeight && getComputedStyle(list).overflowY === 'hidden') {
+      port.scrollTop = port.scrollHeight;
+    }
+  }
   syncPanels();
   window.addEventListener('resize', resize);
+  root.addEventListener('scrollend', finishSidebarScroll, true);
   style.disconnectPanels = () => {
     mounts.disconnect();
     sizes.disconnect();
     window.removeEventListener('resize', resize);
+    root.removeEventListener('scrollend', finishSidebarScroll, true);
     for (const panel of panels) panel.removeAttribute(marker);
   };
   return true;

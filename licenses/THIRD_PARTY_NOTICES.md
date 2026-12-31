@@ -319,4 +319,4 @@ and license notices of their dependencies.
 
 ## Bubblewrap
 
-- [Bubblewrap source](https://github.com/containers/bubblewrap/tree/2a76602a8c71f36c1527cf9fc3417d9149822e0c), LGPL-2.1-or-later. Deck limits device mappings and uses a private tmpfs for shared memory in the Janux build. See the [patch](../tools/janux/android-devices.patch), [build script](../tools/janux/build-bwrap.sh) and [license](../app/src/main/assets/licenses/LGPL-2.1.txt).
+- [Bubblewrap source](https://github.com/containers/bubblewrap/tree/362936aea0d5c6e70f7af75d2d44b5a914cb4ba2), LGPL-2.1-or-later. Deck limits device mappings and uses a private tmpfs for shared memory in the Janux build. See the [patch](../tools/janux/android-devices.patch), [build script](../tools/janux/build-bwrap.sh) and [license](../app/src/main/assets/licenses/LGPL-2.1.txt).

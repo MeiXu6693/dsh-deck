@@ -51,12 +51,13 @@ class JanuxRuntime(
     private val executable: File,
     private val live: File,
     private val files: WorkspaceFileGate,
+    private val bundledBwrap: () -> ByteArray? = { null },
 ) : GuestRuntime, GuestWorkspaceFiles {
     private val staged = File(live.parentFile, live.name + ".new")
     private val children = mutableSetOf<Child>()
-    @Volatile private var checkedNixConfig = false
+    @Volatile private var checkedDefaults = false
 
-    override fun isolated() = JanuxRuntime(executable, live, files)
+    override fun isolated() = JanuxRuntime(executable, live, files, bundledBwrap)
 
     override suspend fun ensureWorkspaceDirectory(store: File, path: String) = withContext(Dispatchers.IO) {
         checkStore(store)
@@ -211,8 +212,10 @@ class JanuxRuntime(
         } + listOf("/bin/sh", "-c", script, "--", cwd,
             "/usr/bin/timeout", "-k", "2", "--", seconds) + argv
         // Existing stores skip installation. Cover commands and long-running hosts at the same entry.
-        if (store == live && !checkedNixConfig) {
-            checkedNixConfig = JanuxNixConfig.upgradeLegacy(store, files)
+        if (store == live && !checkedDefaults) {
+            val nixReady = JanuxNixConfig.upgradeLegacy(store, files)
+            val bwrapReady = upgradeLegacyBwrap(store, files, bundledBwrap)
+            checkedDefaults = nixReady && bwrapReady
         }
         return ProcessBuilder(args).directory(store).apply {
             environment().apply {

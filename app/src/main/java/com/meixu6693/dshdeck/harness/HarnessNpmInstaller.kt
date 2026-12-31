@@ -95,7 +95,7 @@ internal class HarnessNpmInstaller(private val context: Context) {
                     timed("bootstrap") { installer.bootstrap(inputs.archive, plan.manifest) }
                     installer.installPackages(inputs.registries, plan.lock) { onPhase(Phase.Installing, it) }
                     onPhase(Phase.Preparing, NpmInstallProgress())
-                    val script = context.assets.bundleScript(DshInstall.REGISTER_ASSET).decodeToString()
+                    val script = context.assets.open(DshInstall.REGISTER_ASSET).bufferedReader().use { it.readText() }
                     val digest = timed("verify") { installer.verifiedDigest(script, plan.pins) }
                     if (plan.lock != null && digest != BuildConfig.INSTALL_LOCK_SHA) {
                         throw RuntimeInstallFailure(R.string.channel_setup_integrity)

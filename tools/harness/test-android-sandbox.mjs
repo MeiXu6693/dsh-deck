@@ -6,7 +6,6 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { bundleScript } from './fixtures/bundle-script.mjs'
 
 const runtime = resolve(process.env.DECK_HARNESS_RUNTIME ?? import.meta.dirname)
 const runner = join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
@@ -48,8 +47,7 @@ try {
   await mkdir(config)
   await mkdir(join(tmp, 'scratch'))
   for (const name of await readdir(assets)) {
-    if (name === 'deck-cua-compat.cjs') await writeFile(join(config, name), bundleScript(name))
-    else if (/\.[cm]js$/.test(name)) await copyFile(join(assets, name), join(config, name))
+    if (/\.[cm]js$/.test(name)) await copyFile(join(assets, name), join(config, name))
   }
   const fixture = join(import.meta.dirname, 'fixtures/android-host.mjs')
   const patch = join(config, 'deck-web.yml')
@@ -60,7 +58,7 @@ try {
   await writeFile(patch, base + nativeCua + `\n- insert:\n    - id: deck-sandbox-fixture\n      name: ${JSON.stringify(fixture)}\n`)
   if (bundle) {
     assert.equal(resolve(bundle), join(runtime, 'node_modules', '.deck-profile-seed-dsh-deck-bridge'))
-    execFileSync(process.execPath, ['-e', bundleScript('deck-register-bundle.cjs')], {
+    execFileSync(process.execPath, ['-e', await readFile(join(config, 'deck-register-bundle.cjs'), 'utf8')], {
       cwd: runtime, env: { DSH_HOME: home },
     })
     server.listen(0, '127.0.0.1')

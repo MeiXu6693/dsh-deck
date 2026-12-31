@@ -56,7 +56,7 @@ internal object DshHomeStores {
         synchronized(this) {
             cached?.let { (key, store) -> if (key == generation) return store }
             val script = app.assets.open("harness/deck-store-fs.cjs").use { it.readBytes() }
-            val register = app.assets.bundleScript(DshInstall.REGISTER_ASSET)
+            val register = app.assets.open(DshInstall.REGISTER_ASSET).use { it.readBytes() }
             val store = JanuxDshHomeStore(
                 dirs = SandboxDirs(app),
                 runtime = SharedGuestRuntime,

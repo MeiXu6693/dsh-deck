@@ -43,4 +43,3 @@
   disabled: true
 - id: cua-animations
   disabled: true
-# The installed Bridge bundle owns the Android provider's placement and injection.

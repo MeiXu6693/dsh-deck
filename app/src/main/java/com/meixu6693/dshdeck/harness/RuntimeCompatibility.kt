@@ -1,20 +1,11 @@
 package com.meixu6693.dshdeck.harness
 
 import android.content.Context
-import android.content.res.AssetManager
 import com.meixu6693.dshdeck.cap.sandbox.SandboxDirs
 import com.meixu6693.dshdeck.cap.sandbox.SharedGuestRuntime
 import com.meixu6693.dshdeck.core.sandbox.GuestEnvironment
 import java.util.UUID
 import org.json.JSONObject
-
-internal const val CUA_PRELOAD = "deck-cua-compat.cjs"
-
-// node -e has no adjacent module directory. Give it and the Web preload the
-// same self-contained script without resolving code from the user's profile.
-internal fun AssetManager.bundleScript(entry: String): ByteArray =
-    open("harness/deck-bundle-layout.cjs").use { it.readBytes() } + '\n'.code.toByte() +
-        open(entry).use { it.readBytes() }
 
 /** Run the Web preloader's read-only checks without entering the Web app or applying hooks. */
 internal class RuntimeCompatibility(private val context: Context) {
@@ -35,7 +26,7 @@ internal class RuntimeCompatibility(private val context: Context) {
         artifact: DshRegistry.Artifact? = null,
     ): Verdict = SandboxDirs(context).tree.shared {
         val store = SandboxDirs(context).rootfs
-        val script = context.assets.bundleScript("harness/$CUA_PRELOAD").decodeToString()
+        val script = context.assets.open("harness/deck-cua-compat.cjs").bufferedReader().use { it.readText() }
         val request = JSONObject().put("version", version).put("preview", preview).put("integrity", integrity)
             .put("staged", staged)
         if (artifact != null && target != null) {
@@ -57,7 +48,6 @@ internal class RuntimeCompatibility(private val context: Context) {
             "verify" -> "需下载候选环境核对关键文件，通过后才会切换"
             "seed" -> "候选环境的默认组合包清单缺失或与当前插件不一致"
             "registry" -> "无法核对组合包来源或版本，请检查 DSH 插件页"
-            "layout" -> "Android Use 组件清单不完整或已停用，请在 DSH 插件页检查安装状态"
             "patch" -> "CUA 原文或补丁结果与声明不符"
             "reader" -> "客户端资源加载方式未适配"
             "module" -> "未找到匹配的 CUA 模块入口"

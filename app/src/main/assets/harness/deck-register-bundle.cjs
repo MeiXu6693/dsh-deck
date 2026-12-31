@@ -1,8 +1,10 @@
 // Seed the downloaded bundle once; DSH owns later edits, removal and updates.
-// Runs after deck-bundle-layout.cjs.
+'use strict'
+const fs = require('node:fs')
+const path = require('node:path')
 const crypto = require('node:crypto')
 
-const name = bridge
+const name = 'dsh-deck-bridge'
 // A registry spec keeps the bundle updatable from DSH's plugin page. The
 // installed copy stays local until DSH replaces it through pnpm.
 const runtime = process.cwd()
@@ -29,23 +31,25 @@ const write = (file, text) => {
 const load = require('node:module').createRequire(path.join(runtime, 'package.json'))
 
 function entry(dir, expected, version) {
-  const pkg = read(path.join(dir, 'package.json'))
-  if (pkg.name !== expected || !pkg.version || (version && pkg.version !== version)) {
+  const file = path.join(dir, 'package.json')
+  if (fs.realpathSync(file) !== file || !fs.lstatSync(file).isFile()) throw Error('Unsafe package ' + expected)
+  const pkg = read(file)
+  if (pkg.name !== expected || typeof pkg.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(pkg.version) ||
+      (version !== undefined && pkg.version !== version)) {
     throw Error('Unexpected package ' + expected)
   }
-  fs.accessSync(path.join(dir, 'lib/index.js'))
   return pkg
 }
 
-// The same check runs before activation, before copying, and on the final profile copy.
-function validatePackagedBundle(dir, pins) {
+// Registration only needs the bundle identity. Installation and audit also
+// verify the explicit version pins from the host's install plan.
+function bundleVersion(dir, pins) {
   const pkg = entry(dir, name, pins?.dependencies[name])
-  const version = pkg.dependencies?.[provider]
-  if (!hasProvider(pkg) || !version || (pins && pins.children?.[provider] !== version)) {
-    throw Error('Invalid Deck bundle')
+  for (const [id, version] of Object.entries(pins?.children ?? {})) {
+    if (!Array.isArray(pkg.bundleDependencies) || pkg.bundleDependencies.filter(child => child === id).length !== 1 ||
+        pkg.dependencies?.[id] !== version) throw Error('Install mismatch for ' + id)
+    entry(path.join(dir, 'node_modules', id), id, version)
   }
-  const android = entry(path.join(dir, 'node_modules', provider), provider, version)
-  verifyInstalledLayout(dir, pkg, android, load('yaml'))
   return pkg.version
 }
 
@@ -59,7 +63,7 @@ if (process.argv[1] === 'verify-install') {
     if (installed.name !== dep || installed.version !== version || locked.version !== version ||
         (pins.integrity[dep] && locked.integrity !== pins.integrity[dep])) throw Error('Install mismatch for ' + dep)
   }
-  validatePackagedBundle(source, pins)
+  bundleVersion(source, pins)
   fs.accessSync('node_modules/@deepseek-ai/dsh/lib/bin.js')
   fs.accessSync('node_modules/.bin/pnpm', fs.constants.X_OK)
   if (load('koffi').version !== pins.dependencies.koffi ||
@@ -83,17 +87,17 @@ if (process.argv[1] === 'audit-profile') {
 // DSH resolves the runtime before the profile. Move the seed out of the lookup
 // path even if the user removed the bundle or installed a different source.
 if (exists(source)) {
-  validatePackagedBundle(source)
+  bundleVersion(source)
   fs.renameSync(source, seed)
 }
 
 function copySeed() {
-  validatePackagedBundle(seed)
+  bundleVersion(seed)
   fs.mkdirSync(path.dirname(target), { recursive: true })
   const stage = temp(target)
   try {
     fs.cpSync(seed, stage, { recursive: true, errorOnExist: true, force: false })
-    validatePackagedBundle(stage)
+    bundleVersion(stage)
     fs.renameSync(stage, target)
   } finally {
     fs.rmSync(stage, { recursive: true, force: true })
@@ -105,7 +109,7 @@ function verifyRegistration(pins) {
   const list = installed.dsh?.profile?.bundles
   if (installed.dependencies?.[name] !== registrySpec ||
       !Array.isArray(list) || list.filter(id => id === name).length !== 1) throw Error('Invalid Web profile')
-  return validatePackagedBundle(target, pins)
+  return bundleVersion(target, pins)
 }
 
 function finishRegistration() {
@@ -138,7 +142,7 @@ if (exists(marker)) {
   if (!Array.isArray(bundles) || bundles.filter(id => id === name).length > 1) throw Error('Invalid DSH Web bundle list')
   if (!bundles.includes(name)) bundles.push(name)
   write(pending, 'pending\n')
-  if (exists(target)) validatePackagedBundle(target)
+  if (exists(target)) bundleVersion(target)
   else copySeed()
   write(manifest, JSON.stringify(pkg, null, 2) + '\n')
   finishRegistration()

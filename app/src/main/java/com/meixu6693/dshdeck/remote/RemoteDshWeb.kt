@@ -7,6 +7,7 @@ import android.webkit.SslErrorHandler
 import android.content.MutableContextWrapper
 import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.webshell.DeckDevicePanel
+import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import com.meixu6693.dshdeck.capsule.WebApprovals
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import kotlinx.coroutines.Job
@@ -126,7 +127,9 @@ internal class RemoteDshWeb(
     // The page can briefly show a default composer while the workspace loads.
     // Do not give that session a phone lease during an unattended reconnect.
     private val indicatorOwner = Any()
-    private val state = RemoteHostState(connection.scope, indicatorOwner, official,
+    private val state = RemoteHostState(connection.scope,
+        showActivity = { PhonePreviewPopup.showRemoteActivity(indicatorOwner, it) },
+        runningSessions = official?.let { it::hasRunningSessions },
         active = { !closed && !broken && ready.isCompleted && connection.activeWeb(this) },
         lost = { fail("DSH status connection lost") })
     private var visibleComposer: String? = null
@@ -652,7 +655,9 @@ internal class RemoteDshWeb(
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             when (raw) {
                 "open" -> settings()
-                "web-offline" -> if (reply === updatePort && ready.isCompleted) fail("DSH connection lost")
+                // The document can still reconnect. Share the first unavailable
+                // report's deadline and let a fresh host pulse cancel it.
+                "web-offline" -> if (reply === updatePort && ready.isCompleted) state.report(null)
                 "update-ready" -> updatePort = reply
                 "updates-ready" -> {
                     updatePort = reply

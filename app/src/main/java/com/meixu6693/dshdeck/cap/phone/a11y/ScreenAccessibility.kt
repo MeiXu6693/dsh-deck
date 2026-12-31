@@ -59,6 +59,7 @@ open class ScreenAccessibility : AccessibilityService() {
             filterKeys = flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
         }
         _instance.value = this
+        com.meixu6693.dshdeck.webshell.DeckRecovery.request(this)
         _keyFilter.value = filterKeys
         // 配对时读码、引导页打勾都看它;连上和断开各记一句,排查「明明开着却当没开」
         Log.i(TAG, "accessibility service connected")

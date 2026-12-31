@@ -21,8 +21,6 @@ import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.ScreenAccessibility
 import com.meixu6693.dshdeck.core.device.shell.BuiltinShellStatus
 
-private const val GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
-
 internal enum class DeckPermissionGroup(@StringRes val title: Int) {
     Background(R.string.setup_permission_background_group),
     Phone(R.string.setup_permission_phone_group),
@@ -46,8 +44,6 @@ internal enum class DeckPermission(
         R.string.channel_setup_permission_accessibility, R.string.channel_setup_permission_accessibility_help),
     PhoneHelper("phoneHelper", DeckPermissionGroup.Phone,
         R.string.setup_permission_phone_connection, R.string.setup_permission_phone_connection_help),
-    InstalledApps("installedApps", DeckPermissionGroup.Phone,
-        R.string.setup_permission_installed_apps, R.string.setup_permission_installed_apps_help),
     Microphone("microphone", DeckPermissionGroup.Optional,
         R.string.setup_permission_microphone, R.string.setup_permission_microphone_help),
     Camera("camera", DeckPermissionGroup.Optional,
@@ -57,11 +53,6 @@ internal enum class DeckPermission(
     fun supported(context: Context): Boolean = when (this) {
         Assistant -> context.getSystemService(RoleManager::class.java)?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true
         Accessibility, PhoneHelper -> Build.VERSION.SDK_INT >= Prerequisites.MIN_SDK
-        InstalledApps -> try {
-            context.packageManager.getPermissionInfo(GET_INSTALLED_APPS, 0).packageName == "com.lbe.security.miui"
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
         else -> true
     }
 
@@ -145,7 +136,6 @@ internal object DeckPermissions {
                     }
                     DeckPermissionRow(permission, connected, status)
                 }
-                DeckPermission.InstalledApps -> DeckPermissionRow(permission, granted(context, GET_INSTALLED_APPS))
                 DeckPermission.Microphone -> DeckPermissionRow(permission, granted(context, Manifest.permission.RECORD_AUDIO))
                 DeckPermission.Camera -> DeckPermissionRow(permission, granted(context, Manifest.permission.CAMERA))
             }
@@ -179,7 +169,6 @@ internal class DeckPermissionRequests(
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
             // 手机助手没有单一系统页：Web 设置页把它拆成无障碍/Shizuku 两行，就地处理。
             DeckPermission.PhoneHelper -> Unit
-            DeckPermission.InstalledApps -> requestOrOpenSettings(GET_INSTALLED_APPS)
             DeckPermission.Microphone -> requestOrOpenSettings(Manifest.permission.RECORD_AUDIO)
             DeckPermission.Camera -> requestOrOpenSettings(Manifest.permission.CAMERA)
         }
@@ -200,7 +189,7 @@ internal class DeckPermissionRequests(
             ))
             DeckPermission.Assistant -> openAssistant()
             DeckPermission.Accessibility -> openSettings(listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS)))
-            DeckPermission.InstalledApps, DeckPermission.Microphone, DeckPermission.Camera -> request(permission)
+            DeckPermission.Microphone, DeckPermission.Camera -> request(permission)
             DeckPermission.PhoneHelper -> return false
         }
         return true

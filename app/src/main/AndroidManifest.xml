@@ -157,6 +157,17 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".webshell.AssistantReadyReceiver" android:exported="false" />
+        <activity
+            android:name=".assistant.LockedAssistantActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.lockedVoice"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Deck" />
+
         <service
             android:name=".assistant.DeckAssistant"
             android:process=":assistant"

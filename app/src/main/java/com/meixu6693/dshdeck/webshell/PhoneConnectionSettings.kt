@@ -49,6 +49,7 @@ internal class PhoneConnectionSettings(
         if (activity !is WebShellActivity || !current() || activity.isFinishing || activity.isDestroyed ||
             !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !activity.hasWindowFocus()) return
         when (key) {
+            "lockedWake" -> flags.setLockedWake(enabled)
             "voiceAutoSubmit" -> flags.setVoiceAutoSubmit(enabled)
             "vendorWake" -> {
                 flags.setVendorWake(enabled)
@@ -155,6 +156,7 @@ internal class PhoneConnectionSettings(
             .put("previewVisible", flags.previewVisible())
             .put("previewOutside", flags.previewOutside())
             .put("previewAutoHide", flags.previewAutoHide())
+            .put("lockedWake", flags.lockedWake())
             .put("vendorWake", flags.vendorWake())
             .put("voiceAutoSubmit", flags.voiceAutoSubmit())
             .put("volumeKeyDarkScreen", flags.volumeKeyDarkScreen())

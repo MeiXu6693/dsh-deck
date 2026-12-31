@@ -685,9 +685,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         }
 
         fun restore(context: Context) {
-            if ((context.applicationContext as? com.meixu6693.dshdeck.DeckApp)?.foreground?.entered?.value != true ||
+            if (!com.meixu6693.dshdeck.webshell.DeckRecovery.eligible(context) ||
                 instance != null || !RemoteActivity.preferred(context) ||
-                com.meixu6693.dshdeck.settings.FeatureFlags.get(context).quitRequested() ||
                 !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
             runCatching {
                 val client = obtain(context, Intent())

@@ -4,5 +4,6 @@
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="com.meixu6693.dshdeck.assistant.DeckAssistantSessions"
     android:recognitionService=""
+    android:supportsLaunchVoiceAssistFromKeyguard="true"
     android:supportsAssist="true"
     android:supportsLocalInteraction="false" />

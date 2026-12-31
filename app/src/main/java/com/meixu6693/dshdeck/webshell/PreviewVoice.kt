@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import com.meixu6693.dshdeck.assistant.AssistantWindow
 import android.util.Base64
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -71,15 +73,21 @@ internal object PreviewVoice {
         var live = false
         val screenOff = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (current === this@Capture && !gate.sending) cancel()
+                if (current !== this@Capture || gate.sending) return
+                if (intent.action == Intent.ACTION_USER_PRESENT) wake?.let { afterUnlock(it) }
+                else if (wake?.waitingForUnlock != true) cancel()
             }
         }
+        var pendingText: String? = null
+        var unlockDeadline = 0L
+        fun unlocked() = AssistantWindow.primaryUnlocked(app) &&
+            !app.getSystemService(KeyguardManager::class.java).isDeviceLocked
         var job: Job? = null
         var silenceWatch: Job? = null
         fun valid() = WebShellHostKeeper.current()?.localControl === control &&
             (wake == null || wake.canListen(app)) &&
             !RemoteActivity.preferred(app) && app.getSystemService(PowerManager::class.java)?.isInteractive == true &&
-            app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+            (wake?.fromLockScreen == true && !gate.sending || unlocked())
     }
 
     private var current: Capture? = null
@@ -130,7 +138,9 @@ internal object PreviewVoice {
         val control = WebShellHostKeeper.current()?.localControl ?: return hint(app, R.string.overlay_voice_host)
         val capture = Capture(app, control, x, y, wake)
         if (!capture.valid()) return
-        ContextCompat.registerReceiver(app, capture.screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF),
+        ContextCompat.registerReceiver(app, capture.screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            if (wake?.fromLockScreen == true) addAction(Intent.ACTION_USER_PRESENT)
+        },
             ContextCompat.RECEIVER_NOT_EXPORTED)
         current = capture
         fromCapsule = wake == null
@@ -294,8 +304,12 @@ internal object PreviewVoice {
                 return
             }
             wake.transcribing = false
-            if (wake.automatic && FeatureFlags.get(capture.app).voiceAutoSubmit()) confirm(capture, 0)
-            else wake.transcript = text
+            if (wake.fromLockScreen) {
+                capture.pendingText = text
+                capture.unlockDeadline = SystemClock.elapsedRealtime() + 85_000
+                wake.waitForUnlock()
+                afterUnlock(wake)
+            } else deliver(capture, wake, text)
             return
         }
         val opened = runCatching {
@@ -307,8 +321,27 @@ internal object PreviewVoice {
         if (!opened) clear(R.string.voice_review_unavailable)
     }
 
+    // Keyguard visibility, window focus and USER_PRESENT can arrive in any order.
+    // Only a focused, unlocked window may consume the result, and only once.
+    fun afterUnlock(wake: WakeVoice) {
+        val capture = current ?: return
+        if (capture.wake !== wake || !wake.waitingForUnlock || !wake.focused || !capture.unlocked()) return
+        val text = capture.pendingText ?: return
+        if (SystemClock.elapsedRealtime() >= capture.unlockDeadline || !capture.valid()) return clear(null)
+        capture.pendingText = null
+        wake.unlocked()
+        deliver(capture, wake, text)
+    }
+
+    private fun deliver(capture: Capture, wake: WakeVoice, text: String) {
+        if (wake.automatic && FeatureFlags.get(capture.app).voiceAutoSubmit()) confirm(capture, 0)
+        else wake.transcript = text
+    }
+
     private fun confirm(capture: Capture, index: Int) {
-        if (current !== capture || !capture.gate.confirm(index)) return
+        if (current !== capture) return
+        if (!capture.unlocked() || !capture.valid()) return clear(null)
+        if (!capture.gate.confirm(index)) return
         capture.overlay.close()
         capture.wake?.sending = true
         label = capture.app.getString(R.string.voice_review_sending)

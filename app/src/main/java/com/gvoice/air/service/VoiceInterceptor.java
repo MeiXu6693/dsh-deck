@@ -48,8 +48,9 @@ public abstract class VoiceInterceptor extends ContextWrapper {
     }
 
     protected abstract boolean enabled();
-    protected abstract boolean canForward(String pkg);
-    protected abstract void forward(String pkg);
+    protected abstract boolean allowLocked();
+    protected abstract boolean canForward(String pkg, boolean locked);
+    protected abstract void forward(String pkg, boolean locked);
     protected abstract void trace(String stage);
 
     private static final long INTERCEPT_COOLDOWN_MS = 1400L;
@@ -220,7 +221,7 @@ public abstract class VoiceInterceptor extends ContextWrapper {
         if (lockAt > 0L && (now - lockAt) < SCREEN_OFF_SUPPRESS_MS) {
             return true;
         }
-        return wasKeyguardLocked;
+        return wasKeyguardLocked && !allowLocked();
     }
 
     private long recorderGraceUntilMs;
@@ -495,7 +496,8 @@ public abstract class VoiceInterceptor extends ContextWrapper {
         if (now - lastInterceptAtMs < INTERCEPT_COOLDOWN_MS) return false;
         if (isInterceptCircuitMuted(pkg)) return false;
 
-        if (!canForward(pkg)) {
+        boolean locked = wasKeyguardLocked;
+        if (!canForward(pkg, locked)) {
             trace("voice-not-ready");
             return false;
         }
@@ -517,7 +519,9 @@ public abstract class VoiceInterceptor extends ContextWrapper {
 
         // GVoice's non-privileged third-party handoff delay.
         trace("assistant-intercepted");
-        scheduleInterceptLaunch(() -> forward(pkg), 110L);
+        scheduleInterceptLaunch(() -> {
+            if (locked == wasKeyguardLocked) forward(pkg, locked);
+        }, 110L);
         return true;
     }
 

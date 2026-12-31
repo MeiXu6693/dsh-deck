@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.assistant
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,11 +44,16 @@ class DeckAssistant : VoiceInteractionService() {
     override fun onReady() {
         super.onReady()
         setDisabledShowContext(disabled)
+        sendBroadcast(Intent(this, com.meixu6693.dshdeck.webshell.AssistantReadyReceiver::class.java))
         if (!listening) {
             ContextCompat.registerReceiver(this, requests, IntentFilter(AssistantWindow.REQUEST),
                 ContextCompat.RECEIVER_NOT_EXPORTED)
             listening = true
         }
+    }
+
+    override fun onLaunchVoiceAssistFromKeyguard() {
+        LockedAssistantActivity.launch(this)
     }
 
     private fun stopListening() {
@@ -113,7 +119,9 @@ class DeckAssistantSessions : VoiceInteractionSessionService() {
                     hide()
                     // Only explicit system gestures may arm hands-free recording.
                     if (showFlags and (SHOW_SOURCE_ASSIST_GESTURE or SHOW_SOURCE_PUSH_TO_TALK) != 0) {
-                        timer.postDelayed({ WakeVoice.open(app) }, 200)
+                        if (app.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                            LockedAssistantActivity.launch(app)
+                        } else timer.postDelayed({ WakeVoice.open(app) }, 200)
                     }
                     return
                 }

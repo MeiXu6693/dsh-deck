@@ -7,6 +7,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -25,6 +27,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import com.meixu6693.dshdeck.remote.RemoteActivity
 import kotlinx.coroutines.launch
 
@@ -34,6 +37,13 @@ class WebShellKeepAliveService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observer: Job? = null
     private var started = false
+    private val permissions = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!intent.getBooleanExtra(NotificationManager.EXTRA_BLOCKED_STATE, false)) {
+                refreshNotification(context)
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -42,8 +52,7 @@ class WebShellKeepAliveService : Service() {
         DeckRecovery.serviceCreated()
         val flags = FeatureFlags.get(this)
         val initial = WebShellHostKeeper.state.value
-        val entered = (application as com.meixu6693.dshdeck.DeckApp).foreground.entered.value
-        if (flags.quitRequested() || (!entered && inactive(initial, remote.value))) {
+        if (flags.quitRequested() || (inactive(initial, remote.value) && !DeckRecovery.eligible(this))) {
             stopSelf()
             return
         }
@@ -55,11 +64,17 @@ class WebShellKeepAliveService : Service() {
             stopSelf()
             return
         }
-        started = true
+        // Check the previous process's recovery permission before writing our own marker.
         hosting = true
         if (inactive(initial, remote.value)) DeckRecovery.serviceReady(this)
+        DeckRecovery.running(this, true)
+        ContextCompat.registerReceiver(this, permissions, IntentFilter().apply {
+            addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
+            addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        started = true
         observer = scope.launch {
-            combine(WebShellHostKeeper.state, remote) { host, session -> host to session }
+            combine(WebShellHostKeeper.state, remote, refresh) { host, session, _ -> host to session }
                 .collect { (current, session) ->
                     if (flags.quitRequested() || inactive(current, session)) stopSelf()
                     else {
@@ -90,6 +105,8 @@ class WebShellKeepAliveService : Service() {
 
     override fun onDestroy() {
         hosting = false
+        if (started) unregisterReceiver(permissions)
+        DeckRecovery.running(this, false)
         observer?.cancel()
         scope.cancel()
         super.onDestroy()
@@ -147,6 +164,15 @@ class WebShellKeepAliveService : Service() {
         const val PICK_LOCATION = "com.meixu6693.dshdeck.PICK_LOCATION"
         private data class Session(val owner: Any, val name: String, val recovering: Boolean = false)
         private val remote = MutableStateFlow<Session?>(null)
+        private val refresh = MutableStateFlow(0L)
+
+        // Permission changes do not emit host state. Repost the same id even
+        // when the service was running with its notification suppressed.
+        internal fun refreshNotification(context: Context) {
+            if (!com.meixu6693.dshdeck.settings.DeckPermissions.notificationsAllowed(context)) return
+            if (hosting) refresh.update { it + 1 }
+            else if (remote.value != null || WebShellHostKeeper.state.value is HostState.Ready) start(context)
+        }
 
         internal fun connected(context: Context, owner: Any, name: String) {
             remote.value = Session(owner, name)

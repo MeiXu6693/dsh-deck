@@ -67,7 +67,7 @@ class RemoteActivity : ComponentActivity() {
     }
     internal fun requestDevicePermission(name: String) = devicePermission.launch(name)
     private val requestNotification = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && client?.connected == true) WebShellKeepAliveService.start(this)
+        if (granted) WebShellKeepAliveService.refreshNotification(this)
     }
 
     internal fun askNotification() {
@@ -104,6 +104,7 @@ class RemoteActivity : ComponentActivity() {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
                 connection.resume(this@RemoteActivity)
+                WebShellKeepAliveService.refreshNotification(this@RemoteActivity)
             }
         })
         setContent {

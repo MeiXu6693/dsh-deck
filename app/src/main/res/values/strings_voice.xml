@@ -47,4 +47,8 @@
     <string name="vendor_wake_sent">Sent to a new session</string>
     <string name="vendor_wake_confirm">Send voice command?</string>
     <string name="vendor_wake_workspace_missing">The default workspace is unavailable. Nothing was sent. Check your workspaces in DSH.</string>
+    <string name="locked_wake">Wake while locked</string>
+    <string name="locked_wake_detail">Requires phone assistant wake-up. When invoked on the lock screen, Deck records audio for your chosen transcription service. Text stays hidden until you unlock. Automatic submission sends it upon unlock, even if someone else spoke.</string>
+    <string name="locked_wake_hint">Unlock before reviewing or sending</string>
+    <string name="locked_wake_ready">Speech recognized. Unlock within 85 seconds.</string>
 </resources>

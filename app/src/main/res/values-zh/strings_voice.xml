@@ -46,4 +46,8 @@
     <string name="vendor_wake_sent">已发送到新会话</string>
     <string name="vendor_wake_confirm">确认发送语音指令？</string>
     <string name="vendor_wake_workspace_missing">默认工作区不可用，指令未发送。请在 DSH 中检查工作区。</string>
+    <string name="locked_wake">锁屏语音唤醒</string>
+    <string name="locked_wake_detail">需要同时开启厂商语音唤醒。锁屏时唤醒助手，Deck 会录音并交给所选语音服务转写。解锁前隐藏文字，不执行指令。若已开启自动输入，解锁后会直接发送，旁人也可能留下指令。</string>
+    <string name="locked_wake_hint">解锁后才会发送或显示文字</string>
+    <string name="locked_wake_ready">已识别，请在 85 秒内解锁手机</string>
 </resources>

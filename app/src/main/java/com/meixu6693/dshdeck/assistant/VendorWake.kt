@@ -16,8 +16,10 @@ internal class VendorWake(private val owner: ScreenAccessibility) : VoiceInterce
     override fun enabled(): Boolean = ScreenAccessibility.instance.value === owner &&
         flags.vendorWake() && !flags.quitRequested()
 
-    override fun canForward(pkg: String): Boolean {
-        if (!enabled() || app.appAccess.current().denial(pkg) != null || !WakeVoice.available(app)) return false
+    override fun allowLocked(): Boolean = flags.lockedWake()
+
+    override fun canForward(pkg: String, locked: Boolean): Boolean {
+        if (!enabled() || app.appAccess.current().denial(pkg) != null || !WakeVoice.available(app, locked)) return false
         val info = try {
             owner.packageManager.getApplicationInfo(pkg, 0)
         } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
@@ -26,8 +28,9 @@ internal class VendorWake(private val owner: ScreenAccessibility) : VoiceInterce
         return info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
     }
 
-    override fun forward(pkg: String) {
-        if (enabled() && app.appAccess.current().denial(pkg) == null) WakeVoice.open(app)
+    override fun forward(pkg: String, locked: Boolean) {
+        if (!canForward(pkg, locked)) return
+        if (locked) LockedAssistantActivity.launch(owner) else WakeVoice.open(app)
     }
 
     override fun trace(stage: String) = voiceStage(stage)

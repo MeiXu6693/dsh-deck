@@ -44,7 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -188,7 +187,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
     val foreground = AppForeground(::onDeckEntry)
     private var readyForWork = false
     private var startedForUser = false
-    private var idleShutdown: kotlinx.coroutines.Job? = null
 
     /** 更新镜像:用户可增删改排序;检查更新和下载都按它走,官方 GitHub 始终兜底。 */
     val updateMirrors: com.meixu6693.dshdeck.about.UpdateMirrorStore by lazy {
@@ -239,8 +237,6 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
 
     /** Main-thread only. Home and screen-off never change the entry state. */
     private fun onDeckEntry() {
-        idleShutdown?.cancel()
-        idleShutdown = null
         if (startedForUser) {
             volumeKeyDarkScreen.syncSwitch()
             return
@@ -313,28 +309,13 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         }
     }
 
-    /** Removing the task is distinct from both Home and a full quit. Keep
-     * real work alive, then release idle hosts without a polling timer. */
+    /** Swiping away the task hides UI. Only an explicit quit stops the host and connection. */
     internal fun removedFromRecents(root: android.content.Intent?) {
         if (!foreground.removed(root)) return
         capsule.stopNow()
         com.meixu6693.dshdeck.capsule.WebApprovals.dismiss()
         com.meixu6693.dshdeck.webshell.PhonePreviewPopup.setPreviewVisible(false)
         volumeKeyDarkScreen.syncSwitch()
-        idleShutdown = scope.launch(Dispatchers.Main.immediate) {
-            val running = androidx.compose.runtime.snapshotFlow {
-                com.meixu6693.dshdeck.webshell.PhonePreviewPopup.showRunningMark ||
-                    com.meixu6693.dshdeck.capsule.WebApprovals.waiting
-            }
-            combine(running, taskState.busy, com.meixu6693.dshdeck.task.WebPhoneTurns.awaitingHandoff) {
-                web, busy, handoff -> !web && !busy && handoff == null
-            }.first { it }
-            if (foreground.entered.value) return@launch
-            com.meixu6693.dshdeck.remote.RemoteConnection.shutdown()
-            com.meixu6693.dshdeck.webshell.WebShellHostKeeper.stop(
-                this@DeckApp, com.meixu6693.dshdeck.webshell.CloseReason.TaskRemoved,
-            )
-        }
     }
 
     /** 用户重新打开 Deck:补上退出时略过的启动工作(见 [com.meixu6693.dshdeck.DeckQuit])。 */

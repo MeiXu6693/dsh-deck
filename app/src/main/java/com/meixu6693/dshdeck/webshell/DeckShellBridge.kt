@@ -50,7 +50,7 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun requestVoiceSetting(proof: String?, key: String, enabled: Boolean): Boolean {
-        if (!authorized(proof) || (key != "vendorWake" && key != "voiceAutoSubmit")) return false
+        if (!authorized(proof) || (key != "vendorWake" && key != "lockedWake" && key != "voiceAutoSubmit")) return false
         bridgeOnShell {
             if (authorized(proof)) activity.requestVoiceSetting(connections, key, enabled)
         }
@@ -226,6 +226,8 @@ internal class DeckShellBridge(
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
             .put("voiceConfirmation", org.json.JSONObject()
+                .put("lockedWakeTitle", activity.getString(R.string.locked_wake))
+                .put("lockedWake", activity.getString(R.string.locked_wake_detail))
                 .put("vendorWakeTitle", activity.getString(R.string.vendor_wake))
                 .put("voiceAutoSubmitTitle", activity.getString(R.string.vendor_auto_title))
                 .put("vendorWake", activity.getString(R.string.vendor_wake_detail))

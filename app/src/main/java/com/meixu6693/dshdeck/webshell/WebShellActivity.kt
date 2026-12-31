@@ -74,7 +74,6 @@ import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionGroup
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import com.meixu6693.dshdeck.settings.DeckPermissions
-import com.meixu6693.dshdeck.settings.NotificationPermission
 import com.meixu6693.dshdeck.DeckApp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
@@ -297,7 +296,8 @@ class WebShellActivity : ComponentActivity() {
         } else pending.request.deny()
     }
 
-    private val deckPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    private val deckPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) WebShellKeepAliveService.refreshNotification(this)
         publishPermissionChange()
     }
 
@@ -1452,9 +1452,7 @@ class WebShellActivity : ComponentActivity() {
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.resume(this)
         voicePage.foreground = true
         PreviewVoice.attach(microphonePrompt)
-        if (WebShellHostKeeper.state.value is HostState.Ready && NotificationPermission.isBackported(this)) {
-            WebShellKeepAliveService.start(this)
-        }
+        WebShellKeepAliveService.refreshNotification(this)
         if (::webView.isInitialized && !rendererGone) {
             webView.onResume()
             publishUpdateForeground()

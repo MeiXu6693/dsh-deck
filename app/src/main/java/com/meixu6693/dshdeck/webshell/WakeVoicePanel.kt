@@ -1,6 +1,9 @@
 package com.meixu6693.dshdeck.webshell
 
 import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
+import android.os.PowerManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -49,8 +52,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.sqrt
 
-/** The accessibility window owns one request. No Activity or WebView is launched. */
-internal class WakeVoice private constructor(val automatic: Boolean) {
+/** One visible capture, either in the usual overlay or a dedicated secure lock-screen window. */
+internal class WakeVoice private constructor(val automatic: Boolean, private val lockWindow: Activity? = null) {
+    val fromLockScreen get() = lockWindow != null
+    var waitingForUnlock by mutableStateOf(false)
+        private set
+
+    fun waitForUnlock() {
+        val activity = lockWindow ?: return
+        waitingForUnlock = true
+        // Yield the screen to Android without asking it to dismiss the keyguard.
+        activity.setShowWhenLocked(false)
+        Toast.makeText(activity, R.string.locked_wake_ready, Toast.LENGTH_LONG).show()
+    }
+
+    fun unlocked() {
+        waitingForUnlock = false
+    }
+
     private var window: OverlayWindow? = null
     var closed = false
         private set
@@ -68,25 +87,37 @@ internal class WakeVoice private constructor(val automatic: Boolean) {
         if (showing === this) showing = null
         window?.close()
         window = null
+        lockWindow?.finish()
     }
 
-    fun canListen(context: Context) = focused && !closed && window?.isOpen == true && permitted(context)
+    fun canListen(context: Context) = focused && !closed &&
+        (lockWindow?.let { !it.isFinishing && !it.isDestroyed } ?: (window?.isOpen == true)) &&
+        permitted(context, fromLockScreen)
 
     companion object {
         private var showing: WakeVoice? = null
 
-        fun permitted(context: Context): Boolean {
+        fun permitted(context: Context, locked: Boolean = false): Boolean {
             val app = context.applicationContext as DeckApp
             val flags = FeatureFlags.get(app)
-            return flags.vendorWake() && !flags.quitRequested() && !RemoteActivity.preferred(app) &&
+            val screenAllowed = if (locked) {
+                flags.lockedWake() && app.getSystemService(PowerManager::class.java).isInteractive
+            } else AssistantWindow.primaryUnlocked(app)
+            return screenAllowed && flags.vendorWake() && !flags.quitRequested() && !RemoteActivity.preferred(app) &&
                 !app.appAccess.sensitiveUi && !app.phone.smsLogin.privateLoginActive &&
-                ScreenAccessibility.instance.value != null && AssistantWindow.primaryUnlocked(app) &&
+                ScreenAccessibility.instance.value != null &&
                 app.getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_NORMAL &&
                 app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         }
 
-        fun available(context: Context) = showing == null && !PreviewVoice.busy && permitted(context) &&
-            ChannelSetup(context).completed
+        fun available(context: Context, locked: Boolean = false) =
+            showing == null && !PreviewVoice.busy && permitted(context, locked) && ChannelSetup(context).completed
+
+        fun locked(activity: Activity): WakeVoice? {
+            if (!activity.getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+                !available(activity, locked = true)) return null
+            return WakeVoice(FeatureFlags.get(activity).voiceAutoSubmit(), activity).also { showing = it }
+        }
 
         fun open(context: Context) {
             if (!available(context)) return
@@ -108,14 +139,15 @@ internal class WakeVoice private constructor(val automatic: Boolean) {
 }
 
 @Composable
-private fun WakeVoicePanel(wake: WakeVoice) {
+internal fun WakeVoicePanel(wake: WakeVoice) {
     val cancel = { PreviewVoice.cancelWake(wake) }
     val view = LocalView.current
     val context = LocalContext.current
     DisposableEffect(view, wake) {
         val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-            if (wake.focused && !focused) cancel()
+            if (wake.focused && !focused && !wake.waitingForUnlock) cancel()
             wake.focused = focused
+            if (focused) PreviewVoice.afterUnlock(wake)
         }
         view.viewTreeObserver.addOnWindowFocusChangeListener(listener)
         wake.focused = view.hasWindowFocus()
@@ -128,7 +160,7 @@ private fun WakeVoicePanel(wake: WakeVoice) {
         // Wait for the visible cancel control. Only start the local runtime, never its UI.
         withFrameNanos { }
         if (wake.closed) return@LaunchedEffect
-        if (!WakeVoice.permitted(context)) {
+        if (!WakeVoice.permitted(context, wake.fromLockScreen)) {
             cancel()
             return@LaunchedEffect
         }
@@ -154,6 +186,7 @@ private fun WakeVoicePanel(wake: WakeVoice) {
     val colors = DeckTheme.colors
     val transcript = wake.transcript
     val title = when {
+        wake.waitingForUnlock -> R.string.locked_wake_ready
         wake.sending -> R.string.voice_review_sending
         transcript != null -> R.string.vendor_wake_confirm
         wake.listening -> R.string.vendor_wake_listening
@@ -173,7 +206,11 @@ private fun WakeVoicePanel(wake: WakeVoice) {
                         Text(stringResource(title), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             style = DeckType.BodyStrong, color = colors.ink)
                         if (!wake.sending) Text(
-                            stringResource(if (wake.automatic) R.string.vendor_auto_hint else R.string.vendor_review_hint),
+                            stringResource(when {
+                                wake.fromLockScreen && transcript == null -> R.string.locked_wake_hint
+                                wake.automatic -> R.string.vendor_auto_hint
+                                else -> R.string.vendor_review_hint
+                            }),
                             style = DeckType.Caption, color = colors.ink2,
                         )
                     }

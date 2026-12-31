@@ -58,10 +58,10 @@
         if (confirm && pending && attr(confirm, "data-deck-voice-confirm") === pending &&
             closest(confirm, '[role="dialog"][aria-modal="true"]')) {
           decision = { event, setting: pending + ":on" };
-        } else if (setting === "vendorWake:off" || setting === "voiceAutoSubmit:off") {
+        } else if (setting === "vendorWake:off" || setting === "lockedWake:off" || setting === "voiceAutoSubmit:off") {
           decision = { event, setting };
         }
-        if (setting === "vendorWake:on" || setting === "voiceAutoSubmit:on") pending = setting.split(":")[0];
+        if (setting === "vendorWake:on" || setting === "lockedWake:on" || setting === "voiceAutoSubmit:on") pending = setting.split(":")[0];
         else if (confirm || closest(event.target, "button") ||
             !closest(event.target, '[role="dialog"][aria-modal="true"]')) pending = null;
       }, true);

@@ -3,8 +3,12 @@ package com.meixu6693.dshdeck.remote
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -23,6 +27,9 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.size
@@ -47,6 +54,7 @@ import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import com.meixu6693.dshdeck.settings.NotificationPermission
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -55,6 +63,14 @@ import com.meixu6693.dshdeck.setup.ui.ChannelSetup
 /** Owns the window and Android activity results. The transport outlives this window. */
 class RemoteActivity : ComponentActivity() {
     private var client: RemoteConnection? = null
+    private var preview by mutableStateOf<Bitmap?>(null)
+
+    internal fun previewRecovery(view: WebView) {
+        preview = recoveryFrame(window, view)
+    }
+
+    internal fun clearRecovery() { preview = null }
+
     internal val files = RemoteFiles(this)
     internal val devicePanel = com.meixu6693.dshdeck.webshell.DeckDevicePanel(this, remote = true)
     internal fun activeWeb(page: RemoteDshWeb) = client?.let { it.ui === this && it.activeWeb(page) } == true
@@ -115,6 +131,13 @@ class RemoteActivity : ComponentActivity() {
                 DeckTheme(dark = dark, reduceMotion = animationsOff(this@RemoteActivity)) {
                     val screen = setup
                     val current = page
+                    val frame = preview
+                    // One window per outage, even if a retry is waiting for
+                    // connectivity indefinitely or the next handshake stalls.
+                    if (frame != null) LaunchedEffect(frame) {
+                        delay(12_000L)
+                        clearRecovery()
+                    }
                     Box(Modifier.fillMaxSize()) {
                         // Prefer the private-display host so background throttling cannot stop
                         // the client's polling and retries. The Activity copy is only a fallback.
@@ -132,6 +155,10 @@ class RemoteActivity : ComponentActivity() {
                             @OptIn(ExperimentalLayoutApi::class)
                             val keyboardVisible = WindowInsets.isImeVisible
                             AndroidView(factory = { current.host }, modifier = Modifier.fillMaxSize()) { host ->
+                                host.importantForAccessibility = if (screen?.kind == "retry")
+                                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                                host.descendantFocusability = if (screen?.kind == "retry")
+                                    ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
                                 host.setGesturesEnabled(!keyboardVisible)
                                 host.shellInsets.darkIcons = !dark
                                 host.shellInsets.update(
@@ -144,7 +171,9 @@ class RemoteActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        if (screen != null) RemoteSetupScreen(screen, window, this@RemoteActivity::openBrowser,
+                        if (frame != null && screen?.kind == "retry") {
+                            RemoteRecovery(frame, this@RemoteActivity::clearRecovery)
+                        } else if (screen != null) RemoteSetupScreen(screen, window, this@RemoteActivity::openBrowser,
                             retryAction = { action("recovery", it) }) {
                             if (screen.kind == "openingWeb" && current?.official != null) current.cancelLogin()
                             else local(skipped = true)
@@ -218,6 +247,7 @@ class RemoteActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        clearRecovery()
         client?.takeIf { it.ui === this }?.prompt?.dismiss()
         super.onPause()
     }

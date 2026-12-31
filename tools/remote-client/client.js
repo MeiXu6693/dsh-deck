@@ -286,12 +286,12 @@ async function directory(entry, problem = '') {
 // its own DSH Web application in an isolated WebView with no DeckRemote port.
 let switching = false
 
-async function disconnect() {
+async function disconnect(interrupted = false) {
   const old = link
   link = undefined
   if (old) cancelPhoneRetry(old)
   phone?.close()
-  await native('web.close').catch(() => {})
+  await native('web.close', { interrupted }).catch(() => {})
   old?.controller.abort()
   if (old?.requested) {
     await old.core.rpc('dsh.web.close', {}, undefined, { timeoutMs: 4000 }).catch(() => {})
@@ -474,21 +474,21 @@ async function recover(l, problem = 'lost', terminal, immediate) {
   const n = ++epoch
   const target = login.last.deviceId
   const state = recovery = { n, target }
+  const interrupted = Boolean(l && !terminal && problem === 'lost')
   if (l) l.live = false
   switching = true
   try {
-    if (l) await disconnect()
+    if (l) await disconnect(interrupted)
     if (!current(n)) return
     switching = false
     let items = []
     for (let attempt = 0; current(n) && recovery === state && login.last?.deviceId === target; attempt++) {
-      if (terminal) {
-        if (!items.length) items = await refreshDirectory(n).catch(() => [])
-        if (current(n)) return stopRecovery(terminal, items)
-        return
-      }
+      // An explicit refusal must not wait on another network request.
+      if (terminal) return stopRecovery(terminal, items.length ? items : allHosts())
       const name = allHosts().find(row => row.deviceId === target)?.name || login.last.name || ''
-      const choice = immediate || await native('retry', { seconds: retrySeconds(attempt), name, problem })
+      const choice = immediate || await native('retry', {
+        seconds: retrySeconds(attempt), fast: interrupted && attempt === 0, name, problem,
+      })
       immediate = undefined
       if (!current(n) || recovery !== state) return
       if (choice === 'manage') {
@@ -526,6 +526,9 @@ async function activate(l) {
   signal.throwIfAborted()
   await show('web')
   signal.throwIfAborted()
+  // onClose can run before the UI acknowledgement, while live is still
+  // false. Preserve its reason, especially replacement and revocation.
+  if (l.failure) throw l.failure
   l.live = true
   if (!await native('online') && l === link && l.live) return void recover(l, 'lost')
   if (l !== link || !l.live) return

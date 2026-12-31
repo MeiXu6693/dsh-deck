@@ -20,7 +20,7 @@ import org.json.JSONObject
 /** Android networking for the bundled upstream client. No cookie jar or redirects. */
 internal class RemoteNetwork(
     builder: OkHttpClient.Builder = OkHttpClient.Builder(),
-    private val revoke: () -> Unit,
+    private val revoke: (lastSocketLost: Boolean) -> Unit,
 ) {
     private val client = builder.followRedirects(false).followSslRedirects(false)
         .pingInterval(20, TimeUnit.SECONDS).retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
@@ -106,7 +106,7 @@ internal class RemoteNetwork(
                 if (sockets.isEmpty()) {
                     gateway = null
                     relays.clear()
-                    revoke()
+                    revoke(true)
                 }
             }
             // Carry the upstream close semantics without forwarding arbitrary server text.
@@ -172,7 +172,7 @@ internal class RemoteNetwork(
         relays.clear()
         val active = sockets.values.toList()
         sockets.clear()
-        revoke()
+        revoke(false)
         closeAsync(active)
     }
 

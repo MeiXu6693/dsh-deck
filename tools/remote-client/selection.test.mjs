@@ -68,14 +68,15 @@ export const DSH_WEB_CAPABILITY = 'dsh.web.v1', DEFAULT_ADAPTIVE_CAPABILITIES = 
 export const dshWebGrantSchema = { parse: value => value }
 export class AdaptiveTransport { constructor() { calls.push('transport') } }
 export class ClientSecureTransport {}
+let closeCore, grants = 0
 export class RemoteClientCore {
-  onClose() {}
+  onClose(handler) { closeCore = handler }
   async connect() {}
   async close() {}
   async negotiateSecureMessageLimit() {}
   async rpc(method) {
     if (method === 'harness.transport.describe') return { capabilities: [DSH_WEB_CAPABILITY, 'plugin.stream.v1'] }
-    if (method === 'dsh.web.open') return { expiresAt: Date.now() + 60000 }
+    if (method === 'dsh.web.open') return { browserGrant: 'fixture-' + ++grants, expiresAt: Date.now() + 60000 }
     if (method !== 'dsh.web.close') throw Error(method)
     closedGrants++
   }
@@ -207,6 +208,114 @@ test('web recovery restores the session and only the checked update can run once
   assert.equal(installed, target)
   assert.ok(!calls.includes('pluginManager/updateBundle'))
   assert.ok(!calls.includes('cleared'))
+})
+
+// Drive the same close/activation race as the real bridge. A pending retry
+// represents Android's timer or its wait for a usable network.
+async function relay(t, closeAtCommit = false) {
+  const client = new URL('./client.js?' + encodeURIComponent(t.name), import.meta.url).href
+  const hooks = registerHooks({ resolve(id, context, next) {
+    if (context.parentURL !== client || id === './policy.js') return next(id, context)
+    return { url: import.meta.url, shortCircuit: true }
+  } })
+  const original = items[0]
+  t.after(() => {
+    items[0] = original
+    hooks.deregister()
+    directHarness = undefined
+    delete globalThis.window
+  })
+  let command
+  globalThis.window = { addEventListener(_, fn) {
+    command = (command, session) => fn({ detail: { command, session } })
+  } }
+  const events = [], waits = []
+  const args = op => events.filter(e => e.op === op).map(e => e.data)
+  directHarness = async (op, data) => {
+    events.push({ op, data })
+    if (op === 'load') return { state: JSON.stringify({
+      phoneSetupDone: true, identity: { deviceId: 'mobile' }, credentials: { accessTokenExpiresAt: Date.now() + 60000 },
+      last: original, pins: { A: original.identityKey },
+    }) }
+    if (op === 'setup' && data.kind === 'web' && closeAtCommit) closeCore({ code: 'CONNECTION_REPLACED' })
+    if (op === 'setup' && data.kind === 'hosts') return new Promise(() => {})
+    if (op === 'retry') {
+      const wait = Promise.withResolvers()
+      waits.push(wait)
+      return wait.promise
+    }
+    return true
+  }
+  await import(client)
+  await flush()
+  return { args, command, waits }
+}
+
+test('relay loss retries once quickly, backs off offline and renews only the checked host and session', async t => {
+  const { args, command, waits } = await relay(t)
+  command('session', 'alpha')
+  await flush()
+  const previous = closeCore
+  previous({ code: 'TRANSPORT_CLOSED' })
+  await flush()
+  assert.equal(args('web.close')[0].interrupted, true)
+  assert.equal(args('retry')[0].fast, true)
+  assert.deepEqual(args('setup').map(s => s.kind), ['refresh', 'openingWeb', 'web'])
+  items[0] = { ...items[0], online: false }
+  waits[0].resolve('again')
+  await flush()
+  assert.equal(args('retry')[1].fast, false)
+  assert.equal(args('retry')[1].problem, 'offline')
+  assert.equal(args('web.open').length, 1)
+  items[0] = { ...items[0], online: true }
+  waits[1].resolve('again')
+  await flush()
+  const [first, second] = args('web.open')
+  assert.notEqual(first.browserGrant, second.browserGrant)
+  assert.equal(second.resume, 'alpha')
+  assert.equal(args('authorize').length, 2)
+  assert.deepEqual(args('authorize')[1], args('authorize')[0])
+  assert.ok(args('connect').every(c => c.automatic))
+  previous({ code: 'CONNECTION_REPLACED' })
+  await flush()
+  assert.equal(args('selection.clear').length, 0)
+  assert.equal(args('web.close').length, 1)
+  assert.equal(args('setup').at(-1).kind, 'web')
+})
+
+test('a terminal close while committing the page stops without a retry or another directory request', async t => {
+  const initial = directories
+  const { args, waits } = await relay(t, true)
+  assert.equal(waits.length, 0)
+  assert.equal(args('selection.clear').length, 1)
+  assert.equal(args('setup').at(-1).problem, 'denied')
+  assert.equal(directories, initial + 1)
+})
+
+test('changing the pinned identity during recovery cannot open another page', async t => {
+  const { args, waits } = await relay(t)
+  closeCore({ code: 'TRANSPORT_CLOSED' })
+  await flush()
+  items[0] = { ...items[0], identityKey: 'different' }
+  waits[0].resolve('again')
+  await flush()
+  assert.equal(args('authorize').length, 1)
+  assert.equal(args('web.open').length, 1)
+  assert.equal(args('selection.clear').length, 1)
+  assert.equal(args('setup').at(-1).problem, 'identity')
+})
+
+test('disconnect while offline discards a late retry wake-up', async t => {
+  const { args, waits, command } = await relay(t)
+  closeCore({ code: 'TRANSPORT_CLOSED' })
+  await flush()
+  command('recovery', 'disconnect')
+  await flush()
+  waits[0].resolve('again')
+  await flush()
+  assert.equal(args('web.open').length, 1)
+  assert.equal(args('setup').at(-1).kind, 'hosts')
+  assert.equal(JSON.parse(args('store').at(-1).value).last, undefined)
 })
 
 test('direct-only first run, rename, cold start, cancellation, retry and removal never use the Remote directory', async t => {

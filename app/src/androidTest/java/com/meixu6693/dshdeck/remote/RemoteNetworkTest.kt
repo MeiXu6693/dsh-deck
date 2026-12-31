@@ -124,7 +124,7 @@ class RemoteNetworkTest {
         expect(3, "open")
         socket(3)
         expect(3, "close")
-        data.await().cancel()
+        assertTrue(data.await().close(1012, "server shutdown"))
         expect(2, "close")
         assertFalse(network.connected)
         assertEquals(initial + 1, revocations)

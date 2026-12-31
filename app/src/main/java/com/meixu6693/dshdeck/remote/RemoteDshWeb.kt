@@ -92,6 +92,7 @@ internal class RemoteDshWeb(
     private var closed = false
     private var isolated = false
     private var broken = false
+    val canPreview get() = official == null && pageCommitted && !closed && !broken
     var session: String? = null
         private set
     var hostPhone = false
@@ -150,7 +151,7 @@ internal class RemoteDshWeb(
     }
 
     fun userInput() {
-        if (connection.foreground && awaitingResume) {
+        if (connection.foreground && connection.activeWeb(this) && awaitingResume) {
             awaitingResume = false
             select(visibleComposer)
         }

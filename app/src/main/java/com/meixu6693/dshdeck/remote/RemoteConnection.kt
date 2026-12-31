@@ -24,6 +24,7 @@ import org.json.JSONObject
 import android.content.ContextWrapper
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.view.ViewGroup
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
@@ -55,8 +56,8 @@ internal class RemoteConnection private constructor(context: Context, private va
     private val store = RemoteStore(applicationContext)
     private val phone by lazy { RemotePhone(this) }
     private val sessionOwner = Any()
-    private val network = RemoteNetwork {
-        dropWeb()
+    private val network = RemoteNetwork { lastSocketLost ->
+        dropWeb(interrupted = lastSocketLost)
         if (!leaving && selectedBinding != null) {
             WebShellKeepAliveService.reconnecting(this, sessionOwner, selectedName)
         } else WebShellKeepAliveService.disconnected(sessionOwner)
@@ -177,6 +178,7 @@ internal class RemoteConnection private constructor(context: Context, private va
 
     fun requestLocation(activity: RemoteActivity) {
         if (ui !== activity || leaving || locationBusy) return
+        activity.clearRecovery()
         openPicker = true
         maybePickLocation()
     }
@@ -269,15 +271,18 @@ internal class RemoteConnection private constructor(context: Context, private va
         page?.deviceSettings?.refresh()
     }
 
-    private fun dropWeb() {
+    private fun dropWeb(interrupted: Boolean = false) {
         val visit = browser
         browser = null
         visit?.close()
         val old = page
+        val preview = interrupted && foreground && old != null && old.canPreview && ownsWeb(old) &&
+            selectedBinding != null && !locationBusy && prompt == null && !settingsOpen && guide == null
         page = null
         guide = null
         settingsOpen = false
         revokePhone()
+        if (preview) ui?.previewRecovery(old.view)
         old?.destroy()
     }
 
@@ -416,22 +421,39 @@ internal class RemoteConnection private constructor(context: Context, private va
         maybePickLocation()
         val connectivity = getSystemService(ConnectivityManager::class.java)
         val before = connectivity.activeNetwork
+        val validated = NetworkCapabilities.NET_CAPABILITY_VALIDATED
+        val wasOffline = before?.let { connectivity.getNetworkCapabilities(it) }?.hasCapability(validated) == false
         val wake = CompletableDeferred<Unit>()
         wakeRetry?.complete(Unit)
         wakeRetry = wake
         val callback = object : ConnectivityManager.NetworkCallback() {
+            private var offline = wasOffline
+
             override fun onAvailable(network: Network) {
                 if (network != before) wake.complete(Unit)
+            }
+
+            override fun onLost(network: Network) {
+                if (network == before) offline = true
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (network != before) return
+                val online = capabilities.hasCapability(validated)
+                if (offline && online) wake.complete(Unit)
+                offline = !online
             }
         }
         val registered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
         try {
             // No network means a timed retry cannot help. Register first so
             // the transition back online cannot fall between check and wait.
-            if (registered && before == null && connectivity.activeNetwork == null) {
+            if (registered && connectivity.activeNetwork == null) {
                 wake.await()
             } else {
-                withTimeoutOrNull(msg.optInt("seconds").coerceIn(1, 30) * 1000L) { wake.await() }
+                val delayMs = if (msg.optBoolean("fast")) kotlin.random.Random.nextLong(250L, 501L)
+                    else msg.optInt("seconds").coerceIn(1, 30) * 1000L
+                withTimeoutOrNull(delayMs) { wake.await() }
             }
         } finally {
             if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) }
@@ -441,6 +463,7 @@ internal class RemoteConnection private constructor(context: Context, private va
     }
 
     private fun clearSelection() {
+        ui?.clearRecovery()
         if (prefs.getBoolean("restoreRemote", true)) prefs.edit().putBoolean("restoreRemote", false).commit()
         selectedBinding = null
         selectedName = ""
@@ -472,6 +495,7 @@ internal class RemoteConnection private constructor(context: Context, private va
             if (kind == "web") require(page != null && connected)
             if ((kind == "login" || kind == "scanner") && page != null) revokePhone()
             val next = if (kind == "web") null else RemoteSetup(msg)
+            ui?.clearRecovery()
             setup?.result?.complete(null)
             setup = next
             if (next == null) page?.deviceSettings?.refresh()
@@ -566,7 +590,10 @@ internal class RemoteConnection private constructor(context: Context, private va
             val binding = msg.getString("binding")
             require(binding == confirmedBinding)
             confirmedBinding = null
-            if (binding != selectedBinding) revokePhone()
+            if (binding != selectedBinding) {
+                ui?.clearRecovery()
+                revokePhone()
+            }
             if (!integrated || selectedBinding != binding && !confirmedAutomatic) {
                 prefs.edit().putBoolean("restoreRemote", false).apply()
             }
@@ -581,7 +608,7 @@ internal class RemoteConnection private constructor(context: Context, private va
         }
         "web.supported" -> integrated || RemoteBrowserSession.available(this)
         "web.open" -> openWeb(msg)
-        "web.close" -> dropWeb()
+        "web.close" -> dropWeb(interrupted = msg.optBoolean("interrupted"))
         "official.forget" -> {
             val id = msg.getString("siteId")
             require(page?.official?.address?.id != id)
@@ -616,7 +643,12 @@ internal class RemoteConnection private constructor(context: Context, private va
             else -> R.string.remote_scan_failed
         }))
         "notice" -> toast(msg.optString("text"))
-        "disconnect" -> network.disconnect()
+        "disconnect" -> {
+            // The controller has invalidated the previous attempt. Release
+            // its network callback even if the device stays offline.
+            wakeRetry?.complete(Unit)
+            network.disconnect()
+        }
         "bundle" -> bundle(msg)
         "plugin.checked" -> page?.checked(msg)
         "phone.open" -> {

@@ -12,9 +12,9 @@
 
 ### DS Harness Remote
 
-只有打开扫码时才申请相机权限。扫描电脑上 DSH Remote 插件显示的配对码。确认服务地址和主机指纹，按手机提示在电脑上输入 8 位验证码并确认绑定。手机不会代替电脑提交确认。配对按[上游协议](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/device-pairing-v1.md)进行，本版只接受 dsh.r2049.cn 的配对码。配对授权只针对这台主机，无法借此取得其他主机的访问权。
+只有打开扫码时才申请相机权限。扫描电脑上 DSH Remote 插件显示的配对码。确认服务地址和主机指纹，按手机提示在电脑上输入 8 位验证码并确认绑定。手机不会代替电脑提交确认。配对按[上游协议](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/docs/device-pairing-v1.md)进行，本版只接受 dsh.r2049.cn 的配对码。配对授权只针对这台主机，无法借此取得其他主机的访问权。
 
-也可登录电脑端使用的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/packages/app-core/src/services/api.ts)。在系统浏览器授权或用另一台设备扫描手机显示的登录码。请勿分享登录码、配对码或验证码。
+也可登录电脑端使用的 Remote 账号。账号密码、二次验证、授权渠道发现、登录码、设备登记和刷新沿用[上游客户端](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/packages/app-core/src/services/api.ts)。在系统浏览器授权或用另一台设备扫描手机显示的登录码。请勿分享登录码、配对码或验证码。
 
 普通会话、位置切换、连接风险提示和插件弹窗可截图。登录、扫码和配对时临时保护屏幕，退出这些页面后恢复。
 
@@ -30,7 +30,7 @@
 
 通过官方直连使用手机功能时，Android Use 从 `0.6.16-dev.1` 起提供手机通道。Deck Dev 首次安装会选开发版。已装 `0.6.15` 的主机仍可聊天，试用手机功能时，到主机「插件 → 我的 → Android Use → 版本信息」展开版本列表，勾选「显示预发布版本」后更新。
 
-**DS Harness Remote** 在主机 DSH 安装并登录 ds-harness-remote，启用 Host 和 Harness v3。主机需要运行 DSH Web，Remote 插件和服务端需要支持[原版网页接入](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/dsh-web-client.zh.md)及 `dsh.web.v1`。手机需要支持多配置文件的系统 WebView。需要操作手机时，还要在主机 DSH 插件页安装 Android Use 组合包 dsh-deck-bridge，开启 Computer Use，并在 Remote 的「第三方插件授权」中仅允许该包的 `stream dsh-deck-bridge/phone`。需要支持 [plugin.stream.v1](https://github.com/liguobao/ds-harness-remote/blob/a3f2a262342fc2773c0026d7d2f78265effb84fc/docs/plugin-integration.md) 的上游版本。缺少手机控制插件或授权时仍可使用主机的 DSH Web。
+**DS Harness Remote** 在主机 DSH 安装并登录 ds-harness-remote，启用 Host 和 Harness v3。主机需要运行 DSH Web，Remote 插件和服务端需要支持[原版网页接入](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/docs/dsh-web-client.zh.md)及 `dsh.web.v1`。手机需要支持多配置文件的系统 WebView。需要操作手机时，还要在主机 DSH 插件页安装 Android Use 组合包 dsh-deck-bridge，开启 Computer Use，并在 Remote 的「第三方插件授权」中仅允许该包的 `stream dsh-deck-bridge/phone`。需要支持 [plugin.stream.v1](https://github.com/liguobao/ds-harness-remote/blob/032dc17a8bdc41b756336889d58d7ee200c8862a/docs/plugin-integration.md) 的上游版本。缺少手机控制插件或授权时仍可使用主机的 DSH Web。
 
 通过 Remote 首次连接成功会查询主机插件清单。Remote 网关没有提供首次安装接口，缺失时 Deck 提示在主机的插件页安装并启用。Android Use 组合包内含手势。手机控制需要支持就绪确认的组合包（开发版从 `0.6.14-dev.9` 起，稳定系列从 `0.6.14` 起）。Deck 按实际协商结果判断主机是否支持手机流，上游仍未发布新版时可以照常使用已支持的网页功能。已单独安装手势插件的主机，需先移除独立安装的 dsh-deck-touch，避免同名插件重复加载。点「重新检查」核对是否已加载。Linux 主机首次安装时会尝试启用自动电脑操作。曾主动关闭的用户如需操作手机，请在当前 Web 配置中重新启用。已提示过且结果未变化时不重复弹窗，旧版插件未提供统一更新入口时，可在主机 DSH 的插件页升级。
 

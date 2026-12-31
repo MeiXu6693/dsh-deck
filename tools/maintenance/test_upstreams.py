@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,9 +15,21 @@ class UpstreamInputsTest(unittest.TestCase):
         recipe, deps, members, projects = upstreams.inventory()
         self.assertEqual(recipe["oronix"]["commit"], projects["janux"].base)
         self.assertEqual("reference only", projects["extinguish"].kind)
-        self.assertIn(upstreams.BUNDLE, deps)
+        self.assertEqual({"@deepseek-ai/dsh", upstreams.BUNDLE}, set(deps))
         self.assertIn("dsh-cua-android", members)
         self.assertTrue(set(members).isdisjoint(deps))
+
+    def test_report_focuses_on_features_and_keeps_bundle_members(self):
+        report = subprocess.check_output(
+            [sys.executable, upstreams.__file__], text=True, encoding="utf-8",
+        )
+        _, deps, members, projects = upstreams.inventory()
+        for name, version in {**deps, **members}.items():
+            self.assertIn(f"{name}@{version}", report)
+        for source in projects.values():
+            self.assertIn(f"{source.project}/tree/{source.base}", report)
+        for tool in ("pnpm@", "koffi@", "Node "):
+            self.assertNotIn(tool, report)
 
     def test_members_come_from_the_verified_bridge_entry(self):
         recipe, files = upstreams.inputs()

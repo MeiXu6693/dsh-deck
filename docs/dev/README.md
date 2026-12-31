@@ -8,7 +8,7 @@
 
 ## 验证入口
 
-升级依赖或移植修复时，先查[上游维护关系](upstreams.md)，从现有清单核对基线，按来源比较差异。
+升级 DSH、Janux 等功能组件或移植修复时，先查[上游维护关系](upstreams.md)，核对基线，按来源比较差异。
 
 在仓库根目录运行 `bash tools/maintenance/verify.sh`。按需传入目标，例如 `bash tools/maintenance/verify.sh docs host`。环境要求和实际调用见 [CI](../../.github/workflows/ci.yml)，目标、默认范围和步骤见[验证脚本](../../tools/maintenance/verify.sh)。原生输入与缓存见 [Janux](../../tools/janux/README.md)。
 

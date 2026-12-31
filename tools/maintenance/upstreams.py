@@ -1,4 +1,4 @@
-"""Read Deck's checked-in baselines or compare two upstream Git trees offline."""
+"""Show upstreams behind Deck features or compare their Git trees offline."""
 import argparse
 import hashlib
 import json
@@ -70,7 +70,7 @@ def sources(recipe):
         "janux": Source(oronix, engine, "release binary", {
             "janux": "janux/src/main/kotlin/com/meixu6693/dshdeck/core/sandbox/JanuxRuntime.kt",
         }),
-        "bubblewrap": Source(bwrap, bubble, "patched build", {".": "tools/janux/android-devices.patch"}),
+        "bubblewrap": Source(bwrap, bubble, "Janux sandbox patch", {".": "tools/janux/android-devices.patch"}),
         "remote": Source(remote, revision, "built client", {
             **{f"packages/{name}/src": "tools/remote-client/client.js"
                for name in ("client-core", "protocol", "crypto", "p2p", "webrtc")},
@@ -107,7 +107,9 @@ def inventory():
     parent = "node_modules/" + BUNDLE
     members = {name: packages[parent + "/node_modules/" + name]["version"]
                for name in packages[parent]["bundleDependencies"]}
-    return recipe, packages[""]["dependencies"], members, projects
+    # The runtime contract verifies the whole lock. Surface only the host and its feature bundle.
+    features = {name: packages[""]["dependencies"][name] for name in ("@deepseek-ai/dsh", BUNDLE)}
+    return recipe, features, members, projects
 
 
 def compare(source, repo, ref):
@@ -155,16 +157,16 @@ def main():
                 print(f"  {path} -> {local}")
             print(changes or "No changes in the reviewed paths.")
         else:
-            print("Deck build inputs (not an installed profile)")
+            print("Deck feature upstreams (repository baselines)")
             for name, version in deps.items():
                 print(f"  {name}@{version}")
                 if name == BUNDLE:
                     for child, child_version in members.items():
                         print(f"    {child}@{child_version}")
-            print(f"  Node {recipe['nodeDist']['version']} ABI {recipe['nodeAbi']}")
-            print(f"  Oronix {recipe['oronix']['version']} libjanux.so SHA-256 {recipe['libjanux']['sha256']}")
             for name, source in projects.items():
                 print(name, f"({source.kind})", f"https://github.com/{source.project}/tree/{source.base}")
+                if name == "janux":
+                    print(f"  Oronix {recipe['oronix']['version']} libjanux.so SHA-256 {recipe['libjanux']['sha256']}")
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"upstreams: {error}\n")
 

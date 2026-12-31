@@ -124,8 +124,11 @@
   // navigation's end. DSH's scroll-state query then keeps the nested list hidden
   // to touch. Let the browser clamp the last fraction, only after scrolling ends.
   function finishSidebarScroll({ target: port }) {
-    if (!port.matches?.('[data-sidebar-scrollport]') || port.scrollTop <= 0 ||
-        port.scrollHeight - port.clientHeight - port.scrollTop > 1) return;
+    if (!port.matches?.('[data-sidebar-scrollport]') || port.scrollTop <= 0) return;
+    // scrollTop is fractional. The two integer height readings can add
+    // another CSS pixel of rounding error to the one physical pixel.
+    const tolerance = 1 + 1 / (window.devicePixelRatio || 1);
+    if (port.scrollHeight - port.clientHeight - port.scrollTop > tolerance) return;
     const list = port.querySelector('[data-sidebar-list-area]');
     if (list && list.scrollHeight > list.clientHeight && getComputedStyle(list).overflowY === 'hidden') {
       port.scrollTop = port.scrollHeight;

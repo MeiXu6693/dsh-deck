@@ -5,7 +5,7 @@ import vm from 'node:vm'
 
 const source = await readFile(new URL('../../app/src/main/assets/webshell/safe-area.js', import.meta.url), 'utf8')
 
-function shell() {
+function shell(devicePixelRatio = 2.8125) {
   const handlers = new Set()
   const root = {
     clientHeight: 853, offsetHeight: 853, scrollHeight: 853,
@@ -26,7 +26,7 @@ function shell() {
   class Observer { observe() {} disconnect() {} }
   const apply = vm.runInNewContext(source, {
     document, CSS: { supports: () => false }, ResizeObserver: Observer, MutationObserver: Observer,
-    window: { ResizeObserver: Observer, addEventListener() {}, removeEventListener() {} },
+    window: { devicePixelRatio, ResizeObserver: Observer, addEventListener() {}, removeEventListener() {} },
     getComputedStyle: element => element === root
       ? { boxSizing: 'border-box', getPropertyValue: () => '0px' } : element,
   })
@@ -54,6 +54,21 @@ test('a fractional stop unlocks the next native swipe without handling touch eve
   const { port, writes } = sidebar()
   for (const handler of handlers) handler({ target: port })
   assert.deepEqual(writes, [port.scrollHeight])
+})
+
+test('rounded height readings allow one physical pixel of travel, scaled with density', () => {
+  for (const [density, scrollTop, finish] of [
+    [2.625, 150.85714721679688, true], // Chrome reports 152 for a 151.188 CSS px navigation
+    [2.625, 150.6, false],
+    [1.5, 150.6666717529297, true],
+    [3.5, 150.6666717529297, false],
+  ]) {
+    const { apply, handlers } = shell(density)
+    assert.equal(apply(), true)
+    const { port, writes } = sidebar({ scrollTop })
+    for (const handler of handlers) handler({ target: port })
+    assert.deepEqual(writes, finish ? [port.scrollHeight] : [])
+  }
 })
 
 test('partial swipes, already scrollable lists and other surfaces keep their positions', () => {

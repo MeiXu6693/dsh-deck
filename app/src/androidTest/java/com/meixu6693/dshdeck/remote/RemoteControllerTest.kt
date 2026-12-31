@@ -7,6 +7,8 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -14,6 +16,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
 import java.io.Closeable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -66,18 +69,15 @@ class RemoteControllerTest {
         assertTrue(RemoteBrowserSession.available(context))
         val mount = "https://test.invalid/dsh/"
         val address = OfficialAddress("web-00000000-0000-0000-0000-000000000001", mount)
-        val loaded = CompletableDeferred<Unit>()
         withContext(Dispatchers.Main) {
             val site = OfficialDsh(address, "", true, false, null, browserOnly = true)
             val view = WebView(context)
             try {
-                view.settings.blockNetworkLoads = true
                 view.settings.javaScriptEnabled = true
-                view.webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView, url: String) { loaded.complete(Unit) }
-                }
                 val html = """<!doctype html><body><script>
+                    window.calls = 0;
                     window.fetch = async (url, init) => {
+                      window.calls++;
                       if (url !== location.href + 'api/remoteConnection/status' || init.method !== 'POST' ||
                           init.mode !== 'same-origin' || init.redirect !== 'manual' ||
                           window.DeckRemote || window.DeckSiteReply || window.DeckDeviceSettings) throw Error();
@@ -86,13 +86,43 @@ class RemoteControllerTest {
                       return new Response(JSON.stringify(reply), {headers:{'content-type':'application/json'}});
                     }
                     </script></body>"""
-                view.loadDataWithBaseURL(mount, html, "text/html", "UTF-8", null)
-                withTimeout(15_000) { loaded.await() }
+
+                // Use a real document URL like RemoteNavigation does. Loading data with a null
+                // history URL can leave WebView.getUrl() pointing at about:blank.
+                suspend fun load(page: String) {
+                    val loaded = CompletableDeferred<Unit>()
+                    view.webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                            if (request.isForMainFrame && request.url.toString() == page)
+                                return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(html.toByteArray()))
+                            return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden",
+                                emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                        }
+                        override fun onPageFinished(view: WebView, url: String) {
+                            if (url == page) loaded.complete(Unit)
+                        }
+                    }
+                    view.loadUrl(page)
+                    withTimeout(15_000) { loaded.await() }
+                    assertEquals(page, view.url)
+                }
+                suspend fun calls(): String {
+                    val count = CompletableDeferred<String>()
+                    view.evaluateJavascript("window.calls") { count.complete(it) }
+                    return withTimeout(5_000) { count.await() }
+                }
+                load(mount + "sign-in/")
+                assertEquals("network", site.verify(view, false))
+                assertEquals("0", calls())
+                assertFalse(site.authenticated)
+                site.navigating()
+                load(mount)
                 assertNull(site.verify(view, false))
+                assertEquals("1", calls())
                 site.verified(view)
                 assertTrue(site.authenticated)
                 site.navigating()
-                assertTrue(!site.authenticated)
+                assertFalse(site.authenticated)
             } finally {
                 site.destroy()
                 view.destroy()

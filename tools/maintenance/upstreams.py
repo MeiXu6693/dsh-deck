@@ -1,4 +1,4 @@
-"""Show Deck baselines or compare Git trees offline. Only --webview runs npm and Chromium."""
+"""Show Deck baselines and compare Git trees offline. --watch and --webview are explicit online checks."""
 import argparse
 import hashlib
 import json
@@ -115,7 +115,7 @@ def inventory():
     return recipe, features, members, projects
 
 
-def compare(source, repo, ref):
+def compare(source, repo, ref, *, raw=False):
     def git(*args):
         return subprocess.check_output(
             ["git", "--no-replace-objects", "-C", str(repo), *args],
@@ -137,7 +137,8 @@ def compare(source, repo, ref):
         require(git("rev-parse", base + ":" + GUARD) ==
                 git("hash-object", "--no-filters", str(ROOT / source.paths[GUARD])),
                 "RecorderGuard.java does not match the selected upstream commit")
-    changes = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status",
+    format_args = ("--raw", "--abbrev=40") if raw else ("--name-status",)
+    changes = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", *format_args,
                   base, candidate, "--", *paths, "LICENSE*", "COPYING*", "NOTICE*")
     return base, candidate, changes
 
@@ -149,8 +150,13 @@ def main():
                         help="show changes in the reviewed paths, ignoring the working tree")
     action.add_argument("--webview", metavar="DSH",
                         help="run the isolated Web check for locked, latest, alpha or an exact DSH version")
+    action.add_argument("--watch", nargs="?", const="scan", choices=("scan", "test"),
+                        help="inspect public upstreams, or run Deck regressions for the saved scan with --watch test")
     args = parser.parse_args()
     try:
+        if args.watch:
+            import watch_upstreams
+            return watch_upstreams.main(args.watch)
         if args.webview is not None:
             if args.webview == "locked":
                 inputs()
@@ -179,7 +185,7 @@ def main():
                 if name == "janux":
                     print(f"  Oronix {recipe['oronix']['version']} libjanux.so SHA-256 {recipe['libjanux']['sha256']}")
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
-        parser.exit(2 if args.webview is not None else 1, f"upstreams: {error}\n")
+        parser.exit(2 if args.webview is not None or args.watch else 1, f"upstreams: {error}\n")
 
 
 if __name__ == "__main__":

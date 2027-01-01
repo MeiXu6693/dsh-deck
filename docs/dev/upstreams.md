@@ -4,7 +4,7 @@
 
 **构建基线、通道候选、设备实装分开记录。** 在 Deck 根目录运行 `python3 tools/maintenance/upstreams.py`，可离线查看 DSH 和 Bridge 的锁定版本、随包成员、Janux 引擎摘要与来源提交。相邻仓库的分支和通道标签不能证明设备实装版本。
 
-[检查器](../../tools/maintenance/upstreams.py)的清单和源码比较只需 Python 3.9+，复用[运行时校验](../../tools/janux/runtime_contract.py)，核对完整的锁、引导输入、来源链接和原样文件。两者都不下载依赖。只有显式选择 [WebView 回归](#webview-回归)才会安装测试依赖并运行 DSH。
+[检查器](../../tools/maintenance/upstreams.py)的清单和源码比较只需 Python 3.9+，复用[运行时校验](../../tools/janux/runtime_contract.py)，核对完整的锁、引导输入、来源链接和原样文件。两者都不下载依赖。联网入口分为[功能上游巡检](#功能上游巡检)和 [WebView 回归](#webview-回归)。只有后者会运行 DSH。
 
 ## 按更新对象定位
 
@@ -21,6 +21,33 @@
 
 - 手机 Shell 的 [ShellContext](../../app/src/main/java/com/meixu6693/dshdeck/cap/phone/shell/ShellContext.kt) 局部改编自 [scrcpy](../../licenses/THIRD_PARTY_NOTICES.md#scrcpy)，原提交未知。下次移植时记录采用的提交。验证 Shizuku 授权、身份检查和服务不可用时的行为。
 - Janux 沙箱使用 [Bubblewrap 的固定源码](../../tools/janux/build-bwrap.sh)与 [Android 设备补丁](../../tools/janux/android-devices.patch)。改动隔离行为时[重建](../../tools/janux/README.md#bubblewrap)并同步摘要，验证共享内存、只读根、设备限制和已授权写入。
+
+## 功能上游巡检
+
+[Feature upstreams](../../.github/workflows/upstreams.yml) 每天读一次公开默认分支，按下表挑选 Deck 回归。推送到 main 的巡检工具、来源依据或构建输入有相关改动，以及手动运行时，都执行全组。工作流只读，结果在 Actions 摘要及附件。新差异用警告提示维护者。不会自动合并代码、更新锁、安装 APK 或向用户发消息。Bridge、Android Use 设置页、Touch 等自维护插件不在巡检范围内。
+
+| 关系 | 自动发现和处理 | 采用前还要确认 |
+| --- | --- | --- |
+| Oronix → Janux | 查看引擎、构建及发布配置和最新正式发布。核对固定版标签与 APK 身份，新版本只在内存校验 APK、arm64 引擎结构并计算两个摘要。运行 Janux 的执行、存储和恢复测试 | 追到编译参数、执行策略和发布来源。按下文做旧工作区升级与回退验证 |
+| Bubblewrap | 在临时 Git 索引试应用 Deck 补丁，冲突报错。复用 Janux 测试 | 单独重建并核对沙箱权限与发布摘要 |
+| GVoice Air | 比对四处选取的路径及许可，区分 RecorderGuard 原件与助手事件、OEM 识别改编。检查录音、手势和取消规则 | 按原件和改编分别复核，验证设备授权、非目标窗口和误触 |
+| DS Harness Remote | 比对现有客户端涉及的路径，跑本地客户端、协议和配对测试 | 从可信检出重建并审查客户端及许可 |
+| scrcpy | 查看上下文相关的两处来源，检查本地服务授权、断连与显示标志规则 | 仅复查 ShellContext 的局部适配和身份边界 |
+| Extinguish | 只看物理显示相关路径是否变化，复查 Deck 音量键、超时恢复和显示唤醒规则 | 设备上验证助手身份、物理息屏、遮罩回退和重新亮屏，不同步实现 |
+| Mika | 从公开说明增删行和新版本说明中识别四项交互线索。按命中项检查 Deck 的手势与可见性、旋转与坐标、预览隐藏、唤醒与取消规则。新发布未命中时复查四项 | 人工判断设计变化和适用性，独立实现并做体验验收 |
+
+[Mika](../../licenses/THIRD_PARTY_NOTICES.md#交互设计参考)仅作悬浮窗、副屏、手机预览和智慧助手的交互设计参考。四项功能由 Deck 独立维护。巡检只比较公开说明、设计文档和发布说明，不读取实现内容，不生成移植建议。以 [Mika v0.1.74](https://github.com/wangzan101/Mika/tree/98de0e8cab4f82479c3b82aec7d604ac1a6be97f) 和 [scrcpy v5.2](https://github.com/Genymobile/scrcpy/tree/ac19d5fc07d4fa6c14afd90c9f882952f7a5b59b) 为本轮复查起点。两处提交只用于观察后续变化，不能据此推断最初参考或改编版本。Extinguish 仍只对照息屏行为。
+
+本地使用 Python 3.9+、Git 和已登录的 GitHub CLI。第一步生成 `build/upstreams/report.md` 和 `report.json`，第二步按该报告执行并更新结果。默认只跑有差异或异常的组。全量复核时在第一条命令前加 `DECK_UPSTREAM_MODE=full`。Remote 需要 Node 26，Janux 和 Android 需要 JDK 17 和仓库的 Gradle 环境，Android 还需要 SDK 36 和已固定的运行时。候选代码不参与编译和执行。
+
+```sh
+python3 tools/maintenance/upstreams.py --watch
+python3 tools/maintenance/upstreams.py --watch test
+```
+
+- 发现栏的 `CURRENT` 仅表示当前选取范围未见差异。`REVIEW` 需查看来源链接、变更样例和处理提示，设计关键词可能误报或漏报。没有异常时两者均返回 0。采纳时按下文同步真实使用的输入，参考起点只在重新对照后推进。
+- 回归栏的 `PENDING` 等待第二步。`PASS` 表示对应 Deck 分组通过，不能证明候选已集成或设备行为符合预期。`SKIPPED` 表示没有命中。`REUSED` 仅用于日检，复用同一范围、差异内容、发布身份及检查规则上次通过的结果，仍保留复核提示。缓存失效会重新检查。
+- `FAIL` 返回 1，复核同版本发布物变化、引擎结构、补丁冲突或本地测试失败。`BLOCKED` 返回 2，先检查网络、标签、路径和工具链。单项获取失败时仍可执行其他已选中的组。失败不会写入成功记录。
 
 ## 比较源码
 
@@ -67,7 +94,7 @@ bash tools/maintenance/verify.sh webview
 python3 tools/maintenance/upstreams.py --webview alpha
 ```
 
-[检查器](../../tools/maintenance/webview/check.mjs)禁用 npm 安装脚本并核对完整性。CI 在无外网、只读挂载的容器内串行启动[浏览器和 DSH](../../tools/maintenance/webview/probe.mjs)。每个内核使用独立临时目录、回环服务和[合成会话](../../tools/maintenance/webview/seed.mjs)，不配置模型、不发送提问。加载真实 DSH 发布物和仓库的文档启动、安全区脚本。验证双向业务帧、会话列表、重载后的正文、两种菜单几何位置、模型表单、设备列表及 Markdown 文件预览，同时检查已有原生实现保持不变。此处不加载手机插件，不能代替 host 组合检查、登录与 Android 真机验收。
+[检查器](../../tools/maintenance/webview/check.mjs)禁用 npm 安装脚本并核对完整性。CI 在无外网、只读挂载的容器内串行启动[浏览器和 DSH](../../tools/maintenance/webview/probe.mjs)。每个内核使用独立临时目录、回环服务和[合成会话](../../tools/maintenance/webview/seed.mjs)，不配置模型、不发送提问。沿用本机 Web 配置的 `followBrowserNetwork: false`，防止浏览器离线状态中断回环连接。加载真实 DSH 发布物和仓库的文档启动、安全区脚本。验证双向业务帧、会话列表、重载后的正文、两种菜单几何位置、模型表单、设备列表及 Markdown 文件预览，同时检查已有原生实现保持不变。此处不加载手机插件，不能代替 host 组合检查、登录与 Android 真机验收。
 
 本地结果在 `build/webview/report.md` 和 `build/webview/report.json`。报告只保留版本、摘要、检查项、能力名、错误分类、状态码和计数等诊断信息，不保存截图、页面正文、启动地址或原始日志。常规 CI 只增加[离线断言](../../tools/maintenance/webview/webview.test.mjs)。浏览器回归失败会在独立工作流中标红，按 GitHub Actions 通知设置提醒维护者，不向应用用户发消息，不改变发布门槛。
 

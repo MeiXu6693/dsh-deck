@@ -20,6 +20,10 @@ REPORT = OUTPUT / "report.json"
 VERIFIED = OUTPUT / "verified.json"
 MIKA = "wangzan101/Mika"
 SCRCPY = "Genymobile/scrcpy"
+REMOTE = ROOT / "tools/remote-client"
+# Other Remote suites include bundle installation and phone plug-in fixtures.
+# Keep those in the existing host checks, outside the upstream watch.
+REMOTE_TESTS = [REMOTE / "controller.test.mjs", REMOTE / "hosts.test.mjs"]
 LABELS = {
     "janux": "Janux · 发布引擎", "bubblewrap": "Bubblewrap · 沙箱补丁",
     "gvoice": "GVoice Air · 原件与改编", "remote": "DS Harness Remote · 内置客户端",
@@ -157,6 +161,22 @@ def check_patch(repo):
         return False
 
 
+def remote_entries():
+    # Mirror the two direct source aliases in tools/remote-client/build.mjs.
+    # Verify only existing import targets. Do not build or run a candidate.
+    entries = set()
+    for file in REMOTE.glob("*.js"):
+        imports = re.findall(r"""from ['"](@source|@ds-harness-remote)/([\w./-]+)['"]""",
+                             file.read_text(encoding="utf-8"))
+        for alias, path in imports:
+            if alias == "@ds-harness-remote":
+                package, _, subpath = path.partition("/")
+                path = f"{package}/src/{subpath or 'index'}.ts"
+            entries.add("packages/" + path)
+    require(entries, "Review Remote client aliases")
+    return entries
+
+
 def inspect(name, source, repo, recipe):
     project, base = (MIKA, inventory.pin(MIKA, DOC)) if name == "mika" else (source.project, source.base)
     row = {"name": name, "project": project, "base": base, "notes": [], "areas": [], "state": "CURRENT"}
@@ -183,6 +203,16 @@ def inspect(name, source, repo, recipe):
         row["notes"].append(f"选取范围及许可变更 {len(changes)} 项")
         if changes:
             row["state"] = "REVIEW"
+        if name == "remote":
+            entries = remote_entries()
+            listed = git(repo, "ls-tree", "-r", "--name-only", "candidate", "--", *sorted(entries))
+            missing = sorted(entries.difference(listed.splitlines()))
+            changed = sorted(entries.intersection(changes))
+            row["imports"] = {"total": len(entries), "changed": changed, "missing": missing}
+            row["notes"].append(f"直接引用 {len(entries)} 项，变化 {len(changed)} 项，缺失 {len(missing)} 项")
+            if missing:
+                row["state"] = "FAIL"
+            row["sample"] = list(dict.fromkeys(missing + changed + row["sample"]))[:8]
         if name == "gvoice":
             row["notes"].append("RecorderGuard 原件有变化" if inventory.GUARD in changes else "RecorderGuard 原件一致")
             if any(p != inventory.GUARD and p in source.paths for p in changes):
@@ -217,6 +247,8 @@ def inspect(name, source, repo, recipe):
     checks = [Path(__file__), Path(inventory.__file__), ROOT / ".github/workflows/upstreams.yml"]
     if name == "bubblewrap":
         checks.append(ROOT / "tools/janux/android-devices.patch")
+    if name == "remote":
+        checks.extend([*REMOTE_TESTS, REMOTE / "build.mjs", *sorted(REMOTE.glob("*.js"))])
     rules = [digest(p.read_text(encoding="utf-8")) for p in checks]
     row["key"] = digest(json.dumps([name, base, signal, published, row["state"], rules], sort_keys=True))
     return row
@@ -235,6 +267,17 @@ def projects():
     return recipe, sources
 
 
+def blocked_reason(error):
+    # Transport errors may include a signed download URL or local configuration.
+    if isinstance(error, subprocess.SubprocessError):
+        command = getattr(error, "cmd", ())
+        step = ("GitHub 发布物" if "api" in command else
+                "公开 Git 获取" if any(c in command for c in ("fetch", "cat-file", "diff")) else "Git 对象校验")
+        reason = "超时" if isinstance(error, subprocess.TimeoutExpired) else "失败"
+        return f"{step}{reason}，重试并检查网络、发布标签和复查起点"
+    return f"{type(error).__name__}，检查工具、发布物格式及来源路径"
+
+
 def scan():
     recipe, sources = projects()
     rows = []
@@ -243,8 +286,7 @@ def scan():
             with tempfile.TemporaryDirectory(prefix="deck-upstream-") as directory:
                 row = inspect(name, sources[name], Path(directory), recipe)
         except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
-            row = {"name": name, "state": "BLOCKED",
-                   "notes": [f"{type(error).__name__}，检查 Git、GitHub 发布信息及复查起点"]}
+            row = {"name": name, "state": "BLOCKED", "notes": [blocked_reason(error)]}
         rows.append(row)
         print(LABELS[name], row["state"], flush=True)
     return rows
@@ -283,9 +325,7 @@ def regress(rows):
         if not selected:
             continue
         if kind == "remote":
-            files = sorted((ROOT / "tools/remote-client").glob("*.test.mjs"))
-            require(files, "Missing Remote tests")
-            cmd = ["node", "--test", "--test-concurrency=1", *files]
+            cmd = ["node", "--test", "--test-concurrency=1", *REMOTE_TESTS]
         elif kind == "janux":
             cmd = gradle + [":janux:test"]
         else:

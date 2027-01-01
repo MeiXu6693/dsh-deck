@@ -50,7 +50,8 @@ class WatchTest(unittest.TestCase):
         source = upstreams.Source("example/project", self.commit(), "built client", {"selected": "app"})
 
         def inspect():
-            with patch.object(watch, "fetch", return_value=self.git("rev-parse", "HEAD")):
+            with patch.object(watch, "fetch", return_value=self.git("rev-parse", "HEAD")), \
+                    patch.object(watch, "remote_entries", return_value={"selected"}):
                 return watch.inspect("remote", source, self.repo, {})
 
         self.assertEqual("CURRENT", inspect()["state"])
@@ -67,7 +68,17 @@ class WatchTest(unittest.TestCase):
         tracked.rename(self.repo / "renamed")
         (self.repo / "LICENSE").write_text("license")
         self.commit()
-        self.assertEqual(["LICENSE", "selected"], inspect()["sample"])
+        removed = inspect()
+        self.assertEqual("FAIL", removed["state"])
+        self.assertEqual(["selected"], removed["imports"]["missing"])
+        self.assertEqual(["selected", "LICENSE"], removed["sample"])
+
+    def test_remote_watch_covers_direct_imports_without_bundle_suites(self):
+        paths = watch.remote_entries()
+        for target in ("app-core/src/services/api.ts", "protocol/src/base64url.ts", "client-core/src/index.ts",
+                       "plugin/src/pairing-contract.ts", "plugin/src/plugin-stream.ts"):
+            self.assertIn("packages/" + target, paths)
+        self.assertEqual(["controller.test.mjs", "hosts.test.mjs"], [p.name for p in watch.REMOTE_TESTS])
 
     def test_gvoice_changes_distinguish_the_original_from_adapted_code(self):
         self.git("init", "-q", "-b", "candidate")
@@ -210,6 +221,14 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(len(watch.LABELS) - 1, sum(r["test"] == "PENDING" for r in rows))
         self.assertNotIn("PRIVATE_TEXT", watch.summary(rows))
 
+    def test_transport_failures_identify_the_step_without_logging_command_or_body(self):
+        timeout = subprocess.TimeoutExpired(["gh", "api", "PRIVATE_URL"], 60, stderr=b"PRIVATE_BODY")
+        failed = subprocess.CalledProcessError(128, ["git", "fetch", "PRIVATE_URL"], stderr=b"PRIVATE_BODY")
+        self.assertIn("发布物超时", watch.blocked_reason(timeout))
+        self.assertIn("Git 获取失败", watch.blocked_reason(failed))
+        for error in (failed, timeout):
+            self.assertNotIn("PRIVATE", watch.blocked_reason(error))
+
     def test_daily_reuses_only_identical_success_and_full_run_is_never_skipped(self):
         def plan(mode, key, state="REVIEW"):
             row = {"name": "remote", "state": state, "key": "current"}
@@ -235,6 +254,8 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(["FAIL", "SKIPPED", "FAIL", "FAIL"], [r["test"] for r in rows])
         self.assertEqual(1, watch.outcome(rows))
         self.assertNotIn("never-execute", str(invoke.call_args_list))
+        self.assertEqual(["node", "--test", "--test-concurrency=1", *watch.REMOTE_TESTS],
+                         invoke.call_args_list[0].args[0])
         self.assertIn("*.CapsulePreviewTest", invoke.call_args.args[0])
         self.assertNotIn("*.VolumeKeyDarkScreenRulesTest", invoke.call_args.args[0])
         self.assertNotIn("*.CapsuleVoiceTest", invoke.call_args.args[0])

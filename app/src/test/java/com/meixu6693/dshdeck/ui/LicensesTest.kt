@@ -20,6 +20,15 @@ class LicensesTest {
     }
 
     @Test
+    fun frogRecordingCreditsTheSourceAndOriginalRecorder() {
+        val frog = Licenses.ENTRIES.single { it.name == "唤醒应答中的蛙鸣" }
+        assertEquals("CC0-1.0", frog.license)
+        for (credit in listOf("egomassive", "Frog.ogg", "freesound.org/s/536759", "Craig Smith")) {
+            assertTrue(credit, frog.note.contains(credit))
+        }
+    }
+
+    @Test
     fun gplSourceOfferPresent() {
         val byName = Licenses.ENTRIES.associateBy { it.name }
         assertEquals("MPL-2.0", byName.getValue("Deck").license)

@@ -1,9 +1,10 @@
 // Maintainer tool only. Normal builds, installations and wakes never request speech.
-// From an authorized DSH environment (eight billable requests, no retries):
+// From an authorized DSH environment (six billable requests, no retries):
 //   node tools/harness/generate-wake-replies.mjs --generate /path/to/dsh /tmp/new-pack
 // Or reuse the original DSH PCM files without contacting a provider:
 //   node tools/harness/generate-wake-replies.mjs --prepare /path/to/pcm /tmp/new-pack
-// Listen before copying only wake_*.pcm into app/src/main/res/raw.
+// Listen before copying the six speech clips into app/src/main/res/raw.
+// The shared wake_frog.pcm recording is documented in licenses/THIRD_PARTY_NOTICES.md.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -11,14 +12,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const rate = 24_000
-const phrases = { hello: '你好，请说', listening: '我在听', here: '在呢', gua: '呱' }
+const phrases = { hello: '你好，请说', listening: '我在听', here: '在呢' }
 const voices = ['stella', 'tide']
 const jobs = voices.flatMap(voice => Object.entries(phrases).map(([id, text]) => ({
   text, voice, file: voice + '_' + id + '.pcm',
 })))
 
 // Signed 16-bit little-endian mono PCM. Retain a 20 ms margin on either side.
-export function prepareReplyPcm(pcm, text) {
+export function prepareReplyPcm(pcm) {
   if (pcm.length % 2) throw Error('Incomplete sample')
   const margin = rate / 50
   let start = 0, end = pcm.length / 2
@@ -27,16 +28,7 @@ export function prepareReplyPcm(pcm, text) {
   if (end - start < rate * 0.05 || end - start > rate * 2) throw Error('Invalid speech duration')
   start = Math.max(0, start - margin)
   end = Math.min(pcm.length / 2, end + margin)
-  const croak = text === phrases.gua
-  if (croak) end = Math.min(end, start + rate * 0.4)
-  const clip = Buffer.from(pcm.subarray(start * 2, end * 2))
-  if (croak) {
-    for (let i = 0; i < margin; i++) {
-      const pos = clip.length - (i + 1) * 2
-      clip.writeInt16LE(Math.round(clip.readInt16LE(pos) * i / margin), pos)
-    }
-  }
-  return clip
+  return Buffer.from(pcm.subarray(start * 2, end * 2))
 }
 
 export async function generate(tts, raw) {
@@ -91,7 +83,7 @@ async function main(mode, input, output) {
   const raw = mode === '--prepare' ? resolve(input) : join(output, 'originals')
   if (mode === '--generate') await fromDsh(resolve(input), raw)
   for (const { file, text } of jobs) {
-    const clip = prepareReplyPcm(await readFile(join(raw, file)), text)
+    const clip = prepareReplyPcm(await readFile(join(raw, file)))
     await writeFile(join(output, 'wake_' + file), clip, { flag: 'wx' })
     console.log(file, text, Math.round(clip.length * 500 / rate), 'ms')
   }

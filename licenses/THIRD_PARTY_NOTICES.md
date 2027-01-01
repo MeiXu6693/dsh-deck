@@ -12,6 +12,11 @@
 - `VoiceInterceptor.java` extracts the assistant path from `VolumeKeyAccessibilityService.java`. Deck routes window events by source and ID, limits fallback lookups, verifies the assistant owner and delivers the handoff to the floating whale. The service lifecycle, settings and microphone consent belong to Deck.
 - `OemProfileRegistry.java` contains the voice package lists and the public Android brand and manufacturer checks from upstream `OemProfileRegistry.java` and `DeviceDetector.java`. See [NOTICE](../NOTICE).
 
+## 唤醒应答中的蛙鸣
+
+- 两种音色共用的 `app/src/main/res/raw/wake_frog.pcm` 取自 egomassive 在 Freesound 发布的 [Frog.ogg](https://freesound.org/people/egomassive/sounds/536759/)。原录音为 Craig Smith 的 *R01-47-Frog Ribbits*。来源页标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。
+- 从[高质量预览](https://cdn.freesound.org/previews/536/536759_1415754-hq.mp3)截取 90–330 毫秒的一声蛙鸣，转为 24 kHz 单声道 16 位小端 PCM，开头 5 毫秒淡入，结尾 20 毫秒淡出。
+
 ## scrcpy
 
 - Project: https://github.com/Genymobile/scrcpy

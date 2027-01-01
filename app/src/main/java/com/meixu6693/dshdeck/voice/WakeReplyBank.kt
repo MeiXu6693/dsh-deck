@@ -10,13 +10,14 @@ internal class WakeReplyBank(private val random: Random = Random.Default) {
         Hello(R.raw.wake_stella_hello, R.raw.wake_tide_hello),
         Listening(R.raw.wake_stella_listening, R.raw.wake_tide_listening),
         Here(R.raw.wake_stella_here, R.raw.wake_tide_here),
-        Croak(R.raw.wake_stella_gua, R.raw.wake_tide_gua),
+        Croak(R.raw.wake_frog, R.raw.wake_frog),
     }
 
     private val remaining = mutableListOf<Line>()
     private var last: Line? = null
     private var pendingTide: Boolean? = null
     private val previews = listOf(Line.Hello, Line.Croak, Line.Listening, Line.Here)
+    private val bothVoices = previews.flatMap { listOf(it.stella, it.tide) }.distinct()
     private var previewVoice: String? = null
     private var previewIndex = 0
 
@@ -25,10 +26,11 @@ internal class WakeReplyBank(private val random: Random = Random.Default) {
         val line = remaining.filter { it != last }.random(random)
         remaining.remove(line)
         last = line
+        if (line == Line.Croak) return line.stella // Shared sound, no voice draw.
         val tide = when (voice) {
             "stella" -> false
             "tide" -> true
-            // Draw one random voice, then use its counterpart on the next random wake.
+            // Draw one random voice, then use its counterpart on the next spoken reply.
             else -> pendingTide?.also { pendingTide = null } ?: random.nextBoolean().also { pendingTide = !it }
         }
         return if (tide) line.tide else line.stella
@@ -40,10 +42,12 @@ internal class WakeReplyBank(private val random: Random = Random.Default) {
             previewVoice = voice
             previewIndex = 0
         }
-        val both = voice == "random"
         val index = previewIndex
-        previewIndex = (index + 1) % (if (both) previews.size * 2 else previews.size)
-        val line = previews[if (both) index / 2 else index]
-        return if (voice == "tide" || both && index % 2 == 1) line.tide else line.stella
+        if (voice == "random") {
+            previewIndex = (index + 1) % bothVoices.size
+            return bothVoices[index]
+        }
+        previewIndex = (index + 1) % previews.size
+        return if (voice == "tide") previews[index].tide else previews[index].stella
     }
 }

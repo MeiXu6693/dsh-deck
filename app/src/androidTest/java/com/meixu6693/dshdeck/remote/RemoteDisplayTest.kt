@@ -45,6 +45,33 @@ class RemoteDisplayTest {
         assertEquals(untouched, render(url = mount + "login", head = marker, body = boot, inspect = inspect))
     }
 
+    @Test fun opaqueResourceAddressesAreSplitBeforeTheFirstSubscriptionOnlyOnDsh() {
+        // Simulate the old parser only inside the compatibility script and the test reader.
+        val probe: (String) -> String = { script ->
+            """
+                ((URL) => {
+                  window.readResource = () => {
+                    const item = new URL('dsh-resource://device-hub/devices?retry=1');
+                    return [item.hostname, item.pathname, item.searchParams.get('retry')];
+                  };
+                  $script
+                })(class extends window.URL {
+                  get hostname() { return ''; }
+                  get pathname() { return this.href.slice(this.protocol.length).split('?')[0]; }
+                });
+            """.trimIndent()
+        }
+        val body = "<script>window.firstRead = readResource()</script>"
+        assertEquals(
+            """["device-hub","/devices","1"]""",
+            render(probe = probe, head = marker, body = body, inspect = "firstRead"),
+        )
+        assertEquals(
+            """["","//device-hub/devices","1"]""",
+            render(probe = probe, head = "", body = body, inspect = "firstRead"),
+        )
+    }
+
     @Test fun onlyTheMenuWithoutNativePositioningMovesAndCleanupReleasesIt() {
         // Scope the simulated CSS probe to this invocation. The actual renderer,
         // the site's CSS object and the layout measurements stay native.

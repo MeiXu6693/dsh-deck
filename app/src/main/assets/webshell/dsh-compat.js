@@ -58,6 +58,12 @@
     return Array.from(this).sort(compare);
   });
 
+  // Running-session indicators and schedules read snapshots in reverse order.
+  provide(Array.prototype, 'toReversed', function () {
+    const length = Math.trunc(this.length);
+    return Array.from({ length }, (_, i) => this[length - 1 - i]);
+  });
+
   // The conversation view looks backwards through pending input and turns.
   for (const method of ['findLast', 'findLastIndex']) {
     provide(Array.prototype, method, function (test, context) {
@@ -76,6 +82,44 @@
     catch { return false; }
   });
 
+  // Older Chromium folds the provider into the path of a non-special URL.
+  // DSH dispatches resources by hostname, then routes sidebar tabs by pathname.
+  function opaqueResources() {
+    if (disabled.has('resourceUrl')) return false;
+    try {
+      const sample = new URL('dsh-resource://probe/item');
+      return sample.hostname === '' && sample.pathname === '//probe/item';
+    } catch { return false; }
+  }
+
+  function splitResourcePaths() {
+    const proto = URL.prototype;
+    const host = Object.getOwnPropertyDescriptor(proto, 'hostname');
+    const path = Object.getOwnPropertyDescriptor(proto, 'pathname');
+    if (!host?.configurable || !path?.configurable || !host.get || !path.get) return;
+
+    // Only DSH's simple provider names. Leave credentials, ports, other schemes
+    // and the encoded path untouched. Keep the native constructor and setters.
+    const provider = /^\/\/([a-z][a-z0-9-]*)\//i;
+    Object.defineProperties(proto, {
+      hostname: {
+        get() {
+          const value = host.get.call(this);
+          if (value || this.protocol !== 'dsh-resource:') return value;
+          return provider.exec(path.get.call(this))?.[1] || value;
+        },
+      },
+      pathname: {
+        get() {
+          const value = path.get.call(this);
+          if (!value.startsWith('//') || this.protocol !== 'dsh-resource:' || host.get.call(this)) return value;
+          const name = provider.exec(value)?.[1];
+          return name ? value.slice(2 + name.length) : value;
+        },
+      },
+    });
+  }
+
   // safe-area.js can reuse its portal observers for these missing capabilities.
   // Chromium gained anchor() and the position-area spelling in different releases.
   const layout = [
@@ -86,7 +130,7 @@
     !CSS.supports('grid-template-columns', 'subgrid') && 'modelGrid',
     !CSS.supports('container-type', 'inline-size') && 'modelRow',
   ].filter(key => key && !disabled.has(key)).join(' ');
-  if (!pending.length && !layout) return;
+  if (!pending.length && !layout && !opaqueResources()) return;
   // A proxy can serve its sign-in form at the exact mount. Wait for the DSH
   // head marker, before the body settles boot readiness. Never read its value.
   function checkHead() {
@@ -101,6 +145,7 @@
         Reflect.defineProperty(target, key, { value, writable: true, configurable: true });
       }
     }
+    if (opaqueResources()) splitResourcePaths();
     return true;
   }
   if (!checkHead()) {

@@ -39,15 +39,32 @@ function page({ href = mount, frame = false, modern = false, boot = true, loadin
   if (!modern) run(`
     delete Promise.withResolvers
     delete Array.prototype.toSorted
+    delete Array.prototype.toReversed
     delete Array.prototype.findLast
     delete Array.prototype.findLastIndex
   `)
   const install = () => run(`${asset}(${JSON.stringify(mount)})`)
   const methods = () => Array.from(run(`[
     Promise.withResolvers, AbortSignal.any, AbortSignal.prototype.throwIfAborted, window.structuredClone,
-    Array.prototype.toSorted, Array.prototype.findLast, Array.prototype.findLastIndex, URL.canParse,
+    Array.prototype.toSorted, Array.prototype.toReversed, Array.prototype.findLast, Array.prototype.findLastIndex, URL.canParse,
   ]`))
   return { install, run, methods, dataset, mark, observer: () => observer }
+}
+
+// Reproduce Chromium's old non-special URL shape on this page's private subclass.
+function opaqueAddresses({ run }) {
+  const Address = run('URL')
+  for (const key of ['hostname', 'pathname']) {
+    const field = Object.getOwnPropertyDescriptor(URL.prototype, key)
+    Object.defineProperty(Address.prototype, key, {
+      ...field,
+      get() {
+        if (!['dsh-resource:', 'other:'].includes(this.protocol)) return field.get.call(this)
+        return key === 'hostname' ? '' : this.href.slice(this.protocol.length).split(/[?#]/)[0]
+      },
+    })
+  }
+  return Address
 }
 
 test('only the selected top document gets compatibility methods, including after a fragment change', () => {
@@ -76,6 +93,84 @@ test('the host keeps every native implementation', () => {
   assert.deepEqual(methods(), native)
   assert.deepEqual(dataset, {})
   assert.equal(observer(), undefined)
+})
+
+test('opaque DSH resources regain their provider and encoded path without replacing URL or its setters', () => {
+  const fixture = page({ modern: true })
+  const Address = opaqueAddresses(fixture)
+  const before = Object.getOwnPropertyDescriptors(Address.prototype)
+  const item = new Address('dsh-resource://device-pairing/requests?retry=2')
+  assert.equal(item.hostname, '')
+  assert.equal(item.pathname, '//device-pairing/requests')
+  fixture.install()
+  assert.equal(fixture.run('URL'), Address)
+  assert.equal(item.hostname, 'device-pairing')
+  assert.equal(item.pathname, '/requests')
+  assert.equal(item.searchParams.get('retry'), '2')
+  assert.equal(item.href, 'dsh-resource://device-pairing/requests?retry=2')
+  for (const name of ['device-hub', 'file', 'plan', 'subagentchat', 'cua-session-apps', 'cua-app-icon']) {
+    const address = new Address('dsh-resource://' + name + '/session/a%2Fb?q=x#L2')
+    assert.equal(address.hostname, name)
+    assert.equal(address.pathname, '/session/a%2Fb')
+    assert.equal(address.origin, 'null')
+  }
+  const after = Object.getOwnPropertyDescriptors(Address.prototype)
+  for (const key of ['hostname', 'pathname']) {
+    assert.deepEqual({ ...after[key], get: before[key].get }, before[key])
+  }
+  fixture.install()
+  assert.deepEqual(Object.getOwnPropertyDescriptors(Address.prototype), after)
+  assert.deepEqual(fixture.dataset, {})
+})
+
+test('the resource fallback leaves web URLs, other schemes and non-provider authorities alone', () => {
+  const fixture = page({ modern: true })
+  const Address = opaqueAddresses(fixture)
+  const addresses = [
+    'http://127.0.0.1:4123//file/session', 'https://host.invalid/dsh/', 'other://device-hub/devices',
+    'dsh-resource:///devices', 'dsh-resource://user@file/private', 'dsh-resource://file:12/session',
+  ]
+  const read = value => {
+    const url = new Address(value)
+    return [url.protocol, url.hostname, url.pathname, url.href, url.origin]
+  }
+  const originals = addresses.map(read)
+  fixture.install()
+  assert.deepEqual(addresses.map(read), originals)
+  const url = new Address('dsh-resource://file/session/a')
+  url.href = 'https://host.invalid/dsh/'
+  url.hostname = 'new.invalid'
+  url.pathname = '/other'
+  assert.equal(url.href, 'https://new.invalid/other')
+})
+
+test('non-DSH documents and sites that already fixed resource parsing keep their own getters', () => {
+  for (const options of [{ boot: false }, { frame: true }, { href: mount + 'login' }, { href: mount + '?login=1' }]) {
+    const fixture = page({ modern: true, ...options })
+    const Address = opaqueAddresses(fixture)
+    const original = Object.getOwnPropertyDescriptors(Address.prototype)
+    fixture.install()
+    assert.deepEqual(Object.getOwnPropertyDescriptors(Address.prototype), original)
+  }
+  const fixture = page({ modern: true, boot: false, loading: true })
+  const Address = opaqueAddresses(fixture)
+  fixture.install()
+  for (const key of ['hostname', 'pathname']) delete Address.prototype[key]
+  fixture.mark()
+  fixture.observer()()
+  assert.equal(fixture.observer(), undefined)
+  assert.equal(Object.hasOwn(Address.prototype, 'hostname'), false)
+  assert.equal(Object.hasOwn(Address.prototype, 'pathname'), false)
+})
+
+test('a locked URL getter prevents partial patching without blocking other missing methods', () => {
+  const fixture = page()
+  const Address = opaqueAddresses(fixture)
+  Object.defineProperty(Address.prototype, 'pathname', { configurable: false })
+  const original = Object.getOwnPropertyDescriptors(Address.prototype)
+  fixture.install()
+  assert.deepEqual(Object.getOwnPropertyDescriptors(Address.prototype), original)
+  assert.ok(fixture.methods().every(method => typeof method === 'function'))
 })
 
 test('only the missing layout capabilities are marked, independently of JS methods', () => {
@@ -168,6 +263,22 @@ test('model snapshots stay immutable and Markdown can distinguish file paths fro
   assert.equal(canParse('doc.md', mount), true)
   assert.equal(canParse(mount), true)
   assert.equal(canParse('https://['), false)
+})
+
+test('session activity and schedule arrays are read backwards into a dense copy', () => {
+  const { install, run } = page()
+  install()
+  const reversed = run('Array.prototype.toReversed')
+  const input = Object.freeze([1, , 3])
+  const output = reversed.call(input)
+  assert.deepEqual(Array.from(output), [3, undefined, 1])
+  assert.equal(1 in output, true)
+  assert.equal(1 in input, false)
+  const read = []
+  const items = { length: 2, get 0() { read.push(0) }, get 1() { read.push(1) } }
+  reversed.call(items)
+  assert.deepEqual(read, [1, 0])
+  assert.equal(run('Array.prototype.propertyIsEnumerable("toReversed")'), false)
 })
 
 test('provider config is cloned without publishing an entry or silently transferring objects', () => {

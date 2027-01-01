@@ -85,7 +85,7 @@ DSH 0.4.1-alpha.1 的审批服务在启动时使用 `systemPrompt`，干净配�
 
 所有模式都只安装上游 DSH 及其依赖。通道和精确版本独立解析。`locked` 先校验仓库安装锁，在副本上用 npm 离线移除其他安装项，检查保留项的版本和摘要不变。报告的安装锁摘要取自实际用于检查的临时锁。Bridge、Android Use 设置页、Touch 等自维护插件不参与这套回归。
 
-优先在 Actions 的「DSH WebView」查看摘要和附件。也可在干净的 Linux x64 环境使用 Node 26、npm、libnss3、libfontconfig1 和中文字体，从仓库根目录运行。命令会在临时目录安装并执行所选版本，仅对可信发布物本地运行。固定的[浏览器工具](../../tools/maintenance/webview/package.json)独立于 APK 安装锁。更新工具时保留缺少标准库方法、仅支持部分 CSS 锚点、仍按旧规则解析资源地址的样本，最后一个内核作为原生对照。
+优先在 Actions 的「DSH WebView」查看摘要和附件。也可在干净的 Linux x64 环境使用 Node 26、npm、libnss3、libfontconfig1 和中文字体，从仓库根目录运行。命令会在临时目录安装并执行所选版本，仅对可信发布物本地运行。固定的[浏览器工具](../../tools/maintenance/webview/package.json)独立于 APK 安装锁。首次下载较大，本地反复运行可用 `NPM_CONFIG_CACHE` 指定独立 npm 缓存目录，压缩包仍须通过安装锁的完整性校验。更新工具时保留缺少标准库方法、仅支持部分 CSS 锚点、仍按旧规则解析资源地址的样本，最后一个内核作为原生对照。
 
 ```sh
 # 仓库安装锁，等价于 --webview locked
@@ -94,7 +94,9 @@ bash tools/maintenance/verify.sh webview
 python3 tools/maintenance/upstreams.py --webview alpha
 ```
 
-[检查器](../../tools/maintenance/webview/check.mjs)禁用 npm 安装脚本并核对完整性。CI 在无外网、只读挂载的容器内串行启动[浏览器和 DSH](../../tools/maintenance/webview/probe.mjs)。每个内核使用独立临时目录、回环服务和[合成会话](../../tools/maintenance/webview/seed.mjs)，不配置模型、不发送提问。沿用本机 Web 配置的 `followBrowserNetwork: false`，防止浏览器离线状态中断回环连接。加载真实 DSH 发布物和仓库的文档启动、安全区脚本。验证双向业务帧、会话列表、重载后的正文、两种菜单几何位置、模型表单、设备列表及 Markdown 文件预览，同时检查已有原生实现保持不变。此处不加载手机插件，不能代替 host 组合检查、登录与 Android 真机验收。
+[检查器](../../tools/maintenance/webview/check.mjs)禁用 npm 安装脚本并核对完整性。CI 在无外网、只读挂载的容器内串行启动[浏览器和 DSH](../../tools/maintenance/webview/probe.mjs)。每个内核使用独立临时目录、回环服务和[合成会话](../../tools/maintenance/webview/seed.mjs)，不配置模型、不发送提问。沿用本机 Web 配置的 `followBrowserNetwork: false`，防止浏览器离线状态中断回环连接。仅在临时 profile 设置 `credentialOnboarding: false`，关闭自动凭据引导，直接检查打开模型页时的加载行为。
+
+检查加载真实 DSH 发布物和仓库的文档启动、安全区脚本。验证双向业务帧、会话列表、重载后选中的会话和正文、两种菜单几何位置、模型表单、设备列表及 Markdown 文件预览，同时检查已有原生实现保持不变。此处不加载手机插件，不能代替 host 组合检查、登录与 Android 真机验收。
 
 本地结果在 `build/webview/report.md` 和 `build/webview/report.json`。报告只保留版本、摘要、检查项、能力名、错误分类、状态码和计数等诊断信息，不保存截图、页面正文、启动地址或原始日志。常规 CI 只增加[离线断言](../../tools/maintenance/webview/webview.test.mjs)。浏览器回归失败会在独立工作流中标红，按 GitHub Actions 通知设置提醒维护者，不向应用用户发消息，不改变发布门槛。
 

@@ -136,6 +136,15 @@ test('separate unsupported syntax, shared failures, and old URL parsing', () => 
   assert.doesNotMatch(suggestions(row).join(''), /provide|resourceUrl/)
 })
 
+test('a blocked drawer on reload is distinguished from missing history content', () => {
+  const row = { version: '103', steps: { history: 'FAIL' }, errors: [], waitingFor: '侧边栏可操作' }
+  row.hints = suggestions(row)
+  const report = markdown({ source: 'alpha', status: 'FAIL', rows: [row] })
+  assert.match(report, /侧边栏可操作/)
+  assert.match(report, /模态遮挡/)
+  assert.doesNotMatch(report, /findLast|provide\(/)
+})
+
 test('no empty, partial, wrong-engine, or failed run can be cached as passing', () => {
   const row = { version: '103.0.1.0', steps: Object.fromEntries(Object.keys(stages).map(k => [k, 'PASS'])), errors: [] }
   assert.equal(verdict([row], ['103']), 'PASS')

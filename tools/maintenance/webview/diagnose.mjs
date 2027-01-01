@@ -73,6 +73,9 @@ export function suggestions(row, control) {
       (row.steps.preview === 'FAIL' || row.steps.devices === 'FAIL')) {
     hints.push(advice.preview)
   }
+  if (!hints.length && row.waitingFor === '侧边栏可操作') {
+    hints.push('检查启动引导、模态遮挡与侧边栏展开状态。先确认菜单可操作，再排查会话内容。')
+  }
   // One missing API can break several unrelated views. Prefer direct
   // evidence over a list of guesses about every subsequent failed click.
   if (!hints.length) {
@@ -88,11 +91,12 @@ export function markdown(report) {
   if (report.status === 'UNCHANGED') lines.push('与上次通过的检查输入一致。本次仅刷新依赖锁，未启动浏览器。', '')
   if (report.error) lines.push(`**检查未完成**　${report.error}`, '')
   if (report.rows.length) {
-    const titles = ['Chromium', ...Object.values(stages), '帧 ↑/↓', '异常']
+    const titles = ['Chromium', ...Object.values(stages), '帧 ↑/↓', '异常或中断点']
     lines.push('| ' + titles.join(' | ') + ' |', '| ' + titles.map(() => '---').join(' | ') + ' |')
     for (const row of report.rows) {
       const cells = Object.keys(stages).map(k => row.steps[k] === 'PASS' ? '✓' : row.steps[k] || '—')
-      lines.push('| ' + [row.version, ...cells, row.frames || '—', row.blocked || row.errors.join(', ') || '—'].join(' | ') + ' |')
+      const errors = [row.blocked, row.waitingFor, ...row.errors].filter(Boolean)
+      lines.push('| ' + [row.version, ...cells, row.frames || '—', errors.join(', ') || '—'].join(' | ') + ' |')
     }
     lines.push('', '帧数按首次打开、重载后分别记录。— 表示未执行或无数据。桌面 Chromium 不能替代 Android 真机验收。', '')
     for (const [hint, versions] of Map.groupBy(report.rows.flatMap(r => r.hints.map(h => [h, r.version])), v => v[0])) {

@@ -19,6 +19,13 @@ export const loopback = `- id: connection
       followBrowserNetwork: false
 `
 
+// Keep automatic sign-in from stealing a tap during session restoration.
+// This public DSH setting also makes opening Models load its own provider list.
+const profile = loopback + `- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+`
+
 export async function withHost(runtime, run) {
   const root = await mkdtemp(join(tmpdir(), 'deck-webview-'))
   const work = join(root, 'work')
@@ -29,7 +36,7 @@ export async function withHost(runtime, run) {
     await mkdir(work)
     await mkdir(home)
     await writeFile(join(work, 'sample.md'), '# Deck preview\n\nLocal fixture content.\n')
-    await writeFile(patch, loopback + '- insert:\n    - id: deck-webview-fixture\n      name: ' +
+    await writeFile(patch, profile + '- insert:\n    - id: deck-webview-fixture\n      name: ' +
       JSON.stringify(join(runtime, 'seed.mjs')) + '\n')
     child = spawn(process.execPath, [
       join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js'),
@@ -180,23 +187,30 @@ async function exercise(page, url, assets, row) {
   await page.addInitScript({ content:
     '(' + beforeBoot + ')(' + JSON.stringify(methods) + ');\n' + assets.compat + '(' + JSON.stringify(origin + '/') + ');',
   })
-  // Both welcome dialogs are optional and may arrive after the shell or on reload.
+  // Older profiles may show either welcome dialog after the shell or on reload.
   for (const [name, action] of [['预览版说明', '继续'], ['开始使用', '关闭']]) {
     const dialog = page.getByRole('dialog', { name })
     await page.addLocatorHandler(dialog, () => dialog.getByRole('button', { name: action, exact: true }).first().tap())
   }
   async function open(address, index) {
+    row.waitingFor = '页面启动'
     await page.goto(address, { waitUntil: 'load', timeout: 20000 })
     await page.locator('[data-shell-overlay]').first().waitFor({ state: 'attached', timeout: 20000 })
     if (!await page.evaluate(assets.area + '(90,0,45,0)')) throw new Error('insets')
     // The drawer button appears while DSH is still restoring the initial
     // session. Wait for real traffic before tapping, including on reload.
+    row.waitingFor = '会话列表和双向帧'
     const end = Date.now() + 15000
     while (!connected(row, index) && row.sockets.length <= index + 1 && Date.now() < end) await pause(50)
     if (!connected(row, index)) throw new Error('stream')
+    row.waitingFor = '初始会话与输入框'
     await page.locator('[role=treeitem][aria-selected="true"]').first().waitFor({ state: 'attached' })
+    await page.locator('[data-composer-input]').first().waitFor({ state: 'attached' })
+    row.waitingFor = '侧边栏可操作'
     await button('打开侧边栏').tap()
-    await button('账号菜单').waitFor()
+    // A visible control may still be inert behind a modal or moving drawer.
+    await button('账号菜单').tap({ trial: true })
+    delete row.waitingFor
   }
   const started = await check('connection', async () => {
     await open(url, 0)
@@ -239,10 +253,15 @@ async function exercise(page, url, assets, row) {
   const opened = await check('history', async () => {
     delete row.api['session/list']
     await open(origin + '/', reload)
-    await page.getByRole('treeitem').filter({ hasText: 'Deck fixture' }).last().tap()
+    row.waitingFor = '选中历史会话'
+    await page.locator('[role=treeitem][aria-selected]').filter({ hasText: 'Deck fixture' }).tap()
+    await page.locator('[role=treeitem][aria-selected=true]').filter({ hasText: 'Deck fixture' })
+      .waitFor({ state: 'attached' })
+    row.waitingFor = '历史问答与预览链接'
     for (const text of ['Fixture question', 'Fixture answer', 'Preview fixture']) {
       await page.getByText(text, { exact: true }).first().waitFor()
     }
+    delete row.waitingFor
     return connected(row, reload)
   })
   if (!opened) return

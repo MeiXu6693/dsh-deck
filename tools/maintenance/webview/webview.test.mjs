@@ -7,7 +7,12 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fingerprint, identify, prepare, verdict } from './check.mjs'
 import { fault, markdown, stages, suggestions } from './diagnose.mjs'
-import { connected, placed } from './probe.mjs'
+import { connected, loopback, placed } from './probe.mjs'
+
+test('the isolated DSH uses the real Web host loopback policy', () => {
+  const patch = new URL('../../../app/src/main/assets/harness/deck-web.yml', import.meta.url)
+  assert.ok(readFileSync(patch, 'utf8').includes(loopback))
+})
 
 test('pin distinct engines and keep the newest as the native control', () => {
   const { dependencies } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))

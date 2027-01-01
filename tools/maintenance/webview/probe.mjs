@@ -11,6 +11,14 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { createBrotliDecompress } from 'node:zlib'
 import { fault, methods } from './diagnose.mjs'
 
+// Mirror the host's loopback setting. A networkless CI container reports
+// navigator.onLine=false even though its authenticated localhost is reachable.
+export const loopback = `- id: connection
+  config:
+    recovery:
+      followBrowserNetwork: false
+`
+
 export async function withHost(runtime, run) {
   const root = await mkdtemp(join(tmpdir(), 'deck-webview-'))
   const work = join(root, 'work')
@@ -21,7 +29,7 @@ export async function withHost(runtime, run) {
     await mkdir(work)
     await mkdir(home)
     await writeFile(join(work, 'sample.md'), '# Deck preview\n\nLocal fixture content.\n')
-    await writeFile(patch, '- insert:\n    - id: deck-webview-fixture\n      name: ' +
+    await writeFile(patch, loopback + '- insert:\n    - id: deck-webview-fixture\n      name: ' +
       JSON.stringify(join(runtime, 'seed.mjs')) + '\n')
     child = spawn(process.execPath, [
       join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js'),
@@ -86,7 +94,7 @@ function beforeBoot(methods) {
       replaced.push('URL')
     }
     return {
-      nativeURL, resource: resource(), replaced,
+      online: navigator.onLine, nativeURL, resource: resource(), replaced,
       supplied: methods.filter((key, i) => originals[i] === undefined && typeof read(key) === 'function'),
       missing: methods.filter(key => read(key) === undefined),
       fallback: Object.keys(css).filter(key => active.includes(key)),

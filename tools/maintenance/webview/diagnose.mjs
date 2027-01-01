@@ -55,6 +55,9 @@ export function suggestions(row, control) {
     '解析失败。先排除响应格式错误，再检查发布物语法。脚本解析前无法用运行时补丁修复，需由 DSH 调整构建目标或升级内核。',
   ]
   const hints = []
+  if (row.steps.connection === 'FAIL' && row.features?.online === false && !row.api?.['session/list']) {
+    hints.push('浏览器报告离线。先核对本机 Web profile 的 connection.recovery.followBrowserNetwork 和回环服务。')
+  }
   const shared = Object.keys(stages).filter(stage => row.steps[stage] === 'FAIL' && control?.steps[stage] === 'FAIL')
   if (shared.length) {
     hints.push(`${shared.map(k => stages[k]).join('、')}在原生对照也失败，先核对上游交互、接口和测试定位，再判断是否需要兼容补偿。`)

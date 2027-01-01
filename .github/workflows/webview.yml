@@ -12,6 +12,7 @@ on:
       - 'tools/maintenance/upstreams.py'
       - 'tools/maintenance/verify.sh'
       - 'tools/harness/package*.json'
+      - 'app/src/main/assets/harness/deck-web.yml'
       - 'app/src/main/assets/webshell/dsh-compat.js'
       - 'app/src/main/assets/webshell/safe-area.js'
   workflow_dispatch:

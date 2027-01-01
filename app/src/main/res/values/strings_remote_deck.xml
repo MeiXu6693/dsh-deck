@@ -50,7 +50,7 @@
     <string name="remote_skip_help">Stay signed in and continue later from Remote connection.</string>
     <string name="remote_return_local">Switch to local</string>
     <string name="remote_logout">Sign out of DS Harness Remote</string>
-    <string name="remote_loading">Connecting…</string>
+    <string name="remote_closing">Disconnecting…</string>
     <string name="remote_loading_hosts">Refreshing hosts…</string>
     <string name="remote_auth_wait">Signing in…</string>
     <string name="remote_login_error">Check your account, verification details and connection, then try again.</string>
@@ -98,9 +98,9 @@
     <string name="remote_web_failure">DSH Web could not load or authorization expired. Select the host to reconnect with a new authorization.</string>
     <string name="remote_web_limit">The upstream DSH Web service cannot start another session right now. Try again later.</string>
     <string name="remote_web_profile">Deck could not open a separate browser session for this host. Please reconnect.</string>
-    <string name="remote_browser_official">%1$s\n\nConnected over HTTPS. The host and any proxy terminating HTTPS can read messages and files.</string>
+    <string name="remote_browser_official">%1$s\n\nConnected over HTTPS. The host and any proxy terminating HTTPS can read messages and files. The browser keeps you signed in if the site allows it.</string>
     <string name="remote_browser_relay">Host fingerprint  %1$s\n\nThe upstream Worker relays DSH Web over encrypted connections. The host and Worker can read messages and files.</string>
-    <string name="remote_browser_limits">This device will open a separate browser window for chat. Phone control through Deck is unavailable. Going back disconnects you. You may need to sign in again next time. Only connect to a host you trust.</string>
+    <string name="remote_browser_limits">This device will open a separate browser window for chat. Phone control through Deck is unavailable. Going back disconnects you. Only connect to a host you trust.</string>
     <string name="remote_plugin_install">Install Android Use (dsh-deck-bridge) on the remote host from the DSH Plugins page.</string>
     <string name="remote_plugin_enable">Android Use is disabled on the host. Enable it in DSH Plugins.</string>
     <string name="remote_plugin_manual">This installation source does not support one-click updates. Update Android Use in DSH Plugins on the host.</string>

@@ -1,5 +1,6 @@
 package com.meixu6693.dshdeck.remote
 
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Binder
 import android.os.Handler
@@ -18,6 +19,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.Closeable
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -61,6 +65,57 @@ class RemoteControllerTest {
                 child.send(Message.obtain(null, RemoteBrowserSession.STOP))
                 withTimeout(15_000) { stopped.await() }
             }
+        }
+    }
+
+    @Test fun onlyVerifiedSitesReuseTheirOwnBrowserDirectoryUntilForgotten() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(app.cacheDir.toPath(), "browser").toFile()
+        val context = object : ContextWrapper(app) {
+            override fun getDataDir() = root
+            override fun getCacheDir() = File(root, "cache")
+            override fun getSharedPreferences(name: String, mode: Int) =
+                app.getSharedPreferences(root.name, mode)
+        }
+        val profiles = RemoteBrowserProfiles(context)
+        val first = OfficialAddress("web-" + UUID.randomUUID(), "https://test.invalid/")
+        val second = OfficialAddress("web-" + UUID.randomUUID(), "https://test.invalid/team/")
+        val a = profiles.directory(first)
+        val b = profiles.directory(second)
+        val temporary = profiles.directory(null)
+        assertFalse(a == b || a == profiles.directory(first))
+        assertFalse(temporary == profiles.directory(null))
+        fun marker(suffix: String) = File(context.dataDir, "app_webview_" + suffix + "/probe")
+        try {
+            profiles.verified(first, a)
+            profiles.verified(second, b)
+            for (suffix in listOf(a, b, temporary)) {
+                val file = marker(suffix)
+                assertTrue(file.parentFile!!.mkdir())
+                assertTrue(file.createNewFile())
+            }
+            val cache = File(context.cacheDir, "WebView_$a")
+            assertTrue(cache.mkdirs())
+            val unrelated = marker("janux")
+            assertTrue(unrelated.parentFile!!.mkdir())
+            assertTrue(unrelated.createNewFile())
+            Files.createSymbolicLink(File(cache, "link").toPath(), unrelated.parentFile!!.toPath())
+            val next = RemoteBrowserProfiles(context)
+            next.prune()
+            assertEquals(a, next.directory(first))
+            assertEquals(b, next.directory(second))
+            assertTrue(marker(a).exists() && marker(b).exists())
+            assertTrue(cache.exists())
+            assertFalse(marker(temporary).exists())
+            next.forget(first.id)
+            assertFalse(marker(a).exists() || cache.exists())
+            assertTrue(unrelated.exists())
+            assertFalse(profiles.directory(first) == a)
+            assertEquals(b, profiles.directory(second))
+            assertTrue(marker(b).exists())
+        } finally {
+            app.deleteSharedPreferences(root.name)
+            root.deleteRecursively()
         }
     }
 

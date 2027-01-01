@@ -10,7 +10,10 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -23,6 +26,7 @@ internal class RemoteBrowserSession(private val connected: () -> Unit) {
     private var payload: Bundle? = null
     private var child: Messenger? = null
     private var verified = false
+    private var remember: (() -> Unit)? = null
     private val lost = IBinder.DeathRecipient { main.post { finish("profile") } }
     private val endpoint = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.sendingUid == Process.myUid()) receive(message)
@@ -55,6 +59,7 @@ internal class RemoteBrowserSession(private val connected: () -> Unit) {
         when (message.what) {
             READY -> if (!verified) {
                 verified = true
+                remember?.invoke()
                 connected()
             }
             DONE -> finish(message.data.getString("problem") ?: "cancel")
@@ -71,7 +76,16 @@ internal class RemoteBrowserSession(private val connected: () -> Unit) {
     }
 
     suspend fun open(activity: RemoteActivity, request: JSONObject, address: OfficialAddress?): String {
+        val profiles = RemoteBrowserProfiles(activity.applicationContext)
+        val directory = withContext(Dispatchers.IO) {
+            profiles.prune()
+            profiles.directory(address)
+        }
+        if (finished.isCompleted || activity.isFinishing ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return "cancel"
+        if (address != null) remember = { profiles.verified(address, directory) }
         payload = Bundle().apply {
+            putString("directory", directory)
             putString("url", request.getString("url"))
             if (address != null) {
                 putString("site", address.id)
@@ -93,6 +107,7 @@ internal class RemoteBrowserSession(private val connected: () -> Unit) {
 
     fun close() {
         payload = null
+        remember = null
         finish("cancel")
         child?.let {
             runCatching { it.send(Message.obtain(null, STOP)) }

@@ -251,13 +251,14 @@ function showHosts(items, problem = '') {
 
 async function directory(entry, problem = '') {
   const automatic = entry && !entry.picker && !entry.fromLocal && !entry.fromSetup && !entry.target && login.last
-  const n = begin('refresh')
+  const n = ++epoch
   try {
-    // A saved Web host must work without a Remote account or its directory.
+    // A saved Web host needs only local state, even when a Remote account exists.
     const direct = findSite(automatic ? login.last.deviceId : entry?.target)
     if (direct && automatic && direct.root !== login.last.membershipId)
       return stopRecovery('identity', allHosts())
     if (direct) return await connect(direct, { automatic: Boolean(automatic), fromLocal: entry?.fromLocal })
+    if (login?.credentials || login?.pairs?.length) void show('refresh')
     const items = await refreshDirectory(n, automatic ? login.last.deviceId : entry?.target)
     if (!current(n)) return
     if (entry?.picker) {
@@ -308,7 +309,7 @@ async function leave(local, problem = '') {
     delete login.last
     await save(login).catch(() => {})
   }
-  await show('loading')
+  await show('closing')
   await disconnect()
   if (local) return native('local')
   await directory(undefined, problem)
@@ -536,6 +537,11 @@ async function activate(l) {
   void deckPlugin(l).catch(() => {})
 }
 
+function rememberSite(host) {
+  if (!findSite(host.deviceId)) login.sites = [...(login.sites || []), host]
+  login.phoneSetupDone = true
+}
+
 async function connectOfficial(host, { automatic = false, fromLocal = false, recovering = false,
   reconnect = false, address, fresh = false }) {
   if (switching || (!reconnect && !address && host.deviceId === link?.host.deviceId)) return
@@ -580,17 +586,12 @@ async function connectOfficial(host, { automatic = false, fromLocal = false, rec
       resume: login.resume?.[host.deviceId]?.membershipId === host.root ? login.resume[host.deviceId].session : undefined,
     })
     if (!current(n) || link !== l) return
-    // The isolated browser owns the entire foreground visit. Only a verified
-    // site can finish as 'closed'. Never start a phone or plugin session here.
-    if (opened === 'closed') {
-      if (fresh) login.sites = [...(login.sites || []), host]
-      login.phoneSetupDone = true
-      return leave(false)
-    }
-    if (opened !== true) throw Error(opened || 'network')
-    if (fresh) login.sites = [...(login.sites || []), host]
+    // Closing a verified visit also saves the site if its earlier READY
+    // notification was delayed. Never activate a phone or plugin session here.
+    if (opened !== 'closed' && opened !== true) throw Error(opened || 'network')
+    rememberSite(host)
+    if (opened === 'closed') return leave(false)
     login.last = last
-    login.phoneSetupDone = true
     await save(login)
     if (!current(n)) return
     await native('signedIn')
@@ -942,6 +943,13 @@ async function setupOfficial(l, enable) {
 }
 
 async function action({ command, session }) {
+  if (command === 'browserReady') {
+    if (browserOnly && link?.host.official && link.host.deviceId === session && !findSite(session)) {
+      rememberSite(link.host)
+      return save(login)
+    }
+    return
+  }
   if (command === 'recovery' && recovery && !picking) {
     // Stop the old attempt before navigating. Stale directory replies cannot
     // replace a new selection or continue a partially opened phone channel.
@@ -1023,7 +1031,7 @@ async function start() {
   managingLocal = Boolean(entry.fromLocal && entry.manage?.action === 'manage')
   const { pendingPair, ...saved } = entry.state ? JSON.parse(entry.state) : {}
   login = saved.credentials || saved.sites?.length || saved.pairs?.length ? saved : undefined
-  // A temporary visit always needs a new, explicit confirmation, including
+  // A foreground-only visit always needs a new, explicit confirmation, including
   // retries after a network failure before the page could be verified.
   browserOnly = entry.browserOnly === true
   if (entry.disconnected || browserOnly) delete saved.last

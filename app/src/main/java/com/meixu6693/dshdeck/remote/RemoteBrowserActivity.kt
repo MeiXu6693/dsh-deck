@@ -22,15 +22,12 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
-import java.nio.file.Files
-import java.util.UUID
 import kotlin.system.exitProcess
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Foreground-only fallback. One process, one WebView data directory, one visit.
+/** Foreground-only fallback. One process and one WebView per visit.
  * No local server, phone, file picker, plugin bridge or background renderer. */
 class RemoteBrowserActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
@@ -78,11 +75,10 @@ class RemoteBrowserActivity : ComponentActivity() {
             val current = view
             if (ready && current?.canGoBack() == true) current.goBack() else finish()
         }
-        if (!isolated || runCatching { broker?.binder?.linkToDeath(lost, 0) }.isFailure) {
+        if (runCatching { broker?.binder?.linkToDeath(lost, 0) }.isFailure) {
             fail("profile")
             return
         }
-        lifecycleScope.launch(Dispatchers.IO) { removeOldVisits() }
         timeout(15_000)
         send(RemoteBrowserSession.HELLO)
     }
@@ -115,6 +111,10 @@ class RemoteBrowserActivity : ComponentActivity() {
         val official = data.getString("site")?.let {
             OfficialDsh(OfficialAddress(it, url), "", fresh = true, dev = false, keepHost = null, browserOnly = true)
         }
+        // Wait for the same-UID broker. Never fall back to a shared directory
+        // if this provider initialized WebView before we could isolate it.
+        val suffix = RemoteBrowserProfiles.checked(requireNotNull(data.getString("directory")), official != null)
+        WebView.setDataDirectorySuffix(suffix)
         site = official
         val page = WebView(this)
         view = page
@@ -176,30 +176,5 @@ class RemoteBrowserActivity : ComponentActivity() {
 
     companion object {
         private var claimed = false
-        private var isolated = false
-        private val suffix = "deck_visit_" + UUID.randomUUID()
-
-        internal fun isolate() {
-            isolated = runCatching { WebView.setDataDirectorySuffix(suffix) }.isSuccess
-        }
-
-        // Only directories created with our private random suffix in previous
-        // processes. Never follow links or touch the default or Janux profile.
-        private val visit = Regex("deck_visit_[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
-    }
-
-    private fun removeOldVisits() {
-        for ((root, prefix) in listOf(dataDir to "app_webview_", cacheDir to "WebView_")) {
-            for (dir in root.listFiles().orEmpty()) {
-                if (!dir.name.startsWith(prefix)) continue
-                val name = dir.name.removePrefix(prefix)
-                if (name == suffix || !visit.matches(name)) continue
-                runCatching {
-                    Files.walk(dir.toPath()).use { files ->
-                        files.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-                    }
-                }
-            }
-        }
     }
 }

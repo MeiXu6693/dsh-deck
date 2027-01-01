@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -42,6 +43,7 @@ internal class OfficialDsh(
     private var bridgePort: Reply? = null
     private var bridgeContext: Context? = null
     private var siteView: WebView? = null
+    private var cookies: CookieManager? = null
     private var background = false
     private var bridgeFailures = 0
     private var bridgeNextAttemptAt = 0L
@@ -496,6 +498,10 @@ internal class OfficialDsh(
         waiting = false
         saved = true
         siteView = view
+        // The private browser owns its process's data directory. The integrated
+        // view uses a named profile. Never copy cookies between them.
+        cookies = if (browserOnly) CookieManager.getInstance() else WebViewCompat.getProfile(view).cookieManager
+        cookies?.flush()
         if (browserOnly) {
             loginPort?.close()
             loginPort = null
@@ -503,7 +509,6 @@ internal class OfficialDsh(
         }
         bridgeContext = view.context.applicationContext
         resetBridgeFailures()
-        WebViewCompat.getProfile(view).cookieManager.flush()
         startBridge()
     }
 
@@ -513,6 +518,10 @@ internal class OfficialDsh(
         navigating()
         bridgeContext = null
         siteView = null
+        // Include renewals and sign-outs after verification, especially before
+        // the private browser process exits.
+        cookies?.flush()
+        cookies = null
         if (!saved && !browserOnly) runCatching { clearProfile(address.id) }
     }
 

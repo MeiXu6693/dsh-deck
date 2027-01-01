@@ -215,7 +215,8 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
         // The always-bound voice service has no guest, WebView or phone helper.
         if (Application.getProcessName() == "$packageName:assistant") return
         if (Application.getProcessName() == packageName + com.meixu6693.dshdeck.remote.RemoteBrowserSession.PROCESS) {
-            com.meixu6693.dshdeck.remote.RemoteBrowserActivity.isolate()
+            // The private browser selects the site's data directory on its one-use
+            // OPEN message, before constructing its only WebView.
             return
         }
         DeckLog.init(this)

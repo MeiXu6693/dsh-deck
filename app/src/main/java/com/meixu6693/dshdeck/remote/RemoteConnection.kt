@@ -299,7 +299,11 @@ internal class RemoteConnection private constructor(context: Context, private va
         } else { require(network.connected); null }
         if (!integrated) {
             val window = ui?.takeIf { foreground } ?: return "cancel"
+            val newSite = address?.id?.takeIf { msg.optBoolean("fresh") }
             val visit = RemoteBrowserSession {
+                // A first visit can outlive the main window. Save the verified
+                // site while it is open, even if Android later kills the app.
+                if (newSite != null) action("browserReady", newSite)
                 WebShellKeepAliveService.connected(this, sessionOwner, selectedName)
             }
             browser = visit
@@ -380,7 +384,9 @@ internal class RemoteConnection private constructor(context: Context, private va
         val id = msg.optLong("id", -1)
         if (id < 1) return
         val op = msg.optString("op")
-        if (op == "load") {
+        // Receiving load alone doesn't mean the client received our reply.
+        // Keep the startup deadline until it advances past the local handshake.
+        if (startup != null && op != "load") {
             startup?.cancel()
             startup = null
         }
@@ -612,7 +618,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         "web.close" -> dropWeb(interrupted = msg.optBoolean("interrupted"))
         "official.forget" -> {
             val id = msg.getString("siteId")
-            require(page?.official?.address?.id != id)
+            require(browser == null && page?.official?.address?.id != id)
+            withContext(Dispatchers.IO) { RemoteBrowserProfiles(applicationContext).forget(id) }
             forgetProfile(id)
         }
         "official.dev" -> developerChannel

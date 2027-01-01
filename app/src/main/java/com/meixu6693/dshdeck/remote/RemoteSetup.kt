@@ -67,7 +67,7 @@ import org.json.JSONObject
 
 /** Only the current page can return a choice to the packaged client. Never save login fields. */
 internal class RemoteSetup(val data: JSONObject = JSONObject()) {
-    val kind = data.optString("kind", "loading")
+    val kind = data.optString("kind", "entry")
     val result = CompletableDeferred<JSONObject?>()
 
     fun choose(action: String, index: Int = -1) {
@@ -179,7 +179,8 @@ internal fun RemoteSetupScreen(
         "openingWeb" -> R.string.remote_web_open
         "auth" -> R.string.remote_auth_wait
         "refresh" -> R.string.remote_loading_hosts
-        else -> R.string.remote_loading
+        "closing" -> R.string.remote_closing
+        else -> R.string.remote_connect_title
     }
     val intro = when (page.kind) {
         "retry" -> R.string.remote_retry_help

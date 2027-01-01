@@ -52,6 +52,18 @@ class RemoteSetupScreenTest {
         return runBlocking { requireNotNull(page.result.await()) }
     }
 
+    @Test fun openingTheChooserDoesNotClaimAHostConnection() {
+        show(RemoteSetup())
+        compose.onNodeWithText(tr(R.string.remote_connect_title)).assertExists()
+        compose.onNodeWithText(tr(R.string.remote_web_open)).assertDoesNotExist()
+        compose.onNodeWithText(tr(R.string.remote_loading_hosts)).assertDoesNotExist()
+        assertFalse(page.result.isCompleted)
+        compose.runOnIdle { page = RemoteSetup(JSONObject().put("kind", "openingWeb")) }
+        compose.onNodeWithText(tr(R.string.remote_web_open)).assertExists()
+        compose.runOnIdle { page = RemoteSetup(JSONObject().put("kind", "closing")) }
+        compose.onNodeWithText(tr(R.string.remote_closing)).assertExists()
+    }
+
     @Test fun systemBackUsesCurrentAccountPageWhileLoading() {
         val entry = login(JSONObject().put("compact", true))
         show(entry)

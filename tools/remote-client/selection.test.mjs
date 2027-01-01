@@ -420,7 +420,9 @@ test('direct-only first run, rename, cold start, cancellation, retry and removal
   await flush()
   assert.equal(JSON.parse(storage).sites[0].name, 'Work')
   assert.equal(locations.at(-1).current, id)
+  const beforeCold = steps.length
   await run('cold')
+  assert.deepEqual(steps.slice(beforeCold), ['openingWeb', 'web'])
   assert.equal(current.kind, 'web')
   assert.equal(steps.filter(step => step === 'phone').length, 0)
   assert.equal(sheets.at(-1).automatic, true)
@@ -689,4 +691,70 @@ test('a temporary browser visit returns to the directory without phone activatio
     if (official) assert.equal(stored.sites[0].root, site.root)
     else assert.equal(stored.pins.A, items[0].identityKey)
   }
+})
+
+test('an official browser login is saved on verified READY, before exit, without selecting it for recovery', async t => {
+  const client = new URL('./client.js?browser-ready', import.meta.url).href
+  const hooks = registerHooks({ resolve(id, ctx, next) {
+    if (ctx.parentURL !== client || id === './policy.js') return next(id, ctx)
+    return { url: import.meta.url, shortCircuit: true }
+  } })
+  t.after(() => { hooks.deregister(); directHarness = undefined; delete globalThis.window })
+  const mount = 'https://work.invalid/dsh/'
+  const ticket = (await import('node:crypto')).randomBytes(32).toString('base64url')
+  const choice = Promise.withResolvers(), confirmation = Promise.withResolvers(), visit = Promise.withResolvers()
+  const pages = [], writes = [], unexpected = []
+  let opened, command
+  globalThis.window = { addEventListener(name, listener) {
+    if (name === 'deck-action') command = (session) => listener({ detail: { command: 'browserReady', session } })
+  } }
+  directHarness = async (op, data) => {
+    switch (op) {
+      case 'load': return { browserOnly: true, fromSetup: true }
+      case 'setup':
+        pages.push(data.kind)
+        if (data.kind === 'login') return choice.promise
+        if (data.kind === 'hosts') return new Promise(() => {})
+        return
+      case 'web.supported': return true
+      case 'connect': return confirmation.promise
+      case 'select': case 'selection.clear': case 'web.close': case 'disconnect': return
+      case 'web.open': opened = data; return visit.promise
+      case 'store': writes.push(data.value); return
+      default: unexpected.push(op)
+    }
+  }
+  await import(client)
+  await flush()
+  assert.deepEqual(pages, ['login'])
+  choice.resolve({ action: 'scan', code: mount + '?login=qr#' + ticket })
+  await flush()
+  assert.deepEqual(pages, ['login'])
+  assert.equal(opened, undefined)
+  confirmation.resolve(true)
+  await flush()
+  assert.deepEqual(pages, ['login', 'openingWeb'])
+  assert.equal(opened.fresh, true)
+  assert.equal(opened.ticket, ticket)
+  assert.equal(writes.length, 0)
+  command('stale-visit')
+  await flush()
+  assert.equal(writes.length, 0)
+  command(opened.deviceId)
+  command(opened.deviceId)
+  await flush()
+  assert.equal(writes.length, 1)
+  const stored = JSON.parse(writes[0])
+  assert.equal(stored.sites.length, 1)
+  assert.equal(stored.sites[0].root, mount)
+  assert.equal(stored.sites[0].deviceId, opened.deviceId)
+  assert.equal(stored.last, undefined)
+  visit.resolve('closed')
+  await flush()
+  command(opened.deviceId)
+  await flush()
+  assert.deepEqual(pages, ['login', 'openingWeb', 'closing', 'hosts'])
+  assert.deepEqual(JSON.parse(writes.at(-1)), stored)
+  assert.ok(writes.every(value => !value.includes(ticket)))
+  assert.deepEqual(unexpected, [])
 })

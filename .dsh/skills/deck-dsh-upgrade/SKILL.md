@@ -16,6 +16,8 @@ description: 核对 Deck 对 DeepSeek Harness 上游新版本的适配。用于 
 
 ## 评估上游差异
 
+查看[WebView 回归](../../../docs/dev/upstreams.md#webview-回归)中与目标 DSH 版本和依赖锁对应的报告。区分原生对照也失败、旧内核单独失败和未完成检查。报告缺失时列为待验收。网页回归不代替下列组合包与设备检查。
+
 在技能目录使用 Python 3.9+ 运行以下只读资料收集命令。参数用实际版本和提供方清单路径替换。
 
     python3 scripts/review.py VERSION /path/to/dsh-cua-android/lib/deck-compat.json --patch external

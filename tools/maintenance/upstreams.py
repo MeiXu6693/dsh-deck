@@ -1,4 +1,4 @@
-"""Show upstreams behind Deck features or compare their Git trees offline."""
+"""Show Deck baselines or compare Git trees offline. Only --webview runs npm and Chromium."""
 import argparse
 import hashlib
 import json
@@ -144,10 +144,18 @@ def compare(source, repo, ref):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare", nargs=3, metavar=("PROJECT", "CHECKOUT", "REF"),
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--compare", nargs=3, metavar=("PROJECT", "CHECKOUT", "REF"),
                         help="show changes in the reviewed paths, ignoring the working tree")
+    action.add_argument("--webview", metavar="DSH",
+                        help="run the isolated Web check for locked, latest, alpha or an exact DSH version")
     args = parser.parse_args()
     try:
+        if args.webview is not None:
+            if args.webview == "locked":
+                inputs()
+            checker = ROOT / "tools/maintenance/webview/check.mjs"
+            return subprocess.call(["node", str(checker), args.webview], cwd=ROOT)
         recipe, deps, members, projects = inventory()
         if args.compare:
             name, repo, ref = args.compare
@@ -171,8 +179,8 @@ def main():
                 if name == "janux":
                     print(f"  Oronix {recipe['oronix']['version']} libjanux.so SHA-256 {recipe['libjanux']['sha256']}")
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"upstreams: {error}\n")
+        parser.exit(2 if args.webview is not None else 1, f"upstreams: {error}\n")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

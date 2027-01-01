@@ -31,6 +31,20 @@ class UpstreamInputsTest(unittest.TestCase):
         for tool in ("pnpm@", "koffi@", "Node "):
             self.assertNotIn(tool, report)
 
+    def test_webview_is_opt_in_and_propagates_failure(self):
+        with patch.object(subprocess, "call", return_value=2) as run:
+            with patch.object(sys, "argv", ["upstreams.py", "--webview", "alpha"]):
+                self.assertEqual(2, upstreams.main())
+            checker = upstreams.ROOT / "tools/maintenance/webview/check.mjs"
+            run.assert_called_once_with(["node", str(checker), "alpha"], cwd=upstreams.ROOT)
+            with patch.object(sys, "argv", ["upstreams.py", "--webview", "locked"]), \
+                    patch.object(upstreams, "inputs", side_effect=ValueError("bad lock")), \
+                    patch.object(sys, "stderr"):
+                with self.assertRaises(SystemExit) as stopped:
+                    upstreams.main()
+                self.assertEqual(2, stopped.exception.code)
+            self.assertEqual(1, run.call_count)
+
     def test_members_come_from_the_verified_bridge_entry(self):
         recipe, files = upstreams.inputs()
         lock = json.loads(files[upstreams.LOCK])

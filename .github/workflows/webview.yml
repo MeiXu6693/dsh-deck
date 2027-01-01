@@ -1,0 +1,77 @@
+name: DSH WebView
+
+on:
+  # Independent of release CI. A channel can move without a Deck commit.
+  schedule:
+    - cron: '53 13 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/webview.yml'
+      - 'tools/maintenance/webview/**'
+      - 'tools/maintenance/upstreams.py'
+      - 'tools/maintenance/verify.sh'
+      - 'tools/harness/package*.json'
+      - 'app/src/main/assets/webshell/dsh-compat.js'
+      - 'app/src/main/assets/webshell/safe-area.js'
+  workflow_dispatch:
+    inputs:
+      dsh:
+        description: DSH channel, locked or an exact npm version
+        type: string
+        default: locked
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  webview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(github.event_name == 'schedule' && '["latest","alpha"]' || '["locked"]') }}
+    env:
+      DECK_WEBVIEW_DSH: ${{ inputs.dsh || matrix.channel }}
+      DECK_WEBVIEW_WATCH: ${{ github.event_name == 'schedule' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.15.0'
+      # Only the last successful input digest is reusable, never a profile,
+      # executable, npm tree or report. Manual runs always do the full check.
+      - uses: actions/cache@v6
+        if: github.event_name == 'schedule'
+        with:
+          path: build/webview/verified
+          key: webview-${{ matrix.channel }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: webview-${{ matrix.channel }}-
+      - name: Run the DSH Web profile on Chromium
+        # Build only for changed inputs. Nothing from the checkout is in the image.
+        env:
+          DECK_WEBVIEW_DOCKERFILE: |
+            FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+            RUN apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends libnss3 libfontconfig1 fonts-wqy-zenhei
+        run: bash tools/maintenance/verify.sh webview
+      - name: Summarize
+        if: always()
+        run: |
+          if [[ -f build/webview/report.md ]]; then
+            cat build/webview/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '检查准备失败，没有浏览器结果。请查看第一个失败步骤。' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: webview-${{ matrix.channel }}
+          path: |
+            build/webview/report.md
+            build/webview/report.json
+          if-no-files-found: ignore
+          retention-days: 7

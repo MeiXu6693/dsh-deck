@@ -1,0 +1,12 @@
+{
+  "name": "deck-webview-check",
+  "private": true,
+  "dependencies": {
+    "playwright-core": "1.53.2",
+    "chrome103": "npm:@sparticuz/chromium@103.0.0",
+    "chrome115": "npm:@sparticuz/chromium@115.0.0",
+    "chrome126": "npm:@sparticuz/chromium@126.0.0",
+    "chrome129": "npm:@sparticuz/chromium@129.0.0",
+    "chrome158": "npm:@sparticuz/chromium@158.0.1"
+  }
+}

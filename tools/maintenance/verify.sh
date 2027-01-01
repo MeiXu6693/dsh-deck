@@ -8,6 +8,7 @@ check_host() (
     python3 -m unittest discover -s tools/janux -v
     python3 tools/janux/lock.py
     node --test --test-concurrency=1 tools/remote-client/*.test.mjs
+    node --test tools/maintenance/webview/*.test.mjs
     local src="$PWD/tools/harness" temp
     temp=$(mktemp -d)
     trap 'rm -rf "$temp"' EXIT
@@ -62,7 +63,8 @@ if (( !$# )); then set -- jvm cli host relay app; fi
 for target in "$@"; do
     case "$target" in
         docs) "${gradle[@]}" :core:docsTest ;;
+        webview) python3 tools/maintenance/upstreams.py --webview "${DECK_WEBVIEW_DSH:-locked}" ;;
         jvm|cli|host|relay|app) "check_$target" ;;
-        *) echo "Usage: bash tools/maintenance/verify.sh [docs|jvm|cli|host|relay|app] ..." >&2; exit 2 ;;
+        *) echo "Usage: bash tools/maintenance/verify.sh [docs|jvm|cli|host|relay|app|webview] ..." >&2; exit 2 ;;
     esac
 done

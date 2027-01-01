@@ -4,7 +4,7 @@
 
 **构建基线、通道候选、设备实装分开记录。** 在 Deck 根目录运行 `python3 tools/maintenance/upstreams.py`，可离线查看 DSH 和 Bridge 的锁定版本、随包成员、Janux 引擎摘要与来源提交。相邻仓库的分支和通道标签不能证明设备实装版本。
 
-[检查器](../../tools/maintenance/upstreams.py)只需 Python 3.9+，复用[运行时校验](../../tools/janux/runtime_contract.py)，核对完整的锁、引导输入、来源链接和原样文件。它不下载依赖，也不判断设备兼容性。
+[检查器](../../tools/maintenance/upstreams.py)的清单和源码比较只需 Python 3.9+，复用[运行时校验](../../tools/janux/runtime_contract.py)，核对完整的锁、引导输入、来源链接和原样文件。两者都不下载依赖。只有显式选择 [WebView 回归](#webview-回归)才会安装测试依赖并运行 DSH。
 
 ## 按更新对象定位
 
@@ -45,9 +45,34 @@ Janux 使用 Oronix 仓库。另可指定 `extinguish`、`remote`，或在复核
 DSH 0.4.1-alpha.1 的审批服务在启动时使用 `systemPrompt`，干净配置下可能先于它启动，连带使权限预设不可用。Web、SDK 和 ACP 的宿主补丁只为 `approval` 补充这一依赖。更新时比较三种模式应用补丁前后的 `--dump-config`，确认审批策略和权限预设不变。待所有支持版本在没有该依赖补丁时都能启动 `approval` 和 `permissionPresets`，并通过授权、拒绝及撤销回归后，一起移除三处声明并更新断言。
 
 1. 分别记录本地 DSH 的 `latest` 或 `alpha`、APK 首装 Bridge 的 `latest` 或 `dev` 解析到的精确版本及摘要。已有用户查实际 Web profile 的来源、开关和版本，保留卸载、停用和自定义来源。远程按该主机的实装与能力核对。
-2. 按 [DSH 升级检查](../../.dsh/skills/deck-dsh-upgrade/SKILL.md) 核对发布物、共享服务、导出和补丁。先查上游公开扩展点。能由上游接管的能力，在已支持的旧版仍可用的前提下移除对应补丁。不得仅凭 peer 范围或版本号放行。
+2. 按 [DSH 升级检查](../../.dsh/skills/deck-dsh-upgrade/SKILL.md) 核对发布物、共享服务、导出和补丁，查看对应候选的 [WebView 回归](#webview-回归)报告。先查上游公开扩展点。能由上游接管的能力，在已支持的旧版仍可用的前提下移除对应补丁。不得仅凭 peer 范围或版本号放行。
 3. 调整提供方时先更新其兼容声明及测试，再由 Bridge 锁定并打包。注册位置、入口和注入方式由插件包维护，在 Bridge 仓库测试。用真实归档在 Deck 验证首次登记、[兼容预检](android-use-compatibility.md#运行环境兼容性)、Web 启动、总开关和接管。只有公开的宿主能力或兼容契约变化时，才需要相应修改 Deck。
 4. 仅在更新构建基线时改直接依赖，按 [Janux 安装锁说明](../../tools/janux/README.md) 重建锁及摘要，审查差异。按[开发入口](README.md#验证入口)用 host 验证锁定组合和候选归档，按改动补跑 jvm、app 与[设备验收](user-acceptance.md)。[正式发布](release.md)前排除 Deck 开发版依赖。
 5. DSH 候选失败应保留旧选择。插件管理器直接更改活动 profile，更新后完整重启并复核来源和功能。出现异常先确认实装与回执，必要时在插件管理器恢复已验证版本。APK 回退不会还原插件，不能假设多项更新能一起撤销。
 
 新增功能来源时把维护入口、局部差异、失败处理和对应测试补到本页。需要按 Git 路径追踪的来源再补检查器中的映射。保持来源链接指向完整提交，版本、摘要和成员以实际消费它们的清单为准。单次检查结果留在交付记录里。
+
+## WebView 回归
+
+[DSH WebView 工作流](../../.github/workflows/webview.yml)每天分别解析 `latest` 和 `alpha`。即使通道版本号相同，也会重新生成临时安装锁。只有锁摘要、检查工具和兼容资源均与上次成功记录一致，定时任务才跳过浏览器。缓存失效时重跑。推送到 main 的安装锁、兼容脚本或检查工具变化会触发锁定版回归。手动运行可指定通道、`locked` 或精确版本，始终实跑。
+
+所有模式都只安装上游 DSH 及其依赖。通道和精确版本独立解析。`locked` 先校验仓库安装锁，在副本上用 npm 离线移除其他安装项，检查保留项的版本和摘要不变。报告的安装锁摘要取自实际用于检查的临时锁。Bridge、Android Use 设置页、Touch 等自维护插件不参与这套回归。
+
+优先在 Actions 的「DSH WebView」查看摘要和附件。也可在干净的 Linux x64 环境使用 Node 26、npm、libnss3、libfontconfig1 和中文字体，从仓库根目录运行。命令会在临时目录安装并执行所选版本，仅对可信发布物本地运行。固定的[浏览器工具](../../tools/maintenance/webview/package.json)独立于 APK 安装锁。更新工具时保留缺少标准库方法、仅支持部分 CSS 锚点、仍按旧规则解析资源地址的样本，最后一个内核作为原生对照。
+
+```sh
+# 仓库安装锁，等价于 --webview locked
+bash tools/maintenance/verify.sh webview
+# 独立解析上游，可把 alpha 改为 latest 或目标精确版本
+python3 tools/maintenance/upstreams.py --webview alpha
+```
+
+[检查器](../../tools/maintenance/webview/check.mjs)禁用 npm 安装脚本并核对完整性。CI 在无外网、只读挂载的容器内串行启动[浏览器和 DSH](../../tools/maintenance/webview/probe.mjs)。每个内核使用独立临时目录、回环服务和[合成会话](../../tools/maintenance/webview/seed.mjs)，不配置模型、不发送提问。加载真实 DSH 发布物和仓库的文档启动、安全区脚本。验证双向业务帧、会话列表、重载后的正文、两种菜单几何位置、模型表单、设备列表及 Markdown 文件预览，同时检查已有原生实现保持不变。此处不加载手机插件，不能代替 host 组合检查、登录与 Android 真机验收。
+
+本地结果在 `build/webview/report.md` 和 `build/webview/report.json`。报告只保留版本、摘要、检查项、能力名、错误分类、状态码和计数等诊断信息，不保存截图、页面正文、启动地址或原始日志。常规 CI 只增加[离线断言](../../tools/maintenance/webview/webview.test.mjs)。浏览器回归失败会在独立工作流中标红，按 GitHub Actions 通知设置提醒维护者，不向应用用户发消息，不改变发布门槛。
+
+- `PASS` 表示全部内核通过，`UNCHANGED` 表示日检复用上次成功记录。均返回 0。
+- `FAIL` 返回 1。先看原生对照。若同步失败，核对上游入口、语义标签和测试数据。旧内核单独失败时，按[诊断提示](../../tools/maintenance/webview/diagnose.mjs)复核调用点。缺少但未用到的 API 不触发补丁。脚本无法解析时应由 DSH 调整构建或升级内核。
+- `BLOCKED` 返回 2。检查 npm 解析、摘要、运行环境或临时宿主，恢复后重新运行。失败和未执行的矩阵不记为通过。
+
+仍需宿主补偿时，按[既有能力开关](webshell-insets.md#旧版-webview)逐项处理，补[缺失与原生保护断言](../../tools/harness/test-dsh-compat.mjs)并复跑。仅在已确认缺失时启用，保留原生行为。上游已解决时先停用对应项验证。工作流不写回代码、通道或用户配置。

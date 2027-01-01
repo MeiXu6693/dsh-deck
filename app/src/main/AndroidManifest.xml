@@ -415,7 +415,7 @@
                 android:resource="@xml/report_files" />
         </provider>
 
-        <!-- 走网络代理时 Deck 自己下的更新安装包:只读交给系统安装器,不对外导出,安装时临时授权 -->
+        <!-- Deck 自行下载的更新包，仅在安装时向系统安装器临时授予读取权限。 -->
         <provider
             android:name=".about.UpdateFilesProvider"
             android:authorities="${applicationId}.updatefiles"

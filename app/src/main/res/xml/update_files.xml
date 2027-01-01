@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 走网络代理时 Deck 自己下的更新安装包:只有应用专属外部目录里的 Download/updates/ -->
+<!-- 仅供 Deck 自行下载的更新包使用，系统下载由 DownloadManager 提供 URI。 -->
 <paths>
-    <external-files-path name="updates" path="Download/updates/" />
+    <files-path name="updates" path="apk-updates/" />
 </paths>

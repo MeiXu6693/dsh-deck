@@ -36,10 +36,29 @@ data class ApkDownloadState(
     val percent: Int? get() = if (total > 0) ((bytes.toDouble() / total) * 100).toInt().coerceIn(0, 100) else null
 }
 
+/** 只有 DownloadManager 需要外部目录。Deck 自行下载的文件与 update_files.xml 共用内部目录。 */
+internal class ApkUpdateFiles(private val filesDir: File, private val downloads: () -> File?) {
+    fun directory(viaApp: Boolean): File? =
+        if (viaApp) filesDir.resolve("apk-updates") else downloads()?.resolve("updates")
+
+    private fun isUpdate(name: String) = name.startsWith("update-") && name.endsWith(".apk") && '/' !in name
+
+    fun recorded(viaApp: Boolean, name: String): File? =
+        if (isUpdate(name)) directory(viaApp)?.resolve(name) else null
+
+    fun prepare(viaApp: Boolean, resume: File?): File {
+        val folder = checkNotNull(directory(viaApp)) { "外部存储暂不可用，请检查后重试" }
+        require(resume == null || viaApp && resume.parentFile == folder)
+        check(folder.mkdirs() || folder.isDirectory) { "无法创建更新目录，请检查存储空间" }
+        val keep = resume?.let { ProxiedApkDownload.partial(it) }
+        folder.listFiles()?.forEach { if (it != keep && isUpdate(it.name)) it.delete() }
+        return resume ?: File(folder, "update-${UUID.randomUUID()}.apk")
+    }
+}
+
 /**
- * 手动直连下载交给系统;保存任务编号,进程重启后仍能查询、取消或安装。方法在 IO 线程调用。
- * 文件放在本应用的外部专属目录(别的 App 读写不到),同一时间只留一个;换版本、删除、装好后都清掉。
- * 自动下载和经代理的手动下载由 Deck 在进程里执行,以便绑定 Wi-Fi 或使用应用代理([ProxiedApkDownload])。
+ * 手动直连下载交给系统，保存任务编号，进程重启后仍能查询、取消或安装。
+ * 镜像、代理或绑定 Wi-Fi 时由 Deck 自行下载。方法在 IO 线程调用。
  */
 class ApkUpdater(
     private val context: Context,
@@ -49,11 +68,20 @@ class ApkUpdater(
 ) {
     private val manager = context.getSystemService(DownloadManager::class.java)
     private val prefs = context.getSharedPreferences("apk-update", Context.MODE_PRIVATE)
-    private val directory: File get() = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        ?: error("external files unavailable"), "updates")
-    private val file: File? get() = prefs.getString("file", null)?.let { File(directory, it) }
-    /** 这一份由 Deck 自己下载。 */
-    private val viaApp: Boolean get() = prefs.getBoolean("viaApp", false)
+    private val files = ApkUpdateFiles(context.filesDir) { context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) }
+    private val viaApp: Boolean get() = prefs.getBoolean("internal", false)
+    private val file: File? get() = prefs.getString("file", null)?.let { files.recorded(viaApp, it) }
+
+    init {
+        // 旧版 viaApp 记录指向外部卷。只清理这一份及其断点，不让旧路径进入新安装流程。
+        if (prefs.getBoolean("viaApp", false)) {
+            file?.let {
+                ProxiedApkDownload.partial(it).delete()
+                it.delete()
+            }
+            prefs.edit().clear().apply()
+        }
+    }
 
     @Synchronized
     fun state(release: ReleaseInfo): ApkDownloadState =
@@ -66,7 +94,7 @@ class ApkUpdater(
         manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
             if (cursor.moveToFirst()) {
                 fun number(column: String) = cursor.getLong(cursor.getColumnIndexOrThrow(column))
-                val phase = when (number(DownloadManager.COLUMN_STATUS).toInt()) {
+                val phase = when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                     DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING -> DownloadPhase.Downloading
                     DownloadManager.STATUS_PAUSED -> DownloadPhase.Paused
                     DownloadManager.STATUS_SUCCESSFUL -> if (file?.isFile == true) DownloadPhase.Ready else DownloadPhase.Failed
@@ -101,13 +129,9 @@ class ApkUpdater(
         val resume = file?.takeIf { viaApp && sameAsset && pinnedSize != null }
         val inApp = resume != null || wifi != null || proxy != null || sources.size > 1
         if (resume == null) cancel()
-        val folder = directory
-        check(folder.mkdirs() || folder.isDirectory)
-        val target = resume ?: File(folder, "update-${UUID.randomUUID()}.apk")
-        val keep = resume?.let { ProxiedApkDownload.partial(it) }
-        folder.listFiles()?.filterNot { it == keep }?.forEach { it.delete() }
+        val target = files.prepare(inApp, resume)
         if (inApp) {
-            check(prefs.edit().putBoolean("viaApp", true).putString("url", official).putString("file", target.name)
+            check(prefs.edit().putBoolean("internal", true).putString("url", official).putString("file", target.name)
                 .putString("digest", release.apkDigest).putLong("size", pinnedSize ?: -1).commit()) { "could not save download" }
             proxied.start(sources, target, wifi, pinnedSize) {
                 verifyApk(it, release)
@@ -163,7 +187,7 @@ class ApkUpdater(
     fun installIntent(release: ReleaseInfo): Intent {
         check(state(release).phase == DownloadPhase.Ready)
         ApkIntegrity.requireOfficialUrl(requireNotNull(release.apkUrl))
-        val target = requireNotNull(file)
+        val target = checkNotNull(file) { "更新包不可用，请检查存储后重试" }
         try {
             if (!canSelfUpdate()) throw ApkRejected(ApkRejected.Reason.DifferentPackage)
             verifyApk(target, release)
@@ -171,8 +195,14 @@ class ApkUpdater(
             cancel()
             throw e
         }
-        val uri = if (viaApp) FileProvider.getUriForFile(context, "${context.packageName}.updatefiles", target)
-            else manager.getUriForDownloadedFile(prefs.getLong("id", -1)) ?: error("missing APK")
+        val uri = if (viaApp) {
+            try {
+                FileProvider.getUriForFile(context, "${context.packageName}.updatefiles", target)
+            } catch (_: IllegalArgumentException) {
+                // FileProvider 的原始错误包含设备上的完整路径。
+                error("无法将更新包交给系统安装器，请从 GitHub 发布页下载安装")
+            }
+        } else manager.getUriForDownloadedFile(prefs.getLong("id", -1)) ?: error("missing APK")
         return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

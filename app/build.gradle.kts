@@ -138,8 +138,8 @@ android {
         minSdk = 29
         targetSdk = 35
         ndk { abiFilters += januxRecipe["abi"] as String }
-        versionCode = 129
-        versionName = "0.1.129"
+        versionCode = 130
+        versionName = "0.1.130"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         val changes = providers.fileContents(rootProject.layout.projectDirectory.file("CHANGELOG.md"))

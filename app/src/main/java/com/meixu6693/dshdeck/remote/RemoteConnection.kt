@@ -8,6 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.withTimeoutOrNull
+import com.meixu6693.dshdeck.webshell.WebEntry
+import com.meixu6693.dshdeck.webshell.WebViewProblem
+import com.meixu6693.dshdeck.webshell.WebViewStartup
 import com.meixu6693.dshdeck.webshell.configureWebViewDebugging
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -84,6 +87,7 @@ internal class RemoteConnection private constructor(context: Context, private va
         private set
     private var controller: ControllerRegistration? = null
     private var startup: Job? = null
+    private val controllerStartup = WebViewStartup(scope, WebEntry.Controller)
     private var keepHost: RemoteKeepAliveHost? = null
     var controllerHosted = false
         private set
@@ -100,6 +104,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         configureWebViewDebugging()
         val view = WebView(applicationContext)
         web = view
+        controllerStartup.reset(CONTROLLER_PAGE.removeSuffix("index.html"))
+        view.webChromeClient = controllerStartup.chromeClient()
         controller = configureController(view, gone = { lostController() }) { raw, reply ->
             if (!leaving && web === view) receive(raw, reply)
         }
@@ -389,6 +395,7 @@ internal class RemoteConnection private constructor(context: Context, private va
         if (startup != null && op != "load") {
             startup?.cancel()
             startup = null
+            controllerStartup.reset()
         }
         fun emit(data: JSONObject) {
             if (web != null && !leaving) runCatching { reply(data.toString()) }
@@ -741,7 +748,8 @@ internal class RemoteConnection private constructor(context: Context, private va
         close()
         val now = android.os.SystemClock.elapsedRealtime()
         if (startup != null || now - lastLoss < 30_000L) {
-            window?.controllerUnavailable()
+            val issue = controllerStartup.failed(WebViewProblem.Stage.Controller)
+            window?.controllerUnavailable(issue)
             return
         }
         lastLoss = now
@@ -781,6 +789,9 @@ internal class RemoteConnection private constructor(context: Context, private va
             val client = RemoteConnection(context, Intent(intent))
             instance = client
             try { client.start() } catch (e: Exception) {
+                client.close()
+                throw e
+            } catch (e: LinkageError) {
                 client.close()
                 throw e
             }

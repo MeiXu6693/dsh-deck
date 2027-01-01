@@ -11,6 +11,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.meixu6693.dshdeck.harness.DeckLog
 import com.meixu6693.dshdeck.webshell.ShellPage
+import com.meixu6693.dshdeck.webshell.WebEntry
+import com.meixu6693.dshdeck.webshell.WebViewStartup
 import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +24,7 @@ internal class RemoteNavigation(
     url: String,
     private val official: OfficialDsh?,
     private val scope: CoroutineScope,
+    entry: WebEntry,
     private val active: () -> Boolean,
     private val started: () -> Unit,
     private val login: () -> Unit,
@@ -29,6 +32,7 @@ internal class RemoteNavigation(
     private val fail: (String) -> Unit,
     private val external: (String) -> Unit = {},
 ) : WebViewClient() {
+    val startup = WebViewStartup(scope, entry)
     val root = official?.address?.root ?: requireNotNull(url.toHttpUrlOrNull()).also {
         require(it.isHttps && it.encodedPath == "/" && it.query == null && it.fragment == null &&
             it.username.isEmpty() && it.password.isEmpty() && it.toString() == url && it.host != "remote.deck.invalid")
@@ -105,6 +109,7 @@ internal class RemoteNavigation(
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
         if (!active()) return
         navigation++
+        startup.reset(root.toString())
         loginPage = false
         if (!allowed(url) && !(official != null && !official.authenticated && validSignInUrl(url))) {
             view.stopLoading()
@@ -137,7 +142,11 @@ internal class RemoteNavigation(
     private fun loaded(view: WebView, url: String) {
         if (!active() || handoff.get() != null || url.substringBefore('#') != root.toString()) return
         val site = official
-        if (site == null) { committed(); return }
+        if (site == null) {
+            startup.committed(view)
+            committed()
+            return
+        }
         val index = navigation
         if (checkedNavigation == index) return
         checkedNavigation = index
@@ -147,6 +156,7 @@ internal class RemoteNavigation(
             when (answer) {
                 null -> {
                     site.verified(view)
+                    startup.committed(view)
                     committed()
                 }
                 "login" -> {

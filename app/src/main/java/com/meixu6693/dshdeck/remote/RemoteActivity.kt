@@ -1,6 +1,5 @@
 package com.meixu6693.dshdeck.remote
 
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -50,7 +49,10 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.ui.MainActivity
+import com.meixu6693.dshdeck.webshell.WebEntry
 import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
+import com.meixu6693.dshdeck.webshell.WebViewProblem
+import com.meixu6693.dshdeck.webshell.WebViewProblemDialog
 import com.meixu6693.dshdeck.settings.NotificationPermission
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
@@ -102,8 +104,9 @@ class RemoteActivity : ComponentActivity() {
         val connection = try {
             RemoteConnection.obtain(this, if (savedInstanceState == null) intent else Intent())
         } catch (_: Exception) {
-            controllerUnavailable()
-            return
+            return controllerUnavailable(WebViewProblem(WebEntry.Controller, WebViewProblem.Stage.Initialization))
+        } catch (_: LinkageError) {
+            return controllerUnavailable(WebViewProblem(WebEntry.Controller, WebViewProblem.Stage.Initialization))
         }
         client = connection
         connection.attach(this)
@@ -180,7 +183,14 @@ class RemoteActivity : ComponentActivity() {
                         }
                         prompt?.let { key(it) { PromptSheet(it) } }
                         if (screen == null && current != null) {
-                            guide?.let { step ->
+                            val issue = key(current) { current.startup.problem.collectAsState().value }
+                            if (issue != null && this@RemoteActivity.activeWeb(current) && prompt == null && !settingsOpen) {
+                                WebViewProblemDialog(issue, dismiss = { current.startup.dismiss(issue) }, retry = {
+                                    if (this@RemoteActivity.activeWeb(current) && foreground) {
+                                        current.startup.retryPage(current.view, issue)
+                                    }
+                                })
+                            } else guide?.let { step ->
                                 PluginGuide(step, { guide = null }) { command ->
                                     guide = null
                                     action(command)
@@ -213,12 +223,14 @@ class RemoteActivity : ComponentActivity() {
         }
     }
 
-    internal fun controllerUnavailable() {
+    internal fun controllerUnavailable(issue: WebViewProblem) {
         if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this).setMessage(R.string.remote_unsupported)
-            .setPositiveButton(R.string.remote_retry_now) { _, _ -> recreate() }
-            .setNegativeButton(R.string.remote_local) { _, _ -> returnLocal(false) }
-            .setOnCancelListener { finish() }.show()
+        setContent {
+            DeckTheme {
+                WebViewProblemDialog(issue, dismiss = { finish() }, retry = { recreate() },
+                    local = { returnLocal(false) })
+            }
+        }
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {

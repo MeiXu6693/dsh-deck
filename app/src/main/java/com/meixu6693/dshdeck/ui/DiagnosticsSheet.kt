@@ -85,9 +85,9 @@ fun DiagnosticsSheet(load: () -> String, onDismiss: () -> Unit) {
     }
 }
 
-private fun copyDiagnostics(context: Context, text: String) {
+internal fun copyDiagnostics(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(Diagnostics.HEADER, text))
-    Toast.makeText(context, AboutCopy.DIAGNOSTICS_COPIED, Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, com.meixu6693.dshdeck.R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
 }
 
 private fun shareDiagnostics(context: Context, text: String) {

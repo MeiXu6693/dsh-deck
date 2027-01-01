@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import com.meixu6693.dshdeck.BuildConfig
+import com.meixu6693.dshdeck.webshell.WebViewInfo
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.cap.phone.a11y.AppCopyReader
@@ -67,6 +68,7 @@ object DiagnosticsCollector {
             device = DiagnosticsSnapshot.Device(
                 Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.toList(),
                 sandbox(SandboxState.get(app).status.value),
+                webView = WebViewInfo.current().summary,
                 microphoneGranted = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
             ),
             setup = inputs,

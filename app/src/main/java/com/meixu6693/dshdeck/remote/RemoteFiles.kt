@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Base64
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -195,6 +196,8 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
         fun attach(owner: RemoteDshWeb, origin: String, current: () -> RemoteFiles?) {
             val view = owner.view
             view.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage) = owner.startup.console(consoleMessage)
+
                 override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams): Boolean {
                     val files = current() ?: return false

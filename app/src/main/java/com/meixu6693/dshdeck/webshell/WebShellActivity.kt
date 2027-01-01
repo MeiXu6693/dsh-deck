@@ -146,6 +146,7 @@ class WebShellActivity : ComponentActivity() {
     private var downloadScript: androidx.webkit.ScriptHandler? = null
     private var blockedNavigations = 0
     private var pageCommitLogged = false
+    private val startup by lazy { WebViewStartup(lifecycleScope, WebEntry.Local) }
 
     /** 宿主状态与探活;进程本身由 [WebShellHostKeeper] 持有,这里只是观察者。 */
     private var hostStateJob: Job? = null
@@ -362,6 +363,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun revokePageAccess() {
+        startup.reset()
         if (::gestureHost.isInitialized) gestureHost.shellInsets.reset()
         if (::webView.isInitialized) devicePanel.revoke(webView)
         handoffWatch?.cancel()
@@ -429,6 +431,7 @@ class WebShellActivity : ComponentActivity() {
         // 宿主就绪：进度条收尾，但页面还盖着，等 WebView 真的画出第一帧再撤。
         splashState.value = SplashState.Opening
         attachWebView()
+        if (!::webView.isInitialized) return
         configureWebView(parsed)
         installBackHandler()
         android.util.Log.i("DeckStart", "loadUrl elapsedMs=${SystemClock.elapsedRealtime() - createdAt}")
@@ -480,7 +483,7 @@ class WebShellActivity : ComponentActivity() {
     }
 
     private fun onHostReady(state: HostState.Ready) {
-        if (rendererGone) return
+        if (rendererGone || startup.problem.value?.stage == WebViewProblem.Stage.Initialization) return
         if (state.rescue) toast("已用默认配置启动，可在设置中修复原配置")
         val parsed = ShellEndpoint.parse(state.endpoint)
         if (parsed == null) {
@@ -500,13 +503,15 @@ class WebShellActivity : ComponentActivity() {
             blockedNavigations = 0
             noticeState.value = null
             probeNotice = null
+            splashState.value = SplashState.Opening
             configureWebView(parsed)
             webView.loadUrl(parsed.url)
+            if (splashView != null) armSplashWatchdog()
             watchHost(parsed)
             return
         }
         startShell(parsed)
-        watchHost(parsed)
+        if (::webView.isInitialized) watchHost(parsed)
     }
 
     /** 宿主意外退出：把退出码、存活时长和最后一行输出一起说清楚，只提示一次。 */
@@ -685,6 +690,15 @@ class WebShellActivity : ComponentActivity() {
                         notice = noticeState.value,
                         onRetry = { noticeState.value?.retryAction?.invoke() },
                     )
+                    val issue = startup.problem.collectAsState().value
+                    if (issue != null && noticeState.value == null && splashState.value !is SplashState.Failed) {
+                        WebViewProblemDialog(issue, dismiss = {
+                            if (rendererGone || !::webView.isInitialized) finish() else startup.dismiss(issue)
+                        }, retry = {
+                            if (issue.stage == WebViewProblem.Stage.EmptyRoot) startup.retryPage(webView, issue)
+                            else if (startup.problem.value === issue) recreate()
+                        })
+                    }
                 }
             }
         }
@@ -717,22 +731,33 @@ class WebShellActivity : ComponentActivity() {
         }.start()
     }
 
-    /** 页面迟迟画不出来时的兜底：25 秒后也撤掉启动页，把报错/空白交给页面自己说。 */
+    /** A host failure or main-frame error has its own, more specific recovery UI. */
     private fun armSplashWatchdog() {
-        root.postDelayed({
-            if (splashView != null) {
-                Log.w(TAG, "page did not paint in time; revealing WebView")
-                hideSplash()
-            }
-        }, SPLASH_WATCHDOG_MS)
+        val target = endpoint
+        lifecycleScope.launch {
+            delay(SPLASH_WATCHDOG_MS)
+            if (splashView == null || endpoint !== target || rendererGone ||
+                WebShellHostKeeper.state.value !is HostState.Ready) return@launch
+            if (noticeState.value == null && !onLoopbackPage) startup.failed(WebViewProblem.Stage.Navigation)
+            hideSplash()
+        }
     }
 
 
     /** WebView 插到启动页下面；和 host 启动并行，页面出来时立刻能画。 */
     private fun attachWebView() {
-        if (::webView.isInitialized) return
+        if (::webView.isInitialized || startup.problem.value?.stage == WebViewProblem.Stage.Initialization) return
         val background = ContextCompat.getColor(this, R.color.deck_bg)
-        webView = WebView(this).apply {
+        val view = try {
+            WebView(this)
+        } catch (_: RuntimeException) {
+            startup.failed(WebViewProblem.Stage.Initialization)
+            return
+        } catch (_: LinkageError) {
+            startup.failed(WebViewProblem.Stage.Initialization)
+            return
+        }
+        webView = view.apply {
             overScrollMode = View.OVER_SCROLL_NEVER
             setBackgroundColor(background)
             isFocusable = true
@@ -1182,6 +1207,7 @@ class WebShellActivity : ComponentActivity() {
             }
             if (uri == null || !ep.matches(uri)) return
             pageAccess.begin(ep.origin)
+            startup.reset("${ep.origin}/")
             // The plugin consumes this once, only after DSH lists a live,
             // non-archived main session. Never store drafts or commands.
             resumeHint.set(sessionPrefs.getString(sessionKey, null)?.takeIf {
@@ -1213,6 +1239,7 @@ class WebShellActivity : ComponentActivity() {
             // (端口不匹配)交给浏览器打开,结果是 ERR_CONNECTION_REFUSED 错误页。
             // 当前 endpoint 的主文档一提交就清空历史,返回键只在当前页面内走。
             view.clearHistory()
+            startup.committed(view)
             // 首帧画出来就能采到页面底色,不必等整页加载完;条带颜色的切换越早越不显眼。
             applyPageSurface()
             // 主文档真的画出来了：撤掉启动页，用户看到的直接是页面。
@@ -1228,6 +1255,7 @@ class WebShellActivity : ComponentActivity() {
             if (rendererGone || isDestroyed || isFinishing || view !== webView ||
                 !pageAccess.commit(url, view.url)
             ) return
+            startup.committed(view)
             applyPageSurface()
             // onPageCommitVisible 是首选；个别 WebView 不回调时这里兜底。
             hideSplash()
@@ -1240,6 +1268,7 @@ class WebShellActivity : ComponentActivity() {
             DeckLog.event("local main network ${error.errorCode}")
             revokePageAccess()
             showLoadNotice("页面加载失败（" + (error.description ?: error.errorCode) + "）")
+            hideSplash()
         }
 
         override fun onReceivedHttpError(
@@ -1250,8 +1279,11 @@ class WebShellActivity : ComponentActivity() {
             super.onReceivedHttpError(view, request, errorResponse)
             if (!request.isForMainFrame) return
             DeckLog.event("local main http ${errorResponse.statusCode}")
-            if (errorResponse.statusCode >= 400) revokePageAccess()
-            if (errorResponse.statusCode >= 400) showLoadNotice("页面返回 HTTP " + errorResponse.statusCode)
+            if (errorResponse.statusCode >= 400) {
+                revokePageAccess()
+                showLoadNotice("页面返回 HTTP " + errorResponse.statusCode)
+                hideSplash()
+            }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -1265,12 +1297,8 @@ class WebShellActivity : ComponentActivity() {
                 return true
             }
             updateGestureEnabled()
-            noticeState.value = ShellNotice(
-                message = "页面进程已退出，需要重新打开 WebShell。",
-                hint = "页面里的状态会丢失",
-                retryLabel = "重新打开",
-                retryAction = { recreate() },
-            )
+            noticeState.value = null
+            startup.failed(WebViewProblem.Stage.Renderer)
             return true
         }
     }
@@ -1342,7 +1370,7 @@ class WebShellActivity : ComponentActivity() {
 
         override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
             if (BuildConfig.DEBUG) Log.i(TAG, "Web console " + consoleMessage.messageLevel())
-            return true
+            return startup.console(consoleMessage)
         }
 
         override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {

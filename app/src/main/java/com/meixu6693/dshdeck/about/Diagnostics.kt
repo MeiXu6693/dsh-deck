@@ -40,6 +40,7 @@ data class DiagnosticsSnapshot(
         /** 沙箱(运行环境)的状态:不支持时写原因。 */
         val sandbox: String,
         val microphoneGranted: Boolean,
+        val webView: String = "unknown",
     )
 
     data class Phone(
@@ -103,6 +104,7 @@ object Diagnostics {
         val d = s.device
         line("model", if (d.model.startsWith(d.manufacturer, ignoreCase = true)) d.model else "${d.manufacturer} ${d.model}")
         line("android", "${d.androidRelease} (SDK ${d.sdk})")
+        line("web engine", d.webView)
         line("abi", d.abis.joinToString(", ").ifEmpty { "unknown" })
         line("arm64 sandbox", if ("arm64-v8a" in d.abis) "supported (${d.sandbox})" else "not supported (${d.sandbox})")
         line("microphone permission", if (d.microphoneGranted) "granted" else "not granted")

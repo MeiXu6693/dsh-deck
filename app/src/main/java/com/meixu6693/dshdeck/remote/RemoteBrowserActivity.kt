@@ -18,13 +18,19 @@ import android.widget.ProgressBar
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.i18n.AppLanguage
+import com.meixu6693.dshdeck.ui.theme.DeckTheme
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
+import com.meixu6693.dshdeck.webshell.WebEntry
+import com.meixu6693.dshdeck.webshell.WebViewProblemDialog
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Foreground-only fallback. One process and one WebView per visit.
@@ -126,6 +132,7 @@ class RemoteBrowserActivity : ComponentActivity() {
         setContentView(host)
         host.shellInsets.observe {}
         val navigation = RemoteNavigation(url, official, lifecycleScope,
+            if (official == null) WebEntry.RemoteWindow else WebEntry.DirectWindow,
             active = { !isFinishing && !isDestroyed && view === page },
             started = {
                 host.shellInsets.reset()
@@ -147,6 +154,23 @@ class RemoteBrowserActivity : ComponentActivity() {
                 }
             },
             fail = { fail(official?.problem ?: "network") })
+        val startup = navigation.startup
+        page.webChromeClient = startup.chromeClient()
+        // Keep the normal path in this process free of Compose until a problem actually occurs.
+        lifecycleScope.launch {
+            startup.problem.first { it != null }
+            if (isFinishing || isDestroyed) return@launch
+            host.addView(ComposeView(this@RemoteBrowserActivity).apply {
+                setContent {
+                    startup.problem.collectAsState().value?.let { issue ->
+                        DeckTheme {
+                            WebViewProblemDialog(issue, dismiss = { startup.dismiss(issue) },
+                                retry = { startup.retryPage(page, issue) })
+                        }
+                    }
+                }
+            }, ViewGroup.LayoutParams(-2, -2))
+        }
         timeout(if (official == null) 180_000L else 900_000L)
         navigation.open(page, data.getString("grant").orEmpty(), data.getLong("expiresAt"),
             data.getString("ticket").orEmpty(), data.getString("token").orEmpty())

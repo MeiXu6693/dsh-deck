@@ -6,4 +6,15 @@
     <string name="deck_update_channel_detail">DSH runtime, Deck plugins, and app downloads</string>
     <string name="deck_update_running">Updating Deck</string>
     <string name="deck_update_preparing">Preparing the update…</string>
+    <string name="web_start_local">Local page unavailable</string>
+    <string name="web_start_direct">Direct connection page unavailable</string>
+    <string name="web_start_remote">Remote page unavailable</string>
+    <string name="web_start_init">Deck could not start WebView. You can retry or close this window.</string>
+    <string name="web_start_navigation">The local service is ready, but the page has not appeared yet. You can keep waiting on the original page.</string>
+    <string name="web_start_renderer">The WebView page process stopped. Reopening the page may lose unsaved changes.</string>
+    <string name="web_start_parse">The page reported a syntax error before DSH appeared. This WebView may not understand the page scripts.</string>
+    <string name="web_start_empty">The page loaded, but DSH is still blank. You can return to the page to wait or check for an error.</string>
+    <string name="web_start_feedback">Copy these details to report the problem. No conversation or configuration is needed.</string>
+    <string name="web_start_view">View page</string>
+    <string name="web_start_close">Close</string>
 </resources>

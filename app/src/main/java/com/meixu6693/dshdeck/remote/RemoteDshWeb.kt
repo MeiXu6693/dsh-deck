@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.util.Log
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.ShellPage
+import com.meixu6693.dshdeck.webshell.WebEntry
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
@@ -40,10 +41,12 @@ internal class RemoteDshWeb(
     private val settings: () -> Unit,
 ) {
     private val client = RemoteNavigation(url, official, connection.scope,
+        if (official == null) WebEntry.Remote else WebEntry.Direct,
         active = { !closed && !broken }, started = ::started, login = { connection.showLogin(this) },
         committed = ::committed, fail = ::fail, external = { target ->
             connection.ui?.takeIf { connection.foreground }?.files?.external(this, target)
         })
+    val startup get() = client.startup
     private val origin = client.origin
     private val root = client.root
     private val profile = official?.address?.profile ?: ("deck-remote-" + UUID.randomUUID())
@@ -299,6 +302,7 @@ internal class RemoteDshWeb(
         DeckLog.event("remote failed $category")
         Log.w("DeckWeb", reason)
         broken = true
+        startup.reset()
         holder?.shellInsets?.reset()
         state.reset()
         clearInteractions()
@@ -526,6 +530,7 @@ internal class RemoteDshWeb(
     fun destroy() {
         if (closed) return
         closed = true
+        startup.reset()
         holder?.shellInsets?.reset()
         clearInteractions()
         state.reset()

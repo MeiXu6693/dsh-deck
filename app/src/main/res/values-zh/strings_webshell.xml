@@ -6,4 +6,15 @@
     <string name="deck_update_channel_detail">DSH 运行时、Deck 插件和安装包下载</string>
     <string name="deck_update_running">正在更新 Deck</string>
     <string name="deck_update_preparing">正在准备更新…</string>
+    <string name="web_start_local">本机页面未能打开</string>
+    <string name="web_start_direct">直连页面未能打开</string>
+    <string name="web_start_remote">远程页面未能打开</string>
+    <string name="web_start_init">Deck 无法启动 WebView。可以重试或关闭此窗口。</string>
+    <string name="web_start_navigation">本机服务已就绪，网页仍未显示。可以回到原页继续等待。</string>
+    <string name="web_start_renderer">WebView 页面进程已退出。重新打开可能丢失未保存的内容。</string>
+    <string name="web_start_parse">DSH 显示前发生了脚本语法错误。当前 WebView 可能无法解析此页面。</string>
+    <string name="web_start_empty">网页已载入，DSH 仍未显示。可以回到原页继续等待或查看报错。</string>
+    <string name="web_start_feedback">反馈时请复制以上诊断信息。无需附上会话或配置。</string>
+    <string name="web_start_view">查看原页</string>
+    <string name="web_start_close">关闭</string>
 </resources>

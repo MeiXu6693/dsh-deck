@@ -33,7 +33,9 @@ DSH 管理计划、投递和补投。Web 和 SDK 使用同一个 DSH 目录。�
 
 ### 反馈的数据范围
 
-宿主通过 `supportsAppLogs` 声明诊断能力，Android Use 默认开启「App 诊断日志」。仅在提交且 `appLogs` 明确为真时，[原生侧](../../app/src/main/java/com/meixu6693/dshdeck/webshell/FeedbackArchive.kt)才会将诊断记录写入反馈 ZIP 包内的 app/diagnostics.log。其中包含系统 API、构建及 WebView 版本、进程最近 200 条事件和 Android 11 起最多三条退出原因。页面只保留当前文档最近 24 条异常分类，每条最多四个脚本类别与行列号，原生按固定格式过滤。模型页导航后约 1.5 秒检查一次内容是否缺失。此信号不能单独判定白屏原因。日志不返回网页，不包含系统 logcat、原始报错、路径、地址或会话正文。
+宿主通过 `supportsAppLogs` 声明诊断能力，Android Use 默认开启「App 诊断日志」。仅在提交且 `appLogs` 明确为真时，[原生侧](../../app/src/main/java/com/meixu6693/dshdeck/webshell/FeedbackArchive.kt)才会将诊断记录写入反馈 ZIP 包内的 app/diagnostics.log。其中包含系统 API、构建、WebView 提供程序和完整版本、进程最近 200 条事件和 Android 11 起最多三条退出原因。页面只保留当前文档最近 24 条异常分类，每条最多四个脚本类别与行列号，原生按固定格式过滤。模型页导航后约 1.5 秒检查一次内容是否缺失。此信号不能单独判定白屏原因。日志不返回网页，不包含系统 logcat、原始报错、路径、地址或会话正文。
+
+[启动异常提示](webshell-insets.md#启动时没有显示内容)独立于页面和反馈插件。原生侧用 Android 返回的 WebView 包名和版本，取不到时显示 `unknown`。进程内事件只增加入口、阶段、首个可识别脚本异常的分类及位置。独立浏览窗口的事件随进程退出而消失，用户可在关闭前复制提示中的诊断信息。复制不收集其他附件，也不发起网络请求。
 
 「DSH 配置摘要」默认附加，包含插件状态、布尔开关及部分 pi-ai 模型字段类型异常。新宿主通过 `configSource` 标明支持的来源。点「取消附加」同时去掉摘要和配置。只有提交时收到明确的本机标记且来源为本机，Android 才从当前 Web profile 导出 `cordis.patch.yml`，将未脱敏的原文接在 `feedback.json` 的说明和摘要之后，不回传给网页。远程只用该主机 `settings.describe` 返回的用户层 JSON，保留上游敏感字段遮盖。旧插件不传标记时不附原文。配置和原始会话都可能含凭据，提交界面分别说明风险。
 

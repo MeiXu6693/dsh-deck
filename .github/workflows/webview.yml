@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: ${{ fromJSON(github.event_name == 'schedule' && '["latest","alpha"]' || '["locked"]') }}
+        channel: ${{ fromJSON(github.event_name == 'schedule' && '["latest","alpha"]' || github.event_name == 'workflow_dispatch' && '["manual"]' || '["locked"]') }}
     env:
       DECK_WEBVIEW_DSH: ${{ inputs.dsh || matrix.channel }}
       DECK_WEBVIEW_WATCH: ${{ github.event_name == 'schedule' && '1' || '0' }}

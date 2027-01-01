@@ -22,9 +22,14 @@ function npm(cwd, ...args) {
   const env = { PATH: process.env.PATH, HOME: cwd, NPM_CONFIG_UPDATE_NOTIFIER: 'false' }
   if (process.env.NPM_CONFIG_CACHE) env.NPM_CONFIG_CACHE = process.env.NPM_CONFIG_CACHE
   if (process.env.NPM_CONFIG_OFFLINE === 'true') env.NPM_CONFIG_OFFLINE = 'true'
+  // Give the whole dependency graph time to resolve, but do not let one
+  // stalled registry lookup consume the retry budget. Tarballs can be large.
+  const timeout = args.includes('--package-lock-only') ? 420000 : 240000
+  const fetchTimeout = args[0] === 'ci' ? 120000 : 30000
   return execFileSync('npm', [...args, '--ignore-scripts', '--no-audit', '--no-fund',
-    '--registry=https://registry.npmjs.org', '--fetch-retries=2', '--fetch-retry-mintimeout=1500'], {
-    cwd, env, encoding: 'utf8', stdio: 'pipe', timeout: 240000, killSignal: 'SIGKILL',
+    '--registry=https://registry.npmjs.org', '--fetch-retries=2', '--fetch-retry-mintimeout=1500',
+    '--fetch-retry-maxtimeout=6000', '--fetch-timeout=' + fetchTimeout], {
+    cwd, env, encoding: 'utf8', stdio: 'pipe', timeout, killSignal: 'SIGKILL',
   })
 }
 

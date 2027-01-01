@@ -141,6 +141,7 @@ class WebShellActivity : ComponentActivity() {
 
     private var endpoint: ShellEndpoint? = null
     private var documentStartScript: String? = null
+    private var compatibility: ShellPage.Compatibility? = null
     private var shellScript: androidx.webkit.ScriptHandler? = null
     private var downloadScript: androidx.webkit.ScriptHandler? = null
     private var blockedNavigations = 0
@@ -933,6 +934,8 @@ class WebShellActivity : ComponentActivity() {
         shellScript?.remove()
         shellScript = null
         documentStartScript = null
+        compatibility?.remove()
+        compatibility = ShellPage.Compatibility(webView, ep.origin, "${ep.origin}/")
         val installer = runCatching {
             ShellPage.installer(this)
         }.getOrNull()
@@ -941,11 +944,7 @@ class WebShellActivity : ComponentActivity() {
             return
         }
         val script = "$installer(\"${ep.origin}\",\"$proof\");"
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            shellScript = runCatching {
-                WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(ep.origin))
-            }.getOrNull()
-        }
+        shellScript = ShellPage.atDocumentStart(webView, ep.origin, script)
         if (shellScript == null) documentStartScript = script
     }
 
@@ -953,6 +952,7 @@ class WebShellActivity : ComponentActivity() {
     private fun applyPageSurface() {
         if (!::webView.isInitialized || rendererGone) return
         val ticket = pageAccess.ticket ?: return
+        compatibility?.applyFallback(webView, webView.url)
         gestureHost.shellInsets.committed(webView)
         webView.evaluateJavascript(PAGE_SURFACE_JS) { value ->
             if (!rendererGone && pageAccess.accepts(ticket)) {
@@ -1189,7 +1189,12 @@ class WebShellActivity : ComponentActivity() {
             }?.let { (SystemClock.elapsedRealtime() + 15_000L) to it })
             blockedNavigations = 0
             noticeState.value = null
+            compatibility?.started(view, url)
             documentStartScript?.let { view.evaluateJavascript(it, null) }
+        }
+
+        override fun onLoadResource(view: WebView, url: String) {
+            compatibility?.loading(view, url)
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {

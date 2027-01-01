@@ -7,6 +7,10 @@ import android.util.Log
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 
 /** The DSH renderer contract shared by local and upstream-hosted pages. */
 internal object ShellPage {
@@ -40,6 +44,45 @@ internal object ShellPage {
 
     fun installer(context: Context): String =
         context.assets.open("webshell/deck-shell.js").bufferedReader().use { it.readText() }
+
+    /** Only the clean mount is part of the script, never a login URL or bridge credential. */
+    fun compatibility(context: Context, mount: String): String {
+        val source = context.assets.open("webshell/dsh-compat.js").bufferedReader().use { it.readText() }
+        return "$source(${JSONObject.quote(mount)});\n"
+    }
+
+    /** Document-start support is independent of named profiles and message listeners. */
+    fun atDocumentStart(view: WebView, origin: String, script: String): ScriptHandler? = runCatching {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(view, script, setOf(origin))
+        } else null
+    }.getOrNull()
+
+    /** Keep the web API fallback separate from any native bridge scripts. */
+    class Compatibility(view: WebView, origin: String, private val mount: String) {
+        private val script = compatibility(view.context, mount)
+        private val start = atDocumentStart(view, origin, script)
+        private var waitingForBundle = false
+
+        fun remove() = start?.remove()
+
+        fun started(view: WebView, url: String) {
+            waitingForBundle = start == null
+            applyFallback(view, url)
+        }
+
+        // A redirect may skip onPageStarted for the clean URL. The first DSH
+        // bundle request gives older providers another chance before boot.
+        fun loading(view: WebView, resource: String) {
+            if (!waitingForBundle || !resource.startsWith("${mount}plugins/??")) return
+            waitingForBundle = false
+            applyFallback(view, view.url)
+        }
+
+        fun applyFallback(view: WebView, url: String?) {
+            if (start == null && url?.substringBefore('#') == mount) view.evaluateJavascript(script, null)
+        }
+    }
 
     private val navSwipeJs = """
         (function () {

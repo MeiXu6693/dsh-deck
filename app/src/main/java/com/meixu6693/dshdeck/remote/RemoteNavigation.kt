@@ -37,6 +37,7 @@ internal class RemoteNavigation(
     private val bootstrap = "$origin/__remote/session-bootstrap"
     private val redeem = "$origin/__remote/session"
     private val handoff = AtomicReference<ByteArray?>()
+    private var compatibility: ShellPage.Compatibility? = null
     private var checkedNavigation = -1
     private var loginPage = false
     var navigation = 0
@@ -44,6 +45,7 @@ internal class RemoteNavigation(
 
     fun open(view: WebView, grant: String, expiresAt: Long, ticket: String, token: String) {
         view.webViewClient = this
+        compatibility = ShellPage.Compatibility(view, origin, root.toString())
         if (official != null) {
             official.prepareLogin(ticket, token)
             view.loadUrl(root.toString())
@@ -111,9 +113,15 @@ internal class RemoteNavigation(
         }
         official?.navigating()
         started()
+        compatibility?.started(view, url)
+    }
+
+    override fun onLoadResource(view: WebView, url: String) {
+        if (active()) compatibility?.loading(view, url)
     }
 
     override fun onPageCommitVisible(view: WebView, url: String) {
+        if (active()) compatibility?.applyFallback(view, url)
         if (official == null) loaded(view, url)
         else if (active() && !allowed(url)) login()
     }
@@ -121,6 +129,7 @@ internal class RemoteNavigation(
     // A hidden WebView may finish navigation without a visible frame.
     // Do not confuse bootstrap, a redirect, or an HTTP error with the app.
     override fun onPageFinished(view: WebView, url: String) {
+        if (active()) compatibility?.applyFallback(view, url)
         if (view.url?.substringBefore('#') == root.toString()) loaded(view, url)
         else if (official != null && active() && view.url == url) login()
     }

@@ -49,6 +49,10 @@ internal class PhoneConnectionSettings(
         if (activity !is WebShellActivity || !current() || activity.isFinishing || activity.isDestroyed ||
             !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !activity.hasWindowFocus()) return
         when (key) {
+            "wakeReply" -> {
+                WakeReplies.stopPreview()
+                flags.setWakeReply(enabled)
+            }
             "lockedWake" -> flags.setLockedWake(enabled)
             "voiceAutoSubmit" -> flags.setVoiceAutoSubmit(enabled)
             "vendorWake" -> {

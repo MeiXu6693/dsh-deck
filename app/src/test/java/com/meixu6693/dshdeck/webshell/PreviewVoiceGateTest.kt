@@ -76,6 +76,30 @@ class PreviewVoiceGateTest {
         assertFalse(gate.confirm(0))
     }
 
+    @Test fun wakeStartsListeningOnceAfterTheReplyAndNeverOnALateCompletion() {
+        val gate = PreviewVoiceGate()
+        assertFalse(gate.replyFinished())
+        assertTrue(gate.ready(reply = true))
+        assertFalse(gate.ready())
+        assertFalse(gate.acceptsResult)
+        assertTrue(gate.replyFinished())
+        assertFalse(gate.replyFinished())
+        assertTrue(gate.release())
+        assertTrue(gate.acceptsResult)
+        assertFalse(gate.replyFinished())
+    }
+
+    @Test fun cancellingOrReleasingDuringReplyNeverOpensTheMicrophone() {
+        for (cancel in listOf(true, false)) {
+            val gate = PreviewVoiceGate()
+            assertTrue(gate.ready(reply = true))
+            if (cancel) gate.cancel() else assertFalse(gate.release())
+            assertFalse(gate.replyFinished())
+            assertFalse(gate.release())
+            assertFalse(gate.acceptsResult)
+        }
+    }
+
     @Test fun releaseBeforeReadyNeverStartsRecording() {
         val gate = PreviewVoiceGate()
         assertFalse(gate.release())

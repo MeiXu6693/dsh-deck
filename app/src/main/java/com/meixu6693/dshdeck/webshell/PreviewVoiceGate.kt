@@ -2,19 +2,25 @@ package com.meixu6693.dshdeck.webshell
 
 /** One press owns one request. A delayed WebView reply must never start a released microphone. */
 internal class PreviewVoiceGate {
-    private enum class Phase { Awaiting, Recording, Transcribing, Reviewing, Sending, Closed }
+    private enum class Phase { Awaiting, Replying, Recording, Transcribing, Reviewing, Sending, Closed }
     private var phase = Phase.Awaiting
 
     val acceptsResult get() = phase == Phase.Transcribing
 
-    fun ready(): Boolean {
+    fun ready(reply: Boolean = false): Boolean {
         if (phase != Phase.Awaiting) return false
+        phase = if (reply) Phase.Replying else Phase.Recording
+        return true
+    }
+
+    fun replyFinished(): Boolean {
+        if (phase != Phase.Replying) return false
         phase = Phase.Recording
         return true
     }
 
     fun release(): Boolean {
-        if (phase == Phase.Awaiting) cancel()
+        if (phase == Phase.Awaiting || phase == Phase.Replying) cancel()
         if (phase != Phase.Recording) return false
         phase = Phase.Transcribing
         return true

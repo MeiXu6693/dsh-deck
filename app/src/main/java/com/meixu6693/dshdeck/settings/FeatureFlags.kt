@@ -220,6 +220,13 @@ class FeatureFlags(private val prefs: SharedPreferences) {
     fun voiceAutoSubmit(): Boolean = prefs.getBoolean(VOICE_AUTO_SUBMIT, false)
     fun setVoiceAutoSubmit(on: Boolean) { prefs.edit().putBoolean(VOICE_AUTO_SUBMIT, on).apply() }
 
+    fun wakeReply(): Boolean = prefs.getBoolean(WAKE_REPLY, false)
+    fun setWakeReply(on: Boolean) { prefs.edit().putBoolean(WAKE_REPLY, on).apply() }
+
+    fun wakeReplyVoice(): String = prefs.getString(WAKE_REPLY_VOICE, null) ?: "random"
+    fun setWakeReplyVoice(voice: String): Boolean =
+        voice in setOf("random", "stella", "tide") && prefs.edit().putString(WAKE_REPLY_VOICE, voice).commit()
+
     fun lockedWake(): Boolean = prefs.getBoolean(LOCKED_WAKE, true)
     fun setLockedWake(on: Boolean) { prefs.edit().putBoolean(LOCKED_WAKE, on).apply() }
 
@@ -377,6 +384,8 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val CAPSULE_RESUME_MODE = "capsule_resume_mode"
         // Each option requires its own consent under the DSH confirmation flow.
         private const val VOICE_AUTO_SUBMIT = "voice_wake_auto_send_opt_in"
+        private const val WAKE_REPLY = "voice_wake_reply"
+        private const val WAKE_REPLY_VOICE = "voice_wake_reply_voice"
         private const val LOCKED_WAKE = "voice_wake_locked_opt_in"
         private const val VENDOR_WAKE = "voice_wake_vendor_opt_in"
         private const val CAPSULE_HIDE_AT_EDGE = "capsule_hide_at_edge"

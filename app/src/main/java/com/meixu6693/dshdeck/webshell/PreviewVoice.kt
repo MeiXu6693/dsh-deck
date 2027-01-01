@@ -142,6 +142,7 @@ internal object PreviewVoice {
         ContextCompat.registerReceiver(app, capture.screenEvents, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             if (wake?.fromLockScreen == true) addAction(Intent.ACTION_USER_PRESENT)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        WakeReplies.stopPreview()
         current = capture
         fromCapsule = wake == null
         recording = true
@@ -166,8 +167,9 @@ internal object PreviewVoice {
         }
     }
 
-    private fun ready(capture: Capture) {
-        if (!capture.gate.ready()) return
+    private suspend fun ready(capture: Capture) {
+        val wake = capture.wake
+        if (!capture.gate.ready(reply = wake != null)) return
         capture.stage("ready")
         main.removeCallbacks(prepareTimeout)
         val host = capture.app
@@ -177,12 +179,21 @@ internal object PreviewVoice {
             else hint(host, R.string.overlay_voice_foreground)
             return
         }
+        if (wake != null) {
+            WakeReplies.play(host, current = { current === capture && capture.valid() }) {
+                wake.replying = true
+                capture.stage("reply")
+            }
+            wake.replying = false
+            if (current !== capture || !capture.gate.replyFinished()) return
+            if (!capture.valid()) return clear(null)
+        }
         if (!runCatching { capture.mic.start(scope) }.getOrDefault(false)) {
             clear(R.string.overlay_voice_mic)
             return
         }
         capture.live = true
-        capture.wake?.let { wake ->
+        if (wake != null) {
             wake.listening = true
             capture.silenceWatch = scope.launch { watchSpeech(capture, wake) }
         }
@@ -350,7 +361,7 @@ internal object PreviewVoice {
         capture.request { control.voice("confirm", token, index) }
     }
 
-    private fun reply(capture: Capture, reply: JsonObject) {
+    private suspend fun reply(capture: Capture, reply: JsonObject) {
         val status = (reply["status"] as? JsonPrimitive)?.content
         if (status == "ready") { ready(capture); return }
         if (status == "review") { review(capture, reply); return }

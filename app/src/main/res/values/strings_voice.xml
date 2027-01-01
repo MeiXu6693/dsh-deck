@@ -38,6 +38,10 @@
     <string name="vendor_wake_detail">A wake phrase, power button or manual assistant launch can start recording. Wake while locked is on by default. Your speech service can transcribe while locked. Automatic submission sends the command upon unlock, even if someone else spoke. Requires accessibility, microphone access and local DSH.</string>
     <string name="overlay_voice_host">Open local Deck and wait for DSH to start before recording.</string>
     <string name="overlay_voice_local">Floating voice input is available only in local Deck.</string>
+    <string name="wake_reply_title">Enable wake-up replies?</string>
+    <string name="wake_reply_detail">Deck plays one short reply before listening, including on lock-screen wakes. Silent mode, vibration and Do Not Disturb skip the reply.</string>
+    <string name="wake_reply_quiet">Cannot preview. Check sound mode, Do Not Disturb and media volume.</string>
+    <string name="vendor_wake_replying">Responding…</string>
     <string name="vendor_wake_listening">Listening</string>
     <string name="vendor_wake_finish">Finish</string>
     <string name="vendor_auto_title">Submit voice commands automatically</string>

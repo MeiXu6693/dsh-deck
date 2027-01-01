@@ -78,7 +78,10 @@ test('voice opt-in needs a matching switch and a fresh, trusted confirmation in 
   }
   const window = {
     Element, addEventListener(type, listener) { listeners[type] = listener },
-    DeckNative: { requestVoiceSetting(...args) { calls.push(args); return true } },
+    DeckNative: {
+      requestVoiceSetting(...args) { calls.push(args); return true },
+      previewWakeReply(...args) { calls.push(args); return true },
+    },
   }
   inject(window)
   const click = (target, isTrusted = true) => {
@@ -119,4 +122,23 @@ test('voice opt-in needs a matching switch and a fresh, trusted confirmation in 
   assert.equal(change('lockedWake', true), true)
   click(new Element('lockedWake:off'))
   assert.equal(change('lockedWake', false), true)
+  click(new Element('wakeReply:on'))
+  assert.equal(change('wakeReply', true), false)
+  click(new Element('wakeReply:on'))
+  click(accept)
+  assert.equal(change('wakeReply', true), false)
+  click(new Element('wakeReply:on'))
+  click(new Element(null, 'wakeReply'))
+  assert.equal(change('wakeReply', true), true)
+  assert.deepEqual(calls.at(-1), ['proof', 'wakeReply', true])
+  click(new Element('wakeReply:off'))
+  assert.equal(change('wakeReply', false), true)
+  const preview = window.DeckShellBridge.previewWakeReply
+  assert.equal(preview(), false)
+  click(new Element('wakeReply:preview'), false)
+  assert.equal(preview(), false)
+  click(new Element('wakeReply:preview'))
+  assert.equal(preview(), true)
+  assert.equal(preview(), false)
+  assert.deepEqual(calls.at(-1), ['proof'])
 })

@@ -5,6 +5,7 @@ import android.webkit.JavascriptInterface
 import com.meixu6693.dshdeck.core.device.shell.HelperSource
 import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
+import com.meixu6693.dshdeck.settings.FeatureFlags
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
@@ -50,9 +51,22 @@ internal class DeckShellBridge(
 
     @JavascriptInterface
     fun requestVoiceSetting(proof: String?, key: String, enabled: Boolean): Boolean {
-        if (!authorized(proof) || (key != "vendorWake" && key != "lockedWake" && key != "voiceAutoSubmit")) return false
+        if (!authorized(proof) || key !in setOf("vendorWake", "lockedWake", "voiceAutoSubmit", "wakeReply")) return false
         bridgeOnShell {
             if (authorized(proof)) activity.requestVoiceSetting(connections, key, enabled)
+        }
+        return true
+    }
+
+    @JavascriptInterface
+    fun setWakeReplyVoice(proof: String?, voice: String): Boolean =
+        authorized(proof) && FeatureFlags.get(activity).setWakeReplyVoice(voice)
+
+    @JavascriptInterface
+    fun previewWakeReply(proof: String?): Boolean {
+        if (!authorized(proof)) return false
+        bridgeOnShell {
+            if (authorized(proof)) WakeReplies.preview(activity) { authorized(proof) }
         }
         return true
     }
@@ -221,11 +235,16 @@ internal class DeckShellBridge(
         val runtimeChannel = activeRuntime?.channel?.tag.orEmpty()
         val host = WebShellHostKeeper.current()
         val settings = HarnessSettings(activity)
+        val flags = FeatureFlags.get(activity)
         return connections.snapshot(compatible = host?.cuaCompatible == true)
             .put("host", org.json.JSONObject().put("alive", host?.isAlive() == true))
             .put("runtimeChannel", runtimeChannel)
             .put("runtimeVersion", activeRuntime?.version.orEmpty())
+            .put("wakeReply", flags.wakeReply())
+            .put("wakeReplyVoice", flags.wakeReplyVoice())
             .put("voiceConfirmation", org.json.JSONObject()
+                .put("wakeReplyTitle", activity.getString(R.string.wake_reply_title))
+                .put("wakeReply", activity.getString(R.string.wake_reply_detail))
                 .put("lockedWakeTitle", activity.getString(R.string.locked_wake))
                 .put("lockedWake", activity.getString(R.string.locked_wake_detail))
                 .put("vendorWakeTitle", activity.getString(R.string.vendor_wake))

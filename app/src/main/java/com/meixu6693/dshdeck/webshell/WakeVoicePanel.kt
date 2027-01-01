@@ -79,6 +79,7 @@ internal class WakeVoice private constructor(val automatic: Boolean, private val
         private set
     var transcript by mutableStateOf<String?>(null)
     var sending by mutableStateOf(false)
+    var replying by mutableStateOf(false)
     var listening by mutableStateOf(false)
     var transcribing by mutableStateOf(false)
     var level by mutableFloatStateOf(0f)
@@ -194,6 +195,7 @@ internal fun WakeVoicePanel(wake: WakeVoice) {
         wake.waitingForUnlock -> R.string.locked_wake_ready
         wake.sending -> R.string.voice_review_sending
         transcript != null -> R.string.vendor_wake_confirm
+        wake.replying -> R.string.vendor_wake_replying
         wake.listening -> R.string.vendor_wake_listening
         wake.transcribing -> R.string.voice_converting
         else -> R.string.overlay_voice_preparing

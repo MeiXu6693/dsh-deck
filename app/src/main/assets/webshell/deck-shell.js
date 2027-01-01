@@ -36,7 +36,7 @@
     const native = window.DeckNative;
     const bridge = Object.create(null);
     for (const method of Object.keys(native)) {
-      if (method === "requestVoiceSetting" || typeof native[method] !== "function") continue;
+      if (method === "requestVoiceSetting" || method === "previewWakeReply" || typeof native[method] !== "function") continue;
       bridge[method] = (...args) => {
         const value = native[method](key, ...args);
         return method === "getAppSettings" ? settingsSnapshot(value) : value;
@@ -58,15 +58,25 @@
         if (confirm && pending && attr(confirm, "data-deck-voice-confirm") === pending &&
             closest(confirm, '[role="dialog"][aria-modal="true"]')) {
           decision = { event, setting: pending + ":on" };
-        } else if (setting === "vendorWake:off" || setting === "lockedWake:off" || setting === "voiceAutoSubmit:off") {
+        } else if (setting === "vendorWake:off" || setting === "lockedWake:off" || setting === "voiceAutoSubmit:off" ||
+            setting === "wakeReply:off" || setting === "wakeReply:preview") {
           decision = { event, setting };
         }
-        if (setting === "vendorWake:on" || setting === "lockedWake:on" || setting === "voiceAutoSubmit:on") pending = setting.split(":")[0];
+        if (setting === "vendorWake:on" || setting === "lockedWake:on" || setting === "voiceAutoSubmit:on" ||
+            setting === "wakeReply:on") pending = setting.split(":")[0];
         else if (confirm || closest(event.target, "button") ||
             !closest(event.target, '[role="dialog"][aria-modal="true"]')) pending = null;
       }, true);
       window.addEventListener("pagehide", clear);
       window.addEventListener("deck-update-background", clear);
+      if (typeof native.previewWakeReply === "function") {
+        bridge.previewWakeReply = () => {
+          const click = decision;
+          decision = null;
+          if (!click || !click.event.eventPhase || document.hidden || click.setting !== "wakeReply:preview") return false;
+          return native.previewWakeReply(key);
+        };
+      }
       bridge.requestVoiceSetting = (name, enabled) => {
         const click = decision;
         decision = null;

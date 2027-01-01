@@ -37,6 +37,10 @@
     <string name="vendor_wake_detail">语音、电源键或手动打开同一助手窗口都可能触发录音。锁屏语音唤醒默认开启，锁屏时也会交给所选服务转写，解锁后才会发送。若开启自动输入，旁人也可能留下指令。需要无障碍和麦克风权限，仅用于本机 DSH。</string>
     <string name="overlay_voice_host">请打开本机 Deck，等待 DSH 启动后再长按。</string>
     <string name="overlay_voice_local">悬浮语音仅适用于本机 Deck，请先切回本机。</string>
+    <string name="wake_reply_title">开启唤醒应答？</string>
+    <string name="wake_reply_detail">唤醒后会随机应答一句，播完才开始聆听。锁屏唤醒也会应答。静音、振动或勿扰时跳过应答。</string>
+    <string name="wake_reply_quiet">暂时无法试听，请检查静音、勿扰和媒体音量。</string>
+    <string name="vendor_wake_replying">正在应答…</string>
     <string name="vendor_wake_listening">正在聆听</string>
     <string name="vendor_wake_finish">说完了</string>
     <string name="vendor_auto_title">自动输入指令</string>

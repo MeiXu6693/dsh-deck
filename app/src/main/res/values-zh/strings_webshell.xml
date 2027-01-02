@@ -17,4 +17,14 @@
     <string name="web_start_feedback">反馈时请复制以上诊断信息。无需附上会话或配置。</string>
     <string name="web_start_view">查看原页</string>
     <string name="web_start_close">关闭</string>
+    <string name="web_compat_title">Deck 兼容版</string>
+    <string name="web_compat_old">当前 WebView %1$s 较旧，可能无法显示 DSH。</string>
+    <string name="web_compat_details">兼容版自带浏览器引擎，约 111 MB。下载后由系统确认覆盖安装，保留 Deck 数据。请先保存编辑内容，网页可能需要重新登录。</string>
+    <string name="web_compat_download">下载兼容版</string>
+    <string name="web_compat_continue">继续尝试</string>
+    <string name="web_compat_permission">未获得系统安装许可，原应用保持不变。</string>
+    <string name="web_compat_unavailable">当前渠道暂时没有可验证的兼容版，请稍后重试。</string>
+    <string name="web_compat_failed">未能下载、验证或安装更新包。请检查网络和存储空间，原应用保持不变。</string>
+    <string name="web_compat_progress">正在下载兼容版… %1$s</string>
+    <string name="web_compat_verifying">正在校验更新包…</string>
 </resources>

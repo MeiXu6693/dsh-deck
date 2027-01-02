@@ -8,14 +8,15 @@ import android.util.Base64
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.ConsoleMessage
-import android.webkit.WebChromeClient
-import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebViewCompat
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.chat.AttachFilesProvider
+import com.meixu6693.dshdeck.webshell.BrowserEngine
+import com.meixu6693.dshdeck.webshell.DshPage
+import com.meixu6693.dshdeck.webshell.PageApi
+import com.meixu6693.dshdeck.webshell.PageChrome
+import com.meixu6693.dshdeck.webshell.PageReply
 import com.meixu6693.dshdeck.webshell.ShellPage
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -32,7 +33,7 @@ import org.json.JSONObject
 internal class RemoteFiles(private val activity: RemoteActivity) {
     private class Upload(val owner: RemoteDshWeb, val callback: ValueCallback<Array<Uri>>,
         val multiple: Boolean)
-    private class Download(val owner: RemoteDshWeb, val port: JavaScriptReplyProxy, val name: String) {
+    private class Download(val owner: RemoteDshWeb, val port: PageReply, val name: String) {
         var job: Job? = null
         var pull: CompletableDeferred<String>? = null
         fun reply(text: String) { runCatching { port.postMessage(text) } }
@@ -195,10 +196,10 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
     companion object {
         fun attach(owner: RemoteDshWeb, origin: String, current: () -> RemoteFiles?) {
             val view = owner.view
-            view.webChromeClient = object : WebChromeClient() {
+            view.webChromeClient = object : PageChrome() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage) = owner.startup.console(consoleMessage)
 
-                override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>,
+                override fun onShowFileChooser(webView: DshPage, callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams): Boolean {
                     val files = current() ?: return false
                     with(files) {
@@ -222,7 +223,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
                 }
             }
             // Use the WebView's own same-origin fetch. The app never exports cookies.
-            WebViewCompat.addWebMessageListener(view, "DeckSave", setOf(origin)) { source, msg, from, main, reply ->
+            PageApi.addWebMessageListener(view, "DeckSave", setOf(origin)) { source, msg, from, main, reply ->
                 val files = current() ?: return@addWebMessageListener
                 with(files) {
                     if (source !== view || !main || from.toString().trimEnd('/') != origin ||
@@ -258,7 +259,7 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
                     }
                 }
             }
-            WebViewCompat.addDocumentStartJavaScript(view, DOWNLOAD, setOf(origin))
+            PageApi.addDocumentStartJavaScript(view, DOWNLOAD, setOf(origin))
             fun request(url: String, name: String) {
                 if (url.length > 8192 || current()?.activity?.activeWeb(owner) != true || !(url.startsWith("$origin/") || url.startsWith("blob:$origin/"))) return
                 view.evaluateJavascript("window.deckSaveFile?.(${JSONObject.quote(url)},${JSONObject.quote(name)})", null)
@@ -267,9 +268,8 @@ internal class RemoteFiles(private val activity: RemoteActivity) {
                 request(url, URLUtil.guessFileName(url, disposition, type))
             }
             view.setOnLongClickListener {
-                val hit = view.hitTestResult
-                val url = hit.extra
-                if (url == null || hit.type !in listOf(WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)) false
+                val url = BrowserEngine.imageUrl(view)
+                if (url == null) false
                 else if (url.startsWith("$origin/") || url.startsWith("blob:$origin/")) {
                     request(url, URLUtil.guessFileName(url, null, "image/png"))
                     true

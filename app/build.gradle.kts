@@ -1,3 +1,4 @@
+import com.android.build.api.variant.HostTestBuilder
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.security.KeyStore
@@ -6,7 +7,6 @@ import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     // 插件 manifest/注册表用 kotlinx.serialization(依赖已经在 libs 里,core 也在用)
     alias(libs.plugins.kotlin.serialization)
@@ -70,6 +70,11 @@ abstract class StageJanux : DefaultTask() {
     }
 }
 
+// Keep the installer/runtime CI checks on the non-debuggable perf build.
+androidComponents.beforeVariants(androidComponents.selector().withName("standardPerf")) { variant ->
+    variant.hostTests.getValue(HostTestBuilder.UNIT_TEST_TYPE).enable = true
+}
+
 androidComponents.onVariants { variant ->
     val suffix = variant.name.replaceFirstChar { it.uppercaseChar() }
     val library = tasks.register<StageJanux>("stage${suffix}Janux") {
@@ -94,6 +99,10 @@ androidComponents.onVariants { variant ->
     }
     checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(closure, StageJanux::destination)
     variant.packaging.jniLibs.keepDebugSymbols.add("**/libjanux.so")
+    if (variant.flavorName == "gecko") {
+        // Preserve the already stripped Mozilla libraries for the APK hash check.
+        variant.packaging.jniLibs.keepDebugSymbols.add("**/*.so")
+    }
     val stage = tasks.register<StageInstallLock>("stage${suffix}InstallLock") {
         lockFile.set(rootProject.layout.projectDirectory.file("tools/harness/package-lock.json"))
     }
@@ -102,7 +111,7 @@ androidComponents.onVariants { variant ->
 
 android {
     namespace = "com.meixu6693.dshdeck"
-    compileSdk = 36
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
@@ -148,6 +157,24 @@ android {
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
         buildConfigField("boolean", "BETA", "false")
         buildConfigField("boolean", "ADB_LOGS", "false")
+    }
+
+    // Reserve a pair per base release. Switching to the bundled engine is an in-place upgrade.
+    val standardCode = requireNotNull(defaultConfig.versionCode)
+    require(standardCode > 0 && standardCode % 2 == 0)
+    flavorDimensions += "engine"
+    productFlavors {
+        create("standard") {
+            dimension = "engine"
+            manifestPlaceholders["deckEngine"] = name
+            buildConfigField("String", "BROWSER_ENGINE", "\"system\"")
+        }
+        create("gecko") {
+            dimension = "engine"
+            versionCode = standardCode + 1
+            manifestPlaceholders["deckEngine"] = name
+            buildConfigField("String", "BROWSER_ENGINE", "\"GeckoView " + libs.versions.geckoview.get() + "\"")
+        }
     }
 
     // 沙箱程序要从 nativeLibraryDir 直接执行,安装时必须解到磁盘
@@ -263,6 +290,7 @@ android {
         compose = true
         aidl = true
         buildConfig = true
+        resValues = true
     }
 }
 
@@ -271,6 +299,7 @@ kotlin {
 }
 
 dependencies {
+    add("geckoImplementation", libs.geckoview)
     implementation(project(":core"))
     implementation(project(":janux"))
     implementation(project(":install"))

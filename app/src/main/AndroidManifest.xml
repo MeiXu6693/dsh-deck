@@ -103,6 +103,10 @@
         <intent>
             <action android:name="android.content.pm.action.REQUEST_PERMISSIONS" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
         <!-- 系统动作:先查有没有时钟、日历 App 接,没有就退回去操作界面 -->
         <intent>
             <action android:name="android.intent.action.SET_ALARM" />
@@ -137,6 +141,12 @@
         android:localeConfig="@xml/locales_config"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="com.meixu6693.dshdeck.engine" android:value="${deckEngine}" />
+        <activity
+            android:name=".about.ApkInstallActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- 界面只有一个:从桌面、通知、别的 App 或命令打开都回到这一个(新的打开交给 onNewIntent),不在上面叠出第二个 -->
         <activity
             android:name=".ui.MainActivity"

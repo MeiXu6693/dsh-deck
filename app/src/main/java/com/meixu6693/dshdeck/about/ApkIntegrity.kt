@@ -25,6 +25,9 @@ class ApkRejected(val reason: Reason) : Exception(reason.name) {
 internal object ApkIntegrity {
     const val OFFICIAL_PACKAGE = "com.meixu6693.dshdeck"
     private val official = "${DeckLinks.RELEASES}/download/".toHttpUrl()
+    private val sha256Digest = Regex("sha256:[0-9a-fA-F]{64}")
+
+    fun validDigest(digest: String?) = digest != null && sha256Digest.matches(digest)
 
     fun requireOfficialUrl(url: String) {
         val parsed = url.toHttpUrl()
@@ -55,13 +58,41 @@ internal object ApkIntegrity {
         corruptUnless(file.isFile && file.length() > 0)
         if (size != null) corruptUnless(file.length() == size)
         if (digest != null) {
-            corruptUnless(digest.matches(Regex("sha256:[0-9a-fA-F]{64}")))
+            corruptUnless(validDigest(digest))
             corruptUnless(sha256(file).equals(digest.substringAfter(':'), ignoreCase = true))
         }
     }
 
     fun requireReleaseVersion(archiveVersion: String?, releaseVersion: String) {
         corruptUnless(archiveVersion != null && AppVersion.compare(archiveVersion, releaseVersion) == 0)
+    }
+
+    /** The only cross-engine path is the native, user-initiated Standard -> Gecko switch. */
+    fun requireSelection(
+        release: ReleaseInfo, installed: ApkVariant, current: String, dev: Boolean, switching: Boolean,
+    ) {
+        val target = if (switching) ApkVariant.Gecko else installed
+        val tag = "v" + release.version
+        corruptUnless(!switching || installed == ApkVariant.Standard)
+        corruptUnless(if (dev) Releases.validDevTag(tag) else Releases.validTag(tag) && '-' !in tag)
+        corruptUnless(release.variant == target &&
+            release.apkUrl == DeckLinks.RELEASES + "/download/" + tag + "/" + target.fileName(tag, dev))
+        if (target == ApkVariant.Gecko) {
+            corruptUnless(validDigest(release.apkDigest))
+        }
+        if (!AppVersion.isNewer(release.version, current) && !(switching && release.version == current)) {
+            throw ApkRejected(ApkRejected.Reason.NotNewer)
+        }
+    }
+
+    /** A valid signer alone cannot distinguish two APKs built from the same tag. */
+    fun requireVariant(release: ReleaseInfo, engine: String?, code: Long, current: String, installedCode: Long) {
+        corruptUnless(engine == release.variant.id && code % 2 == release.variant.codeOffset.toLong())
+        if (release.version.substringBefore("-dev.") == current.substringBefore("-dev.")) {
+            corruptUnless(code == installedCode - installedCode % 2 + release.variant.codeOffset)
+        } else if (code <= installedCode) {
+            throw ApkRejected(ApkRejected.Reason.NotNewer)
+        }
     }
 
     /** 新包必须是同一个应用包名,并且版本号更高;两者本来对应不同的界面提示,不能混成一个原因。 */

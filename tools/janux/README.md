@@ -8,9 +8,13 @@ From the repository root with the [Android prerequisites](../../docs/dev/README.
 
 ```sh
 python3 tools/janux/prepare_runtime.py
-./gradlew -PdevInstall -PunsignedDevBuild :app:assembleDebug
-python3 tools/janux/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned.apk
+./gradlew -PdevInstall -PunsignedDevBuild :app:assembleStandardDebug :app:assembleGeckoDebug
+for engine in standard gecko; do
+    python3 tools/janux/verify-apk.py --engine "$engine" app/build/outputs/apk/"$engine"/debug/*.apk
+done
 ```
+
+Use JDK 17, SDK Platform 37.2 and Build Tools 36.0.0. Both APKs use the same arm64 Janux inputs. Only the Gecko flavor adds Mozilla's arm64 libraries and `omni.ja`. Verify their hashes against the pinned AAR before updating [the engine manifest](gecko-arm64.sha256).
 
 Preparation verifies the release APK and the extracted executable against [runtime.json](runtime.json). It stages only `libjanux.so` in `artifacts/janux/`. Set `DECK_JANUX_INPUTS` to an offline directory containing that library to avoid network access. Use `--check` to verify inputs without modifying them. For the separate lab package, pass `-PjanuxLab=artifacts/janux/libjanux.so` to a versioned unsigned development perf build and use `sign-dev.sh --janux`. See [development signing](../../docs/dev/release.md).
 

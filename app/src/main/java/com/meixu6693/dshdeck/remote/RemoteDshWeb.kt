@@ -2,6 +2,10 @@ package com.meixu6693.dshdeck.remote
 
 import android.content.MutableContextWrapper
 import com.meixu6693.dshdeck.harness.DeckLog
+import com.meixu6693.dshdeck.webshell.BrowserEngine
+import com.meixu6693.dshdeck.webshell.DshPage
+import com.meixu6693.dshdeck.webshell.PageApi
+import com.meixu6693.dshdeck.webshell.PageReply
 import com.meixu6693.dshdeck.webshell.DeckDevicePanel
 import com.meixu6693.dshdeck.webshell.PhonePreviewPopup
 import com.meixu6693.dshdeck.capsule.WebApprovals
@@ -14,10 +18,6 @@ import android.util.Log
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.ShellPage
 import com.meixu6693.dshdeck.webshell.WebEntry
-import android.webkit.WebView
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.ProfileStore
-import androidx.webkit.WebViewCompat
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,7 +53,7 @@ internal class RemoteDshWeb(
     private var handoffWatch: Job? = null
     private var pageCommitted = false
     private val context = MutableContextWrapper(connection.applicationContext)
-    val view = WebView(context)
+    val view = DshPage(context)
     private var parked: RemoteKeepAliveHost? = null
     private var holder: EdgeGestureHost? = null
     val host get() = requireNotNull(holder)
@@ -172,7 +172,7 @@ internal class RemoteDshWeb(
         changed(value)
     }
 
-    private var updatePort: JavaScriptReplyProxy? = null
+    private var updatePort: PageReply? = null
     private var updateJob: Pair<String, CompletableDeferred<Boolean>>? = null
     val canUpdate get() = updatePort != null && updateJob == null && !closed && !broken
 
@@ -311,7 +311,7 @@ internal class RemoteDshWeb(
 
     fun open(grant: String, expiresAt: Long, ticket: String = "", token: String = "") {
         require(RemoteWebSupport.integrated())
-        WebViewCompat.setProfile(view, profile)
+        PageApi.setProfile(view, profile)
         isolated = true
         official?.attach(view)
         RemoteNavigation.configure(view)
@@ -319,13 +319,13 @@ internal class RemoteDshWeb(
         DeckDevicePanel.installPort(view, origin, { connection.ui?.devicePanel }) {
             !closed && !broken && connection.foreground && connection.ownsWeb(this)
         }
-        WebViewCompat.addWebMessageListener(view, "DeckPageGesture", setOf(origin)) { source, message, from, main, _ ->
+        PageApi.addWebMessageListener(view, "DeckPageGesture", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main)) captured = runCatching { message.data }.getOrNull() == "capture"
         }
         // Device switches belong to user input in this document. Keep the posting
         // capability inside the document-start closure, out of the page API.
         val switchKey = UUID.randomUUID().toString()
-        WebViewCompat.addWebMessageListener(view, "DeckDeviceSettings", setOf(origin)) { source, message, from, main, reply ->
+        PageApi.addWebMessageListener(view, "DeckDeviceSettings", setOf(origin)) { source, message, from, main, reply ->
             if (!accept(source, from, main)) return@addWebMessageListener
             val command = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             if (command.startsWith(switchKey) && command.length <= switchKey.length + 24) {
@@ -411,13 +411,13 @@ internal class RemoteDshWeb(
                 port.postMessage('read');
             }
         """.trimIndent()
-        var document = WebViewCompat.addDocumentStartJavaScript(view, script(resume), setOf(origin))
+        var document = PageApi.addDocumentStartJavaScript(view, script(resume), setOf(origin))
         updateDocument = { id ->
             document.remove()
-            document = WebViewCompat.addDocumentStartJavaScript(view, script(id), setOf(origin))
+            document = PageApi.addDocumentStartJavaScript(view, script(id), setOf(origin))
         }
         // Replies only return to this page's own DSH requests. No phone lease is granted.
-        WebViewCompat.addWebMessageListener(view, "DeckPreviewSessions", setOf(origin)) { source, message, from, main, reply ->
+        PageApi.addWebMessageListener(view, "DeckPreviewSessions", setOf(origin)) { source, message, from, main, reply ->
             if (!accept(source, from, main)) return@addWebMessageListener
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             if (raw.length > 64 * 1024) return@addWebMessageListener
@@ -482,10 +482,10 @@ internal class RemoteDshWeb(
                 select(null)
             }
         }
-        WebViewCompat.addWebMessageListener(view, "DeckLocationPicker", setOf(origin)) { source, message, from, main, _ ->
+        PageApi.addWebMessageListener(view, "DeckLocationPicker", setOf(origin)) { source, message, from, main, _ ->
             if (accept(source, from, main) && runCatching { message.data }.getOrNull() == "open") picker()
         }
-        WebViewCompat.addWebMessageListener(view, "DeckRemoteSettings", setOf(origin)) { source, message, from, main, reply ->
+        PageApi.addWebMessageListener(view, "DeckRemoteSettings", setOf(origin)) { source, message, from, main, reply ->
             if (!accept(source, from, main)) return@addWebMessageListener
             val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
             when (raw) {
@@ -523,7 +523,7 @@ internal class RemoteDshWeb(
         ready.complete(false)
     }
 
-    private fun accept(source: WebView, from: Uri, main: Boolean): Boolean =
+    private fun accept(source: DshPage, from: Uri, main: Boolean): Boolean =
         !closed && !broken && source === view && main && from.toString().trimEnd('/') == origin &&
             (official == null || view.url?.substringBefore('#') == root.toString())
 
@@ -546,6 +546,6 @@ internal class RemoteDshWeb(
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
         if (official != null) official.destroy()
-        else if (isolated) runCatching { ProfileStore.getInstance().deleteProfile(profile) }
+        else if (isolated) runCatching { BrowserEngine.clearProfile(profile) }
     }
 }

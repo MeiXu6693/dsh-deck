@@ -6,13 +6,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
@@ -42,7 +39,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
     private val resolver get() = activity.contentResolver
     private val attachments = linkedMapOf<String, Attachment>()
     private var draft: Draft? = null
-    private var owner: WebView? = null
+    private var owner: DshPage? = null
     private var current: Request? = null
     private var script: ScriptHandler? = null
     private var choosing: CompletableDeferred<List<Uri>>? = null
@@ -52,7 +49,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
     private class Request(
         val id: Int,
         val action: String,
-        val port: JavaScriptReplyProxy,
+        val port: PageReply,
         val active: () -> Boolean,
     ) {
         var job: Job? = null
@@ -88,16 +85,16 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
         return result.await()
     }
 
-    fun install(view: WebView, origin: String, active: () -> Boolean) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
-            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+    fun install(view: DshPage, origin: String, active: () -> Boolean) {
+        if (!BrowserEngine.supports(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+            !BrowserEngine.supports(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         owner?.let(::revoke)
         if (owner === view) script?.remove()
         owner = view
         script = installPort(view, origin, { this }, local = !remote, active = active)
     }
 
-    fun bind(view: WebView) {
+    fun bind(view: DshPage) {
         if (owner !== view) {
             owner?.let(::detach)
             owner = view
@@ -107,11 +104,11 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
     companion object {
         // A process-owned remote document retains the port, never the Activity
         // that happened to be attached when the document was created.
-        fun installPort(view: WebView, origin: String, resolve: () -> DeckDevicePanel?, local: Boolean = false, active: () -> Boolean): ScriptHandler {
+        fun installPort(view: DshPage, origin: String, resolve: () -> DeckDevicePanel?, local: Boolean = false, active: () -> Boolean): ScriptHandler {
             val name = "DeckDevicePanelPort"
             val key = UUID.randomUUID().toString()
-            WebViewCompat.removeWebMessageListener(view, name)
-            WebViewCompat.addWebMessageListener(view, name, setOf(origin)) { source, msg, from, main, reply ->
+            PageApi.removeWebMessageListener(view, name)
+            PageApi.addWebMessageListener(view, name, setOf(origin)) { source, msg, from, main, reply ->
                 val panel = resolve() ?: return@addWebMessageListener
                 if (source !== view || panel.owner !== view || !main || from.toString().trimEnd('/') != origin || !active()) {
                     return@addWebMessageListener
@@ -125,12 +122,12 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
             val js = view.context.assets.open("webshell/device-panel.js").bufferedReader().use { it.readText() }
             val source = if (local) "local" else "remote"
             val script = js.replace("__DECK_PANEL_KEY__", key).replace("__DECK_CONFIG_SOURCE__", source)
-            return WebViewCompat.addDocumentStartJavaScript(view, script, setOf(origin))
+            return PageApi.addDocumentStartJavaScript(view, script, setOf(origin))
         }
 
     }
 
-    private fun handle(view: WebView, request: JSONObject, reply: JavaScriptReplyProxy, active: () -> Boolean) {
+    private fun handle(view: DshPage, request: JSONObject, reply: PageReply, active: () -> Boolean) {
         val id = request.optInt("id", -1)
         val action = request.optString("action")
         if (action == "chunk") {
@@ -176,7 +173,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
         }
     }
 
-    fun revoke(view: WebView) {
+    fun revoke(view: DshPage) {
         if (view !== owner) return
         current?.job?.cancel()
         current = null
@@ -184,7 +181,7 @@ internal class DeckDevicePanel(private val activity: ComponentActivity, private 
         draft = null
     }
 
-    fun detach(view: WebView) {
+    fun detach(view: DshPage) {
         if (owner !== view) return
         revoke(view)
         script?.remove()

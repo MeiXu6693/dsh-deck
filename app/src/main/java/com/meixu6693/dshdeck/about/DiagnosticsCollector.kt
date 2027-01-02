@@ -68,7 +68,7 @@ object DiagnosticsCollector {
             device = DiagnosticsSnapshot.Device(
                 Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.toList(),
                 sandbox(SandboxState.get(app).status.value),
-                webView = WebViewInfo.current().summary,
+                webView = WebViewInfo.current().diagnostics,
                 microphoneGranted = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
             ),
             setup = inputs,

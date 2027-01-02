@@ -37,15 +37,26 @@ class PublishedAssets(unittest.TestCase):
             path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
             path.chmod(0o755)
 
-    def test_only_one_version_matched_apk_with_a_consistent_digest_passes(self):
+    def test_requires_both_version_matched_apks_and_their_own_digests(self):
         apk = "Deck-Harness-v1.2.3-arm64.apk"
         data = b"test"
         (self.root / apk).write_bytes(data)
         digest = sha256(data).hexdigest()
-        row = f"{apk}\t{len(data)}\tsha256:{digest}\n"
-        checksum = f"{digest}  ./{apk}\n"
+        gecko = "Deck-Harness-v1.2.3-gecko-arm64.apk"
+        other = b"bundled"
+        (self.root / gecko).write_bytes(other)
+        gecko_digest = sha256(other).hexdigest()
+        standard = f"{apk}\t{len(data)}\tsha256:{digest}\n"
+        bundled = f"{gecko}\t{len(other)}\tsha256:{gecko_digest}\n"
+        row = standard + bundled
+        checksum = f"{digest}  ./{apk}\n{gecko_digest}  {gecko}\n"
         for assets, sums, ok in [
             (row, checksum, True),
+            (standard, checksum, False),
+            (bundled, checksum, False),
+            (standard * 2, checksum, False),
+            (row.replace("gecko-", "other-"), checksum, False),
+            (row, checksum.replace(gecko_digest, digest), False),
             (row.replace("v1.2.3", "v1.2.30"), checksum.replace("v1.2.3", "v1.2.30"), False),
             (row + row.replace("arm64", "universal"), checksum, False),
             (row, checksum + checksum, False),

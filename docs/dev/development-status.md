@@ -4,7 +4,7 @@
 
 ## 远程连接
 
-[远程运行位置](remote-connection.md)支持 DSH 官方 HTTPS 直连和 DS Harness Remote。两者都打开主机的完整 DSH Web，与本地共用 WebView 基础设置、手势、附件选择器和 Deck 设置。官方连接可直接登录或经站点前置认证回跳，主机及终止 HTTPS 的代理可读内容。Remote 网页由上游 Worker 分段加密转发，主机和 Worker 可读内容。没有明文 LAN 降级。
+[远程运行位置](remote-connection.md)支持 DSH 官方 HTTPS 直连和 DS Harness Remote。两者都打开主机的完整 DSH Web，与本地共用当前 APK 的浏览器引擎、手势、附件选择器和 Deck 设置。官方连接可直接登录或经站点前置认证回跳，主机及终止 HTTPS 的代理可读内容。Remote 网页由上游 Worker 分段加密转发，主机和 Worker 可读内容。没有明文 LAN 降级。
 
 | 功能 | 已实现 | 待验证 |
 | --- | --- | --- |

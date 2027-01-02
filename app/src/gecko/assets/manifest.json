@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "Deck",
+  "version": "1.4",
+  "browser_specific_settings": { "gecko": { "id": "deck@dshdeck.local" } },
+  "permissions": [
+    "geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent",
+    "webRequest", "webRequestBlocking", "proxy", "http://*/*", "https://*/*", "ws://*/*", "wss://*/*"
+  ],
+  "background": { "scripts": ["deck/background.js"] },
+  "content_scripts": [{
+    "matches": ["http://127.0.0.1/*", "https://*/*"],
+    "all_frames": false,
+    "run_at": "document_start",
+    "js": ["deck/content.js"]
+  }]
+}

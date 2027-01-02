@@ -1,5 +1,11 @@
 # Third-party notices
 
+## Mozilla GeckoView
+
+- 仅兼容版包含 [GeckoView](https://geckoview.dev) 的 Android arm64 发行包 `org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261218144139`。Mozilla 及各贡献者保留著作权。Deck 使用原版 Gecko 引擎，不修改其源码。
+- [MPL 2.0](https://www.mozilla.org/MPL/2.0/)，[对应版本源代码](https://hg.mozilla.org/releases/mozilla-release/rev/b9752a64d66f3a56ba7c6ae2811da23650f41a50)，[第三方许可声明](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/toolkit/content/license.html)。额外组件遵循各自许可证，许可资源随 Gecko 的 `omni.ja` 分发。
+- [Mozilla Maven 发行包](https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/162.0.20261218144139/geckoview-arm64-v8a-162.0.20261218144139.aar) 的 SHA-256 为 `969c696efa406e6319cbb0c14e6a9987239cdf7ca149d18590b85bcd43d1d4e9`。资源和原生库清单见 [gecko-arm64.sha256](../tools/janux/gecko-arm64.sha256)。
+
 ## 交互设计参考
 
 - Deck 仅在悬浮窗、副屏、手机预览和智慧助手的交互设计上参考了 [Mika](https://github.com/wangzan101/Mika)。这些功能由 Deck 独立维护。
@@ -93,7 +99,7 @@ The Apache Software Foundation (https://www.apache.org/).
 ## Kotlin 标准库
 
 - Project: https://kotlinlang.org/
-- Artifacts: `org.jetbrains.kotlin:kotlin-stdlib:2.1.20`、`kotlin-stdlib-common:2.1.20`、`kotlin-stdlib-jdk7:1.9.10`、
+- Artifacts: `org.jetbrains.kotlin:kotlin-stdlib:2.4.21`、`kotlin-stdlib-common:2.4.21`、`kotlin-stdlib-jdk7:1.9.10`、
   `kotlin-stdlib-jdk8:1.9.10`;`org.jetbrains:annotations:23.0.0`
 - License: Apache-2.0(依据各自 POM)
 - Usage: 以库的形式依赖,打进 APK。

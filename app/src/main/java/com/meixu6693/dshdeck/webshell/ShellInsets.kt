@@ -2,14 +2,13 @@ package com.meixu6693.dshdeck.webshell
 
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
-import android.webkit.WebView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 /** Shared by local and remote DSH. Keep native padding until the document accepts the safe area. */
 internal class ShellInsets(private val host: EdgeGestureHost) {
-    private var page: WebView? = null
+    private var page: DshPage? = null
     private var revision = 0
     private var safe = Insets.NONE
     private var receivedInsets = false
@@ -77,7 +76,7 @@ internal class ShellInsets(private val host: EdgeGestureHost) {
         layout()
     }
 
-    fun committed(view: WebView) {
+    fun committed(view: DshPage) {
         page = view
         updatePage()
     }

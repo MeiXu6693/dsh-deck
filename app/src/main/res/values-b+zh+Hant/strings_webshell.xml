@@ -17,4 +17,14 @@
     <string name="web_start_feedback">回報問題時請複製以上診斷資訊。無須附上對話或設定。</string>
     <string name="web_start_view">檢視原頁</string>
     <string name="web_start_close">關閉</string>
+    <string name="web_compat_title">Deck 相容版</string>
+    <string name="web_compat_old">目前的 WebView %1$s 較舊，可能無法顯示 DSH。</string>
+    <string name="web_compat_details">相容版內建瀏覽器引擎，約 111 MB。下載後由系統確認覆蓋安裝，保留 Deck 資料。請先儲存編輯內容，網頁可能需要重新登入。</string>
+    <string name="web_compat_download">下載相容版</string>
+    <string name="web_compat_continue">繼續嘗試</string>
+    <string name="web_compat_permission">未取得系統安裝許可，原應用程式保持不變。</string>
+    <string name="web_compat_unavailable">目前的管道暫時沒有可驗證的相容版，請稍後再試。</string>
+    <string name="web_compat_failed">無法下載、驗證或安裝更新包。請檢查網路和儲存空間，原應用程式保持不變。</string>
+    <string name="web_compat_progress">正在下載相容版… %1$s</string>
+    <string name="web_compat_verifying">正在驗證更新包…</string>
 </resources>

@@ -4,7 +4,6 @@ import android.webkit.ConsoleMessage
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
-import android.webkit.WebView
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -53,28 +52,28 @@ internal class WebViewStartup(private val scope: CoroutineScope, private val ent
         return true
     }
 
-    fun chromeClient() = object : WebChromeClient() {
+    fun chromeClient() = object : PageChrome() {
         override fun onConsoleMessage(consoleMessage: ConsoleMessage) = console(consoleMessage)
 
         // Keep the no-WebChromeClient dialog policy of the controller and private browser.
-        override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
+        override fun onJsAlert(view: android.webkit.WebView, url: String, message: String, result: JsResult): Boolean {
             result.confirm()
             return true
         }
 
-        override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult) =
+        override fun onJsBeforeUnload(view: android.webkit.WebView, url: String, message: String, result: JsResult) =
             onJsAlert(view, url, message, result)
 
-        override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
+        override fun onJsConfirm(view: android.webkit.WebView, url: String, message: String, result: JsResult): Boolean {
             result.cancel()
             return true
         }
 
-        override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult) =
+        override fun onJsPrompt(view: android.webkit.WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult) =
             onJsConfirm(view, url, message, result)
     }
 
-    fun retryPage(view: WebView, issue: WebViewProblem) {
+    fun retryPage(view: DshPage, issue: WebViewProblem) {
         val root = mount ?: return
         if (current.value !== issue || issue.stage != WebViewProblem.Stage.EmptyRoot) return
         reset()
@@ -82,7 +81,7 @@ internal class WebViewStartup(private val scope: CoroutineScope, private val ent
         if (view.url?.substringBefore('#') == root) view.loadUrl(root)
     }
 
-    fun committed(view: WebView) {
+    fun committed(view: DshPage) {
         if (current.value?.stage == WebViewProblem.Stage.Navigation) current.value = null
         val root = mount ?: return
         if (check != null || view.url?.substringBefore('#') != root) return
@@ -108,7 +107,7 @@ internal class WebViewStartup(private val scope: CoroutineScope, private val ent
         }
     }
 
-    private suspend fun empty(view: WebView, root: String, script: String): Boolean? {
+    private suspend fun empty(view: DshPage, root: String, script: String): Boolean? {
         if (view.url?.substringBefore('#') != root) return false
         val value = withTimeoutOrNull(2_000) {
             suspendCancellableCoroutine<String?> { result ->

@@ -3,6 +3,7 @@ package com.meixu6693.dshdeck.harness
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.about.ApkInstallActivity
 import com.meixu6693.dshdeck.about.ApkRejected
 import com.meixu6693.dshdeck.about.CheckStatus
 import com.meixu6693.dshdeck.about.DownloadPhase
@@ -460,8 +461,9 @@ internal object DeckUpdateCoordinator {
         return Row(BuildConfig.VERSION_NAME, release?.version ?: BuildConfig.VERSION_NAME, phase, message) to release
     }
 
-    internal suspend fun fetchApk(app: DeckApp, release: ReleaseInfo, progress: suspend (Long, Long, String) -> Unit) {
-        app.apkUpdater.download(release)
+    internal suspend fun fetchApk(app: DeckApp, release: ReleaseInfo, switching: Boolean = false,
+                                  progress: suspend (Long, Long, String) -> Unit) {
+        app.apkUpdater.download(release, switching = switching)
         while (true) {
             val state = app.apkUpdater.state(release)
             val detail = when (state.phase) {
@@ -558,16 +560,7 @@ internal object DeckUpdateCoordinator {
                     change(Item.Apk, Phase.Permission, "Android Use 插件更新失败，重试或单独继续安装 APK")
                     return@synchronized null
                 }
-                val host = activity.get() ?: return@synchronized null
-                if (!app.packageManager.canRequestPackageInstalls()) {
-                    try {
-                        change(Item.Apk, Phase.Permission, "请允许 Deck 安装应用")
-                        host.requestDeckApkPermission()
-                    } catch (failure: Exception) {
-                        change(Item.Apk, Phase.Permission, errorText(app, failure))
-                    }
-                    return@synchronized null
-                }
+                if (activity.get() == null) return@synchronized null
                 val release = apkRelease ?: return@synchronized null
                 change(Item.Apk, Phase.Opening)
                 release
@@ -575,7 +568,7 @@ internal object DeckUpdateCoordinator {
         } ?: return
 
         try {
-            val intent = app.apkUpdater.installIntent(candidate)
+            val intent = ApkInstallActivity.forUpdate(app, candidate)
             withContext(Dispatchers.Main) {
                 synchronized(this@DeckUpdateCoordinator) {
                     val host = activity.get()
@@ -592,14 +585,6 @@ internal object DeckUpdateCoordinator {
         } catch (failure: Exception) {
             change(Item.Apk, Phase.Failed, errorText(app, failure))
         }
-    }
-
-    fun permissionReturned(app: DeckApp) {
-        if (!app.packageManager.canRequestPackageInstalls()) return
-        synchronized(this) {
-            if (row(Item.Apk).phase == Phase.Permission) change(Item.Apk, Phase.Waiting)
-        }
-        scope.launch { tryOpenInstaller(app) }
     }
 
     @Synchronized private fun row(item: Item) = rows.getValue(item)

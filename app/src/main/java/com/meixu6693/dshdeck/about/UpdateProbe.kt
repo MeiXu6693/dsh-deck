@@ -41,6 +41,7 @@ internal object UpdateProbe {
         deviceAbis: List<String>,
         userAgent: String,
         dev: Boolean = false,
+        variant: ApkVariant = ApkVariant.Standard,
     ): ReleaseInfo? {
         var apiFailure: Throwable? = null
         val api = try {
@@ -55,8 +56,8 @@ internal object UpdateProbe {
         }
         if (api != null) {
             try {
-                if (dev) Releases.fromGitHubList(api, deviceAbis)
-                else Releases.fromGitHub(api, deviceAbis)
+                if (dev) Releases.fromGitHubList(api, deviceAbis, variant)
+                else Releases.fromGitHub(api, deviceAbis, variant = variant)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -68,7 +69,7 @@ internal object UpdateProbe {
         if (source.isEmpty() && apiFailure is HttpFailure) return null
 
         val base = releasesUrl.trimEnd('/')
-        if (dev) return devFromPage(client, source, base, deviceAbis, userAgent)
+        if (dev) return devFromPage(client, source, base, deviceAbis, userAgent, variant)
         val tag = try {
             latestTag(client, source + base + "/latest", userAgent)
         } catch (e: CancellationException) {
@@ -86,7 +87,7 @@ internal object UpdateProbe {
             null
         }
         val assets = assetsPage?.takeIf(String::isNotBlank)?.let { parseAssets(it, tag, base) }
-        return Releases.fromPage(tag, assets, deviceAbis, base)
+        return Releases.fromPage(tag, assets, deviceAbis, base, variant = variant)
     }
 
     /** dev 通道没有 `/latest`,镜像兜底时从发布列表里挑版本最高的 dev 标签。 */
@@ -96,6 +97,7 @@ internal object UpdateProbe {
         base: String,
         deviceAbis: List<String>,
         userAgent: String,
+        variant: ApkVariant,
     ): ReleaseInfo? {
         val page = try {
             get(client, source + base, userAgent, json = false)
@@ -121,7 +123,7 @@ internal object UpdateProbe {
             null
         }
         val assets = assetsPage?.takeIf(String::isNotBlank)?.let { parseAssets(it, tag, base) }
-        return Releases.fromPage(tag, assets, deviceAbis, base, dev = true)
+        return Releases.fromPage(tag, assets, deviceAbis, base, dev = true, variant = variant)
     }
 
     private val testClient by lazy { UpdateChecker.defaultClient() }

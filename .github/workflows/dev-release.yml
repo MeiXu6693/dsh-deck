@@ -71,7 +71,7 @@ jobs:
           fi
 
   apk:
-    name: signed development APK
+    name: signed development APKs
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -98,17 +98,17 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
       - name: Prepare verified Janux inputs
         run: python3 tools/janux/prepare_runtime.py
-      - name: Build the unsigned development APK
+      - name: Build the unsigned development APKs
         env:
           SUFFIX: ${{ needs.validate.outputs.suffix }}
-        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -PdevInstall -PunsignedDevBuild -PdeckShrink=true -PdevVersionSuffix="$SUFFIX" :app:assemblePerf
-      - name: Sign the development APK
+        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process -PdevInstall -PunsignedDevBuild -PdeckShrink=true -PdevVersionSuffix="$SUFFIX" :app:assembleStandardPerf :app:assembleGeckoPerf
+      - name: Sign both development APKs
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.DECK_DEV_V2_KEYSTORE_B64 }}
@@ -117,8 +117,8 @@ jobs:
           set -euo pipefail
           umask 077
           shopt -s nullglob
-          apks=(app/build/outputs/apk/perf/*.apk)
-          test "${#apks[@]}" -eq 1
+          apks=(app/build/outputs/apk/{standard,gecko}/perf/*.apk)
+          test "${#apks[@]}" -eq 2
           test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD" || exit 1
           DECK_DEV_SIGNING_DIR=$(mktemp -d)
           export DECK_DEV_SIGNING_DIR
@@ -126,73 +126,16 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$DECK_DEV_SIGNING_DIR/deck-dev.p12"
           printf '%s\n' "$KEYSTORE_PASSWORD" > "$DECK_DEV_SIGNING_DIR/password"
           unset KEYSTORE_B64 KEYSTORE_PASSWORD
-          bash tools/maintenance/sign-dev.sh "${apks[0]}" "$RUNNER_TEMP/signed.apk"
-          mv "$RUNNER_TEMP/signed.apk" "${apks[0]}"
-      - name: Verify package, version and signature
+          for apk in "${apks[@]}"; do
+            bash tools/maintenance/sign-dev.sh "$apk" "$RUNNER_TEMP/signed.apk"
+            mv "$RUNNER_TEMP/signed.apk" "$apk"
+          done
+      - name: Verify both APKs and collect the release assets
         shell: bash
         env:
           TAG: ${{ needs.validate.outputs.tag }}
           EXPECTED_CERT_SHA256: ${{ vars.DECK_DEV_V2_CERT_SHA256 }}
-        run: |
-          set -eu
-          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          shopt -s nullglob
-          apks=(app/build/outputs/apk/perf/*.apk)
-          if [ ${#apks[@]} -ne 1 ]; then
-            echo "::error::expected exactly one development APK"
-            exit 1
-          fi
-          apk="${apks[0]}"
-          badging=$("$build_tools/aapt2" dump badging "$apk")
-          if grep -q '^application-debuggable' <<< "$badging"; then
-            echo "::error::development APK must not have debugging enabled"
-            exit 1
-          fi
-          name=$(printf '%s\n' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
-          if [ "$name" != "${TAG#v}" ]; then
-            echo "::error::development APK versionName '$name' does not match tag $TAG"
-            exit 1
-          fi
-          if ! grep -Fq "package: name='com.meixu6693.dshdeck.dev'" <<< "$badging"; then
-            echo "::error::development APK does not use com.meixu6693.dshdeck.dev"
-            exit 1
-          fi
-          certs=$("$build_tools/apksigner" verify --print-certs "$apk" 2>&1) || {
-            printf '%s\n' "$certs"
-            echo "::error::apksigner could not verify $apk"
-            exit 1
-          }
-          signer=$(printf '%s\n' "$certs" |
-            grep -oiEm1 'sha-256 digest: *[0-9a-f]{64}' |
-            sed -E 's/^[^:]*: *//' | tr 'A-F' 'a-f')
-          if [ -z "${EXPECTED_CERT_SHA256:-}" ]; then
-            echo "::error::dev environment variable DECK_DEV_V2_CERT_SHA256 is missing"
-            exit 1
-          fi
-          if [ "$signer" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::development APK signer '$signer' does not match DECK_DEV_V2_CERT_SHA256"
-            exit 1
-          fi
-          if [ "$signer" = "d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec" ]; then
-            echo "::error::development APK must not use the stable release signing key"
-            exit 1
-          fi
-      - name: Collect the assets
-        shell: bash
-        env:
-          TAG: ${{ needs.validate.outputs.tag }}
-        run: |
-          set -eu
-          mkdir -p dist
-          shopt -s nullglob
-          apks=(app/build/outputs/apk/perf/*.apk)
-          if [ ${#apks[@]} -ne 1 ]; then
-            echo "::error::expected exactly one development APK"
-            exit 1
-          fi
-          cp "${apks[0]}" "dist/DSH-Deck-$TAG-dev-arm64.apk"
-          (cd dist && sha256sum ./*.apk > SHA256SUMS)
-          cat dist/SHA256SUMS
+        run: bash tools/maintenance/verify-apk-pair.sh "$TAG" "$RUNNER_TEMP/notes.md"
       - name: Retain a short-lived APK for device installation
         if: inputs.device_only
         uses: actions/upload-artifact@v7
@@ -210,13 +153,12 @@ jobs:
           TAG: ${{ needs.validate.outputs.tag }}
         run: |
           set -eu
-          notes="DSH Deck development build $TAG (package com.meixu6693.dshdeck.dev). Install side-by-side with DSH Deck; this is a pre-release and is not the stable Latest release."
+          echo "DSH Deck 开发版 $TAG，可与正式版并存。后续更新自动沿用当前安装的类型。" >> "$RUNNER_TEMP/notes.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk dist/SHA256SUMS --clobber
-            gh release edit "$TAG" --title "DSH Deck $TAG (dev)" --notes "$notes"
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -F prerelease=true >/dev/null
+            gh release edit "$TAG" --prerelease --latest=false --title "DSH Deck $TAG (dev)" --notes-file "$RUNNER_TEMP/notes.md"
           else
             gh release create "$TAG" dist/*.apk dist/SHA256SUMS \
               --verify-tag --prerelease --latest=false \
-              --title "DSH Deck $TAG (dev)" --notes "$notes"
+              --title "DSH Deck $TAG (dev)" --notes-file "$RUNNER_TEMP/notes.md"
           fi

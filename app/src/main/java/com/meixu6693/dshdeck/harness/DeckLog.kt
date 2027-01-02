@@ -44,7 +44,7 @@ object DeckLog {
 
     internal fun feedback(context: Context): String = buildString {
         appendLine("Deck ${BuildConfig.VERSION_NAME} commit=${BuildConfig.GIT_HASH} Android API=${Build.VERSION.SDK_INT}")
-        appendLine(WebViewInfo.current().summary)
+        appendLine(WebViewInfo.current().diagnostics)
         if (Build.VERSION.SDK_INT >= 30) {
             // Numeric exit reasons survive a process death. No process names, traces or descriptions.
             runCatching {

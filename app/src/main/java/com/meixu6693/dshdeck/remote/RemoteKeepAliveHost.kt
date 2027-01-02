@@ -11,9 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Display
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.webkit.WebView
 import android.widget.FrameLayout
 import java.io.Closeable
 
@@ -97,7 +97,7 @@ internal class RemoteKeepAliveHost(context: Context) : Closeable {
     }
 
     /** 挂载失败时由调用方保留 Activity 挂载。切换窗口时维持会话页面的视口，避免重新布局。 */
-    fun attach(view: WebView, preserveViewport: Boolean = false): Boolean {
+    fun attach(view: View, preserveViewport: Boolean = false): Boolean {
         checkMain()
         if (closed) return false
         if (view.parent === container) return true
@@ -111,7 +111,7 @@ internal class RemoteKeepAliveHost(context: Context) : Closeable {
     }
 
     /** 只从保活显示上摘下，不销毁 WebView。 */
-    fun detach(view: WebView) {
+    fun detach(view: View) {
         checkMain()
         if (view.parent === container) runCatching { container.removeView(view) }
     }

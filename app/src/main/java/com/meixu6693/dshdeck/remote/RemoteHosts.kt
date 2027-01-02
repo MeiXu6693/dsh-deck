@@ -4,12 +4,8 @@ import android.graphics.Bitmap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.Closeable
@@ -25,6 +21,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import com.meixu6693.dshdeck.webshell.BrowserEngine
+import com.meixu6693.dshdeck.webshell.DshPage
+import com.meixu6693.dshdeck.webshell.PageApi
+import com.meixu6693.dshdeck.webshell.PageClient
 
 private const val ORIGIN = "https://remote.deck.invalid"
 internal const val CONTROLLER_PAGE = "$ORIGIN/index.html"
@@ -34,19 +34,11 @@ internal class ControllerRegistration(val listenerInstalled: Boolean, handle: Cl
 
 /** A single immutable, app-owned controller for both Web login and local directory reads. */
 internal fun configureController(
-    view: WebView, gone: () -> Unit,
+    view: DshPage, gone: () -> Unit,
     listener: Boolean = RemoteWebSupport.has(WebViewFeature.WEB_MESSAGE_LISTENER),
     receive: (String, (String) -> Unit) -> Unit,
 ): ControllerRegistration {
-    view.settings.apply {
-        javaScriptEnabled = true
-        domStorageEnabled = false
-        allowFileAccess = false
-        allowContentAccess = false
-        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        cacheMode = WebSettings.LOAD_NO_CACHE
-        javaScriptCanOpenWindowsAutomatically = false
-    }
+    BrowserEngine.controller(view)
     view.isSaveEnabled = false
     var closed = false
     var listenerInstalled = false
@@ -56,9 +48,9 @@ internal fun configureController(
         channel?.close()
         channel = null
     }
-    view.webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+    view.webViewClient = object : PageClient() {
+        override fun shouldOverrideUrlLoading(view: DshPage, request: WebResourceRequest) = true
+        override fun shouldInterceptRequest(view: DshPage, request: WebResourceRequest): WebResourceResponse {
             val path = request.url.toString()
             val name = when (path) {
                 CONTROLLER_PAGE -> "index.html"
@@ -71,18 +63,18 @@ internal fun configureController(
                 "UTF-8", 200, "OK", mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),
                 view.context.assets.open("remote/$name"))
         }
-        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        override fun onPageStarted(view: DshPage, url: String, favicon: Bitmap?) {
             channel?.close()
             channel = null
         }
-        override fun onPageFinished(view: WebView, url: String) {
+        override fun onPageFinished(view: DshPage, url: String) {
             if (closed || listenerInstalled || channel != null || url != CONTROLLER_PAGE || view.url != url) return
             lateinit var port: RemotePort
             port = RemotePort(view, CONTROLLER_PAGE, MAX_CONTROLLER_MESSAGE) { receive(it, port::send) }
             channel = port
             runCatching { port.connect(ORIGIN, "DeckRemote") }.onFailure { gone() }
         }
-        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        override fun onRenderProcessGone(view: DshPage, detail: RenderProcessGoneDetail): Boolean {
             controller.close()
             gone()
             return true
@@ -90,7 +82,7 @@ internal fun configureController(
     }
     if (listener) {
         try {
-            WebViewCompat.addWebMessageListener(view, "DeckRemote", setOf(ORIGIN)) { source, message, origin, main, reply ->
+            PageApi.addWebMessageListener(view, "DeckRemote", setOf(ORIGIN)) { source, message, origin, main, reply ->
                 if (closed || source !== view || !main || origin.toString().trimEnd('/') != ORIGIN ||
                     view.url != CONTROLLER_PAGE) return@addWebMessageListener
                 val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
@@ -173,7 +165,7 @@ internal class RemoteHosts(private val requestId: String = UUID.randomUUID().toS
     // In local mode there is no remote Activity. Reuse the packaged SDK in
     // read-only directory mode, including its normal device-token refresh.
     private suspend fun localDirectory(activity: ComponentActivity, saved: JSONObject) = coroutineScope {
-        val view = runCatching { WebView(activity) }.getOrNull() ?: return@coroutineScope
+        val view = runCatching { DshPage(activity) }.getOrNull() ?: return@coroutineScope
         val api = RemoteNetwork {}
         val store = RemoteStore(activity.applicationContext)
         var controller: Closeable? = null

@@ -108,10 +108,11 @@ class ApkUpdater(
 
     @Synchronized
     /** 自动下载传入当前 Wi-Fi，手动下载沿用系统默认网络。 */
-    fun download(release: ReleaseInfo, wifi: Network? = null) {
+    fun download(release: ReleaseInfo, wifi: Network? = null, switching: Boolean = false) {
         val official = requireNotNull(release.apkUrl)
         ApkIntegrity.requireOfficialUrl(official)
         if (!canSelfUpdate()) throw ApkRejected(ApkRejected.Reason.DifferentPackage)
+        requireSelection(release, switching)
         val settings = mirrorSettings()
         val sources = MirrorRoute.candidates(official, settings)
         sources.forEach { ApkIntegrity.requireTrustedDownloadUrl(it, official, settings.mirrors) }
@@ -119,7 +120,7 @@ class ApkUpdater(
         // 下载的「身份」始终是官方地址:镜像开关或顺序变了,已经下好的同一份包不用重下。
         // 「暂停」不算在途:系统下载器有时会卡在暂停不自动恢复,再点下载就取消重下,给用户一个手动续上的口子。
         val pinnedSize = release.apkSize?.takeIf {
-            it > 0 && release.apkDigest?.matches(Regex("sha256:[0-9a-fA-F]{64}")) == true
+            it > 0 && ApkIntegrity.validDigest(release.apkDigest)
         }
         val sameAsset = prefs.getString("url", null) == official &&
             (!viaApp || prefs.getString("digest", null) == release.apkDigest &&
@@ -127,14 +128,16 @@ class ApkUpdater(
         if (sameAsset && state(release).phase in
             listOf(DownloadPhase.Downloading, DownloadPhase.Ready)) return
         val resume = file?.takeIf { viaApp && sameAsset && pinnedSize != null }
-        val inApp = resume != null || wifi != null || proxy != null || sources.size > 1
+        // The engine APK is much larger. Keep it in private storage and resume only a
+        // partial download pinned to the same source, digest and length.
+        val inApp = release.variant == ApkVariant.Gecko || resume != null || wifi != null || proxy != null || sources.size > 1
         if (resume == null) cancel()
         val target = files.prepare(inApp, resume)
         if (inApp) {
             check(prefs.edit().putBoolean("internal", true).putString("url", official).putString("file", target.name)
                 .putString("digest", release.apkDigest).putLong("size", pinnedSize ?: -1).commit()) { "could not save download" }
             proxied.start(sources, target, wifi, pinnedSize) {
-                verifyApk(it, release)
+                verifyApk(it, release, switching)
             }
             return
         }
@@ -150,6 +153,11 @@ class ApkUpdater(
             manager.remove(id)
             error("could not save download")
         }
+    }
+
+    @Synchronized
+    internal fun cancelIfCurrent(release: ReleaseInfo) {
+        if (release.apkUrl != null && prefs.getString("url", null) == release.apkUrl) cancel()
     }
 
     @Synchronized
@@ -175,7 +183,10 @@ class ApkUpdater(
         val target = file ?: return
         if (recorded().phase != DownloadPhase.Ready) return
         val archive = archiveInfo(target, 0)
-        if (archive != null && archive.longVersionCode > installedInfo(0).longVersionCode) return
+        val installed = installedInfo(0)
+        if (archive != null && (archive.longVersionCode > installed.longVersionCode ||
+                archive.longVersionCode == installed.longVersionCode && devChannel &&
+                AppVersion.isNewer(archive.versionName.orEmpty(), BuildConfig.VERSION_NAME))) return
         cancel()
     }
 
@@ -184,13 +195,13 @@ class ApkUpdater(
      * 系统安装器之后还会再验签名并要求用户确认。
      */
     @Synchronized
-    fun installIntent(release: ReleaseInfo): Intent {
+    fun installIntent(release: ReleaseInfo, switching: Boolean = false): Intent {
         check(state(release).phase == DownloadPhase.Ready)
         ApkIntegrity.requireOfficialUrl(requireNotNull(release.apkUrl))
         val target = checkNotNull(file) { "更新包不可用，请检查存储后重试" }
         try {
             if (!canSelfUpdate()) throw ApkRejected(ApkRejected.Reason.DifferentPackage)
-            verifyApk(target, release)
+            verifyApk(target, release, switching)
         } catch (e: ApkRejected) {
             cancel()
             throw e
@@ -203,21 +214,38 @@ class ApkUpdater(
                 error("无法将更新包交给系统安装器，请从 GitHub 发布页下载安装")
             }
         } else manager.getUriForDownloadedFile(prefs.getLong("id", -1)) ?: error("missing APK")
-        return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Deck also accepts shared files. Send the verified APK only to the system installer.
+        val pm = context.packageManager
+        val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY
+        val installer = pm.queryIntentActivities(intent, flags).firstOrNull {
+            val pkg = it.activityInfo.packageName
+            pkg != context.packageName && it.activityInfo.exported &&
+                pm.checkPermission(android.Manifest.permission.INSTALL_PACKAGES, pkg) == PackageManager.PERMISSION_GRANTED
+        }?.activityInfo ?: error("未找到系统安装器，请从发布页下载安装")
+        return intent.setClassName(installer.packageName, installer.name)
     }
 
-    private fun verifyApk(target: File, release: ReleaseInfo) {
+    private val devChannel get() = AppUpdateChannelRule.of(context.packageName, BuildConfig.BUILD_TYPE,
+        BuildConfig.VERSION_NAME) == AppUpdateChannel.Dev
+
+    private fun requireSelection(release: ReleaseInfo, switching: Boolean) =
+        ApkIntegrity.requireSelection(release, ApkVariant.installed, BuildConfig.VERSION_NAME, devChannel, switching)
+
+    private fun verifyApk(target: File, release: ReleaseInfo, switching: Boolean) {
+        requireSelection(release, switching)
         ApkIntegrity.verify(target, release.apkSize, release.apkDigest)
-        val archive = archiveInfo(target, SIGNING_FLAGS) ?: throw ApkRejected(ApkRejected.Reason.Corrupt)
+        val archive = archiveInfo(target, SIGNING_FLAGS or PackageManager.GET_META_DATA)
+            ?: throw ApkRejected(ApkRejected.Reason.Corrupt)
         val installed = installedInfo(SIGNING_FLAGS)
-        val devChannel = AppUpdateChannelRule.of(context.packageName, BuildConfig.BUILD_TYPE, BuildConfig.VERSION_NAME) ==
-            AppUpdateChannel.Dev
         ApkIntegrity.requireUpdateTarget(
             archive.packageName, context.packageName, archive.longVersionCode, installed.longVersionCode,
-            allowSameVersionCode = devChannel,
+            allowSameVersionCode = devChannel && !switching && AppVersion.isNewer(release.version, BuildConfig.VERSION_NAME),
         )
-        ApkIntegrity.requireReleaseVersion(archive.versionName, release.version)
+        if (archive.versionName != release.version) throw ApkRejected(ApkRejected.Reason.Corrupt)
+        ApkIntegrity.requireVariant(release, archive.applicationInfo?.metaData?.getString(ApkVariant.META_DATA),
+            archive.longVersionCode, BuildConfig.VERSION_NAME, installed.longVersionCode)
         ApkIntegrity.requireSameSigner(installed.signers(), archive.signers(), archive.signerHistory())
     }
 

@@ -10,8 +10,8 @@
 
 ```bash
 python3 tools/device-probes/verify.py --serial "$ANDROID_SERIAL" runtime \
-  app/build/outputs/apk/debug/app-debug.apk \
-  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  app/build/outputs/apk/standard/debug/app-standard-debug.apk \
+  app/build/outputs/apk/androidTest/standard/debug/app-standard-debug-androidTest.apk
 ```
 
 [验证程序](verify.py)先对比已安装开发包和测试包的完整摘要，检查两份 APK 的签名和注册的测试目标，再运行[已安装环境测试](../../app/src/androidTest/java/com/meixu6693/dshdeck/cap/sandbox/JanuxRuntimeDeviceTest.kt)。测试覆盖离线工具、动态库、DSH 配置和插件登记。每个用例必须发出成功结果，数量与运行器汇总一致。

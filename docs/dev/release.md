@@ -8,9 +8,22 @@
 
 开发进度的正常提交直接进入 `main`；开发版和稳定版都从 `main` 上的标签发布，渠道只由标签区分。Tag 和 GitHub Release 只在用户明确授权后进行。
 
+## 双 APK
+
+每个标签同时构建常规版 `standard` 和兼容版 `gecko`，同渠道使用相同的包名、证书和 `versionName`。设备只装一个 APK。正式包使用 `com.meixu6693.dshdeck`，与开发包隔离。
+
+| 渠道 | 系统 WebView | 内置 GeckoView |
+| --- | --- | --- |
+| 稳定 | `Deck-Harness-vX.Y.Z-arm64.apk` | `Deck-Harness-vX.Y.Z-gecko-arm64.apk` |
+| 开发 | `DSH-Deck-vX.Y.Z-dev.N-dev-arm64.apk` | `DSH-Deck-vX.Y.Z-dev.N-dev-gecko-arm64.apk` |
+
+基础版本使用正偶数 `versionCode`，兼容版取该值加一。例如 0.1.130 使用 130、131。下一个基础版本将 `versionCode` 至少增加 2，使两个新包都能覆盖上一版。只有同一开发通道、同一变体的较新 `-dev.N` 可等码升级。
+
+检查更新、一键更新和每日检查按已装变体选择唯一的同名附件。只有用户点「下载兼容版」才可选择同版本或更高版本的 Gecko 包。下载和安装前检查渠道与文件名，安装前复核 SHA-256、包名、版本、引擎标记、版本码和签名。无有效摘要的兼容版不可安装。Android 确认覆盖后保留应用数据。网页存储不跨引擎迁移，可能需重新登录。取消时保持原变体。不要卸载或尝试覆盖为同版本的常规版。
+
 ## 准备与稳定发布
 
-1. 在 `main` 上准备版本：更新 `app/build.gradle.kts` 的 `versionCode`/`versionName` 和更新说明 `## v<version>` 段，提交并推送；`main` 的 CI 通过后再发版。若要交付 Android Use 组件变更，先按各组件的发布流程生成对应稳定版或开发版。组合包锁定组件版本。App 首装按 APK 通道获取最新组合包，单独发布插件无需更新 App。正式发布 App 时检查[构建基线](../../tools/janux/README.md)不含 Deck 开发依赖。验证已发布的组合包和首次登记结果。未发布的本地归档仅供联调。
+1. 在 `main` 上准备版本：更新 `app/build.gradle.kts` 的 `versionCode` 和 `versionName`，并填写更新说明 `## v<version>` 段，提交并推送，等 `main` 的 CI 通过后再发版。若要交付 Android Use 组件变更，先按各组件的发布流程生成对应稳定版或开发版。组合包锁定组件版本。App 首装按 APK 通道获取最新组合包，单独发布插件无需更新 App。正式发布 App 时检查[构建基线](../../tools/janux/README.md)不含 Deck 开发依赖。验证已发布的组合包和首次登记结果。未发布的本地归档仅供联调。
 2. 稳定版标签对应的 `package.json`/锁文件不得包含 Deck 自己插件的 `-dev` 版本。
 3. 在 `main` 上先用[发布助手](../../.dsh/skills/deck-release/scripts/release.sh)的 `--dry-run` 预检，再正式执行：脚本只检查已提交的版本和更新说明，创建并推送 `vX.Y.Z` 标签，等待工作流并核验附件。Git 使用已有认证，GitHub CLI 读取工作流状态。
 
@@ -20,8 +33,10 @@
 
 ```bash
 python3 tools/janux/prepare_runtime.py
-./gradlew -PdevInstall -PunsignedDevBuild -PdeckShrink=true -PdevVersionSuffix=-dev.N :app:assemblePerf
-bash tools/maintenance/sign-dev.sh app/build/outputs/apk/perf/*.apk ../deck-dev.apk
+./gradlew -PdevInstall -PunsignedDevBuild -PdeckShrink=true -PdevVersionSuffix=-dev.N :app:assembleStandardPerf :app:assembleGeckoPerf
+for engine in standard gecko; do
+    bash tools/maintenance/sign-dev.sh app/build/outputs/apk/"$engine"/perf/*.apk "../deck-dev-$engine.apk"
+done
 ```
 
 本地开发密钥保存在构建用户的 `~/.local/share/deck/dev-signing/`，可用 `DECK_DEV_SIGNING_DIR` 指定目录。目录仅限该用户访问，包含 `deck-dev.p12` 和 `password`。GitHub 的 `dev` 环境使用 `DECK_DEV_V2_KEYSTORE_B64`、`DECK_DEV_V2_PASSWORD` 两个 secret 和 `DECK_DEV_V2_CERT_SHA256` 变量。需要云端联调时在 `main` 手动运行开发版工作流，填入未发布的 `vX.Y.Z-dev.N` 并勾选 `device_only`。
@@ -39,11 +54,11 @@ bash tools/maintenance/sign-dev.sh app/build/outputs/apk/perf/*.apk ../deck-dev.
 
 ## 签名与核验
 
-正式构建与 Dev 构建均传入 `-PdeckShrink=true`，启用 R8 和资源压缩。发布工作流在上传前核对签名 APK 体积，上限为 30,000,000 字节。超限时先检查压缩参数和 APK 内的 DEX、资源与原生库。
+正式构建与 Dev 构建均传入 `-PdeckShrink=true`，启用 R8 和资源压缩。[双包校验](../../tools/maintenance/verify-apk-pair.sh)限制常规版为 30,000,000 字节、兼容版为 130,000,000 字节。超限时先检查压缩参数和 APK 内的 DEX、资源与原生库。升级 Gecko 时一起核对版本目录、引擎文件摘要、第三方声明和设备回归。Gecko 安全更新需要重新发包。
 
 稳定工作流要求标签对应的提交在 `main` 历史内且 CI 成功，标签严格为 `vX.Y.Z`。签名输入只在 `release` environment 配置，不能写入源码、日志、说明或测试数据。由发布工作流核对签名证书、对齐、包名、版本、调试标志、运行时内容与 ABI，再生成构建证明和发布附件。
 
-每个稳定标签交付一个 APK 和校验摘要，附件命名见[稳定发布工作流](../../.github/workflows/release.yml)。用[发布检查脚本](../../.dsh/skills/deck-release/scripts/verify-release.sh)对照 GitHub 的附件摘要，使用 `--download` 可另行复核下载的字节。下载摘要、构建证明、签名证书和系统安装结果各自提供不同证据。
+每个标签交付两个 APK 和一份 `SHA256SUMS`。用[稳定版发布检查脚本](../../.dsh/skills/deck-release/scripts/verify-release.sh)对照两个 GitHub 附件的摘要，使用 `--download` 可另行复核下载的字节。开发版需单独核对 pre-release 状态、附件、开发证书与摘要。下载摘要、构建证明、签名证书和系统安装结果各自提供不同证据。
 
 ## 保留与失败处理
 

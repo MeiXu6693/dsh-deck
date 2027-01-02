@@ -12,7 +12,6 @@ import android.os.Process
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import androidx.activity.ComponentActivity
@@ -24,6 +23,8 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.ui.theme.DeckTheme
+import com.meixu6693.dshdeck.webshell.BrowserEngine
+import com.meixu6693.dshdeck.webshell.DshPage
 import com.meixu6693.dshdeck.webshell.EdgeGestureHost
 import com.meixu6693.dshdeck.webshell.WebEntry
 import com.meixu6693.dshdeck.webshell.WebViewProblemDialog
@@ -39,7 +40,7 @@ class RemoteBrowserActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val lost = IBinder.DeathRecipient { main.post { finish() } }
     private var broker: Messenger? = null
-    private var view: WebView? = null
+    private var view: DshPage? = null
     private var site: OfficialDsh? = null
     private var deadline: Job? = null
     private var owner = false
@@ -120,9 +121,9 @@ class RemoteBrowserActivity : ComponentActivity() {
         // Wait for the same-UID broker. Never fall back to a shared directory
         // if this provider initialized WebView before we could isolate it.
         val suffix = RemoteBrowserProfiles.checked(requireNotNull(data.getString("directory")), official != null)
-        WebView.setDataDirectorySuffix(suffix)
+        BrowserEngine.directory(suffix)
         site = official
-        val page = WebView(this)
+        val page = DshPage(this)
         view = page
         page.isSaveFromParentEnabled = false
         RemoteNavigation.configure(page)

@@ -25,12 +25,17 @@ class BridgeContract(unittest.TestCase):
     def test_debug_switches_do_not_enable_process_wide_access_in_release(self):
         # One process-wide switch. Signed development APKs keep android:debuggable false.
         owner = SHELL / 'WebViewDebugging.kt'
+        sources = [path for flavor in ('main', 'standard', 'gecko')
+                   for path in (ROOT / 'app/src' / flavor).rglob('*.kt')]
         switches = [
             (path, argument)
-            for path in SHELL.parent.rglob('*.kt')
+            for path in sources
             for argument in re.findall(r'\bsetWebContentsDebuggingEnabled\(([^)]*)\)', path.read_text())
         ]
         self.assertEqual(switches, [(owner, 'BuildConfig.DEBUG || dev')])
+        gecko = [value for path in sources
+                 for value in re.findall(r'\bremoteDebuggingEnabled\(([^)]*)\)', path.read_text())]
+        self.assertEqual(gecko, ['false'])
         body = owner.read_text().split('fun configureWebViewDebugging() {', 1)[1].split('}', 1)[0]
         self.assertEqual(' '.join(body.split()),
             'val dev = AppUpdateChannelRule.of(BuildConfig.APPLICATION_ID, BuildConfig.BUILD_TYPE, '

@@ -167,6 +167,9 @@ internal object MirrorDownload {
                     verify(url)
                 } catch (e: Exception) {
                     part.delete()
+                    // A complete APK failed verification, even if the transfer resumed.
+                    // Keep other mirrors, but don't pay for the same rejected file twice.
+                    if (apk) attempts.remove(url)
                     throw e
                 }
                 context.ensureActive()

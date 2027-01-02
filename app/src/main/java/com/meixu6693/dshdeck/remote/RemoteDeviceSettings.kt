@@ -2,12 +2,12 @@ package com.meixu6693.dshdeck.remote
 
 import com.meixu6693.dshdeck.harness.PhoneControlSettings
 import androidx.lifecycle.Lifecycle
-import androidx.webkit.JavaScriptReplyProxy
 import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.cap.phone.PhoneServices
 import com.meixu6693.dshdeck.settings.DeckPermission
 import com.meixu6693.dshdeck.settings.DeckPermissionRequests
 import org.json.JSONObject
+import com.meixu6693.dshdeck.webshell.PageReply
 
 internal fun phoneServiceReady(activity: android.content.Context) =
     PhoneControlSettings.get(activity).webTools().isNotEmpty()
@@ -25,7 +25,7 @@ internal class RemoteDeviceSettings(
         com.meixu6693.dshdeck.webshell.PhoneConnectionSettings(activity, { permissions(activity) }) {
             if (current() && connection.ui === activity && connection.foreground) it()
         }
-    private var port: JavaScriptReplyProxy? = null
+    private var port: PageReply? = null
 
     fun reset() { port = null }
 
@@ -40,7 +40,7 @@ internal class RemoteDeviceSettings(
         runCatching { channel.postMessage(data.toString()) }
     }
 
-    fun changeSwitch(command: String, reply: JavaScriptReplyProxy) {
+    fun changeSwitch(command: String, reply: PageReply) {
         val activity = connection.ui ?: return
         if (!current() || reply !== port || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         when (command) {
@@ -78,7 +78,7 @@ internal class RemoteDeviceSettings(
         refresh()
     }
 
-    fun receive(command: String, reply: JavaScriptReplyProxy) {
+    fun receive(command: String, reply: PageReply) {
         if (command == "read") {
             port = reply
             refresh()

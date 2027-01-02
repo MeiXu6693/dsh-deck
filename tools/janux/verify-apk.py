@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import zipfile
+from pathlib import Path
 
 from runtime_contract import ABI, LOCK, RUNTIME_ASSETS, inputs, require
 
@@ -18,6 +19,26 @@ BLOCKED = {"node", "npm", "pnpm", "npx", "npm-cli.js", "package.json", "package-
            "libappine.so", "libproot.so", "libproot_loader.so", "libnode.so", "libnodebionic.so"}
 CACHES = {"node_modules", ".npm", ".npm-cli", "_cacache", ".pnpm-store", "deck-npm"}
 MAGIC = (b"\x1f\x8b\x08", b"\xfd7zXZ\x00", b"PK\x03\x04", b"\x7fELF")
+
+
+def verify_engine(apk, engine):
+    # Built from the pinned geckoview-arm64-v8a AAR. No downloaded engine or nested APK.
+    pins = {name: digest for digest, name in
+            (line.split() for line in Path(__file__).with_name("gecko-arm64.sha256").read_text().splitlines())}
+    names = set(apk.namelist())
+    engine = engine or ("gecko" if "assets/omni.ja" in names else "standard")
+    scripts = {"assets/manifest.json", "assets/deck/content.js", "assets/deck/controller.html",
+               "assets/deck/controller.js", "assets/deck/background.js"}
+    expected = set(pins) | scripts
+    require(names & expected == (expected if engine == "gecko" else set()), "Unexpected or incomplete engine")
+    if engine == "gecko":
+        for name, digest in pins.items():
+            with apk.open(name) as stream:
+                sha = hashlib.sha256()
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    sha.update(chunk)
+            require(sha.hexdigest() == digest, f"GeckoView input changed: {name}")
+    print("VERIFIED_ENGINE", engine)
 
 
 def verify_pin(apk, path, pin):
@@ -62,15 +83,17 @@ def verify_contents(apk, recipe, expected):
                 require(not stream.read(6).startswith(MAGIC), f"Binary payload in assets: {name}")
 
 
-def verify(path):
+def verify(path, engine=None):
     recipe, expected = inputs()
     with zipfile.ZipFile(path) as apk:
         verify_contents(apk, recipe, expected)
+        verify_engine(apk, engine)
     print("NO_NPM_PAYLOADS NO_ROOTFS VERIFIED_LOCK", recipe["installLock"]["sha256"], "janux")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("apk")
+    parser.add_argument("--engine", choices=("standard", "gecko"))
     args = parser.parse_args()
-    verify(args.apk)
+    verify(args.apk, args.engine)

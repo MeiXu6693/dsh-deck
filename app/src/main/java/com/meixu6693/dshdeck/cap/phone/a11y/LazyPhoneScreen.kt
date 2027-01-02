@@ -83,6 +83,10 @@ class LazyPhoneScreen(
     override suspend fun shareText(packageName: String, text: String): ActionResult = built()?.shareText(packageName, text) ?: unavailable()
     override suspend fun shareAudio(packageName: String, path: String, text: String?): ActionResult =
         built()?.shareAudio(packageName, path, text) ?: unavailable()
+    // Keep the existing unsupported defaults explicit with Kotlin's new JVM default mode.
+    override val canShareImage: Boolean get() = super.canShareImage
+    override suspend fun shareImage(packageName: String, path: String, text: String?): ActionResult =
+        super.shareImage(packageName, path, text)
     override suspend fun systemAction(action: SystemAction): SystemActionResult = built()?.systemAction(action) ?: SystemActionResult(unavailable())
     override suspend fun bulkCalendarInsert(events: List<SystemAction.AddCalendarEvent>): SystemActionResult =
         calendarBulkWriter?.invoke(events)

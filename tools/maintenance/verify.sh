@@ -2,7 +2,7 @@
 # CI and local checks share these targets. Nothing here connects to a phone.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-gradle=(./gradlew --stacktrace --no-parallel --max-workers=1)
+gradle=(./gradlew --stacktrace --no-parallel --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process)
 
 check_host() (
     python3 -m unittest discover -s tools/janux -v
@@ -40,10 +40,14 @@ check_jvm() {
 
 check_app() {
     python3 tools/janux/prepare_runtime.py
-    "${gradle[@]}" -PdevInstall :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-    python3 tools/janux/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
-    sha256sum app/build/outputs/apk/{debug,androidTest/debug}/*.apk
-    "${gradle[@]}" -PdevInstall -PdeckShrink=true :app:testPerfUnitTest --tests "*.RootfsInstallerTest" --tests "*.BundledRuntimeTest"
+    "${gradle[@]}" -PdevInstall :app:testStandardDebugUnitTest :app:testGeckoDebugUnitTest \
+        :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest \
+        :app:assembleGeckoDebug :app:assembleGeckoDebugAndroidTest
+    for engine in standard gecko; do
+        python3 tools/janux/verify-apk.py --engine "$engine" "app/build/outputs/apk/$engine/debug/app-$engine-debug.apk"
+        sha256sum app/build/outputs/apk/{"$engine",androidTest/"$engine"}/debug/*.apk
+    done
+    "${gradle[@]}" -PdevInstall -PdeckShrink=true :app:testStandardPerfUnitTest --tests "*.RootfsInstallerTest" --tests "*.BundledRuntimeTest"
 }
 
 check_cli() {

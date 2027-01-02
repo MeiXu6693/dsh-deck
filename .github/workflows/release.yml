@@ -121,7 +121,7 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
@@ -147,77 +147,14 @@ jobs:
           DECK_ANDROID_STORE_PASSWORD: ${{ secrets.DECK_KEYSTORE_PASSWORD }}
           DECK_ANDROID_KEY_ALIAS: ${{ secrets.DECK_KEY_ALIAS }}
           DECK_ANDROID_KEY_PASSWORD: ${{ secrets.DECK_KEY_PASSWORD }}
-        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -PdeckShrink=true :app:assembleRelease
+        run: ./gradlew --stacktrace --no-parallel --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process -PdeckShrink=true :app:assembleStandardRelease :app:assembleGeckoRelease
 
-      - name: Verify the signature, package and version
-        shell: bash
-        env:
-          VERSION: ${{ steps.tag.outputs.version }}
-          EXPECTED_CERT_SHA256: ${{ vars.DECK_CERT_SHA256 }}
-        run: |
-          set -eu
-          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          expected="${EXPECTED_CERT_SHA256:-d4cfd1eda7a057e5d269d399d481d3284efe2c9f98bf37c1e77db594359ca3ec}"
-          shopt -s nullglob
-          apks=(app/build/outputs/apk/release/*.apk)
-          if [ ${#apks[@]} -ne 1 ]; then
-            echo "::error::expected exactly one release APK"
-            exit 1
-          fi
-          for apk in "${apks[@]}"; do
-            python3 tools/janux/verify-apk.py "$apk"
-            "$build_tools/zipalign" -c 4 "$apk"
-            size=$(stat -c%s "$apk")
-            echo "== $apk ($size bytes)"
-            if [ "$size" -gt 30000000 ]; then
-              echo "::error::release APK exceeds 30 MB ($size bytes). Check R8 and packaged assets before publishing."
-              exit 1
-            fi
-            certs=$("$build_tools/apksigner" verify --print-certs "$apk" 2>&1) || {
-              printf '%s\n' "$certs"
-              echo "::error::apksigner could not verify $apk"
-              exit 1
-            }
-            printf '%s\n' "$certs" | grep -i "SHA-256 digest" || true
-            signer=$(printf '%s\n' "$certs" |
-              grep -oiEm1 'sha-256 digest: *[0-9a-f]{64}' |
-              sed -E 's/^[^:]*: *//' | tr 'A-F' 'a-f')
-            if [ "$signer" != "$expected" ]; then
-              echo "::error::$apk is signed with '${signer:-<none>}', expected $expected"
-              exit 1
-            fi
-            badging=$("$build_tools/aapt2" dump badging "$apk")
-            if grep -q '^application-debuggable' <<< "$badging"; then
-              echo "::error::release APK has debugging enabled"
-              exit 1
-            fi
-            name=$(printf '%s\n' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
-            if [ "$name" != "$VERSION" ]; then
-              echo "::error::$apk has versionName '$name', expected $VERSION"
-              exit 1
-            fi
-            if ! printf '%s\n' "$badging" | grep -Fq "package: name='com.meixu6693.dshdeck'"; then
-              echo "::error::$apk does not use the release package name"
-              exit 1
-            fi
-          done
-
-      - name: Collect the assets
+      - name: Verify both APKs and collect the release assets
         shell: bash
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-        run: |
-          set -eu
-          mkdir -p dist
-          shopt -s nullglob
-          apks=(app/build/outputs/apk/release/*.apk)
-          if [ ${#apks[@]} -ne 1 ]; then
-            echo "::error::expected exactly one release APK"
-            exit 1
-          fi
-          cp "${apks[0]}" "dist/Deck-Harness-$TAG-arm64.apk"
-          (cd dist && sha256sum ./*.apk > SHA256SUMS)
-          cat dist/SHA256SUMS
+          EXPECTED_CERT_SHA256: ${{ vars.DECK_CERT_SHA256 }}
+        run: bash tools/maintenance/verify-apk-pair.sh "$TAG" "$RUNNER_TEMP/notes.md"
 
       - name: Attest the build provenance
         uses: actions/attest-build-provenance@v2
@@ -233,10 +170,7 @@ jobs:
             $1 == "##" && $2 == tag { on = 1; next }
             on && /^## v/ { exit }
             on { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
-            echo "DSH Deck v$VERSION" > "$RUNNER_TEMP/notes.md"
-          fi
+          ' CHANGELOG.md >> "$RUNNER_TEMP/notes.md"
 
       - name: Publish the GitHub release
         shell: bash

@@ -57,7 +57,7 @@ Janux 构建校验并打包 `tools/janux/bwrap`。用[交叉构建脚本](../../
 
 ## 把可变状态交给它的所有者
 
-- 发布一个 arm64 APK。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。
+- 每次[发布两个 arm64 APK](release.md#双-apk)，按设备需要安装其中一个。用户选择通道后再下载基础环境与 npm 依赖。DSH 使用 glibc 上的 Node，工具面对 Linux 工作区，Android 的系统权限单独申请。
 - [环境清单](../../tools/janux/runtime.json) 记录下载校验信息。[安装计划](../../install/src/main/kotlin/com/meixu6693/dshdeck/harness/DshInstall.kt) 从校验过的[依赖锁](../../tools/harness/package-lock.json)读取固定包。通道决定 DSH 的精确版本。匹配时复用完整依赖锁，其他版本重新解析并核对实际安装结果。
 - 在新目录完成下载、原生模块和 Web 配置自检，再原子切换选择记录。取消或失败时保留已选版本。升级运行环境与清空用户数据必须是两个独立操作。
 - 兼容的引擎更新复用已安装的镜像。安装进度缺失时，以完整的宿主收据和对应目录识别环境，保留安装时间和 DSH 选择。收据不完整、来源未知或仍有工作区待恢复时，暂停替换现有环境。

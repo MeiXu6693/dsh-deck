@@ -102,7 +102,7 @@ jobs:
       # 与 app/build.gradle.kts 的 compileSdk 和 Build Tools 对齐。
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
@@ -119,8 +119,8 @@ jobs:
         with:
           name: app-test-results
           path: |
-            app/build/test-results/testDebugUnitTest
-            app/build/reports/tests/testDebugUnitTest
+            app/build/test-results/test*DebugUnitTest
+            app/build/reports/tests/test*DebugUnitTest
           retention-days: 7
           if-no-files-found: ignore
 

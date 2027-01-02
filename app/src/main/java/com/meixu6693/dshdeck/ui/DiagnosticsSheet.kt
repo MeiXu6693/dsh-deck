@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,6 +61,9 @@ fun DiagnosticsSheet(load: () -> String, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).testTag("diagnostics-sheet")) {
             Text(AboutCopy.DIAGNOSTICS_TITLE, style = DeckType.Title, color = c.ink)
             Text(AboutCopy.DIAGNOSTICS_NOTE, Modifier.padding(top = 2.dp), style = DeckType.Caption, color = c.ink3)
+            if (remember { com.meixu6693.dshdeck.webshell.WebViewInfo.current().legacy }) {
+                com.meixu6693.dshdeck.webshell.CompatibilityDownload(onDismiss)
+            }
             Box(
                 Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 120.dp, max = 360.dp)
                     .background(c.fill, DeckShapes.Chip).verticalScroll(rememberScrollState())

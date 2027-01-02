@@ -1,11 +1,9 @@
 package com.meixu6693.dshdeck.remote
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.DeckApp
 import com.meixu6693.dshdeck.R
+import com.meixu6693.dshdeck.about.ApkInstallActivity
 import com.meixu6693.dshdeck.about.ReleaseInfo
 import com.meixu6693.dshdeck.harness.DeckUpdateCoordinator
 import com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.Item
@@ -197,12 +195,7 @@ internal class RemoteUpdates(private val connection: RemoteConnection, private v
             }
             apk = apk.copy(phase = Phase.Waiting, message = "")
             if (!foreground()) return
-            if (!app.packageManager.canRequestPackageInstalls()) {
-                apk = apk.copy(phase = Phase.Permission)
-                connection.ui?.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)))
-                return
-            }
-            val intent = withContext(Dispatchers.IO) { app.apkUpdater.installIntent(candidate) }
+            val intent = withContext(Dispatchers.IO) { ApkInstallActivity.forUpdate(app, candidate) }
             if (foreground()) connection.ui?.startActivity(intent)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { apk = apk.copy(phase = Phase.Failed, message = "") }

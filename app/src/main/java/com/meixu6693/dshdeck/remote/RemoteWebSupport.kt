@@ -3,13 +3,14 @@ package com.meixu6693.dshdeck.remote
 import android.net.Uri
 import android.webkit.WebMessage
 import android.webkit.WebMessagePort
-import android.webkit.WebView
 import androidx.webkit.WebViewFeature
 import java.io.Closeable
+import com.meixu6693.dshdeck.webshell.BrowserEngine
+import com.meixu6693.dshdeck.webshell.DshPage
 
 /** Provider extensions are independent of the Android version and can be unavailable on a current build. */
 internal object RemoteWebSupport {
-    fun has(feature: String) = runCatching { WebViewFeature.isFeatureSupported(feature) }.getOrDefault(false)
+    fun has(feature: String) = runCatching { BrowserEngine.supports(feature) }.getOrDefault(false)
 
     fun integrated(supports: (String) -> Boolean = ::has) =
         supports(WebViewFeature.WEB_MESSAGE_LISTENER) &&
@@ -20,7 +21,7 @@ internal object RemoteWebSupport {
 /** A framework port belongs to one main document. Never deliver to a wildcard origin.
  * The caller closes it on navigation, renderer loss and teardown. */
 internal class RemotePort(
-    private val view: WebView,
+    private val view: DshPage,
     private val page: String,
     private val limit: Int,
     private val receive: (String) -> Unit,
@@ -31,7 +32,8 @@ internal class RemotePort(
         check(local == null && view.url?.substringBefore('#') == page)
         val target = Uri.parse(origin)
         require(target.scheme == "https" && target.host != null && page.startsWith("$origin/"))
-        val ports = view.createWebMessageChannel()
+        val framework = requireNotNull(BrowserEngine.framework(view))
+        val ports = framework.createWebMessageChannel()
         val endpoint = ports[0]
         local = endpoint
         try {
@@ -42,7 +44,7 @@ internal class RemotePort(
                     if (data.length <= limit) receive(data)
                 }
             })
-            view.postWebMessage(WebMessage(name, arrayOf(ports[1])), target)
+            framework.postWebMessage(WebMessage(name, arrayOf(ports[1])), target)
         } catch (e: Exception) {
             close()
             runCatching { ports[1].close() }

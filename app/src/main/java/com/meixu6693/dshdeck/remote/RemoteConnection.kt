@@ -3,11 +3,12 @@ package com.meixu6693.dshdeck.remote
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.withTimeoutOrNull
+import com.meixu6693.dshdeck.webshell.BrowserEngine
+import com.meixu6693.dshdeck.webshell.DshPage
 import com.meixu6693.dshdeck.webshell.WebEntry
 import com.meixu6693.dshdeck.webshell.WebViewProblem
 import com.meixu6693.dshdeck.webshell.WebViewStartup
@@ -83,7 +84,7 @@ internal class RemoteConnection private constructor(context: Context, private va
     private val locationBusy get() = directoryProbe != null
     var setup by mutableStateOf<RemoteSetup?>(RemoteSetup())
         private set
-    var web: WebView? = null
+    var web: DshPage? = null
         private set
     private var controller: ControllerRegistration? = null
     private var startup: Job? = null
@@ -101,8 +102,10 @@ internal class RemoteConnection private constructor(context: Context, private va
     private var wakeRetry: CompletableDeferred<Unit>? = null
 
     private fun start() {
-        configureWebViewDebugging()
-        val view = WebView(applicationContext)
+        val view = DshPage(applicationContext)
+        if (BrowserEngine.framework(view) != null) {
+            configureWebViewDebugging()
+        }
         web = view
         controllerStartup.reset(CONTROLLER_PAGE.removeSuffix("index.html"))
         view.webChromeClient = controllerStartup.chromeClient()
@@ -267,7 +270,7 @@ internal class RemoteConnection private constructor(context: Context, private va
             clearSelection()
         }
         val data = JSONObject().put("command", command).put("session", session)
-        web?.evaluateJavascript("window.dispatchEvent(new CustomEvent('deck-action',{detail:$data}))", null)
+        web?.let { BrowserEngine.controllerAction(it, data) }
     }
 
     internal fun revokePhone() {

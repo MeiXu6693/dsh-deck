@@ -9,6 +9,21 @@ import org.junit.Test
 class WebViewProblemTest {
     private val root = "https://display.invalid/mount/"
 
+    @Test fun onlyKnownChromiumProvidersAreOfferedAnEarlySwitch() {
+        fun google(version: String) = WebViewInfo("com.google.android.webview", version)
+        assertTrue(google("83.0.4103.106").legacy)
+        assertTrue(WebViewInfo("com.android.webview", "93.0.4577.82").legacy)
+        for (version in listOf("94.0.4606.5", "162.0.0.1", "0.0.0.0", "4.2", "93-vendor", "unknown"))
+            assertFalse(google(version).legacy)
+        val custom = WebViewInfo("com.vendor.webview", "83.0.4103.106")
+        assertFalse(custom.legacy)
+        assertFalse(custom.offerCompatibility(WebViewProblem.Stage.EmptyRoot, null))
+        val parse = WebScriptError.classify("SyntaxError: Unexpected token '='", root, 1, root, false)
+        assertTrue(custom.offerCompatibility(WebViewProblem.Stage.EmptyRoot, parse))
+        assertFalse(google("83.0.4103.106").offerCompatibility(WebViewProblem.Stage.Navigation, null))
+        assertFalse(custom.offerCompatibility(WebViewProblem.Stage.Renderer, parse))
+    }
+
     @Test fun identityKeepsFullProviderVersionWithoutGuessing() {
         val provider = WebViewInfo("com.vendor.webview", "93.0.4576.0-oem_2")
         assertEquals("WebView=93.0.4576.0-oem_2 provider=com.vendor.webview", provider.summary)

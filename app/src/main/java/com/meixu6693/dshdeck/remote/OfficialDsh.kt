@@ -7,16 +7,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.ViewGroup
-import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.webkit.ProfileStore
-import androidx.webkit.WebViewCompat
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.UUID
@@ -25,6 +18,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import com.meixu6693.dshdeck.webshell.BrowserEngine
+import com.meixu6693.dshdeck.webshell.DshPage
+import com.meixu6693.dshdeck.webshell.PageApi
+import com.meixu6693.dshdeck.webshell.PageClient
+import com.meixu6693.dshdeck.webshell.PageError
 
 /**
  * The site owns the browser session. The controller gets typed plugin results,
@@ -32,18 +30,21 @@ import org.json.JSONObject
  */
 internal class OfficialDsh(
     val address: OfficialAddress, val binding: String, private val fresh: Boolean, private val dev: Boolean,
-    private val keepHost: RemoteKeepAliveHost?, private val browserOnly: Boolean = false,
+    keepHost: RemoteKeepAliveHost?, private val browserOnly: Boolean = false,
 ) {
     private class Reply(val source: Any, val postMessage: (String) -> Unit)
     private val root = address.root
     private val bridgePage = root.newBuilder().addPathSegment("__deck_keepalive__").build().toString()
     private var document: Reply? = null
     private var loginPort: RemotePort? = null
-    private var bridgeView: WebView? = null
+    // A second, intercepted page is specific to WebView. Gecko keeps the authenticated
+    // document on the private display and uses its existing port even in the background.
+    private val keepHost = keepHost?.takeIf { BrowserEngine.interceptsRequests }
+    private var bridgeView: DshPage? = null
     private var bridgePort: Reply? = null
     private var bridgeContext: Context? = null
-    private var siteView: WebView? = null
-    private var cookies: CookieManager? = null
+    private var siteView: DshPage? = null
+    private var flushCookies: (() -> Unit)? = null
     private var background = false
     private var bridgeFailures = 0
     private var bridgeNextAttemptAt = 0L
@@ -64,9 +65,9 @@ internal class OfficialDsh(
 
     // Keep the site's own network path and cookies. A Web document can only
     // answer a pending call. It cannot grant itself access to a phone or address.
-    fun attach(view: WebView) {
+    fun attach(view: DshPage) {
         check(!browserOnly)
-        WebViewCompat.addWebMessageListener(view, "DeckSiteReply", setOf(address.origin)) { source, msg, origin, main, reply ->
+        PageApi.addWebMessageListener(view, "DeckSiteReply", setOf(address.origin)) { source, msg, origin, main, reply ->
             if (closed || !main || source !== view || origin.toString().trimEnd('/') != address.origin ||
                 view.url?.substringBefore('#') != root.toString()) return@addWebMessageListener
             val raw = runCatching { msg.data }.getOrNull() ?: return@addWebMessageListener
@@ -156,7 +157,7 @@ internal class OfficialDsh(
 
     // The temporary browser needs just the fixed sign-in exchange and status check.
     // Install nothing in redirects, frames or other paths on this origin.
-    private fun bindLoginPort(view: WebView, ready: CompletableDeferred<Boolean>, script: String) {
+    private fun bindLoginPort(view: DshPage, ready: CompletableDeferred<Boolean>, script: String) {
         // Browser-generated postMessage events from child frames are trusted too.
         // Bind only the framework transfer prepared for this document.
         val offer = UUID.randomUUID().toString()
@@ -186,7 +187,7 @@ internal class OfficialDsh(
         }
     }
 
-    private suspend fun bind(view: WebView): Boolean {
+    private suspend fun bind(view: DshPage): Boolean {
         val ready = CompletableDeferred<Boolean>()
         opening = ready
         try {
@@ -212,28 +213,16 @@ internal class OfficialDsh(
         if (SystemClock.elapsedRealtime() < bridgeNextAttemptAt) return
         val host = keepHost ?: return
         val context = bridgeContext ?: return
-        val view = runCatching { WebView(context) }.getOrNull() ?: return
-        if (!runCatching { WebViewCompat.setProfile(view, address.profile) }.isSuccess) {
+        val view = runCatching { DshPage(context) }.getOrNull() ?: return
+        if (!runCatching { PageApi.setProfile(view, address.profile) }.isSuccess) {
             runCatching { view.destroy() }
             recordBridgeFailure()
             return
         }
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = false
-            allowFileAccess = false
-            allowContentAccess = false
-            @Suppress("DEPRECATION")
-            allowFileAccessFromFileURLs = false
-            @Suppress("DEPRECATION")
-            allowUniversalAccessFromFileURLs = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            javaScriptCanOpenWindowsAutomatically = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
-        }
+        BrowserEngine.controller(view)
         view.isSaveEnabled = false
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        view.webViewClient = object : PageClient() {
+            override fun shouldInterceptRequest(view: DshPage, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url.toString()
                 if (url == bridgePage) return WebResourceResponse(
                     "text/html", "utf-8", 200, "OK",
@@ -251,9 +240,9 @@ internal class OfficialDsh(
                     )
             }
 
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            override fun shouldOverrideUrlLoading(view: DshPage, request: WebResourceRequest) = true
 
-            override fun onPageFinished(view: WebView, url: String?) {
+            override fun onPageFinished(view: DshPage, url: String) {
                 if (closed || view !== bridgeView || bridgePort != null) return
                 if (view.url != bridgePage) {
                     bridgeFailed(view)
@@ -264,16 +253,16 @@ internal class OfficialDsh(
                 )
             }
 
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            override fun onReceivedError(view: DshPage, request: WebResourceRequest, error: PageError) {
                 if (request.isForMainFrame && view === bridgeView) bridgeFailed(view)
             }
 
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            override fun onRenderProcessGone(view: DshPage, detail: RenderProcessGoneDetail): Boolean {
                 if (view === bridgeView) bridgeFailed(view)
                 return true
             }
         }
-        WebViewCompat.addWebMessageListener(
+        PageApi.addWebMessageListener(
             view, "DeckSiteReply", setOf(address.origin),
         ) { source, msg, from, main, reply ->
             if (closed || !main || source !== view || from.toString().trimEnd('/') != address.origin) {
@@ -318,14 +307,14 @@ internal class OfficialDsh(
         bridgeNextAttemptAt = 0L
     }
 
-    private fun bridgeFailed(view: WebView) {
+    private fun bridgeFailed(view: DshPage) {
         if (view !== bridgeView) return
         recordBridgeFailure()
         Log.w("DeckRemote", "official background bridge failed (attempt $bridgeFailures)")
         stopBridge()
     }
 
-    private fun armBridgeTimeout(view: WebView) {
+    private fun armBridgeTimeout(view: DshPage) {
         clearBridgeTimeout()
         val timeout = Runnable {
             bridgeTimeout = null
@@ -476,7 +465,7 @@ internal class OfficialDsh(
 
     fun needsLogin() { waiting = true }
 
-    suspend fun verify(view: WebView, unauthorized: Boolean): String? {
+    suspend fun verify(view: DshPage, unauthorized: Boolean): String? {
         val response = try {
             if (!bind(view)) return "network"
             if (loginForm || unauthorized) return "login"
@@ -492,7 +481,7 @@ internal class OfficialDsh(
         }
     }
 
-    fun verified(view: WebView) {
+    fun verified(view: DshPage) {
         pending = null
         authenticated = true
         waiting = false
@@ -500,8 +489,8 @@ internal class OfficialDsh(
         siteView = view
         // The private browser owns its process's data directory. The integrated
         // view uses a named profile. Never copy cookies between them.
-        cookies = if (browserOnly) CookieManager.getInstance() else WebViewCompat.getProfile(view).cookieManager
-        cookies?.flush()
+        flushCookies = BrowserEngine.cookieFlush(view, browserOnly)
+        flushCookies?.invoke()
         if (browserOnly) {
             loginPort?.close()
             loginPort = null
@@ -520,8 +509,8 @@ internal class OfficialDsh(
         siteView = null
         // Include renewals and sign-outs after verification, especially before
         // the private browser process exits.
-        cookies?.flush()
-        cookies = null
+        flushCookies?.invoke()
+        flushCookies = null
         if (!saved && !browserOnly) runCatching { clearProfile(address.id) }
     }
 
@@ -596,22 +585,7 @@ internal class OfficialDsh(
         private const val BRIDGE_READY_WAIT_MS = 6_000L
         private const val BRIDGE_RETRY_BASE_MS = 1_000L
         private const val BRIDGE_RETRY_MAX_MS = 30_000L
-        // Some WebView versions keep a Profile loaded for the lifetime
-        // of the app. Clear its Web data explicitly if deletion is refused.
-        private fun clearProfile(id: String): CompletableDeferred<Unit> {
-            val name = OfficialAddress.profileFor(id)
-            val profiles = ProfileStore.getInstance()
-            val done = CompletableDeferred<Unit>()
-            try {
-                profiles.deleteProfile(name)
-                done.complete(Unit)
-            } catch (_: IllegalStateException) {
-                val profile = profiles.getProfile(name) ?: return done.apply { complete(Unit) }
-                profile.webStorage.deleteAllData()
-                profile.cookieManager.removeAllCookies { done.complete(Unit) }
-            }
-            return done
-        }
+        private fun clearProfile(id: String) = BrowserEngine.clearProfile(OfficialAddress.profileFor(id))
 
         suspend fun forget(id: String) = clearProfile(id).await()
     }

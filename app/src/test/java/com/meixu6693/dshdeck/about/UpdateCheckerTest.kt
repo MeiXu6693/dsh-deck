@@ -49,6 +49,7 @@ class UpdateCheckerTest {
         mirrors: MirrorSettings = MirrorSettings.OFF,
         abis: List<String> = listOf("arm64-v8a"),
         dev: Boolean = false,
+        variant: ApkVariant = ApkVariant.Standard,
     ) = UpdateChecker(
         tmp.root.resolve("update.json"), current,
         releaseApi = server.url("/api").toString(),
@@ -57,11 +58,50 @@ class UpdateCheckerTest {
         now = { clock },
         deviceAbis = abis,
         devChannel = dev,
+        variant = variant,
         devReleaseApi = server.url("/api").toString(),
     )
 
     private fun release(tag: String, notes: String = "- 新东西") =
         MockResponse().setBody("""{"tag_name":"$tag","name":"Deck $tag","body":"$notes","html_url":"https://github.com/MeiXu6693/dsh-deck/releases/tag/$tag","assets":[]}""")
+
+    private fun pair(tag: String, dev: Boolean): MockResponse {
+        val names = if (dev) listOf("DSH-Deck-$tag-dev-arm64.apk", "DSH-Deck-$tag-dev-gecko-arm64.apk")
+            else listOf("Deck-Harness-$tag-arm64.apk", "Deck-Harness-$tag-gecko-arm64.apk")
+        val assets = names.joinToString { name ->
+            """{"name":"$name","browser_download_url":"${DeckLinks.RELEASES}/download/$tag/$name","size":123,"digest":"sha256:${"b".repeat(64)}"}"""
+        }
+        val item = """{"tag_name":"$tag","prerelease":$dev,"assets":[$assets]}"""
+        return MockResponse().setBody(if (dev) "[$item]" else item)
+    }
+
+    @Test fun switchIsExplicitAndDoesNotChangeOrdinaryChecksOrCachedOffers() = runTest {
+        github = pair("v0.1.130", false)
+        val standard = checker("0.1.130")
+        standard.check(manual = true)
+        assertNull(standard.state.value.update)
+        assertTrue(standard.compatibilityRelease()!!.apkUrl!!.endsWith("v0.1.130-gecko-arm64.apk"))
+        assertEquals(ApkVariant.Standard, standard.state.value.latest?.variant)
+        val gecko = checker("0.1.130", variant = ApkVariant.Gecko)
+        gecko.load()
+        assertNull(gecko.state.value.latest)
+        assertNull(gecko.compatibilityRelease())
+        github = pair("v0.1.131", false)
+        assertTrue(gecko.autoCheck())
+        assertTrue(gecko.state.value.update!!.apkUrl!!.endsWith("v0.1.131-gecko-arm64.apk"))
+        gecko.check(manual = true)
+        assertEquals(ApkVariant.Gecko, gecko.state.value.update?.variant)
+        assertEquals(listOf("/api", "/api", "/api", "/api"), hits)
+    }
+
+    @Test fun geckoDevStaysOnGeckoAndCannotOfferAnOlderSwitch() = runTest {
+        github = pair("v0.1.130-dev.52", true)
+        val c = checker("0.1.130-dev.51", dev = true, variant = ApkVariant.Gecko)
+        c.check(manual = true)
+        assertEquals("DSH-Deck-v0.1.130-dev.52-dev-gecko-arm64.apk",
+            c.state.value.update?.apkUrl?.substringAfterLast('/'))
+        assertNull(checker("0.1.130-dev.53", dev = true).compatibilityRelease())
+    }
 
     @Test
     fun newerReleaseFromGitHubShowsUpdate() = runTest {

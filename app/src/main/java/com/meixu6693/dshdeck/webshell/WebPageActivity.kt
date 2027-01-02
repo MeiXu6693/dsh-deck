@@ -8,14 +8,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -58,7 +52,7 @@ import com.meixu6693.dshdeck.ui.theme.systemBarsFor
  */
 class WebPageActivity : ComponentActivity() {
 
-    private var webView: WebView? = null
+    private var webView: DshPage? = null
     private var shellPort = 0
 
     /** 回调已经发出去:再导航就是登录流程的下一步,直接关页。 */
@@ -127,7 +121,7 @@ class WebPageActivity : ComponentActivity() {
     override fun onDestroy() {
         webView?.let { view ->
             runCatching { view.stopLoading() }
-            runCatching { view.webViewClient = WebViewClient() }
+            runCatching { view.webViewClient = PageClient() }
             runCatching { (view.parent as? ViewGroup)?.removeView(view) }
             runCatching { view.destroy() }
         }
@@ -140,8 +134,8 @@ class WebPageActivity : ComponentActivity() {
         title: MutableState<String>,
         progress: MutableIntState,
         loading: MutableState<Boolean>,
-    ): WebView {
-        val view = WebView(this).apply {
+    ): DshPage {
+        val view = DshPage(this).apply {
             // Compose 的 AndroidView 默认给子 View WRAP_CONTENT。WebView 没有显式的
             // MATCH_PARENT 时，Chromium 会把初始视口高度按 0 处理
             // （force_zero_layout_height），CSS 的 100vh/100dvh 随之全是 0；
@@ -155,29 +149,17 @@ class WebPageActivity : ComponentActivity() {
             isFocusable = true
             isFocusableInTouchMode = true
         }
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            builtInZoomControls = false
-            displayZoomControls = false
-            setSupportZoom(false)
-            setSupportMultipleWindows(false)
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            safeBrowsingEnabled = true
-        }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
-        view.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, newProgress: Int) {
+        BrowserEngine.login(view)
+        view.webChromeClient = object : PageChrome() {
+            override fun onProgressChanged(view: DshPage, newProgress: Int) {
                 runOnUiThread {
                     progress.intValue = newProgress
                     loading.value = newProgress < 100
                 }
             }
         }
-        view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        view.webViewClient = object : PageClient() {
+            override fun shouldOverrideUrlLoading(view: DshPage, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
                 if (!WebPageLinks.isWeb(target)) return true
                 if (WebPageLinks.isSignInCallback(target, shellPort)) {
@@ -188,7 +170,7 @@ class WebPageActivity : ComponentActivity() {
                 return false
             }
 
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            override fun onPageStarted(view: DshPage, url: String, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 val target = url.orEmpty()
                 if (!WebPageLinks.isWeb(target)) return
@@ -204,18 +186,18 @@ class WebPageActivity : ComponentActivity() {
                 }
             }
 
-            override fun onPageFinished(view: WebView, url: String?) {
+            override fun onPageFinished(view: DshPage, url: String) {
                 super.onPageFinished(view, url)
                 runOnUiThread { loading.value = false }
                 if (WebPageLinks.isSignInCallback(url.orEmpty(), shellPort)) finish()
             }
 
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            override fun onReceivedError(view: DshPage, request: WebResourceRequest, error: PageError) {
                 super.onReceivedError(view, request, error)
                 if (request.isForMainFrame) runOnUiThread { loading.value = false }
             }
 
-            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+            override fun onReceivedHttpError(view: DshPage, request: WebResourceRequest, errorResponse: WebResourceResponse) {
                 super.onReceivedHttpError(view, request, errorResponse)
                 if (!request.isForMainFrame) return
                 if (WebPageLinks.isSignInCallback(request.url.toString(), shellPort)) finish()
@@ -248,7 +230,7 @@ private fun WebPageScreen(
     progress: Int,
     loading: Boolean,
     onClose: () -> Unit,
-    view: WebView,
+    view: DshPage,
 ) {
     val colors = DeckTheme.colors
     PageBackground(Modifier.fillMaxSize()) {

@@ -10,6 +10,7 @@
 
 | 上游与引入方式 | 版本或来源依据 | Deck 的维护边界 |
 | --- | --- | --- |
+| [Mozilla GeckoView](https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/) · 仅兼容版随包分发 | [版本目录](../../gradle/libs.versions.toml)、[原生库与资源摘要](../../tools/janux/gecko-arm64.sha256)、[源码及许可](../../licenses/THIRD_PARTY_NOTICES.md#mozilla-geckoview) | 发版前人工核对 [Mozilla 安全公告](https://www.mozilla.org/security/advisories/)。升级时更新三个输入，复测本机、直连、远程和覆盖安装。系统组件更新不会修补 APK 内的引擎。 |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · 本机按通道安装 | [直接依赖](../../tools/harness/package.json) → [安装锁](../../tools/harness/package-lock.json) → [锁摘要](../../tools/janux/runtime.json) | [DshRegistry](../../app/src/main/java/com/meixu6693/dshdeck/harness/DshRegistry.kt) 按通道解析，[install](../../install/src/main/kotlin/com/meixu6693/dshdeck/harness/DshInstall.kt) 生成计划，app 在候选目录里验证、切换。会话、预设、审批和插件由 DSH 管理。[Web 配置](../../app/src/main/assets/harness/deck-web.yml) 只适配宿主差异。 |
 | [Bridge](https://github.com/MeiXu6693/dsh-deck-bridge) · Android Use 组合包 | Bridge 的 [package.json](https://github.com/MeiXu6693/dsh-deck-bridge/blob/main/package.json) 决定成员、精确版本和随包交付范围，[注册补丁](https://github.com/MeiXu6693/dsh-deck-bridge/blob/main/cordis.patch.yml) 决定插入位置和注入。核对目标版本归档中的同名文件 | Bridge 提供手机桥和设置。[Android CUA](https://github.com/MeiXu6693/dsh-cua-android) 随包携带 [DSH 适配声明](https://github.com/MeiXu6693/dsh-cua-android/blob/main/lib/deck-compat.json)，[Touch](https://github.com/MeiXu6693/dsh-deck-touch) 管触控路由。Workflow 等其他成员随 Bridge 变动。 |
 | GVoice Air · 原样文件和摘取改编 | [固定提交、原件摘要与改动](../../licenses/THIRD_PARTY_NOTICES.md#gvoice-air)，[本地源码](../../app/src/main/java/com/gvoice/air/) | RecorderGuard 原样比对。助手事件只移植到 VoiceInterceptor，设备识别只取 OemProfileRegistry 与 DeviceDetector 的相关部分。[VendorWake](../../app/src/main/java/com/meixu6693/dshdeck/assistant/VendorWake.kt) 管授权、开关和转接。拒绝授权、非目标窗口或取消时不得开始录音或误投。 |
@@ -38,7 +39,7 @@
 
 [Mika](../../licenses/THIRD_PARTY_NOTICES.md#交互设计参考)仅作悬浮窗、副屏、手机预览和智慧助手的交互设计参考。四项功能由 Deck 独立维护。巡检只比较公开说明、设计文档和发布说明，不读取实现内容，不生成移植建议。以 [Mika v0.1.74](https://github.com/wangzan101/Mika/tree/98de0e8cab4f82479c3b82aec7d604ac1a6be97f) 和 [scrcpy v5.2](https://github.com/Genymobile/scrcpy/tree/ac19d5fc07d4fa6c14afd90c9f882952f7a5b59b) 为本轮复查起点。两处提交只用于观察后续变化，不能据此推断最初参考或改编版本。Extinguish 仍只对照息屏行为。
 
-本地使用 Python 3.9+、Git 和已登录的 GitHub CLI。第一步生成 `build/upstreams/report.md` 和 `report.json`，第二步按该报告执行并更新结果。默认只跑有差异或异常的组。全量复核时在第一条命令前加 `DECK_UPSTREAM_MODE=full`。Remote 需要 Node 26，Janux 和 Android 需要 JDK 17 和仓库的 Gradle 环境，Android 还需要 SDK 36 和已固定的运行时。候选代码不参与编译和执行。
+本地使用 Python 3.9+、Git 和已登录的 GitHub CLI。第一步生成 `build/upstreams/report.md` 和 `report.json`，第二步按该报告执行并更新结果。默认只跑有差异或异常的组。全量复核时在第一条命令前加 `DECK_UPSTREAM_MODE=full`。Remote 需要 Node 26，Janux 和 Android 需要 JDK 17 和仓库的 Gradle 环境，Android 还需要 SDK 平台 37.2、Build Tools 36.0.0 和已固定的运行时。候选代码不参与编译和执行。
 
 ```sh
 python3 tools/maintenance/upstreams.py --watch

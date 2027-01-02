@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -49,6 +48,7 @@ import com.meixu6693.dshdeck.R
 import com.meixu6693.dshdeck.task.WebPhoneTurns
 import com.meixu6693.dshdeck.i18n.AppLanguage
 import com.meixu6693.dshdeck.ui.MainActivity
+import com.meixu6693.dshdeck.webshell.DshPage
 import com.meixu6693.dshdeck.webshell.WebEntry
 import com.meixu6693.dshdeck.webshell.WebShellKeepAliveService
 import com.meixu6693.dshdeck.webshell.WebViewProblem
@@ -67,7 +67,7 @@ class RemoteActivity : ComponentActivity() {
     private var client: RemoteConnection? = null
     private var preview by mutableStateOf<Bitmap?>(null)
 
-    internal fun previewRecovery(view: WebView) {
+    internal fun previewRecovery(view: DshPage) {
         preview = recoveryFrame(window, view)
     }
 
@@ -182,8 +182,16 @@ class RemoteActivity : ComponentActivity() {
                             else local(skipped = true)
                         }
                         prompt?.let { key(it) { PromptSheet(it) } }
+                        // Older providers open the DSH page in a private process. Prompt in
+                        // the primary window so "continue" and the installer have one owner.
+                        if (screen != null && prompt == null && !settingsOpen) {
+                            com.meixu6693.dshdeck.webshell.CompatibilityPrompt()
+                        }
                         if (screen == null && current != null) {
                             val issue = key(current) { current.startup.problem.collectAsState().value }
+                            if (issue == null && prompt == null && !settingsOpen && guide == null) {
+                                com.meixu6693.dshdeck.webshell.CompatibilityPrompt()
+                            }
                             if (issue != null && this@RemoteActivity.activeWeb(current) && prompt == null && !settingsOpen) {
                                 WebViewProblemDialog(issue, dismiss = { current.startup.dismiss(issue) }, retry = {
                                     if (this@RemoteActivity.activeWeb(current) && foreground) {

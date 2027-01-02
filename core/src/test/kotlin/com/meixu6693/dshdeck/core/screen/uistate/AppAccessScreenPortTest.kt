@@ -131,7 +131,10 @@ class AppAccessScreenPortTest {
         }
     }
 
-    private fun portMembers(): List<Method> = ScreenPort::class.java.methods.filter { it.name !in OWN }
+    // Kotlin 2.4 also emits static accessors for default interface implementations.
+    private fun portMembers(): List<Method> = ScreenPort::class.java.methods.filter {
+        !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.name !in OWN
+    }
 
     /** 什么都只记下名字的端口;读屏给一屏前台是 bank 的。 */
     private fun recordingPort(reached: MutableSet<String>): ScreenPort =

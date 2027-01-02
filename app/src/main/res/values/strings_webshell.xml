@@ -17,4 +17,14 @@
     <string name="web_start_feedback">Copy these details to report the problem. No conversation or configuration is needed.</string>
     <string name="web_start_view">View page</string>
     <string name="web_start_close">Close</string>
+    <string name="web_compat_title">Deck compatibility edition</string>
+    <string name="web_compat_old">WebView %1$s may be too old to display DSH.</string>
+    <string name="web_compat_details">The compatibility edition includes its own browser engine (about 111 MB). Android will ask you to confirm the update. Deck keeps your data. Save your work first. You may need to sign in again.</string>
+    <string name="web_compat_download">Download compatibility edition</string>
+    <string name="web_compat_continue">Try anyway</string>
+    <string name="web_compat_permission">Android did not allow installation. Your current app is unchanged.</string>
+    <string name="web_compat_unavailable">No verified compatibility package is available for this channel. Try again later.</string>
+    <string name="web_compat_failed">Could not download, verify or install the update. Check your connection and storage. Your current app is unchanged.</string>
+    <string name="web_compat_progress">Downloading compatibility edition… %1$s</string>
+    <string name="web_compat_verifying">Verifying the update…</string>
 </resources>

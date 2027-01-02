@@ -1,7 +1,8 @@
 [versions]
 protobuf = "4.36.2"
-kotlin = "2.1.20"
-agp = "8.10.1"
+kotlin = "2.4.21"
+agp = "9.5.3"
+geckoview = "162.0.20261218144139"
 composeBom = "2024.12.01"
 activityCompose = "1.9.3"
 junit = "4.13.2"
@@ -21,6 +22,7 @@ zxing = "3.5.3"
 shizuku = "13.1.5"
 
 [libraries]
+geckoview = { module = "org.mozilla.geckoview:geckoview-arm64-v8a", version.ref = "geckoview" }
 protobuf-lite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobuf" }
 otel-proto = { module = "io.opentelemetry.proto:opentelemetry-proto", version = "1.11.1-alpha" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -56,7 +58,6 @@ shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizu
 [plugins]
 protobuf = { id = "com.google.protobuf", version = "0.9.5" }
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

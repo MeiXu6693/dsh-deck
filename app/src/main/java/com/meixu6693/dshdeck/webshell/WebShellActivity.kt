@@ -23,11 +23,8 @@ import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -85,7 +82,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.meixu6693.dshdeck.BuildConfig
 import com.meixu6693.dshdeck.R
@@ -136,7 +132,7 @@ class WebShellActivity : ComponentActivity() {
 
     private lateinit var root: FrameLayout
     private lateinit var gestureHost: EdgeGestureHost
-    private lateinit var webView: WebView
+    private lateinit var webView: DshPage
     private lateinit var noticeView: ComposeView
 
     private var endpoint: ShellEndpoint? = null
@@ -189,7 +185,7 @@ class WebShellActivity : ComponentActivity() {
 
     private data class Picker(val ticket: Any, val result: ValueCallback<Array<Uri>>)
     private data class Media(val ticket: Any, val request: PermissionRequest, val plan: WebShellMediaPermission.Plan)
-    private data class Export(val ticket: Any, val id: Int, val reply: androidx.webkit.JavaScriptReplyProxy)
+    private data class Export(val ticket: Any, val id: Int, val reply: PageReply)
     private var fileChooserCallback: Picker? = null
     private var pendingMediaPermission: Media? = null
     private var mediaDialogOpen = false
@@ -199,16 +195,8 @@ class WebShellActivity : ComponentActivity() {
 
     private val noticeState = mutableStateOf<ShellNotice?>(null)
 
-    private val deckApkPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.permissionReturned(application as DeckApp)
-    }
-
     private val deckApkInstaller = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         com.meixu6693.dshdeck.harness.DeckUpdateCoordinator.installerReturned()
-    }
-
-    internal fun requestDeckApkPermission() {
-        deckApkPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
     }
 
     internal fun openDeckApkInstaller(intent: Intent) {
@@ -691,6 +679,9 @@ class WebShellActivity : ComponentActivity() {
                         onRetry = { noticeState.value?.retryAction?.invoke() },
                     )
                     val issue = startup.problem.collectAsState().value
+                    if (issue == null && noticeState.value == null && splashState.value !is SplashState.Failed) {
+                        CompatibilityPrompt()
+                    }
                     if (issue != null && noticeState.value == null && splashState.value !is SplashState.Failed) {
                         WebViewProblemDialog(issue, dismiss = {
                             if (rendererGone || !::webView.isInitialized) finish() else startup.dismiss(issue)
@@ -749,7 +740,7 @@ class WebShellActivity : ComponentActivity() {
         if (::webView.isInitialized || startup.problem.value?.stage == WebViewProblem.Stage.Initialization) return
         val background = ContextCompat.getColor(this, R.color.deck_bg)
         val view = try {
-            WebView(this)
+            DshPage(this)
         } catch (_: RuntimeException) {
             startup.failed(WebViewProblem.Stage.Initialization)
             return
@@ -794,11 +785,13 @@ class WebShellActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun prepareWebView() {
         ShellPage.configure(webView, allowContent = true)
-        configureWebViewDebugging()
+        if (BrowserEngine.framework(webView) != null) {
+            configureWebViewDebugging()
+        }
         if (BuildConfig.DEBUG) {
             // 只有 AOSP ATD 模拟器的 WebView 硬件合成会黑屏。以前对所有 debug 包都强制软件层,
             // 真机上等于把 3200×2136 的整页渲染压回 CPU,滑动手感会差一个数量级。
-            if (needsSoftwareRenderer()) {
+            if (BrowserEngine.framework(webView) != null && needsSoftwareRenderer()) {
                 webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             }
         }
@@ -810,7 +803,7 @@ class WebShellActivity : ComponentActivity() {
 
     /** endpoint 相关的部分：下载 blob 的 origin 和注入脚本的作用域都要等真实地址。 */
     private fun configureWebView(ep: ShellEndpoint) {
-        webView.addJavascriptInterface(
+        BrowserEngine.bridge(webView, ep.origin,
             DeckShellBridge(
                 activity = this,
                 authorized = pageAccess::authorized,
@@ -833,10 +826,10 @@ class WebShellActivity : ComponentActivity() {
         devicePanel.install(webView, ep.origin) {
             !isDestroyed && !isFinishing && pageAccess.authorized(proof)
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            fun listen(name: String, action: (String, androidx.webkit.JavaScriptReplyProxy, Any) -> Unit) {
-                WebViewCompat.removeWebMessageListener(webView, name)
-                WebViewCompat.addWebMessageListener(webView, name, setOf(ep.origin)) {
+        if (BrowserEngine.supports(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            fun listen(name: String, action: (String, PageReply, Any) -> Unit) {
+                PageApi.removeWebMessageListener(webView, name)
+                PageApi.addWebMessageListener(webView, name, setOf(ep.origin)) {
                     _, message, origin, mainFrame, reply ->
                     val ticket = pageAccess.ticket ?: return@addWebMessageListener
                     if (!mainFrame || !ep.matches(origin) || !pageAccess.authorized(proof) || isDestroyed) {
@@ -908,7 +901,7 @@ class WebShellActivity : ComponentActivity() {
                     composer.value = next
                 }
             }
-            WebViewCompat.removeWebMessageListener(webView, "DeckRescueBridge")
+            PageApi.removeWebMessageListener(webView, "DeckRescueBridge")
             val recovery = WebShellHostKeeper.current()?.takeIf { it.rescue && it.endpoint == ep.url }
             if (recovery != null) {
                 listen("DeckRescueBridge") { raw, reply, ticket ->
@@ -1178,9 +1171,9 @@ class WebShellActivity : ComponentActivity() {
             model.contains("sdk_gphone") || model.contains("aosp on")
     }
 
-    private inner class ShellWebViewClient : WebViewClient() {
+    private inner class ShellWebViewClient : PageClient() {
 
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        override fun shouldOverrideUrlLoading(view: DshPage, request: WebResourceRequest): Boolean {
             val ep = endpoint ?: return true
             val uri = request.url
             if (ep.matches(uri)) return false
@@ -1188,7 +1181,7 @@ class WebShellActivity : ComponentActivity() {
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        override fun onPageStarted(view: DshPage, url: String, favicon: Bitmap?) {
             revokePageAccess()
             super.onPageStarted(view, url, favicon)
             val ep = endpoint ?: return
@@ -1219,11 +1212,11 @@ class WebShellActivity : ComponentActivity() {
             documentStartScript?.let { view.evaluateJavascript(it, null) }
         }
 
-        override fun onLoadResource(view: WebView, url: String) {
+        override fun onLoadResource(view: DshPage, url: String) {
             compatibility?.loading(view, url)
         }
 
-        override fun onPageCommitVisible(view: WebView, url: String) {
+        override fun onPageCommitVisible(view: DshPage, url: String) {
             super.onPageCommitVisible(view, url)
             val ep = endpoint ?: return
             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
@@ -1247,7 +1240,7 @@ class WebShellActivity : ComponentActivity() {
         }
 
 
-        override fun onPageFinished(view: WebView, url: String) {
+        override fun onPageFinished(view: DshPage, url: String) {
             super.onPageFinished(view, url)
             val ep = endpoint ?: return
             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
@@ -1262,7 +1255,7 @@ class WebShellActivity : ComponentActivity() {
             dispatchPendingShare()
         }
 
-        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        override fun onReceivedError(view: DshPage, request: WebResourceRequest, error: PageError) {
             super.onReceivedError(view, request, error)
             if (!request.isForMainFrame) return
             DeckLog.event("local main network ${error.errorCode}")
@@ -1272,7 +1265,7 @@ class WebShellActivity : ComponentActivity() {
         }
 
         override fun onReceivedHttpError(
-            view: WebView,
+            view: DshPage,
             request: WebResourceRequest,
             errorResponse: WebResourceResponse,
         ) {
@@ -1286,7 +1279,7 @@ class WebShellActivity : ComponentActivity() {
             }
         }
 
-        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        override fun onRenderProcessGone(view: DshPage, detail: RenderProcessGoneDetail): Boolean {
             DeckLog.event("local renderer gone crash=${detail.didCrash()}")
             revokePageAccess()
             rendererGone = true
@@ -1303,10 +1296,10 @@ class WebShellActivity : ComponentActivity() {
         }
     }
 
-    private inner class ShellChromeClient : WebChromeClient() {
+    private inner class ShellChromeClient : PageChrome() {
 
         override fun onShowFileChooser(
-            webView: WebView,
+            webView: DshPage,
             callback: ValueCallback<Array<Uri>>,
             params: WebChromeClient.FileChooserParams,
         ): Boolean {
@@ -1418,7 +1411,7 @@ class WebShellActivity : ComponentActivity() {
         return com.meixu6693.dshdeck.cap.phone.a11y.VolumeKeyDarkScreen.handle(event) || super.dispatchKeyEvent(event)
     }
 
-    private fun releaseWebView(view: WebView) {
+    private fun releaseWebView(view: DshPage) {
         (view.parent as? android.view.ViewGroup)?.removeView(view)
         view.destroy()
     }

@@ -60,6 +60,7 @@ internal fun WebViewProblemDialog(
                 Text(stringResource(R.string.web_start_feedback), style = DeckType.Caption, color = colors.ink2)
                 DeckButton(stringResource(R.string.diagnostics_copy),
                     { copyDiagnostics(context, problem.diagnostics) }, Modifier.fillMaxWidth(), kind = ButtonKind.Tonal)
+                if (problem.offerCompatibility) CompatibilityDownload()
             }
         },
         dismissButton = {

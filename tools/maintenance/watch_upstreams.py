@@ -331,7 +331,7 @@ def regress(rows):
         else:
             classes = {c for r in selected for label in r["targets"] for c in PHONE_TESTS[label]}
             require(classes, "Missing Android test selection")
-            cmd = gradle + ["-PdevInstall", ":app:testDebugUnitTest"]
+            cmd = gradle + ["-PdevInstall", ":app:testStandardDebugUnitTest"]
             for cls in sorted(classes):
                 cmd.extend(["--tests", "*." + cls])
         try:

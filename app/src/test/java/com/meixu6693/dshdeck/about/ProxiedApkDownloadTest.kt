@@ -232,6 +232,27 @@ class ProxiedApkDownloadTest {
         assertEquals(2, proxy.requestCount)
     }
 
+    @Test fun rejectedApkDoesNotDownloadAgainFromTheSameSource() = runTest {
+        proxy.enqueue(MockResponse().setBody("bad!"))
+        proxy.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 2-3/4").setBody("d!"))
+        proxy.enqueue(MockResponse().setResponseCode(503))
+        for (resumed in listOf(false, true)) {
+            val target = File(dir, "wrong-signer.apk")
+            if (resumed) ProxiedApkDownload.partial(target).writeText("ba")
+            val download = ProxiedApkDownload(client(), this) { _, urls -> urls }
+            download.start(listOf("http://official.test/app.apk"), target, pinnedSize = 4) {
+                assertEquals("bad!", it.readText())
+                throw ApkRejected(ApkRejected.Reason.Signer)
+            }
+            advanceUntilIdle()
+            assertEquals(if (resumed) 2 else 1, proxy.requestCount)
+            assertEquals(if (resumed) "bytes=2-" else null, proxy.takeRequest().getHeader("Range"))
+            assertEquals(DownloadPhase.Failed, download.state(target).phase)
+            assertFalse(target.exists())
+            assertFalse(ProxiedApkDownload.partial(target).exists())
+        }
+    }
+
     @Test fun missingMetadataStillFallsBackOnApkIdentityFailures() = runTest {
         for ((reason, size) in ApkRejected.Reason.entries.flatMap { reason -> listOf(reason to null, reason to 4L) }) {
             proxy.enqueue(MockResponse().setBody("bad!"))

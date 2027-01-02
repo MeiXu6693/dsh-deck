@@ -69,6 +69,7 @@ class UpdateChecker(
     /** dev 包看 GitHub 预发布里的开发通道;正式包仍只问稳定版。 */
     private val devChannel: Boolean = false,
     private val devReleaseApi: String = DeckLinks.DEV_RELEASES_API,
+    private val variant: ApkVariant = ApkVariant.Standard,
 ) {
     private val _state = MutableStateFlow(UpdateState())
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -117,7 +118,7 @@ class UpdateChecker(
                 }
             }
             try {
-                fetchLatest(mirrorSettings()) { found, official ->
+                fetchLatest(mirrorSettings(), variant) { found, official ->
                     foundAny = true
                     // 一个来源的附件、摘要和说明作为整体。官方结果可以撤回或更正同一版。
                     val previous = _state.value.latest
@@ -140,8 +141,25 @@ class UpdateChecker(
         }
     }
 
+    /** Explicit switch only. Never publish this result to daily checks or their on-disk cache. */
+    internal suspend fun compatibilityRelease(): ReleaseInfo? {
+        if (variant != ApkVariant.Standard) return null
+        var best: ReleaseInfo? = null
+        var authoritative = false
+        fetchLatest(mirrorSettings(), ApkVariant.Gecko) { found, official ->
+            val previous = best
+            if (official || !authoritative && (previous == null || AppVersion.isNewer(found.version, previous.version) ||
+                found.version == previous.version && previous.apkUrl == null)) {
+                best = found
+                authoritative = official
+            }
+        }
+        return best?.takeIf { it.version == currentVersion || AppVersion.isNewer(it.version, currentVersion) }
+    }
+
     /** 各来源并行查询，结果按到达顺序交给同一个协程处理。 */
-    private suspend fun fetchLatest(settings: MirrorSettings, onResult: (ReleaseInfo, Boolean) -> Unit) = coroutineScope {
+    private suspend fun fetchLatest(settings: MirrorSettings, target: ApkVariant,
+                                    onResult: (ReleaseInfo, Boolean) -> Unit) = coroutineScope {
         val sources = MirrorRoute.githubPrefixes(settings)
         val results = Channel<Pair<ReleaseInfo?, Boolean>>(sources.size)
         sources.forEach { source ->
@@ -153,6 +171,7 @@ class UpdateChecker(
                             if (devChannel) devReleaseApi else releaseApi,
                             releasesUrl, deviceAbis, "Deck/$currentVersion",
                             dev = devChannel,
+                            variant = target,
                         )
                     } catch (e: CancellationException) {
                         throw e
@@ -179,6 +198,7 @@ class UpdateChecker(
         if (loaded) return
         loaded = true
         val record = runCatching { Json.decodeFromString<CachedCheck>(file.readText()) }.getOrNull() ?: return
+        if (record.latest != null && record.latest.variant != variant) return
         lastAttempt = record.lastAttempt
         latestOfficial = record.latestOfficial
         _state.update { it.withLatest(record.latest) }

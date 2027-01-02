@@ -5,8 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.util.Log
-import android.webkit.CookieManager
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.meixu6693.dshdeck.cap.sandbox.FileTooLarge
@@ -23,7 +21,7 @@ internal object WebDownloads {
 
     private const val TAG = "DeckWebDownloads"
 
-    fun install(activity: ComponentActivity, view: WebView, origins: Set<String>): androidx.webkit.ScriptHandler? {
+    fun install(activity: ComponentActivity, view: DshPage, origins: Set<String>): androidx.webkit.ScriptHandler? {
         val blobs = WebBlob(view, origins)
         view.setDownloadListener { url, agent, disposition, mime, _ ->
             if (url.startsWith("blob:")) {
@@ -66,7 +64,7 @@ internal object WebDownloads {
             .setAllowedOverMetered(true)
         mimeType?.takeIf { it.isNotBlank() }?.let { request.setMimeType(it) }
         userAgent?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("User-Agent", it) }
-        CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }
+        BrowserEngine.cookie(url)?.takeIf { it.isNotBlank() }
             ?.let { request.addRequestHeader("Cookie", it) }
         val manager = context.getSystemService(DownloadManager::class.java)
         if (manager == null) {

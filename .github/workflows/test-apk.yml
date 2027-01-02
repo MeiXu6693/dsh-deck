@@ -25,23 +25,24 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
       - name: Prepare verified Janux inputs
         run: python3 tools/janux/prepare_runtime.py
       - name: Unit tests and unsigned Dev APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PdevInstall -PunsignedDevBuild --stacktrace
-      - name: Audit runtime assets
-        run: python3 tools/janux/verify-apk.py app/build/outputs/apk/debug/app-debug-unsigned.apk
-      - name: Prepare download
+        run: ./gradlew --no-parallel --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process :app:testStandardDebugUnitTest :app:testGeckoDebugUnitTest :app:assembleStandardDebug :app:assembleGeckoDebug -PdevInstall -PunsignedDevBuild --stacktrace
+      - name: Audit runtime assets and prepare downloads
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist/test-apk
-          task_apk_name="Deck-Dev-unsigned-${GITHUB_SHA::7}.apk"
-          cp app/build/outputs/apk/debug/app-debug-unsigned.apk "dist/test-apk/${task_apk_name}"
+          for engine in standard gecko; do
+            apk="app/build/outputs/apk/$engine/debug/app-$engine-debug-unsigned.apk"
+            python3 tools/janux/verify-apk.py --engine "$engine" "$apk"
+            cp "$apk" "dist/test-apk/Deck-Dev-unsigned-${GITHUB_SHA::7}-$engine.apk"
+          done
           (cd dist/test-apk && sha256sum *.apk > SHA256SUMS.txt)
           {
             printf '%s\n' '## Unsigned Deck Dev APK'
@@ -61,7 +62,7 @@ jobs:
         with:
           name: Deck-Dev-test-results-${{ github.sha }}
           path: |
-            app/build/test-results/testDebugUnitTest/
-            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/test*DebugUnitTest/
+            app/build/reports/tests/test*DebugUnitTest/
           if-no-files-found: ignore
           retention-days: 7

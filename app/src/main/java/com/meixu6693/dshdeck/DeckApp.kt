@@ -195,8 +195,9 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
 
     /** 检查更新:查到的新版本跟进程走,侧栏、设置首页、关于页的红点看同一份。 */
     val updates: com.meixu6693.dshdeck.about.UpdateChecker by lazy {
-        val cache = "harness-app-update-v1.json"
+        val cache = "harness-app-update-v2-" + BuildConfig.FLAVOR + ".json"
         com.meixu6693.dshdeck.about.UpdateChecker(java.io.File(filesDir, cache), BuildConfig.VERSION_NAME,
+            variant = com.meixu6693.dshdeck.about.ApkVariant.installed,
             mirrorSettings = updateMirrors::snapshot,
             deviceAbis = android.os.Build.SUPPORTED_ABIS.toList(),
             devChannel = com.meixu6693.dshdeck.about.AppUpdateChannelRule.of(
@@ -212,16 +213,11 @@ class DeckApp : Application(), SandboxOwner, TaskEnvironment.Owner, PhoneService
 
     override fun onCreate() {
         super.onCreate()
-        // The always-bound voice service has no guest, WebView or phone helper.
-        if (Application.getProcessName() == "$packageName:assistant") return
-        if (Application.getProcessName() == packageName + com.meixu6693.dshdeck.remote.RemoteBrowserSession.PROCESS) {
-            // The private browser selects the site's data directory on its one-use
-            // OPEN message, before constructing its only WebView.
-            return
-        }
+        // The assistant, private browser and Gecko content services never own the host.
+        if (Application.getProcessName() != packageName) return
         DeckLog.init(this)
         JanuxHost.initialize(this)
-        android.webkit.WebView.setDataDirectorySuffix("janux")
+        com.meixu6693.dshdeck.webshell.BrowserEngine.initialize(this)
         AppLanguage.applyDefaultLocale(this)
         UiText.source = ResourceTexts { AppLanguage.resources(this) }
         registerActivityLifecycleCallbacks(foreground)

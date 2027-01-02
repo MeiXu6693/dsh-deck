@@ -43,7 +43,8 @@ internal object WebProxy {
     }
 
     /** 仅在确实需要变更时查询支持情况，避免无代理的冷启动加载 WebView。 */
-    private fun supported(): Boolean = runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false)
+    private fun supported(): Boolean = com.meixu6693.dshdeck.BuildConfig.FLAVOR == "standard" &&
+        runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false)
 
     /**
      * 按此刻的设置给本进程的 WebView 设上(或撤掉)代理。没设代理、也没设过时什么都不做(不为此加载 WebView)。

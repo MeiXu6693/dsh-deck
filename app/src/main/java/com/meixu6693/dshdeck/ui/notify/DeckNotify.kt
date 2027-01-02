@@ -16,7 +16,8 @@ import com.meixu6693.dshdeck.R
  * 业务只提供「标题 / 正文 / 动作」，不再各自拼一套 Builder——那样锁屏行为、按钮语义迟早走样。
  */
 object DeckNotify {
-    const val ICON = R.drawable.ic_notification
+    // Read the linked resource ID. A const alias can inline the compile-time placeholder (0).
+    val ICON: Int get() = R.drawable.ic_notification
 
     /** 幂等建频道；重复调用只是更新已有频道的配置。 */
     fun channel(

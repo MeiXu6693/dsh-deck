@@ -64,5 +64,20 @@ for engine in standard gecko; do
 done
 (cd dist && sha256sum "$prefix-arm64.apk" "$prefix-gecko-arm64.apk" > SHA256SUMS && sha256sum --check SHA256SUMS)
 if [[ -n ${2:-} ]]; then
-    printf '%s  ·  %s\n\n两个 arm64 安装包任选一个。常规版使用系统 WebView，旧设备可选内置 GeckoView 的兼容版。同渠道可从常规版直接覆盖安装兼容版，保留 Deck 数据。请先保存编辑内容，部分网页可能需要重新登录。\n\n' "${links[@]}" > "$2"
+    cat > "$2" <<EOF
+**建议下载常规版**：使用系统 WebView，体积小。
+
+${links[0]}
+
+如果 Deck 提示系统 WebView 过旧，按提示点「下载兼容版」即可自动下载并覆盖安装，保留 Deck 数据。请先保存编辑内容，部分网页可能需要重新登录。后续更新会沿用兼容版。
+
+<details>
+<summary>兼容版 APK（自带 GeckoView）· 仅在提示需要时使用</summary>
+
+${links[1]}
+
+兼容版自带浏览器引擎，无需更新系统 WebView。同一渠道可直接覆盖安装，保留 Deck 数据。
+
+</details>
+EOF
 fi

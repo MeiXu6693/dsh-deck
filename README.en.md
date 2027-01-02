@@ -47,13 +47,6 @@ On supported phones, press a volume key to darken the screen during a long task.
 3. To operate other apps, follow the [phone control guide](docs/setup-guide.en.md). See [mobile controls](docs/features.en.md) for one-handed navigation and voice input.
 
 <details>
-<summary>If Deck reports an outdated WebView: download the compatibility edition</summary>
-
-Download the standard edition above by default. Only if Deck reports an outdated system WebView, save your work and tap **Download compatibility edition**. The compatibility edition (`-gecko-arm64.apk`) includes its own browser engine. Confirm the update in Android to keep your Deck data. You may need to sign in to websites again. Future updates will use the same edition.
-
-</details>
-
-<details>
 <summary>Watch Deck open from the Android home screen</summary>
 
 ![Launching Deck and exploring the mobile interface](docs/readme/deck.gif)

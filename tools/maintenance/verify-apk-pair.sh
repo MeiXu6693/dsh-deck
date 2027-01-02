@@ -69,15 +69,6 @@ if [[ -n ${2:-} ]]; then
 
 ${links[0]}
 
-如果 Deck 提示系统 WebView 过旧，按提示点「下载兼容版」即可自动下载并覆盖安装，保留 Deck 数据。请先保存编辑内容，部分网页可能需要重新登录。后续更新会沿用兼容版。
-
-<details>
-<summary>兼容版 APK（自带 GeckoView）· 仅在提示需要时使用</summary>
-
-${links[1]}
-
-兼容版自带浏览器引擎，无需更新系统 WebView。同一渠道可直接覆盖安装，保留 Deck 数据。
-
-</details>
+首次打开建议选择稳定通道，保持联网，等待 Linux 环境和 DSH 下载完成。
 EOF
 fi

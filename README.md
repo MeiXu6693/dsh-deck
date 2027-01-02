@@ -47,13 +47,6 @@ Linux 和工作区放在 Deck 的私有空间里。AI 可以在里面运行 Pyth
 3. 需要操作应用时，再按[手机控制指南](docs/setup-guide.md)设置。想单手切页或用语音补充要求，见[手机上的操作方式](docs/features.md)。
 
 <details>
-<summary>如果 Deck 提示系统 WebView 太旧：下载兼容版</summary>
-
-建议默认下载上面的常规版。只有 Deck 提示系统 WebView 太旧时，才需要先保存编辑内容，再点「下载兼容版」。带 `-gecko-arm64.apk` 后缀的兼容版自带浏览器引擎。确认系统安装后保留 Deck 数据，网页可能需要重新登录。后续更新会沿用兼容版。
-
-</details>
-
-<details>
 <summary>看演示 · 从桌面打开 Deck</summary>
 
 ![从 Android 桌面进入 Deck，查看手机上的操作界面](docs/readme/deck.gif)
